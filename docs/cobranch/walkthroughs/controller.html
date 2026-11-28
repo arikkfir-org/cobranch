@@ -78,7 +78,7 @@
   <div class="leads">
     <div class="lead"><h3>One loop, written three times</h3><p>Each engine has <code>dispatch.go</code>, <code>follow.go</code>, <code>nopods.go</code>, and a <code>Store</code> with <code>Claim</code>, <code>Token</code>, <code>Defer</code>, a mark-running and a finish. The differences are real (restarts, apply, webhooks) but sit on top of a shared skeleton that isn't shared.</p></div>
     <div class="lead"><h3><code>jobcluster</code> serves three masters</h3><p>One adapter implements <code>runner.Cluster</code>, <code>taskrunner.Cluster</code> and <code>deliverer.Pods</code> with parallel methods: <code>Start</code>, <code>StartTask</code>, <code>StartRender</code>; <code>Pods</code>, <code>TaskPods</code>, <code>Renders</code>; <code>Remove</code>, <code>RemoveTask</code>, <code>RemoveRender</code>. One pod port with a kind?</p></div>
-    <div class="lead"><h3>Settings repeat</h3><p><code>Pods</code>, <code>Lease</code>, <code>RoomRetry</code>, <code>Vanished</code>, <code>RESTURL</code> and <code>GitURL</code> are copied into three <code>Settings</code> structs in <code>controllerLoops</code>.</p></div>
+    <div class="lead"><h3>Settings repeat</h3><p><code>RunsPods</code>, <code>Lease</code>, <code>RoomRetry</code>, <code>VanishGrace</code>, <code>RESTURL</code> and <code>GitURL</code> are copied into three <code>Settings</code> structs in <code>controllerLoops</code>.</p></div>
   </div>
 </section>
 

@@ -8,7 +8,7 @@ import (
 	"cobranch.dev/internal/services/runner"
 )
 
-// NoPods is the Pods of an installation that runs no pods (Settings.Pods off), whose controller has no access to the
+// NoPods is the Pods of an installation that runs no pods (Settings.RunsPods off), whose controller has no access to the
 // cluster: it starts no render pod and reports none, so Dispatch fails each delivery, saying why, before it gets here.
 type NoPods struct{}
 

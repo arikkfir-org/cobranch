@@ -63,7 +63,7 @@ type AgentSpend struct {
 	Provider string
 	Model    string
 	Cap      USD
-	// TaskCount counts its tasks queued in the span, and FailedOnCap and Active those of them that failed on reaching its
+	// TaskCount counts its tasks queued in the span, and FailedOnCap and ActiveTaskCount those of them that failed on reaching its
 	// cap then, whatever it is now, and that are queued, running or waiting.
 	TaskCount       int64
 	FailedOnCap     int64
@@ -92,8 +92,8 @@ type ModelSpend struct {
 	Spent        USD
 }
 
-// SpendVisibility says which tasks a report may name to its viewer: those that name no repository or one of Readable, are of none
-// of the kinds in Hidden, whose guards the viewer lacks, and aren't private to another than PrivateFor, whose private
+// SpendVisibility says which tasks a report may name to its viewer: those that name no repository or one of ReadableRepoIDs, are of none
+// of the kinds in HiddenKinds, whose guards the viewer lacks, and aren't private to another than PrivateFor, whose private
 // records the request reads (auth.PrivateFor), as Task.HiddenFrom says.
 type SpendVisibility struct {
 	ReadableRepoIDs []uuid.UUID

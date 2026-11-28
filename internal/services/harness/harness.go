@@ -112,8 +112,8 @@ type ArtifactVersion struct {
 }
 
 // Chat names one of an organization's chats: a branch's, by its repository and name; an issue's, by its number; or,
-// with Conversation, the private conversation of the task's assigner, about the organization, about the repository
-// Repo names or with the agent Agent names.
+// with InConversation, the private conversation of the task's assigner, about the organization, about the repository
+// Repo names or with the agent AgentID names.
 type Chat struct {
 	Repo, Branch   string
 	IssueNumber    int64

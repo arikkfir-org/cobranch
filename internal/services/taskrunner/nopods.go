@@ -8,7 +8,7 @@ import (
 	"cobranch.dev/internal/services/runner"
 )
 
-// NoPods is the Cluster of an installation that runs no pods (Settings.Pods off), whose controller has no access to
+// NoPods is the Cluster of an installation that runs no pods (Settings.RunsPods off), whose controller has no access to
 // the cluster, as runner.NoPods is for runs: it holds no job namespaces and no pods, so a task still running when pods
 // went off fails once its pod counts as vanished, and it starts none.
 type NoPods struct{}
