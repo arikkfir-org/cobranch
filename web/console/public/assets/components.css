@@ -554,14 +554,15 @@ a.tag:hover { text-decoration: underline; }
 .row-aside { color: var(--color-fg-muted); font: var(--text-caption); white-space: nowrap; }
 a.row-title { text-decoration: none; }
 a.row-title:hover { text-decoration: underline; }
-/* Commit row: author, message over who and when, its annotations as icons, the short SHA and a copy button. */
+/* Commit row: author, message over who and when, the branch that brought it, its annotations as icons, the short SHA
+   and a copy button. */
 .commit-row .row-icons { display: inline-flex; gap: var(--space-4); }
 /* Annotation row: status icon, name, linking to its page, what it found, who made it and how long it took. */
 .annotation-row .row-title { flex: none; }
 .annotation-row .row-description { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 /* Branch row: the branch's name in mono over its base and freshness, its status, author and chat. */
 .branch-row .row-title { font: var(--text-code-medium); }
-.branch-row .icon, .repository-row > .icon, .issue-row .row-branch .icon { color: var(--color-fg-muted); }
+.branch-row .icon, .repository-row > .icon { color: var(--color-fg-muted); }
 /* Archived branch row: the archive icon, the branch's name in mono over who archived it and when, Merged or Not
    merged, and who archived it. */
 .archived-branch-row .row-title { font: var(--text-code-medium); }
@@ -574,8 +575,13 @@ a.row-title:hover { text-decoration: underline; }
 .repository-row .row-meta { color: var(--color-fg-subtle); }
 /* Issue row: status, key, title, labels, the branch working on it and its assignee. */
 .issue-row .row-title { flex: 1; }
-.issue-row .row-branch { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--color-fg-muted); font: var(--text-code-small); white-space: nowrap; }
-.issue-row .row-branch .icon svg { width: var(--space-12); height: var(--space-12); }
+/* A row's branch, in the Issue row and the Commit row, and beside a blamed line: icon/git-branch, or icon/archive for an
+   archived branch, 12, then its name in Code/Small, fg/muted. */
+.row-branch { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--color-fg-muted); font: var(--text-code-small); white-space: nowrap; }
+.row-branch .icon { color: var(--color-fg-muted); }
+.row-branch .icon svg { width: var(--space-12); height: var(--space-12); }
+a.row-branch { text-decoration: none; }
+a.row-branch:hover { text-decoration: underline; }
 /* Member row: avatar, name over email, when they joined, their role (a ghost button that opens a menu) and more
    actions (a ghost icon button): nothing of its own beyond the row. */
 /* Pattern/Agent row: an agent at work, its Avatar Agent 24, its name over what it does now, which wraps, and its

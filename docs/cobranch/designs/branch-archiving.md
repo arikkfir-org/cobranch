@@ -239,8 +239,10 @@ message. Search across branches is its own discussion, later.
 
 - **Browse** the archived list with its filters. Enough when you know roughly what and when.
 - **Trace.** Every commit knows the branch its first push brought it to. A commit's page, a file's blame and a line's
-  history each link "Came in with `sso-retries`", live or archived, so a line of code leads to the discussion and the
-  approvals behind it.
+  history each link it, live or archived, so a line of code leads to the discussion and the approvals behind it: the
+  page says the commit was committed on `sso-retries`, tagged Archived once it is; a blamed run names it under its
+  subject, or shows its icon alone on a run of one line; a history's row names it, unless it is the live branch whose
+  history it is. A live branch shows `git-branch` and links its page, an archived one `archive` and its archived page.
 - **Which branch brought a commit.** The push's transaction records it with the commit: a move of a branch to a commit
   brings it the push's new commits its head reaches. One that several moves of one push reach came with `main`, when
   `main` is one of them, since a branch moved with it no longer changes it, and otherwise with the first branch the

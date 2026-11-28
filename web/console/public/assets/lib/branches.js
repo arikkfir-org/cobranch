@@ -72,3 +72,13 @@ export function archiveDialog(path, b, onArchived) {
 
 // archiveBranch archives b at the head the page showed, which refuses one that moved since.
 export const archiveBranch = (path, b) => api("DELETE", path + "/branches/" + encodeURIComponent(b.name), undefined, { "If-Match": '"' + b.head + '"' });
+
+// broughtByLink links b, the branch that brought a commit, as the Commit row and File · Blame draw it: icon/git-branch
+// for a live branch, which links its page, or icon/archive for an archived one, which links its archived page, then its
+// name, unless named is false, where a blamed run of one line has room for the icon alone, which then names it to
+// assistive technology. It traces a line of code to the conversation and the reviews behind it.
+export function broughtByLink(at, b, named = true) {
+  const said = "Came in with " + b.name + (b.archived ? ", since archived" : "");
+  return h("a", { class: "row-branch", href: b.archived ? at.archived(b.id) : at.branchPage(b.name), "data-nav": "", title: said, "aria-label": named ? null : said },
+    icon(b.archived ? "archive" : "git-branch"), named ? b.name : null);
+}

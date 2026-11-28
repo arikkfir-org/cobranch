@@ -34,6 +34,8 @@ async function repositoryHistory(path, at, ref, fail, follow) {
   let first = !file && params.get("parents") === "first";
   let query = params.get("q") || "";
   const refLabel = /^[0-9a-f]{40,64}$/.test(ref) ? shortSHA(ref) : ref;
+  // A row leaves out the branch that brought its commit when that is the live branch whose history this is.
+  const rowOf = commitListRow(at, branches.some((b) => b.name === ref) ? ref : null);
   const link = (r, firstOnly) => {
     const keptParams = new URLSearchParams({ ...(firstOnly ? { parents: "first" } : {}), ...(file ? { path: file } : {}), ...(query ? { q: query } : {}) });
     return at.history(r) + (keptParams.size ? "?" + keptParams : "");
@@ -69,7 +71,7 @@ async function repositoryHistory(path, at, ref, fail, follow) {
         last = { day, list: h("ul", { class: "list" }) };
         days.append(h("section", { class: "card commits-day" }, header, last.list));
       }
-      const row = commitListRow(at)(c);
+      const row = rowOf(c);
       if (draw) row.prepend(draw(first ? { ...c, parents: c.parents.slice(0, 1) } : c));
       last.list.append(row);
     }
