@@ -138,9 +138,9 @@ func (s *Service) compact(ctx context.Context, repoID uuid.UUID, threshold int) 
 type SweepResult struct {
 	// SupersededCount is how many superseded packs' files and rows it deleted.
 	SupersededCount int
-	// Unlisted is how many uploads no pack lists it deleted: failed pushes', compactions that lost a race, and pushes
+	// UnlistedCount is how many uploads no pack lists it deleted: failed pushes', compactions that lost a race, and pushes
 	// that brought a pack the repository listed already.
-	Unlisted int
+	UnlistedCount int
 }
 
 // Sweep deletes the files no fetch can list any more, Grace after they stopped being listed: superseded packs', then
@@ -171,11 +171,11 @@ func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 		sweepResult.SupersededCount++
 	}
 	unlisted, err := s.sweepUnlisted(ctx, before)
-	sweepResult.Unlisted = unlisted
+	sweepResult.UnlistedCount = unlisted
 	if err != nil {
 		errs = append(errs, err)
 	}
-	span.SetAttributes(attribute.Int("cobranch.git.superseded", sweepResult.SupersededCount), attribute.Int("cobranch.git.unlisted", sweepResult.Unlisted))
+	span.SetAttributes(attribute.Int("cobranch.git.superseded", sweepResult.SupersededCount), attribute.Int("cobranch.git.unlisted", sweepResult.UnlistedCount))
 	if len(errs) > 0 {
 		return sweepResult, recordFailure(span, errors.Join(errs...))
 	}
