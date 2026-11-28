@@ -226,7 +226,9 @@ Restore dialog are new there.
   and issue; its status worked out again, its environments delivered, its jobs run) and asks for the name, its own
   to start with. A name a live branch holds marks the field as soon as the dialog opens, or once the API answers
   `branch.name_taken`, and takes another; any other refusal shows above the field. Once restored, the live branch's
-  page opens, and the organization's activity says who restored which branch.
+  page opens, and the organization's activity says who restored which branch. A branch someone else restored
+  meanwhile (`branch.not_found`) opens as the live branch it became when it kept its name; otherwise the dialog says
+  it is no longer archived.
 - **Addresses.** `/acme/web/branches/add-sso` shows the live branch, or else opens the latest archived one of that
   name; `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active

@@ -214,7 +214,8 @@ export const restoreButton = (path, at, b) => h("button", { class: "btn btn-ghos
 // restoreDialog asks for the name the archived branch b of the repository at path comes back under, the name it was
 // archived with until another is typed, and restores it: the same branch, live again at the head it was archived at,
 // whose page it then opens. A name a live branch has, as the dialog opens or once it asks, marks the field, which
-// takes another; any other refusal, such as a name the viewer may not push to, shows above it.
+// takes another; b restored meanwhile opens as the live branch it became (openRestored); any other refusal, such as a
+// name the viewer may not push to, shows above it.
 export function restoreDialog(path, at, b) {
   const own = "The name it was archived with, or another.";
   const name = input({ type: "text", value: b.name, required: true, autofocus: true, autocomplete: "off", spellcheck: "false" });
@@ -235,6 +236,7 @@ export function restoreDialog(path, at, b) {
         const restored = await api("POST", path + "/archived-branches/" + encodeURIComponent(b.id) + "/restore", { name: wanted });
         go(at.branchPage(restored.name).slice(base.length - 1));
       } catch (err) {
+        if (err.code === "branch.not_found") return openRestored(path, at, b, err);
         if (err.code !== "branch.name_taken") throw err;
         taken(wanted);
         name.select();
@@ -243,11 +245,21 @@ export function restoreDialog(path, at, b) {
     } });
   // A live branch that has the name already asks for another before the viewer does. A read that fails leaves it to
   // the restoring to say.
-  api("GET", path + "/branches/" + encodeURIComponent(b.name)).then(() => {
-    if (name.value.trim() !== b.name) return;
+  // b itself, restored meanwhile, is no other branch: Restore opens it.
+  api("GET", path + "/branches/" + encodeURIComponent(b.name)).then((live) => {
+    if (live.id === b.id || name.value.trim() !== b.name) return;
     taken(b.name);
     name.select();
   }, () => {});
+}
+
+// openRestored opens the live branch b became when another restoring brought it back meanwhile under the name it was
+// archived with. Brought back under another name, or deleted, it is no archived branch any more, which err, the
+// restoring's refusal, then says; a read of the live branch that fails says the same.
+async function openRestored(path, at, b, err) {
+  const live = await api("GET", path + "/branches/" + encodeURIComponent(b.name)).catch(() => null);
+  if (live && live.id === b.id) return go(at.branchPage(live.name).slice(base.length - 1));
+  throw Object.assign(err, { message: "It is no longer archived: it was restored under another name, or deleted, meanwhile." });
 }
 
 // noneShown is what the list shows in place of its card when it has no branch to show: none archived yet, or none the
