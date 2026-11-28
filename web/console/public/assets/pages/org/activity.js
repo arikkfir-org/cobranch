@@ -175,6 +175,9 @@ function happened(x) {
   case "reviewed": return { approved: "approved " + shortSHA(x.sha) + (x.branch ? " on " + x.branch : ""),
     changes_requested: "requested changes on " + (x.branch || shortSHA(x.sha)), neutral: "commented on " + (x.branch || shortSHA(x.sha)) }[x.reviewState];
   case "delivered": return deliveryPhrase(x.delivery, x.sha);
+  case "mirror_drifted": return "found " + plural(x.mirror.driftedRefCount, "ref") + " someone else wrote and " +
+    (x.mirror.repaired ? "put " + (x.mirror.driftedRefCount === 1 ? "it" : "them") + " back" : "waits for its repair to be confirmed");
+  case "mirror_failed": return "stopped mirroring: " + x.mirror.reason;
   default: return "created " + x.repository;
   }
 }

@@ -30,6 +30,10 @@ func activityLine(a code.Activity, who map[uuid.UUID]string) string {
 		line += fmt.Sprintf(" %s %s on %q", a.Review, a.SHA[:1], a.Branch)
 	case code.ActivityDelivered:
 		line += fmt.Sprintf(" #%d %s %s to %s: %s", a.Delivery.Number, a.Delivery.Kind, a.SHA[:1], a.Delivery.Environment, a.Delivery.State)
+	case code.ActivityMirrorDrifted:
+		line += fmt.Sprintf(" %s: %d refs, repaired %t", a.Mirror.URL, a.Mirror.DriftedRefCount, a.Mirror.Repaired)
+	case code.ActivityMirrorFailed:
+		line += fmt.Sprintf(" %s: %s", a.Mirror.URL, a.Mirror.Reason)
 	case code.ActivityCreated:
 	}
 	return line
@@ -108,5 +112,60 @@ func TestCodeStoreActivity(t *testing.T) {
 	}
 	if other, err := f.c.Activity(ctx, uuid.New(), both, code.ActivityCursor{}, 100); err != nil || len(other) != 0 {
 		t.Errorf("another organization's Activity() = %v, %v, want none", other, err)
+	}
+}
+
+// TestCodeStoreActivityOfMirrors checks that an organization's activity lists a mirror's drift, repaired or waiting,
+// and its failure, by the mirror and in its repository, and leaves out the syncs that only pushed.
+func TestCodeStoreActivityOfMirrors(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	mirror, remoteURL := uuid.New(), "https://git.example.com/acme/website.git"
+	exec(ctx, t, f.pool, "INSERT INTO principals (id, kind, display_name, created_at, org_id) VALUES ($1, 'mirror', 'git.example.com/acme/website.git', now(), $2)",
+		mirror, f.acme.ID)
+	events := []struct{ kind, details string }{
+		{"mirror.synced", `"createdCount": 3`},
+		{"mirror.drifted", `"refCount": 2, "repaired": true, "paused": false`},
+		{"mirror.drifted", `"refCount": 1, "repaired": false, "paused": true`},
+		{"mirror.failed", `"reason": "The remote hung up."`},
+	}
+	for i, e := range events {
+		exec(ctx, t, f.pool, "INSERT INTO events (at, actor_id, kind, subject_id, details, org_id) VALUES (now() + make_interval(mins => $1), $2, $3, $4, $5::jsonb, $6)",
+			i+1, mirror, e.kind, uuid.New(), fmt.Sprintf(`{"repo": %q, "url": %q, %s}`, f.website.ID, remoteURL, e.details), f.acme.ID)
+	}
+	who := map[uuid.UUID]string{mirror: "the mirror"}
+	tests := []struct {
+		name  string
+		repos []uuid.UUID
+		want  []string
+	}{
+		{name: "in the mirror's repository, newest first", repos: []uuid.UUID{f.website.ID}, want: []string{
+			"mirror_failed by the mirror in website " + remoteURL + ": The remote hung up.",
+			"mirror_drifted by the mirror in website " + remoteURL + ": 1 refs, repaired false",
+			"mirror_drifted by the mirror in website " + remoteURL + ": 2 refs, repaired true",
+		}},
+		{name: "not in another repository", repos: []uuid.UUID{f.secret.ID}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.c.Activity(ctx, f.acme.ID, tt.repos, code.ActivityCursor{}, 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var lines []string
+			for _, a := range got {
+				if a.Mirror == nil {
+					continue
+				}
+				lines = append(lines, activityLine(a, who))
+				if a.Actor.Kind != "mirror" || a.Actor.DisplayName == "" {
+					t.Errorf("Activity() %s acted by %+v, want the mirror", a.Kind, a.Actor)
+				}
+			}
+			if !slices.Equal(lines, tt.want) {
+				t.Errorf("Activity() =\n%s\nwant\n%s", strings.Join(lines, "\n"), strings.Join(tt.want, "\n"))
+			}
+		})
 	}
 }

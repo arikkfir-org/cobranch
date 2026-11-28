@@ -103,11 +103,13 @@ func (e AIReviewState) Valid() bool {
 
 // Defines values for ActivityKind.
 const (
-	ActivityCreated   ActivityKind = "created"
-	ActivityDelivered ActivityKind = "delivered"
-	ActivityMerged    ActivityKind = "merged"
-	ActivityPushed    ActivityKind = "pushed"
-	ActivityReviewed  ActivityKind = "reviewed"
+	ActivityCreated       ActivityKind = "created"
+	ActivityDelivered     ActivityKind = "delivered"
+	ActivityMerged        ActivityKind = "merged"
+	ActivityMirrorDrifted ActivityKind = "mirror_drifted"
+	ActivityMirrorFailed  ActivityKind = "mirror_failed"
+	ActivityPushed        ActivityKind = "pushed"
+	ActivityReviewed      ActivityKind = "reviewed"
 )
 
 // Valid indicates whether the value is a known member of the ActivityKind enum.
@@ -118,6 +120,10 @@ func (e ActivityKind) Valid() bool {
 	case ActivityDelivered:
 		return true
 	case ActivityMerged:
+		return true
+	case ActivityMirrorDrifted:
+		return true
+	case ActivityMirrorFailed:
 		return true
 	case ActivityPushed:
 		return true
@@ -1694,7 +1700,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
 }
 
-// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself.
+// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
 type Activity struct {
 	// Actor Who did something, by its principal; a principal deleted since keeps only its ID.
 	Actor Actor     `json:"actor"`
@@ -1713,6 +1719,9 @@ type Activity struct {
 
 	// MergedHeads The branches a merge brought into main, each at the head it brought.
 	MergedHeads *[]MergedHead `json:"mergedHeads,omitempty"`
+
+	// Mirror What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and whether the sync put them back, or why it began to fail.
+	Mirror *ActivityMirror `json:"mirror,omitempty"`
 
 	// Refs A push's refs, each with the object it was at and the one it is at; all zeros for none.
 	Refs *[]RefUpdate `json:"refs,omitempty"`
@@ -1741,6 +1750,21 @@ type ActivityDelivery struct {
 
 	// State Where a delivery stands. Waiting deliveries wait for a member to start them; queued ones for the controller. A teardown is deleting until what its environment held is gone. A superseded one is cancelled, saying by which.
 	State DeliveryState `json:"state"`
+}
+
+// ActivityMirror What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and whether the sync put them back, or why it began to fail.
+type ActivityMirror struct {
+	// DriftedRefCount How many refs a drift found that someone else wrote.
+	DriftedRefCount *int `json:"driftedRefCount,omitempty"`
+
+	// Reason Why the mirror began to fail.
+	Reason *string `json:"reason,omitempty"`
+
+	// Repaired Whether the sync that found a drift put the refs back; false while the mirror waits for its plan to be confirmed.
+	Repaired *bool `json:"repaired,omitempty"`
+
+	// Url The mirror's remote.
+	Url string `json:"url"`
 }
 
 // Actor Who did something, by its principal; a principal deleted since keeps only its ID.
