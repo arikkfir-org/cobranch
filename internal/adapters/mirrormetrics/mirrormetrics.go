@@ -88,10 +88,11 @@ func Observe(mp metric.MeterProvider, s Store) (mirrors.SyncStore, error) {
 	return out, nil
 }
 
-// Finish records how the sync of c ended, as the store does, and counts it once it is recorded.
+// Finish records how the sync of c ended, as the store does, and counts it once it is recorded: not one whose claim
+// no longer held, which the store dropped and whose mirror is synced again.
 func (s *store) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.Outcome) (bool, error) {
 	held, err := s.Store.Finish(ctx, c, o)
-	if err != nil {
+	if err != nil || !held {
 		return held, err //nolint:wrapcheck // the store's own error, which the worker wraps
 	}
 	s.syncs.Add(ctx, 1, metric.WithAttributes(attrResult.String(string(o.Result())), attrTrigger.String(string(c.Trigger))))

@@ -59,7 +59,7 @@ Choices beyond the issue are collected under [Decisions](#decisions).
 | `cobranch.mirror.syncs` | Counter, `{sync}` | `cobranch.mirror.sync.result`, `cobranch.mirror.sync.trigger` | Mirror worker | How many syncs of mirrors end how, checks that found nothing to do included |
 | `cobranch.mirror.drift` | Counter, `{ref}` | | Mirror worker | How many refs of mirrors' remotes someone else wrote |
 | `cobranch.mirror.count` | Gauge, `{mirror}` | `cobranch.mirror.standing` | Mirror worker | How many mirrors the installation has, by where they stand |
-| `cobranch.mirror.lag` | Gauge, s | | Mirror worker | How long the mirror furthest behind its repository has been behind |
+| `cobranch.mirror.lag` | Gauge, s | | Mirror worker | How long the mirror furthest behind its repository has been behind, among those that sync: a mirror waiting for its plan or paused is behind by someone's choice, and counts in `cobranch.mirror.count` instead |
 
 Every metric carries the workload's resource, as traces do: `service.name` the workload, `service.namespace`,
 `service.version` and whatever `OTEL_RESOURCE_ATTRIBUTES` adds, such as `deployment.environment.name`.

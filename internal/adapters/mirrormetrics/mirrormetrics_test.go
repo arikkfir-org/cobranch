@@ -78,6 +78,11 @@ func TestObserve(t *testing.T) {
 			t.Fatalf("Finish() of sync %d = %v, %v", i, held, err)
 		}
 	}
+	// A sync the store dropped isn't counted, nor is its drift: its mirror changed, or was claimed again, while it synced.
+	fake.held = false
+	if held, err := store.Finish(ctx, mirrors.Claimed{Trigger: mirrors.TriggerPush}, repair); err != nil || held {
+		t.Errorf("Finish() of a claim that no longer holds = %v, %v, want false", held, err)
+	}
 	// A sync the store couldn't record isn't counted: its mirror is claimed and synced again.
 	fake.finishErr = errors.New("the database is down")
 	if _, err := store.Finish(ctx, mirrors.Claimed{Trigger: mirrors.TriggerPush}, mirrors.Outcome{Synced: true}); !errors.Is(err, fake.finishErr) {
