@@ -24,7 +24,7 @@ func (s *Service) FollowModelProviders(ctx context.Context, v Viewer, orgID uuid
 	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]ModelProvider, error) {
 		return s.ModelProviders(ctx, v, orgID)
 	}, orgID)
-	return list, failed(span, "following the model providers", err)
+	return list, recordFailure(span, "following the model providers", err)
 }
 
 // FollowModels sends the organization's models, as Models lists them, at once, then again each time they change,
@@ -36,7 +36,7 @@ func (s *Service) FollowModels(ctx context.Context, v Viewer, orgID uuid.UUID) (
 	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Model, error) {
 		return s.Models(ctx, v, orgID)
 	}, orgID)
-	return list, failed(span, "following the models", err)
+	return list, recordFailure(span, "following the models", err)
 }
 
 // FollowAgents sends the organization's agents, as Agents lists them, at once, then again each time they change, until
@@ -48,7 +48,7 @@ func (s *Service) FollowAgents(ctx context.Context, v Viewer, orgID uuid.UUID) (
 	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Agent, error) {
 		return s.Agents(ctx, v, orgID)
 	}, orgID)
-	return list, failed(span, "following the agents", err)
+	return list, recordFailure(span, "following the agents", err)
 }
 
 // FollowTasks sends the page of the organization's tasks that Tasks answers for the filter and limit at once, then
@@ -60,5 +60,5 @@ func (s *Service) FollowTasks(ctx context.Context, v Viewer, orgID uuid.UUID, f 
 	page, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (TaskPage, error) {
 		return s.Tasks(ctx, v, orgID, f, limit)
 	}, orgID)
-	return page, failed(span, "following the tasks", err)
+	return page, recordFailure(span, "following the tasks", err)
 }

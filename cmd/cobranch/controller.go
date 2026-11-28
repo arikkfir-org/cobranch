@@ -59,13 +59,13 @@ func runController(ctx context.Context, logs io.Writer) error {
 	}
 	defer closeLoops()
 	work, stop := context.WithCancel(ctx)
-	var worked sync.WaitGroup
+	var loopGroup sync.WaitGroup
 	for what, r := range loops {
-		worked.Go(func() { controller.Run(work, what, r, cfg.PollInterval, cfg.SweepInterval) })
+		loopGroup.Go(func() { controller.Run(work, what, r, cfg.PollInterval, cfg.SweepInterval) })
 	}
 	// The loops stop with the server, even one that failed before ctx ended, and the run, task or delivery in hand
 	// finishes its step before the pool closes.
-	defer func() { stop(); worked.Wait() }()
+	defer func() { stop(); loopGroup.Wait() }()
 	return serve(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout, schema, server.Handler("/", http.NotFoundHandler(),
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 }
@@ -94,23 +94,23 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	authz := auth.NewAuthorizer(postgres.NewOrgStore(pool))
 	vault := secrets.NewService(postgres.NewSecretStore(pool), authz, box)
 	archive := blob.Logs{Bucket: bucket}
-	runs := runner.NewService(postgres.NewRunStore(pool), c.runs, vault, archive, poster, authz, runner.Settings{Pods: j.Pods, Lease: j.Lease,
+	runService := runner.NewService(postgres.NewRunStore(pool), c.runs, vault, archive, poster, authz, runner.Settings{RunsPods: j.Pods, Lease: j.Lease,
 		RoomRetry: j.RoomRetry, DefaultTimeout: j.Timeout, MaxTimeout: j.MaxTimeout, ScriptImage: j.ScriptImage, RESTURL: j.RESTURL,
-		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), Vanished: j.Vanished})
+		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.Vanished})
 	a := cfg.Agents
-	tasks := taskrunner.NewService(postgres.NewTaskPodStore(pool), c.tasks, vault, taskrunner.Settings{Pods: j.Pods, Lease: j.Lease,
-		RoomRetry: j.RoomRetry, Timeout: a.Timeout, Idle: a.Idle, Vanished: j.Vanished, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,
+	taskService := taskrunner.NewService(postgres.NewTaskPodStore(pool), c.tasks, vault, taskrunner.Settings{RunsPods: j.Pods, Lease: j.Lease,
+		RoomRetry: j.RoomRetry, Timeout: a.Timeout, Idle: a.Idle, VanishGrace: j.Vanished, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,
 		ShellTimeout: a.ShellTimeout, MaxTokens: a.MaxTokens})
 	clusters, err := remote.New(j.Installation, j.EgressExcept, d.ClustersAllowedCIDRs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("configuring other clusters: %w", err)
 	}
-	deliveries := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool), Pods: c.renders, Target: c.target,
-		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{Pods: j.Pods, Lease: j.Lease, RoomRetry: j.RoomRetry,
-		Timeout: d.RenderTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), Vanished: j.Vanished,
-		HealthEvery: d.HealthInterval, KeepRenders: d.RendersKeep, Resync: d.Resync, TeardownTimeout: d.TeardownTimeout})
+	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool), Pods: c.renders, Target: c.target,
+		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.Pods, Lease: j.Lease, RoomRetry: j.RoomRetry,
+		Timeout: d.RenderTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.Vanished,
+		HealthEvery: d.HealthInterval, KeepRenders: d.RendersKeep, ResyncInterval: d.Resync, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
-	return map[string]controller.Runner{"runs": runs, "tasks": tasks, "deliveries": deliveries}, func() { _ = bucket.Close() }, nil
+	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService}, func() { _ = bucket.Close() }, nil
 }
 
 // kube is what the controller reaches the cluster it runs in through: the job namespaces, where runs, agents' tasks
@@ -165,15 +165,15 @@ func inCluster() (kubernetes.Interface, error) {
 // inClusterConfig is the configuration of a client of the cluster the workload runs in, as its pod's ServiceAccount,
 // and that client.
 func inClusterConfig() (*rest.Config, kubernetes.Interface, error) {
-	kube, err := rest.InClusterConfig()
+	restConfig, err := rest.InClusterConfig()
 	if err != nil {
 		return nil, nil, fmt.Errorf("reaching the cluster from its pod: %w", err)
 	}
-	client, err := kubernetes.NewForConfig(kube)
+	client, err := kubernetes.NewForConfig(restConfig)
 	if err != nil {
 		return nil, nil, fmt.Errorf("making the cluster's client: %w", err)
 	}
-	return kube, client, nil
+	return restConfig, client, nil
 }
 
 // runCheckout fetches a run's commit into its workspace, the first container of a run's pod, from the run's

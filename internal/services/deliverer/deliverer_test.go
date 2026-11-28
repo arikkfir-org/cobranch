@@ -310,9 +310,9 @@ func (a archive) Put(_ context.Context, _, deliveryID uuid.UUID, container strin
 	return nil
 }
 
-var settings = deliverer.Settings{Pods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 10 * time.Minute,
-	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, Vanished: time.Minute, HealthEvery: 15 * time.Second,
-	KeepRenders: 10, Resync: 10 * time.Minute, TeardownTimeout: 10 * time.Minute}
+var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 10 * time.Minute,
+	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
+	KeepRenders: 10, ResyncInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute}
 
 // service is a Service over w, at now, delivering into a cluster of its own unless noCluster, and into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
@@ -344,7 +344,7 @@ func TestDispatch(t *testing.T) {
 		want      []string
 	}{
 		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "rendering"}},
-		{name: "no pods", settings: func(s *deliverer.Settings) { s.Pods = false },
+		{name: "no pods", settings: func(s *deliverer.Settings) { s.RunsPods = false },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods, and a delivery renders in one"}},
 		{name: "no cluster of its own", noCluster: true,
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation delivers to no cluster of its own"}},
@@ -394,8 +394,8 @@ func TestDispatchRenders(t *testing.T) {
 		t.Errorf("args = %q, want %q", r.Args, wantArgs)
 	}
 	token := r.Env["COBRANCH_TOKEN"]
-	if !strings.HasPrefix(token, "cbd_") || !slices.Equal(r.Masked, []string{token}) {
-		t.Errorf("token %q masked as %q, want a delivery token, masked", token, r.Masked)
+	if !strings.HasPrefix(token, "cbd_") || !slices.Equal(r.MaskedValues, []string{token}) {
+		t.Errorf("token %q masked as %q, want a delivery token, masked", token, r.MaskedValues)
 	}
 	for k, v := range map[string]string{"COBRANCH_SHA": d.SHA, "COBRANCH_GIT_URL": "http://git/acme/site.git",
 		"COBRANCH_UPLOAD_URL": "http://rest/v1/orgs/acme/repos/site/deliveries/7/manifests"} {

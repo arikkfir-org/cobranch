@@ -36,7 +36,7 @@ func (f *runFixture) agentRun(t *testing.T, old, sha string) runner.Run {
 	f.push(t, pushOf(f.website.ID, f.olivia, "pack-"+sha[:1], []git.RefUpdate{{Name: "refs/heads/main", Old: old, New: sha}},
 		commit(sha, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-"+sha[:1], "repository:\n  jobs:\n    ceiling: Developer\n"+agentJobsFile))
 	run := f.claim(t)
-	if run.Job != "ai/check" || run.Definition.Kind() != jobs.KindAgent {
+	if run.JobName != "ai/check" || run.Definition.Kind() != jobs.KindAgent {
 		t.Fatalf("Claim() = %+v, want ai/check's run", run)
 	}
 	return run

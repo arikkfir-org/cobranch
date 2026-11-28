@@ -94,8 +94,8 @@ type Artifact struct {
 	Title, Kind string
 	// Repo is the slug of the repository it is attached to; empty for none.
 	Repo string
-	// Head is its newest version's number.
-	Head int
+	// LatestVersion is its newest version's number.
+	LatestVersion int
 	// ETag names it as it is, for a version made from it.
 	ETag string
 	// Version is the version read, with its body; zero when none was.
@@ -115,10 +115,10 @@ type ArtifactVersion struct {
 // with Conversation, the private conversation of the task's assigner, about the organization, about the repository
 // Repo names or with the agent Agent names.
 type Chat struct {
-	Repo, Branch string
-	Issue        int64
-	Conversation bool
-	Agent        uuid.UUID
+	Repo, Branch   string
+	IssueNumber    int64
+	InConversation bool
+	AgentID        uuid.UUID
 }
 
 // ChatMessage is a message of a chat's thread, as the model reads it.
@@ -271,6 +271,6 @@ type Result struct {
 	CallID string
 	Name   string
 	Text   string
-	// Error says the call failed, Text saying why.
-	Error bool
+	// Failed says the call failed, Text saying why.
+	Failed bool
 }

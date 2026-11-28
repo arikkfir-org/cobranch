@@ -17,7 +17,7 @@ import (
 // agentRun is a queued run of job ai/site, which names agent site-checker, at a commit of main.
 func agentRun(change func(*runner.Run)) runner.Run {
 	r := scriptRun(nil)
-	r.Job = "ai/site"
+	r.JobName = "ai/site"
 	r.SHA = "0123456789abcdef0123456789abcdef01234567"
 	r.Definition = jobs.Job{Name: "ai/site", Permissions: jobs.DefaultPermissions,
 		Agent: &jobs.Agent{Name: "site-checker", Instructions: "Check the links."}}

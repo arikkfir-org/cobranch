@@ -31,7 +31,7 @@ type result struct {
 	CallID string `json:"callId"`
 	Name   string `json:"name"`
 	Text   string `json:"text"`
-	Error  bool   `json:"error,omitempty"`
+	Failed bool   `json:"error,omitempty"`
 	// Cut says Text is the first MaxOutput bytes of an output of Size bytes.
 	Cut  bool `json:"cut,omitempty"`
 	Size int  `json:"size,omitempty"`
@@ -51,7 +51,7 @@ func (r result) forModel() Result {
 	if r.Cut {
 		text += "\n\n[Cut: the output was " + strconv.Itoa(r.Size) + " bytes, and this is its first " + strconv.Itoa(len(r.Text)) + ".]"
 	}
-	return Result{CallID: r.CallID, Name: r.Name, Text: text, Error: r.Error}
+	return Result{CallID: r.CallID, Name: r.Name, Text: text, Failed: r.Failed}
 }
 
 // state is what a transcript says of its task: whether it ended, how many turns its model took, the calls of the last

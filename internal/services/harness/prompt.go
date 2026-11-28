@@ -77,17 +77,17 @@ func (r *run) followers(chat Chat) string {
 	switch {
 	case ownAgent(chat, r.work.Task.Agent.ID):
 		return assigner + " follows the task in a thread of their private conversation with you, which no one else reads"
-	case chat.Conversation && chat.Agent != uuid.Nil:
+	case chat.InConversation && chat.AgentID != uuid.Nil:
 		return assigner + " follows the task in a thread of their private conversation with another agent of the " +
 			"organization, which no one else reads"
-	case chat.Conversation && chat.Repo != "":
+	case chat.InConversation && chat.Repo != "":
 		return assigner + " follows the task in a thread of their private conversation about repository " + chat.Repo +
 			", which no one else reads"
-	case chat.Conversation:
+	case chat.InConversation:
 		return assigner + " follows the task in a thread of their private conversation about the organization, which no " +
 			"one else reads"
 	case chat.Branch != "":
 		return "People follow the task in a thread of branch " + chat.Branch + "'s chat"
 	}
-	return "People follow the task in a thread of issue #" + strconv.FormatInt(chat.Issue, 10) + "'s chat"
+	return "People follow the task in a thread of issue #" + strconv.FormatInt(chat.IssueNumber, 10) + "'s chat"
 }

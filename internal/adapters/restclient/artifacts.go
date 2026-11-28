@@ -101,7 +101,7 @@ func either[T any](created, found *T) *T {
 
 // artifact is a as the harness reads it, with its ETag.
 func artifact(a Artifact, etag string) harness.Artifact {
-	out := harness.Artifact{ID: a.Id, Title: a.Title, Kind: string(a.Kind), Head: int(deref(a.Head, 0)), ETag: etag}
+	out := harness.Artifact{ID: a.Id, Title: a.Title, Kind: string(a.Kind), LatestVersion: int(deref(a.Head, 0)), ETag: etag}
 	if a.Repository != nil {
 		out.Repo = a.Repository.Slug
 	}

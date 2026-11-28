@@ -56,7 +56,7 @@ func (s *RunStore) Claim(ctx context.Context, leaseUntil time.Time) (runner.Run,
 		}
 		return runner.Run{}, false, fmt.Errorf("decoding run %s's definition: %w", row.ID, err)
 	}
-	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, Job: row.Job,
+	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, JobName: row.Job,
 		OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, SHA: row.Sha, Ref: row.Ref, Event: row.Trigger, Definition: job, QueuedAt: row.QueuedAt}, true, nil
 }
 

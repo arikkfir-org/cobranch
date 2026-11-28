@@ -284,9 +284,9 @@ func (a archive) Put(_ context.Context, _, runID uuid.UUID, container string, lo
 	return nil
 }
 
-var settings = runner.Settings{Pods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, DefaultTimeout: time.Hour,
+var settings = runner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, DefaultTimeout: time.Hour,
 	MaxTimeout: 6 * time.Hour, ScriptImage: "bash:5", RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com",
-	LogLimit: 1024, Vanished: time.Minute}
+	LogLimit: 1024, VanishGrace: time.Minute}
 
 // id is a UUID that starts with prefix, a 4-character hex string, so the events name it.
 func id(prefix string) uuid.UUID {
@@ -299,7 +299,7 @@ func scriptRun(change func(*jobs.Job)) runner.Run {
 	if change != nil {
 		change(&job)
 	}
-	return runner.Run{ID: id("aaaa"), OrgID: id("0001"), RepoID: id("0002"), JobID: id("70b0"), Number: 7, Job: job.Name,
+	return runner.Run{ID: id("aaaa"), OrgID: id("0001"), RepoID: id("0002"), JobID: id("70b0"), Number: 7, JobName: job.Name,
 		OrgSlug: "acme", RepoSlug: "api", SHA: "abc123", Ref: "refs/heads/main", Event: json.RawMessage(`{"kind":"push"}`),
 		Definition: job}
 }
@@ -323,7 +323,7 @@ func TestDispatch(t *testing.T) {
 			wantEvents: []string{"claimed #7 until 09:02:00", "running"}},
 		{name: "a script in its own image", queued: []runner.Run{scriptRun(func(j *jobs.Job) { j.Image = "golang:1.27" })}, wantOK: true,
 			wantImage: "golang:1.27", wantEvents: []string{"claimed #7 until 09:02:00", "running"}},
-		{name: "an installation that runs no pods", queued: []runner.Run{scriptRun(nil)}, settings: func(s *runner.Settings) { s.Pods = false },
+		{name: "an installation that runs no pods", queued: []runner.Run{scriptRun(nil)}, settings: func(s *runner.Settings) { s.RunsPods = false },
 			wantOK: true, wantEvents: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods"}},
 		{name: "a pod jobs may not use", queued: []runner.Run{scriptRun(func(j *jobs.Job) {
 			j.Script, j.Pod = "", json.RawMessage(`{"hostNetwork":true,"containers":[{"name":"a","image":"b"}]}`)
@@ -423,8 +423,8 @@ func checkLaunch(t *testing.T, c *cluster, s *store, image string) {
 	if l.Image != image || !strings.HasPrefix(token, auth.PrefixRunToken) || !mapsEqual(l.Env, want) {
 		t.Errorf("launch = %+v, want image %s and env %v", l, image, want)
 	}
-	if !slices.Equal(l.Masked, []string{token, "s3cret"}) || l.Timeout != time.Hour || !l.Checkout || l.Script != "make" {
-		t.Errorf("launch masks %q, times out after %s, checks out %t, runs %q", l.Masked, l.Timeout, l.Checkout, l.Script)
+	if !slices.Equal(l.MaskedValues, []string{token, "s3cret"}) || l.Timeout != time.Hour || !l.Checkout || l.Script != "make" {
+		t.Errorf("launch masks %q, times out after %s, checks out %t, runs %q", l.MaskedValues, l.Timeout, l.Checkout, l.Script)
 	}
 	if got := s.tokens[l.Run.ID]; !got.Equal(now.Add(time.Hour + 15*time.Minute)) {
 		t.Errorf("token expires at %s", got)
@@ -662,7 +662,7 @@ func TestSchedule(t *testing.T) {
 // webhook, fails a run left running when pods went off once its pod counts as vanished, and sweeps without a cluster.
 func TestNoPods(t *testing.T) {
 	off := settings
-	off.Pods = false
+	off.RunsPods = false
 	tests := []struct {
 		name       string
 		store      *store

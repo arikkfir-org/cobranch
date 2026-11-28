@@ -27,7 +27,7 @@ func conversationCases() []chatCase {
 		{name: "a task asked in a conversation with its agent talks there and lists its tasks", conversation: &agents.Conversation{AgentID: scout},
 			tasks: queue(), turns: []harness.Turn{calling(call("a", "post_message", `{"body":"On it."}`)), calling(call("b", "tasks", `{}`)), done},
 			check: func(t *testing.T, c *cobranch, m *model) {
-				talkedIn(t, c, harness.Chat{Conversation: true, Agent: scout})
+				talkedIn(t, c, harness.Chat{InConversation: true, AgentID: scout})
 				containsAll(t, m.requests[0].System, "private conversation with you", "tasks lists what you work on")
 				if names := toolNames(m.requests[0]); !slices.Contains(names, "tasks") {
 					t.Errorf("the model is offered %v, without tasks", names)
@@ -56,7 +56,7 @@ func conversationCases() []chatCase {
 		{name: "a task asked in a conversation with another agent lists no tasks", conversation: &agents.Conversation{AgentID: other},
 			turns: posting,
 			check: func(t *testing.T, c *cobranch, m *model) {
-				talkedIn(t, c, harness.Chat{Conversation: true, Agent: other})
+				talkedIn(t, c, harness.Chat{InConversation: true, AgentID: other})
 				containsAll(t, m.requests[0].System, "private conversation with another agent")
 				if names := toolNames(m.requests[0]); slices.Contains(names, "tasks") {
 					t.Errorf("the model is offered %v, with tasks", names)
@@ -65,12 +65,12 @@ func conversationCases() []chatCase {
 		{name: "a task asked in a conversation about a repository", conversation: &agents.Conversation{RepoSlug: "website"}, branch: "tasks/7",
 			turns: posting,
 			check: func(t *testing.T, c *cobranch, m *model) {
-				talkedIn(t, c, harness.Chat{Conversation: true, Repo: "website"})
+				talkedIn(t, c, harness.Chat{InConversation: true, Repo: "website"})
 				containsAll(t, m.requests[0].System, "private conversation about repository website")
 			}},
 		{name: "a task asked in a conversation about the organization", conversation: &agents.Conversation{}, turns: posting,
 			check: func(t *testing.T, c *cobranch, m *model) {
-				talkedIn(t, c, harness.Chat{Conversation: true})
+				talkedIn(t, c, harness.Chat{InConversation: true})
 				containsAll(t, m.requests[0].System, "private conversation about the organization")
 			}},
 	}

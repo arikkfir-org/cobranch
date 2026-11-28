@@ -168,7 +168,7 @@ func (m *metered) meterAnswer(resp *http.Response) error {
 		slog.ErrorContext(ctx, "Reading what a turn spent failed", "provider", m.provider, "error", err)
 		return nil
 	}
-	u := agents.Usage{ID: uuid.New(), Model: m.model, Input: input, Output: output}
+	u := agents.Usage{ID: uuid.New(), Model: m.model, InputTokens: input, OutputTokens: output}
 	switch err := m.report(ctx, u); {
 	case err != nil && m.ended:
 		slog.WarnContext(ctx, "A turn answered after its task ended: its answer is withheld", "input_tokens", input,

@@ -55,7 +55,7 @@ func TestProxy(t *testing.T) {
 				t.Errorf("Next() through the proxy = %+v, %v", got, err)
 			}
 			sendStolen(t, proxy.URL+strings.TrimPrefix(tc.wantPath, "/base"))
-			if got := meter.reports(); len(got) != 2 || got[0].Model != "test-model" || got[0].Input != tc.wantInput || got[0].Output != tc.wantOutput ||
+			if got := meter.reports(); len(got) != 2 || got[0].Model != "test-model" || got[0].InputTokens != tc.wantInput || got[0].OutputTokens != tc.wantOutput ||
 				got[0].ID == uuid.Nil || got[0].ID == got[1].ID {
 				t.Errorf("the proxy reported %+v, want each turn once, %d tokens read and %d written", got, tc.wantInput, tc.wantOutput)
 			}
@@ -184,7 +184,7 @@ func TestProxyMeters(t *testing.T) {
 				provider.sent(), reports, s.wantStatus, s.wantSent, s.wantReports, s.wantAnswer)
 		}
 		for _, u := range reports {
-			if u.Input != 100 || u.Output != 10 || u.Model != "test-model" {
+			if u.InputTokens != 100 || u.OutputTokens != 10 || u.Model != "test-model" {
 				t.Errorf("%s: reported %+v, want the turn's tokens", s.name, u)
 			}
 		}
@@ -318,7 +318,7 @@ func (f *fakeMeter) RecordSpend(_ context.Context, u agents.Usage) (agents.Spend
 		f.errs = f.errs[1:]
 		return agents.Spend{}, err
 	}
-	return agents.Spend{Input: u.Input, Output: u.Output, Ended: f.end}, nil
+	return agents.Spend{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Ended: f.end}, nil
 }
 
 // reports are the reports the meter took, in order.

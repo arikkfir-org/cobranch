@@ -48,8 +48,8 @@ func (r *run) askThread(ctx context.Context, c Call) (string, error) {
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("waiting for an answer: %w", ctx.Err())
 	}
-	if moved := r.moveTo(ctx, agents.TaskRunning); moved != nil {
-		return "", errors.Join(err, moved)
+	if moveErr := r.moveTo(ctx, agents.TaskRunning); moveErr != nil {
+		return "", errors.Join(err, moveErr)
 	}
 	if err != nil {
 		return "", err
@@ -102,11 +102,11 @@ func (r *run) await(ctx context.Context, question uuid.UUID) ([]ChatMessage, err
 // awaitChange waits until the chat's updates after the cursor change the task's thread.
 func (r *run) awaitChange(ctx context.Context, chat Chat, after string) error {
 	for {
-		changed, next, err := r.cobranch.ChatUpdates(ctx, r.work.OrgSlug, chat, after)
+		changedIDs, next, err := r.cobranch.ChatUpdates(ctx, r.work.OrgSlug, chat, after)
 		if err != nil {
 			return fmt.Errorf("waiting for the chat's updates: %w", err)
 		}
-		if slices.Contains(changed, r.thread) {
+		if slices.Contains(changedIDs, r.thread) {
 			return nil
 		}
 		after = next

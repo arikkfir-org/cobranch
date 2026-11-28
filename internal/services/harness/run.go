@@ -62,7 +62,7 @@ func (h *Harness) Run(ctx context.Context) error {
 		slog.InfoContext(ctx, "Cobranch refused the task's token: the task ended, or the token expired", "error", err)
 		return nil
 	}
-	return failed(span, err)
+	return recordFailure(span, err)
 }
 
 // resume reads the task and its transcript, readies its workspace, and answers the run that carries it on; nil when
@@ -208,20 +208,20 @@ func (r *run) ask(ctx context.Context, s state) error {
 	defer span.End()
 	t, err := r.model.Next(ctx, r.request(s))
 	if errors.Is(err, ErrModelRefused) {
-		return failed(span, r.fail(ctx, "Asking the model failed: "+err.Error()))
+		return recordFailure(span, r.fail(ctx, "Asking the model failed: "+err.Error()))
 	}
 	if err != nil {
-		return failed(span, fmt.Errorf("asking the model for its next turn: %w", err))
+		return recordFailure(span, fmt.Errorf("asking the model for its next turn: %w", err))
 	}
 	for i := range t.Calls {
 		key, err := uuid.NewV7()
 		if err != nil {
-			return failed(span, fmt.Errorf("naming a call: %w", err))
+			return recordFailure(span, fmt.Errorf("naming a call: %w", err))
 		}
 		t.Calls[i].Key = key.String()
 	}
 	slog.InfoContext(ctx, "The model took a turn", "turn", s.turns+1, "calls", len(t.Calls), "stop", t.Stop)
-	return failed(span, r.append(ctx, agents.EntryTurn, recordable(t)))
+	return recordFailure(span, r.append(ctx, agents.EntryTurn, recordable(t)))
 }
 
 // fail ends the task as failed, for reason.
@@ -248,8 +248,8 @@ func (r *run) append(ctx context.Context, kind agents.EntryKind, body any) error
 	return nil
 }
 
-// failed records err, if any, on span, and returns it.
-func failed(span trace.Span, err error) error {
+// recordFailure records err, if any, on span, and returns it.
+func recordFailure(span trace.Span, err error) error {
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

@@ -130,9 +130,9 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 	if err != nil {
 		return fmt.Errorf("listening: %w", err)
 	}
-	pages := a.pages(cfg.URLs).Origin()
-	handler := server.AllowOrigin([]string{pages}, server.Handler(a.pattern,
-		server.Authenticate(cookie.Name, domain.sessions, pages, a.handler(version, pages, domain)),
+	pagesOrigin := a.pages(cfg.URLs).Origin()
+	handler := server.AllowOrigin([]string{pagesOrigin}, server.Handler(a.pattern,
+		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, a.handler(version, pagesOrigin, domain)),
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 	slog.InfoContext(ctx, "Starting the server", "schemaVersion", schema.Version(), "sessionCookie", cookie.Name)
 	if err := server.Serve(ctx, ln, handler, cfg.ShutdownTimeout); err != nil {
@@ -146,7 +146,7 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Pool) (services, func(), error) {
 	// The servers only read sessions: no provider, and settings that matter at sign-in alone. The Admin server shows
 	// the sign-up settings and providers the values give.
-	sessions := auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{})
+	authService := auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{})
 	orgStore := postgres.NewOrgStore(pool)
 	authorizer := auth.NewAuthorizer(orgStore)
 	administration, err := adminService(cfg, orgStore, authorizer)
@@ -170,7 +170,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	codeService.WithNotifier(changeHub)
 	agentStore := postgres.NewAgentStore(pool)
 	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub)
-	return services{sessions: sessions, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub),
+	return services{sessions: authService, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub),
 		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub), code: codeService,
 		issues:    issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub),
 		chats:     chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithAgents(agentService, agentStore),

@@ -79,7 +79,7 @@ func (s *Service) assign(ctx context.Context, run Run) error {
 	if branch == run.Ref {
 		branch = ""
 	}
-	t := RunTask{AgentID: agent.ID, Title: fmt.Sprintf("Run %d of %s at %s", run.Number, run.Job, short(run.SHA)),
+	t := RunTask{AgentID: agent.ID, Title: fmt.Sprintf("Run %d of %s at %s", run.Number, run.JobName, short(run.SHA)),
 		Instructions: run.Definition.Agent.Instructions, Branch: branch}
 	if _, err := s.store.StartTask(ctx, run, t); err != nil {
 		return fmt.Errorf("assigning run %s's task: %w", run.ID, err)

@@ -16,8 +16,8 @@ import (
 
 // visible answers orgs.ErrNotFound for a task that names a repository v doesn't read, of a kind whose guard held
 // lacks, or private to another than v, as for a task that isn't there.
-func (s *Service) visible(ctx context.Context, v Viewer, held []string, t Task) error {
-	if permission, ok := s.guards[t.Kind]; ok && !slices.Contains(held, permission) {
+func (s *Service) visible(ctx context.Context, v Viewer, permissions []string, t Task) error {
+	if permission, ok := s.kindPermissions[t.Kind]; ok && !slices.Contains(permissions, permission) {
 		return orgs.ErrNotFound
 	}
 	if t.HiddenFrom(auth.PrivateFor(ctx, v.ID)) {
@@ -44,24 +44,24 @@ func (s *Service) Tasks(ctx context.Context, v Viewer, orgID uuid.UUID, f TaskFi
 	ctx, span := tracer.Start(ctx, "agents.Service.Tasks", onOrg(orgID))
 	defer span.End()
 	if limit < 1 || limit > MaxPage {
-		return TaskPage{}, failed(span, "listing the tasks", invalid("limit", "limit.invalid", fmt.Sprintf("a page holds 1 to %d tasks", MaxPage)))
+		return TaskPage{}, recordFailure(span, "listing the tasks", invalid("limit", "limit.invalid", fmt.Sprintf("a page holds 1 to %d tasks", MaxPage)))
 	}
 	for _, state := range f.States {
 		if !slices.Contains(TaskStates, state) {
-			return TaskPage{}, failed(span, "listing the tasks", invalid("state", "task.state_invalid", "not a task state"))
+			return TaskPage{}, recordFailure(span, "listing the tasks", invalid("state", "task.state_invalid", "not a task state"))
 		}
 	}
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return TaskPage{}, failed(span, "listing the tasks", err)
+		return TaskPage{}, recordFailure(span, "listing the tasks", err)
 	}
 	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
 	if err != nil {
-		return TaskPage{}, failed(span, "listing the repositories the viewer reads", err)
+		return TaskPage{}, recordFailure(span, "listing the repositories the viewer reads", err)
 	}
-	tasks, err := s.store.Tasks(ctx, orgID, f, readable, s.hidden(held), limit+1)
+	tasks, err := s.store.Tasks(ctx, orgID, f, readable, s.hidden(permissions), limit+1)
 	if err != nil {
-		return TaskPage{}, failed(span, "listing the tasks", err)
+		return TaskPage{}, recordFailure(span, "listing the tasks", err)
 	}
 	page := TaskPage{Tasks: tasks}
 	if len(tasks) > limit {
@@ -91,16 +91,16 @@ func redact(tasks []Task, viewer uuid.UUID, drop bool) []Task {
 func (s *Service) Task(ctx context.Context, v Viewer, orgID uuid.UUID, number int64) (Task, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Task", onOrg(orgID, attribute.Int64("cobranch.task.number", number)))
 	defer span.End()
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return Task{}, failed(span, "finding the task", err)
+		return Task{}, recordFailure(span, "finding the task", err)
 	}
 	t, err := s.store.Task(ctx, orgID, number)
 	if err != nil {
-		return Task{}, failed(span, "finding the task", err)
+		return Task{}, recordFailure(span, "finding the task", err)
 	}
-	if err := s.visible(ctx, v, held, t); err != nil {
-		return Task{}, failed(span, "finding the task", err)
+	if err := s.visible(ctx, v, permissions, t); err != nil {
+		return Task{}, recordFailure(span, "finding the task", err)
 	}
 	return t, nil
 }
@@ -196,11 +196,11 @@ func (s *Service) Assign(ctx context.Context, v Viewer, orgID, agentID uuid.UUID
 	defer span.End()
 	t, err := s.Prepare(ctx, v, orgID, agentID, in)
 	if err != nil {
-		return Task{}, failed(span, "assigning the task", err)
+		return Task{}, recordFailure(span, "assigning the task", err)
 	}
 	t, err = s.store.Assign(ctx, v.ID, t)
 	if err != nil {
-		return Task{}, failed(span, "recording the task", err)
+		return Task{}, recordFailure(span, "recording the task", err)
 	}
 	span.SetAttributes(attribute.Int64("cobranch.task.number", t.Number))
 	return t, nil
@@ -211,24 +211,24 @@ func (s *Service) Assign(ctx context.Context, v Viewer, orgID, agentID uuid.UUID
 func (s *Service) CancelTask(ctx context.Context, v Viewer, orgID uuid.UUID, number, version int64) (Task, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.CancelTask", onOrg(orgID, attribute.Int64("cobranch.task.number", number)))
 	defer span.End()
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return Task{}, failed(span, "cancelling the task", err)
+		return Task{}, recordFailure(span, "cancelling the task", err)
 	}
 	t, err := s.store.Task(ctx, orgID, number)
 	if err != nil {
-		return Task{}, failed(span, "finding the task", err)
+		return Task{}, recordFailure(span, "finding the task", err)
 	}
-	if err := s.visible(ctx, v, held, t); err != nil {
-		return Task{}, failed(span, "finding the task", err)
+	if err := s.visible(ctx, v, permissions, t); err != nil {
+		return Task{}, recordFailure(span, "finding the task", err)
 	}
 	mine := t.AssignedBy != nil && t.AssignedBy.ID == v.ID
-	if !mine && !slices.Contains(held, orgs.PermPrincipalsManage) {
-		return Task{}, failed(span, "cancelling the task", fmt.Errorf("%w: cancelling another's task takes %s", auth.ErrForbidden, orgs.PermPrincipalsManage))
+	if !mine && !slices.Contains(permissions, orgs.PermPrincipalsManage) {
+		return Task{}, recordFailure(span, "cancelling the task", fmt.Errorf("%w: cancelling another's task takes %s", auth.ErrForbidden, orgs.PermPrincipalsManage))
 	}
 	if !t.State.Active() {
-		return Task{}, failed(span, "cancelling the task", ErrEnded)
+		return Task{}, recordFailure(span, "cancelling the task", ErrEnded)
 	}
 	t, err = s.store.Cancel(ctx, v.ID, orgID, number, version)
-	return t, failed(span, "cancelling the task", err)
+	return t, recordFailure(span, "cancelling the task", err)
 }

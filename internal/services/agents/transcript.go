@@ -175,11 +175,11 @@ func (s *Service) Work(ctx context.Context, v Viewer) (Work, error) {
 	defer span.End()
 	id, ok := working(ctx, v)
 	if !ok {
-		return Work{}, failed(span, "finding the task", fmt.Errorf("%w: only a task token works a task", auth.ErrForbidden))
+		return Work{}, recordFailure(span, "finding the task", fmt.Errorf("%w: only a task token works a task", auth.ErrForbidden))
 	}
 	w, err := s.store.TaskByID(ctx, id)
 	if err != nil {
-		return Work{}, failed(span, "finding the task", err)
+		return Work{}, recordFailure(span, "finding the task", err)
 	}
 	span.SetAttributes(attribute.String("cobranch.org.id", w.Task.OrgID.String()), attribute.Int64("cobranch.task.number", w.Task.Number))
 	return w, nil
@@ -211,14 +211,14 @@ func (s *Service) Transcript(ctx context.Context, v Viewer, orgID uuid.UUID, num
 	ctx, span := tracer.Start(ctx, "agents.Service.Transcript", onOrg(orgID, attribute.Int64("cobranch.task.number", number)))
 	defer span.End()
 	if limit < 1 || limit > MaxEntriesPage {
-		return nil, failed(span, "reading the transcript", invalid("limit", "limit.invalid", fmt.Sprintf("a page holds 1 to %d entries", MaxEntriesPage)))
+		return nil, recordFailure(span, "reading the transcript", invalid("limit", "limit.invalid", fmt.Sprintf("a page holds 1 to %d entries", MaxEntriesPage)))
 	}
 	t, err := s.readable(ctx, v, orgID, number)
 	if err != nil {
-		return nil, failed(span, "reading the transcript", err)
+		return nil, recordFailure(span, "reading the transcript", err)
 	}
 	entries, err := s.store.Entries(ctx, t.ID, max(after, 0), limit)
-	return entries, failed(span, "reading the transcript", err)
+	return entries, recordFailure(span, "reading the transcript", err)
 }
 
 // Append records entry e of one of the organization's tasks, the next of its transcript, and answers it and whether
@@ -231,19 +231,19 @@ func (s *Service) Append(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	defer span.End()
 	id, ok := working(ctx, v)
 	if !ok {
-		return Entry{}, false, failed(span, "appending to the transcript", fmt.Errorf("%w: only the task's own token appends to its transcript", auth.ErrForbidden))
+		return Entry{}, false, recordFailure(span, "appending to the transcript", fmt.Errorf("%w: only the task's own token appends to its transcript", auth.ErrForbidden))
 	}
 	t, err := s.store.Task(ctx, orgID, number)
 	switch {
 	case err != nil:
-		return Entry{}, false, failed(span, "finding the task", err)
+		return Entry{}, false, recordFailure(span, "finding the task", err)
 	case t.ID != id:
-		return Entry{}, false, failed(span, "appending to the transcript", fmt.Errorf("%w: a token appends to its own task's transcript", auth.ErrForbidden))
+		return Entry{}, false, recordFailure(span, "appending to the transcript", fmt.Errorf("%w: a token appends to its own task's transcript", auth.ErrForbidden))
 	}
 	change, err := ValidateEntry(e)
 	if err != nil {
-		return Entry{}, false, failed(span, "appending to the transcript", err)
+		return Entry{}, false, recordFailure(span, "appending to the transcript", err)
 	}
 	out, created, err := s.store.Append(ctx, v.ID, t.ID, e, change)
-	return out, created, failed(span, "appending to the transcript", err)
+	return out, created, recordFailure(span, "appending to the transcript", err)
 }

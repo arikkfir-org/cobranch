@@ -96,11 +96,11 @@ func ValidateImage(image string) (string, error) {
 
 // ValidateSecrets refuses an agent's secrets unless there are at most 50, each named as an environment variable the
 // harness doesn't set itself.
-func ValidateSecrets(named map[string]uuid.UUID) error {
-	if len(named) > MaxSecrets {
+func ValidateSecrets(secretIDsByEnv map[string]uuid.UUID) error {
+	if len(secretIDsByEnv) > MaxSecrets {
 		return invalid("secrets", "agent.secrets_invalid", "an agent receives at most 50 secrets")
 	}
-	for name, id := range named {
+	for name, id := range secretIDsByEnv {
 		upper := strings.ToUpper(name)
 		reserved := slices.ContainsFunc(reservedEnv, func(r string) bool {
 			return upper == r || (strings.HasSuffix(r, "_") && strings.HasPrefix(upper, r))
@@ -130,8 +130,8 @@ func (s *Service) ProviderNames() []string {
 
 // shown leaves out the names of the providers' secrets unless the viewer, who holds held at the organization, manages
 // secrets there.
-func shown(held []string, list ...ModelProvider) []ModelProvider {
-	if !slices.Contains(held, secrets.PermManage) {
+func shown(permissions []string, list ...ModelProvider) []ModelProvider {
+	if !slices.Contains(permissions, secrets.PermManage) {
 		for i := range list {
 			list[i].SecretName = ""
 		}
@@ -143,30 +143,30 @@ func shown(held []string, list ...ModelProvider) []ModelProvider {
 func (s *Service) ModelProviders(ctx context.Context, v Viewer, orgID uuid.UUID) ([]ModelProvider, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.ModelProviders", onOrg(orgID))
 	defer span.End()
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return nil, failed(span, "listing the model providers", err)
+		return nil, recordFailure(span, "listing the model providers", err)
 	}
 	list, err := s.store.ModelProviders(ctx, orgID)
 	if err != nil {
-		return nil, failed(span, "listing the model providers", err)
+		return nil, recordFailure(span, "listing the model providers", err)
 	}
-	return shown(held, list...), nil
+	return shown(permissions, list...), nil
 }
 
 // ModelProvider finds a provider the organization added, by name; it takes org.read.
 func (s *Service) ModelProvider(ctx context.Context, v Viewer, orgID uuid.UUID, name string) (ModelProvider, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.ModelProvider", onOrg(orgID, attribute.String("cobranch.model_provider", name)))
 	defer span.End()
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return ModelProvider{}, failed(span, "finding the model provider", err)
+		return ModelProvider{}, recordFailure(span, "finding the model provider", err)
 	}
 	p, err := s.store.ModelProvider(ctx, orgID, name)
 	if err != nil {
-		return ModelProvider{}, failed(span, "finding the model provider", err)
+		return ModelProvider{}, recordFailure(span, "finding the model provider", err)
 	}
-	return shown(held, p)[0], nil
+	return shown(permissions, p)[0], nil
 }
 
 // SetModelProvider adds a provider to the organization, or names another secret for the one it has, with the
@@ -176,25 +176,25 @@ func (s *Service) ModelProvider(ctx context.Context, v Viewer, orgID uuid.UUID, 
 func (s *Service) SetModelProvider(ctx context.Context, v Viewer, orgID uuid.UUID, name string, secretID uuid.UUID, version int64) (ModelProvider, bool, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.SetModelProvider", onOrg(orgID, attribute.String("cobranch.model_provider", name)))
 	defer span.End()
-	held, err := s.require(ctx, v, orgID, orgs.PermManage)
+	permissions, err := s.require(ctx, v, orgID, orgs.PermManage)
 	if err != nil {
-		return ModelProvider{}, false, failed(span, "setting the model provider", err)
+		return ModelProvider{}, false, recordFailure(span, "setting the model provider", err)
 	}
 	if !slices.Contains(s.providers, name) {
-		return ModelProvider{}, false, failed(span, "setting the model provider", orgs.ErrNotFound)
+		return ModelProvider{}, false, recordFailure(span, "setting the model provider", orgs.ErrNotFound)
 	}
 	repoID, err := s.store.SecretRepository(ctx, orgID, secretID)
 	if errors.Is(err, orgs.ErrNotFound) || (err == nil && repoID != uuid.Nil) {
 		err = invalid("secretId", "model_provider.secret_invalid", "a provider's key is one of the organization's own secrets")
 	}
 	if err != nil {
-		return ModelProvider{}, false, failed(span, "setting the model provider", err)
+		return ModelProvider{}, false, recordFailure(span, "setting the model provider", err)
 	}
 	p, created, err := s.store.SetModelProvider(ctx, v.ID, orgID, name, secretID, version)
 	if err != nil {
-		return ModelProvider{}, false, failed(span, "setting the model provider", err)
+		return ModelProvider{}, false, recordFailure(span, "setting the model provider", err)
 	}
-	return shown(held, p)[0], created, nil
+	return shown(permissions, p)[0], created, nil
 }
 
 // RemoveModelProvider removes a provider from the organization, at version or at any version for AnyVersion; it takes
@@ -203,9 +203,9 @@ func (s *Service) RemoveModelProvider(ctx context.Context, v Viewer, orgID uuid.
 	ctx, span := tracer.Start(ctx, "agents.Service.RemoveModelProvider", onOrg(orgID, attribute.String("cobranch.model_provider", name)))
 	defer span.End()
 	if _, err := s.require(ctx, v, orgID, orgs.PermManage); err != nil {
-		return failed(span, "removing the model provider", err)
+		return recordFailure(span, "removing the model provider", err)
 	}
-	return failed(span, "removing the model provider", s.store.RemoveModelProvider(ctx, v.ID, orgID, name, version))
+	return recordFailure(span, "removing the model provider", s.store.RemoveModelProvider(ctx, v.ID, orgID, name, version))
 }
 
 // SetModel puts one of the organization's agents on a model of a provider the organization added, or on none with
@@ -215,20 +215,20 @@ func (s *Service) SetModel(ctx context.Context, v Viewer, orgID, id uuid.UUID, p
 	ctx, span := tracer.Start(ctx, "agents.Service.SetModel", onOrg(orgID, attribute.String("cobranch.agent.id", id.String())))
 	defer span.End()
 	if err := person(v, "picks no model"); err != nil {
-		return Agent{}, failed(span, "picking the agent's model", err)
+		return Agent{}, recordFailure(span, "picking the agent's model", err)
 	}
 	if _, err := s.require(ctx, v, orgID, orgs.PermPrincipalsManage); err != nil {
-		return Agent{}, failed(span, "picking the agent's model", err)
+		return Agent{}, recordFailure(span, "picking the agent's model", err)
 	}
 	provider, model, err := ValidateModel(provider, model)
 	if err != nil {
-		return Agent{}, failed(span, "picking the agent's model", err)
+		return Agent{}, recordFailure(span, "picking the agent's model", err)
 	}
 	if _, err := s.organizations(ctx, orgID, id); err != nil {
-		return Agent{}, failed(span, "picking the agent's model", err)
+		return Agent{}, recordFailure(span, "picking the agent's model", err)
 	}
 	a, err := s.store.SetModel(ctx, v.ID, orgID, id, version, provider, model)
-	return a, failed(span, "picking the agent's model", err)
+	return a, recordFailure(span, "picking the agent's model", err)
 }
 
 // SetImage names the container image the tasks of one of the organization's agents run in, or the installation's
@@ -239,50 +239,50 @@ func (s *Service) SetImage(ctx context.Context, v Viewer, orgID, id uuid.UUID, i
 	ctx, span := tracer.Start(ctx, "agents.Service.SetImage", onOrg(orgID, attribute.String("cobranch.agent.id", id.String())))
 	defer span.End()
 	if err := person(v, "names no image"); err != nil {
-		return Agent{}, failed(span, "naming the agent's image", err)
+		return Agent{}, recordFailure(span, "naming the agent's image", err)
 	}
 	if _, err := s.require(ctx, v, orgID, orgs.PermPrincipalsManage); err != nil {
-		return Agent{}, failed(span, "naming the agent's image", err)
+		return Agent{}, recordFailure(span, "naming the agent's image", err)
 	}
 	image, err := ValidateImage(image)
 	if err != nil {
-		return Agent{}, failed(span, "naming the agent's image", err)
+		return Agent{}, recordFailure(span, "naming the agent's image", err)
 	}
 	if _, err := s.organizations(ctx, orgID, id); err != nil {
-		return Agent{}, failed(span, "naming the agent's image", err)
+		return Agent{}, recordFailure(span, "naming the agent's image", err)
 	}
 	a, err := s.store.SetImage(ctx, v.ID, orgID, id, version, image)
-	return a, failed(span, "naming the agent's image", err)
+	return a, recordFailure(span, "naming the agent's image", err)
 }
 
 // SetSecrets names the secrets the tasks of one of the organization's agents receive, each an environment variable
 // from one of the organization's secrets, at version or at any version for AnyVersion, and answers the agent. It
 // takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A
 // repository's agent names its secrets in main's /cobranch.yaml: ErrDeclared.
-func (s *Service) SetSecrets(ctx context.Context, v Viewer, orgID, id uuid.UUID, named map[string]uuid.UUID, version int64) (Agent, error) {
+func (s *Service) SetSecrets(ctx context.Context, v Viewer, orgID, id uuid.UUID, secretIDsByEnv map[string]uuid.UUID, version int64) (Agent, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.SetSecrets", onOrg(orgID, attribute.String("cobranch.agent.id", id.String())))
 	defer span.End()
 	if err := person(v, "names no secrets"); err != nil {
-		return Agent{}, failed(span, "naming the agent's secrets", err)
+		return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 	}
 	if _, err := s.require(ctx, v, orgID, orgs.PermPrincipalsManage); err != nil {
-		return Agent{}, failed(span, "naming the agent's secrets", err)
+		return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 	}
-	if err := ValidateSecrets(named); err != nil {
-		return Agent{}, failed(span, "naming the agent's secrets", err)
+	if err := ValidateSecrets(secretIDsByEnv); err != nil {
+		return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 	}
 	if _, err := s.organizations(ctx, orgID, id); err != nil {
-		return Agent{}, failed(span, "naming the agent's secrets", err)
+		return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 	}
-	for name, secretID := range named {
+	for name, secretID := range secretIDsByEnv {
 		_, err := s.store.SecretRepository(ctx, orgID, secretID)
 		if errors.Is(err, orgs.ErrNotFound) {
 			err = invalid("secrets", "agent.secrets_invalid", fmt.Sprintf("%q names none of the organization's secrets", name))
 		}
 		if err != nil {
-			return Agent{}, failed(span, "naming the agent's secrets", err)
+			return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 		}
 	}
-	a, err := s.store.SetSecrets(ctx, v.ID, orgID, id, version, named)
-	return a, failed(span, "naming the agent's secrets", err)
+	a, err := s.store.SetSecrets(ctx, v.ID, orgID, id, version, secretIDsByEnv)
+	return a, recordFailure(span, "naming the agent's secrets", err)
 }

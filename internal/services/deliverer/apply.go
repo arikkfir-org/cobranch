@@ -70,21 +70,21 @@ func (s *Service) deliver(ctx context.Context, target Target, a Apply) Outcome {
 	if err := target.Prepare(ctx, env); err != nil {
 		return failure(a, a.Inventory, "preparing namespace "+a.Namespace+" failed: "+unrefused(err))
 	}
-	applied, err := target.Apply(ctx, env, a.Manifests)
+	appliedObjects, err := target.Apply(ctx, env, a.Manifests)
 	switch {
 	case errors.Is(err, ErrRefused):
-		return failure(a, merged(a.Inventory, applied), "the cluster refused the render: "+unrefused(err))
+		return failure(a, merged(a.Inventory, appliedObjects), "the cluster refused the render: "+unrefused(err))
 	case err != nil:
-		return failure(a, merged(a.Inventory, applied), "applying failed: "+err.Error())
+		return failure(a, merged(a.Inventory, appliedObjects), "applying failed: "+err.Error())
 	}
-	if err := target.Prune(ctx, env, a.Inventory, applied); err != nil {
-		return failure(a, merged(applied, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
+	if err := target.Prune(ctx, env, a.Inventory, appliedObjects); err != nil {
+		return failure(a, merged(appliedObjects, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
 	}
-	read, health, err := target.Health(ctx, applied)
+	liveObjects, health, err := target.Health(ctx, appliedObjects)
 	if err != nil {
-		read, health = applied, code.Unknown
+		liveObjects, health = appliedObjects, code.Unknown
 	}
-	return Outcome{Apply: a, Inventory: read, Health: health, State: code.DeliverySucceeded, Report: report(health, read)}
+	return Outcome{Apply: a, Inventory: liveObjects, Health: health, State: code.DeliverySucceeded, Report: report(health, liveObjects)}
 }
 
 // unrefused is err's message without ErrRefused's name, which the reason says in its own words.
@@ -175,11 +175,11 @@ func (s *Service) readEnvironment(ctx context.Context, env Environment) error {
 	if err != nil {
 		return fmt.Errorf("listing environment %s's objects: %w", env.ID, err)
 	}
-	read, health, err := target.Health(ctx, objects)
+	liveObjects, health, err := target.Health(ctx, objects)
 	if err != nil {
 		return fmt.Errorf("reading environment %s's health: %w", env.ID, err)
 	}
-	if err := s.store.SetHealth(ctx, env.ID, read, health, report(health, read)); err != nil {
+	if err := s.store.SetHealth(ctx, env.ID, liveObjects, health, report(health, liveObjects)); err != nil {
 		return fmt.Errorf("recording environment %s's health: %w", env.ID, err)
 	}
 	s.markRead(env.ID)
@@ -190,14 +190,14 @@ func (s *Service) readEnvironment(ctx context.Context, env Environment) error {
 func (s *Service) markRead(id uuid.UUID) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.read[id] = s.now()
+	s.lastHealthRead[id] = s.now()
 }
 
 // due reports whether the environment's health wasn't read within HealthEvery.
 func (s *Service) due(id uuid.UUID) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	at, ok := s.read[id]
+	at, ok := s.lastHealthRead[id]
 	return !ok || s.now().Sub(at) >= s.settings.HealthEvery
 }
 
@@ -209,9 +209,9 @@ func (s *Service) keepRead(envs []Environment) {
 	for _, e := range envs {
 		live[e.ID] = true
 	}
-	for id := range s.read {
+	for id := range s.lastHealthRead {
 		if !live[id] {
-			delete(s.read, id)
+			delete(s.lastHealthRead, id)
 		}
 	}
 }

@@ -143,18 +143,18 @@ func TestRecordSpendStore(t *testing.T) {
 		want  error
 		spend agents.Spend
 	}{
-		{name: "a call", task: task.ID, usage: agents.Usage{ID: first, Model: "test-model", Input: 100_000, Output: 10_000},
-			spend: agents.Spend{Spent: 450_000, Input: 100_000, Output: 10_000, Cap: 1_000_000}},
-		{name: "a repeat counts once", task: task.ID, usage: agents.Usage{ID: first, Model: "test-model", Input: 100_000, Output: 10_000},
-			spend: agents.Spend{Spent: 450_000, Input: 100_000, Output: 10_000, Cap: 1_000_000}},
-		{name: "another model of the organization's, at its prices", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "small-model", Input: 50_000},
-			spend: agents.Spend{Spent: 500_000, Input: 150_000, Output: 10_000, Cap: 1_000_000}},
-		{name: "a model it hasn't added, at its agent's model's", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "other-model", Output: 20_000},
-			spend: agents.Spend{Spent: 800_000, Input: 150_000, Output: 30_000, Cap: 1_000_000}},
-		{name: "the call that reaches the cap ends the task", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "test-model", Input: 70_000},
-			spend: agents.Spend{Spent: 1_010_000, Input: 220_000, Output: 30_000, Cap: 1_000_000, Ended: true}},
-		{name: "a call once it ended", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "test-model", Input: 1}, want: agents.ErrEnded},
-		{name: "a task that isn't there", task: uuid.New(), usage: agents.Usage{ID: uuid.New(), Model: "test-model", Input: 1}, want: orgs.ErrNotFound},
+		{name: "a call", task: task.ID, usage: agents.Usage{ID: first, Model: "test-model", InputTokens: 100_000, OutputTokens: 10_000},
+			spend: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
+		{name: "a repeat counts once", task: task.ID, usage: agents.Usage{ID: first, Model: "test-model", InputTokens: 100_000, OutputTokens: 10_000},
+			spend: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
+		{name: "another model of the organization's, at its prices", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "small-model", InputTokens: 50_000},
+			spend: agents.Spend{Spent: 500_000, InputTokens: 150_000, OutputTokens: 10_000, Cap: 1_000_000}},
+		{name: "a model it hasn't added, at its agent's model's", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "other-model", OutputTokens: 20_000},
+			spend: agents.Spend{Spent: 800_000, InputTokens: 150_000, OutputTokens: 30_000, Cap: 1_000_000}},
+		{name: "the call that reaches the cap ends the task", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 70_000},
+			spend: agents.Spend{Spent: 1_010_000, InputTokens: 220_000, OutputTokens: 30_000, Cap: 1_000_000, Ended: true}},
+		{name: "a call once it ended", task: task.ID, usage: agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 1}, want: agents.ErrEnded},
+		{name: "a task that isn't there", task: uuid.New(), usage: agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 1}, want: orgs.ErrNotFound},
 	}
 	for _, s := range steps {
 		got, err := f.a.RecordSpend(ctx, s.task, s.usage)

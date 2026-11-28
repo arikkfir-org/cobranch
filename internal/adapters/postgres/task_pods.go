@@ -48,7 +48,7 @@ type startRow struct {
 // taskToStart is the domain's view of a startRow.
 func taskToStart(r startRow) (taskrunner.Task, error) {
 	t := taskrunner.Task{ID: r.ID, OrgID: r.OrgID, AgentID: r.AgentID, Number: r.Number, OrgSlug: r.OrgSlug, KeyID: orNil(r.KeyID),
-		Image: r.Image, Pods: int(r.Attempt)}
+		Image: r.Image, PodCount: int(r.Attempt)}
 	if r.Provider != nil && r.Model != nil {
 		t.Provider, t.Model = *r.Provider, *r.Model
 	}
@@ -171,14 +171,14 @@ func (s *TaskPodStore) Fail(ctx context.Context, taskID uuid.UUID, reason string
 }
 
 // Active lists the tasks that run or wait (taskrunner.Store).
-func (s *TaskPodStore) Active(ctx context.Context) ([]taskrunner.Active, error) {
+func (s *TaskPodStore) Active(ctx context.Context) ([]taskrunner.ActiveTask, error) {
 	rows, err := s.db.Everywhere(controllerQueues).ActiveTasks(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing the running tasks: %w", err)
 	}
-	out := make([]taskrunner.Active, 0, len(rows))
+	out := make([]taskrunner.ActiveTask, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, taskrunner.Active{ID: r.ID, OrgID: r.OrgID, Number: r.Number, State: agents.TaskState(r.State), StartedAt: r.StartedAt,
+		out = append(out, taskrunner.ActiveTask{ID: r.ID, OrgID: r.OrgID, Number: r.Number, State: agents.TaskState(r.State), StartedAt: r.StartedAt,
 			Pod: int(r.Attempt), PodStartedAt: r.PodStartedAt, TokenAt: r.TokenAt, StateAt: r.StateAt, Stopped: r.Stopped, Stops: int(r.Stops),
 			Answered: r.Answered})
 	}

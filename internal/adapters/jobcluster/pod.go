@@ -56,7 +56,7 @@ func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
 		return fmt.Errorf("encoding delivery %s's render pod: %w", r.Delivery.ID, err)
 	}
 	return c.start(ctx, renders, runner.Launch{Run: runner.Run{ID: r.Delivery.ID, OrgID: r.Delivery.OrgID}, Pod: spec, Env: r.Env,
-		Masked: r.Masked, Checkout: true, Timeout: r.Timeout})
+		MaskedValues: r.MaskedValues, Checkout: true, Timeout: r.Timeout})
 }
 
 // start creates the pod of the workload l launches, and its Secret.
@@ -235,7 +235,7 @@ func envOf(l runner.Launch, secret string) []corev1.EnvVar {
 
 // secretOf is the run's Secret, which pod owns: its variables, its event, its script, and the values its logs mask.
 func secretOf(l runner.Launch, pod *corev1.Pod) (*corev1.Secret, error) {
-	masked, err := json.Marshal(l.Masked)
+	masked, err := json.Marshal(l.MaskedValues)
 	if err != nil {
 		return nil, fmt.Errorf("encoding run %s's masked values: %w", l.Run.ID, err)
 	}

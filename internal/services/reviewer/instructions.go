@@ -57,19 +57,19 @@ func (rv *review) instructions(ctx context.Context, s git.ReviewSettings) (strin
 // includer reads the files of main that patterns name, each once, in the order the patterns name them, until it has
 // read MaxIncluded bytes or listed maxIncludeDirs directories.
 type includer struct {
-	rv    *review
-	left  int
-	dirs  int
-	seen  map[string]bool
-	files []code.File
+	rv        *review
+	bytesLeft int
+	dirs      int
+	seen      map[string]bool
+	files     []code.File
 }
 
 // included reads the files of main that patterns name: a path names its file, a pattern the files it matches.
 // Binary files, symlinks, and a path main lacks are left out, as is one that names no file within the repository.
 func (rv *review) included(ctx context.Context, patterns []string) ([]code.File, error) {
-	in := &includer{rv: rv, left: MaxIncluded, seen: map[string]bool{}}
-	for _, written := range patterns {
-		p, ok := cleaned(written)
+	in := &includer{rv: rv, bytesLeft: MaxIncluded, seen: map[string]bool{}}
+	for _, pattern := range patterns {
+		p, ok := cleaned(pattern)
 		if !ok {
 			continue
 		}
@@ -88,7 +88,7 @@ func (rv *review) included(ctx context.Context, patterns []string) ([]code.File,
 
 // file reads the file at name, unless it read it already or has nothing left to read.
 func (in *includer) file(ctx context.Context, name string) error {
-	if in.seen[name] || in.left <= 0 {
+	if in.seen[name] || in.bytesLeft <= 0 {
 		return nil
 	}
 	in.seen[name] = true
@@ -99,18 +99,18 @@ func (in *includer) file(ctx context.Context, name string) error {
 	if err != nil {
 		return fmt.Errorf("reading %s's %s: %w", git.DefaultBranch, name, err)
 	}
-	if len(f.Text) > in.left {
-		f.Text = strings.ToValidUTF8(f.Text[:in.left], "") + fmt.Sprintf("\n\n[Cut: the files included hold more than %d bytes.]", MaxIncluded)
-		in.left = 0
+	if len(f.Text) > in.bytesLeft {
+		f.Text = strings.ToValidUTF8(f.Text[:in.bytesLeft], "") + fmt.Sprintf("\n\n[Cut: the files included hold more than %d bytes.]", MaxIncluded)
+		in.bytesLeft = 0
 	}
-	in.left -= len(f.Text)
+	in.bytesLeft -= len(f.Text)
 	in.files = append(in.files, f)
 	return nil
 }
 
 // walk reads the files under dir that pattern matches, listing only the directories that may hold some.
 func (in *includer) walk(ctx context.Context, dir, pattern string) error {
-	if in.dirs >= maxIncludeDirs || in.left <= 0 {
+	if in.dirs >= maxIncludeDirs || in.bytesLeft <= 0 {
 		return nil
 	}
 	in.dirs++

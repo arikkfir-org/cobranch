@@ -263,7 +263,7 @@ func TestChats(t *testing.T) {
 	a := &api{}
 	c, _ := client(t, a)
 	ctx, message := context.Background(), uuid.MustParse("0190f1b2-0000-7000-8000-000000000073")
-	branch, issue := harness.Chat{Repo: "website", Branch: "fix/header"}, harness.Chat{Issue: 12}
+	branch, issue := harness.Chat{Repo: "website", Branch: "fix/header"}, harness.Chat{IssueNumber: 12}
 	messages, err := c.Thread(ctx, "acme", branch, threadID)
 	if err != nil || len(messages) != 3 || messages[0].Author != "Olivia" || messages[0].Body != "Please sweep." || messages[0].Task != 0 ||
 		messages[1].Task != 7 || !messages[2].Deleted || messages[2].Author != "" {

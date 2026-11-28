@@ -167,10 +167,10 @@ func (a api) RecordMyTaskSpend(ctx context.Context, req RecordMyTaskSpendRequest
 		return nil, err
 	}
 	b := req.Body
-	spend, err := a.agents.RecordSpend(ctx, v, agents.Usage{ID: b.Id, Model: b.Model, Input: b.InputTokens, Output: b.OutputTokens})
+	spend, err := a.agents.RecordSpend(ctx, v, agents.Usage{ID: b.Id, Model: b.Model, InputTokens: b.InputTokens, OutputTokens: b.OutputTokens})
 	if err != nil {
 		return nil, fail(err, "task")
 	}
-	return RecordMyTaskSpend200JSONResponse{Spent: usd(spend.Spent), InputTokens: spend.Input, OutputTokens: spend.Output, Cap: optionalUSD(spend.Cap),
+	return RecordMyTaskSpend200JSONResponse{Spent: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }

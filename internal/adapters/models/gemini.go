@@ -154,7 +154,7 @@ func geminiContentOf(m harness.Message) geminiContent {
 	out := geminiContent{Role: "user"}
 	for _, r := range m.Results {
 		key := "output"
-		if r.Error {
+		if r.Failed {
 			key = "error"
 		}
 		response, _ := json.Marshal(map[string]string{key: r.Text}) // a map of strings always marshals

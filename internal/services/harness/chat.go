@@ -50,11 +50,11 @@ func (r *run) chat() (Chat, bool) {
 	case r.kit.Quiet:
 		return Chat{}, false
 	case c != nil:
-		return Chat{Conversation: true, Repo: c.RepoSlug, Agent: c.AgentID}, true
+		return Chat{InConversation: true, Repo: c.RepoSlug, AgentID: c.AgentID}, true
 	case t.Branch != "":
 		return Chat{Repo: t.RepoSlug, Branch: t.Branch}, true
 	case r.work.IssueNumber != 0:
-		return Chat{Issue: r.work.IssueNumber}, true
+		return Chat{IssueNumber: r.work.IssueNumber}, true
 	}
 	return Chat{}, false
 }
@@ -91,20 +91,20 @@ func (r *run) showThread(messages []ChatMessage) string {
 		return "The thread has no messages."
 	}
 	const room = MaxOutput - 256
-	shown, size := make([]string, 0, len(messages)), 0
+	shownMessages, size := make([]string, 0, len(messages)), 0
 	for i := len(messages) - 1; i >= 0; i-- {
 		m := r.showMessage(messages[i])
-		if size+len(m) > room && len(shown) > 0 {
+		if size+len(m) > room && len(shownMessages) > 0 {
 			break
 		}
-		shown, size = append(shown, cut(m, room)), size+len(m)+2
+		shownMessages, size = append(shownMessages, cut(m, room)), size+len(m)+2
 	}
 	var b strings.Builder
-	if left := len(messages) - len(shown); left > 0 {
-		b.WriteString("[" + strconv.Itoa(left) + " older messages left out]\n\n")
+	if omittedCount := len(messages) - len(shownMessages); omittedCount > 0 {
+		b.WriteString("[" + strconv.Itoa(omittedCount) + " older messages left out]\n\n")
 	}
-	for i := len(shown) - 1; i >= 0; i-- {
-		b.WriteString(shown[i])
+	for i := len(shownMessages) - 1; i >= 0; i-- {
+		b.WriteString(shownMessages[i])
 		if i > 0 {
 			b.WriteString("\n\n")
 		}

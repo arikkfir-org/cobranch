@@ -187,7 +187,7 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	}
 	healthy := code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Healthy"}
 	read, created := inventory(code.Healthy, "site", "settings"), time.Date(2026, 11, 5, 9, 0, 0, 0, time.UTC)
-	read[1].Ready, read[1].Created = "1/1", &created
+	read[1].Ready, read[1].CreatedAt = "1/1", &created
 	if err := f.d.SetHealth(ctx, d.EnvironmentID, read, code.Healthy, healthy); err != nil {
 		t.Fatalf("SetHealth() = %v", err)
 	}

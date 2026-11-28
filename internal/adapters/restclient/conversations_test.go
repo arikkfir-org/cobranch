@@ -114,9 +114,9 @@ func TestConversations(t *testing.T) {
 		chat harness.Chat
 		path string
 	}{
-		{name: "organization", chat: harness.Chat{Conversation: true}, path: "/v1/orgs/acme/conversation"},
-		{name: "repository", chat: harness.Chat{Conversation: true, Repo: "website"}, path: "/v1/orgs/acme/repos/website/conversation"},
-		{name: "agent", chat: harness.Chat{Conversation: true, Agent: agentID}, path: "/v1/orgs/acme/agents/" + agentID.String() + "/conversation"},
+		{name: "organization", chat: harness.Chat{InConversation: true}, path: "/v1/orgs/acme/conversation"},
+		{name: "repository", chat: harness.Chat{InConversation: true, Repo: "website"}, path: "/v1/orgs/acme/repos/website/conversation"},
+		{name: "agent", chat: harness.Chat{InConversation: true, AgentID: agentID}, path: "/v1/orgs/acme/agents/" + agentID.String() + "/conversation"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

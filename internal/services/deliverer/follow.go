@@ -69,12 +69,12 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 // pod, which ok says it has, ended: Failed with the pod, or when the pod vanished, outlived its timeout or ended without
 // uploading.
 func (s *Service) follow(ctx context.Context, w Working, pod runner.Pod, ok bool) error {
-	ran := s.now().Sub(w.StartedAt)
+	elapsed := s.now().Sub(w.StartedAt)
 	switch {
 	case w.Rendered || w.State == code.DeliveryApplying:
 		_, err := s.apply(ctx, w)
 		return err
-	case !ok && ran < s.settings.Vanished:
+	case !ok && elapsed < s.settings.VanishGrace:
 		return nil
 	case !ok:
 		return s.end(ctx, w, because("its render pod vanished"))
@@ -87,7 +87,7 @@ func (s *Service) follow(ctx context.Context, w Working, pod runner.Pod, ok bool
 		return s.end(ctx, w, because("its render pod ended without uploading a render"))
 	case pod.Outcome == runner.Failed:
 		return s.end(ctx, w, func(logs map[string][]byte) string { return renderFailure(logs, pod.Reason) })
-	case ran > s.settings.Timeout+lateSlack:
+	case elapsed > s.settings.Timeout+lateSlack:
 		return s.end(ctx, w, because("rendering timed out after "+s.settings.Timeout.String()+" without its pod running"))
 	}
 	return nil
@@ -153,11 +153,11 @@ func (s *Service) Sweep(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.Sweep")
 	defer span.End()
 	defer func() { record(span, err) }()
-	dropped, err := s.store.DropTokens(ctx)
+	droppedCount, err := s.store.DropTokens(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting the tokens of ended deliveries: %w", err)
 	}
-	span.SetAttributes(attribute.Int64("cobranch.delivery_tokens.dropped", dropped))
+	span.SetAttributes(attribute.Int64("cobranch.delivery_tokens.dropped", droppedCount))
 	renders, err := s.store.DropRenders(ctx, s.settings.KeepRenders)
 	if err != nil {
 		return fmt.Errorf("deleting old renders: %w", err)

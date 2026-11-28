@@ -210,7 +210,7 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 			return err
 		}
 		_, err = q.InsertSpend(ctx, queries.InsertSpendParams{TaskID: taskID, ID: u.ID, OrgID: t.OrgID, AgentID: t.AgentID,
-			Provider: provider, Model: u.Model, InputTokens: u.Input, OutputTokens: u.Output, Cost: int64(priced.Cost(u.Input, u.Output))})
+			Provider: provider, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Cost: int64(priced.Cost(u.InputTokens, u.OutputTokens))})
 		if err != nil {
 			return fmt.Errorf("recording call %s: %w", u.ID, err)
 		}
@@ -218,7 +218,7 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 		if err != nil {
 			return fmt.Errorf("summing task %s's spend: %w", taskID, err)
 		}
-		out = agents.Spend{Spent: agents.USD(sum.Spent), Input: sum.InputTokens, Output: sum.OutputTokens, Cap: usd(t.Cap)}
+		out = agents.Spend{Spent: agents.USD(sum.Spent), InputTokens: sum.InputTokens, OutputTokens: sum.OutputTokens, Cap: usd(t.Cap)}
 		if out.Cap == 0 || out.Spent < out.Cap {
 			return nil
 		}

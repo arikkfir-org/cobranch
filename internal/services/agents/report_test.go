@@ -76,7 +76,7 @@ func spendFixture(t *testing.T) (f *fixture, scout, quill agents.Agent, tasks ma
 		tasks[title] = task
 		f.store.SetState(f.org, task.Number, agents.TaskRunning)
 		for model, input := range calls {
-			if _, err := f.service.RecordSpend(working(context.Background(), task), agentViewer(task), agents.Usage{ID: uuid.New(), Model: model, Input: input}); err != nil {
+			if _, err := f.service.RecordSpend(working(context.Background(), task), agentViewer(task), agents.Usage{ID: uuid.New(), Model: model, InputTokens: input}); err != nil {
 				t.Fatalf("RecordSpend(%s, %s) = %v", title, model, err)
 			}
 		}
@@ -84,7 +84,7 @@ func spendFixture(t *testing.T) (f *fixture, scout, quill agents.Agent, tasks ma
 	f.store.Now = time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC)
 	take(scout, "Old", uuid.Nil, map[string]int64{"a-model": 100_000})
 	f.store.Now = now
-	if _, err := f.service.RecordSpend(working(context.Background(), tasks["Old"]), agentViewer(tasks["Old"]), agents.Usage{ID: uuid.New(), Model: "a-model", Input: 10_000}); err != nil {
+	if _, err := f.service.RecordSpend(working(context.Background(), tasks["Old"]), agentViewer(tasks["Old"]), agents.Usage{ID: uuid.New(), Model: "a-model", InputTokens: 10_000}); err != nil {
 		t.Fatal(err)
 	}
 	take(scout, "Tidy up", uuid.Nil, map[string]int64{"a-model": 400_000})
@@ -103,13 +103,13 @@ func TestSpend(t *testing.T) {
 	costliest := func(title string, spent agents.USD) *agents.TaskCost {
 		return &agents.TaskCost{Number: tasks[title].Number, Title: title, Spent: spent}
 	}
-	novemberScout := agents.AgentSpend{Agent: principal(scout), Provider: "anthropic", Model: "a-model", Cap: 1_000_000, Tasks: 3, FailedOnCap: 2,
+	novemberScout := agents.AgentSpend{Agent: principal(scout), Provider: "anthropic", Model: "a-model", Cap: 1_000_000, TaskCount: 3, FailedOnCap: 2,
 		Spent: 2_730_000, Costliest: costliest("Patch the vault", 1_500_000)}
-	novemberQuill := agents.AgentSpend{Agent: principal(quill), Provider: "anthropic", Model: "b-model", Tasks: 1, Active: 1, Spent: 35_000,
+	novemberQuill := agents.AgentSpend{Agent: principal(quill), Provider: "anthropic", Model: "b-model", TaskCount: 1, ActiveTaskCount: 1, Spent: 35_000,
 		Costliest: costliest("Write", 35_000)}
-	novemberModels := []agents.ModelSpend{{Provider: "anthropic", Model: "a-model", Tasks: 3, Input: 420_000, Spent: 1_260_000},
-		{Provider: "anthropic", Model: "b-model", Tasks: 1, Input: 1_500_000, Spent: 1_500_000},
-		{Provider: "anthropic", Model: "c-model", Tasks: 1, Input: 5_000, Spent: 5_000}}
+	novemberModels := []agents.ModelSpend{{Provider: "anthropic", Model: "a-model", TaskCount: 3, InputTokens: 420_000, Spent: 1_260_000},
+		{Provider: "anthropic", Model: "b-model", TaskCount: 1, InputTokens: 1_500_000, Spent: 1_500_000},
+		{Provider: "anthropic", Model: "c-model", TaskCount: 1, InputTokens: 5_000, Spent: 5_000}}
 	unseen := novemberScout
 	unseen.Costliest = costliest("Tidy up", 1_200_000)
 	tests := []struct {
@@ -125,8 +125,8 @@ func TestSpend(t *testing.T) {
 			want: agents.Report{Since: november, Until: november.AddDate(0, 1, 0), Agents: []agents.AgentSpend{novemberQuill, unseen}, Models: novemberModels}},
 		{name: "a month before", viewer: f.olive, since: october, until: november,
 			want: agents.Report{Since: october, Until: november, Agents: []agents.AgentSpend{{Agent: principal(quill), Provider: "anthropic", Model: "b-model"},
-				{Agent: principal(scout), Provider: "anthropic", Model: "a-model", Cap: 1_000_000, Tasks: 1, Active: 1, Spent: 300_000, Costliest: costliest("Old", 330_000)}},
-				Models: []agents.ModelSpend{{Provider: "anthropic", Model: "a-model", Tasks: 1, Input: 100_000, Spent: 300_000}, {Provider: "anthropic", Model: "b-model"}}}},
+				{Agent: principal(scout), Provider: "anthropic", Model: "a-model", Cap: 1_000_000, TaskCount: 1, ActiveTaskCount: 1, Spent: 300_000, Costliest: costliest("Old", 330_000)}},
+				Models: []agents.ModelSpend{{Provider: "anthropic", Model: "a-model", TaskCount: 1, InputTokens: 100_000, Spent: 300_000}, {Provider: "anthropic", Model: "b-model"}}}},
 		{name: "no member", viewer: f.nia, since: november, until: november.AddDate(0, 1, 0), wantErr: orgs.ErrNotFound},
 		{name: "a span that ends before it starts", viewer: f.olive, since: november, until: october, wantErr: invalid("spend.span_invalid")},
 		{name: "a span that ends as it starts", viewer: f.olive, since: november, until: november, wantErr: invalid("spend.span_invalid")},
@@ -153,7 +153,7 @@ func TestSpendHidesPrivateTasks(t *testing.T) {
 	scout := f.store.AddAgent(agents.Agent{OrgID: f.org, Name: "Scout", Provider: "anthropic", Model: "a-model"})
 	spend := func(task agents.Task, input int64) {
 		f.store.SetState(f.org, task.Number, agents.TaskRunning)
-		if _, err := f.service.RecordSpend(working(context.Background(), task), agentViewer(task), agents.Usage{ID: uuid.New(), Model: "a-model", Input: input}); err != nil {
+		if _, err := f.service.RecordSpend(working(context.Background(), task), agentViewer(task), agents.Usage{ID: uuid.New(), Model: "a-model", InputTokens: input}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -177,7 +177,7 @@ func TestSpendHidesPrivateTasks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: Spend() = %v", tt.name, err)
 		}
-		if len(got.Agents) != 1 || got.Agents[0].Tasks != 2 || got.Agents[0].Spent != 900_000 || !reflect.DeepEqual(got.Agents[0].Costliest, tt.want) {
+		if len(got.Agents) != 1 || got.Agents[0].TaskCount != 2 || got.Agents[0].Spent != 900_000 || !reflect.DeepEqual(got.Agents[0].Costliest, tt.want) {
 			t.Errorf("%s: Spend() agents = %+v, want Scout's 2 tasks, $0.90 and costliest %+v", tt.name, got.Agents, tt.want)
 		}
 	}

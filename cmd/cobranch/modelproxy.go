@@ -39,11 +39,11 @@ func runModelProxy(ctx context.Context, logs io.Writer) error {
 	if cfg.ModelURL.URL != nil {
 		url = cfg.ModelURL.String()
 	}
-	meter, err := restclient.New(cfg.REST.String(), cfg.TokenFile, &http.Client{Timeout: restTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)})
+	restClient, err := restclient.New(cfg.REST.String(), cfg.TokenFile, &http.Client{Timeout: restTimeout, Transport: otelhttp.NewTransport(http.DefaultTransport)})
 	if err != nil {
 		return fmt.Errorf("configuring the REST client: %w", err)
 	}
-	handler, err := models.Proxy(models.Settings{Provider: cfg.ModelProvider, Model: cfg.Model, Key: strings.TrimSpace(string(key)), URL: url}, meter)
+	handler, err := models.Proxy(models.Settings{Provider: cfg.ModelProvider, Model: cfg.Model, Key: strings.TrimSpace(string(key)), URL: url}, restClient)
 	if err != nil {
 		return fmt.Errorf("configuring the proxy: %w", err)
 	}

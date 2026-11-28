@@ -26,8 +26,8 @@ var tracer = otel.Tracer("cobranch.dev/internal/services/runner")
 type Run struct {
 	ID, OrgID, RepoID, JobID uuid.UUID
 	Number                   int64
-	// Job is the job's name.
-	Job               string
+	// JobName is the job's name.
+	JobName           string
 	OrgSlug, RepoSlug string
 	SHA, Ref          string
 	// Event is what triggered the run, as the run recorded it: event.json's data.
@@ -126,10 +126,10 @@ type Launch struct {
 	// Env is every variable each container gets: Cobranch's, the token among them, and the job's secrets. The
 	// cluster keeps it in the run's Secret.
 	Env map[string]string
-	// Masked are the values the run's logs never show: the token and the secrets.
-	Masked   []string
-	Checkout bool
-	Timeout  time.Duration
+	// MaskedValues are the values the run's logs never show: the token and the secrets.
+	MaskedValues []string
+	Checkout     bool
+	Timeout      time.Duration
 }
 
 // Outcome is how a run's pod stands.
@@ -186,8 +186,8 @@ type Archive interface {
 
 // Settings are the installation's for runs.
 type Settings struct {
-	// Pods is whether runs execute pods at all: off, a pod's or a script's run fails.
-	Pods bool
+	// RunsPods is whether runs execute pods at all: off, a pod's or a script's run fails.
+	RunsPods bool
 	// Lease is how long a claim holds a queued run before another controller may take it.
 	Lease time.Duration
 	// RoomRetry is how long a run the quota refused waits before it is tried again.
@@ -200,8 +200,8 @@ type Settings struct {
 	RESTURL, GitURL string
 	// LogLimit is the most of each container's log the archive keeps, in bytes.
 	LogLimit int64
-	// Vanished is how long a running run may show no pod before it fails: a new pod takes a moment to show.
-	Vanished time.Duration
+	// VanishGrace is how long a running run may show no pod before it fails: a new pod takes a moment to show.
+	VanishGrace time.Duration
 }
 
 // Service runs the runs.

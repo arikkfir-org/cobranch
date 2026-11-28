@@ -38,13 +38,13 @@ func organizationSpend(month agents.Month, r agents.Report) OrganizationSpend {
 	return OrganizationSpend{Month: month.Name, Zone: month.Zone, Since: r.Since.UTC(), Until: r.Until.UTC(),
 		Agents: mapAll(r.Agents, func(s agents.AgentSpend) AgentSpend {
 			out := AgentSpend{Agent: *agentPrincipal(&s.Agent), Provider: optional(s.Provider), Model: optional(s.Model), Cap: optionalUSD(s.Cap),
-				Tasks: s.Tasks, FailedOnCap: s.FailedOnCap, Active: s.Active, Spent: usd(s.Spent)}
+				Tasks: s.TaskCount, FailedOnCap: s.FailedOnCap, Active: s.ActiveTaskCount, Spent: usd(s.Spent)}
 			if s.Costliest != nil {
 				out.Costliest = &TaskCost{Number: s.Costliest.Number, Title: s.Costliest.Title, Spent: usd(s.Costliest.Spent)}
 			}
 			return out
 		}),
 		Models: mapAll(r.Models, func(m agents.ModelSpend) ModelSpend {
-			return ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.Tasks, InputTokens: m.Input, OutputTokens: m.Output, Spent: usd(m.Spent)}
+			return ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.TaskCount, InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Spent: usd(m.Spent)}
 		})}
 }

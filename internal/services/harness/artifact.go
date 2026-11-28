@@ -112,15 +112,15 @@ func (r *run) createArtifact(ctx context.Context, c Call) (string, error) {
 	if repo != "" {
 		branch = r.work.Task.Branch
 	}
-	made, err := r.cobranch.CreateArtifact(ctx, r.work.OrgSlug, NewArtifact{ID: id, Repo: repo, Branch: branch, Title: a.Title, Summary: a.Summary,
+	newArtifact, err := r.cobranch.CreateArtifact(ctx, r.work.OrgSlug, NewArtifact{ID: id, Repo: repo, Branch: branch, Title: a.Title, Summary: a.Summary,
 		Kind: a.Kind, Format: mediaType, Body: a.Body, Note: a.Note})
 	if err != nil {
 		return "", fmt.Errorf("writing the artifact: %w", err)
 	}
-	r.artifactTags[made.ID] = made.ETag
-	out := "Wrote artifact " + made.ID.String() + ", version 1, " + attached(made.Repo) + ". It stays private to whoever assigned the task until they share it."
-	posted, err := r.card(ctx, c.Key, "Wrote "+a.Kind+" **"+made.Title+"**.", made.ID)
-	return out + posted, err
+	r.artifactTags[newArtifact.ID] = newArtifact.ETag
+	out := "Wrote artifact " + newArtifact.ID.String() + ", version 1, " + attached(newArtifact.Repo) + ". It stays private to whoever assigned the task until they share it."
+	cardNote, err := r.card(ctx, c.Key, "Wrote "+a.Kind+" **"+newArtifact.Title+"**.", newArtifact.ID)
+	return out + cardNote, err
 }
 
 // attached says which repository an artifact is attached to.
@@ -160,14 +160,14 @@ func (r *run) readArtifact(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%q is no artifact's ID: %w", a.ID, err)
 	}
-	read, err := r.cobranch.Artifact(ctx, r.work.OrgSlug, id, a.Version)
+	artifact, err := r.cobranch.Artifact(ctx, r.work.OrgSlug, id, a.Version)
 	if err != nil {
 		return "", fmt.Errorf("reading the artifact: %w", err)
 	}
-	r.artifactTags[read.ID] = read.ETag
-	v := read.Version
-	head := "Artifact " + read.ID.String() + ", \"" + read.Title + "\", a " + read.Kind + " " + attached(read.Repo) + ": version " +
-		strconv.Itoa(v.Number) + " of " + strconv.Itoa(read.Head) + ", in " + formatOf(v.Format)
+	r.artifactTags[artifact.ID] = artifact.ETag
+	v := artifact.Version
+	head := "Artifact " + artifact.ID.String() + ", \"" + artifact.Title + "\", a " + artifact.Kind + " " + attached(artifact.Repo) + ": version " +
+		strconv.Itoa(v.Number) + " of " + strconv.Itoa(artifact.LatestVersion) + ", in " + formatOf(v.Format)
 	if v.Note != "" {
 		head += " (" + v.Note + ")"
 	}
@@ -198,11 +198,11 @@ func (r *run) updateArtifact(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the call has no key to name its version: %w", err)
 	}
-	now, err := r.cobranch.Artifact(ctx, r.work.OrgSlug, id, 0)
+	current, err := r.cobranch.Artifact(ctx, r.work.OrgSlug, id, 0)
 	if err != nil {
 		return "", fmt.Errorf("reading the artifact: %w", err)
 	}
-	mediaType := now.Version.Format
+	mediaType := current.Version.Format
 	if a.Format != "" {
 		if mediaType = formats[a.Format]; mediaType == "" {
 			return "", fmt.Errorf("format %q is none of markdown, svg and html", a.Format)
@@ -210,7 +210,7 @@ func (r *run) updateArtifact(ctx context.Context, c Call) (string, error) {
 	}
 	tag, read := r.artifactTags[id]
 	if !read {
-		tag = now.ETag
+		tag = current.ETag
 	}
 	number, tag, err := r.cobranch.AddArtifactVersion(ctx, r.work.OrgSlug, id, tag, ArtifactVersion{ID: key, Format: mediaType, Body: a.Body, Note: a.Note})
 	if errors.Is(err, ErrArtifactChanged) {
@@ -221,10 +221,10 @@ func (r *run) updateArtifact(ctx context.Context, c Call) (string, error) {
 	}
 	r.artifactTags[id] = tag
 	out := "Added version " + strconv.Itoa(number) + " of artifact " + id.String() + "."
-	body := "Revised **" + now.Title + "**: version " + strconv.Itoa(number) + "."
+	body := "Revised **" + current.Title + "**: version " + strconv.Itoa(number) + "."
 	if a.Note != "" {
 		body += " " + a.Note
 	}
-	posted, err := r.card(ctx, c.Key, body, id)
-	return out + posted, err
+	cardNote, err := r.card(ctx, c.Key, body, id)
+	return out + cardNote, err
 }

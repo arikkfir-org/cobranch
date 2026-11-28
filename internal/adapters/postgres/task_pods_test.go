@@ -72,7 +72,7 @@ func TestTaskPodStoreClaims(t *testing.T) {
 	want := taskrunner.Task{ID: first.ID, OrgID: f.acme.ID, AgentID: f.scout.ID, Number: first.Number, OrgSlug: "acme", Provider: "anthropic",
 		Model: "test-model", KeyID: f.key}
 	if got.ID != want.ID || got.OrgID != want.OrgID || got.AgentID != want.AgentID || got.Number != want.Number || got.OrgSlug != want.OrgSlug ||
-		got.Provider != want.Provider || got.Model != want.Model || got.KeyID != want.KeyID || got.Image != "" || got.Pods != 0 ||
+		got.Provider != want.Provider || got.Model != want.Model || got.KeyID != want.KeyID || got.Image != "" || got.PodCount != 0 ||
 		!maps.Equal(got.Secrets, map[string]uuid.UUID{"TOKEN": f.token}) {
 		t.Errorf("Claim() = %+v, want %+v with Scout's secret", got, want)
 	}
@@ -118,7 +118,7 @@ func TestTaskPodStoreRunsATask(t *testing.T) {
 	f.checkActive(t, task.ID, 1)
 	f.checkRestartLease(t, task.ID)
 	f.checkActive(t, task.ID, 2)
-	if got, err := f.s.Task(ctx, task.ID); err != nil || got.Pods != 2 || got.KeyID != f.key || got.Secrets["TOKEN"] != f.token {
+	if got, err := f.s.Task(ctx, task.ID); err != nil || got.PodCount != 2 || got.KeyID != f.key || got.Secrets["TOKEN"] != f.token {
 		t.Errorf("Task() = %+v, %v, want its second pod", got, err)
 	}
 	if _, err := f.s.Task(ctx, queued.ID); !errors.Is(err, orgs.ErrNotFound) {

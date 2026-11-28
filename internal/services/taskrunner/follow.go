@@ -27,7 +27,7 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 		return fmt.Errorf("listing the running tasks: %w", err)
 	}
 	span.SetAttributes(attribute.Int("cobranch.tasks.count", len(active)))
-	byOrg := map[uuid.UUID][]Active{}
+	byOrg := map[uuid.UUID][]ActiveTask{}
 	for _, a := range active {
 		byOrg[a.OrgID] = append(byOrg[a.OrgID], a)
 	}
@@ -50,7 +50,7 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 // follow keeps a's pod, which pod reports when it is a's newest: it fails a that outlived its timeout, wakes a whose
 // pod stopped once it has an answer, starts its pod again when it died, stops the pod of a that waited too long for an
 // answer, and renews its token otherwise.
-func (s *Service) follow(ctx context.Context, a Active, pod Pod) error {
+func (s *Service) follow(ctx context.Context, a ActiveTask, pod Pod) error {
 	now := s.now()
 	ok := pod.Number == a.Pod
 	switch {
@@ -58,7 +58,7 @@ func (s *Service) follow(ctx context.Context, a Active, pod Pod) error {
 		return s.end(ctx, a, "timed out after "+s.settings.Timeout.String())
 	case a.Stopped:
 		return s.rest(ctx, a, pod.Number == a.Pod)
-	case !ok && now.Sub(a.PodStartedAt) < s.settings.Vanished:
+	case !ok && now.Sub(a.PodStartedAt) < s.settings.VanishGrace:
 		return nil
 	case !ok:
 		return s.restart(ctx, a, "its pod vanished")
@@ -76,7 +76,7 @@ func (s *Service) follow(ctx context.Context, a Active, pod Pod) error {
 
 // restart starts a's next pod in place of the one that died for reason, or fails a once it has had MaxPods, counting
 // no pod started again after a stop.
-func (s *Service) restart(ctx context.Context, a Active, reason string) error {
+func (s *Service) restart(ctx context.Context, a ActiveTask, reason string) error {
 	if died := a.Pod - a.Stops; died >= MaxPods {
 		return s.end(ctx, a, fmt.Sprintf("its pod died %d times; the last time, %s", died, reason))
 	}
@@ -86,7 +86,7 @@ func (s *Service) restart(ctx context.Context, a Active, reason string) error {
 // replace removes a's pods and starts its next. Every controller follows every task, so it first leases the
 // replacement: of the controllers that saw a's pod die, or a woken, one starts the next pod, and the others leave it
 // be. A task that ended meanwhile leaves its pods to the sweep.
-func (s *Service) replace(ctx context.Context, a Active) error {
+func (s *Service) replace(ctx context.Context, a ActiveTask) error {
 	leased, err := s.store.LeaseRestart(ctx, a.ID, a.Pod, s.now().Add(s.settings.Lease))
 	if err != nil || !leased {
 		return wrapIf(err, "leasing task "+a.ID.String()+"'s restart")
@@ -107,7 +107,7 @@ func (s *Service) replace(ctx context.Context, a Active) error {
 
 // stop stops the pod of a, which waited Idle for an answer: its next starts once someone posts in its thread. It stops
 // only the pod it saw, so that a pass that read a before another controller woke it leaves the newer pod be.
-func (s *Service) stop(ctx context.Context, a Active) error {
+func (s *Service) stop(ctx context.Context, a ActiveTask) error {
 	stopped, err := s.store.Stop(ctx, a.ID, a.Pod)
 	switch {
 	case err != nil:
@@ -122,7 +122,7 @@ func (s *Service) stop(ctx context.Context, a Active) error {
 // and otherwise removes the stopped pod, when a stop left it behind (present). A newer pod, which another controller
 // started after this pass read a, is that controller's. The quota may keep the next pod waiting for room, until a
 // later pass.
-func (s *Service) rest(ctx context.Context, a Active, present bool) error {
+func (s *Service) rest(ctx context.Context, a ActiveTask, present bool) error {
 	switch {
 	case a.Answered || a.State != agents.TaskWaiting:
 		return s.replace(ctx, a)
@@ -133,7 +133,7 @@ func (s *Service) rest(ctx context.Context, a Active, present bool) error {
 }
 
 // renew issues a a new token and writes it into its pod's Secret; the one it holds stays valid until it expires.
-func (s *Service) renew(ctx context.Context, a Active) error {
+func (s *Service) renew(ctx context.Context, a ActiveTask) error {
 	token, err := s.token(ctx, a.ID)
 	if err != nil {
 		return err
@@ -145,7 +145,7 @@ func (s *Service) renew(ctx context.Context, a Active) error {
 }
 
 // end fails a for reason, unless it ended already, and removes its pods.
-func (s *Service) end(ctx context.Context, a Active, reason string) error {
+func (s *Service) end(ctx context.Context, a ActiveTask, reason string) error {
 	if _, err := s.store.Fail(ctx, a.ID, reason); err != nil {
 		return fmt.Errorf("failing task %s: %w", a.ID, err)
 	}

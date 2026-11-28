@@ -13,8 +13,8 @@ import (
 
 // Spend reports what the organization's agents spent from since until until, naming as an agent's costliest task only
 // one the viewer v describes sees (agents.Store).
-func (s *AgentStore) Spend(ctx context.Context, orgID uuid.UUID, since, until time.Time, v agents.Shown) (agents.Report, error) {
-	rows, err := s.db.In(orgID).AgentSpend(ctx, queries.AgentSpendParams{OrgID: orgID, Readable: v.Readable, Hidden: v.Hidden, PrivateFor: v.PrivateFor,
+func (s *AgentStore) Spend(ctx context.Context, orgID uuid.UUID, since, until time.Time, v agents.SpendVisibility) (agents.Report, error) {
+	rows, err := s.db.In(orgID).AgentSpend(ctx, queries.AgentSpendParams{OrgID: orgID, Readable: v.ReadableRepoIDs, Hidden: v.HiddenKinds, PrivateFor: v.PrivateFor,
 		Since: since, Until: until})
 	if err != nil {
 		return agents.Report{}, fmt.Errorf("summing the agents' spend: %w", err)
@@ -28,16 +28,16 @@ func (s *AgentStore) Spend(ctx context.Context, orgID uuid.UUID, since, until ti
 		out.Agents = append(out.Agents, agentSpend(r))
 	}
 	for _, m := range models {
-		out.Models = append(out.Models, agents.ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.Tasks, Input: m.InputTokens,
-			Output: m.OutputTokens, Spent: agents.USD(m.Spent)})
+		out.Models = append(out.Models, agents.ModelSpend{Provider: m.Provider, Model: m.Model, TaskCount: m.Tasks, InputTokens: m.InputTokens,
+			OutputTokens: m.OutputTokens, Spent: agents.USD(m.Spent)})
 	}
 	return out, nil
 }
 
 // agentSpend is the domain's view of what an agent spent in a report's span.
 func agentSpend(r queries.AgentSpendRow) agents.AgentSpend {
-	a := agents.AgentSpend{Agent: agents.Principal{ID: r.PrincipalID, DisplayName: r.Name}, Cap: agents.USD(r.Cap), Tasks: r.Tasks,
-		FailedOnCap: r.FailedOnCap, Active: r.Active, Spent: agents.USD(r.Spent)}
+	a := agents.AgentSpend{Agent: agents.Principal{ID: r.PrincipalID, DisplayName: r.Name}, Cap: agents.USD(r.Cap), TaskCount: r.Tasks,
+		FailedOnCap: r.FailedOnCap, ActiveTaskCount: r.Active, Spent: agents.USD(r.Spent)}
 	if r.Provider != nil && r.Model != nil {
 		a.Provider, a.Model = *r.Provider, *r.Model
 	}

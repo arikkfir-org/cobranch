@@ -110,16 +110,16 @@ func sshServer(ctx context.Context, cfg config.GitServer, gitServer *gitserver.S
 func serveTogether(ctx context.Context, servers ...func(context.Context) error) error {
 	work, stop := context.WithCancel(ctx)
 	defer stop()
-	served := make(chan error, len(servers))
+	serveErrs := make(chan error, len(servers))
 	for _, run := range servers {
 		go func() {
 			defer stop()
-			served <- run(work)
+			serveErrs <- run(work)
 		}()
 	}
 	errs := make([]error, 0, len(servers))
 	for range servers {
-		errs = append(errs, <-served)
+		errs = append(errs, <-serveErrs)
 	}
 	return errors.Join(errs...)
 }
@@ -146,14 +146,14 @@ func runPushWorker(ctx context.Context, logs io.Writer) error {
 	}
 	defer func() { _ = schema.Close() }() // holds nothing the worker wrote
 	work, stop := context.WithCancel(ctx)
-	worked := make(chan struct{})
+	loopsDone := make(chan struct{})
 	go func() {
-		defer close(worked)
+		defer close(loopsDone)
 		pushworker.Run(work, gitservice(pool), postgres.ListenPushes(work, pool), cfg.PollInterval)
 	}()
 	// The worker stops with the server, even one that failed before ctx ended, and the push in hand commits or rolls
 	// back before the pool closes.
-	defer func() { stop(); <-worked }()
+	defer func() { stop(); <-loopsDone }()
 	return serve(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout, schema, server.Handler("/", http.NotFoundHandler(),
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 }

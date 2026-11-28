@@ -50,19 +50,19 @@ func (r *run) listTasks(ctx context.Context, c Call) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("listing the tasks you work on: %w", err)
 	}
-	queued, waiting, err := r.cobranch.Queue(ctx, org, agent, tasksActive)
+	queuedTasks, waiting, err := r.cobranch.Queue(ctx, org, agent, tasksActive)
 	if err != nil {
 		return "", fmt.Errorf("listing your queue: %w", err)
 	}
-	ended, err := r.cobranch.Tasks(ctx, org, agent, []agents.TaskState{agents.TaskSucceeded, agents.TaskFailed, agents.TaskCancelled}, tasksEnded)
+	endedTasks, err := r.cobranch.Tasks(ctx, org, agent, []agents.TaskState{agents.TaskSucceeded, agents.TaskFailed, agents.TaskCancelled}, tasksEnded)
 	if err != nil {
 		return "", fmt.Errorf("listing the tasks you ended: %w", err)
 	}
 	slices.Reverse(active)
 	var b strings.Builder
 	r.writeTasks(&b, "Working on now", active, false, 0)
-	r.writeTasks(&b, "Your queue, in the order you will take it", queued, true, waiting-len(queued))
-	r.writeTasks(&b, "Ended last", ended, false, 0)
+	r.writeTasks(&b, "Your queue, in the order you will take it", queuedTasks, true, waiting-len(queuedTasks))
+	r.writeTasks(&b, "Ended last", endedTasks, false, 0)
 	return strings.TrimSpace(b.String()), nil
 }
 
@@ -131,5 +131,5 @@ func since(t agents.Task) time.Time {
 
 // ownAgent reports whether the agent is the one the task's chat is a conversation with.
 func ownAgent(chat Chat, agent uuid.UUID) bool {
-	return chat.Conversation && chat.Agent == agent
+	return chat.InConversation && chat.AgentID == agent
 }

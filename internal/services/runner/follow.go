@@ -53,10 +53,10 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 // follow ends r as its pod, which ok says it has, ended: Succeeded or Failed with the pod, Failed when the pod vanished
 // or the run outlived its timeout, and leaves it running otherwise.
 func (s *Service) follow(ctx context.Context, r Running, pod Pod, ok bool) error {
-	ran := s.now().Sub(r.StartedAt)
+	elapsed := s.now().Sub(r.StartedAt)
 	timeout := s.timeout(jobs.Job{Timeout: jobs.Duration(r.Timeout)})
 	switch {
-	case !ok && ran < s.settings.Vanished:
+	case !ok && elapsed < s.settings.VanishGrace:
 		return nil
 	case !ok:
 		return s.end(ctx, r, pod, jobs.StateFailed, "its pod vanished")
@@ -64,7 +64,7 @@ func (s *Service) follow(ctx context.Context, r Running, pod Pod, ok bool) error
 		return s.end(ctx, r, pod, jobs.StateSucceeded, "succeeded")
 	case pod.Outcome == Failed:
 		return s.end(ctx, r, pod, jobs.StateFailed, pod.Reason)
-	case ran > timeout+lateSlack:
+	case elapsed > timeout+lateSlack:
 		return s.end(ctx, r, pod, jobs.StateFailed, "timed out after "+timeout.String()+" without its pod running")
 	}
 	return nil
@@ -114,26 +114,26 @@ func (s *Service) Sweep(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "runner.Service.Sweep")
 	defer span.End()
 	defer func() { record(span, err) }()
-	dropped, err := s.store.DropTokens(ctx)
+	droppedCount, err := s.store.DropTokens(ctx)
 	if err != nil {
 		return fmt.Errorf("deleting the tokens of ended runs: %w", err)
 	}
-	slots, err := s.store.DropSlots(ctx, s.now().Add(-slotsKept))
+	droppedSlotCount, err := s.store.DropSlots(ctx, s.now().Add(-slotsKept))
 	if err != nil {
 		return fmt.Errorf("deleting the schedules' old slots: %w", err)
 	}
-	span.SetAttributes(attribute.Int64("cobranch.run_tokens.dropped", dropped), attribute.Int64("cobranch.slots.dropped", slots))
+	span.SetAttributes(attribute.Int64("cobranch.run_tokens.dropped", droppedCount), attribute.Int64("cobranch.slots.dropped", droppedSlotCount))
 	orgs, err := s.cluster.Namespaces(ctx)
 	if err != nil {
 		return fmt.Errorf("listing the job namespaces: %w", err)
 	}
-	live, err := s.store.Organizations(ctx, orgs)
+	liveOrgIDs, err := s.store.Organizations(ctx, orgs)
 	if err != nil {
 		return fmt.Errorf("finding the job namespaces' organizations: %w", err)
 	}
 	var errs []error
 	for _, orgID := range orgs {
-		if !slices.Contains(live, orgID) {
+		if !slices.Contains(liveOrgIDs, orgID) {
 			if err := s.cluster.Drop(ctx, orgID); err != nil {
 				errs = append(errs, fmt.Errorf("deleting organization %s's job namespace: %w", orgID, err))
 			}
