@@ -151,7 +151,7 @@ func (c *Client) Merge(ctx context.Context, repoID uuid.UUID, req code.MergeRequ
 // ArchiveBranch asks the Git server to record the deletion req asks for in the repository, on the viewer's token the
 // context carries (code.Objects).
 func (c *Client) ArchiveBranch(ctx context.Context, repoID uuid.UUID, req code.ArchiveRequest) error {
-	body, err := json.Marshal(DeleteRequestOf(req))
+	body, err := json.Marshal(ArchiveRequestOf(req))
 	if err != nil {
 		return fmt.Errorf("asking the Git server for a deletion in repository %s: %w", repoID, err)
 	}
@@ -186,7 +186,7 @@ func (c *Client) get(ctx context.Context, repoID uuid.UUID, read string, query u
 	return c.do(ctx, http.MethodGet, repoID, read, query, nil)
 }
 
-// opDelete is the internal call's deletion of a branch, whose refusals are *code.DeleteErrors.
+// opDelete is the internal call's archiving of a branch, whose refusals are *code.ArchiveError.
 const opDelete = "delete"
 
 // do asks the Git server for op of the repository, and returns its answer when it is 200 or 204; the domain's error

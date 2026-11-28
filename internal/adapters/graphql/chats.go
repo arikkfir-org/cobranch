@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -11,11 +12,13 @@ import (
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
 )
 
 // Chats is what the API needs of the chats' service.
 type Chats interface {
 	Branch(ctx context.Context, v chats.Viewer, repoID uuid.UUID, name string) (chats.Subject, error)
+	ArchivedBranch(ctx context.Context, v chats.Viewer, repoID, branchID uuid.UUID) (chats.Subject, error)
 	Issue(ctx context.Context, v chats.Viewer, orgID uuid.UUID, number int) (chats.Subject, error)
 	Organization(ctx context.Context, v chats.Viewer, orgID uuid.UUID) (chats.Subject, error)
 	Repository(ctx context.Context, v chats.Viewer, orgID, repoID uuid.UUID) (chats.Subject, error)
@@ -87,16 +90,48 @@ func chatUpdate(u chats.Update) *ChatUpdate {
 }
 
 // chatOf is the viewer and the chat of the branch of the repository that a mutation or a subscription names.
-func (r *Resolver) chatOf(ctx context.Context, repositoryID, branch string) (chats.Viewer, chats.Subject, error) {
+func (r *Resolver) chatOf(ctx context.Context, repositoryID string, branch, archivedBranchID *string) (chats.Viewer, chats.Subject, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
 		return chats.Viewer{}, chats.Subject{}, err
 	}
-	subj, err := r.Chats.Branch(ctx, v, repoID, branch)
+	if err := namedOneWay(ctx, branch, archivedBranchID); err != nil {
+		return chats.Viewer{}, chats.Subject{}, err
+	}
+	subj, err := r.branchChat(ctx, v, repoID, branch, archivedBranchID)
 	if err != nil {
 		return chats.Viewer{}, chats.Subject{}, fail(ctx, err, "branch", "finding the chat")
 	}
 	return v, subj, nil
+}
+
+// namedOneWay refuses a branch named both by branch and by archivedBranchID, or by neither.
+func namedOneWay(ctx context.Context, branch, archivedBranchID *string) error {
+	if (branch == nil) == (archivedBranchID == nil) {
+		return refuse(ctx, badUserInput, "branch.invalid", "name the branch by branch or by archivedBranchID")
+	}
+	return nil
+}
+
+// branchChat finds the chat of one of the repository's branches for v: by branch, the name of the live one or else of
+// the one archived last, or else by archivedBranchID, an archived branch's ID. An ID that is none finds nothing.
+func (r *Resolver) branchChat(ctx context.Context, v chats.Viewer, repoID uuid.UUID, branch, archivedBranchID *string) (chats.Subject, error) {
+	if branch != nil {
+		subj, err := r.Chats.Branch(ctx, v, repoID, *branch)
+		if err != nil {
+			return chats.Subject{}, fmt.Errorf("finding branch %q's chat: %w", *branch, err)
+		}
+		return subj, nil
+	}
+	branchID, err := uuid.Parse(*archivedBranchID)
+	if err != nil {
+		return chats.Subject{}, repos.ErrNotFound
+	}
+	subj, err := r.Chats.ArchivedBranch(ctx, v, repoID, branchID)
+	if err != nil {
+		return chats.Subject{}, fmt.Errorf("finding archived branch %s's chat: %w", branchID, err)
+	}
+	return subj, nil
 }
 
 // issueChatOf is the viewer and the chat of the organization's issue that a field, a mutation or a subscription

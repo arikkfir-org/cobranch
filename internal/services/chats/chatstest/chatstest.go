@@ -18,7 +18,7 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// Store is a chats.Store in memory: each repository's branches by name, the commits it holds, each organization's
+// Store is a chats.Store in memory: each repository's branches by name, those archived, the commits it holds, each organization's
 // issues by number, the organizations, repositories and agents conversations are about, and the chats' threads,
 // messages and updates. Names names the principals by ID, Tasks numbers
 // the agents' tasks by ID, and TaskAgents names their agents; Now is the time it records changes at. Transact undoes
@@ -32,6 +32,7 @@ type Store struct {
 	repos      map[uuid.UUID]map[uuid.UUID]chats.Subject
 	agents     map[uuid.UUID]map[uuid.UUID]string
 	heads      map[uuid.UUID]string
+	archived   map[uuid.UUID]bool
 	commits    map[uuid.UUID]map[string]bool
 	threads    map[uuid.UUID]*thread
 	messages   map[uuid.UUID]*chats.Message
@@ -63,7 +64,7 @@ var _ chats.Store = (*Store)(nil)
 // NewStore returns an empty Store.
 func NewStore() *Store {
 	return &Store{branches: map[uuid.UUID]map[string]chats.Subject{}, issues: map[uuid.UUID]map[int]chats.Subject{}, orgs: map[uuid.UUID]string{},
-		repos: map[uuid.UUID]map[uuid.UUID]chats.Subject{}, agents: map[uuid.UUID]map[uuid.UUID]string{}, heads: map[uuid.UUID]string{}, commits: map[uuid.UUID]map[string]bool{},
+		repos: map[uuid.UUID]map[uuid.UUID]chats.Subject{}, agents: map[uuid.UUID]map[uuid.UUID]string{}, heads: map[uuid.UUID]string{}, archived: map[uuid.UUID]bool{}, commits: map[uuid.UUID]map[string]bool{},
 		threads: map[uuid.UUID]*thread{}, messages: map[uuid.UUID]*chats.Message{}, asks: map[uuid.UUID]uuid.UUID{}, Names: map[uuid.UUID]string{},
 		Tasks: map[uuid.UUID]int64{}, TaskAgents: map[uuid.UUID]chats.Principal{}, Artifacts: map[uuid.UUID]chats.ArtifactRef{}}
 }
@@ -202,8 +203,28 @@ func (s *Store) Subject(_ context.Context, repoID uuid.UUID, branch string) (cha
 	if !ok {
 		return chats.Subject{}, repos.ErrNotFound
 	}
-	subj.Head = s.heads[subj.BranchID]
+	subj.Head, subj.Archived = s.heads[subj.BranchID], s.archived[subj.BranchID]
 	return subj, nil
+}
+
+// Archive archives the branch of id, which ArchivedBranch then finds.
+func (s *Store) Archive(id uuid.UUID) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.archived[id] = true
+}
+
+// ArchivedBranch finds one of a repository's archived branches by its ID as a chat's subject, or repos.ErrNotFound.
+func (s *Store) ArchivedBranch(_ context.Context, repoID, branchID uuid.UUID) (chats.Subject, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, subj := range s.branches[repoID] {
+		if subj.BranchID == branchID && s.archived[branchID] {
+			subj.Head, subj.Archived = s.heads[subj.BranchID], true
+			return subj, nil
+		}
+	}
+	return chats.Subject{}, repos.ErrNotFound
 }
 
 // Issue finds one of the organization's issues by number as a chat's subject, or repos.ErrNotFound.

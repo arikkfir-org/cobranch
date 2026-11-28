@@ -190,7 +190,7 @@ person’s private task shows as a place in the queue, nothing more.
 - **Asking** (second pull request) adds `askedAgentID`, an agent's ID, to `ChatThreadInput` and `ChatMessageInput` in every chat,
   REST and GraphQL alike; `askedTaskID`, `askedTaskNumber` and `askedAgent` to the message that asked; `private` to
   `Task`; and `conversation` to the task token's `MyTask`, naming the conversation its task talks in for the harness.
-  Refusals: 400 `ask.invalid`, `ask.unreadable`, `ask.readonly`, `ask.busy`, and `ask.unavailable` on an installation whose chats ask no
+  Refusals: 400 `ask.invalid`, `ask.unreadable`, `ask.readonly`, `ask.busy`, `ask.archived` in an archived branch's chat, and `ask.unavailable` on an installation whose chats ask no
   agents.
 
 ## The Console

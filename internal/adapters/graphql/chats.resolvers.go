@@ -22,8 +22,8 @@ func (r *issueResolver) Chat(ctx context.Context, obj *Issue, first int, after *
 }
 
 // StartChatThread is the resolver for the startChatThread field.
-func (r *mutationResolver) StartChatThread(ctx context.Context, repositoryID string, branch string, input ChatThreadInput) (*ChatThread, error) {
-	v, subj, err := r.chatOf(ctx, repositoryID, branch)
+func (r *mutationResolver) StartChatThread(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) (*ChatThread, error) {
+	v, subj, err := r.chatOf(ctx, repositoryID, branch, archivedBranchID)
 	if err != nil {
 		return nil, err
 	}
@@ -31,8 +31,8 @@ func (r *mutationResolver) StartChatThread(ctx context.Context, repositoryID str
 }
 
 // PostChatMessage is the resolver for the postChatMessage field.
-func (r *mutationResolver) PostChatMessage(ctx context.Context, repositoryID string, branch string, threadID string, input ChatMessageInput) (*ChatMessage, error) {
-	v, subj, err := r.chatOf(ctx, repositoryID, branch)
+func (r *mutationResolver) PostChatMessage(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) (*ChatMessage, error) {
+	v, subj, err := r.chatOf(ctx, repositoryID, branch, archivedBranchID)
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +40,8 @@ func (r *mutationResolver) PostChatMessage(ctx context.Context, repositoryID str
 }
 
 // EditChatMessage is the resolver for the editChatMessage field.
-func (r *mutationResolver) EditChatMessage(ctx context.Context, repositoryID string, branch string, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error) {
-	v, subj, err := r.chatOf(ctx, repositoryID, branch)
+func (r *mutationResolver) EditChatMessage(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error) {
+	v, subj, err := r.chatOf(ctx, repositoryID, branch, archivedBranchID)
 	if err != nil {
 		return nil, err
 	}
@@ -49,8 +49,8 @@ func (r *mutationResolver) EditChatMessage(ctx context.Context, repositoryID str
 }
 
 // DeleteChatMessage is the resolver for the deleteChatMessage field.
-func (r *mutationResolver) DeleteChatMessage(ctx context.Context, repositoryID string, branch string, threadID string, messageID string, expectedVersion *int) (bool, error) {
-	v, subj, err := r.chatOf(ctx, repositoryID, branch)
+func (r *mutationResolver) DeleteChatMessage(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) (bool, error) {
+	v, subj, err := r.chatOf(ctx, repositoryID, branch, archivedBranchID)
 	if err != nil {
 		return false, err
 	}
@@ -58,8 +58,8 @@ func (r *mutationResolver) DeleteChatMessage(ctx context.Context, repositoryID s
 }
 
 // ResolveChatThread is the resolver for the resolveChatThread field.
-func (r *mutationResolver) ResolveChatThread(ctx context.Context, repositoryID string, branch string, threadID string, resolved bool, expectedVersion *int) (*ChatThread, error) {
-	v, subj, err := r.chatOf(ctx, repositoryID, branch)
+func (r *mutationResolver) ResolveChatThread(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) (*ChatThread, error) {
+	v, subj, err := r.chatOf(ctx, repositoryID, branch, archivedBranchID)
 	if err != nil {
 		return nil, err
 	}
@@ -112,12 +112,15 @@ func (r *mutationResolver) ResolveIssueChatThread(ctx context.Context, organizat
 }
 
 // Chat is the resolver for the chat field.
-func (r *repositoryResolver) Chat(ctx context.Context, obj *Repository, branch string, first int, after *string) (*ChatPage, error) {
+func (r *repositoryResolver) Chat(ctx context.Context, obj *Repository, branch *string, archivedBranchID *string, first int, after *string) (*ChatPage, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	subj, err := r.Chats.Branch(ctx, v, repoID, branch)
+	if err := namedOneWay(ctx, branch, archivedBranchID); err != nil {
+		return nil, err
+	}
+	subj, err := r.branchChat(ctx, v, repoID, branch, archivedBranchID)
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
@@ -128,8 +131,8 @@ func (r *repositoryResolver) Chat(ctx context.Context, obj *Repository, branch s
 }
 
 // ChatUpdates is the resolver for the chatUpdates field.
-func (r *subscriptionResolver) ChatUpdates(ctx context.Context, repositoryID string, branch string, updatesCursor string) (<-chan *ChatUpdate, error) {
-	v, subj, err := r.chatOf(ctx, repositoryID, branch)
+func (r *subscriptionResolver) ChatUpdates(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) (<-chan *ChatUpdate, error) {
+	v, subj, err := r.chatOf(ctx, repositoryID, branch, archivedBranchID)
 	if err != nil {
 		return nil, err
 	}

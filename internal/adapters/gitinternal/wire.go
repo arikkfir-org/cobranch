@@ -305,8 +305,8 @@ type ArchiveRequest struct {
 	Bypass bool      `json:"bypass"`
 }
 
-// DeleteRequestOf is req as the internal call carries it.
-func DeleteRequestOf(req code.ArchiveRequest) ArchiveRequest {
+// ArchiveRequestOf is req as the internal call carries it.
+func ArchiveRequestOf(req code.ArchiveRequest) ArchiveRequest {
 	return ArchiveRequest(req)
 }
 

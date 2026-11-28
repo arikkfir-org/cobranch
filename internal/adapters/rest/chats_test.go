@@ -287,3 +287,70 @@ func TestChatCards(t *testing.T) {
 		s.run(t, f, chat, &ids)
 	}
 }
+
+// archivedLogin archives feature/login, as its chat sees it, and answers its ID.
+func archivedLogin(t *testing.T, f *orgFixture) uuid.UUID {
+	t.Helper()
+	subj, err := f.chatStore.Subject(t.Context(), f.website.ID, "feature/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.chatStore.Archive(subj.BranchID)
+	return subj.BranchID
+}
+
+func TestArchivedChats(t *testing.T) {
+	const live = "/v1/orgs/acme/repos/website/branches/feature%2Flogin/chat"
+	f := newOrgFixture(t)
+	var ids chatIDs
+	before := chatStep{name: "a thread started while the branch lived", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"Why?"}`, wantStatus: 201}
+	before.run(t, f, live, &ids)
+	id := archivedLogin(t, f)
+	chat := "/v1/orgs/acme/repos/website/archived-branches/" + id.String() + "/chat"
+	steps := []chatStep{
+		{name: "a Reader reads the chat by the branch's ID", viewer: maxAs(auth.RoleReader), method: "GET", path: "", wantStatus: 200,
+			want: []string{`"updatesCursor":"1"`, `"id":"{thread}"`}},
+		{name: "a Reader may not post", viewer: maxAs(auth.RoleReader), method: "POST", path: "/threads/{thread}/messages", body: `{"body":"Hi"}`,
+			wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "a Developer replies: the chat stays open", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads/{thread}/messages",
+			body: `{"body":"It moved to another branch"}`, wantStatus: 201, want: []string{`"author":{"displayName":"Max"`},
+			wantHeader: map[string]string{"Location": chat + "/threads/{thread}/messages/{message}"}},
+		{name: "the reply, read", viewer: olivia, method: "GET", path: "/threads/{thread}/messages/{message}", wantStatus: 200,
+			want: []string{`"body":"It moved to another branch"`}},
+		{name: "its author edits it", viewer: maxAs(auth.RoleDeveloper), method: "PATCH", path: "/threads/{thread}/messages/{message}",
+			body: `{"body":"It moved"}`, ifMatch: "*", wantStatus: 200, want: []string{`"body":"It moved"`}},
+		{name: "its author deletes it", viewer: maxAs(auth.RoleDeveloper), method: "DELETE", path: "/threads/{thread}/messages/{message}", ifMatch: "*",
+			wantStatus: 204},
+		{name: "its starter resolves the thread", viewer: olivia, method: "PATCH", path: "/threads/{thread}", body: `{"resolved":true}`, ifMatch: "*",
+			wantStatus: 200, want: []string{`"resolvedBy":{"displayName":"Olivia"`}},
+		{name: "the thread, read", viewer: olivia, method: "GET", path: "/threads/{thread}", wantStatus: 200, want: []string{`"resolvedBy"`}},
+		{name: "the updates, in order", viewer: olivia, method: "GET", path: "/updates?updatesCursor=1", wantStatus: 200,
+			want: []string{`"kind":"message.posted"`, `"kind":"message.edited"`, `"kind":"message.deleted"`, `"kind":"thread.resolved"`}},
+		{name: "a new thread names the archived branch's chat", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"One more"}`, wantStatus: 201,
+			wantHeader: map[string]string{"Location": chat + "/threads/{thread}"}},
+		{name: "an outsider finds no repository", viewer: nia, method: "GET", path: "", wantStatus: 404, wantCode: "repository.not_found"},
+	}
+	for _, s := range steps {
+		s.run(t, f, chat, &ids)
+	}
+	byName := chatStep{name: "its name finds the same chat, and names it by ID", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"By name"}`,
+		wantStatus: 201, wantHeader: map[string]string{"Location": chat + "/threads/{thread}"}}
+	byName.run(t, f, live, &ids)
+}
+
+func TestArchivedChatsOfNoArchivedBranch(t *testing.T) {
+	f := newOrgFixture(t)
+	subj, err := f.chatStore.Subject(t.Context(), f.website.ID, "feature/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids chatIDs
+	for _, s := range []chatStep{
+		{name: "a live branch's ID", viewer: olivia, method: "GET", path: subj.BranchID.String() + "/chat", wantStatus: 404, wantCode: "branch.not_found"},
+		{name: "an ID no branch has", viewer: olivia, method: "POST", path: uuid.NewString() + "/chat/threads", body: `{"body":"Hi"}`,
+			wantStatus: 404, wantCode: "branch.not_found"},
+		{name: "an ID that is none", viewer: olivia, method: "GET", path: "login/chat", wantStatus: 400},
+	} {
+		s.run(t, f, "/v1/orgs/acme/repos/website/archived-branches/", &ids)
+	}
+}

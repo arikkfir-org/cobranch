@@ -179,7 +179,7 @@ archive:
 | Finished runs, their annotations | Kept; logs for as long as the installation keeps logs | The Jobs tab, as it was |
 | Scheduled and manual jobs | None start on it; Run is not offered | |
 | Agent tasks working on it | A person's Archive names them and cancels them once confirmed; the policy waits for them | Each task's page stays, linked from the conversation |
-| Its conversation | Stays open: threads, messages, resolving, and questions to agents, which read the branch at its head and push nothing | Read and written, as on a live branch |
+| Its conversation | Stays open: threads, messages and resolving. A question to an agent there is refused (`ask.archived`) until agents read archived branches ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)); then they read the branch at its head and push nothing | Read and written, as on a live branch |
 | Reviews and approvals | Refused with 409: there is nothing left to merge | Shown as they were |
 | Linked issue | The link stays; the issue lists the branch as Archived | Linked from the banner |
 
@@ -354,7 +354,7 @@ Every table keeps its row-level security policy; migration numbers come from the
 | Someone without `repo.read` traces a commit | 404, as for the repository itself |
 | A leaked secret sits in an archived branch | Rotate it. Deleting the branch for good removes the record; its commits are still served by SHA until Cobranch prunes |
 | Someone posts in an archived branch years later | Its participants are notified as on a live branch; the banner still says archived, and nothing posted reopens it |
-| An agent is asked for work in an archived branch's conversation | It reads the branch at its head and answers; it pushes nothing there. Work that needs pushes starts by restoring the branch |
+| An agent is asked for work in an archived branch's conversation | Refused (`ask.archived`) until agents read archived branches ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)); then it reads the branch at its head and answers, pushing nothing there. Work that needs pushes starts by restoring the branch |
 | The organization is deleted | Archived branches go with their repositories; there is nothing left to tear down for them |
 
 ## Slices

@@ -53,8 +53,8 @@ func (s *CodeStore) Review(ctx context.Context, repoID, id uuid.UUID) (code.Revi
 
 // SubmitReview records actor's review of the repository's commit in one transaction that acts for actor: it opens the
 // review's comments as threads of the chat of the branch it names, appends event review.submitted and works out again
-// the status of the branches at the commit (code.Store). A branch deleted since the service found it is
-// chats.ErrBranchDeleted.
+// the status of the branches at the commit (code.Store). A branch archived since the service found it is
+// chats.ErrBranchArchived.
 func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error) {
 	var out code.Review
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "submitting the review", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -99,14 +99,14 @@ func (s *CodeStore) SubmitReview(ctx context.Context, actor uuid.UUID, repoID uu
 
 // openComments opens the comments of the review reviewID names as threads of the chat of the repository's branch that
 // in names, which it holds for the rest of the transaction, each anchored with its first message, and appends their
-// events. A branch that is gone is chats.ErrBranchDeleted.
+// events. A branch that is gone, or archived, is chats.ErrBranchArchived: an archived branch takes no review.
 func openComments(ctx context.Context, q *queries.Queries, actor, repoID, reviewID uuid.UUID, in code.ReviewInput) error {
 	if len(in.Comments) == 0 {
 		return nil
 	}
 	row, err := q.ChatSubject(ctx, repoID, in.Branch)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return chats.ErrBranchDeleted
+		return chats.ErrBranchArchived
 	}
 	if err != nil {
 		return fmt.Errorf("finding branch %s: %w", in.Branch, err)
@@ -114,6 +114,11 @@ func openComments(ctx context.Context, q *queries.Queries, actor, repoID, review
 	subj := chatSubjectOf(row)
 	if err := holdChat(ctx, q, subj); err != nil {
 		return err
+	}
+	if archived, err := q.BranchArchived(ctx, subj.BranchID); err != nil {
+		return fmt.Errorf("reading whether branch %s is archived: %w", in.Branch, err)
+	} else if archived {
+		return chats.ErrBranchArchived
 	}
 	for _, c := range in.Comments {
 		id, err := uuid.NewV7()
