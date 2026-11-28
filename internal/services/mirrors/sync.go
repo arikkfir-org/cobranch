@@ -424,7 +424,9 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 	case c.SyncedGeneration == 0 && c.SyncedAt.IsZero() && overwrites(commands) && !confirmed:
 		return Outcome{Checked: true, Waiting: true, Plan: commands, Reason: reasonNotEmpty}
 	case len(drift) > 0 && c.OnDrift == OnDriftPause && !confirmed:
-		return Outcome{Checked: true, Waiting: true, Plan: commands, Reason: reasonDrifted, Drift: drift, RemoteRefs: remote}
+		// The mirror keeps what its last sync left, not what the remote holds now: whatever makes it active again
+		// short of confirming this plan, a resume or a new credential, then finds the same drift and waits again.
+		return Outcome{Checked: true, Waiting: true, Plan: commands, Reason: reasonDrifted, Drift: drift}
 	}
 	if len(commands) > 0 {
 		if o, ok := s.push(ctx, c, target, snapshot, commands, remote, drift); !ok {

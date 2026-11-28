@@ -144,6 +144,9 @@ Every sync that finds drift is an event naming the refs, what Cobranch expected 
   waits for Sync now. It turns `waiting`, with the repair as its plan, exactly as a first sync onto a remote that holds
   history does ([rollout](#rollout)): Sync now confirms that plan, and what else is written to the
   remote meanwhile leaves it waiting again.
+  Only that confirmation pushes the repair: a waiting mirror keeps what its last sync left, not what the remote holds
+  now, so one made active another way, paused and resumed or given a new credential, finds the same drift and waits
+  again.
 - **Drift is the alarm.** On a remote whose adapter enforces read-only, drift should never happen; one there means the
   remote's protection failed or was bypassed, and it raises the mirror's alert
   ([failures](#security-and-failure-modes)).

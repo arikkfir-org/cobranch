@@ -609,38 +609,81 @@ func TestMirrorStoreHistory(t *testing.T) {
 	}
 }
 
-// TestMirrorStoreDriftPause leaves a mirror that pauses on drift waiting, and drops the history it keeps no longer.
+// TestMirrorStoreDriftPause leaves a mirror that pauses on drift waiting with the repair as its plan, drops the
+// history it keeps no longer, and keeps what its last sync left on the remote, so that neither a pause and a resume nor a new credential, which make it active without confirming the
+// plan, hides the drift from its next sync; confirming the plan makes it due as a person's request.
 func TestMirrorStoreDriftPause(t *testing.T) {
 	t.Parallel()
 	f := newMirrorFixture(t)
 	ctx := context.Background()
 	m := f.add(t, "https://git.example.com/acme/website.git", true)
 	main, foreign := strings.Repeat("a", 40), strings.Repeat("f", 40)
-	found := map[string]string{"refs/heads/main": foreign}
+	left := map[string]string{"refs/heads/main": main}
 	old := time.Now().Add(-mirrors.HistoryTTL - time.Hour)
 	if _, err := f.pool.Exec(ctx, `INSERT INTO mirror_syncs (org_id, mirror_id, trigger, generation, started_at, finished_at, result)
 		VALUES ($1, $2, 'push', 1, $3, $3, 'synced')`, m.OrgID, m.ID, old); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := f.store.Finish(ctx, f.claim(t, m.ID), mirrors.Outcome{Synced: true, Checked: true, RemoteRefs: left, StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
 	repair := []mirrors.Command{{Ref: "refs/heads/main", Old: foreign, New: main}}
-	waits := mirrors.Outcome{Checked: true, Waiting: true, Plan: repair, Reason: "someone else wrote to the remote", RemoteRefs: found,
+	waits := mirrors.Outcome{Checked: true, Waiting: true, Plan: repair, Reason: "someone else wrote to the remote",
 		Drift: []mirrors.Drift{{Ref: "refs/heads/main", Expected: main, Found: foreign}}, StartedAt: time.Now()}
 	if _, err := f.store.Finish(ctx, f.claim(t, m.ID), waits); err != nil {
 		t.Fatal(err)
 	}
 	h := f.history(t, m.ID)
 	if len(h.syncs) != 1 || h.syncs[0].Result != mirrors.ResultWaiting || len(h.syncs[0].Drift) != 1 || !slices.Equal(h.events, []string{"mirror.drifted"}) ||
-		!maps.Equal(h.remoteRefs, found) {
-		t.Errorf("after a sync that pauses on drift, the mirror keeps %+v, want that sync alone, its event and what the remote holds", h)
+		!maps.Equal(h.remoteRefs, left) {
+		t.Errorf("after a sync that pauses on drift, the mirror keeps %+v, want that sync alone, its event and what the last sync left", h)
 	}
-	if got, err := f.store.Get(ctx, m.ID); err != nil || got.State != mirrors.StateWaiting {
-		t.Errorf("a mirror paused on drift is %+v, %v, want it waiting", got, err)
+	waiting, err := f.store.Get(ctx, m.ID)
+	if err != nil || waiting.State != mirrors.StateWaiting {
+		t.Fatalf("a mirror paused on drift is %+v, %v, want it waiting", waiting, err)
+	}
+	for name, change := range unconfirmedActivations(f, waiting) {
+		active := change(t)
+		claimed := f.claim(t, m.ID)
+		if active.State != mirrors.StateActive || claimed.ConfirmedPlanID != "" || !maps.Equal(claimed.RemoteRefs, left) {
+			t.Errorf("%s, the mirror is %s and its claim %+v, want it active, no plan confirmed and what the last sync left", name, active.State, claimed)
+		}
+		if _, err := f.store.Finish(ctx, claimed, waits); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := f.store.Sync(ctx, f.olivia, m.ID, mirrors.PlanID(repair)); err != nil {
 		t.Fatalf("Sync() confirming the repair = %v", err)
 	}
 	confirmed, ok, err := f.store.Claim(ctx, time.Minute)
-	if err != nil || !ok || confirmed.Trigger != mirrors.TriggerRequest || confirmed.ConfirmedPlanID != mirrors.PlanID(repair) || !maps.Equal(confirmed.RemoteRefs, found) {
+	if err != nil || !ok || confirmed.Trigger != mirrors.TriggerRequest || confirmed.ConfirmedPlanID != mirrors.PlanID(repair) || !maps.Equal(confirmed.RemoteRefs, left) {
 		t.Errorf("Claim() after the confirmation = %+v, %v, %v, want a person's request with the plan confirmed", confirmed, ok, err)
+	}
+}
+
+// unconfirmedActivations is the changes that make waiting, a mirror waiting for its plan, active without confirming
+// it: a pause and a resume, and a change of what it signs in with. Each returns the mirror it leaves.
+func unconfirmedActivations(f *mirrorFixture, waiting mirrors.Mirror) map[string]func(*testing.T) mirrors.Mirror {
+	change := func(t *testing.T, grant mirrors.Grant, set func(*mirrors.Mirror)) mirrors.Mirror {
+		t.Helper()
+		m, err := f.store.Get(context.Background(), waiting.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set(&m)
+		got, err := f.store.Change(context.Background(), f.olivia, m.Version, m, grant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	return map[string]func(*testing.T) mirrors.Mirror{
+		"paused and resumed": func(t *testing.T) mirrors.Mirror {
+			change(t, mirrors.GrantKept, func(m *mirrors.Mirror) { m.State = mirrors.StatePaused })
+			return change(t, mirrors.GrantKept, func(m *mirrors.Mirror) { m.State = mirrors.StateActive })
+		},
+		"signing in as someone else": func(t *testing.T) mirrors.Mirror {
+			return change(t, mirrors.GrantRevoked, func(m *mirrors.Mirror) { m.Username = "deploy" })
+		},
 	}
 }

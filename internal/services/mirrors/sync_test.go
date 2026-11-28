@@ -271,15 +271,17 @@ func driftCases() []driftCase {
 			want: mirrors.Outcome{Synced: true, Checked: true}},
 		{name: "a mirror that repairs puts the remote back as it was left and records what it found",
 			want: mirrors.Outcome{Synced: true, Checked: true, Pushed: repair, Drift: drift}},
-		{name: "a mirror that pauses on drift waits with its plan, and knows what the remote holds",
+		{name: "a mirror that pauses on drift waits with its plan, and keeps what its last sync left",
 			set: func(f *syncFixture) { f.claimed.OnDrift = mirrors.OnDriftPause },
 			want: mirrors.Outcome{Checked: true, Waiting: true, Plan: repair, Drift: drift,
-				Reason: "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."},
-			wantRemoteRefs: map[string]string{main: sha("f"), stray: sha("e")}},
+				Reason: "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."}},
+		{name: "a mirror that pauses on drift waits again when another plan was confirmed", set: func(f *syncFixture) {
+			f.claimed.OnDrift, f.claimed.ConfirmedPlanID = mirrors.OnDriftPause, mirrors.PlanID(repair[:1])
+		}, want: mirrors.Outcome{Checked: true, Waiting: true, Plan: repair, Drift: drift,
+			Reason: "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."}},
 		{name: "a mirror that pauses on drift repairs once its plan is confirmed", set: func(f *syncFixture) {
 			f.claimed.OnDrift, f.claimed.ConfirmedPlanID = mirrors.OnDriftPause, mirrors.PlanID(repair)
-			f.claimed.RemoteRefs = map[string]string{main: sha("f"), stray: sha("e")}
-		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: repair}, wantRemoteRefs: left},
+		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: repair, Drift: drift}},
 		{name: "a mirror that pauses on drift follows its repository when nobody else wrote", set: func(f *syncFixture) {
 			f.claimed.OnDrift, f.remote, f.claimed.RemoteRefs = mirrors.OnDriftPause, []git.Ref{{Name: main, SHA: sha("b")}}, map[string]string{main: sha("b")}
 		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: []mirrors.Command{{Ref: main, Old: sha("b"), New: sha("a")}}}, wantRemoteRefs: left},
