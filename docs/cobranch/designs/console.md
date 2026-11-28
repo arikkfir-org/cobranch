@@ -125,7 +125,7 @@ own paths are the organization slugs no organization may take.
 - **A page's tabs are files too.** A page whose views are tabs keeps them in a directory of its own name:
   `pages/org/settings/` holds Settings' General (`index.js`, at `/acme/settings`), Members, Roles, API keys,
   Agents, Secrets, Models and Usage, each at `/acme/settings/<file>`, `pages/org/agents/` the Agents page's Agents,
-  Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access and Secrets, at
+  Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access, Secrets and Mirrors, at
   `/acme/website/settings` and `/acme/website/settings/<file>`. The shell names each such directory, one entry in `index.html` (a new tabbed page adds its own), and Caddy writes its files'
   names in beside the others; `lib/tabs.js` draws the tab bar from the modules' `tab` (`{ label, order }`),
   `allowed` and `count`. A slice that adds a tab adds a file there, and no organization slug: the old addresses of
