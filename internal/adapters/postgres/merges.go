@@ -31,19 +31,13 @@ type headJSON struct {
 func mergedJSON(ctx context.Context, q *queries.Queries, push git.Push) ([]byte, error) {
 	merges := push.Merges()
 	heads := make([]headJSON, 0, len(merges))
-	ids := map[string]uuid.UUID{}
-	if len(merges) > 0 {
-		names := make([]string, 0, len(merges))
-		for _, h := range merges {
-			names = append(names, h.Branch)
-		}
-		rows, err := q.LiveBranchIDs(ctx, push.RepoID, names)
-		if err != nil {
-			return nil, fmt.Errorf("finding the branches merged: %w", err)
-		}
-		for _, r := range rows {
-			ids[r.Name] = r.ID
-		}
+	names := make([]string, 0, len(merges))
+	for _, h := range merges {
+		names = append(names, h.Branch)
+	}
+	ids, err := liveBranchIDs(ctx, q, push.RepoID, names)
+	if err != nil {
+		return nil, err
 	}
 	for _, h := range merges {
 		head := headJSON{Branch: h.Branch, SHA: h.SHA}

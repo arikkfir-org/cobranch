@@ -119,9 +119,13 @@ func person(p code.Person) Person {
 
 // commit is c as the API shows it, with its annotations and reviews; a list's commits come without their pushes.
 func commit(c code.Commit) Commit {
-	return Commit{Sha: c.SHA, Tree: c.Tree, Parents: nonNil(c.Parents), Message: c.Message, Author: person(c.Author),
+	out := Commit{Sha: c.SHA, Tree: c.Tree, Parents: nonNil(c.Parents), Message: c.Message, Author: person(c.Author),
 		Committer: person(c.Committer), Signature: c.Signature, Annotations: mapAll(c.Annotations, annotation),
 		Reviews: mapAll(c.Reviews, review)}
+	if c.Branch != nil {
+		out.Branch = &CommitBranch{Id: c.Branch.ID, Name: c.Branch.Name, Archived: c.Branch.Archived}
+	}
+	return out
 }
 
 func review(r code.Review) Review {

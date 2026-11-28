@@ -577,6 +577,18 @@ type Commit struct {
 	Reviews []*Review `json:"reviews"`
 	// The push that first brought it; Repository.commit alone answers it, and null elsewhere.
 	Push *Push `json:"push,omitempty"`
+	// The branch that brought it, live or archived; null when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+	Branch *CommitBranch `json:"branch,omitempty"`
+}
+
+// The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch).
+type CommitBranch struct {
+	// The branch's ID, which outlives its name.
+	ID string `json:"id"`
+	// Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
+	// Whether it is archived.
+	Archived bool `json:"archived"`
 }
 
 // A page of history, nearest first.

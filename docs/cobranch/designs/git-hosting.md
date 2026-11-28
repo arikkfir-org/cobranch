@@ -178,8 +178,9 @@ after it committed, is asked again with the same push ID, which records nothing 
   existing ref, each commit read with `git cat-file` and parsed in Go, so authors, committers, times with their zones,
   messages and signatures arrive whole. Annotated tags are refs to tag objects; their commits come in like any other.
 - **The Git server's one transaction** locks the repository's row, so pushes into one repository apply one at a time;
-  checks every ref's old SHA; lists the pack; inserts the push, waiting for the push worker, and its new commits; moves
-  the refs; creates, moves and deletes branches; marks each of the repository's mirrors one generation behind, due a
+  checks every ref's old SHA; lists the pack; inserts the push, waiting for the push worker; moves the refs; creates,
+  moves and archives branches; inserts its new commits, each with the branch it brought it to ([finding archived
+  work](branch-archiving.md#finding-archived-work)); marks each of the repository's mirrors one generation behind, due a
   sync within two seconds ([remote mirrors](remote-mirrors.md#a-sync)); appends event `repo.pushed`; and notifies
   `cobranch_pushes`. A push is
   recorded once by its ID: a store call that failed, maybe after it committed, is asked again with the same ID, up to
