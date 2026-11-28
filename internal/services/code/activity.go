@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -34,6 +35,11 @@ const (
 	ActivityDelivered ActivityKind = "delivered"
 	// ActivityCreated is the repository's creation.
 	ActivityCreated ActivityKind = "created"
+	// ActivityMirrorDrifted is a mirror of the repository finding refs on its remote that someone else wrote, which
+	// it put back, waits to or failed to, by the mirror.
+	ActivityMirrorDrifted ActivityKind = "mirror_drifted"
+	// ActivityMirrorFailed is a mirror of the repository beginning to fail, by the mirror: once, not for each retry.
+	ActivityMirrorFailed ActivityKind = "mirror_failed"
 )
 
 // Actor is who did something: a principal by its ID, its display name and its kind (user, agent, job, api_key, ...);
@@ -53,12 +59,23 @@ type ActivityDelivery struct {
 	State       DeliveryState
 }
 
+// ActivityMirror is what an ActivityMirrorDrifted or an ActivityMirrorFailed says of its mirror: its remote, how many
+// refs someone else wrote there and how the sync that found them ended (SyncResult: synced put them back, waiting
+// waits for its plan to be confirmed, failed couldn't push), or why it failed.
+type ActivityMirror struct {
+	URL             string
+	DriftedRefCount int
+	SyncResult      mirrors.Result
+	Reason          string
+}
+
 // Activity is one thing that happened in a repository of an organization, by the ID of the event or delivery it is:
 // who did it, when, in which repository by its ID and slug, and what the kind names. A push names the refs it moved
 // (Refs) and the commits it brought (Commits), and a merge the branches whose heads it brought into the default branch
 // (Merged), and one Cobranch recorded to restore an archived branch names that branch (RestoredBranchID); a review
 // names its commit (SHA), its verdict (Review) and the live branch whose head it is, if any
-// (Branch); a delivery names its commit (SHA, none for a teardown) and itself (Delivery).
+// (Branch); a delivery names its commit (SHA, none for a teardown) and itself (Delivery); a mirror's drift or failure
+// names its mirror (Mirror).
 type Activity struct {
 	ID          uuid.UUID
 	At          time.Time
@@ -75,6 +92,7 @@ type Activity struct {
 	Review           ReviewState
 	Branch           string
 	Delivery         *ActivityDelivery
+	Mirror           *ActivityMirror
 }
 
 // ActivityCursor is a point in an organization's activity, which a page starts before: an activity's time and ID, which
@@ -95,7 +113,8 @@ type ActivityPage struct {
 const MaxActivityPage = 100
 
 // Activity lists a page of what happened in the organization's repositories that v reads, newest first, from before
-// (the zero cursor for the newest): pushes, merges, reviews, deliveries that ended and repositories created.
+// (the zero cursor for the newest): pushes, merges, reviews, deliveries that ended, repositories created and mirrors
+// that drifted or began to fail.
 // It takes org.read, and answers orgs.ErrNotFound without it; limit 0 asks for DefaultPageSize. The organization's
 // Activity page shows it.
 func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, before ActivityCursor, limit int) (ActivityPage, error) {

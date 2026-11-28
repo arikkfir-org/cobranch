@@ -883,8 +883,8 @@ paths:
       operationId: listOrganizationActivity
       summary: >-
         A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges
-        into main, reviews, deliveries that ended (but those that applied a render again) and repositories created;
-        takes org.read.
+        into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and
+        mirrors that found refs someone else wrote or began to fail; takes org.read.
         With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a
         client follows the page by asking again with the answer's ETag.
       parameters:
@@ -9252,7 +9252,7 @@ components:
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
             organization.secrets, organization.usage, organization.artifacts, repository.code, repository.file,
             repository.commits, repository.commit, repository.branches, repository.branch, repository.changes,
-            repository.runs, repository.environments, repository.issues, repository.secrets, repository.access, repository.settings, repository.artifacts,
+            repository.runs, repository.environments, repository.issues, repository.secrets, repository.mirrors, repository.access, repository.settings, repository.artifacts,
             repository.agents]
         navigation:
           type: string
@@ -9744,8 +9744,8 @@ components:
       description: >-
         One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
-        its commit, verdict and the live branch at it; a delivery its commit and itself. A push that restored an
-        archived branch names it.
+        its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or
+        began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
       required: [id, at, kind, actor, repository]
       properties:
         id:
@@ -9756,8 +9756,8 @@ components:
           format: date-time
         kind:
           type: string
-          enum: [pushed, merged, reviewed, delivered, created]
-          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated]
+          enum: [pushed, merged, reviewed, delivered, created, mirror_drifted, mirror_failed]
+          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityMirrorDrifted, ActivityMirrorFailed]
         actor:
           $ref: "#/components/schemas/Actor"
         repository:
@@ -9790,6 +9790,8 @@ components:
           description: The live branch whose head a review is of, if any.
         delivery:
           $ref: "#/components/schemas/ActivityDelivery"
+        mirror:
+          $ref: "#/components/schemas/ActivityMirror"
     Actor:
       type: object
       description: Who did something, by its principal; a principal deleted since keeps only its ID.
@@ -9838,6 +9840,28 @@ components:
           description: The branch of the environment it delivered to.
         state:
           $ref: "#/components/schemas/DeliveryState"
+    ActivityMirror:
+      type: object
+      description: >-
+        What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote
+        there and how the sync that found them ended, or why it began to fail.
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: The mirror's remote.
+        driftedRefCount:
+          type: integer
+          description: How many refs a drift found that someone else wrote.
+        syncResult:
+          type: string
+          enum: [synced, failed, waiting]
+          description: >-
+            How the sync that found a drift ended: synced put the refs back, waiting waits for the mirror's plan to be
+            confirmed, failed couldn't push and left them.
+        reason:
+          type: string
+          description: Why the mirror began to fail.
     Branch:
       type: object
       description: >-
@@ -10225,6 +10249,27 @@ components:
             $ref: "#/components/schemas/Review"
         push:
           $ref: "#/components/schemas/Push"
+        branch:
+          $ref: "#/components/schemas/CommitBranch"
+    CommitBranch:
+      type: object
+      description: >-
+        The branch that brought a commit, live or archived: the one the push that first brought the commit brought it
+        to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived
+        one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's
+        commits, or when the branch was deleted for good.
+      required: [id, name, archived]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The branch's ID, which outlives its name.
+        name:
+          type: string
+          description: Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+        archived:
+          type: boolean
+          description: Whether it is archived.
     Person:
       type: object
       description: A commit's author or committer as the commit writes them.

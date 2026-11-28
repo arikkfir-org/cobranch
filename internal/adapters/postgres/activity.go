@@ -10,6 +10,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 )
 
 // activityKinds are the kinds of activity, by the kind of the event each is.
@@ -18,6 +19,8 @@ var activityKinds = map[string]code.ActivityKind{
 	"repo.created":     code.ActivityCreated,
 	"review.submitted": code.ActivityReviewed,
 	"delivery.ended":   code.ActivityDelivered,
+	"mirror.drifted":   code.ActivityMirrorDrifted,
+	"mirror.failed":    code.ActivityMirrorFailed,
 }
 
 // Activity lists, newest first, at most limit of what happened in the organization's repositories of repoIDs from
@@ -74,6 +77,8 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		a.SHA = r.Sha
 		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.EnvironmentBranch,
 			State: code.DeliveryState(r.DeliveryState)}
+	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
+		a.Mirror = &code.ActivityMirror{URL: r.MirrorUrl, DriftedRefCount: int(r.MirrorDriftedRefCount), SyncResult: mirrors.Result(r.MirrorSyncResult), Reason: r.MirrorReason}
 	}
 	return a, nil
 }

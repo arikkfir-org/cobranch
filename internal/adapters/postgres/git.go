@@ -81,8 +81,8 @@ func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 
 // apply records a push no transaction recorded before: once its refs prove to be where it found them, and the
 // branches its facts were counted from leave facts that hold, it locks the repository's branches and checks the push
-// against their merge requirements, stores the push, moves its refs, marks the repository's mirrors behind and stores
-// the branches' facts, then tells the push workers.
+// against their merge requirements, stores the push, moves its refs, stores its commits with the branches it brought
+// them to, marks the repository's mirrors behind and stores the branches' facts, then tells the push workers.
 func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	after, err := checkRefs(ctx, q, push)
 	if err != nil {
@@ -105,6 +105,9 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 		return err
 	}
 	if err := moveRefs(ctx, q, orgID, push, after[git.DefaultBranch]); err != nil {
+		return err
+	}
+	if err := insertCommits(ctx, q, orgID, push); err != nil {
 		return err
 	}
 	if err := q.WantMirrors(ctx, push.RepoID); err != nil {
@@ -216,7 +219,7 @@ func movedBranch(tips, after map[string]string) string {
 	return ""
 }
 
-// insertPush lists the push's pack and records the push and its commits.
+// insertPush lists the push's pack and records the push.
 func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	pack := ""
 	if push.Pack != nil {
@@ -248,7 +251,7 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 	}); err != nil {
 		return fmt.Errorf("recording the push: %w", err)
 	}
-	return insertCommits(ctx, q, orgID, push)
+	return nil
 }
 
 // weighPack refuses the push's pack, with a *git.RefusedError, when listing it would bring the organization's active
@@ -281,19 +284,29 @@ func weighPack(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push gi
 	return nil
 }
 
-// insertCommits records the push's commits in one batch; the push worker resolves their authors and committers.
+// insertCommits records the push's commits in one batch, each with the branch the push brought it to
+// (git.Push.CommitBranches), as moveRefs left it live; the push worker resolves their authors and committers.
 func insertCommits(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	if len(push.Commits) == 0 {
 		return nil
 	}
+	brought := push.CommitBranches()
+	branchIDs, err := liveBranchIDs(ctx, q, push.RepoID, slices.Compact(slices.Sorted(maps.Values(brought))))
+	if err != nil {
+		return err
+	}
 	rows := make([]queries.InsertCommitParams, 0, len(push.Commits))
 	for _, c := range push.Commits {
-		rows = append(rows, queries.InsertCommitParams{
+		row := queries.InsertCommitParams{
 			RepoID: push.RepoID, Sha: c.SHA, OrgID: orgID, Tree: c.Tree, Parents: nonNil(c.Parents), Message: c.Message,
 			AuthorName: c.Author.Name, AuthorEmail: c.Author.Email, AuthoredAt: c.Author.At, AuthorZone: c.Author.Zone,
 			CommitterName: c.Committer.Name, CommitterEmail: c.Committer.Email, CommittedAt: c.Committer.At,
 			CommitterZone: c.Committer.Zone, Signature: c.Signature, FirstPushID: push.ID,
-		})
+		}
+		if id, ok := branchIDs[brought[c.SHA]]; ok {
+			row.FirstBranchID = &id
+		}
+		rows = append(rows, row)
 	}
 	var firstErr error
 	q.InsertCommit(ctx, rows).Exec(func(i int, err error) {
@@ -302,6 +315,22 @@ func insertCommits(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 		}
 	})
 	return firstErr
+}
+
+// liveBranchIDs finds the IDs of those of the repository's live branches that names name, by name.
+func liveBranchIDs(ctx context.Context, q *queries.Queries, repoID uuid.UUID, names []string) (map[string]uuid.UUID, error) {
+	ids := make(map[string]uuid.UUID, len(names))
+	if len(names) == 0 {
+		return ids, nil
+	}
+	rows, err := q.LiveBranchIDs(ctx, repoID, names)
+	if err != nil {
+		return nil, fmt.Errorf("finding the live branches named %q: %w", names, err)
+	}
+	for _, r := range rows {
+		ids[r.Name] = r.ID
+	}
+	return ids, nil
 }
 
 // Process claims the push that has waited longest and processes it in one transaction (git.Store). A push it fails

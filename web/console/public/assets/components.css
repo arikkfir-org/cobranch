@@ -79,13 +79,15 @@
 .badge-quiet::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-full); background: var(--tone-solid); }
 
 /* Tag: a label (an issue's, an environment's, a principal's kind) with square corners, which tell it from a status;
-   AI-tone tags carry the sparkles icon. */
+   AI-tone tags carry the sparkles icon. One that links, as a repository's count of mirrors does, underlines under the pointer. */
 .tag {
   display: inline-flex; align-items: center; gap: var(--space-4); flex: none;
   padding: var(--space-2) var(--space-6); border-radius: var(--radius-sm);
   background: var(--tone-bg, var(--color-status-neutral-bg)); color: var(--tone-fg, var(--color-status-neutral-fg));
   font: var(--text-label-small); white-space: nowrap;
 }
+a.tag { text-decoration: none; }
+a.tag:hover { text-decoration: underline; }
 
 /* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with initials; Unclaimed, a
    commit author with no account, a dashed one; an Agent a violet rounded square with the sparkles mark; a Machine (a
@@ -249,6 +251,8 @@
   background: none; color: var(--color-fg-muted); font: var(--text-body-small-strong); white-space: nowrap; cursor: pointer;
 }
 .segmented > button:hover { color: var(--color-fg-default); }
+/* Show counts: each option's count after its label, muted on either segment. */
+.segmented-count { margin-left: var(--space-6); color: var(--color-fg-muted); font: var(--text-body-small); }
 .segmented > button[aria-pressed="true"] {
   background: var(--color-bg-surface); color: var(--color-fg-default);
   box-shadow: inset 0 0 0 1px var(--color-border-default), var(--shadow-elevation-1);
@@ -538,11 +542,11 @@
 /* Rows, the Patterns page's components: lists of rich rows on the surface, in a card with border/default and radius/lg,
    each row divided from the next by border/subtle. A row's text is a title over its metadata. */
 .list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); overflow: hidden; }
-:is(.commit-row, .annotation-row, .branch-row, .repository-row, .issue-row, .member-row, .agent-row) {
+:is(.commit-row, .annotation-row, .branch-row, .archived-branch-row, .repository-row, .issue-row, .member-row, .agent-row) {
   display: flex; align-items: center; gap: var(--space-12); min-width: 0;
   padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); background: var(--color-bg-surface);
 }
-:is(.commit-row, .annotation-row, .branch-row, .repository-row, .issue-row, .member-row, .agent-row):last-child { border-bottom: 0; }
+:is(.commit-row, .annotation-row, .branch-row, .archived-branch-row, .repository-row, .issue-row, .member-row, .agent-row):last-child { border-bottom: 0; }
 .row-text { display: flex; flex-direction: column; gap: var(--space-2); flex: 1; min-width: 0; }
 .row-title { overflow: hidden; color: var(--color-fg-default); font: var(--text-body-small-strong); text-overflow: ellipsis; white-space: nowrap; }
 .row-meta { overflow: hidden; color: var(--color-fg-muted); font: var(--text-caption); text-overflow: ellipsis; white-space: nowrap; }
@@ -558,6 +562,10 @@ a.row-title:hover { text-decoration: underline; }
 /* Branch row: the branch's name in mono over its base and freshness, its status, author and chat. */
 .branch-row .row-title { font: var(--text-code-medium); }
 .branch-row .icon, .repository-row > .icon, .issue-row .row-branch .icon { color: var(--color-fg-muted); }
+/* Archived branch row: the archive icon, the branch's name in mono over who archived it and when, Merged or Not
+   merged, and who archived it. */
+.archived-branch-row .row-title { font: var(--text-code-medium); }
+.archived-branch-row > .icon { color: var(--color-fg-muted); }
 /* Repository row: name, description and branch activity, and its visibility. */
 .repository-row { align-items: flex-start; padding: var(--space-16); }
 .repository-row .row-text { gap: var(--space-4); }

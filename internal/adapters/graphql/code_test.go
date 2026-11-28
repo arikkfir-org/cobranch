@@ -64,11 +64,33 @@ func TestCodeQueries(t *testing.T) {
 			document: repo(`commit(sha: "` + shaOf("c") + `") { sha author { name principal { displayName } } push { transport pusher { displayName } branches } }`),
 			want: []string{`"author":{"name":"Pusher","principal":{"displayName":"Olivia"}}`,
 				`"push":{"transport":"https","pusher":{"displayName":"Olivia"},"branches":["main"]}`}},
+		{name: "a commit no branch brought has none", viewer: olivia, document: repo(`commit(sha: "` + shaOf("c") + `") { branch { id } }`),
+			want: []string{`"branch":null`}},
+		{name: "a commit with the branch that brought it, archived", viewer: olivia,
+			document: broughtBy(archivedSSO, repo(`commit(sha: "`+shaOf("c")+`") { branch { id name archived } }`)),
+			want:     []string{`"branch":{"id":"` + archivedSSO.String() + `","name":"add-sso","archived":true}`}},
+		{name: "history's commits come with their branches", viewer: olivia,
+			document: broughtBy(archivedSSO, repo(`history(first: 1) { commits { sha branch { name archived } } }`)),
+			want:     []string{`"commits":[{"sha":"` + shaOf("c") + `","branch":{"name":"add-sso","archived":true}}]`}},
 		{name: "a commit the repository doesn't hold is null", viewer: olivia, document: repo(`commit(sha: "` + shaOf("e") + `") { sha }`),
 			want: []string{`"commit":null`}},
 		{name: "an abbreviated name", viewer: olivia, document: repo(`commit(sha: "ccc") { sha }`),
 			wantCode: badUserInput, wantReason: "sha.invalid"},
 	})
+}
+
+// archivedSSO is the ID of branch add-sso, archived.
+var archivedSSO = uuid.New()
+
+// broughtBy is document once the fixture's website commit c names the archived branch add-sso of id as the branch that
+// brought it.
+func broughtBy(id uuid.UUID, document func(*orgFixture) string) func(*orgFixture) string {
+	return func(f *orgFixture) string {
+		c := f.codeStore.Commits[f.website.ID][shaOf("c")]
+		c.Branch = &code.CommitBranch{ID: id, Name: "add-sso", Archived: true}
+		f.codeStore.Commits[f.website.ID][shaOf("c")] = c
+		return document(f)
+	}
 }
 
 // TestPathQueries checks a path's history, what last changed a directory and each of its entries, a tree's paths and a

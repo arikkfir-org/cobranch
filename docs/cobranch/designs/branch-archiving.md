@@ -219,15 +219,21 @@ Screens are drawn in Figma first: the switch, the archived row, the banner and t
 
 - **The switch is a segmented control on the Branches tab,** Active and Archived, each with its count, kept in the URL
   (`?state=archived`). A switch, not another tab: the repository's tabs name kinds of things, and these are the same
-  kind in another state.
-- **The archived list** is paged, newest archived first. A row shows the name, Merged or Not merged, who archived it
-  and when, and ends in Restore for those who may; its linked issue shows on its page, as a live branch's does.
-- **Filters:** name, the person who pushed or archived, the linked issue, merged or not, a date range.
-- **The archived branch's page** is the branch's page with a banner in place of its actions: Archived by whom, when and
-  why, the head it was at, and Restore. Files changed, Jobs and Environment read as they did, without buttons;
-  Conversation keeps its composer. It replaces today's deleted-branch page.
-- **Addresses.** `/acme/web/branches/add-sso` shows the live branch, or else the latest archived one of that name;
-  `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
+  kind in another state. The Archived count is the list's `archivedCount`, which the tab follows.
+- **The archived list** is paged, newest archived first, Older branches adding the next page. A row shows the name,
+  who archived it and when, who merged it or that it never merged, Merged or Not merged, and its archiver's avatar;
+  it ends in Restore for those who may, once restoring ships (slice 3). Its linked issue shows on its page, as a live
+  branch's does.
+- **Filters,** all kept in the URL beside the state: a part of the name, All, Merged or Not merged, the person who
+  pushed, merged or archived (Anyone, Me, or one of the organization's members and agents), the linked issue's number,
+  and the days it was archived between. A filter that keeps nothing says so, with Clear filters.
+- **The archived branch's page** is the branch's page with a banner in place of its actions: Archived by whom and when,
+  after its merge or without one, the head it was at, and, for one that never merged, that no branch holds its commits
+  any more; Restore joins it with slice 3. The Overview shows its head's annotations and reviews, Files changed its
+  changes with its conversation's threads, Jobs the runs it had and Environment the deliveries its environments took,
+  all without buttons; the conversation keeps its composer. It replaces the deleted-branch page.
+- **Addresses.** `/acme/web/branches/add-sso` shows the live branch, or else opens the latest archived one of that
+  name; `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
 - **Figma first:** the switch, the archived row, the banner, the archive and restore icons, and the empty and no-match
@@ -246,6 +252,11 @@ message. Search across branches is its own discussion, later.
 - **Trace.** Every commit knows the branch its first push brought it to. A commit's page, a file's blame and a line's
   history each link "Came in with `sso-retries`", live or archived, so a line of code leads to the discussion and the
   approvals behind it.
+- **Which branch brought a commit.** The push's transaction records it with the commit: a move of a branch to a commit
+  brings it the push's new commits its head reaches. One that several moves of one push reach came with `main`, when
+  `main` is one of them, since a branch moved with it no longer changes it, and otherwise with the first branch the
+  push moved. A commit pushed again later keeps the branch its first push gave it, so a branch pushed from a stale
+  clone doesn't take an archived branch's commits; one only a tag brought has none.
 - **Search is not in this plan.** Cobranch has no search today, and searching branches, conversations and code deserves
   a scope of its own ([phase 2](product.md#phase-2)). When it comes, it covers archived branches as it does live ones,
   with their state as a filter.
@@ -318,7 +329,7 @@ No new permission and no change to any role.
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
 | `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`, its ID and name; 409 `branch.name_taken`, or `branch.refused` for a push the restoring breaks a rule of; 404 `branch.not_found` for an ID no archived branch has, one restored already included |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
-| `GET …/commits/{sha}` | Gains `branch`: the branch that brought the commit, live or archived |
+| `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
 | GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`; mutations `archiveBranch`, `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events | `branch.archived`, `branch.restored`, `branch.deleted` |
@@ -329,7 +340,7 @@ No new permission and no change to any role.
 | Table | Change |
 | --- | --- |
 | `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy)); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
-| `commits` | `first_branch`, the branch its first push brought it to, written by the push worker and backfilled from `pushes` |
+| `commits` | `first_branch_id`, the branch its first push brought it to, written with the commit by the push's transaction and, for commits pushed before, backfilled from `pushes` by migration 00089: the branch of the move's name that lived when the push was recorded. Commits the previous release's Git servers record while the new ones roll out have none |
 | `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
 | `merge_requirements`' sibling | The parsed `archive` policy, replaced by the push that moves `main`, as requirements are |
 
@@ -400,8 +411,8 @@ status, Git hosting, delivery, jobs and agents designs are corrected by the slic
   conversations open again.
 - **Nothing breaks for Git clients:** `git push --delete` works as before. `DELETE` in the API keeps its contract and
   gains a header.
-- **Between slices 1 and 2** the Console still says Delete and shows its deleted-branch page, both of which keep working
-  against the same routes.
+- **Between slices 1 and 2** the Console still said Delete and showed its deleted-branch page, both of which kept
+  working against the same routes; with slice 2 it says Archive, and no page of it reads `deleted-branches` any more.
 - **The default policy arrives with slice 4:** from then on merged branches are archived as they merge. Branches merged
   earlier and still live are archived by maintenance's first pass, a few per repository per run so the teardowns don't
   land at once.

@@ -61,7 +61,7 @@ const audienceOf = (a) => a.audience === "organization" ? "everyone in the organ
 // branchSubject is a branch's conversation, as the pane shows it on the branch's pages and those of its commits,
 // files and runs (lib/pane.js): its chat, shared with everyone who reads the repository, agents included, to which a
 // viewer with messages.post posts, and which one with messages.moderate moderates. A branch that isn't live any more
-// keeps its chat as it was, to be read; the pane asks whether it is only when it opens.
+// shows its chat as it was, to be read; the pane asks whether it is only when it opens.
 export function branchSubject(org, repo, path, at, name, can) {
   const chat = path + "/branches/" + encodeURIComponent(name) + "/chat";
   return { key: "branch:" + org.slug + "/" + repo.slug + "/" + name, title: name, code: true, scope: "Shared with everyone on the branch", chat, at,
@@ -69,6 +69,15 @@ export function branchSubject(org, repo, path, at, name, can) {
     none: "Start a thread here, or on lines of a file from its page on this branch.",
     gone: () => api("GET", path + "/branches/" + encodeURIComponent(name)).then(() => false, (err) => err.status === 404 ? true : Promise.reject(err)) };
 }
+
+// archivedSubject is an archived branch's conversation, as the pane shows it on the branch's page: the chat it had while
+// it lived, which stays open to those who post and moderate. Nobody asks an agent there: agents don't read archived
+// branches yet.
+export const archivedSubject = (org, repo, path, at, b, can) => ({
+  key: "archived:" + org.slug + "/" + repo.slug + "/" + b.id, title: b.name, code: true, scope: "Shared with everyone on the branch",
+  chat: path + "/archived-branches/" + b.id + "/chat", at, post: can("messages.post"), moderate: can("messages.moderate"), ask: false,
+  placeholder: "Message the archived branch", none: "Start a thread here: the branch is archived, and its conversation stays open.",
+});
 
 // issueSubject is an issue's conversation, its comments: shared with everyone who may see the issue, agents
 // included, to which a viewer with issues.write posts, and which one with issues.manage moderates.
@@ -511,7 +520,7 @@ export async function conversation(s, signal) {
   empty.hidden = threadViews.size > 0;
 
   let composer = gone ? h("div", { class: "app-pane-composer", "aria-disabled": "true" },
-    h("textarea", { rows: 1, disabled: true, placeholder: "Read-only: the branch is gone", "aria-label": "New thread" })) : null;
+    h("textarea", { rows: 1, disabled: true, placeholder: "Read-only: the branch was archived", "aria-label": "New thread" })) : null;
   // The composer starts a thread; in an agent's conversation every thread asks the agent, which a viewer who may not
   // ask it can't start.
   if (post && (!s.asks || s.ask)) {
@@ -537,12 +546,13 @@ export const emptyState = (s) => h("div", { class: "empty app-pane-empty" }, h("
     : "There's no conversation here yet"),
   h("p", { class: "empty-description" }, s.chat ? s.none : "The Console's own pages have none; every page of an organization has one."));
 
-// goneState is what the pane shows of a deleted branch's conversation that had no threads; goneBanner tops one that
-// had: the branch is gone, and its conversation stays, to be read.
+// goneState is what the pane shows of an archived branch's conversation that had no threads, on the pages that name the
+// branch by its name; goneBanner tops one that had: the branch isn't live, and its conversation shows as it was, to be
+// read. The archived branch's own page carries it on.
 const goneState = (s) => h("div", { class: "empty app-pane-empty" }, h("div", { class: "empty-icon" }, icon("circle-x")),
-  h("h2", { class: "empty-title" }, "This branch was deleted"), h("p", { class: "empty-description" }, h("code", {}, s.title), " was deleted. Its conversation stays here, read-only."));
+  h("h2", { class: "empty-title" }, "This branch was archived"), h("p", { class: "empty-description" }, h("code", {}, s.title), " was archived. Its conversation carries on from its page, under the archived branches."));
 const goneBanner = (s) => h("div", { class: "banner app-pane-live", role: "status" }, icon("info"),
-  h("div", { class: "banner-text" }, h("p", {}, h("code", {}, s.title), " was deleted. Its conversation stays here, read-only.")));
+  h("div", { class: "banner-text" }, h("p", {}, h("code", {}, s.title), " was archived. Its conversation shows here as it was, and carries on from its page, under the archived branches.")));
 
 // followChat applies a chat's updates after cursor after as they come, until signal stops it (the pane stops it when it
 // closes, shows another conversation or a card replaces the shell) or the chat is gone; its banner, live, says when it doesn't follow, and it tries again,

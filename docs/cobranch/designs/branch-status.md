@@ -308,28 +308,29 @@ page read it fails the compare-and-swap, and the request answers 412; nothing ch
 
 ### In the Console
 
-**The Console offers Delete branch to those who may push, and asks harder when commits would be left behind**
+**The Console offers Archive branch to those who may push, and says so when commits would be left behind**
 
-![The Console offers Delete branch to those who may push, and asks harder when commits would be left behind](branch-status/delete-console.svg)
+![The Console offers Archive branch to those who may push, and says so when commits would be left behind](branch-status/delete-console.svg)
 
-A branch of that name pushed again later is a new branch, and its page shows it instead.
+A branch of that name pushed again later is a new branch, and its page shows it instead. What the Console says is
+Archive, since a branch whose ref is removed is [archived](branch-archiving.md#in-the-console)
+([ENG-320](https://linear.app/arikkfir/issue/ENG-320)).
 
-- **A branch's page** offers Delete branch to a viewer who may delete it: a plain confirmation on a Merged or Empty
-  branch, and on any other a danger button whose confirmation names how many commits `main` lacks. It deletes at the
-  head the page shows.
-- **A repository's Branches tab** offers the same deletion on each branch's row, main's excepted, to a viewer who may
-  delete that branch: a trash icon at the row's end, so cleaning up merged branches needs no visit to each one
-  ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)). It asks with the same confirmation, deletes at the head the
+- **A branch's page** offers Archive branch, in its menu, to a viewer who may archive it: a plain confirmation on a
+  Merged or Empty branch, and on any other one that names how many commits `main` lacks. It archives at the head the
+  page shows.
+- **A repository's Branches tab** offers the same on each branch's row, main's excepted, to a viewer who may archive
+  that branch: an archive icon at the row's end, so cleaning up merged branches needs no visit to each one
+  ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)). It asks with the same confirmation, archives at the head the
   list shows, and draws the list again without the branch.
-- **Merging offers to delete in the same step:** Delete the branch once merged, checked by default, next to the Merge
-  button. The Console merges, then deletes the branch at the head it merged; a branch that moved in between is kept, and
-  the merge stands.
-- **The deleted branch's page** says who deleted it and when, the head it was at, linked to that commit, and its merge,
-  linked to `main`'s history. It reads the latest deletion of a branch of that name, `GET …/deleted-branches/{branch}`,
-  since `GET …/branches/{branch}` answers only for a live one.
-- **Later:** deleting merged branches automatically, a setting in `/cobranch.yaml` once its parser
-  ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)) lands; a list of recently deleted branches; restoring one at
-  its head; deleting merged branches in bulk from the branch list.
+- **Merging offers to archive in the same step:** Archive the branch once merged, checked by default, next to the Merge
+  button. The Console merges, then archives the branch at the head it merged; a branch that moved in between is kept,
+  and the merge stands.
+- **The branch's address then opens the archived branch's page,** `…/archived/<id>`, since `GET …/branches/{branch}`
+  answers only for a live one: the latest branch archived under that name, which
+  [the archived branch's page](branch-archiving.md#in-the-console) describes.
+- **Later:** archiving merged branches automatically, a setting in `/cobranch.yaml`, and restoring an archived branch
+  ([the plan](branch-archiving.md#rollout)).
 
 ## What needs you
 
@@ -346,7 +347,7 @@ flowchart LR
   M -- no --> W{"Processing, and its head<br/>is the viewer's?"}
   W -- yes --> WAT["watch"]
   W -- no --> N["Not listed"]
-  E["events: repo.pushed, repo.created,<br/>review.submitted"] --> A["Activity, newest first"]
+  E["events: repo.pushed, repo.created,<br/>review.submitted, mirror.drifted,<br/>mirror.failed"] --> A["Activity, newest first"]
   D["deliveries that ended,<br/>succeeded or failed"] --> A
 ```
 
@@ -357,7 +358,8 @@ flowchart LR
 - **Activity** is what happened in those repositories: pushes, with the refs they moved and how many commits they
   brought; merges into `main`, a push that brought branches' heads into it; reviews, with the live branch at the
   reviewed commit; deliveries that ended, succeeded or failed, by their environment's target (applying a render again
-  is left out); and repositories created. It reads the organization's events beside its deliveries' ends, newest
+  is left out); repositories created; and a mirror's drift, with how the sync that found it ended, or its starting
+  to fail, by the mirror ([remote mirrors](remote-mirrors.md)). It reads the organization's events beside its deliveries' ends, newest
   first, a page at a time: the next page starts before the cursor the previous page's `Link` names, opaque to clients.
 - **The Console's Activity page** shows both: Needs your attention as Branch rows, each saying why
   ("changes requested by Noa", "waiting for your merge"); the three repositories pushed to last; the organization's
@@ -476,7 +478,7 @@ Nothing changes for an operator: no chart value is added, and a repository opts 
 | Any branch but `main` may be deleted; the Console asks harder for one with commits `main` lacks | Git deletes unmerged branches too, and maintenance keeps their objects | Proposed |
 | Merging and deleting stay two requests, which the Console makes in one step | Each answers on its own: a branch that moved after its merge is kept, and the merge stands | Proposed |
 | A push keeps the IDs of the branches it merged, and the push worker records a merge on that row, deleted or not | A merge and a deletion asked together would otherwise lose the merge | Proposed |
-| The deleted branch's page reads `GET …/deleted-branches/{branch}`, the latest deletion of that name | `GET …/branches/{branch}` keeps answering 404 for a branch that isn't live, as its clients expect | Proposed |
+| An archived branch has a page of its own, `…/archived/{id}`, which a name no live branch answers leads to ([archiving branches](branch-archiving.md)) | `GET …/branches/{branch}` keeps answering 404 for a branch that isn't live, as its clients expect | Decided |
 | Deleting merged branches automatically waits for `/cobranch.yaml`'s parser ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)) | One parser for the file | Proposed |
 
 ## Open questions
@@ -485,8 +487,8 @@ Nothing changes for an operator: no chart value is added, and a repository opts 
    own API and Console control; the column and the requirements keyed by name already allow it later.
 2. **No rebase in Cobranch's merge?** Recommended: yes. A Ready branch always fast-forwards, so linear history needs no
    rebase; rebasing a branch onto its base can come as an action of its own.
-3. **Does merging in the Console delete the branch by default?** Recommended: yes, the checkbox checked. Every commit of
-   a merged branch is in `main`, so deleting it loses nothing, and a branch someone means to keep working on is one
+3. **Does merging in the Console archive the branch by default?** Recommended: yes, the checkbox checked. Every commit of
+   a merged branch is in `main`, so archiving it loses nothing, and a branch someone means to keep working on is one
    click away from staying.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

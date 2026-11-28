@@ -3,9 +3,10 @@ import { repoPages } from "./assets.js";
 import { privateSubject } from "./chat.js";
 import { cloneMenu } from "./code.js";
 import { h } from "./dom.js";
+import { plural } from "./format.js";
 import { icon } from "./icons.js";
 import { frame, pageHeading } from "./layout.js";
-import { drawAgain, followLists } from "./live.js";
+import { drawAgain, followLists, readTagged } from "./live.js";
 import { crumbsOf, subjectOf, visibilities } from "./organization.js";
 import { go, render } from "./router.js";
 import { remember } from "./sidebar.js";
@@ -73,7 +74,17 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const headed = pageModule.heading === undefined || (typeof pageModule.heading === "function" ? pageModule.heading(rest) : pageModule.heading);
   const clone = h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: () => cloneMenu(clone, org, repo, can("repo.push")) },
     "Clone", icon("chevron-down"));
-  const head = headed ? pageHeading({ title: repo.name, tag: h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name),
+  // The heading says how many mirrors the repository has, once it has any, and links to them. Each draw counts them
+  // and follows their list with the page's, so the count changes as they do; a count that fails to arrive leaves the
+  // heading as it was.
+  const mirrored = h("a", { class: "tag tone-neutral", href: root + "/settings/mirrors", "data-nav": "", hidden: true, title: "Exact copies of this repository on other Git hosts" });
+  const mirrorList = path + "/mirrors";
+  const countMirrors = (follow) => readTagged(mirrorList).then(({ data, tag }) => {
+    mirrored.textContent = plural(data.mirrors.length, "mirror");
+    mirrored.hidden = !data.mirrors.length;
+    follow(mirrorList, tag);
+  }, () => {});
+  const head = headed ? pageHeading({ title: repo.name, tag: [h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name), mirrored],
     description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
   const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
     subject: subjectOf(pageModule, ctx, repoSubject(org, repo, orgCan)), head });
@@ -101,6 +112,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
       lists.set(at, [path, tag]);
       if (drawn) followAll();
     };
+    if (headed) countMirrors(follow);
     const sections = await pageModule.default({ ...ctx, fail, follow });
     if (!still() || generation !== drawing) return;
     main.replaceChildren(error, ...sections);
@@ -112,7 +124,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
 }
 
 // repoLinks makes the links of a repository's code: to the history of a ref, through every parent or along first
-// parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to a commit, to the runs at a commit, to a run, to an
+// parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to an archived branch's page and to one of its tabs, to a commit, to the runs at a commit, to a run, to an
 // environment, to a directory or a file at a ref, and to a file's bytes, which the REST API serves.
 export function repoLinks(org, repo) {
   const root = base + org.slug + "/" + repo.slug;
@@ -120,6 +132,7 @@ export function repoLinks(org, repo) {
   return {
     history: (ref, first, path) => root + "/commits/" + parts(ref) + (first ? "?parents=first" : path ? "?" + new URLSearchParams({ path }) : ""),
     branchPage: (name, tab) => root + "/branches/" + parts(name) + (tab ? "?tab=" + tab : ""),
+    archived: (id, tab) => root + "/archived/" + id + (tab ? "?tab=" + tab : ""),
     changes: (name) => root + "/branches/" + parts(name) + "?tab=changes",
     commit: (sha) => root + "/commit/" + sha,
     runs: (sha) => root + "/runs" + (sha ? "?" + new URLSearchParams({ q: sha.slice(0, 7) }) : ""),

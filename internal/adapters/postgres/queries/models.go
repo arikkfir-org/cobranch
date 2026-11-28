@@ -154,6 +154,7 @@ type Commit struct {
 	CommitterZone  string
 	Signature      string
 	FirstPushID    uuid.UUID
+	FirstBranchID  *uuid.UUID
 }
 
 type Credential struct {

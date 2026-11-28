@@ -224,8 +224,12 @@ func commit(c code.Commit) *Commit {
 	if parents == nil {
 		parents = []string{}
 	}
-	return &Commit{Sha: c.SHA, Tree: c.Tree, Parents: parents, Message: c.Message, Author: person(c.Author), Committer: person(c.Committer),
+	out := &Commit{Sha: c.SHA, Tree: c.Tree, Parents: parents, Message: c.Message, Author: person(c.Author), Committer: person(c.Committer),
 		Signature: c.Signature, Annotations: mapAll(c.Annotations, annotation), Reviews: mapAll(c.Reviews, review)}
+	if c.Branch != nil {
+		out.Branch = &CommitBranch{ID: c.Branch.ID.String(), Name: c.Branch.Name, Archived: c.Branch.Archived}
+	}
+	return out
 }
 
 // reviewStates maps the domain's review states to the schema's.

@@ -103,11 +103,13 @@ func (e AIReviewState) Valid() bool {
 
 // Defines values for ActivityKind.
 const (
-	ActivityCreated   ActivityKind = "created"
-	ActivityDelivered ActivityKind = "delivered"
-	ActivityMerged    ActivityKind = "merged"
-	ActivityPushed    ActivityKind = "pushed"
-	ActivityReviewed  ActivityKind = "reviewed"
+	ActivityCreated       ActivityKind = "created"
+	ActivityDelivered     ActivityKind = "delivered"
+	ActivityMerged        ActivityKind = "merged"
+	ActivityMirrorDrifted ActivityKind = "mirror_drifted"
+	ActivityMirrorFailed  ActivityKind = "mirror_failed"
+	ActivityPushed        ActivityKind = "pushed"
+	ActivityReviewed      ActivityKind = "reviewed"
 )
 
 // Valid indicates whether the value is a known member of the ActivityKind enum.
@@ -119,9 +121,34 @@ func (e ActivityKind) Valid() bool {
 		return true
 	case ActivityMerged:
 		return true
+	case ActivityMirrorDrifted:
+		return true
+	case ActivityMirrorFailed:
+		return true
 	case ActivityPushed:
 		return true
 	case ActivityReviewed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ActivityMirrorSyncResult.
+const (
+	ActivityMirrorSyncResultFailed  ActivityMirrorSyncResult = "failed"
+	ActivityMirrorSyncResultSynced  ActivityMirrorSyncResult = "synced"
+	ActivityMirrorSyncResultWaiting ActivityMirrorSyncResult = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the ActivityMirrorSyncResult enum.
+func (e ActivityMirrorSyncResult) Valid() bool {
+	switch e {
+	case ActivityMirrorSyncResultFailed:
+		return true
+	case ActivityMirrorSyncResultSynced:
+		return true
+	case ActivityMirrorSyncResultWaiting:
 		return true
 	default:
 		return false
@@ -1138,6 +1165,7 @@ const (
 	PageViewPageRepositoryEnvironments     PageViewPage = "repository.environments"
 	PageViewPageRepositoryFile             PageViewPage = "repository.file"
 	PageViewPageRepositoryIssues           PageViewPage = "repository.issues"
+	PageViewPageRepositoryMirrors          PageViewPage = "repository.mirrors"
 	PageViewPageRepositoryRuns             PageViewPage = "repository.runs"
 	PageViewPageRepositorySecrets          PageViewPage = "repository.secrets"
 	PageViewPageRepositorySettings         PageViewPage = "repository.settings"
@@ -1208,6 +1236,8 @@ func (e PageViewPage) Valid() bool {
 	case PageViewPageRepositoryFile:
 		return true
 	case PageViewPageRepositoryIssues:
+		return true
+	case PageViewPageRepositoryMirrors:
 		return true
 	case PageViewPageRepositoryRuns:
 		return true
@@ -1691,7 +1721,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
 }
 
-// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself. A push that restored an archived branch names it.
+// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
 type Activity struct {
 	// Actor Who did something, by its principal; a principal deleted since keeps only its ID.
 	Actor Actor     `json:"actor"`
@@ -1710,6 +1740,9 @@ type Activity struct {
 
 	// MergedHeads The branches a merge brought into main, each at the head it brought.
 	MergedHeads *[]MergedHead `json:"mergedHeads,omitempty"`
+
+	// Mirror What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail.
+	Mirror *ActivityMirror `json:"mirror,omitempty"`
 
 	// Refs A push's refs, each with the object it was at and the one it is at; all zeros for none.
 	Refs *[]RefUpdate `json:"refs,omitempty"`
@@ -1742,6 +1775,24 @@ type ActivityDelivery struct {
 	// State Where a delivery stands. Waiting deliveries wait for a member to start them; queued ones for the controller. A teardown is deleting until what its environment held is gone. A superseded one is cancelled, saying by which.
 	State DeliveryState `json:"state"`
 }
+
+// ActivityMirror What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail.
+type ActivityMirror struct {
+	// DriftedRefCount How many refs a drift found that someone else wrote.
+	DriftedRefCount *int `json:"driftedRefCount,omitempty"`
+
+	// Reason Why the mirror began to fail.
+	Reason *string `json:"reason,omitempty"`
+
+	// SyncResult How the sync that found a drift ended: synced put the refs back, waiting waits for the mirror's plan to be confirmed, failed couldn't push and left them.
+	SyncResult *ActivityMirrorSyncResult `json:"syncResult,omitempty"`
+
+	// Url The mirror's remote.
+	Url string `json:"url"`
+}
+
+// ActivityMirrorSyncResult How the sync that found a drift ended: synced put the refs back, waiting waits for the mirror's plan to be confirmed, failed couldn't push and left them.
+type ActivityMirrorSyncResult string
 
 // Actor Who did something, by its principal; a principal deleted since keeps only its ID.
 type Actor struct {
@@ -2449,6 +2500,9 @@ type Commit struct {
 	// Author A commit's author or committer as the commit writes them.
 	Author Person `json:"author"`
 
+	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+	Branch *CommitBranch `json:"branch,omitempty"`
+
 	// Committer A commit's author or committer as the commit writes them.
 	Committer Person `json:"committer"`
 	Message   string `json:"message"`
@@ -2466,6 +2520,18 @@ type Commit struct {
 	// Signature Its signature as written, not checked yet; empty for an unsigned commit.
 	Signature string `json:"signature"`
 	Tree      string `json:"tree"`
+}
+
+// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+type CommitBranch struct {
+	// Archived Whether it is archived.
+	Archived bool `json:"archived"`
+
+	// Id The branch's ID, which outlives its name.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
 }
 
 // DeletedBranch The latest deletion of a branch of a name, which keeps what it was at and its merge.
@@ -6445,7 +6511,7 @@ type ServerInterface interface {
 	// UpdateOrganization Changes an organization's name, slug or settings, its issue key among them; takes org.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org})
 	UpdateOrganization(w http.ResponseWriter, r *http.Request, org Org, params UpdateOrganizationParams)
-	// ListOrganizationActivity A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again) and repositories created; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListOrganizationActivity A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/activity)
 	ListOrganizationActivity(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationActivityParams)
 	// ListAgents The organization's agents by name, each with its grants, its own and those its repositories' main /cobranch.yaml declares, of the repositories the viewer reads; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -47801,7 +47867,7 @@ type StrictServerInterface interface {
 	// UpdateOrganization Changes an organization's name, slug or settings, its issue key among them; takes org.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org})
 	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
-	// ListOrganizationActivity A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again) and repositories created; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListOrganizationActivity A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/activity)
 	ListOrganizationActivity(ctx context.Context, request ListOrganizationActivityRequestObject) (ListOrganizationActivityResponseObject, error)
 	// ListAgents The organization's agents by name, each with its grants, its own and those its repositories' main /cobranch.yaml declares, of the repositories the viewer reads; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
