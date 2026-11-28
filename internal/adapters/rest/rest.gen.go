@@ -5333,6 +5333,33 @@ type ListArchivedChatUpdatesParams struct {
 	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
+// ListArchivedBranchDeliveriesParams defines parameters for ListArchivedBranchDeliveries.
+type ListArchivedBranchDeliveriesParams struct {
+	// Kind Only the deliveries of these kinds, as kind=deliver&kind=teardown; every kind when left out.
+	Kind *[]DeliveryKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// Cursor Where the page starts, as the previous page's Link names it; the newest delivery when left out. Opaque.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many deliveries the page holds at most.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// GetArchivedBranchDiffParams defines parameters for GetArchivedBranchDiff.
+type GetArchivedBranchDiffParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// GetArchivedBranchDiffCountsParams defines parameters for GetArchivedBranchDiffCounts.
+type GetArchivedBranchDiffCountsParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // ListArtifactsParams defines parameters for ListArtifacts.
 type ListArtifactsParams struct {
 	// Kind Only the artifacts of this kind.
@@ -5712,6 +5739,9 @@ type ListRunsParams struct {
 
 	// Branch Only the runs on the branch of this name.
 	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
+
+	// BranchID Only the runs on the branch of this ID, live or archived, which tells it from another of its name archived before it; those on its name queued since its creation and before another branch took the name.
+	BranchID *openapi_types.UUID `form:"branchID,omitempty" json:"branchID,omitempty"`
 
 	// State Only the runs in one of these states; repeat it for each.
 	State *[]RunState `form:"state,omitempty" json:"state,omitempty"`
@@ -6541,6 +6571,15 @@ type ServerInterface interface {
 	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates)
 	ListArchivedChatUpdates(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedChatUpdatesParams)
+	// ListArchivedBranchDeliveries A page of the archived branch's deliveries, newest first, of the kinds the query names: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; takes repo.read. Each is read by its number as any delivery is.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries)
+	ListArchivedBranchDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedBranchDeliveriesParams)
+	// GetArchivedBranchDiff The archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff)
+	GetArchivedBranchDiff(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchDiffParams)
+	// GetArchivedBranchDiffCounts How much the archived branch's diff changes, without its files: the files and lines it adds and removes, counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts)
+	GetArchivedBranchDiffCounts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchDiffCountsParams)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArtifactsParams)
@@ -13863,6 +13902,249 @@ func (siw *ServerInterfaceWrapper) ListArchivedChatUpdates(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// ListArchivedBranchDeliveries operation middleware
+func (siw *ServerInterfaceWrapper) ListArchivedBranchDeliveries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListArchivedBranchDeliveriesParams
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListArchivedBranchDeliveries(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArchivedBranchDiff operation middleware
+func (siw *ServerInterfaceWrapper) GetArchivedBranchDiff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetArchivedBranchDiffParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArchivedBranchDiff(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArchivedBranchDiffCounts operation middleware
+func (siw *ServerInterfaceWrapper) GetArchivedBranchDiffCounts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetArchivedBranchDiffCountsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArchivedBranchDiffCounts(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListArtifacts operation middleware
 func (siw *ServerInterfaceWrapper) ListArtifacts(w http.ResponseWriter, r *http.Request) {
 
@@ -18203,6 +18485,19 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
+	// ------------- Optional query parameter "branchID" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "branchID", r.URL.Query(), &params.BranchID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branchID"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branchID", Err: err})
+		}
+		return
+	}
+
 	// ------------- Optional query parameter "state" -------------
 
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
@@ -20562,6 +20857,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/deleted-branches/{branch}", wrapper.GetDeletedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches", wrapper.ListArchivedBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}", wrapper.GetArchivedBranch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff", wrapper.GetArchivedBranchDiff)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts", wrapper.GetArchivedBranchDiffCounts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries", wrapper.ListArchivedBranchDeliveries)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat", wrapper.ListArchivedChatThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads", wrapper.StartArchivedChatThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}", wrapper.GetArchivedChatThread)
@@ -34753,6 +35051,364 @@ func (response ListArchivedChatUpdatesdefaultApplicationProblemPlusJSONResponse)
 	return err
 }
 
+type ListArchivedBranchDeliveriesRequestObject struct {
+	Org    Org              `json:"org"`
+	Repo   Repo             `json:"repo"`
+	Id     ArchivedBranchID `json:"id"`
+	Params ListArchivedBranchDeliveriesParams
+}
+
+type ListArchivedBranchDeliveriesResponseObject interface {
+	VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error
+}
+
+type ListArchivedBranchDeliveries200ResponseHeaders struct {
+	ETag string
+	Link *string
+}
+
+type ListArchivedBranchDeliveries200JSONResponse struct {
+	Body struct {
+		Deliveries []Delivery `json:"deliveries"`
+	}
+	Headers ListArchivedBranchDeliveries200ResponseHeaders
+}
+
+func (response ListArchivedBranchDeliveries200JSONResponse) VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	if response.Headers.Link != nil {
+		w.Header().Set("Link", fmt.Sprint(*response.Headers.Link))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedBranchDeliveries304ResponseHeaders struct {
+	ETag string
+}
+
+type ListArchivedBranchDeliveries304Response struct {
+	Headers ListArchivedBranchDeliveries304ResponseHeaders
+}
+
+func (response ListArchivedBranchDeliveries304Response) VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListArchivedBranchDeliveries400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListArchivedBranchDeliveries400ApplicationProblemPlusJSONResponse) VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedBranchDeliveries401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListArchivedBranchDeliveries401ApplicationProblemPlusJSONResponse) VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedBranchDeliveries404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListArchivedBranchDeliveries404ApplicationProblemPlusJSONResponse) VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedBranchDeliveriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListArchivedBranchDeliveriesdefaultApplicationProblemPlusJSONResponse) VisitListArchivedBranchDeliveriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffRequestObject struct {
+	Org    Org              `json:"org"`
+	Repo   Repo             `json:"repo"`
+	Id     ArchivedBranchID `json:"id"`
+	Params GetArchivedBranchDiffParams
+}
+
+type GetArchivedBranchDiffResponseObject interface {
+	VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error
+}
+
+type GetArchivedBranchDiff200ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedBranchDiff200JSONResponse struct {
+	Body    Diff
+	Headers GetArchivedBranchDiff200ResponseHeaders
+}
+
+func (response GetArchivedBranchDiff200JSONResponse) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiff304ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedBranchDiff304Response struct {
+	Headers GetArchivedBranchDiff304ResponseHeaders
+}
+
+func (response GetArchivedBranchDiff304Response) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetArchivedBranchDiff400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetArchivedBranchDiff400ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiff401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedBranchDiff401ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiff404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedBranchDiff404ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiff503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedBranchDiff503ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetArchivedBranchDiffdefaultApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffCountsRequestObject struct {
+	Org    Org              `json:"org"`
+	Repo   Repo             `json:"repo"`
+	Id     ArchivedBranchID `json:"id"`
+	Params GetArchivedBranchDiffCountsParams
+}
+
+type GetArchivedBranchDiffCountsResponseObject interface {
+	VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error
+}
+
+type GetArchivedBranchDiffCounts200ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedBranchDiffCounts200JSONResponse struct {
+	Body    DiffCounts
+	Headers GetArchivedBranchDiffCounts200ResponseHeaders
+}
+
+func (response GetArchivedBranchDiffCounts200JSONResponse) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffCounts304ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedBranchDiffCounts304Response struct {
+	Headers GetArchivedBranchDiffCounts304ResponseHeaders
+}
+
+func (response GetArchivedBranchDiffCounts304Response) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetArchivedBranchDiffCounts400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetArchivedBranchDiffCounts400ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffCounts401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedBranchDiffCounts401ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffCounts404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedBranchDiffCounts404ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffCounts503ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedBranchDiffCounts503ApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedBranchDiffCountsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetArchivedBranchDiffCountsdefaultApplicationProblemPlusJSONResponse) VisitGetArchivedBranchDiffCountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListArtifactsRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -46507,6 +47163,15 @@ type StrictServerInterface interface {
 	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates)
 	ListArchivedChatUpdates(ctx context.Context, request ListArchivedChatUpdatesRequestObject) (ListArchivedChatUpdatesResponseObject, error)
+	// ListArchivedBranchDeliveries A page of the archived branch's deliveries, newest first, of the kinds the query names: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; takes repo.read. Each is read by its number as any delivery is.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries)
+	ListArchivedBranchDeliveries(ctx context.Context, request ListArchivedBranchDeliveriesRequestObject) (ListArchivedBranchDeliveriesResponseObject, error)
+	// GetArchivedBranchDiff The archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff)
+	GetArchivedBranchDiff(ctx context.Context, request GetArchivedBranchDiffRequestObject) (GetArchivedBranchDiffResponseObject, error)
+	// GetArchivedBranchDiffCounts How much the archived branch's diff changes, without its files: the files and lines it adds and removes, counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts)
+	GetArchivedBranchDiffCounts(ctx context.Context, request GetArchivedBranchDiffCountsRequestObject) (GetArchivedBranchDiffCountsResponseObject, error)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(ctx context.Context, request ListArtifactsRequestObject) (ListArtifactsResponseObject, error)
@@ -50835,6 +51500,93 @@ func (sh *strictHandler) ListArchivedChatUpdates(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListArchivedChatUpdatesResponseObject); ok {
 		if err := validResponse.VisitListArchivedChatUpdatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListArchivedBranchDeliveries operation middleware
+func (sh *strictHandler) ListArchivedBranchDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedBranchDeliveriesParams) {
+	var request ListArchivedBranchDeliveriesRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListArchivedBranchDeliveries(ctx, request.(ListArchivedBranchDeliveriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListArchivedBranchDeliveries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListArchivedBranchDeliveriesResponseObject); ok {
+		if err := validResponse.VisitListArchivedBranchDeliveriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetArchivedBranchDiff operation middleware
+func (sh *strictHandler) GetArchivedBranchDiff(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchDiffParams) {
+	var request GetArchivedBranchDiffRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetArchivedBranchDiff(ctx, request.(GetArchivedBranchDiffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetArchivedBranchDiff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetArchivedBranchDiffResponseObject); ok {
+		if err := validResponse.VisitGetArchivedBranchDiffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetArchivedBranchDiffCounts operation middleware
+func (sh *strictHandler) GetArchivedBranchDiffCounts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchDiffCountsParams) {
+	var request GetArchivedBranchDiffCountsRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetArchivedBranchDiffCounts(ctx, request.(GetArchivedBranchDiffCountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetArchivedBranchDiffCounts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetArchivedBranchDiffCountsResponseObject); ok {
+		if err := validResponse.VisitGetArchivedBranchDiffCountsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

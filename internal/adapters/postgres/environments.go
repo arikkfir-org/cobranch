@@ -186,6 +186,28 @@ func (s *CodeStore) Deliveries(ctx context.Context, repoID, environmentID uuid.U
 	return out, nil
 }
 
+// ArchivedBranchDeliveries lists at most limit of an archived branch's deliveries of kinds (every kind when it is
+// empty), newest first, numbered before before (0 for the newest): those of its name's environments, torn down or not,
+// queued since its creation and before another branch took the name; none for an ID no archived branch of the
+// repository has (code.Store).
+func (s *CodeStore) ArchivedBranchDeliveries(ctx context.Context, repoID, branchID uuid.UUID, kinds []code.DeliveryKind, before int64,
+	limit int) ([]code.Delivery, error) {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = string(k)
+	}
+	rows, err := s.db.Of(Repositories, repoID).ArchivedBranchDeliveries(ctx, queries.ArchivedBranchDeliveriesParams{RepoID: repoID, BranchID: branchID,
+		Before: before, Kinds: names, Lim: int32(limit)})
+	if err != nil {
+		return nil, fmt.Errorf("listing archived branch %s's deliveries: %w", branchID, err)
+	}
+	out := make([]code.Delivery, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject))
+	}
+	return out, nil
+}
+
 // Delivery finds one of the repository's deliveries by number, or repos.ErrNotFound (code.Store).
 func (s *CodeStore) Delivery(ctx context.Context, repoID uuid.UUID, number int64) (code.Delivery, error) {
 	row, err := s.db.Of(Repositories, repoID).DeliveryByNumber(ctx, repoID, number)

@@ -1732,6 +1732,10 @@ type Repository struct {
 	BranchDiff *Diff `json:"branchDiff,omitempty"`
 	// How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE.
 	BranchDiffCounts *DiffCounts `json:"branchDiffCounts,omitempty"`
+	// An archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; null unless an archived branch has the ID; takes repo.read. One archived while the repository had no main is a BAD_USER_INPUT error whose reason is branch.no_base. It reads the Git server: an installation without one answers UNAVAILABLE.
+	ArchivedBranchDiff *Diff `json:"archivedBranchDiff,omitempty"`
+	// How much the archived branch of the ID's diff, as archivedBranchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless an archived branch has the ID; takes repo.read.
+	ArchivedBranchDiffCounts *DiffCounts `json:"archivedBranchDiffCounts,omitempty"`
 	// A commit's change against its first parent, or against the empty tree when it has none: null unless the repository holds it; takes repo.read. It reads the Git server: an installation without one answers UNAVAILABLE.
 	CommitDiff *Diff `json:"commitDiff,omitempty"`
 	// The files of the branch of name that the viewer marked Viewed on its Files changed tab, by path, each with the object of its content when they marked it, which a client compares with the diff's to show a file changed since as unviewed again: null unless the branch is there; takes repo.read, and a signed-in viewer, since the marks are theirs (FORBIDDEN for Anonymous).
@@ -1744,9 +1748,11 @@ type Repository struct {
 	Environment *Environment `json:"environment,omitempty"`
 	// One of the repository's deliveries by number: null unless it is there; takes repo.read.
 	Delivery *Delivery `json:"delivery,omitempty"`
+	// A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read.
+	ArchivedBranchDeliveries *DeliveryPage `json:"archivedBranchDeliveries,omitempty"`
 	// The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read.
 	DeliveryTargets []*DeliveryTarget `json:"deliveryTargets"`
-	// A page of the repository's runs, newest first, those the filters given keep: at commit sha, of the job named job, on the branch named branch, in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100.
+	// A page of the repository's runs, newest first, those the filters given keep: at commit sha, of the job named job, on the branch named branch, on the branch of ID branchID, live or archived, which tells it from another of its name archived before it (those on its name queued since its creation and before another branch took the name), in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100.
 	Runs *RunPage `json:"runs"`
 	// One of the repository's runs by number: null unless it is there; takes repo.read.
 	Run *Run `json:"run,omitempty"`

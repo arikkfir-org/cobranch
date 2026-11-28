@@ -101,6 +101,24 @@ func (s *Store) Deliveries(ctx context.Context, repoID, environmentID uuid.UUID,
 	return out, nil
 }
 
+// ArchivedBranchDeliveries lists an archived branch's deliveries of kinds, newest first, as code.Store does: those
+// under its name queued in its life, before another branch took the name.
+func (s *Store) ArchivedBranchDeliveries(ctx context.Context, repoID, branchID uuid.UUID, kinds []code.DeliveryKind, before int64,
+	limit int) ([]code.Delivery, error) {
+	b, err := s.ArchivedBranch(ctx, repoID, branchID)
+	if err != nil {
+		return nil, err
+	}
+	var out []code.Delivery
+	for _, d := range slices.Backward(s.DeliveryList[repoID]) {
+		if d.Branch == b.Name && s.inLife(repoID, b.Name, b.CreatedAt, d.QueuedAt) && (before == 0 || d.Number < before) && len(out) < limit &&
+			(len(kinds) == 0 || slices.Contains(kinds, d.Kind)) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
 // EnvironmentObjects lists what an environment holds, as code.Store does.
 func (s *Store) EnvironmentObjects(ctx context.Context, repoID, environmentID uuid.UUID) ([]code.EnvironmentObject, error) {
 	if _, err := s.Environment(ctx, repoID, environmentID); err != nil {

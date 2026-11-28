@@ -180,6 +180,33 @@ func (r *repositoryResolver) Delivery(ctx context.Context, obj *Repository, numb
 	return delivery(d), nil
 }
 
+// ArchivedBranchDeliveries is the resolver for the archivedBranchDeliveries field.
+func (r *repositoryResolver) ArchivedBranchDeliveries(ctx context.Context, obj *Repository, id string, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	before, err := runsCursor(ctx, after)
+	if err != nil {
+		return nil, err
+	}
+	if first < 1 {
+		return nil, refuse(ctx, badUserInput, "limit.invalid", "first is 1 to 100")
+	}
+	branchID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, nil
+	}
+	page, err := r.Code.ArchivedBranchDeliveries(ctx, v, repoID, branchID, deliveryKinds(kinds), before, first)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "branch", "listing the archived branch's deliveries")
+	}
+	return deliveryPage(page), nil
+}
+
 // DeliveryTargets is the resolver for the deliveryTargets field.
 func (r *repositoryResolver) DeliveryTargets(ctx context.Context, obj *Repository) ([]*DeliveryTarget, error) {
 	v, repoID, err := repoOf(ctx, obj)

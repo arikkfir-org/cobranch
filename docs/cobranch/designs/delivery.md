@@ -400,6 +400,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | --- | --- | --- |
 | `GET /environments`, `GET /environments/{id}` | `Repository.environments`, `Branch.environments` | `repo.read` |
 | `GET /environments/{id}/objects`, `/deliveries` | `Environment.objects`, `Environment.deliveries` | `repo.read` |
+| `GET /archived-branches/{id}/deliveries` | `Repository.archivedBranchDeliveries` | `repo.read` |
 | `GET /targets` | `Repository.deliveryTargets` | `repo.read` |
 | `GET /deliveries/{n}`, `/manifests`, `/logs` | `Delivery.manifests`, `Delivery.logs` | `repo.read` |
 | `POST /environments/{id}/redeliver`, `/pause`, `/resume` | `redeliver`, `pauseEnvironment`, `resumeEnvironment` | `delivery.run` |

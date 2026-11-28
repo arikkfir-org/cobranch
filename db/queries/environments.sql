@@ -144,6 +144,24 @@ SELECT s.id, s.org_id, s.repo_id, s.name
 FROM secrets s JOIN repositories r ON r.org_id = s.org_id
 WHERE r.id = @repo_id AND s.id = ANY (@ids::uuid[]);
 
+-- ArchivedBranchDeliveries lists a page of an archived branch's deliveries, newest first, from before a number (0 for
+-- the newest), of the kinds named, or of every kind when none is, each with its commit's subject: those of its name's
+-- environments, torn down since or not, queued since its creation and before another branch took the name, so the
+-- teardown its archiving queued is among them.
+-- name: ArchivedBranchDeliveries :many
+SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
+    coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
+FROM branches b JOIN environments e ON e.repo_id = b.repo_id AND e.branch = b.name
+    JOIN deliveries d ON d.environment_id = e.id JOIN delivery_targets t ON t.principal_id = e.target_id
+    LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
+WHERE b.repo_id = @repo_id AND b.id = @branch_id AND b.archived_at IS NOT NULL
+    AND d.queued_at >= b.created_at AND NOT EXISTS (SELECT 1 FROM branches n
+        WHERE n.repo_id = b.repo_id AND n.name = b.name AND n.created_at > b.created_at AND n.created_at <= d.queued_at)
+    AND (@before::bigint = 0 OR d.number < @before::bigint)
+    AND (cardinality(@kinds::text[]) = 0 OR d.kind = ANY (@kinds::text[]))
+ORDER BY d.number DESC
+LIMIT @lim;
+
 -- name: DeliveryByNumber :one
 SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject

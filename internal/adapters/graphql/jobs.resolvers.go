@@ -93,7 +93,7 @@ func (r *mutationResolver) PostEvent(ctx context.Context, repositoryID string, n
 }
 
 // Runs is the resolver for the runs field.
-func (r *repositoryResolver) Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, states []RunState, query *string, first int, after *string) (*RunPage, error) {
+func (r *repositoryResolver) Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, branchID *string, states []RunState, query *string, first int, after *string) (*RunPage, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
@@ -106,6 +106,11 @@ func (r *repositoryResolver) Runs(ctx context.Context, obj *Repository, sha *str
 		return nil, refuse(ctx, badUserInput, "limit.invalid", "first is 1 to 100")
 	}
 	q := code.RunsQuery{SHA: orEmpty(sha), Job: orEmpty(job), Branch: orEmpty(branch), Query: orEmpty(query), Before: before, Limit: first}
+	if branchID != nil {
+		if q.BranchID, err = parseID(ctx, *branchID, "branch"); err != nil {
+			return nil, err
+		}
+	}
 	for _, st := range states {
 		q.States = append(q.States, jobs.State(strings.ToLower(string(st))))
 	}

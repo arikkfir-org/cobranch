@@ -125,8 +125,9 @@ DELETE FROM schedule_slots WHERE slot < @before;
 
 -- RunsOf lists a page of a repository's runs, newest first, before run number before (0 for the newest), each with its
 -- job's name, who started it and who caused it: who started it, else its trigger's actor; and an agent's run's task's
--- number. Each filter left empty keeps every run: the commit, the job's name, the ref, the states, and a query that the
--- job's name or the branch or tag holds, ignoring case, or that the commit starts with.
+-- number. Each filter left empty keeps every run: the commit, the job's name, the ref, the branch's row, whose runs are
+-- those on its name queued since its creation and before another branch took the name, the states, and a query that the job's name or the branch or tag holds, ignoring
+-- case, or that the commit starts with.
 -- name: RunsOf :many
 SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
   t.number AS task_number
@@ -137,6 +138,10 @@ WHERE r.repo_id = @repo_id AND (@before::bigint = 0 OR r.number < @before::bigin
   AND (@sha::text = '' OR r.sha = @sha::text)
   AND (@job_name::text = '' OR j.name = @job_name::text)
   AND (@ref::text = '' OR r.ref = @ref::text)
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM branches b
+    WHERE b.id = sqlc.narg(branch_id)::uuid AND b.repo_id = r.repo_id AND r.ref = 'refs/heads/' || b.name
+      AND r.queued_at >= b.created_at AND NOT EXISTS (SELECT 1 FROM branches n
+        WHERE n.repo_id = b.repo_id AND n.name = b.name AND n.created_at > b.created_at AND n.created_at <= r.queued_at)))
   AND (cardinality(@states::text[]) = 0 OR r.state = ANY(@states::text[]))
   AND (@query::text = '' OR strpos(lower(j.name), lower(@query::text)) > 0
     OR strpos(lower(regexp_replace(r.ref, '^refs/(heads|tags)/', '')), lower(@query::text)) > 0
@@ -152,6 +157,10 @@ WHERE r.repo_id = @repo_id
   AND (@sha::text = '' OR r.sha = @sha::text)
   AND (@job_name::text = '' OR j.name = @job_name::text)
   AND (@ref::text = '' OR r.ref = @ref::text)
+  AND (sqlc.narg(branch_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM branches b
+    WHERE b.id = sqlc.narg(branch_id)::uuid AND b.repo_id = r.repo_id AND r.ref = 'refs/heads/' || b.name
+      AND r.queued_at >= b.created_at AND NOT EXISTS (SELECT 1 FROM branches n
+        WHERE n.repo_id = b.repo_id AND n.name = b.name AND n.created_at > b.created_at AND n.created_at <= r.queued_at)))
   AND (cardinality(@states::text[]) = 0 OR r.state = ANY(@states::text[]))
   AND (@query::text = '' OR strpos(lower(j.name), lower(@query::text)) > 0
     OR strpos(lower(regexp_replace(r.ref, '^refs/(heads|tags)/', '')), lower(@query::text)) > 0

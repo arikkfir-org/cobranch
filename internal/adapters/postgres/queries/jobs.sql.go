@@ -59,19 +59,24 @@ WHERE r.repo_id = $1
   AND ($2::text = '' OR r.sha = $2::text)
   AND ($3::text = '' OR j.name = $3::text)
   AND ($4::text = '' OR r.ref = $4::text)
-  AND (cardinality($5::text[]) = 0 OR r.state = ANY($5::text[]))
-  AND ($6::text = '' OR strpos(lower(j.name), lower($6::text)) > 0
-    OR strpos(lower(regexp_replace(r.ref, '^refs/(heads|tags)/', '')), lower($6::text)) > 0
-    OR left(r.sha, length($6::text)) = lower($6::text))
+  AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM branches b
+    WHERE b.id = $5::uuid AND b.repo_id = r.repo_id AND r.ref = 'refs/heads/' || b.name
+      AND r.queued_at >= b.created_at AND NOT EXISTS (SELECT 1 FROM branches n
+        WHERE n.repo_id = b.repo_id AND n.name = b.name AND n.created_at > b.created_at AND n.created_at <= r.queued_at)))
+  AND (cardinality($6::text[]) = 0 OR r.state = ANY($6::text[]))
+  AND ($7::text = '' OR strpos(lower(j.name), lower($7::text)) > 0
+    OR strpos(lower(regexp_replace(r.ref, '^refs/(heads|tags)/', '')), lower($7::text)) > 0
+    OR left(r.sha, length($7::text)) = lower($7::text))
 `
 
 type CountRunsParams struct {
-	RepoID  uuid.UUID
-	Sha     string
-	JobName string
-	Ref     string
-	States  []string
-	Query   string
+	RepoID   uuid.UUID
+	Sha      string
+	JobName  string
+	Ref      string
+	BranchID *uuid.UUID
+	States   []string
+	Query    string
 }
 
 // CountRuns counts a repository's runs that RunsOf's filters keep.
@@ -81,6 +86,7 @@ func (q *Queries) CountRuns(ctx context.Context, arg CountRunsParams) (int64, er
 		arg.Sha,
 		arg.JobName,
 		arg.Ref,
+		arg.BranchID,
 		arg.States,
 		arg.Query,
 	)
@@ -538,23 +544,28 @@ WHERE r.repo_id = $1 AND ($2::bigint = 0 OR r.number < $2::bigint)
   AND ($3::text = '' OR r.sha = $3::text)
   AND ($4::text = '' OR j.name = $4::text)
   AND ($5::text = '' OR r.ref = $5::text)
-  AND (cardinality($6::text[]) = 0 OR r.state = ANY($6::text[]))
-  AND ($7::text = '' OR strpos(lower(j.name), lower($7::text)) > 0
-    OR strpos(lower(regexp_replace(r.ref, '^refs/(heads|tags)/', '')), lower($7::text)) > 0
-    OR left(r.sha, length($7::text)) = lower($7::text))
+  AND ($6::uuid IS NULL OR EXISTS (SELECT 1 FROM branches b
+    WHERE b.id = $6::uuid AND b.repo_id = r.repo_id AND r.ref = 'refs/heads/' || b.name
+      AND r.queued_at >= b.created_at AND NOT EXISTS (SELECT 1 FROM branches n
+        WHERE n.repo_id = b.repo_id AND n.name = b.name AND n.created_at > b.created_at AND n.created_at <= r.queued_at)))
+  AND (cardinality($7::text[]) = 0 OR r.state = ANY($7::text[]))
+  AND ($8::text = '' OR strpos(lower(j.name), lower($8::text)) > 0
+    OR strpos(lower(regexp_replace(r.ref, '^refs/(heads|tags)/', '')), lower($8::text)) > 0
+    OR left(r.sha, length($8::text)) = lower($8::text))
 ORDER BY r.number DESC
-LIMIT $8
+LIMIT $9
 `
 
 type RunsOfParams struct {
-	RepoID  uuid.UUID
-	Before  int64
-	Sha     string
-	JobName string
-	Ref     string
-	States  []string
-	Query   string
-	Lim     int32
+	RepoID   uuid.UUID
+	Before   int64
+	Sha      string
+	JobName  string
+	Ref      string
+	BranchID *uuid.UUID
+	States   []string
+	Query    string
+	Lim      int32
 }
 
 type RunsOfRow struct {
@@ -569,8 +580,9 @@ type RunsOfRow struct {
 
 // RunsOf lists a page of a repository's runs, newest first, before run number before (0 for the newest), each with its
 // job's name, who started it and who caused it: who started it, else its trigger's actor; and an agent's run's task's
-// number. Each filter left empty keeps every run: the commit, the job's name, the ref, the states, and a query that the
-// job's name or the branch or tag holds, ignoring case, or that the commit starts with.
+// number. Each filter left empty keeps every run: the commit, the job's name, the ref, the branch's row, whose runs are
+// those on its name queued since its creation and before another branch took the name, the states, and a query that the job's name or the branch or tag holds, ignoring
+// case, or that the commit starts with.
 func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, error) {
 	rows, err := q.db.Query(ctx, runsOf,
 		arg.RepoID,
@@ -578,6 +590,7 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 		arg.Sha,
 		arg.JobName,
 		arg.Ref,
+		arg.BranchID,
 		arg.States,
 		arg.Query,
 		arg.Lim,

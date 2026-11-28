@@ -71,16 +71,19 @@ type Run struct {
 
 // RunsQuery picks a page of a repository's runs, newest first: those before the run numbered Before (0 for the
 // newest), at most Limit of them (0 for DefaultPageSize), kept by each filter that isn't empty: at commit SHA, of the
-// job named Job, on branch Branch, in one of States, and those whose job's name or branch or tag holds Query, ignoring
-// case, or whose commit starts with it.
+// job named Job, on branch Branch, on the branch of ID BranchID, live or archived, whose runs are those on its name
+// queued since its creation and before another branch took the name, in one of States, and those whose job's name or branch or tag holds Query, ignoring case, or
+// whose commit starts with it.
 type RunsQuery struct {
 	SHA    string
 	Job    string
 	Branch string
-	States []jobs.State
-	Query  string
-	Before int64
-	Limit  int
+	// BranchID tells a branch from another of its name archived before it; uuid.Nil for any.
+	BranchID uuid.UUID
+	States   []jobs.State
+	Query    string
+	Before   int64
+	Limit    int
 }
 
 // RunPage is a page of a repository's runs, newest first, and the number the next page lists runs before; 0 after the
