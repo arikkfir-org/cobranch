@@ -16,7 +16,7 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// Store is a code.Store in memory: each repository's commits by name, branches, deleted branches, oldest deletion
+// Store is a code.Store in memory: each repository's commits by name, branches, archived branches, oldest archived
 // first, tags, pushes and slugs, the organization's then its own, and the annotations on its commits and the reviews
 // of them, in the order they were submitted, with what each was submitted with, by its ID, and its runs, oldest first.
 // Fail, when set, fails every listing and every change. Names names the principals who set annotations and submit
@@ -24,16 +24,18 @@ import (
 type Store struct {
 	Commits    map[uuid.UUID]map[string]code.Commit
 	BranchList map[uuid.UUID][]code.Branch
-	Deleted    map[uuid.UUID][]code.DeletedBranch
-	TagList    map[uuid.UUID][]code.Tag
-	Pushes     map[uuid.UUID]code.Push
-	SlugList   map[uuid.UUID][2]string
-	Notes      map[uuid.UUID]map[string][]code.Annotation
-	ReviewList map[uuid.UUID][]code.Review
-	Submitted  map[uuid.UUID]code.ReviewInput
-	Names      map[uuid.UUID]string
-	NotPeople  map[uuid.UUID]bool
-	RunList    map[uuid.UUID][]code.Run
+	Archived   map[uuid.UUID][]code.ArchivedBranch
+	// IssueBranches are the IDs of the branches that work on each issue, by its number.
+	IssueBranches map[int64][]uuid.UUID
+	TagList       map[uuid.UUID][]code.Tag
+	Pushes        map[uuid.UUID]code.Push
+	SlugList      map[uuid.UUID][2]string
+	Notes         map[uuid.UUID]map[string][]code.Annotation
+	ReviewList    map[uuid.UUID][]code.Review
+	Submitted     map[uuid.UUID]code.ReviewInput
+	Names         map[uuid.UUID]string
+	NotPeople     map[uuid.UUID]bool
+	RunList       map[uuid.UUID][]code.Run
 	// Steps are the steps the controller kept of each ended run, by its ID.
 	Steps map[uuid.UUID][]jobs.Step
 	// EnvironmentList and DeliveryList hold each repository's environments and deliveries, in the order added.
@@ -63,7 +65,7 @@ type Store struct {
 // NewStore returns an empty Store.
 func NewStore() *Store {
 	return &Store{Commits: map[uuid.UUID]map[string]code.Commit{}, BranchList: map[uuid.UUID][]code.Branch{},
-		Deleted: map[uuid.UUID][]code.DeletedBranch{}, TagList: map[uuid.UUID][]code.Tag{},
+		Archived: map[uuid.UUID][]code.ArchivedBranch{}, TagList: map[uuid.UUID][]code.Tag{},
 		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
 		ReviewList: map[uuid.UUID][]code.Review{}, Submitted: map[uuid.UUID]code.ReviewInput{}, Names: map[uuid.UUID]string{},
 		NotPeople: map[uuid.UUID]bool{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
@@ -84,9 +86,15 @@ func (s *Store) Add(repoID uuid.UUID, push code.Push, commits ...code.Commit) {
 	}
 }
 
-// SetBranch makes the repository's branch name live at head, with its commit when the repository holds it.
+// BranchID is the ID SetBranch gives the repository's branch of name.
+func BranchID(repoID uuid.UUID, name string) uuid.UUID {
+	return uuid.NewSHA1(repoID, []byte(name))
+}
+
+// SetBranch makes the repository's branch name live at head, with its commit when the repository holds it, as the
+// branch of BranchID.
 func (s *Store) SetBranch(repoID uuid.UUID, name, head string) {
-	b := code.Branch{Name: name, Head: head}
+	b := code.Branch{ID: BranchID(repoID, name), Name: name, Head: head}
 	if c, ok := s.Commits[repoID][head]; ok {
 		b.Commit = &c
 	}
@@ -126,22 +134,81 @@ func (s *Store) Branch(_ context.Context, repoID uuid.UUID, name string) (code.B
 	return code.Branch{}, repos.ErrNotFound
 }
 
-// DeletedBranch finds the latest deletion of the repository's branch of name, or repos.ErrNotFound when there is none
-// or a branch of that name is live.
-func (s *Store) DeletedBranch(_ context.Context, repoID uuid.UUID, name string) (code.DeletedBranch, error) {
+// ArchivedBranchNamed finds the repository's branch of name archived last, or repos.ErrNotFound when there is none or
+// a branch of that name is live.
+func (s *Store) ArchivedBranchNamed(_ context.Context, repoID uuid.UUID, name string) (code.ArchivedBranch, error) {
 	if s.Fail != nil {
-		return code.DeletedBranch{}, s.Fail
+		return code.ArchivedBranch{}, s.Fail
 	}
 	if slices.ContainsFunc(s.BranchList[repoID], func(b code.Branch) bool { return b.Name == name }) {
-		return code.DeletedBranch{}, repos.ErrNotFound
+		return code.ArchivedBranch{}, repos.ErrNotFound
 	}
-	deletedBranches := s.Deleted[repoID]
-	for i := len(deletedBranches) - 1; i >= 0; i-- {
-		if deletedBranches[i].Name == name {
-			return deletedBranches[i], nil
+	archived := s.Archived[repoID]
+	for i := len(archived) - 1; i >= 0; i-- {
+		if archived[i].Name == name {
+			return archived[i], nil
 		}
 	}
-	return code.DeletedBranch{}, repos.ErrNotFound
+	return code.ArchivedBranch{}, repos.ErrNotFound
+}
+
+// ArchivedBranch finds one of the repository's archived branches by its ID, or repos.ErrNotFound.
+func (s *Store) ArchivedBranch(_ context.Context, repoID, id uuid.UUID) (code.ArchivedBranch, error) {
+	if s.Fail != nil {
+		return code.ArchivedBranch{}, s.Fail
+	}
+	for _, b := range s.Archived[repoID] {
+		if b.ID == id {
+			return b, nil
+		}
+	}
+	return code.ArchivedBranch{}, repos.ErrNotFound
+}
+
+// ArchivedBranches lists at most limit of the repository's archived branches that filter keeps, latest archived first,
+// from before. An issue's branches are those IssueBranches names for its number.
+func (s *Store) ArchivedBranches(_ context.Context, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
+	limit int) ([]code.ArchivedBranch, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	out := slices.DeleteFunc(slices.Clone(s.Archived[repoID]), func(b code.ArchivedBranch) bool {
+		return !s.keeps(filter, b) || !before.At.IsZero() && archivedOrder(b, code.ArchivedBranch{ID: before.ID, ArchivedAt: before.At}) <= 0
+	})
+	slices.SortFunc(out, archivedOrder)
+	return out[:min(limit, len(out))], nil
+}
+
+// archivedOrder orders archived branches latest archived first, and by ID, descending, among those of one time.
+func archivedOrder(a, b code.ArchivedBranch) int {
+	if c := b.ArchivedAt.Compare(a.ArchivedAt); c != 0 {
+		return c
+	}
+	return strings.Compare(b.ID.String(), a.ID.String())
+}
+
+// keeps reports whether filter keeps b.
+func (s *Store) keeps(filter code.ArchivedFilter, b code.ArchivedBranch) bool {
+	person := filter.PersonID
+	switch {
+	case !strings.Contains(strings.ToLower(b.Name), strings.ToLower(filter.NamePart)):
+		return false
+	case person != uuid.Nil && !by(b.ArchivedBy, person) && (b.Merge == nil || !by(b.Merge.By, person)) &&
+		(b.Commit == nil || b.Commit.Author.Principal == nil || b.Commit.Author.Principal.ID != person):
+		return false
+	case filter.IssueNumber != 0 && !slices.Contains(s.IssueBranches[filter.IssueNumber], b.ID):
+		return false
+	case filter.Merged != nil && *filter.Merged != b.Merged():
+		return false
+	case !filter.Since.IsZero() && b.ArchivedAt.Before(filter.Since), !filter.Until.IsZero() && !b.ArchivedAt.Before(filter.Until):
+		return false
+	}
+	return true
+}
+
+// by reports whether p is the principal of id.
+func by(p *code.Principal, id uuid.UUID) bool {
+	return p != nil && p.ID == id
 }
 
 // annotatedBranch is b with its commit's annotations.

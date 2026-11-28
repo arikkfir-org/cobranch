@@ -3,7 +3,7 @@
 -- when /cobranch.yaml names it, the jobs its head's file lets members start by hand, and the AI reviewer's latest task
 -- for its head.
 -- name: LiveBranches :many
-SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -19,7 +19,7 @@ WHERE b.repo_id = $1 AND b.archived_at IS NULL
 ORDER BY b.name;
 
 -- name: LiveBranch :one
-SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -37,7 +37,7 @@ WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL;
 -- Blocked, Ready or Processing as requests to merge into main, each as LiveBranches reads it, with its repository's
 -- slug: what may need someone across an organization.
 -- name: OpenBranchesIn :many
-SELECT b.repo_id, rp.slug AS repo_slug, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
+SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
@@ -55,10 +55,11 @@ WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.archived_at IS NULL AND b.name <
 ORDER BY b.updated_at DESC, b.id
 LIMIT @lim;
 
--- DeletedBranch reads the latest deletion of a repository's branch of a name, with the display names of the
--- principals who merged and deleted it; none while a branch of that name is live.
--- name: DeletedBranch :one
+-- ArchivedBranchNamed reads the repository's branch of a name archived last, with the display names of the principals
+-- who merged and archived it; none while a branch of that name is live.
+-- name: ArchivedBranchNamed :one
 SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+    b.archive_cause, b.archived_base, b.ahead,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
 FROM branches b
 LEFT JOIN principals d ON d.id = b.archived_by
@@ -67,6 +68,41 @@ WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM branches l WHERE l.repo_id = @repo_id AND l.name = @name AND l.archived_at IS NULL)
 ORDER BY b.archived_at DESC
 LIMIT 1;
+
+-- ArchivedBranch reads one of the repository's archived branches by its ID, as ArchivedBranchNamed reads one.
+-- name: ArchivedBranch :one
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+    b.archive_cause, b.archived_base, b.ahead,
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+FROM branches b
+LEFT JOIN principals d ON d.id = b.archived_by
+LEFT JOIN principals m ON m.id = b.merged_by
+WHERE b.repo_id = @repo_id AND b.id = @id AND b.archived_at IS NOT NULL;
+
+-- ArchivedBranches lists at most @lim of the repository's archived branches, latest archived first, before the one
+-- archived at @before_at with ID @before_id when @before_at is set, each as ArchivedBranchNamed reads one. It keeps
+-- those whose name holds @name_part, ignoring case; that @person_id archived, merged or wrote the head commit of; that
+-- work on the organization's issue numbered @issue_number; that merged at their head, or didn't, for @merged; and that
+-- were archived from @since on and before @until. A filter left out keeps every branch.
+-- name: ArchivedBranches :many
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
+    b.archive_cause, b.archived_base, b.ahead,
+    b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
+FROM branches b
+LEFT JOIN principals d ON d.id = b.archived_by
+LEFT JOIN principals m ON m.id = b.merged_by
+WHERE b.repo_id = @repo_id AND b.archived_at IS NOT NULL
+    AND (@name_part::text = '' OR strpos(lower(b.name), lower(@name_part::text)) > 0)
+    AND (sqlc.narg(person_id)::uuid IS NULL OR b.archived_by = sqlc.narg(person_id)::uuid OR b.merged_by = sqlc.narg(person_id)::uuid
+        OR EXISTS (SELECT 1 FROM commits c WHERE c.repo_id = b.repo_id AND c.sha = b.head AND c.author_id = sqlc.narg(person_id)::uuid))
+    AND (sqlc.narg(issue_number)::bigint IS NULL OR EXISTS (SELECT 1 FROM branch_issues l JOIN issues i ON i.id = l.issue_id
+        WHERE l.branch_id = b.id AND i.number = sqlc.narg(issue_number)::bigint))
+    AND (sqlc.narg(merged)::boolean IS NULL OR (b.merged_head IS NOT DISTINCT FROM b.head) = sqlc.narg(merged)::boolean)
+    AND (sqlc.narg(since)::timestamptz IS NULL OR b.archived_at >= sqlc.narg(since)::timestamptz)
+    AND (sqlc.narg(until)::timestamptz IS NULL OR b.archived_at < sqlc.narg(until)::timestamptz)
+    AND (sqlc.narg(before_at)::timestamptz IS NULL OR (b.archived_at, b.id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))
+ORDER BY b.archived_at DESC, b.id DESC
+LIMIT @lim;
 
 -- CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind
 -- their authors and committers.

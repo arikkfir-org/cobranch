@@ -148,9 +148,9 @@ func (c *Client) Merge(ctx context.Context, repoID uuid.UUID, req code.MergeRequ
 	return merged.Domain(), nil
 }
 
-// DeleteBranch asks the Git server to record the deletion req asks for in the repository, on the viewer's token the
+// ArchiveBranch asks the Git server to record the deletion req asks for in the repository, on the viewer's token the
 // context carries (code.Objects).
-func (c *Client) DeleteBranch(ctx context.Context, repoID uuid.UUID, req code.DeleteRequest) error {
+func (c *Client) ArchiveBranch(ctx context.Context, repoID uuid.UUID, req code.ArchiveRequest) error {
 	body, err := json.Marshal(DeleteRequestOf(req))
 	if err != nil {
 		return fmt.Errorf("asking the Git server for a deletion in repository %s: %w", repoID, err)
@@ -225,7 +225,7 @@ func (c *Client) do(ctx context.Context, method string, repoID uuid.UUID, op str
 	case resp.StatusCode == http.StatusConflict && problem.Code == CodeMoved:
 		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, code.ErrBranchMoved)
 	case resp.StatusCode == http.StatusConflict && problem.Code != "" && op == opDelete:
-		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, &code.DeleteError{Code: problem.Code, Message: problem.Message})
+		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, &code.ArchiveError{Code: problem.Code, Message: problem.Message})
 	case resp.StatusCode == http.StatusConflict && problem.Code != "":
 		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, &code.MergeError{Code: problem.Code, Message: problem.Message})
 	}

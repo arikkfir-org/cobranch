@@ -4,7 +4,8 @@
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/code-browsing.md, "Trees and files"); and
 # the annotations principals set on its commits
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "Annotations"); and its
-# branches' merges and deletions (the same design, "Merging" and "Deleting a branch"); and the reviews principals
+# branches' merges (the same design, "Merging") and archived branches
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md); and the reviews principals
 # submit of its commits and the diffs they review
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/reviews.md, "Reviews" and "Diffs").
 
@@ -13,8 +14,12 @@ extend type Repository {
   branches: [Branch!]!
   "One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read."
   branch(name: String!): Branch
-  "The latest deletion of the repository's branch of name, which no live branch has, with who deleted it and when, the head it was at and its last merge: null unless there is one; takes repo.read."
-  deletedBranch(name: String!): DeletedBranch
+  "A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100."
+  archivedBranches(name: String, personID: ID, issue: Int, merged: Boolean, since: Time, until: Time, first: Int! = 30, after: String): ArchivedBranchPage!
+  "One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read."
+  archivedBranch(id: ID!): ArchivedBranch
+  "The repository's branch of name archived last, which no live branch has: null unless there is one; takes repo.read."
+  deletedBranch(name: String!): DeletedBranch @deprecated(reason: "A deleted branch is an archived one, which its ID names: archivedBranches(name:) finds it and archivedBranch reads it. Removed two minor releases after 0.2.")
   "A page of history, nearest first: from the branch's head, or from the commit ref names (a full name, a branch or a tag, tried in that order), or from after, where the previous page's nextCursor says the next one starts; takes repo.read. Along FIRST parents, as git log --first-parent lists it, it walks the commits pushes recorded, and a branch at no commit a push recorded has none. Along ALL parents, as git log --date-order lists it (no commit before its children, the newest first among those the graph leaves free), the Git server walks it, leaving out any commit no push recorded; a ref that finds nothing is a NOT_FOUND error whose reason is ref.not_found, and an installation without a Git server answers UNAVAILABLE. parents is FIRST when left out. With a path (a file's or a directory's, from the root, as names separated by /), the page holds the commits that changed what is there, ALL parents followed, as git log -- path lists them, and FIRST is a BAD_USER_INPUT error whose reason is parents.path. With a query, the page holds only the commits whose message holds it, ignoring case, as git log -i -F --grep searches them; up to 200 characters on one line, or a BAD_USER_INPUT error whose reason is q.invalid. first is 1 to 100."
   history(branch: String! = "main", ref: String, path: String, query: String, parents: HistoryParents, first: Int! = 30, after: String): CommitPage!
   "One of the repository's commits by its full name, in lowercase hexadecimal, with the push that first brought it: null unless the repository holds it; takes repo.read."
@@ -307,8 +312,10 @@ extend type Mutation {
   deleteAnnotation(repositoryID: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
   "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
-  "Deletes one of the repository's branches for the viewer, and answers true once Cobranch has recorded the deletion as a push that deletes its ref, as git push --delete does: the branch leaves branches, and its commits, their annotations and its merge stay; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the deletion, is refused (CONFLICT, branch.moved); without it, the branch is deleted wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never deleted (CONFLICT, branch.default), and a push the deletion breaks a rule of is refused (CONFLICT, branch.refused). It records the deletion on the Git server: an installation without one answers UNAVAILABLE."
-  deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean!
+  "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). It records the push on the Git server: an installation without one answers UNAVAILABLE."
+  archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String): ID!
+  "Archives one of the repository's branches, as archiveBranch does, and answers true."
+  deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.deleted)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
@@ -390,6 +397,8 @@ type MergeResult {
 
 "One of a repository's live branches and the commit it is at."
 type Branch {
+  "Its ID, which stays its own once it is archived."
+  id: ID!
   "Its name, without refs/heads/."
   name: String!
   "The object it is at."
@@ -454,7 +463,47 @@ type BranchMerge {
   at: Time!
 }
 
-"The latest deletion of a branch of a name, which keeps what it was at and its merge."
+"Why a branch was archived."
+enum ArchiveCause {
+  "Someone asked Cobranch to archive it, through the API or the Console."
+  REQUEST
+  "A Git client's push removed its ref."
+  PUSH
+}
+
+"A branch whose ref was removed: out of Git, with its record kept."
+type ArchivedBranch {
+  "Its ID, which names it for good; its name only until a branch of that name is pushed again."
+  id: ID!
+  "Its name, without refs/heads/."
+  name: String!
+  "The object it was at when archived."
+  head: String!
+  "The commit it was at; null while its head is no commit a push recorded."
+  commit: Commit
+  createdAt: Time!
+  archivedAt: Time!
+  "Who archived it; null when no one was recorded, or once they are gone."
+  archivedBy: PrincipalRef
+  cause: ArchiveCause!
+  "main's tip when it was archived, which one archived unmerged shows its changes against; null when the repository had no main then."
+  base: String
+  "How many commits it had that main lacked when it was archived; null when no push worked it out."
+  aheadCount: Int
+  "Whether it merged at the head it was archived at."
+  merged: Boolean!
+  "The last merge recorded of it into its base; null when none was."
+  merge: BranchMerge
+}
+
+"A page of a repository's archived branches."
+type ArchivedBranchPage {
+  branches: [ArchivedBranch!]!
+  "Where the next page starts; null after the last."
+  nextCursor: String
+}
+
+"The branch of a name archived last, as it was shown before archived branches had IDs."
 type DeletedBranch {
   "Its name, without refs/heads/."
   name: String!

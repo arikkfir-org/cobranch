@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -91,7 +92,7 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 
 // liveRow is an open branch's row as LiveBranches reads it, without its repository.
 func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
-	return queries.LiveBranchesRow{Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
+	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
 		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredAi: r.RequiredAi, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
 		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs,
@@ -119,18 +120,76 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 	return b, nil
 }
 
-// DeletedBranch finds the latest deletion of the repository's branch of name, with its head commit (code.Store).
-func (s *CodeStore) DeletedBranch(ctx context.Context, repoID uuid.UUID, name string) (code.DeletedBranch, error) {
-	r, err := s.db.Of(Repositories, repoID).DeletedBranch(ctx, repoID, name)
+// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit (code.Store).
+func (s *CodeStore) ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, name string) (code.ArchivedBranch, error) {
+	r, err := s.db.Of(Repositories, repoID).ArchivedBranchNamed(ctx, repoID, name)
 	if err != nil {
-		return code.DeletedBranch{}, wrapRepo("finding the deleted branch", err)
+		return code.ArchivedBranch{}, wrapRepo("finding the archived branch", err)
 	}
-	b := code.DeletedBranch{Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt}
+	list, err := s.withCommits(ctx, repoID, []code.ArchivedBranch{archivedBranchFrom(queries.ArchivedBranchesRow(r))})
+	if err != nil {
+		return code.ArchivedBranch{}, err
+	}
+	return list[0], nil
+}
+
+// ArchivedBranch finds one of the repository's archived branches by its ID, with its head commit (code.Store).
+func (s *CodeStore) ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (code.ArchivedBranch, error) {
+	r, err := s.db.Of(Repositories, repoID).ArchivedBranch(ctx, repoID, id)
+	if err != nil {
+		return code.ArchivedBranch{}, wrapRepo("finding the archived branch", err)
+	}
+	list, err := s.withCommits(ctx, repoID, []code.ArchivedBranch{archivedBranchFrom(queries.ArchivedBranchesRow(r))})
+	if err != nil {
+		return code.ArchivedBranch{}, err
+	}
+	return list[0], nil
+}
+
+// ArchivedBranches lists at most limit of the repository's archived branches that filter keeps, latest archived first,
+// from before, each with its head commit (code.Store).
+func (s *CodeStore) ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
+	limit int) ([]code.ArchivedBranch, error) {
+	params := queries.ArchivedBranchesParams{RepoID: repoID, NamePart: filter.NamePart, Merged: filter.Merged, BeforeID: before.ID,
+		Lim: int32(min(limit, 1000))} //nolint:gosec // at most 1000
+	if filter.PersonID != uuid.Nil {
+		params.PersonID = &filter.PersonID
+	}
+	if filter.IssueNumber != 0 {
+		params.IssueNumber = &filter.IssueNumber
+	}
+	for _, bound := range []struct {
+		at   time.Time
+		into **time.Time
+	}{{filter.Since, &params.Since}, {filter.Until, &params.Until}, {before.At, &params.BeforeAt}} {
+		if !bound.at.IsZero() {
+			*bound.into = &bound.at
+		}
+	}
+	rows, err := s.db.Of(Repositories, repoID).ArchivedBranches(ctx, params)
+	if err != nil {
+		return nil, fmt.Errorf("listing the archived branches of repository %s: %w", repoID, err)
+	}
+	out := make([]code.ArchivedBranch, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, archivedBranchFrom(r))
+	}
+	return s.withCommits(ctx, repoID, out)
+}
+
+// archivedBranchFrom is an archived branch as its row has it, without its head commit.
+func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
+	b := code.ArchivedBranch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, Cause: git.ArchiveCause(derefString(r.ArchiveCause)),
+		Base: derefString(r.ArchivedBase)}
 	if r.ArchivedAt != nil {
-		b.DeletedAt = *r.ArchivedAt
+		b.ArchivedAt = *r.ArchivedAt
 	}
 	if r.ArchivedBy != nil && r.ArchivedByName != nil {
-		b.DeletedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName}
+		b.ArchivedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName}
+	}
+	if r.Ahead != nil {
+		ahead := int(*r.Ahead)
+		b.Ahead = &ahead
 	}
 	if r.MergedHead != nil && r.MergedAt != nil {
 		b.Merge = &code.Merge{Head: *r.MergedHead, Base: derefString(r.MergedBase), At: *r.MergedAt}
@@ -138,20 +197,31 @@ func (s *CodeStore) DeletedBranch(ctx context.Context, repoID uuid.UUID, name st
 			b.Merge.By = &code.Principal{ID: *r.MergedBy, DisplayName: *r.MergedByName}
 		}
 	}
-	commits, err := s.CommitsAt(ctx, repoID, []string{r.Head})
+	return b
+}
+
+// withCommits is list with each branch's head commit, when a push recorded it.
+func (s *CodeStore) withCommits(ctx context.Context, repoID uuid.UUID, list []code.ArchivedBranch) ([]code.ArchivedBranch, error) {
+	heads := make([]string, 0, len(list))
+	for _, b := range list {
+		heads = append(heads, b.Head)
+	}
+	commits, err := s.CommitsAt(ctx, repoID, heads)
 	if err != nil {
-		return code.DeletedBranch{}, err
+		return nil, err
 	}
-	if c, ok := commits[r.Head]; ok {
-		b.Commit = &c
+	for i := range list {
+		if c, ok := commits[list[i].Head]; ok {
+			list[i].Commit = &c
+		}
 	}
-	return b, nil
+	return list, nil
 }
 
 // branchFrom is the domain's view of a branch's row: every branch but the default merges into it, and shows
 // Processing until a push works out its status.
 func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
-	b := code.Branch{Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, SettingsError: r.SettingsError,
+	b := code.Branch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, SettingsError: r.SettingsError,
 		ManualJobs: r.ManualJobs}
 	if r.LinearHistory != nil {
 		b.Requirements = &git.Requirements{Branch: r.Name, Annotations: r.RequiredAnnotations, LinearHistory: *r.LinearHistory}

@@ -255,6 +255,8 @@ type orgCase struct {
 	wantTag string
 	// before, when set, readies the fixture before the request.
 	before func(f *orgFixture)
+	// checkAnswer, when set, checks the whole answer, its header included.
+	checkAnswer func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder)
 }
 
 // bodyFor is the case's body for the fixture f.
@@ -306,6 +308,9 @@ func (tt orgCase) verify(t *testing.T, f *orgFixture, rec *httptest.ResponseReco
 	}
 	if tt.check != nil {
 		tt.check(t, f, rec.Body.Bytes())
+	}
+	if tt.checkAnswer != nil {
+		tt.checkAnswer(t, f, rec)
 	}
 }
 

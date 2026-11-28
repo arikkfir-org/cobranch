@@ -200,6 +200,35 @@ func (s *Service) FollowDeliveries(ctx context.Context, v Viewer, repoID, enviro
 	return page, recordFailure(span, "following the deliveries", err)
 }
 
+// FollowArchivedBranch sends one of the repository's archived branches, as ArchivedBranch answers it, at once, then
+// again each time it changes (its merge recorded once the push worker processes it), until ctx ends or a read fails,
+// and then closes the channel. An archived branch's page follows it.
+func (s *Service) FollowArchivedBranch(ctx context.Context, v Viewer, repoID, id uuid.UUID) (<-chan ArchivedBranch, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.FollowArchivedBranch")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", id.String()))
+	b, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (ArchivedBranch, error) {
+		b, err := s.ArchivedBranch(ctx, v, repoID, id)
+		return b, gone(err)
+	}, repoID)
+	return b, recordFailure(span, "following the archived branch", err)
+}
+
+// FollowArchivedBranches sends the page of the repository's archived branches that ArchivedBranches lists for filter,
+// before and limit, at once, then again each time it changes (a branch archived, or one of the page's merged), until
+// ctx ends or a read fails, and then closes the channel. The Branches tab's archived list follows its pages.
+func (s *Service) FollowArchivedBranches(ctx context.Context, v Viewer, repoID uuid.UUID, filter ArchivedFilter, before ArchivedCursor,
+	limit int) (<-chan ArchivedPage, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.FollowArchivedBranches")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
+	pages, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (ArchivedPage, error) {
+		page, err := s.ArchivedBranches(ctx, v, repoID, filter, before, limit)
+		return page, gone(err)
+	}, repoID)
+	return pages, recordFailure(span, "following the archived branches", err)
+}
+
 // gone marks err live.ErrGone when it says that what a follower reads is gone or no longer the viewer's to read (a
 // branch deleted, its ref with it, the repository or the viewer's access to it), so that the follower stops without
 // reporting a failure.

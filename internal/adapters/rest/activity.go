@@ -49,7 +49,7 @@ func (a api) ListOrganizationActivity(ctx context.Context, req ListOrganizationA
 	}
 	var before code.ActivityCursor
 	if req.Params.Cursor != nil {
-		if before, err = activityCursor(*req.Params.Cursor); err != nil {
+		if before.At, before.ID, err = pageCursor(*req.Params.Cursor); err != nil {
 			return nil, err
 		}
 	}
@@ -82,23 +82,23 @@ func (a api) ListOrganizationActivity(ctx context.Context, req ListOrganizationA
 	})
 }
 
-// activityCursor reads a cursor a page's Link named: the microseconds since the epoch of the activity the next page
-// starts before, then a dot and its ID.
-func activityCursor(cursor string) (code.ActivityCursor, error) {
+// pageCursor reads a cursor a page's Link named: the microseconds since the epoch of the entry the next page starts
+// before, then a dot and its ID. Activity and archived branches page so.
+func pageCursor(cursor string) (time.Time, uuid.UUID, error) {
 	invalid := refuse(http.StatusBadRequest, "cursor.invalid", "Start from the cursor the previous page's Link names.")
 	at, id, ok := strings.Cut(cursor, ".")
 	if !ok {
-		return code.ActivityCursor{}, invalid
+		return time.Time{}, uuid.Nil, invalid
 	}
 	micros, err := strconv.ParseInt(at, 10, 64)
 	if err != nil || micros < 1 {
-		return code.ActivityCursor{}, invalid
+		return time.Time{}, uuid.Nil, invalid
 	}
 	parsedID, err := uuid.Parse(id)
 	if err != nil {
-		return code.ActivityCursor{}, invalid
+		return time.Time{}, uuid.Nil, invalid
 	}
-	return code.ActivityCursor{At: time.UnixMicro(micros), ID: parsedID}, nil
+	return time.UnixMicro(micros), parsedID, nil
 }
 
 // activity is x as the API shows it, with only what its kind names.

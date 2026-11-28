@@ -249,6 +249,38 @@ type AnnotationInput struct {
 	Link string `json:"link"`
 }
 
+// A branch whose ref was removed: out of Git, with its record kept.
+type ArchivedBranch struct {
+	// Its ID, which names it for good; its name only until a branch of that name is pushed again.
+	ID string `json:"id"`
+	// Its name, without refs/heads/.
+	Name string `json:"name"`
+	// The object it was at when archived.
+	Head string `json:"head"`
+	// The commit it was at; null while its head is no commit a push recorded.
+	Commit     *Commit   `json:"commit,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+	ArchivedAt time.Time `json:"archivedAt"`
+	// Who archived it; null when no one was recorded, or once they are gone.
+	ArchivedBy *PrincipalRef `json:"archivedBy,omitempty"`
+	Cause      ArchiveCause  `json:"cause"`
+	// main's tip when it was archived, which one archived unmerged shows its changes against; null when the repository had no main then.
+	Base *string `json:"base,omitempty"`
+	// How many commits it had that main lacked when it was archived; null when no push worked it out.
+	AheadCount *int `json:"aheadCount,omitempty"`
+	// Whether it merged at the head it was archived at.
+	Merged bool `json:"merged"`
+	// The last merge recorded of it into its base; null when none was.
+	Merge *BranchMerge `json:"merge,omitempty"`
+}
+
+// A page of a repository's archived branches.
+type ArchivedBranchPage struct {
+	Branches []*ArchivedBranch `json:"branches"`
+	// Where the next page starts; null after the last.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
 // A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationID, title, kind, owner and permissions, the rest null.
 type Artifact struct {
 	ID             string `json:"id"`
@@ -588,7 +620,7 @@ type ConversationScope struct {
 	AgentID *string `json:"agentID,omitempty"`
 }
 
-// The latest deletion of a branch of a name, which keeps what it was at and its merge.
+// The branch of a name archived last, as it was shown before archived branches had IDs.
 type DeletedBranch struct {
 	// Its name, without refs/heads/.
 	Name string `json:"name"`
@@ -1672,7 +1704,11 @@ type Repository struct {
 	Branches []*Branch `json:"branches"`
 	// One of the repository's live branches by name, without refs/heads/, as branches answers each: null unless it is there; takes repo.read.
 	Branch *Branch `json:"branch,omitempty"`
-	// The latest deletion of the repository's branch of name, which no live branch has, with who deleted it and when, the head it was at and its last merge: null unless there is one; takes repo.read.
+	// A page of the repository's archived branches, the latest archived first, from the latest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. name keeps the branches whose name holds it, ignoring case; personID those that principal archived, merged or wrote the head commit of; issue those that work on the organization's issue of that number; merged those that merged at their head (true) or didn't (false); since and until those archived from since on and before until. first is 1 to 100.
+	ArchivedBranches *ArchivedBranchPage `json:"archivedBranches"`
+	// One of the repository's archived branches by its ID, which names it for good: null unless it is there; takes repo.read.
+	ArchivedBranch *ArchivedBranch `json:"archivedBranch,omitempty"`
+	// The repository's branch of name archived last, which no live branch has: null unless there is one; takes repo.read.
 	DeletedBranch *DeletedBranch `json:"deletedBranch,omitempty"`
 	// A page of history, nearest first: from the branch's head, or from the commit ref names (a full name, a branch or a tag, tried in that order), or from after, where the previous page's nextCursor says the next one starts; takes repo.read. Along FIRST parents, as git log --first-parent lists it, it walks the commits pushes recorded, and a branch at no commit a push recorded has none. Along ALL parents, as git log --date-order lists it (no commit before its children, the newest first among those the graph leaves free), the Git server walks it, leaving out any commit no push recorded; a ref that finds nothing is a NOT_FOUND error whose reason is ref.not_found, and an installation without a Git server answers UNAVAILABLE. parents is FIRST when left out. With a path (a file's or a directory's, from the root, as names separated by /), the page holds the commits that changed what is there, ALL parents followed, as git log -- path lists them, and FIRST is a BAD_USER_INPUT error whose reason is parents.path. With a query, the page holds only the commits whose message holds it, ignoring case, as git log -i -F --grep searches them; up to 200 characters on one line, or a BAD_USER_INPUT error whose reason is q.invalid. first is 1 to 100.
 	History *CommitPage `json:"history"`
@@ -2482,6 +2518,64 @@ func (e *AnnotationStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e AnnotationStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Why a branch was archived.
+type ArchiveCause string
+
+const (
+	// Someone asked Cobranch to archive it, through the API or the Console.
+	ArchiveCauseRequest ArchiveCause = "REQUEST"
+	// A Git client's push removed its ref.
+	ArchiveCausePush ArchiveCause = "PUSH"
+)
+
+var AllArchiveCause = []ArchiveCause{
+	ArchiveCauseRequest,
+	ArchiveCausePush,
+}
+
+func (e ArchiveCause) IsValid() bool {
+	switch e {
+	case ArchiveCauseRequest, ArchiveCausePush:
+		return true
+	}
+	return false
+}
+
+func (e ArchiveCause) String() string {
+	return string(e)
+}
+
+func (e *ArchiveCause) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ArchiveCause(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ArchiveCause", str)
+	}
+	return nil
+}
+
+func (e ArchiveCause) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ArchiveCause) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ArchiveCause) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

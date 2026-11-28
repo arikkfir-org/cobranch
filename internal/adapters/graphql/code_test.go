@@ -2,13 +2,17 @@ package graphql
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/code/codetest"
+	"cobranch.dev/internal/services/git"
 )
 
 func TestCodeQueries(t *testing.T) {
@@ -198,62 +202,149 @@ func TestMergeMutation(t *testing.T) {
 	})
 }
 
-func TestDeleteBranchMutation(t *testing.T) {
-	deleteBranch := func(branch, expected string) func(*orgFixture) string {
+func TestArchiveBranchMutation(t *testing.T) {
+	archiveBranch := func(field, branch, expected string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
 			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `"`
 			if expected != "" {
 				args += `, expectedHead: "` + expected + `"`
 			}
-			return `mutation { deleteBranch(` + args + `) }`
+			return `mutation { ` + field + `(` + args + `) }`
 		}
 	}
+	archive := func(branch, expected string) func(*orgFixture) string {
+		return archiveBranch("archiveBranch", branch, expected)
+	}
+	// answersID checks that the mutation answered the ID of the live branch feature, which its archived branch keeps.
+	answersID := func(t *testing.T, f *orgFixture, body string) {
+		if want := `"archiveBranch":"` + codetest.BranchID(f.website.ID, "feature").String() + `"`; !strings.Contains(body, want) {
+			t.Errorf("answered %s, want %s", body, want)
+		}
+		archivingOf("feature", shaOf("d"))(t, f, body)
+	}
 	runOrgCases(t, []orgCase{
-		{name: "wherever it is", viewer: olivia, document: deleteBranch("feature", ""), want: []string{`"deleteBranch":true`},
-			check: deletionOf("feature", shaOf("d"))},
-		{name: "at the head the viewer saw", viewer: olivia, document: deleteBranch("feature", shaOf("d")), want: []string{`"deleteBranch":true`},
-			check: deletionOf("feature", shaOf("d"))},
-		{name: "a head the branch moved from", viewer: olivia, document: deleteBranch("feature", shaOf("c")), wantCode: conflict, wantReason: "branch.moved",
-			check: deletionOf("", "")},
-		{name: "main is never deleted", viewer: olivia, document: deleteBranch("main", ""), wantCode: conflict, wantReason: code.DeleteDefault},
-		{name: "a Reader may not delete", viewer: maxHolding(auth.RoleReader), document: deleteBranch("feature", ""), wantCode: forbidden},
-		{name: "a Developer deletes", viewer: maxHolding(auth.RoleDeveloper), document: deleteBranch("feature", ""), want: []string{`"deleteBranch":true`}},
-		{name: "a branch that doesn't live", viewer: olivia, document: deleteBranch("gone", ""), wantCode: notFound, wantReason: "branch.not_found"},
-		{name: "a deletion the push refuses", viewer: failingFor(&code.DeleteError{Code: code.DeleteRefused, Message: "refused"}),
-			document: deleteBranch("feature", ""), wantCode: conflict, wantReason: code.DeleteRefused},
-		{name: "a branch that moved while the Git server deleted it", viewer: failingFor(code.ErrBranchMoved), document: deleteBranch("feature", ""),
+		{name: "wherever it is", viewer: olivia, document: archive("feature", ""), check: answersID},
+		{name: "at the head the viewer saw", viewer: olivia, document: archive("feature", shaOf("d")), check: answersID},
+		{name: "a head the branch moved from", viewer: olivia, document: archive("feature", shaOf("c")), wantCode: conflict, wantReason: "branch.moved",
+			check: archivingOf("", "")},
+		{name: "main is never archived", viewer: olivia, document: archive("main", ""), wantCode: conflict, wantReason: code.ArchiveDefault},
+		{name: "a Reader may not archive", viewer: maxHolding(auth.RoleReader), document: archive("feature", ""), wantCode: forbidden},
+		{name: "a Developer archives", viewer: maxHolding(auth.RoleDeveloper), document: archive("feature", ""), want: []string{`"archiveBranch":"`}},
+		{name: "a branch that doesn't live", viewer: olivia, document: archive("gone", ""), wantCode: notFound, wantReason: "branch.not_found"},
+		{name: "an archiving the push refuses", viewer: failingFor(&code.ArchiveError{Code: code.ArchiveRefused, Message: "refused"}),
+			document: archive("feature", ""), wantCode: conflict, wantReason: code.ArchiveRefused},
+		{name: "a branch that moved while the Git server archived it", viewer: failingFor(code.ErrBranchMoved), document: archive("feature", ""),
 			wantCode: conflict, wantReason: "branch.moved"},
-		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), document: deleteBranch("feature", ""),
+		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), document: archive("feature", ""),
 			wantCode: unavailable, wantReason: "git.unavailable"},
+		{name: "deleteBranch, deprecated, archives it too", viewer: olivia, document: archiveBranch("deleteBranch", "feature", ""),
+			want: []string{`"deleteBranch":true`}, check: archivingOf("feature", shaOf("d"))},
+		{name: "deleteBranch refuses as archiveBranch does", viewer: olivia, document: archiveBranch("deleteBranch", "main", ""),
+			wantCode: conflict, wantReason: code.ArchiveDefault},
 	})
 }
 
-// deletionOf checks that the Git server was asked to delete branch at head for Olivia, or nothing for "".
-func deletionOf(branch, head string) func(t *testing.T, f *orgFixture, body string) {
+// archivingOf checks that the Git server was asked to archive branch at head for Olivia, or nothing for "".
+func archivingOf(branch, head string) func(t *testing.T, f *orgFixture, body string) {
 	return func(t *testing.T, f *orgFixture, _ string) {
-		var want []code.DeleteRequest
+		var want []code.ArchiveRequest
 		if branch != "" {
-			want = []code.DeleteRequest{{Branch: branch, Head: head, By: f.olivia.User.ID}}
+			want = []code.ArchiveRequest{{Branch: branch, Head: head, By: f.olivia.User.ID}}
 		}
-		if !slices.Equal(f.objects.Deletions, want) {
-			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Deletions, want)
+		if !slices.Equal(f.objects.Archivings, want) {
+			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Archivings, want)
 		}
 	}
+}
+
+// archivedID is the ID of website's archived branch numbered n.
+func archivedID(n int) uuid.UUID {
+	return uuid.MustParse("00000000-0000-4000-8000-00000000000" + strconv.Itoa(n))
+}
+
+// archivedAt is when website's archived branch numbered n was archived: n hours after nine.
+func archivedAt(n int) time.Time {
+	return time.Date(2026, 11, 2, 9+n, 0, 0, 0, time.UTC)
+}
+
+// ofArchived is a query of website's fields once it has three archived branches, an hour apart: fix/one, which Olivia
+// archived unmerged; feature/two, which she merged at its head, works on issue 7 and a push archived; and fix/three,
+// the latest.
+func ofArchived(fields func(f *orgFixture) string) func(*orgFixture) string {
+	return func(f *orgFixture) string {
+		by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
+		ahead := 2
+		f.codeStore.Archived[f.website.ID] = []code.ArchivedBranch{
+			{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
+				Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
+			{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
+				Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)}},
+			{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
+		}
+		f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
+		return `{ organization(slug: "acme") { repository(slug: "website") { ` + fields(f) + ` } } }`
+	}
+}
+
+func TestArchivedBranchesQuery(t *testing.T) {
+	cursor := strconv.FormatInt(archivedAt(2).UnixMicro(), 10) + "." + archivedID(2).String()
+	list := func(args string) func(*orgFixture) string {
+		return ofArchived(func(*orgFixture) string { return `archivedBranches` + args + ` { branches { name } nextCursor }` })
+	}
+	names := func(next string, names ...string) []string {
+		quoted := make([]string, len(names))
+		for i, name := range names {
+			quoted[i] = `{"name":"` + name + `"}`
+		}
+		return []string{`"archivedBranches":{"branches":[` + strings.Join(quoted, ",") + `],"nextCursor":` + next + `}`}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "the latest archived first", viewer: olivia, document: list(""), want: names("null", "fix/three", "feature/two", "fix/one")},
+		{name: "a page and where the next starts", viewer: olivia, document: list("(first: 2)"), want: names(`"`+cursor+`"`, "fix/three", "feature/two")},
+		{name: "the next page", viewer: olivia, document: list(`(first: 2, after: "` + cursor + `")`), want: names("null", "fix/one")},
+		{name: "part of a name", viewer: olivia, document: list(`(name: "FIX")`), want: names("null", "fix/three", "fix/one")},
+		{name: "merged", viewer: olivia, document: list("(merged: true)"), want: names("null", "feature/two")},
+		{name: "an issue's", viewer: olivia, document: list("(issue: 7)"), want: names("null", "feature/two")},
+		{name: "a person's", viewer: olivia, want: names("null", "feature/two", "fix/one"), document: func(f *orgFixture) string {
+			return list(`(personID: "` + f.olivia.User.ID.String() + `")`)(f)
+		}},
+		{name: "between two times", viewer: olivia, want: names("null", "feature/two"),
+			document: list(`(since: "` + archivedAt(2).Format(time.RFC3339) + `", until: "` + archivedAt(3).Format(time.RFC3339) + `")`)},
+		{name: "a cursor no page named", viewer: olivia, document: list(`(after: "soon")`), wantCode: badUserInput, wantReason: "cursor.invalid"},
+		{name: "a person named by no ID", viewer: olivia, document: list(`(personID: "olivia")`), wantCode: badUserInput, wantReason: "person.invalid"},
+		{name: "an issue numbered nothing", viewer: olivia, document: list("(issue: 0)"), wantCode: badUserInput, wantReason: "issue.invalid"},
+		{name: "a page too long", viewer: olivia, document: list("(first: 101)"), wantCode: badUserInput, wantReason: "limit.invalid"},
+	})
+}
+
+func TestArchivedBranchQuery(t *testing.T) {
+	one := func(id string, fields string) func(*orgFixture) string {
+		return ofArchived(func(*orgFixture) string { return `archivedBranch(id: "` + id + `") { ` + fields + ` }` })
+	}
+	runOrgCases(t, []orgCase{
+		{name: "who archived it, why, and what it had", viewer: olivia,
+			document: one(archivedID(1).String(), "id name head archivedAt archivedBy { displayName } cause base aheadCount merged merge { head }"),
+			want: []string{`"archivedBranch":{"id":"` + archivedID(1).String() + `","name":"fix/one","head":"` + shaOf("a") +
+				`","archivedAt":"2026-11-02T10:00:00Z","archivedBy":{"displayName":"Olivia"},"cause":"REQUEST","base":"` + shaOf("c") +
+				`","aheadCount":2,"merged":false,"merge":null}`}},
+		{name: "one a push archived after its merge", viewer: olivia, document: one(archivedID(2).String(), "cause merged merge { head } archivedBy { displayName }"),
+			want: []string{`"archivedBranch":{"cause":"PUSH","merged":true,"merge":{"head":"` + shaOf("d") + `"},"archivedBy":null}`}},
+		{name: "an ID no archived branch has is null", viewer: olivia, document: one(archivedID(9).String(), "name"), want: []string{`"archivedBranch":null`}},
+		{name: "an ID that is none is null", viewer: olivia, document: one("one", "name"), want: []string{`"archivedBranch":null`}},
+		{name: "a live branch names its ID, which its archived branch keeps", viewer: olivia, want: []string{`"branch":{"id":"`},
+			document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { id } } } }`)},
+	})
 }
 
 func TestDeletedBranchQuery(t *testing.T) {
 	deleted := func(name string) func(*orgFixture) string {
-		return func(f *orgFixture) string {
-			by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
-			at := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
-			f.codeStore.Deleted[f.website.ID] = []code.DeletedBranch{{Name: "old", Head: shaOf("d"), CreatedAt: at, DeletedAt: at.Add(time.Hour),
-				DeletedBy: by, Merge: &code.Merge{Head: shaOf("d"), By: by, At: at}}}
-			return `{ organization(slug: "acme") { repository(slug: "website") { deletedBranch(name: "` + name + `") { name head deletedAt deletedBy { displayName } merge { head } } } } }`
-		}
+		return ofArchived(func(*orgFixture) string {
+			return `deletedBranch(name: "` + name + `") { name head deletedAt deletedBy { displayName } merge { head } }`
+		})
 	}
 	runOrgCases(t, []orgCase{
-		{name: "who deleted it and when, and its merge", viewer: olivia, document: deleted("old"),
-			want: []string{`"deletedBranch":{"name":"old","head":"` + shaOf("d") + `","deletedAt":"2026-11-02T10:00:00Z","deletedBy":{"displayName":"Olivia"},"merge":{"head":"` + shaOf("d") + `"}}`}},
+		{name: "who archived it and when, and its merge", viewer: olivia, document: deleted("feature/two"),
+			want: []string{`"deletedBranch":{"name":"feature/two","head":"` + shaOf("d") + `","deletedAt":"2026-11-02T11:00:00Z","deletedBy":null,"merge":{"head":"` + shaOf("d") + `"}}`}},
 		{name: "a live branch's name is null", viewer: olivia, document: deleted("feature"), want: []string{`"deletedBranch":null`}},
 	})
 }
