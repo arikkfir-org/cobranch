@@ -527,6 +527,25 @@
             : ((input) => ({ el: input, value: () => Number(input.value) }))(h("input", { type: "number", min: 0, step: 1, required: true, disabled: locked, value: s[name] }));
           return { name, locked, field, el: [h("label", {}, label, h("span", {}, help), field.el), lock(locked, "limits." + name)] };
         });
+        // What the installation allows of mirrors, and its GitHub App, whose private key is only ever written.
+        const mirrorsAllowed = h("input", { type: "checkbox" });
+        mirrorsAllowed.checked = s.mirrors === "allowed";
+        const mirrorHosts = h("textarea", { rows: 3, placeholder: "github.com" });
+        mirrorHosts.value = s.mirrorHosts.join("\n");
+        const mirrorsPerRepository = h("input", { type: "number", min: 1, max: 50, step: 1, required: true, value: s.mirrorsPerRepository });
+        const appID = h("input", { type: "number", min: 1, step: 1, value: s.githubApp ? s.githubApp.id : "" });
+        const appSlug = h("input", { type: "text", autocomplete: "off", spellcheck: false, value: s.githubApp ? s.githubApp.slug : "" });
+        const appKey = h("textarea", { rows: 4, autocomplete: "off", spellcheck: false, placeholder: "-----BEGIN RSA PRIVATE KEY-----" });
+        const removeApp = h("button", { class: "button", type: "button" }, "Remove the App");
+        removeApp.addEventListener("click", () => {
+          notice.hidden = error.hidden = true;
+          api("DELETE", "/settings/github-app", undefined, { "If-Match": etag }).then(load).then(() => {
+            notice.textContent = "The App is removed. Mirrors that used it fail at their next sync until an App is set again.";
+            notice.hidden = false;
+          }).catch((err) => err.status === 412
+            ? load().then(() => fail(new Error("Someone changed the settings while you had them open: these are theirs. Remove the App again.")))
+            : fail(err));
+        });
         form.replaceChildren(...[
           h("h3", {}, "Sign-up"),
           h("label", {}, "Who may sign up", h("span", {}, "The first administrators' emails always may."), policy), domainsLabel, lock(signUpLocked, "auth.signUpPolicy"),
@@ -535,8 +554,19 @@
           h("h3", {}, "Limits"),
           h("p", {}, "0 caps nothing. A limit refuses only what would cross it: whatever anyone already has stays."),
           ...limits.flatMap((l) => l.el),
+          h("h3", {}, "Mirrors"),
+          h("p", {}, "A repository's mirrors are exact copies of it that Cobranch pushes to other Git hosts. While they aren't allowed, none is added or synced, and those there are stay as they stand."),
+          h("label", { class: "check" }, mirrorsAllowed, "Repositories may be mirrored to other Git hosts"),
+          h("label", {}, "Hosts mirrors may be on", h("span", {}, "One per line, such as github.com. Empty allows any host."), mirrorHosts),
+          h("label", {}, "Mirrors per repository", h("span", {}, "1 to 50."), mirrorsPerRepository),
+          h("h3", {}, "GitHub App"),
+          h("p", {}, "The App people install on the GitHub repositories they mirror to, so nobody pastes a token. Register it on GitHub once, then give its ID, its slug and its private key here. The key is sealed with the installation's secrets key and never shown again."),
+          h("label", {}, "App ID", h("span", {}, "The number on the App's settings page."), appID),
+          h("label", {}, "Slug", h("span", {}, "The App's name in its public link, github.com/apps/<slug>."), appSlug),
+          h("label", {}, "Private key", h("span", {}, s.githubApp ? "Kept as it is. Paste another .pem file to replace it." : "The whole .pem file GitHub generated."), appKey),
+          s.githubApp ? h("div", {}, removeApp) : null,
           s.updatedBy ? h("p", { class: "muted" }, "Last changed on " + when(s.updatedAt) + (s.updatedBy === me.id ? ", by you." : ".")) : null,
-          h("div", {}, h("button", { class: "button primary", type: "submit", disabled: s.locked.length === 2 + limits.length }, "Save"))].filter(Boolean));
+          h("div", {}, h("button", { class: "button primary", type: "submit" }, "Save"))].filter(Boolean));
         form.onsubmit = (e) => {
           e.preventDefault();
           notice.hidden = error.hidden = true;
@@ -547,10 +577,18 @@
           }
           if (!selfServeLocked) change.selfServe = selfServe.checked;
           for (const l of limits) if (!l.locked) change[l.name] = l.field.value();
+          change.mirrors = mirrorsAllowed.checked ? "allowed" : "forbidden";
+          change.mirrorHosts = mirrorHosts.value.split(/[\s,]+/).filter(Boolean);
+          change.mirrorsPerRepository = Number(mirrorsPerRepository.value);
+          // The App is sent only when something of it changed: a key alone replaces the key of the App already set.
+          const app = { id: Number(appID.value), slug: appSlug.value.trim(), ...(appKey.value.trim() ? { privateKey: appKey.value } : {}) };
+          if ((appID.value || app.slug || app.privateKey) && (!s.githubApp || app.id !== s.githubApp.id || app.slug !== s.githubApp.slug || app.privateKey)) {
+            change.githubApp = app;
+          }
           api("PATCH", "/settings", change, { "If-Match": etag }).then((r) => {
             etag = r.etag;
             draw(r.data);
-            notice.textContent = "Saved. The next sign-up, creation and push follow them.";
+            notice.textContent = "Saved. The next sign-up, creation, push and mirror follow them.";
             notice.hidden = false;
           }).catch((err) => err.status === 412
             ? load().then(() => fail(new Error("Someone changed the settings while you had them open: these are theirs. Make your change again.")))
@@ -559,7 +597,7 @@
       };
       const load = () => api("GET", "/settings").then((r) => { etag = r.etag; draw(r.data); }).catch(fail);
       main.append(h("h1", {}, "Settings"), h("section", { class: "panel" },
-        h("p", {}, "Who may sign up, whether new users create organizations, and how much each user and organization may take. Until the chart's values or an administrator set them, anyone signs up and creates organizations, up to 5 each, and an organization holds up to 100 repositories and 1 GiB of Git data."),
+        h("p", {}, "Who may sign up, whether new users create organizations, how much each user and organization may take, and where repositories may be mirrored. Until the chart's values or an administrator set them, anyone signs up and creates organizations, up to 5 each, and an organization holds up to 100 repositories and 1 GiB of Git data."),
         notice, error, form));
       load();
     }

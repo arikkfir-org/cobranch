@@ -80,7 +80,11 @@ func mirrorFail(err error, kind string) error {
 	case errors.Is(err, mirrors.ErrPlanChanged):
 		return refuse(http.StatusConflict, "mirror.plan_changed", "The mirror's plan changed since you read it: read it again.")
 	case errors.Is(err, mirrors.ErrTooMany):
-		return refuse(http.StatusConflict, "mirror.too_many", "A repository keeps at most "+strconv.Itoa(mirrors.MaxPerRepository)+" mirrors.")
+		return refuse(http.StatusConflict, "mirror.too_many", "The repository keeps as many mirrors as this installation lets it.")
+	case errors.Is(err, mirrors.ErrForbidden):
+		return refuse(http.StatusForbidden, "mirror.forbidden", "This installation forbids mirrors: its administrator allows them in the Back-office.")
+	case errors.Is(err, mirrors.ErrHostRefused):
+		return refuse(http.StatusUnprocessableEntity, "mirror.host_refused", "This installation doesn't allow mirrors on this host: its administrator lists the hosts it allows.")
 	}
 	return fail(err, kind)
 }

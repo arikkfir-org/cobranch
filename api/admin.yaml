@@ -346,6 +346,35 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /settings/github-app:
+    delete:
+      operationId: removeGitHubApp
+      summary: >-
+        Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read
+        them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an
+        App is set again. Setting one is a change to the settings.
+      parameters:
+        - name: If-Match
+          in: header
+          description: The ETag of the settings the removal was decided on. Without it, the answer is 428.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: The installation has no GitHub App.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /providers:
     get:
       operationId: listProviders
@@ -680,9 +709,9 @@ components:
       description: >-
         The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else
         its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB
-        of Git data per organization).
+        of Git data per organization; mirrors allowed on any host, 5 a repository; no GitHub App).
       required: [signUp, signUpDomains, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization,
-        locked, updatedAt]
+        mirrors, mirrorHosts, mirrorsPerRepository, locked, updatedAt]
       properties:
         signUp:
           $ref: "#/components/schemas/SignUpPolicy"
@@ -706,6 +735,19 @@ components:
           type: integer
           format: int64
           description: The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
+        mirrors:
+          $ref: "#/components/schemas/MirrorsPolicy"
+        mirrorHosts:
+          type: array
+          description: The hosts a mirror's remote may be on, lowercase and without a port; empty for any.
+          items:
+            type: string
+        mirrorsPerRepository:
+          type: integer
+          format: int64
+          description: The most mirrors a repository keeps.
+        githubApp:
+          $ref: "#/components/schemas/GitHubApp"
         locked:
           type: array
           description: The settings the chart's values set, which only they change.
@@ -748,6 +790,57 @@ components:
           format: int64
           minimum: 0
           description: In bytes; 0 caps nothing.
+        mirrors:
+          $ref: "#/components/schemas/MirrorsPolicy"
+        mirrorHosts:
+          type: array
+          description: The hosts a mirror's remote may be on, such as github.com; empty for any.
+          items:
+            type: string
+        mirrorsPerRepository:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 50
+        githubApp:
+          $ref: "#/components/schemas/GitHubAppChange"
+    MirrorsPolicy:
+      type: string
+      description: >-
+        Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or
+        synced; those there are stay as they stand.
+      enum: [allowed, forbidden]
+      x-enum-varnames: [MirrorsAllowed, MirrorsForbidden]
+    GitHubApp:
+      type: object
+      description: >-
+        The installation's GitHub App, which people install on the repositories they mirror to; absent while the
+        installation has none. Its private key is never shown.
+      required: [id, slug]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: The App ID GitHub shows on the App's settings page.
+        slug:
+          type: string
+          description: The App's name in its public link, github.com/apps/<slug>.
+    GitHubAppChange:
+      type: object
+      description: >-
+        The installation's GitHub App to set. Its private key is sealed with the installation's secrets key and never
+        read back; leave it out to keep the key of the App already set, when the ID still names it.
+      required: [id, slug]
+      properties:
+        id:
+          type: integer
+          format: int64
+          minimum: 1
+        slug:
+          type: string
+        privateKey:
+          type: string
+          description: The whole .pem file GitHub generated for the App, one RSA private key.
     OrganizationLimits:
       type: object
       description: >-
