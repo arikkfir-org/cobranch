@@ -6,7 +6,7 @@ import { h } from "./dom.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
 import { frame, pageHeading } from "./layout.js";
-import { drawAgain, followLists } from "./live.js";
+import { drawAgain, followLists, readTagged } from "./live.js";
 import { crumbsOf, subjectOf, visibilities } from "./organization.js";
 import { go, render } from "./router.js";
 import { remember } from "./sidebar.js";
@@ -74,10 +74,16 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const headed = pageModule.heading === undefined || (typeof pageModule.heading === "function" ? pageModule.heading(rest) : pageModule.heading);
   const clone = h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: () => cloneMenu(clone, org, repo, can("repo.push")) },
     "Clone", icon("chevron-down"));
-  // The heading says how many mirrors the repository has, once it has any, and links to them; a count that fails to
-  // arrive leaves the heading without it.
+  // The heading says how many mirrors the repository has, once it has any, and links to them. Each draw counts them
+  // and follows their list with the page's, so the count changes as they do; a count that fails to arrive leaves the
+  // heading as it was.
   const mirrored = h("a", { class: "tag tone-neutral", href: root + "/settings/mirrors", "data-nav": "", hidden: true, title: "Exact copies of this repository on other Git hosts" });
-  if (headed) api("GET", path + "/mirrors").then(({ mirrors }) => { mirrored.textContent = plural(mirrors.length, "mirror"); mirrored.hidden = !mirrors.length; }, () => {});
+  const mirrorList = path + "/mirrors";
+  const countMirrors = (follow) => readTagged(mirrorList).then(({ data, tag }) => {
+    mirrored.textContent = plural(data.mirrors.length, "mirror");
+    mirrored.hidden = !data.mirrors.length;
+    follow(mirrorList, tag);
+  }, () => {});
   const head = headed ? pageHeading({ title: repo.name, tag: [h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name), mirrored],
     description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
   const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
@@ -106,6 +112,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
       lists.set(at, [path, tag]);
       if (drawn) followAll();
     };
+    if (headed) countMirrors(follow);
     const sections = await pageModule.default({ ...ctx, fail, follow });
     if (!still() || generation !== drawing) return;
     main.replaceChildren(error, ...sections);
