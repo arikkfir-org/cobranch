@@ -273,7 +273,7 @@ shows them. */}}
 {{- define "cobranch.providersEnv" -}}
 {{- $providers := list }}
 {{- range .Values.auth.providers }}
-{{- $providers = append $providers (dict "id" .id "name" (.name | default .id) "issuer" (.issuer | default "") "preset" (.preset | default "") "clientID" (.clientID | default .clientId)) }}
+{{- $providers = append $providers (dict "id" .id "name" (.name | default .id) "issuer" (.issuer | default "") "preset" (.preset | default "") "clientID" .clientID) }}
 {{- end -}}
 - name: COBRANCH_AUTH_PROVIDERS
   value: {{ $providers | toJson | quote }}
@@ -388,15 +388,3 @@ runs execute pods, their job namespaces', in the cluster, as the servers' Servic
   value: {{ include "cobranch.jobsPrefix" . | quote }}
 {{- end }}
 {{- end -}}
-
-{{/* The Git server's SSH address, urls.gitSSH. Values written for a release that named it urls.gitSsh, and the others
-below that name an acronym in mixed case (blob.moveFromUrl, a provider's clientId), are honoured still, until the
-release after this one (ENG-334). */}}
-{{- define "cobranch.gitSSHURL" -}}
-{{ .Values.urls.gitSSH | default .Values.urls.gitSsh | default "" }}
-{{- end }}
-
-{{/* The store packs move from, blob.moveFromURL. */}}
-{{- define "cobranch.blobMoveFromURL" -}}
-{{ .Values.blob.moveFromURL | default .Values.blob.moveFromUrl | default "" }}
-{{- end }}

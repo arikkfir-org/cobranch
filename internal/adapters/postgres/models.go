@@ -84,7 +84,7 @@ func (s *AgentStore) SetModelProvider(ctx context.Context, actor, orgID uuid.UUI
 			}
 		}
 		kind := map[bool]string{true: "model_provider.added", false: "model_provider.changed"}[created]
-		if err := orgEvent(ctx, q, &orgID, actor, kind, orgID, map[string]any{"provider": name, "secretID": secretID}); err != nil {
+		if err := orgEvent(ctx, q, &orgID, actor, kind, orgID, map[string]any{"provider": name, "secretId": secretID}); err != nil {
 			return err
 		}
 		var err error
