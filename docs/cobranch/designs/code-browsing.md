@@ -261,18 +261,18 @@ The ref picker lists branches and tags; a file links its permanent URL at the co
   ([ENG-258](https://linear.app/arikkfir/issue/ENG-258)), and its heading's Clone button holds the clone URLs.
 - **A file** is one card, as the File screen draws it: its name, lines, size and language, then Raw, Blame, History and
   a button that copies its text, over its numbered lines. Blame shows beside each run of lines the commit that last
-  changed it, its author and when, over a strip that fades with its age among the file's commits; `?blame` keeps it on. A click on a line's number picks it and a shift-click a range,
+  changed it, its author and when, and on its second line the branch that brought that commit (a run of one line has room for the branch's icon alone), over a strip that fades with its age among the file's commits; `?blame` keeps it on. A click on a line's number picks it and a shift-click a range,
   which the URL's anchor (`#L3-L5`) keeps and a link button copies; on a branch, the lines picked start a thread of its
   chat, and its threads on the file are listed under the card. Markdown switches between Preview and Source; an image
   shows on a stage; a binary file, or one past 1 MiB, isn't shown, and offers its download; a symlink links its target
   in the same commit. A directory or a file that can't be read says so in its card, with Try again.
 - **Commits** (`…/commits/<ref>`), under the Branches tab, as the Commits screen draws it: the Ref picker, Every parent
-  or First parent, a filter of the messages (`?q=`) and how many commits there are; then the commits, a card per day
+  or First parent, a filter of the messages (`?q=`) and how many commits there are; then the commits, each naming the branch that brought it unless that is the live branch shown, a card per day
   they were committed, beside a graph of their lines, a lane per line, the main line first and its merges' lines in
   the status colours; along first parents the graph is one line, and filtered it has none. `?path=` lists the commits
   that changed a path, under its name. Older loads the next page.
 - **A commit** (`…/commit/<sha>`), as the Commit screen draws it: its subject beside Browse files and its SHA, which
-  copies, its message's body, a line of who wrote it and when it was committed, the branches its push moved, its
+  copies, its message's body, a line of who wrote it and when it was committed on the branch that brought it (an archived one tagged Archived), its
   parents, its committer when someone else, its pusher and how, whether it is signed (unchecked) and its co-authors;
   its annotations as badges, each with a menu to open its link or delete it, and how many jobs ran on it, linking
   them; then its diff, Unified or Split, and its reviews, read-only.
