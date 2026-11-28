@@ -179,7 +179,10 @@ everywhere.
 | Read | `GET …/publication-checks/{id}` | The check and its findings, its `ETag` changed by the scan's end and each decision; `waitSeconds` waits for a change |
 | Decide | `PATCH …/publication-checks/{id}/findings/{finding}` | `application/merge-patch+json`, `{"decision": "fixed"}`, `"dismissed"` or `null` to take it back; `If-Match` required |
 
-GraphQL follows in its own pull request, with the same operations.
+GraphQL has the same: `repository.publicationChecks`, a page newest first, and `repository.publicationCheck`, each check
+with its `findings`; `startPublicationCheck`; and `decidePublicationFinding`, whose `input.decision` is `FIXED`,
+`DISMISSED` or `null`, with `expectedVersion` to refuse a decision made meanwhile. No subscription: a page follows a
+check with REST's `waitSeconds`, as every Console page does.
 
 ## Data model
 
@@ -232,7 +235,7 @@ unchanged.
 
 | Pull request | Done when |
 | --- | --- |
-| 1 · The check | A person starts a check through the API; a planted key, token and stored secret, in a file, an old commit and a tag, are each found once; decisions take `If-Match`; nothing publishes. GraphQL in a pull request after it |
+| 1 · The check | A person starts a check through the REST API, then GraphQL in a pull request after it; a planted key, token and stored secret, in a file, an old commit and a tag, are each found once; decisions take `If-Match`; nothing publishes |
 | 2 · Public mirrors wait | A mirror on a public remote doesn't sync until its check is clean; adding one takes `repo.manage` |
 | 3 · The Console | The report and its decisions, and the mirror's wait, match their Figma screens, light and dark, and follow live |
 | 4 · Turned public on GitHub | A GitHub remote turned public pauses its mirror before the next push and is set back to private |

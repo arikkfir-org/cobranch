@@ -37,6 +37,7 @@ type ResolverRoot interface {
 	Mirror() MirrorResolver
 	Mutation() MutationResolver
 	Organization() OrganizationResolver
+	PublicationCheck() PublicationCheckResolver
 	Query() QueryResolver
 	Repository() RepositoryResolver
 	Run() RunResolver
@@ -880,6 +881,7 @@ type ComplexityRoot struct {
 		CreateRepository          func(childComplexity int, organizationID string, input RepositoryInput) int
 		CreateRole                func(childComplexity int, organizationID string, input RoleInput) int
 		CreateSecret              func(childComplexity int, organizationID string, repositoryID *string, input NewSecret) int
+		DecidePublicationFinding  func(childComplexity int, organizationID string, repositoryID string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) int
 		DeclineInvitation         func(childComplexity int, id string) int
 		DeclineJoinRequest        func(childComplexity int, organizationID string, id string) int
 		DeleteAPIKey              func(childComplexity int, organizationID string, id string) int
@@ -947,6 +949,7 @@ type ComplexityRoot struct {
 		StartConversationThread   func(childComplexity int, scope ConversationScope, input ChatThreadInput) int
 		StartDelivery             func(childComplexity int, repositoryID string, number int) int
 		StartIssueChatThread      func(childComplexity int, organizationID string, number int, input ChatThreadInput) int
+		StartPublicationCheck     func(childComplexity int, organizationID string, repositoryID string) int
 		StartRun                  func(childComplexity int, repositoryID string, number int) int
 		SubmitReview              func(childComplexity int, repositoryID string, sha string, input ReviewInput) int
 		SyncMirror                func(childComplexity int, organizationID string, repositoryID string, id string, planID *string) int
@@ -1121,6 +1124,61 @@ type ComplexityRoot struct {
 		ID          func(childComplexity int) int
 	}
 
+	PublicationCheck struct {
+		Clean                 func(childComplexity int) int
+		CommitCount           func(childComplexity int) int
+		CreatedAt             func(childComplexity int) int
+		CreatedByID           func(childComplexity int) int
+		FileCount             func(childComplexity int) int
+		FindingCount          func(childComplexity int) int
+		Findings              func(childComplexity int) int
+		FinishedAt            func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		OpenFindingCount      func(childComplexity int) int
+		OrganizationID        func(childComplexity int) int
+		Reason                func(childComplexity int) int
+		Refs                  func(childComplexity int) int
+		RepositoryID          func(childComplexity int) int
+		SearchedSecretCount   func(childComplexity int) int
+		SkippedFileCount      func(childComplexity int) int
+		Sources               func(childComplexity int) int
+		StartedAt             func(childComplexity int) int
+		State                 func(childComplexity int) int
+		TagCount              func(childComplexity int) int
+		Truncated             func(childComplexity int) int
+		UnsearchedSecretCount func(childComplexity int) int
+		Version               func(childComplexity int) int
+	}
+
+	PublicationCheckPage struct {
+		Checks     func(childComplexity int) int
+		NextCursor func(childComplexity int) int
+	}
+
+	PublicationCheckRef struct {
+		Name func(childComplexity int) int
+		Sha  func(childComplexity int) int
+	}
+
+	PublicationFinding struct {
+		CheckID         func(childComplexity int) int
+		CommitSha       func(childComplexity int) int
+		DecidedAt       func(childComplexity int) int
+		DecidedByID     func(childComplexity int) int
+		Decision        func(childComplexity int) int
+		ID              func(childComplexity int) int
+		Kind            func(childComplexity int) int
+		Line            func(childComplexity int) int
+		Object          func(childComplexity int) int
+		ObjectSha       func(childComplexity int) int
+		OccurrenceCount func(childComplexity int) int
+		Path            func(childComplexity int) int
+		Rule            func(childComplexity int) int
+		SecretID        func(childComplexity int) int
+		SecretName      func(childComplexity int) int
+		Version         func(childComplexity int) int
+	}
+
 	Push struct {
 		At        func(childComplexity int) int
 		Branches  func(childComplexity int) int
@@ -1185,6 +1243,8 @@ type ComplexityRoot struct {
 		ObjectFormat             func(childComplexity int) int
 		OrganizationID           func(childComplexity int) int
 		Paths                    func(childComplexity int, ref string) int
+		PublicationCheck         func(childComplexity int, id string) int
+		PublicationChecks        func(childComplexity int, first int, after *string) int
 		Review                   func(childComplexity int, id string) int
 		Roles                    func(childComplexity int) int
 		Run                      func(childComplexity int, number int) int
@@ -1580,6 +1640,8 @@ type MutationResolver interface {
 	UpdateMirror(ctx context.Context, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) (*Mirror, error)
 	DeleteMirror(ctx context.Context, organizationID string, repositoryID string, id string, expectedVersion *int) (bool, error)
 	SyncMirror(ctx context.Context, organizationID string, repositoryID string, id string, planID *string) (*Mirror, error)
+	StartPublicationCheck(ctx context.Context, organizationID string, repositoryID string) (*PublicationCheck, error)
+	DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error)
 	CreateRepository(ctx context.Context, organizationID string, input RepositoryInput) (*Repository, error)
 	UpdateRepository(ctx context.Context, id string, input RepositoryInput) (*Repository, error)
 	GrantRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error)
@@ -1643,6 +1705,9 @@ type OrganizationResolver interface {
 	Usage(ctx context.Context, obj *Organization) (*OrganizationUsage, error)
 	Overview(ctx context.Context, obj *Organization, from *string, to *string, zone *string) (*OrganizationOverview, error)
 }
+type PublicationCheckResolver interface {
+	Findings(ctx context.Context, obj *PublicationCheck) ([]*PublicationFinding, error)
+}
 type QueryResolver interface {
 	Version(ctx context.Context) (string, error)
 	Viewer(ctx context.Context) (*User, error)
@@ -1689,6 +1754,8 @@ type RepositoryResolver interface {
 	Mirrors(ctx context.Context, obj *Repository) ([]*Mirror, error)
 	Mirror(ctx context.Context, obj *Repository, id string) (*Mirror, error)
 	MirrorConnection(ctx context.Context, obj *Repository, url string, state *string) (*MirrorConnection, error)
+	PublicationChecks(ctx context.Context, obj *Repository, first int, after *string) (*PublicationCheckPage, error)
+	PublicationCheck(ctx context.Context, obj *Repository, id string) (*PublicationCheck, error)
 	Secrets(ctx context.Context, obj *Repository) ([]*Secret, error)
 	JobPrincipals(ctx context.Context, obj *Repository) ([]*Grantee, error)
 }
@@ -5415,6 +5482,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateSecret(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["input"].(NewSecret)), true
+	case "Mutation.decidePublicationFinding":
+		if e.ComplexityRoot.Mutation.DecidePublicationFinding == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_decidePublicationFinding_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DecidePublicationFinding(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["checkID"].(string), args["id"].(string), args["input"].(PublicationFindingPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.declineInvitation":
 		if e.ComplexityRoot.Mutation.DeclineInvitation == nil {
 			break
@@ -6152,6 +6230,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.StartIssueChatThread(childComplexity, args["organizationID"].(string), args["number"].(int), args["input"].(ChatThreadInput)), true
+	case "Mutation.startPublicationCheck":
+		if e.ComplexityRoot.Mutation.StartPublicationCheck == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_startPublicationCheck_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.StartPublicationCheck(childComplexity, args["organizationID"].(string), args["repositoryID"].(string)), true
 	case "Mutation.startRun":
 		if e.ComplexityRoot.Mutation.StartRun == nil {
 			break
@@ -7058,6 +7147,268 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PrincipalRef.ID(childComplexity), true
 
+	case "PublicationCheck.clean":
+		if e.ComplexityRoot.PublicationCheck.Clean == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Clean(childComplexity), true
+	case "PublicationCheck.commitCount":
+		if e.ComplexityRoot.PublicationCheck.CommitCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.CommitCount(childComplexity), true
+	case "PublicationCheck.createdAt":
+		if e.ComplexityRoot.PublicationCheck.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.CreatedAt(childComplexity), true
+	case "PublicationCheck.createdByID":
+		if e.ComplexityRoot.PublicationCheck.CreatedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.CreatedByID(childComplexity), true
+	case "PublicationCheck.fileCount":
+		if e.ComplexityRoot.PublicationCheck.FileCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.FileCount(childComplexity), true
+	case "PublicationCheck.findingCount":
+		if e.ComplexityRoot.PublicationCheck.FindingCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.FindingCount(childComplexity), true
+	case "PublicationCheck.findings":
+		if e.ComplexityRoot.PublicationCheck.Findings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Findings(childComplexity), true
+	case "PublicationCheck.finishedAt":
+		if e.ComplexityRoot.PublicationCheck.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.FinishedAt(childComplexity), true
+	case "PublicationCheck.id":
+		if e.ComplexityRoot.PublicationCheck.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.ID(childComplexity), true
+	case "PublicationCheck.openFindingCount":
+		if e.ComplexityRoot.PublicationCheck.OpenFindingCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.OpenFindingCount(childComplexity), true
+	case "PublicationCheck.organizationID":
+		if e.ComplexityRoot.PublicationCheck.OrganizationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.OrganizationID(childComplexity), true
+	case "PublicationCheck.reason":
+		if e.ComplexityRoot.PublicationCheck.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Reason(childComplexity), true
+	case "PublicationCheck.refs":
+		if e.ComplexityRoot.PublicationCheck.Refs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Refs(childComplexity), true
+	case "PublicationCheck.repositoryID":
+		if e.ComplexityRoot.PublicationCheck.RepositoryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.RepositoryID(childComplexity), true
+	case "PublicationCheck.searchedSecretCount":
+		if e.ComplexityRoot.PublicationCheck.SearchedSecretCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.SearchedSecretCount(childComplexity), true
+	case "PublicationCheck.skippedFileCount":
+		if e.ComplexityRoot.PublicationCheck.SkippedFileCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.SkippedFileCount(childComplexity), true
+	case "PublicationCheck.sources":
+		if e.ComplexityRoot.PublicationCheck.Sources == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Sources(childComplexity), true
+	case "PublicationCheck.startedAt":
+		if e.ComplexityRoot.PublicationCheck.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.StartedAt(childComplexity), true
+	case "PublicationCheck.state":
+		if e.ComplexityRoot.PublicationCheck.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.State(childComplexity), true
+	case "PublicationCheck.tagCount":
+		if e.ComplexityRoot.PublicationCheck.TagCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.TagCount(childComplexity), true
+	case "PublicationCheck.truncated":
+		if e.ComplexityRoot.PublicationCheck.Truncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Truncated(childComplexity), true
+	case "PublicationCheck.unsearchedSecretCount":
+		if e.ComplexityRoot.PublicationCheck.UnsearchedSecretCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.UnsearchedSecretCount(childComplexity), true
+	case "PublicationCheck.version":
+		if e.ComplexityRoot.PublicationCheck.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Version(childComplexity), true
+
+	case "PublicationCheckPage.checks":
+		if e.ComplexityRoot.PublicationCheckPage.Checks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheckPage.Checks(childComplexity), true
+	case "PublicationCheckPage.nextCursor":
+		if e.ComplexityRoot.PublicationCheckPage.NextCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheckPage.NextCursor(childComplexity), true
+
+	case "PublicationCheckRef.name":
+		if e.ComplexityRoot.PublicationCheckRef.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheckRef.Name(childComplexity), true
+	case "PublicationCheckRef.sha":
+		if e.ComplexityRoot.PublicationCheckRef.Sha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheckRef.Sha(childComplexity), true
+
+	case "PublicationFinding.checkID":
+		if e.ComplexityRoot.PublicationFinding.CheckID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.CheckID(childComplexity), true
+	case "PublicationFinding.commitSHA":
+		if e.ComplexityRoot.PublicationFinding.CommitSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.CommitSha(childComplexity), true
+	case "PublicationFinding.decidedAt":
+		if e.ComplexityRoot.PublicationFinding.DecidedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.DecidedAt(childComplexity), true
+	case "PublicationFinding.decidedByID":
+		if e.ComplexityRoot.PublicationFinding.DecidedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.DecidedByID(childComplexity), true
+	case "PublicationFinding.decision":
+		if e.ComplexityRoot.PublicationFinding.Decision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Decision(childComplexity), true
+	case "PublicationFinding.id":
+		if e.ComplexityRoot.PublicationFinding.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.ID(childComplexity), true
+	case "PublicationFinding.kind":
+		if e.ComplexityRoot.PublicationFinding.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Kind(childComplexity), true
+	case "PublicationFinding.line":
+		if e.ComplexityRoot.PublicationFinding.Line == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Line(childComplexity), true
+	case "PublicationFinding.object":
+		if e.ComplexityRoot.PublicationFinding.Object == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Object(childComplexity), true
+	case "PublicationFinding.objectSHA":
+		if e.ComplexityRoot.PublicationFinding.ObjectSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.ObjectSha(childComplexity), true
+	case "PublicationFinding.occurrenceCount":
+		if e.ComplexityRoot.PublicationFinding.OccurrenceCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.OccurrenceCount(childComplexity), true
+	case "PublicationFinding.path":
+		if e.ComplexityRoot.PublicationFinding.Path == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Path(childComplexity), true
+	case "PublicationFinding.rule":
+		if e.ComplexityRoot.PublicationFinding.Rule == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Rule(childComplexity), true
+	case "PublicationFinding.secretID":
+		if e.ComplexityRoot.PublicationFinding.SecretID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.SecretID(childComplexity), true
+	case "PublicationFinding.secretName":
+		if e.ComplexityRoot.PublicationFinding.SecretName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.SecretName(childComplexity), true
+	case "PublicationFinding.version":
+		if e.ComplexityRoot.PublicationFinding.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Version(childComplexity), true
+
 	case "Push.at":
 		if e.ComplexityRoot.Push.At == nil {
 			break
@@ -7493,6 +7844,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.Paths(childComplexity, args["ref"].(string)), true
+	case "Repository.publicationCheck":
+		if e.ComplexityRoot.Repository.PublicationCheck == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_publicationCheck_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.PublicationCheck(childComplexity, args["id"].(string)), true
+	case "Repository.publicationChecks":
+		if e.ComplexityRoot.Repository.PublicationChecks == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_publicationChecks_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.PublicationChecks(childComplexity, args["first"].(int), args["after"].(*string)), true
 	case "Repository.review":
 		if e.ComplexityRoot.Repository.Review == nil {
 			break
@@ -8779,6 +9152,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("OrganizationSettings", ec.unmarshalInputOrganizationSettings),
 			graphql.NewInputUnmarshaler("PersonalTokenInput", ec.unmarshalInputPersonalTokenInput),
 			graphql.NewInputUnmarshaler("PreferencesPatch", ec.unmarshalInputPreferencesPatch),
+			graphql.NewInputUnmarshaler("PublicationFindingPatch", ec.unmarshalInputPublicationFindingPatch),
 			graphql.NewInputUnmarshaler("RepositoryInput", ec.unmarshalInputRepositoryInput),
 			graphql.NewInputUnmarshaler("ReviewCommentInput", ec.unmarshalInputReviewCommentInput),
 			graphql.NewInputUnmarshaler("ReviewInput", ec.unmarshalInputReviewInput),
@@ -11565,6 +11939,160 @@ input MirrorChange {
   state: MirrorState
 }
 `, BuiltIn: false},
+	{Name: "../../../api/graphql/publication.graphqls", Input: `# A repository's publication checks: what Cobranch found that looks like a secret in what the repository would publish,
+# and what people decided of each finding
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+
+extend type Repository {
+  "A page of the repository's publication checks, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100."
+  publicationChecks(first: Int! = 30, after: String): PublicationCheckPage!
+  "One of the repository's publication checks, or null when it has none by this ID; takes repo.manage."
+  publicationCheck(id: ID!): PublicationCheck
+}
+
+extend type Mutation {
+  "Starts a check of a repository's whole Git history, or answers its unfinished one; takes repo.manage."
+  startPublicationCheck(organizationID: ID!, repositoryID: ID!): PublicationCheck!
+  "Records what the viewer decided of one of a check's findings; takes repo.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
+  decidePublicationFinding(organizationID: ID!, repositoryID: ID!, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
+}
+
+"Where a publication check stands."
+enum PublicationCheckState {
+  "Waiting for the worker, or to be tried again after an attempt that failed, for reason."
+  PENDING
+  SCANNING
+  DONE
+  "Its attempts ran out, for reason: start another."
+  FAILED
+}
+
+"What of an organization's content a check reads."
+enum PublicationCheckSource {
+  "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
+  GIT
+}
+
+"What made a finding."
+enum PublicationFindingKind {
+  "A pattern of a well-known credential, by its rule."
+  PATTERN
+  "The value of one of the organization's stored secrets."
+  SECRET
+}
+
+"What of a repository's history holds a finding."
+enum PublicationFindingObject {
+  "A file's content, at the commit that brought it in."
+  FILE
+  "A commit's message."
+  COMMIT
+  "An annotated tag's message."
+  TAG
+}
+
+"What a person decided of a finding."
+enum PublicationFindingDecision {
+  "The secret is gone from what would be published, or rotated so that it works no more."
+  FIXED
+  "It is no secret, or none that matters."
+  DISMISSED
+}
+
+"A page of a repository's publication checks."
+type PublicationCheckPage {
+  checks: [PublicationCheck!]!
+  "Where the next page starts, as publicationChecks' after; null after the last page."
+  nextCursor: String
+}
+
+"A ref of a repository, and the commit it pointed at when a check scanned it."
+type PublicationCheckRef {
+  "The ref's full name, such as refs/heads/main."
+  name: String!
+  sha: String!
+}
+
+"A check of what a repository would publish: its whole history, scanned for what looks like a secret."
+type PublicationCheck {
+  "What it found, in the order it found them; takes repo.manage."
+  findings: [PublicationFinding!]!
+  id: ID!
+  organizationID: ID!
+  repositoryID: ID!
+  state: PublicationCheckState!
+  "Why it failed, or why its last attempt did; null otherwise."
+  reason: String
+  sources: [PublicationCheckSource!]!
+  "The repository's refs as it scanned them, by name; null before it scanned."
+  refs: [PublicationCheckRef!]
+  "How many files it read, each version once."
+  fileCount: Int!
+  "How many files it skipped: binary ones, and those over 16 MiB."
+  skippedFileCount: Int!
+  "How many commit messages it read."
+  commitCount: Int!
+  "How many annotated tags' messages it read."
+  tagCount: Int!
+  "How many of the organization's stored secrets it searched for."
+  searchedSecretCount: Int!
+  "How many it couldn't search for, being shorter than 8 bytes."
+  unsearchedSecretCount: Int!
+  findingCount: Int!
+  "How many of its findings nobody decided yet."
+  openFindingCount: Int!
+  "Whether it found more than it records, 1000: such a check is never clean."
+  truncated: Boolean!
+  "Whether it lets the publication go ahead: done, not truncated, and every finding decided."
+  clean: Boolean!
+  "Counts its changes from 1."
+  version: Int!
+  "Who started it; null once they are gone, or for one a service started."
+  createdByID: ID
+  createdAt: Time!
+  "When its last attempt began; null before the first."
+  startedAt: Time
+  "When it ended; null until it does."
+  finishedAt: Time
+}
+
+"What a check found that looks like a secret, and where: never the value."
+type PublicationFinding {
+  id: ID!
+  checkID: ID!
+  kind: PublicationFindingKind!
+  "The rule whose pattern matched, such as private-key, for a PATTERN."
+  rule: String
+  "The stored secret whose value it is, for a SECRET; null once that secret is deleted."
+  secretID: ID
+  "The stored secret's name as the check found it, for a SECRET."
+  secretName: String
+  object: PublicationFindingObject!
+  "The blob, commit or tag that holds it."
+  objectSHA: String!
+  "The commit that brought the file's content in, its oldest, or the commit whose message it is; null for a TAG, and for a file no commit holds."
+  commitSHA: String
+  "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; null for a COMMIT."
+  path: String
+  "The line of its first match, from 1."
+  line: Int
+  "How many versions of the file hold it."
+  occurrenceCount: Int!
+  "What a person decided of it; null while nobody has."
+  decision: PublicationFindingDecision
+  "Who decided it; null while nobody has, or once they are gone."
+  decidedByID: ID
+  decidedAt: Time
+  "Counts its changes from 1: a decision names it as expectedVersion to refuse one made meanwhile."
+  version: Int!
+}
+
+"What a person decides of a finding."
+input PublicationFindingPatch {
+  "FIXED or DISMISSED, or null to take a decision back."
+  decision: PublicationFindingDecision
+}
+`, BuiltIn: false},
 	{Name: "../../../api/graphql/repositories.graphqls", Input: `# Repositories: an organization's Git repositories, their settings and the grants that reach them
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
 
@@ -14148,6 +14676,116 @@ func (ec *executionContext) childFields_PrincipalRef(ctx context.Context, field 
 	return nil, fmt.Errorf("no field named %q was found under type PrincipalRef", field.Name)
 }
 
+func (ec *executionContext) childFields_PublicationCheck(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "findings":
+		return ec.fieldContext_PublicationCheck_findings(ctx, field)
+	case "id":
+		return ec.fieldContext_PublicationCheck_id(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_PublicationCheck_organizationID(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_PublicationCheck_repositoryID(ctx, field)
+	case "state":
+		return ec.fieldContext_PublicationCheck_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_PublicationCheck_reason(ctx, field)
+	case "sources":
+		return ec.fieldContext_PublicationCheck_sources(ctx, field)
+	case "refs":
+		return ec.fieldContext_PublicationCheck_refs(ctx, field)
+	case "fileCount":
+		return ec.fieldContext_PublicationCheck_fileCount(ctx, field)
+	case "skippedFileCount":
+		return ec.fieldContext_PublicationCheck_skippedFileCount(ctx, field)
+	case "commitCount":
+		return ec.fieldContext_PublicationCheck_commitCount(ctx, field)
+	case "tagCount":
+		return ec.fieldContext_PublicationCheck_tagCount(ctx, field)
+	case "searchedSecretCount":
+		return ec.fieldContext_PublicationCheck_searchedSecretCount(ctx, field)
+	case "unsearchedSecretCount":
+		return ec.fieldContext_PublicationCheck_unsearchedSecretCount(ctx, field)
+	case "findingCount":
+		return ec.fieldContext_PublicationCheck_findingCount(ctx, field)
+	case "openFindingCount":
+		return ec.fieldContext_PublicationCheck_openFindingCount(ctx, field)
+	case "truncated":
+		return ec.fieldContext_PublicationCheck_truncated(ctx, field)
+	case "clean":
+		return ec.fieldContext_PublicationCheck_clean(ctx, field)
+	case "version":
+		return ec.fieldContext_PublicationCheck_version(ctx, field)
+	case "createdByID":
+		return ec.fieldContext_PublicationCheck_createdByID(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_PublicationCheck_createdAt(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_PublicationCheck_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_PublicationCheck_finishedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicationCheck", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicationCheckPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "checks":
+		return ec.fieldContext_PublicationCheckPage_checks(ctx, field)
+	case "nextCursor":
+		return ec.fieldContext_PublicationCheckPage_nextCursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicationCheckPage", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicationCheckRef(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_PublicationCheckRef_name(ctx, field)
+	case "sha":
+		return ec.fieldContext_PublicationCheckRef_sha(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicationCheckRef", field.Name)
+}
+
+func (ec *executionContext) childFields_PublicationFinding(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_PublicationFinding_id(ctx, field)
+	case "checkID":
+		return ec.fieldContext_PublicationFinding_checkID(ctx, field)
+	case "kind":
+		return ec.fieldContext_PublicationFinding_kind(ctx, field)
+	case "rule":
+		return ec.fieldContext_PublicationFinding_rule(ctx, field)
+	case "secretID":
+		return ec.fieldContext_PublicationFinding_secretID(ctx, field)
+	case "secretName":
+		return ec.fieldContext_PublicationFinding_secretName(ctx, field)
+	case "object":
+		return ec.fieldContext_PublicationFinding_object(ctx, field)
+	case "objectSHA":
+		return ec.fieldContext_PublicationFinding_objectSHA(ctx, field)
+	case "commitSHA":
+		return ec.fieldContext_PublicationFinding_commitSHA(ctx, field)
+	case "path":
+		return ec.fieldContext_PublicationFinding_path(ctx, field)
+	case "line":
+		return ec.fieldContext_PublicationFinding_line(ctx, field)
+	case "occurrenceCount":
+		return ec.fieldContext_PublicationFinding_occurrenceCount(ctx, field)
+	case "decision":
+		return ec.fieldContext_PublicationFinding_decision(ctx, field)
+	case "decidedByID":
+		return ec.fieldContext_PublicationFinding_decidedByID(ctx, field)
+	case "decidedAt":
+		return ec.fieldContext_PublicationFinding_decidedAt(ctx, field)
+	case "version":
+		return ec.fieldContext_PublicationFinding_version(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PublicationFinding", field.Name)
+}
+
 func (ec *executionContext) childFields_Push(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -14280,6 +14918,10 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_mirror(ctx, field)
 	case "mirrorConnection":
 		return ec.fieldContext_Repository_mirrorConnection(ctx, field)
+	case "publicationChecks":
+		return ec.fieldContext_Repository_publicationChecks(ctx, field)
+	case "publicationCheck":
+		return ec.fieldContext_Repository_publicationCheck(ctx, field)
 	case "secrets":
 		return ec.fieldContext_Repository_secrets(ctx, field)
 	case "jobPrincipals":
@@ -15559,6 +16201,60 @@ func (ec *executionContext) field_Mutation_createSecret_args(ctx context.Context
 		return nil, err
 	}
 	args["input"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_decidePublicationFinding_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "checkID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["checkID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (PublicationFindingPatch, error) {
+			return ec.unmarshalNPublicationFindingPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingPatch(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg5
 	return args, nil
 }
 
@@ -17692,6 +18388,28 @@ func (ec *executionContext) field_Mutation_startIssueChatThread_args(ctx context
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_startPublicationCheck_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_startRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -19059,6 +19777,42 @@ func (ec *executionContext) field_Repository_paths_args(ctx context.Context, raw
 		return nil, err
 	}
 	args["ref"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_publicationCheck_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_publicationChecks_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg1
 	return args, nil
 }
 
@@ -36379,6 +37133,94 @@ func (ec *executionContext) fieldContext_Mutation_syncMirror(ctx context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_startPublicationCheck(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_startPublicationCheck(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().StartPublicationCheck(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationCheck) graphql.Marshaler {
+			return ec.marshalNPublicationCheck2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheck(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_startPublicationCheck(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheck(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_startPublicationCheck_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_decidePublicationFinding(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_decidePublicationFinding(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DecidePublicationFinding(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["checkID"].(string), fc.Args["id"].(string), fc.Args["input"].(PublicationFindingPatch), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationFinding) graphql.Marshaler {
+			return ec.marshalNPublicationFinding2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFinding(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_decidePublicationFinding(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationFinding(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_decidePublicationFinding_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createRepository(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40734,6 +41576,1022 @@ func (ec *executionContext) fieldContext_PrincipalRef_displayName(_ context.Cont
 	return graphql.NewScalarFieldContext("PrincipalRef", field, false, false, "String")
 }
 
+func (ec *executionContext) _PublicationCheck_findings(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_findings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.PublicationCheck().Findings(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PublicationFinding) graphql.Marshaler {
+			return ec.marshalNPublicationFinding2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_findings(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PublicationCheck",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationFinding(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PublicationCheck_id(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationCheck_organizationID(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_organizationID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OrganizationID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationCheck_repositoryID(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_repositoryID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RepositoryID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationCheck_state(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PublicationCheckState) graphql.Marshaler {
+			return ec.marshalNPublicationCheckState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "PublicationCheckState")
+}
+
+func (ec *executionContext) _PublicationCheck_reason(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationCheck_sources(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_sources(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sources, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []PublicationCheckSource) graphql.Marshaler {
+			return ec.marshalNPublicationCheckSource2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSourceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_sources(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "PublicationCheckSource")
+}
+
+func (ec *executionContext) _PublicationCheck_refs(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_refs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Refs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PublicationCheckRef) graphql.Marshaler {
+			return ec.marshalOPublicationCheckRef2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckRefᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_refs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PublicationCheck",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheckRef(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PublicationCheck_fileCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_fileCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FileCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_fileCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_skippedFileCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_skippedFileCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SkippedFileCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_skippedFileCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_commitCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_commitCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CommitCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_commitCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_tagCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_tagCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TagCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_tagCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_searchedSecretCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_searchedSecretCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SearchedSecretCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_searchedSecretCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_unsearchedSecretCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_unsearchedSecretCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UnsearchedSecretCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_unsearchedSecretCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_findingCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_findingCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FindingCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_findingCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_openFindingCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_openFindingCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OpenFindingCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_openFindingCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_truncated(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_truncated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Truncated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _PublicationCheck_clean(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_clean(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Clean, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_clean(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _PublicationCheck_version(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_createdByID(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_createdByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_createdByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationCheck_createdAt(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PublicationCheck_startedAt(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PublicationCheck_finishedAt(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PublicationCheckPage_checks(ctx context.Context, field graphql.CollectedField, obj *PublicationCheckPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheckPage_checks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Checks, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*PublicationCheck) graphql.Marshaler {
+			return ec.marshalNPublicationCheck2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheckPage_checks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PublicationCheckPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheck(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PublicationCheckPage_nextCursor(ctx context.Context, field graphql.CollectedField, obj *PublicationCheckPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheckPage_nextCursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NextCursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheckPage_nextCursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheckPage", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationCheckRef_name(ctx context.Context, field graphql.CollectedField, obj *PublicationCheckRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheckRef_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheckRef_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheckRef", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationCheckRef_sha(ctx context.Context, field graphql.CollectedField, obj *PublicationCheckRef) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheckRef_sha(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheckRef_sha(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheckRef", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_id(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationFinding_checkID(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_checkID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CheckID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_checkID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationFinding_kind(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PublicationFindingKind) graphql.Marshaler {
+			return ec.marshalNPublicationFindingKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "PublicationFindingKind")
+}
+
+func (ec *executionContext) _PublicationFinding_rule(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_rule(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Rule, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_rule(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_secretID(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_secretID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SecretID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_secretID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationFinding_secretName(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_secretName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SecretName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_secretName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_object(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_object(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Object, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PublicationFindingObject) graphql.Marshaler {
+			return ec.marshalNPublicationFindingObject2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingObject(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_object(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "PublicationFindingObject")
+}
+
+func (ec *executionContext) _PublicationFinding_objectSHA(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_objectSHA(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ObjectSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_objectSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_commitSHA(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_commitSHA(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CommitSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_commitSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_path(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_path(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Path, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_path(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_line(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_line(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Line, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_line(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationFinding_occurrenceCount(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_occurrenceCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OccurrenceCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_occurrenceCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationFinding_decision(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_decision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Decision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationFindingDecision) graphql.Marshaler {
+			return ec.marshalOPublicationFindingDecision2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingDecision(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_decision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "PublicationFindingDecision")
+}
+
+func (ec *executionContext) _PublicationFinding_decidedByID(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_decidedByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DecidedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_decidedByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationFinding_decidedAt(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_decidedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DecidedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_decidedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PublicationFinding_version(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "Int")
+}
+
 func (ec *executionContext) _Push_id(ctx context.Context, field graphql.CollectedField, obj *Push) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -42980,6 +44838,94 @@ func (ec *executionContext) fieldContext_Repository_mirrorConnection(ctx context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Repository_mirrorConnection_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_publicationChecks(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_publicationChecks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().PublicationChecks(ctx, obj, fc.Args["first"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationCheckPage) graphql.Marshaler {
+			return ec.marshalNPublicationCheckPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_publicationChecks(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheckPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_publicationChecks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_publicationCheck(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_publicationCheck(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().PublicationCheck(ctx, obj, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationCheck) graphql.Marshaler {
+			return ec.marshalOPublicationCheck2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheck(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_publicationCheck(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheck(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_publicationCheck_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -50409,6 +52355,48 @@ func UnmarshalPreferencesPatch(ctx context.Context, raw any) (PreferencesPatch, 
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputPublicationFindingPatch(ctx context.Context, obj any) (PublicationFindingPatch, error) {
+	var it PublicationFindingPatch
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"decision"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "decision":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("decision"))
+			data, err := ec.unmarshalOPublicationFindingDecision2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingDecision(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Decision = graphql.OmittableOf(data)
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalPublicationFindingPatch unmarshals raw into the PublicationFindingPatch input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalPublicationFindingPatch(ctx context.Context, raw any) (PublicationFindingPatch, error) {
+	var out PublicationFindingPatch
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "PublicationFindingPatch", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputRepositoryInput(ctx context.Context, obj any) (RepositoryInput, error) {
 	var it RepositoryInput
 	if obj == nil {
@@ -56734,6 +58722,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "startPublicationCheck":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_startPublicationCheck(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "decidePublicationFinding":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_decidePublicationFinding(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createRepository":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createRepository(ctx, field)
@@ -57985,6 +59987,334 @@ func (ec *executionContext) _PrincipalRef(ctx context.Context, sel ast.Selection
 	return out
 }
 
+var publicationCheckImplementors = []string{"PublicationCheck"}
+
+func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.SelectionSet, obj *PublicationCheck) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicationCheckImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicationCheck")
+		case "findings":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PublicationCheck_findings(ctx, field, obj)
+				})
+		case "id":
+			out.Values[i] = ec._PublicationCheck_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "organizationID":
+			out.Values[i] = ec._PublicationCheck_organizationID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "repositoryID":
+			out.Values[i] = ec._PublicationCheck_repositoryID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "state":
+			out.Values[i] = ec._PublicationCheck_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "reason":
+			out.Values[i] = ec._PublicationCheck_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "sources":
+			out.Values[i] = ec._PublicationCheck_sources(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "refs":
+			out.Values[i] = ec._PublicationCheck_refs(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "fileCount":
+			out.Values[i] = ec._PublicationCheck_fileCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "skippedFileCount":
+			out.Values[i] = ec._PublicationCheck_skippedFileCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "commitCount":
+			out.Values[i] = ec._PublicationCheck_commitCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "tagCount":
+			out.Values[i] = ec._PublicationCheck_tagCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "searchedSecretCount":
+			out.Values[i] = ec._PublicationCheck_searchedSecretCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "unsearchedSecretCount":
+			out.Values[i] = ec._PublicationCheck_unsearchedSecretCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "findingCount":
+			out.Values[i] = ec._PublicationCheck_findingCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "openFindingCount":
+			out.Values[i] = ec._PublicationCheck_openFindingCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "truncated":
+			out.Values[i] = ec._PublicationCheck_truncated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "clean":
+			out.Values[i] = ec._PublicationCheck_clean(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "version":
+			out.Values[i] = ec._PublicationCheck_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdByID":
+			out.Values[i] = ec._PublicationCheck_createdByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "createdAt":
+			out.Values[i] = ec._PublicationCheck_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "startedAt":
+			out.Values[i] = ec._PublicationCheck_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "finishedAt":
+			out.Values[i] = ec._PublicationCheck_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var publicationCheckPageImplementors = []string{"PublicationCheckPage"}
+
+func (ec *executionContext) _PublicationCheckPage(ctx context.Context, sel ast.SelectionSet, obj *PublicationCheckPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicationCheckPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicationCheckPage")
+		case "checks":
+			out.Values[i] = ec._PublicationCheckPage_checks(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nextCursor":
+			out.Values[i] = ec._PublicationCheckPage_nextCursor(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var publicationCheckRefImplementors = []string{"PublicationCheckRef"}
+
+func (ec *executionContext) _PublicationCheckRef(ctx context.Context, sel ast.SelectionSet, obj *PublicationCheckRef) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicationCheckRefImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicationCheckRef")
+		case "name":
+			out.Values[i] = ec._PublicationCheckRef_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sha":
+			out.Values[i] = ec._PublicationCheckRef_sha(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var publicationFindingImplementors = []string{"PublicationFinding"}
+
+func (ec *executionContext) _PublicationFinding(ctx context.Context, sel ast.SelectionSet, obj *PublicationFinding) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, publicationFindingImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PublicationFinding")
+		case "id":
+			out.Values[i] = ec._PublicationFinding_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "checkID":
+			out.Values[i] = ec._PublicationFinding_checkID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._PublicationFinding_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rule":
+			out.Values[i] = ec._PublicationFinding_rule(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "secretID":
+			out.Values[i] = ec._PublicationFinding_secretID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "secretName":
+			out.Values[i] = ec._PublicationFinding_secretName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "object":
+			out.Values[i] = ec._PublicationFinding_object(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "objectSHA":
+			out.Values[i] = ec._PublicationFinding_objectSHA(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "commitSHA":
+			out.Values[i] = ec._PublicationFinding_commitSHA(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "path":
+			out.Values[i] = ec._PublicationFinding_path(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "line":
+			out.Values[i] = ec._PublicationFinding_line(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "occurrenceCount":
+			out.Values[i] = ec._PublicationFinding_occurrenceCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "decision":
+			out.Values[i] = ec._PublicationFinding_decision(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "decidedByID":
+			out.Values[i] = ec._PublicationFinding_decidedByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "decidedAt":
+			out.Values[i] = ec._PublicationFinding_decidedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._PublicationFinding_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var pushImplementors = []string{"Push"}
 
 func (ec *executionContext) _Push(ctx context.Context, sel ast.SelectionSet, obj *Push) graphql.Marshaler {
@@ -58481,6 +60811,18 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_mirrorConnection(ctx, field, obj)
+				})
+		case "publicationChecks":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_publicationChecks(ctx, field, obj)
+				})
+		case "publicationCheck":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_publicationCheck(ctx, field, obj)
 				})
 		case "secrets":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -62586,6 +64928,145 @@ func (ec *executionContext) marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋ
 	return ec._PrincipalRef(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNPublicationCheck2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckᚄ(ctx context.Context, sel ast.SelectionSet, v []*PublicationCheck) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPublicationCheck2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheck(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNPublicationCheck2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheck(ctx context.Context, sel ast.SelectionSet, v *PublicationCheck) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PublicationCheck!")
+		return graphql.Null
+	}
+	return ec._PublicationCheck(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNPublicationCheckPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckPage(ctx context.Context, sel ast.SelectionSet, v *PublicationCheckPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PublicationCheckPage!")
+		return graphql.Null
+	}
+	return ec._PublicationCheckPage(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNPublicationCheckRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckRef(ctx context.Context, sel ast.SelectionSet, v *PublicationCheckRef) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PublicationCheckRef!")
+		return graphql.Null
+	}
+	return ec._PublicationCheckRef(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPublicationCheckSource2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSource(ctx context.Context, v any) (PublicationCheckSource, error) {
+	var res PublicationCheckSource
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPublicationCheckSource2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSource(ctx context.Context, sel ast.SelectionSet, v PublicationCheckSource) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNPublicationCheckSource2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSourceᚄ(ctx context.Context, v any) ([]PublicationCheckSource, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]PublicationCheckSource, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNPublicationCheckSource2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSource(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNPublicationCheckSource2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSourceᚄ(ctx context.Context, sel ast.SelectionSet, v []PublicationCheckSource) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPublicationCheckSource2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckSource(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNPublicationCheckState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckState(ctx context.Context, v any) (PublicationCheckState, error) {
+	var res PublicationCheckState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPublicationCheckState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckState(ctx context.Context, sel ast.SelectionSet, v PublicationCheckState) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNPublicationFinding2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingᚄ(ctx context.Context, sel ast.SelectionSet, v []*PublicationFinding) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPublicationFinding2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFinding(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNPublicationFinding2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFinding(ctx context.Context, sel ast.SelectionSet, v *PublicationFinding) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PublicationFinding!")
+		return graphql.Null
+	}
+	return ec._PublicationFinding(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPublicationFindingKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingKind(ctx context.Context, v any) (PublicationFindingKind, error) {
+	var res PublicationFindingKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPublicationFindingKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingKind(ctx context.Context, sel ast.SelectionSet, v PublicationFindingKind) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNPublicationFindingObject2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingObject(ctx context.Context, v any) (PublicationFindingObject, error) {
+	var res PublicationFindingObject
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPublicationFindingObject2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingObject(ctx context.Context, sel ast.SelectionSet, v PublicationFindingObject) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNPublicationFindingPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingPatch(ctx context.Context, v any) (PublicationFindingPatch, error) {
+	res, err := ec.unmarshalInputPublicationFindingPatch(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
 func (ec *executionContext) marshalNRefUpdate2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRefUpdate(ctx context.Context, sel ast.SelectionSet, v *RefUpdate) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "RefUpdate!")
@@ -64304,6 +66785,48 @@ func (ec *executionContext) marshalOPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋ
 		return graphql.Null
 	}
 	return ec._PrincipalRef(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOPublicationCheck2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheck(ctx context.Context, sel ast.SelectionSet, v *PublicationCheck) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._PublicationCheck(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOPublicationCheckRef2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckRefᚄ(ctx context.Context, sel ast.SelectionSet, v []*PublicationCheckRef) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPublicationCheckRef2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckRef(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalOPublicationFindingDecision2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingDecision(ctx context.Context, v any) (*PublicationFindingDecision, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(PublicationFindingDecision)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOPublicationFindingDecision2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingDecision(ctx context.Context, sel ast.SelectionSet, v *PublicationFindingDecision) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOPush2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPush(ctx context.Context, sel ast.SelectionSet, v *Push) graphql.Marshaler {

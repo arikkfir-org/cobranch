@@ -1,0 +1,153 @@
+# A repository's publication checks: what Cobranch found that looks like a secret in what the repository would publish,
+# and what people decided of each finding
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+
+extend type Repository {
+  "A page of the repository's publication checks, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100."
+  publicationChecks(first: Int! = 30, after: String): PublicationCheckPage!
+  "One of the repository's publication checks, or null when it has none by this ID; takes repo.manage."
+  publicationCheck(id: ID!): PublicationCheck
+}
+
+extend type Mutation {
+  "Starts a check of a repository's whole Git history, or answers its unfinished one; takes repo.manage."
+  startPublicationCheck(organizationID: ID!, repositoryID: ID!): PublicationCheck!
+  "Records what the viewer decided of one of a check's findings; takes repo.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
+  decidePublicationFinding(organizationID: ID!, repositoryID: ID!, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
+}
+
+"Where a publication check stands."
+enum PublicationCheckState {
+  "Waiting for the worker, or to be tried again after an attempt that failed, for reason."
+  PENDING
+  SCANNING
+  DONE
+  "Its attempts ran out, for reason: start another."
+  FAILED
+}
+
+"What of an organization's content a check reads."
+enum PublicationCheckSource {
+  "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
+  GIT
+}
+
+"What made a finding."
+enum PublicationFindingKind {
+  "A pattern of a well-known credential, by its rule."
+  PATTERN
+  "The value of one of the organization's stored secrets."
+  SECRET
+}
+
+"What of a repository's history holds a finding."
+enum PublicationFindingObject {
+  "A file's content, at the commit that brought it in."
+  FILE
+  "A commit's message."
+  COMMIT
+  "An annotated tag's message."
+  TAG
+}
+
+"What a person decided of a finding."
+enum PublicationFindingDecision {
+  "The secret is gone from what would be published, or rotated so that it works no more."
+  FIXED
+  "It is no secret, or none that matters."
+  DISMISSED
+}
+
+"A page of a repository's publication checks."
+type PublicationCheckPage {
+  checks: [PublicationCheck!]!
+  "Where the next page starts, as publicationChecks' after; null after the last page."
+  nextCursor: String
+}
+
+"A ref of a repository, and the commit it pointed at when a check scanned it."
+type PublicationCheckRef {
+  "The ref's full name, such as refs/heads/main."
+  name: String!
+  sha: String!
+}
+
+"A check of what a repository would publish: its whole history, scanned for what looks like a secret."
+type PublicationCheck {
+  "What it found, in the order it found them; takes repo.manage."
+  findings: [PublicationFinding!]!
+  id: ID!
+  organizationID: ID!
+  repositoryID: ID!
+  state: PublicationCheckState!
+  "Why it failed, or why its last attempt did; null otherwise."
+  reason: String
+  sources: [PublicationCheckSource!]!
+  "The repository's refs as it scanned them, by name; null before it scanned."
+  refs: [PublicationCheckRef!]
+  "How many files it read, each version once."
+  fileCount: Int!
+  "How many files it skipped: binary ones, and those over 16 MiB."
+  skippedFileCount: Int!
+  "How many commit messages it read."
+  commitCount: Int!
+  "How many annotated tags' messages it read."
+  tagCount: Int!
+  "How many of the organization's stored secrets it searched for."
+  searchedSecretCount: Int!
+  "How many it couldn't search for, being shorter than 8 bytes."
+  unsearchedSecretCount: Int!
+  findingCount: Int!
+  "How many of its findings nobody decided yet."
+  openFindingCount: Int!
+  "Whether it found more than it records, 1000: such a check is never clean."
+  truncated: Boolean!
+  "Whether it lets the publication go ahead: done, not truncated, and every finding decided."
+  clean: Boolean!
+  "Counts its changes from 1."
+  version: Int!
+  "Who started it; null once they are gone, or for one a service started."
+  createdByID: ID
+  createdAt: Time!
+  "When its last attempt began; null before the first."
+  startedAt: Time
+  "When it ended; null until it does."
+  finishedAt: Time
+}
+
+"What a check found that looks like a secret, and where: never the value."
+type PublicationFinding {
+  id: ID!
+  checkID: ID!
+  kind: PublicationFindingKind!
+  "The rule whose pattern matched, such as private-key, for a PATTERN."
+  rule: String
+  "The stored secret whose value it is, for a SECRET; null once that secret is deleted."
+  secretID: ID
+  "The stored secret's name as the check found it, for a SECRET."
+  secretName: String
+  object: PublicationFindingObject!
+  "The blob, commit or tag that holds it."
+  objectSHA: String!
+  "The commit that brought the file's content in, its oldest, or the commit whose message it is; null for a TAG, and for a file no commit holds."
+  commitSHA: String
+  "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; null for a COMMIT."
+  path: String
+  "The line of its first match, from 1."
+  line: Int
+  "How many versions of the file hold it."
+  occurrenceCount: Int!
+  "What a person decided of it; null while nobody has."
+  decision: PublicationFindingDecision
+  "Who decided it; null while nobody has, or once they are gone."
+  decidedByID: ID
+  decidedAt: Time
+  "Counts its changes from 1: a decision names it as expectedVersion to refuse one made meanwhile."
+  version: Int!
+}
+
+"What a person decides of a finding."
+input PublicationFindingPatch {
+  "FIXED or DISMISSED, or null to take a decision back."
+  decision: PublicationFindingDecision
+}

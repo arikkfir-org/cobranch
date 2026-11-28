@@ -46,6 +46,8 @@ type Resolver struct {
 	Secrets Secrets
 	// Mirrors is the service of the repositories' mirrors.
 	Mirrors Mirrors
+	// Publication is the service of the repositories' publication checks.
+	Publication Publication
 	// Artifacts is the service of the repositories' artifacts.
 	Artifacts Artifacts
 	// Overview is the service of the organizations' figures.
