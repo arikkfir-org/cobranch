@@ -204,9 +204,9 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
 	f.mirrorStore = mirrorstest.NewStore(store)
-	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store))
 	f.publicationStore = publicationtest.NewStore(store)
 	f.publication = publication.NewService(f.publicationStore, auth.NewAuthorizer(store))
+	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store)).WithChecks(f.publication)
 }
 
 // shaOf is the object name of 40 letter's.

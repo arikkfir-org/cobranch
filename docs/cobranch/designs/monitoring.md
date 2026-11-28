@@ -59,7 +59,7 @@ Choices beyond the issue are collected under [Decisions](#decisions).
 | `cobranch.mirror.syncs` | Counter, `{sync}` | `cobranch.mirror.sync.result`, `cobranch.mirror.sync.trigger` | Mirror worker | How many syncs of mirrors end how, checks that found nothing to do included |
 | `cobranch.mirror.drift` | Counter, `{ref}` | | Mirror worker | How many refs of mirrors' remotes someone else wrote |
 | `cobranch.mirror.count` | Gauge, `{mirror}` | `cobranch.mirror.standing` | Mirror worker | How many mirrors the installation has, by where they stand |
-| `cobranch.mirror.lag` | Gauge, s | | Mirror worker | How long the mirror furthest behind its repository has been behind, among those that sync: a mirror waiting for its plan or paused is behind by someone's choice, and counts in `cobranch.mirror.count` instead |
+| `cobranch.mirror.lag` | Gauge, s | | Mirror worker | How long the mirror furthest behind its repository has been behind, among those that sync: a mirror waiting for its plan or a publication check, or paused, is behind until someone acts, and counts in `cobranch.mirror.count` instead |
 
 Every metric carries the workload's resource, as traces do: `service.name` the workload, `service.namespace`,
 `service.version` and whatever `OTEL_RESOURCE_ATTRIBUTES` adds, such as `deployment.environment.name`.
@@ -75,7 +75,7 @@ Every metric carries the workload's resource, as traces do: `service.name` the w
 | `cobranch.git.operation` | `tree`, `blob`, `raw`, `log` and `diff`, the internal call's reads, and `merge`, its merges; `info-refs`, the refs an HTTPS client asks for first; `upload-pack`, a clone's or a fetch's pack, and `receive-pack`, a push, over HTTPS or SSH |
 | `cobranch.mirror.sync.result` | `synced`, the remote holds what the repository held; `failed`; `waiting`, the mirror waits for someone to confirm its plan |
 | `cobranch.mirror.sync.trigger` | `push`, a change to the repository's refs; `reconcile`, the scheduled check; `request`, someone's Sync now; `change`, a change to the mirror |
-| `cobranch.mirror.standing` | `in_sync`, `pending`, `syncing` and `failed`, an active mirror's sync; `waiting` and `paused`, the state of one that isn't active |
+| `cobranch.mirror.standing` | `in_sync`, `pending`, `syncing` and `failed`, an active mirror's sync; `checking`, an active mirror on a public remote that waits for its repository's publication check to be clean; `waiting` and `paused`, the state of one that isn't active |
 
 ## A page view
 

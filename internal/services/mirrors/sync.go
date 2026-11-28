@@ -567,8 +567,8 @@ func (s *Syncer) failed(ctx context.Context, c Claimed, checked bool, err error)
 	return o
 }
 
-// Standing is where a mirror stands for whoever operates the installation: a waiting or paused one by its state, an
-// active one by its sync.
+// Standing is where a mirror stands for whoever operates the installation: a waiting or paused one by its state, a
+// public one that waits for its repository's publication check as checking, any other active one by its sync.
 type Standing string
 
 // The standings of a mirror.
@@ -579,6 +579,9 @@ const (
 	StandingFailed  Standing = "failed"
 	StandingWaiting Standing = "waiting"
 	StandingPaused  Standing = "paused"
+	// StandingChecking is an active mirror on a public remote whose repository's newest publication check isn't clean,
+	// which it waits for.
+	StandingChecking Standing = "checking"
 )
 
 // Standings is the installation's mirrors, counted by where they stand, and how long the active one furthest behind

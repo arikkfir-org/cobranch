@@ -16,6 +16,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/publication"
 )
 
 // mirrorFixture is Acme's secretFixture with a MirrorStore and Git hosting's, and two secrets: token, the
@@ -756,5 +757,72 @@ func TestMirrorStorePolicy(t *testing.T) {
 	exec(ctx, t, f.pool, "UPDATE installation_settings SET mirrors = 'allowed'")
 	if c, found, err := f.store.Claim(ctx, time.Minute); !found || err != nil || c.ID != m.ID {
 		t.Errorf("Claim() once mirrors are allowed again = %+v, %v, %v, want the mirror", c, found, err)
+	}
+}
+
+// TestMirrorStorePublic holds a mirror on a public remote back while its repository's newest publication check isn't
+// clean, since it publishes the repository: unchecked, scanned with a finding open, and checked again after its sync.
+func TestMirrorStorePublic(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	checks := NewPublicationStore(f.pool)
+	public := f.mirror("https://git.example.com/acme/public.git")
+	public.Visibility = mirrors.VisibilityPublic
+	m, err := f.store.Create(ctx, f.olivia, public, true, mirrors.MaxPerRepository)
+	if err != nil || m.PublicationCleared {
+		t.Fatalf("Create() of a public mirror = %+v, %v, want it waiting for a check", m, err)
+	}
+	f.assertWaits(t, m.ID, "unchecked")
+	check, _, err := checks.Create(ctx, f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID,
+		Sources: []publication.Source{publication.SourceGit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, found, err := checks.Claim(ctx, time.Minute)
+	if err != nil || !found {
+		t.Fatalf("Claim() of the check = %v, %v", found, err)
+	}
+	finding := publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: check.ID, Kind: publication.KindPattern, Rule: "private-key",
+		Object: publication.ObjectFile, ObjectSHA: "b1", CommitSHA: "c1", Path: "id_rsa", Line: 1, OccurrenceCount: 1}
+	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, Findings: []publication.Finding{finding}}); err != nil {
+		t.Fatal(err)
+	}
+	f.assertWaits(t, m.ID, "with a finding open")
+	if _, err := checks.Decide(ctx, f.olivia, finding.ID, publication.AnyVersion, publication.DecisionFixed); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.store.Get(ctx, m.ID); err != nil || !got.PublicationCleared {
+		t.Fatalf("with its check clean, the mirror is %+v, %v, want it cleared", got, err)
+	}
+	if standings, err := f.store.Standings(ctx); err != nil || standings.MirrorCounts[mirrors.StandingPending] != 1 {
+		t.Errorf("Standings() with its check clean = %+v, %v, want it pending", standings, err)
+	}
+	if _, err := f.store.Finish(ctx, f.claim(t, m.ID), mirrors.Outcome{Synced: true, Checked: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := checks.Create(ctx, f.max, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID,
+		Sources: []publication.Source{publication.SourceGit}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET due_at = now() WHERE id = $1", m.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.assertWaits(t, m.ID, "checked again")
+}
+
+// assertWaits fails t unless the mirror with id waits for its repository's publication check, as the API, the mirror
+// worker and the metrics see it, when its check is as described.
+func (f *mirrorFixture) assertWaits(t *testing.T, id uuid.UUID, described string) {
+	t.Helper()
+	ctx := context.Background()
+	if got, err := f.store.Get(ctx, id); err != nil || got.PublicationCleared {
+		t.Errorf("%s, the mirror is %+v, %v, want it waiting", described, got, err)
+	}
+	if claimed, found, err := f.store.Claim(ctx, time.Minute); err != nil || found {
+		t.Errorf("%s, Claim() = %+v, %v, %v, want nothing claimed", described, claimed, found, err)
+	}
+	if standings, err := f.store.Standings(ctx); err != nil || !maps.Equal(standings.MirrorCounts, map[mirrors.Standing]int64{mirrors.StandingChecking: 1}) {
+		t.Errorf("%s, Standings() = %+v, %v, want it checking", described, standings, err)
 	}
 }

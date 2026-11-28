@@ -58,7 +58,8 @@ func mirrorOf(r queries.MirrorRow) mirrors.Mirror {
 		Username: r.Username, SSHHostKey: derefString(r.SshHostKey), CACertificate: derefString(r.CaCertificate),
 		Visibility: mirrors.Visibility(r.Visibility), OnDrift: mirrors.OnDrift(r.OnDrift), State: mirrors.State(r.State),
 		Sync: mirrors.Sync(r.Sync), SyncReason: derefString(r.SyncReason), Protection: mirrors.Protection(r.Protection),
-		ProtectionReason: derefString(r.ProtectionReason), Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		ProtectionReason: derefString(r.ProtectionReason), PublicationCleared: r.PublicationCleared, Version: r.Version, CreatedAt: r.CreatedAt,
+		UpdatedAt: r.UpdatedAt}
 	if r.GithubInstallationID != nil && r.GithubRepositoryID != nil {
 		out.GitHubInstallationID, out.GitHubRepositoryID = *r.GithubInstallationID, *r.GithubRepositoryID
 	}
@@ -531,7 +532,7 @@ func (s *MirrorStore) Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, p
 }
 
 // Standings counts every organization's mirrors by where they stand, with the lag of the active one furthest behind
-// its repository: what the mirror worker's metrics report.
+// its repository, among those that sync: what the mirror worker's metrics report.
 func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) {
 	rows, err := s.db.Everywhere(mirrorStandings).MirrorStandings(ctx)
 	if err != nil {
@@ -541,7 +542,8 @@ func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) 
 	for _, r := range rows {
 		standing := mirrors.Standing(r.Standing)
 		out.MirrorCounts[standing] = r.MirrorCount
-		if lag := time.Duration(r.LagSeconds * float64(time.Second)); standing != mirrors.StandingWaiting && standing != mirrors.StandingPaused {
+		if lag := time.Duration(r.LagSeconds * float64(time.Second)); standing != mirrors.StandingWaiting && standing != mirrors.StandingPaused &&
+			standing != mirrors.StandingChecking {
 			out.Lag = max(out.Lag, lag)
 		}
 	}

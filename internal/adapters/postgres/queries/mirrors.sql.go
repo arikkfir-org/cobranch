@@ -38,7 +38,7 @@ UPDATE mirrors SET url = $1, username = $2, secret_id = $3::uuid, ssh_host_key =
 WHERE id = $11
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 `
 
 type ChangeMirrorParams struct {
@@ -82,6 +82,7 @@ type ChangeMirrorRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 }
 
 // ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
@@ -132,6 +133,7 @@ func (q *Queries) ChangeMirror(ctx context.Context, arg ChangeMirrorParams) (Cha
 		&i.CreatedAt,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PublicationCleared,
 	)
 	return i, err
 }
@@ -142,11 +144,12 @@ WHERE id = (
     SELECT m.id FROM mirrors m
     WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
         AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
+        AND (m.visibility = 'private' OR publication_check_clean(m.repo_id))
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at,
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared,
     wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs
 `
 
@@ -177,6 +180,7 @@ type ClaimMirrorRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 	WantedGeneration     int64
 	SyncedGeneration     int64
 	Attempts             int32
@@ -188,7 +192,8 @@ type ClaimMirrorRow struct {
 
 // ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
 // answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
-// claiming are skipped, and so is every mirror while the installation forbids mirrors.
+// claiming are skipped, and so is every mirror while the installation forbids mirrors, and every public one whose
+// repository's newest publication check isn't clean: it publishes the repository.
 func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
 	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
 	var i ClaimMirrorRow
@@ -219,6 +224,7 @@ func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimM
 		&i.CreatedAt,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PublicationCleared,
 		&i.WantedGeneration,
 		&i.SyncedGeneration,
 		&i.Attempts,
@@ -390,7 +396,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, $9,
     now(), $15::uuid, $15::uuid)
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 `
 
 type InsertMirrorParams struct {
@@ -439,6 +445,7 @@ type InsertMirrorRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 }
 
 // InsertMirror makes a mirror a principal of its organization, named after its remote, and due its first sync at once.
@@ -490,6 +497,7 @@ func (q *Queries) InsertMirror(ctx context.Context, arg InsertMirrorParams) (Ins
 		&i.CreatedAt,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PublicationCleared,
 	)
 	return i, err
 }
@@ -576,7 +584,7 @@ func (q *Queries) LockMirroredRepository(ctx context.Context, repoID uuid.UUID, 
 const mirror = `-- name: Mirror :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 FROM mirrors WHERE id = $1
 `
 
@@ -607,6 +615,7 @@ type MirrorRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 }
 
 func (q *Queries) Mirror(ctx context.Context, id uuid.UUID) (MirrorRow, error) {
@@ -639,6 +648,7 @@ func (q *Queries) Mirror(ctx context.Context, id uuid.UUID) (MirrorRow, error) {
 		&i.CreatedAt,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PublicationCleared,
 	)
 	return i, err
 }
@@ -664,7 +674,7 @@ func (q *Queries) MirrorCredential(ctx context.Context, iD uuid.UUID, orgID uuid
 const mirrorForUpdate = `-- name: MirrorForUpdate :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 FROM mirrors WHERE id = $1 FOR UPDATE
 `
 
@@ -695,6 +705,7 @@ type MirrorForUpdateRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 }
 
 // MirrorForUpdate locks a mirror to the end of the transaction.
@@ -728,6 +739,7 @@ func (q *Queries) MirrorForUpdate(ctx context.Context, id uuid.UUID) (MirrorForU
 		&i.CreatedAt,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PublicationCleared,
 	)
 	return i, err
 }
@@ -770,7 +782,8 @@ func (q *Queries) MirrorPolicy(ctx context.Context) (MirrorPolicyRow, error) {
 }
 
 const mirrorStandings = `-- name: MirrorStandings :many
-SELECT (CASE WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
+SELECT (CASE WHEN state = 'active' AND visibility = 'public' AND NOT publication_check_clean(repo_id) THEN 'checking'
+             WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
     coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
 FROM mirrors GROUP BY 1
 `
@@ -781,8 +794,9 @@ type MirrorStandingsRow struct {
 	LagSeconds  float64
 }
 
-// MirrorStandings counts every organization's mirrors by where they stand, a paused or waiting one by its state and an
-// active one by its sync, with how long the one furthest behind its repository has been.
+// MirrorStandings counts every organization's mirrors by where they stand, a paused or waiting one by its state, a
+// public one whose repository's newest publication check isn't clean as checking, and any other active one by its
+// sync, with how long the one furthest behind its repository has been.
 func (q *Queries) MirrorStandings(ctx context.Context) ([]MirrorStandingsRow, error) {
 	rows, err := q.db.Query(ctx, mirrorStandings)
 	if err != nil {
@@ -874,7 +888,7 @@ func (q *Queries) MirrorSyncs(ctx context.Context, arg MirrorSyncsParams) ([]Mir
 const mirrors = `-- name: Mirrors :many
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 FROM mirrors WHERE org_id = $1 AND repo_id = $2 ORDER BY created_at, id
 `
 
@@ -905,6 +919,7 @@ type MirrorsRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 }
 
 func (q *Queries) Mirrors(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID) ([]MirrorsRow, error) {
@@ -943,6 +958,7 @@ func (q *Queries) Mirrors(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID
 			&i.CreatedAt,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.PublicationCleared,
 		); err != nil {
 			return nil, err
 		}
@@ -974,7 +990,7 @@ UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', at
 WHERE id = $2 AND (state = 'active' OR (state = 'waiting' AND plan_id = $3::text))
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 `
 
 type SyncMirrorRow struct {
@@ -1004,6 +1020,7 @@ type SyncMirrorRow struct {
 	CreatedAt            time.Time
 	UpdatedBy            *uuid.UUID
 	UpdatedAt            time.Time
+	PublicationCleared   bool
 }
 
 // SyncMirror makes a mirror due at once, as a person asks: an active one, or a waiting one whose plan they confirm by
@@ -1039,6 +1056,7 @@ func (q *Queries) SyncMirror(ctx context.Context, actorID uuid.UUID, iD uuid.UUI
 		&i.CreatedAt,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.PublicationCleared,
 	)
 	return i, err
 }

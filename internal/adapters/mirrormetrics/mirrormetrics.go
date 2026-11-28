@@ -25,13 +25,13 @@ const (
 	attrResult = attribute.Key("cobranch.mirror.sync.result")
 	// attrTrigger is what made a sync's mirror due: push, reconcile, request or change.
 	attrTrigger = attribute.Key("cobranch.mirror.sync.trigger")
-	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting or paused.
+	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting, paused or checking.
 	attrStanding = attribute.Key("cobranch.mirror.standing")
 )
 
 // standings are every standing a mirror has, so each is reported, at zero too.
 var standings = []mirrors.Standing{mirrors.StandingInSync, mirrors.StandingPending, mirrors.StandingSyncing, mirrors.StandingFailed,
-	mirrors.StandingWaiting, mirrors.StandingPaused}
+	mirrors.StandingWaiting, mirrors.StandingPaused, mirrors.StandingChecking}
 
 // Store is what the metrics read and watch: the mirror worker's store, and its count of the mirrors.
 type Store interface {

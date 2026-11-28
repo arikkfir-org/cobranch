@@ -1222,9 +1222,11 @@ type Mirror struct {
 	// The PEM certificates its HTTPS remote's own is checked against, besides the system's.
 	CaCertificate *string          `json:"caCertificate,omitempty"`
 	Visibility    MirrorVisibility `json:"visibility"`
-	OnDrift       MirrorOnDrift    `json:"onDrift"`
-	State         MirrorState      `json:"state"`
-	Sync          MirrorSync       `json:"sync"`
+	// Whether it may publish its repository: always on a private remote, and on a public one while the repository's newest publication check is clean. Until it is, the mirror doesn't sync.
+	PublicationCleared bool          `json:"publicationCleared"`
+	OnDrift            MirrorOnDrift `json:"onDrift"`
+	State              MirrorState   `json:"state"`
+	Sync               MirrorSync    `json:"sync"`
 	// Why its last sync failed; null otherwise.
 	SyncReason *string `json:"syncReason,omitempty"`
 	// When the remote last held what the repository held; null before the first sync.

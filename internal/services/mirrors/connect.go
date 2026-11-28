@@ -127,6 +127,9 @@ func (s *Service) createOnGitHub(ctx context.Context, v Viewer, permissions []st
 	if err := publishes(m, permissions); err != nil {
 		return Mirror{}, err
 	}
+	if err := s.publish(ctx, v, m); err != nil {
+		return Mirror{}, err
+	}
 	created, err := s.store.CreateOnGitHub(ctx, v.ID, m, installation, policy.Limit())
 	if err != nil {
 		return Mirror{}, wrap("creating the mirror", err)

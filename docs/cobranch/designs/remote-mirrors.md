@@ -330,8 +330,10 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 - **A public mirror waits for a clean [publication check](publication-check.md)**: the scan of the whole history for
   credential patterns and the organization's stored secret values, whose findings a person with `repo.manage` fixes or
   dismisses, and which the [public access plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing) uses too.
-  Adding a public mirror, or turning a mirror public, takes `repo.manage` and starts the check; the mirror's first sync
-  waits until the check is clean.
+  Adding a public mirror, or turning a mirror public, takes `repo.manage` and starts the check; the mirror syncs only
+  while the repository's newest check is clean, which it says (`publicationCleared`). A check that failed, or found
+  more than it records, gives way to the next one someone starts, and one started later holds the mirror until it is
+  clean too.
 - **Once public, every push is published as it lands,** as for a public repository in Cobranch. The host's own scanning,
   GitHub's push protection for one, may refuse a sync that carries a secret: the mirror fails, naming the host's reason,
   and the secret is already in Cobranch, where it must be rotated.
@@ -364,7 +366,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | GraphQL | `repository.mirrorConnection(url, state)`, `repository.mirrors` and `repository.mirror`, each with its `plan` and a page of its `syncs`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
 | Events | `mirror.synced`, for a sync that pushed; `mirror.drifted`; `mirror.failed`, once when a mirror starts failing, not for each retry; each by the mirror's own principal, in the audit trail; the organization's activity (`GET /v1/orgs/{org}/activity`, GraphQL `activity`, the Console's Activity page) lists a drift and a failure, as kinds `mirror_drifted` and `mirror_failed` with the mirror's remote, and leaves out the syncs that only pushed |
-| Metrics | From the mirror worker: `cobranch.mirror.syncs` by result and trigger, `cobranch.mirror.drift`, `cobranch.mirror.count` by where the mirrors stand, and `cobranch.mirror.lag`, how long the one furthest behind has been (`behind_since`), leaving out mirrors that wait for their plan or are paused. None names a mirror: its history does. An operator alerts on a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
+| Metrics | From the mirror worker: `cobranch.mirror.syncs` by result and trigger, `cobranch.mirror.drift`, `cobranch.mirror.count` by where the mirrors stand (a public one that waits for its publication check stands `checking`), and `cobranch.mirror.lag`, how long the one furthest behind has been (`behind_since`), leaving out mirrors that wait for their plan or a publication check, or are paused. None names a mirror: its history does. An operator alerts on a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
 | Chart | Workload `mirror-worker`, with `urls.git`: `mirrorWorker.replicas` (two, or null for an autoscaler), `mirrorWorker.cache.size` and `mirrorWorker.storage.sizeLimit`, its packs' cache and disk, as the Git server's; `mirrorWorker.pushTimeout`; `mirrorWorker.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in; `mirrorWorker.reconcileInterval`, how often each mirror is checked (15 minutes) |
 | Console | Settings · Mirrors, which everyone who reads the repository opens: each mirror's remote, host, status, protection and when it was last in sync, its history with the drift each sync found, and for a waiting one its plan to review and confirm; Add mirror (URL, who it signs in as, an SSH remote's host key, the secret, what it does with drift), Sync now, Pause, Resume and Delete for whoever manages mirrors. The repository's heading counts its mirrors and links to them. The page and the heading follow the list. A CA certificate is set through the API; a public remote and GitHub's installation come with their slices. Each screen is in Figma first |
 
