@@ -196,7 +196,18 @@ archive:
 - **Under its own name, or another** when a live branch has taken the name: the Console asks for one, and the API
   answers 409 `branch.name_taken` until given one.
 - **Takes `repo.push`,** and `repo.bypass` for a name `/cobranch.yaml` protects, as creating that branch by a push does.
+  Without it, the push that restores is refused as that push would be: 409 `branch.refused`.
 - **A merged branch may be restored too;** it comes back Merged, or Empty, as a branch that was never archived would be.
+- **Recorded as a push over the API** (`POST …/archived-branches/{id}/restore`, GraphQL `restoreBranch`), which names the
+  branch it brings back. Event `branch.restored` names the branch's ID, the name it lives under, its head and the name it
+  was archived under; the push's activity says which archived branch it restored (`restoredBranchID`). A branch already
+  restored is archived no longer, so its ID answers 404 `branch.not_found`.
+- **A restoring another push overtakes is made again** over the repository as it then stands: a name that push took
+  answers 409 `branch.name_taken`, and a branch it restored, or archived again at another head, is refused (409
+  `branch.refused`), as is a restoring that other pushes keep overtaking.
+- **Its past runs and deliveries are found by name and time,** as an archived branch's are: those on its name since it
+  was created and before another branch took the name. Restored under another name, or after a namesake held its name,
+  it lists them incompletely until runs and environments name their branch by ID.
 
 ## In the Console
 
@@ -247,8 +258,10 @@ message. Search across branches is its own discussion, later.
 
 - **Browse** the archived list with its filters. Enough when you know roughly what and when.
 - **Trace.** Every commit knows the branch its first push brought it to. A commit's page, a file's blame and a line's
-  history each link "Came in with `sso-retries`", live or archived, so a line of code leads to the discussion and the
-  approvals behind it.
+  history each link it, live or archived, so a line of code leads to the discussion and the approvals behind it: the
+  page says the commit was committed on `sso-retries`, tagged Archived once it is; a blamed run names it under its
+  subject, or shows its icon alone on a run of one line; a history's row names it, unless it is the live branch whose
+  history it is. A live branch shows `git-branch` and links its page, an archived one `archive` and its archived page.
 - **Which branch brought a commit.** The push's transaction records it with the commit: a move of a branch to a commit
   brings it the push's new commits its head reaches. One that several moves of one push reach came with `main`, when
   `main` is one of them, since a branch moved with it no longer changes it, and otherwise with the first branch the
@@ -324,7 +337,7 @@ No new permission and no change to any role.
 | `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes. Beside the page, `archivedCount`: how many the repository has, whatever the filters keep, which the Branches tab's switch shows |
 | `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
-| `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
+| `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`, its ID and name; 409 `branch.name_taken`, or `branch.refused` for a push the restoring breaks a rule of; 404 `branch.not_found` for an ID no archived branch has, one restored already included |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
 | `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |

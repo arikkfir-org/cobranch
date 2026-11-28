@@ -76,6 +76,8 @@ type Activity struct {
 	Commits *int `json:"commits,omitempty"`
 	// The branches a merge brought into main, each at the head it brought.
 	MergedHeads []*MergedHead `json:"mergedHeads,omitempty"`
+	// The archived branch a push brought back to life, as the branch its ref names; null for a push that restored none.
+	RestoredBranchID *string `json:"restoredBranchID,omitempty"`
 	// The commit a review is of, or a delivery delivered; none for a teardown.
 	Sha         *string      `json:"sha,omitempty"`
 	ReviewState *ReviewState `json:"reviewState,omitempty"`

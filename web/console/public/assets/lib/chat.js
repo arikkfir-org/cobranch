@@ -71,11 +71,11 @@ export function branchSubject(org, repo, path, at, name, can) {
 }
 
 // archivedSubject is an archived branch's conversation, as the pane shows it on the branch's page: the chat it had while
-// it lived, which stays open to those who post and moderate. Nobody asks an agent there: agents don't read archived
-// branches yet.
+// it lived, which stays open to those who post and moderate, and where Ask brings in an agent, as on a live branch, which
+// reads the branch at the head it was archived at and pushes nothing.
 export const archivedSubject = (org, repo, path, at, b, can) => ({
   key: "archived:" + org.slug + "/" + repo.slug + "/" + b.id, title: b.name, code: true, scope: "Shared with everyone on the branch",
-  chat: path + "/archived-branches/" + b.id + "/chat", at, post: can("messages.post"), moderate: can("messages.moderate"), ask: false,
+  chat: path + "/archived-branches/" + b.id + "/chat", at, post: can("messages.post"), moderate: can("messages.moderate"),
   placeholder: "Message the archived branch", none: "Start a thread here: the branch is archived, and its conversation stays open.",
 });
 

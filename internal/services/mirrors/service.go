@@ -263,6 +263,9 @@ func (s *Service) Sync(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUI
 	case target.State == StateWaiting && planID == "":
 		return Mirror{}, ErrUnconfirmed
 	}
+	if err := s.running(ctx); err != nil {
+		return Mirror{}, err
+	}
 	synced, err := s.store.Sync(ctx, v.ID, id, planID)
 	if err != nil {
 		return Mirror{}, wrap("making the mirror due", err)
@@ -290,6 +293,10 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err := publishes(m, permissions); err != nil {
 		return Mirror{}, err
 	}
+	policy, err := s.admitted(ctx, m.URL)
+	if err != nil {
+		return Mirror{}, err
+	}
 	if err := s.credential(ctx, orgID, repoID, m.SecretID); err != nil {
 		return Mirror{}, err
 	}
@@ -297,12 +304,35 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err != nil {
 		return Mirror{}, err
 	}
-	created, err := s.store.Create(ctx, v.ID, m, granted)
+	created, err := s.store.Create(ctx, v.ID, m, granted, policy.Limit())
 	if err != nil {
 		return Mirror{}, wrap("creating the mirror", err)
 	}
 	created.CredentialGranted = granted
 	return created, nil
+}
+
+// admitted reads the installation's policy and answers it once it allows a mirror on remoteURL: ErrForbidden when
+// the installation forbids mirrors, ErrHostRefused for a host it doesn't allow.
+func (s *Service) admitted(ctx context.Context, remoteURL string) (Policy, error) {
+	policy, err := s.store.Policy(ctx)
+	if err != nil {
+		return Policy{}, fmt.Errorf("reading what the installation allows of mirrors: %w", err)
+	}
+	return policy, policy.Admit(remoteURL)
+}
+
+// running answers ErrForbidden while the installation forbids mirrors, for a mirror asked to sync or resumed. Its host
+// isn't asked: a mirror already on a host the installation no longer lists keeps syncing, as the mirror worker syncs it.
+func (s *Service) running(ctx context.Context) error {
+	policy, err := s.store.Policy(ctx)
+	if err != nil {
+		return fmt.Errorf("reading what the installation allows of mirrors: %w", err)
+	}
+	if policy.Forbidden {
+		return ErrForbidden
+	}
+	return nil
 }
 
 // patched is m with what p sets, signing in as the user a new remote names when p names none.
@@ -385,6 +415,16 @@ func (s *Service) change(ctx context.Context, v Viewer, permissions []string, ta
 			return Mirror{}, err
 		}
 	}
+	switch {
+	case after.URL != before.URL:
+		if _, err := s.admitted(ctx, after.URL); err != nil {
+			return Mirror{}, err
+		}
+	case before.State == StatePaused && after.State == StateActive:
+		if err := s.running(ctx); err != nil {
+			return Mirror{}, err
+		}
+	}
 	grant := GrantKept
 	if !Aimed(before, after) {
 		if grant, err = s.aim(ctx, v, before, after); err != nil {
@@ -434,6 +474,7 @@ func wrap(what string, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged), errors.Is(err, ErrPaused),
+		errors.Is(err, ErrForbidden), errors.Is(err, ErrHostRefused),
 		errors.Is(err, ErrUnconfirmed), errors.Is(err, ErrPlanChanged):
 		return err
 	}

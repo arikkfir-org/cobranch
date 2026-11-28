@@ -85,11 +85,13 @@ func (s *Server) mergeFor(ctx context.Context, viewer auth.User, repoID uuid.UUI
 	return s.merge(ctx, repo, req)
 }
 
-// answerChange answers a merge or a deletion of a branch, what, that failed: 403 for one the viewer may not ask for,
+// answerChange answers a merge, a deletion or a restoring of a branch, what, that failed: 403 for one the viewer may
+// not ask for,
 // 404 with the code of what it didn't find, 409 for one Cobranch won't make, or 500, logged, for anything else.
 func answerChange(ctx context.Context, w http.ResponseWriter, span trace.Span, what string, repoID uuid.UUID, branch string, err error) {
 	var refused *code.MergeError
 	var refusedDelete *code.ArchiveError
+	var refusedRestore *code.RestoreError
 	c, missing := gitinternal.CodeOf(err)
 	switch {
 	case errors.Is(err, auth.ErrForbidden):
@@ -102,6 +104,8 @@ func answerChange(ctx context.Context, w http.ResponseWriter, span trace.Span, w
 		problem(w, http.StatusConflict, gitinternal.Problem{Code: refused.Code, Message: refused.Message})
 	case errors.As(err, &refusedDelete):
 		problem(w, http.StatusConflict, gitinternal.Problem{Code: refusedDelete.Code, Message: refusedDelete.Message})
+	case errors.As(err, &refusedRestore):
+		problem(w, http.StatusConflict, gitinternal.Problem{Code: refusedRestore.Code, Message: refusedRestore.Message})
 	default:
 		span.SetStatus(codes.Error, err.Error())
 		slog.ErrorContext(ctx, "A branch's "+what+" failed", "repository", repoID, "branch", branch, "error", err)

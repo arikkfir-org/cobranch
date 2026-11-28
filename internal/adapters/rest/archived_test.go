@@ -2,6 +2,7 @@ package rest
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"testing"
@@ -171,5 +172,70 @@ func TestDeletedBranchAPI(t *testing.T) {
 			wantStatus: 404, wantCode: "branch.not_found"},
 		{name: "a Member who doesn't read it finds no repository", viewer: withArchived(maxim), method: "GET", path: fixed(old),
 			wantStatus: 404, wantCode: "repository.not_found"},
+	})
+}
+
+// restored checks that the Git server was asked for one restoring of website's archived branch numbered n as branch,
+// at the head it was archived at, for Olivia, past merge requirements when bypass, and that the answer names the live
+// branch.
+func restored(n int, branch, head string, bypass bool) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, f *orgFixture, body []byte) {
+		want := code.RestoreRequest{ID: archivedID(n), Branch: branch, Head: head, By: f.olivia.User.ID, Bypass: bypass}
+		if len(f.objects.Restorings) != 1 || f.objects.Restorings[0] != want {
+			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Restorings, want)
+		}
+		if got := decode[RestoredBranch](t, body); got.Id != archivedID(n) || got.Name != branch {
+			t.Errorf("answered %s, want %s as %s", body, archivedID(n), branch)
+		}
+	}
+}
+
+func TestRestoreBranchAPI(t *testing.T) {
+	one := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String() + "/restore"
+	// failingFor is Olivia, with website's archived branches, once the Git server fails every restoring with err.
+	failingFor := func(err error) func(f *orgFixture) *auth.Authentication {
+		return withArchived(func(f *orgFixture) *auth.Authentication {
+			f.objects.Fail = err
+			return &f.olivia
+		})
+	}
+	// located checks that the answer names the live branch at the path.
+	located := func(path string) func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
+		return func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {
+			if got := rec.Header().Get("Location"); got != "/v1/orgs/acme/repos/website/branches/"+path {
+				t.Errorf("Location = %q, want the branch at %q", got, path)
+			}
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "under the name it was archived with", viewer: withArchived(olivia), method: "POST", path: fixed(one), wantStatus: 201,
+			check: restored(1, "fix/one", shaOf("a"), true), checkAnswer: located("fix%2Fone")},
+		{name: "a body that names none", viewer: withArchived(olivia), method: "POST", path: fixed(one), body: `{}`, wantStatus: 201,
+			check: restored(1, "fix/one", shaOf("a"), true)},
+		{name: "without repo.bypass, within merge requirements", viewer: withArchived(oliviaToken("repo.read", "repo.push")), method: "POST",
+			path: fixed(one), wantStatus: 201, check: restored(1, "fix/one", shaOf("a"), false)},
+		{name: "under another name", viewer: withArchived(olivia), method: "POST", path: fixed(one), body: `{"name":"fix-one"}`, wantStatus: 201,
+			check: restored(1, "fix-one", shaOf("a"), true), checkAnswer: located("fix-one")},
+		{name: "a name a live branch has", viewer: failingFor(&code.RestoreError{Code: code.RestoreNameTaken, Message: "taken"}), method: "POST",
+			path: fixed(one), wantStatus: 409, wantCode: code.RestoreNameTaken},
+		{name: "a restoring the push refuses", viewer: failingFor(&code.RestoreError{Code: code.RestoreRefused, Message: "refused"}), method: "POST",
+			path: fixed(one), wantStatus: 409, wantCode: code.RestoreRefused},
+		{name: "a name that is no branch's", viewer: withArchived(olivia), method: "POST", path: fixed(one), body: `{"name":"fix one"}`,
+			wantStatus: 400, wantCode: "name.invalid"},
+		{name: "never as main", viewer: withArchived(olivia), method: "POST", path: fixed(one), body: `{"name":"main"}`,
+			wantStatus: 400, wantCode: "name.default"},
+		{name: "a body that is no JSON", viewer: withArchived(olivia), method: "POST", path: fixed(one), body: `name`, wantStatus: 400},
+		{name: "a live branch's ID", viewer: withArchived(olivia), method: "POST", wantStatus: 404, wantCode: "branch.not_found",
+			path: func(f *orgFixture) string {
+				return "/v1/orgs/acme/repos/website/archived-branches/" + codetest.BranchID(f.website.ID, "feature").String() + "/restore"
+			}},
+		{name: "an ID that is none", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/repos/website/archived-branches/one/restore"),
+			wantStatus: 400},
+		{name: "a token without repo.push may not restore", viewer: withArchived(oliviaToken("repo.read", "repo.merge")), method: "POST",
+			path: fixed(one), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "a Member who doesn't read it finds no repository", viewer: withArchived(maxim), method: "POST", path: fixed(one),
+			wantStatus: 404, wantCode: "repository.not_found"},
+		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), method: "POST", path: fixed(one),
+			wantStatus: 503, wantCode: "git.unavailable"},
 	})
 }

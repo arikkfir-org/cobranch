@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/limits"
+	"cobranch.dev/internal/services/mirrors"
 )
 
 // installationSettings is the domain's view of the installation_settings row.
@@ -45,10 +46,17 @@ func (s *AuthStore) InstallationSettings(ctx context.Context) (auth.Installation
 
 // storedSettings is the Back-office's view of the installation_settings row: sign-up's settings and the limits.
 func storedSettings(row queries.InstallationSetting) admin.StoredSettings {
-	return admin.StoredSettings{InstallationSettings: installationSettings(row), Limits: limits.Settings{
+	out := admin.StoredSettings{InstallationSettings: installationSettings(row), Limits: limits.Settings{
 		OrganizationsPerUser: row.OrganizationsPerUser, RepositoriesPerOrganization: row.RepositoriesPerOrganization,
 		GitDataPerOrganization: row.GitDataPerOrganization,
-	}}
+	}, Mirrors: mirrors.Policy{Forbidden: row.Mirrors == "forbidden", Hosts: row.MirrorHosts}}
+	if row.MirrorsPerRepository != nil {
+		out.Mirrors.MaxPerRepository = int(*row.MirrorsPerRepository)
+	}
+	if row.GithubAppID != nil && row.GithubAppSlug != nil {
+		out.GitHubApp = &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: *row.GithubAppID, Slug: *row.GithubAppSlug}, SealedKey: row.GithubAppPrivateKey}
+	}
+	return out
 }
 
 // InstallationSettings reads the settings the Back-office changes.
@@ -65,9 +73,23 @@ func (s *OrgStore) InstallationSettings(ctx context.Context) (admin.StoredSettin
 func (s *OrgStore) ChangeInstallationSettings(ctx context.Context, actor uuid.UUID, settings admin.StoredSettings, at time.Time) (admin.StoredSettings, error) {
 	params := queries.ChangeInstallationSettingsParams{SignUpDomains: settings.SignUpDomains, SelfServe: settings.SelfServe,
 		OrganizationsPerUser: settings.Limits.OrganizationsPerUser, RepositoriesPerOrganization: settings.Limits.RepositoriesPerOrganization,
-		GitDataPerOrganization: settings.Limits.GitDataPerOrganization, UpdatedAt: at, UpdatedBy: &actor, Version: settings.Version}
+		GitDataPerOrganization: settings.Limits.GitDataPerOrganization, UpdatedAt: at, UpdatedBy: &actor, Version: settings.Version,
+		Mirrors: "allowed", MirrorHosts: settings.Mirrors.Hosts}
 	if params.SignUpDomains == nil {
 		params.SignUpDomains = []string{}
+	}
+	if params.MirrorHosts == nil {
+		params.MirrorHosts = []string{}
+	}
+	if settings.Mirrors.Forbidden {
+		params.Mirrors = "forbidden"
+	}
+	if settings.Mirrors.MaxPerRepository > 0 {
+		perRepository := int64(settings.Mirrors.MaxPerRepository)
+		params.MirrorsPerRepository = &perRepository
+	}
+	if app := settings.GitHubApp; app != nil {
+		params.GithubAppID, params.GithubAppSlug, params.GithubAppPrivateKey = &app.ID, &app.Slug, app.SealedKey
 	}
 	if settings.SignUp != nil {
 		policy := string(*settings.SignUp)

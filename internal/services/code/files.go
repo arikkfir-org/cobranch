@@ -38,6 +38,10 @@ type Objects interface {
 	// ArchiveBranch records the archiving req asks for as a push that removes its branch's ref, answering once it is
 	// committed: ErrBranchMoved when the branch moved, and an *ArchiveError for an archiving Cobranch won't make.
 	ArchiveBranch(ctx context.Context, repoID uuid.UUID, req ArchiveRequest) error
+	// RestoreBranch records the restoring req asks for as a push that creates its branch's ref at the head it was
+	// archived at, answering once it is committed: a *RestoreError for a restoring Cobranch won't make, under a name a
+	// live branch has included.
+	RestoreBranch(ctx context.Context, repoID uuid.UUID, req RestoreRequest) error
 }
 
 // unavailable answers every read with ErrUnavailable, for an installation that runs no Git server.
@@ -80,6 +84,10 @@ func (unavailable) Diff(context.Context, uuid.UUID, DiffRequest) (Diff, error) {
 }
 
 func (unavailable) ArchiveBranch(context.Context, uuid.UUID, ArchiveRequest) error {
+	return ErrUnavailable
+}
+
+func (unavailable) RestoreBranch(context.Context, uuid.UUID, RestoreRequest) error {
 	return ErrUnavailable
 }
 

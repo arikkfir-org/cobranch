@@ -42,7 +42,17 @@ func (a api) ChangeSettings(ctx context.Context, req ChangeSettingsRequestObject
 	}
 	change := admin.SettingsChange{SignUpDomains: req.Body.SignUpDomains, SelfServe: req.Body.SelfServe,
 		OrganizationsPerUser: req.Body.OrganizationsPerUser, RepositoriesPerOrganization: req.Body.RepositoriesPerOrganization,
-		GitDataPerOrganization: req.Body.GitDataPerOrganization}
+		GitDataPerOrganization: req.Body.GitDataPerOrganization, MirrorHosts: req.Body.MirrorHosts, MirrorsPerRepository: req.Body.MirrorsPerRepository}
+	if req.Body.Mirrors != nil {
+		forbidden := *req.Body.Mirrors == MirrorsForbidden
+		change.MirrorsForbidden = &forbidden
+	}
+	if app := req.Body.GithubApp; app != nil {
+		change.GitHubApp = &admin.GitHubAppChange{ID: app.Id, Slug: app.Slug}
+		if app.PrivateKey != nil {
+			change.GitHubApp.PrivateKey = *app.PrivateKey
+		}
+	}
 	if req.Body.SignUp != nil {
 		policy := auth.Policy(*req.Body.SignUp)
 		change.SignUp = &policy
@@ -53,10 +63,33 @@ func (a api) ChangeSettings(ctx context.Context, req ChangeSettingsRequestObject
 		return nil, refuse(http.StatusPreconditionFailed, "precondition.failed", "The settings changed since you read them: read them again.")
 	case errors.Is(err, admin.ErrLocked):
 		return nil, refuse(http.StatusConflict, "setting.locked", "The chart's values set this setting: change it there.")
+	case errors.Is(err, admin.ErrNoSecretsKey):
+		return nil, refuse(http.StatusConflict, "secrets_key.missing", "The installation has no secrets key to seal the App's private key with: the operator sets one in the chart's values.")
 	case err != nil:
 		return nil, fail(err, "setting")
 	}
 	return ChangeSettings200JSONResponse{Body: settings(s), Headers: ChangeSettings200ResponseHeaders{ETag: etag(s)}}, nil
+}
+
+// RemoveGitHubApp forgets the installation's GitHub App, from the settings If-Match names: 428 without it, 412 once
+// they changed.
+func (a api) RemoveGitHubApp(ctx context.Context, req RemoveGitHubAppRequestObject) (RemoveGitHubAppResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	match, err := ifMatch(req.Params.IfMatch, "the settings'")
+	if err != nil {
+		return nil, err
+	}
+	s, err := a.admin.RemoveGitHubApp(ctx, v, match)
+	switch {
+	case errors.Is(err, admin.ErrStale):
+		return nil, refuse(http.StatusPreconditionFailed, "precondition.failed", "The settings changed since you read them: read them again.")
+	case err != nil:
+		return nil, fail(err, "setting")
+	}
+	return RemoveGitHubApp204Response{Headers: RemoveGitHubApp204ResponseHeaders{ETag: etag(s)}}, nil
 }
 
 // etag is the settings' strong entity tag.
@@ -82,7 +115,14 @@ func matches(header, tag string) bool {
 func settings(s admin.Settings) Settings {
 	out := Settings{SignUp: SignUpPolicy(s.SignUp), SignUpDomains: nonNil(s.SignUpDomains), SelfServe: s.SelfServe,
 		OrganizationsPerUser: s.Limits.OrganizationsPerUser, RepositoriesPerOrganization: s.Limits.RepositoriesPerOrganization,
-		GitDataPerOrganization: s.Limits.GitDataPerOrganization, Locked: make([]SettingsLocked, 0, len(s.Locked)), UpdatedAt: s.UpdatedAt}
+		GitDataPerOrganization: s.Limits.GitDataPerOrganization, Locked: make([]SettingsLocked, 0, len(s.Locked)), UpdatedAt: s.UpdatedAt,
+		Mirrors: MirrorsAllowed, MirrorHosts: nonNil(s.Mirrors.Hosts), MirrorsPerRepository: int64(s.Mirrors.MaxPerRepository)}
+	if s.Mirrors.Forbidden {
+		out.Mirrors = MirrorsForbidden
+	}
+	if app := s.GitHubApp; app != nil {
+		out.GithubApp = &GitHubApp{Id: app.ID, Slug: app.Slug}
+	}
 	for _, l := range s.Locked {
 		out.Locked = append(out.Locked, SettingsLocked(l))
 	}
