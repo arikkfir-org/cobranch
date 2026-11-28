@@ -204,7 +204,8 @@ archive:
 
 ![In the Console: one switch on the Branches tab, and an archived branch’s page that reads like a live one](branch-archiving/console.svg)
 
-Screens are drawn in Figma first: the switch, the archived row, the banner and the archive icon are new there.
+Screens are drawn in Figma first: the switch, the archived row, the banner, the archive and restore icons and the
+Restore dialog are new there.
 
 - **The switch is a segmented control on the Branches tab,** Active and Archived, each with its count, kept in the URL
   (`?state=archived`). A switch, not another tab: the repository's tabs name kinds of things, and these are the same
@@ -230,8 +231,8 @@ Screens are drawn in Figma first: the switch, the archived row, the banner and t
   name; `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
-- **Figma first:** the switch, the archived row, the banner, the archive and restore icons, and the empty and no-match
-  states are added to the design system before any page changes.
+- **Figma first:** the switch, the archived row, the banner, the archive and restore icons, the Restore dialog with a
+  name a live branch holds, and the empty and no-match states are added to the design system before any page changes.
 
 ## Finding archived work
 
@@ -384,7 +385,7 @@ One Linear project, "Archived branches", an issue per slice. Implementation star
 | --- | --- | --- |
 | 1 · Deleting archives | Removing a branch's ref any way records it archived, with who and why; every branch deleted before appears archived with its conversation; the archived list and one archived branch read through REST and GraphQL by ID, with changes, chat, runs and deliveries; `deleted-branches` answers deprecated; archived heads are roots in maintenance | 2: the model and migration; the APIs |
 | 2 · The Console | The Branches tab switches between Active and Archived; rows and the archived page match their Figma screens, light and dark; Delete reads Archive everywhere; both lists follow live | 2: the list and switch; the archived page |
-| 3 · Restoring | An archived branch comes back as the same branch through the API and the Console, under its name or another; its conversation continues and its environments are delivered | 1 |
+| 3 · Restoring | An archived branch comes back as the same branch through the API and the Console, under its name or another; its conversation continues and its environments are delivered | 2: the API; the Console |
 | 4 · Automatic archiving | `archive` in `/cobranch.yaml` is parsed with the push; maintenance archives merged and idle branches and skips protected ones and those at work; unfinished runs and tasks are cancelled or waited for as the plan says | 2: the policy and maintenance; runs and tasks |
 | 5 · Tracing | A commit's page, a file's blame and a line's history link the branch that brought the commit, live or archived, through REST, GraphQL and the Console | 1 |
 | 6 · Agents | An agent asked "why" in a chat traces a line to an archived branch, reads its conversation and cites it; the AI reviewer has the tool | 1 |
