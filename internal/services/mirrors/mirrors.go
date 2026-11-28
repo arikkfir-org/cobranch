@@ -28,6 +28,12 @@ type Host string
 // HostGit is any Git remote, reached with Git alone: Cobranch pushes to it and can neither configure nor inspect it.
 const HostGit Host = "git"
 
+// ReservedNamespaces are the ref namespaces h keeps for itself, such as a host's pull requests, which a mirror neither
+// writes nor deletes. Every other ref of a remote is its mirror's. A plain Git remote reserves none.
+func (h Host) ReservedNamespaces() []string {
+	return nil
+}
+
 // Visibility is who reads a mirror's remote.
 type Visibility string
 

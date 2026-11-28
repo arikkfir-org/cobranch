@@ -25,7 +25,10 @@ func NewMirrorStore(pool *pgxpool.Pool) *MirrorStore {
 	return &MirrorStore{db: newDB(pool)}
 }
 
-var _ mirrors.Store = (*MirrorStore)(nil)
+var (
+	_ mirrors.Store     = (*MirrorStore)(nil)
+	_ mirrors.SyncStore = (*MirrorStore)(nil)
+)
 
 // transact runs fn in a transaction that acts for actor (transact), mapping a taken remote to mirrors.ErrURLTaken.
 func (s *MirrorStore) transact(ctx context.Context, scope Scope, what string, actor uuid.UUID, fn func(ctx context.Context, q *queries.Queries) error) error {
@@ -220,4 +223,54 @@ func (s *MirrorStore) Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID,
 		}
 		return orgEvent(ctx, q, &before.OrgID, actor, "mirror.deleted", id, map[string]any{"repo": before.RepoID, "url": before.URL})
 	})
+}
+
+// Claim claims the active mirror that has been due longest and that no worker holds, for lease (mirrors.SyncStore).
+func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.Claimed, bool, error) {
+	var claimed mirrors.Claimed
+	found := false
+	err := s.db.Everywhere(mirrorQueue).Transact(ctx, "claiming a mirror", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		r, err := q.ClaimMirror(ctx, lease.Seconds())
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("claiming a mirror: %w", err)
+		}
+		claimed, found = mirrors.Claimed{Mirror: mirrorOf(queries.MirrorRow{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, PrincipalID: r.PrincipalID,
+			Url: r.Url, Host: r.Host, Username: r.Username, SecretID: r.SecretID, SshHostKey: r.SshHostKey, CaCertificate: r.CaCertificate,
+			Visibility: r.Visibility, OnDrift: r.OnDrift, State: r.State, Sync: r.Sync, SyncReason: r.SyncReason, SyncedAt: r.SyncedAt,
+			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, Version: r.Version, CreatedBy: r.CreatedBy,
+			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
+			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil)}, true
+		return nil
+	})
+	return claimed, found, err
+}
+
+// derefTime is *t, or the zero time for nil.
+func derefTime(t *time.Time) time.Time {
+	if t == nil {
+		return time.Time{}
+	}
+	return *t
+}
+
+// Finish records how the sync of a claimed mirror ended, if its claim still holds (mirrors.SyncStore).
+func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.Outcome) (bool, error) {
+	held := false
+	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "recording a mirror's sync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		params := queries.FinishMirrorParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, Synced: o.Synced, Checked: o.Checked, Generation: c.Generation,
+			Reason: nullableString(o.Reason)}
+		if !o.RetryAt.IsZero() {
+			params.RetryAt = &o.RetryAt
+		}
+		rowCount, err := q.FinishMirror(ctx, params)
+		if err != nil {
+			return fmt.Errorf("recording the sync: %w", err)
+		}
+		held = rowCount > 0
+		return nil
+	})
+	return held, err
 }

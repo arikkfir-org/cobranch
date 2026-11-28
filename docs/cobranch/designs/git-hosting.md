@@ -317,6 +317,7 @@ A user adds SSH keys in the Console; a key acts as its user, as a session would.
 | Value | What it does |
 | --- | --- |
 | `urls.git` | Where Git clients reach the Git server, a host or a path prefix; the Console shows clone URLs under it |
+| `mirrorWorker.*` | The mirror worker's replicas, cache, disk, push timeout and allowed ranges ([remote mirrors](remote-mirrors.md#api-and-console)) |
 | `gitServer.replicas`, `pushWorker.replicas` | Two each; `pushWorker.replicas` null leaves the push worker's count to an autoscaler, which may scale it to zero while no push waits |
 | `blob.url`, `blob.moveFromURL` | Where packs live: empty for the database, the default, or a cloud's bucket or a directory; and the store they are moving from ([Git object storage](git-object-storage.md#configuration)) |
 | `gitServer.cache.size` | How much of the object store's packs a pod keeps before it evicts the least recently used repositories', 10 GiB by default |

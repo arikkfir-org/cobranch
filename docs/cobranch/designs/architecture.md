@@ -46,7 +46,7 @@ Seven constraints from the [product design](product.md#principles) decide most o
 
 ## Components
 
-Ten workloads, plus the job and agent pods the controller creates and a migration Job per upgrade. Only the Git server
+Eleven workloads, plus the job and agent pods the controller creates and a migration Job per upgrade. Only the Git server
 reads Git objects or moves refs, and only the controller makes and polls pods; the REST and GraphQL servers' one
 Kubernetes call reads a running job's logs.
 
@@ -70,7 +70,7 @@ same Go binary, so both ends of a call share one Go type for its body.
 
 ## Deployment
 
-The chart runs nine Deployments, one CronJob, a migration Job per upgrade and optionally PostgreSQL. The [Helm chart
+The chart runs ten Deployments, one CronJob, a migration Job per upgrade and optionally PostgreSQL. The [Helm chart
 design](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8#installs) details what its first slice installs.
 
 **Four images, all at the chart’s app version, run every workload**
@@ -78,7 +78,7 @@ design](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8#installs) details what
 ![Four images, all at the chart’s app version, run every workload](architecture/images.svg)
 
 The `cobranch` image runs `cobranch <workload>`: `auth-server`, `graphql-server`, `rest-server`, `admin-server`,
-`git-server`, `push-worker`, `controller`, `maintenance` or `migrate`.
+`git-server`, `push-worker`, `mirror-worker`, `controller`, `maintenance` or `migrate`.
 
 | Workload | Kind | Replicas | Disk | Kubernetes access |
 | --- | --- | --- | --- | --- |
@@ -90,6 +90,7 @@ The `cobranch` image runs `cobranch <workload>`: `auth-server`, `graphql-server`
 | Admin server | Deployment | 1 | None | No token |
 | Git server | Deployment | 2 | Ephemeral volume, the pack cache | No token |
 | Push worker | Deployment | 2, or none while no push waits | None | No token |
+| Mirror worker | Deployment | 2 | Ephemeral volume, the pack cache | No token |
 | Controller | Deployment | 2 | None | Create job namespaces and their policies; create, poll and delete pods and Secrets in them |
 | Maintenance | CronJob, hourly | 1 | Ephemeral volume, for repacking | No token |
 | Migration | Job, per upgrade | 1 | None | No token |
@@ -550,7 +551,7 @@ code is generated from them.
 ```
 go.mod                        one module: cobranch.dev
 cmd/cobranch/                 the binary: auth-server, graphql-server, rest-server, admin-server, git-server,
-                              push-worker, controller, maintenance, migrate, agent
+                              push-worker, mirror-worker, controller, maintenance, migrate, agent
 internal/services/            domain logic: organizations, repositories, branches, annotations, events
 internal/adapters/            postgres, blob, git, kube, rest, graphql, oidc
 internal/system/              configuration, telemetry, build information

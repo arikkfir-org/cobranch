@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cobranch mirror-worker</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="walkthrough.css">
+<script src="walkthrough.js"></script>
+</head>
+<body>
+<div class="wrap">
+<nav class="nav"><a href="architecture.html">Architecture</a><i>·</i><a href="admin-server.html">admin-server</a><a href="auth-server.html">auth-server</a><a href="controller.html">controller</a><a href="git-server.html">git-server</a><a href="graphql-server.html">graphql-server</a><a href="maintenance.html">maintenance</a><a href="migrate.html">migrate</a><a class="cur" href="mirror-worker.html">mirror-worker</a><a href="push-worker.html">push-worker</a><a href="rest-server.html">rest-server</a><i>·</i><a href="postgresql.html">PostgreSQL</a><a href="back-office.html">Back-office</a><a href="console.html">Console</a></nav>
+<header style="display:flex;flex-direction:column;gap:12px">
+  <span class="eyebrow">Workload · cobranch mirror-worker</span>
+  <h1>mirror-worker: a repository's branches and tags, pushed to its remotes</h1>
+  <p class="muted">A repository names the remotes it mirrors itself to. Each push the <a href="git-server.html">git-server</a> records marks those mirrors behind, and the mirror worker pushes what the repository holds to each, over HTTPS or SSH, then checks the remote holds it. It is the one workload that connects to Git hosts.</p>
+</header>
+
+<section>
+  <div class="facts">
+    <div class="fact"><b>Runs as</b>Deployment, 2 replicas, an ephemeral disk for the pack cache, no Kubernetes token</div>
+    <div class="fact"><b>Wiring</b><code>cmd/cobranch/mirror.go</code> (<code>runMirrorWorker</code>, <code>runTunnel</code>)</div>
+    <div class="fact"><b>Loop</b><code>adapters/pushworker</code>, on a poll alone</div>
+    <div class="fact"><b>Domain</b><code>mirrors.Syncer.Process</code>, <code>mirrors.Plan</code></div>
+    <div class="fact"><b>Reaches remotes</b><code>adapters/mirrorremote</code>: the git CLI, behind <code>egress.Guard.Proxy</code></div>
+    <div class="fact"><b>Serves</b>Only <code>/healthz</code> and <code>/readyz</code></div>
+  </div>
+</section>
+
+<section>
+  <span class="eyebrow">One sync</span>
+  <h2>Claim under a lease, plan, push, list again</h2>
+  <div class="fig"><svg class="dg" id="d1"></svg></div>
+  <ul class="know">
+    <li><b>A claim is a lease, not a transaction.</b> <code>ClaimMirror</code> takes the active mirror that has been due longest with <code>FOR UPDATE SKIP LOCKED</code> and sets <code>lease_until</code>; a push may take half an hour, far longer than a transaction should stay open. <code>FinishMirror</code> writes only while that lease still names the claim, so a mirror re-aimed, paused or claimed again meanwhile keeps what it has.</li>
+    <li><b>A generation, not a queue.</b> The sync carries the generation its claim read. A push that lands meanwhile leaves the mirror behind it, and due again at once.</li>
+    <li><b>The plan is ref commands</b> over every ref of the remote but those its host reserves (a plain Git remote reserves none, so a ref someone else created there is deleted): a create, a move or a delete each, with <code>--force-with-lease</code> at the value the listing found and no <code>+</code>, which would override the lease.</li>
+    <li><b>The push is checked.</b> The worker lists the remote again, and only a remote that holds exactly what was pushed counts as in sync.</li>
+    <li><b>A failure is the mirror's own.</b> The remote's refusal becomes the mirror's reason, in words for whoever manages it; anything else is logged and named no further. The next attempt waits longer after each failure, up to a cap.</li>
+    <li><b>A first sync never overwrites.</b> Onto a remote that already holds branches or tags it would move or delete, it fails and waits for a person.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Egress</span>
+  <h2>Git dials through a guard the worker runs itself</h2>
+  <div class="fig"><svg class="dg" id="d2"></svg></div>
+  <ul class="know">
+    <li><b>One proxy on loopback</b> (<code>mirrorremote.ServeProxy</code>) takes CONNECT only and checks each address it connects to: the ranges jobs may not reach are refused, unless the operator allowed them for mirrors.</li>
+    <li><b>HTTPS</b> goes through it as git's <code>http.proxy</code>. <b>SSH</b> goes through it as a <code>ProxyCommand</code>, <code>cobranch tunnel</code>, this same binary.</li>
+    <li><b>Git is held to what a mirror needs:</b> HTTPS and SSH only, no redirects, no credential helpers, no hooks, no system or user configuration. The token travels as a header from the environment, the key in a file of the sync's own directory, deleted with it.</li>
+    <li><b>No second copy of a repository.</b> The worker builds a throwaway repository from one snapshot of the refs and packs (<code>gitserver.Workspaces</code>), as the Git server does for a fetch.</li>
+  </ul>
+</section>
+
+<section>
+  <span class="eyebrow">Review leads</span>
+  <h2>Worth a closer look</h2>
+  <div class="leads">
+    <div class="lead"><h3>Refusals are read from git's output</h3><p><code>mirrorremote</code> maps what git and its transports print to the reason a mirror shows. A new git or curl version may word one differently, and the mirror then says only that the remote refused.</p></div>
+    <div class="lead"><h3>The loop is the push worker's</h3><p><code>pushworker.Run</code> drives both workers, and the mirror worker gives it no notifications, so a mirror waits up to the poll interval. A listener on the mirrors' changes would remove the wait.</p></div>
+  </div>
+</section>
+
+<script>
+seq("d1",[["mirror-worker","adp"],["mirrors","store"],["secrets","store"],["refs · packs","store"],["the remote","sys"]],[
+ [0,1,"ClaimMirror (SKIP LOCKED): lease, generation"],[0,2,"Receive the credential, as the mirror's own principal"],[0,3,"Snapshot: the refs and their packs at one moment"],
+ [0,4,"git ls-remote: what the remote holds"],[0,4,"git push --atomic, a lease on every ref"],[0,4,"git ls-remote again: does it hold what was pushed?"],
+ [0,1,"FinishMirror, if the lease still names the claim"]]);
+flow("d2",[[["g","adp","git\nls-remote, push"],["s","adp","ssh\nProxyCommand: cobranch tunnel"]],
+ [["p","adp","the worker's proxy\nCONNECT only"]],[["e","adp","egress.Guard\nchecks each address"]],[["r","sys","the remote\nHTTPS or SSH"]]],
+ [["g","p","HTTPS"],["g","s","SSH"],["s","p"],["p","e"],["e","r","allowed"]],{w:230,gap:75});
+</script>
+
+</div>
+</body>
+</html>

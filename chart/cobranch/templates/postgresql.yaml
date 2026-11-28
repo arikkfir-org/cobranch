@@ -166,7 +166,7 @@ spec:
               - key: app.kubernetes.io/component
                 operator: In
                 values:
-                  [rest-server, graphql-server, auth-server, admin-server, git-server, push-worker, controller, migrate, maintenance]
+                  [rest-server, graphql-server, auth-server, admin-server, git-server, push-worker, mirror-worker, controller, migrate, maintenance]
       ports:
         - port: postgresql
 {{- end }}

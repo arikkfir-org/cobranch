@@ -89,7 +89,7 @@ spec:
               value: {{ . | quote }}
             {{- end }}
             {{- end }}
-            {{- if ne .component "push-worker" }}
+            {{- if not (has .component (list "push-worker" "mirror-worker")) }}
             {{- with include "cobranch.limitsEnv" $root | trim }}
             {{- . | nindent 12 }}
             {{- end }}
@@ -100,7 +100,7 @@ spec:
             {{- end }}
             {{- include "cobranch.providersEnv" $root | nindent 12 }}
             {{- include "cobranch.secretsKeyEnv" $root | nindent 12 }}
-            {{- else if has .component (list "rest-server" "graphql-server" "controller") }}
+            {{- else if has .component (list "rest-server" "graphql-server" "controller" "mirror-worker") }}
             {{- include "cobranch.secretsKeyEnv" $root | nindent 12 }}
             {{- end }}
             {{- else }}

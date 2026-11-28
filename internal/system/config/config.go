@@ -364,6 +364,47 @@ func LoadPushWorker() (PushWorker, error) {
 	return c, nil
 }
 
+// MirrorWorker configures mirror-worker, which syncs repositories' mirrors to their remotes.
+type MirrorWorker struct {
+	HTTPAddr string `envconfig:"HTTP_ADDR" default:":8080"`
+	// DatabaseURL is PostgreSQL's connection URL, as the servers'.
+	DatabaseURL string `envconfig:"DATABASE_URL"`
+	// BlobURL and BlobMoveFromURL name the object store that holds the packs, as the Git server's do.
+	BlobURL         string `envconfig:"BLOB_URL"`
+	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
+	// SecretsKey opens the secrets mirrors sign in to their remotes with; without one, every sync fails.
+	SecretsKey string `envconfig:"SECRETS_KEY"`
+	// DataDir holds the pack cache and the throwaway repositories it pushes from, on one filesystem.
+	DataDir string `envconfig:"MIRRORS_DATA_DIR" default:"/var/lib/cobranch/mirrors"`
+	// CacheSize is how much of the bucket's packs the pod keeps, such as 10Gi.
+	CacheSize Size `envconfig:"MIRRORS_CACHE_SIZE" default:"10Gi"`
+	// PollInterval is how often it looks for a mirror that is due.
+	PollInterval time.Duration `envconfig:"MIRRORS_POLL_INTERVAL" default:"2s"`
+	// ListTimeout and PushTimeout bound a listing of a remote's refs and a push to it.
+	ListTimeout time.Duration `envconfig:"MIRRORS_LIST_TIMEOUT" default:"1m"`
+	PushTimeout time.Duration `envconfig:"MIRRORS_PUSH_TIMEOUT" default:"30m"`
+	// RetryMin and RetryMax bound the wait before a failed sync's next attempt, which doubles with each failure.
+	RetryMin time.Duration `envconfig:"MIRRORS_RETRY_MIN" default:"30s"`
+	RetryMax time.Duration `envconfig:"MIRRORS_RETRY_MAX" default:"15m"`
+	// EgressExcept are the address ranges runs may not reach, which mirrors' remotes may not be in either, and
+	// AllowedCIDRs the ranges of those where a remote may be all the same: a private Git host's.
+	EgressExcept    []string      `envconfig:"JOBS_EGRESS_EXCEPT"`
+	AllowedCIDRs    []string      `envconfig:"MIRRORS_ALLOWED_CIDRS"`
+	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
+}
+
+// LoadMirrorWorker reads mirror-worker's configuration from the environment.
+func LoadMirrorWorker() (MirrorWorker, error) {
+	var c MirrorWorker
+	if err := envconfig.Process(Prefix, &c); err != nil {
+		return MirrorWorker{}, fmt.Errorf("reading mirror-worker's configuration from the COBRANCH_ variables: %w", err)
+	}
+	if c.RetryMin <= 0 || c.RetryMax < c.RetryMin {
+		return MirrorWorker{}, fmt.Errorf("COBRANCH_MIRRORS_RETRY_MIN is %s and COBRANCH_MIRRORS_RETRY_MAX %s: a wait, and one at least as long", c.RetryMin, c.RetryMax)
+	}
+	return c, nil
+}
+
 // Hook configures git-hook, a push's pre-receive hook, from what its Git server gives receive-pack.
 type Hook struct {
 	URL   string `envconfig:"HOOK_URL" required:"true"`

@@ -43,6 +43,7 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 -- ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
 -- what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
 -- One on another remote also forgets what its last sync and inspection said of the remote it left.
+-- A stale or paused one also drops the lease of a sync in flight, whose result is then of a mirror that no longer is.
 -- name: ChangeMirror :one
 UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secret_id)::uuid, ssh_host_key = sqlc.narg(ssh_host_key),
     ca_certificate = sqlc.narg(ca_certificate), visibility = @visibility, on_drift = @on_drift, state = @state,
@@ -50,6 +51,8 @@ UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secre
     due_at = CASE WHEN @state::text = 'paused' THEN NULL
                   WHEN @stale::bool OR (state = 'paused' AND wanted_generation > synced_generation) THEN now()
                   ELSE due_at END,
+    lease_until = CASE WHEN @stale::bool OR @state::text = 'paused' THEN NULL ELSE lease_until END,
+    attempts = CASE WHEN @stale::bool THEN 0 ELSE attempts END,
     sync = CASE WHEN @stale::bool THEN 'pending' ELSE sync END,
     sync_reason = CASE WHEN @stale::bool THEN NULL ELSE sync_reason END,
     synced_at = CASE WHEN url <> @url THEN NULL ELSE synced_at END,
@@ -82,3 +85,33 @@ UPDATE mirrors SET wanted_generation = wanted_generation + 1,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
     sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
 WHERE repo_id = @repo_id;
+
+-- ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
+-- answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
+-- claiming are skipped.
+-- name: ClaimMirror :one
+UPDATE mirrors SET lease_until = now() + make_interval(secs => @lease_seconds::float8), sync = 'syncing', sync_reason = NULL
+WHERE id = (
+    SELECT m.id FROM mirrors m
+    WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+    ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
+    wanted_generation, synced_generation, attempts, lease_until;
+
+-- FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
+-- carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
+-- one that failed is due again at retry_at, or not at all without one, until someone changes it.
+-- name: FinishMirror :execrows
+UPDATE mirrors SET lease_until = NULL,
+    synced_generation = CASE WHEN @synced::bool THEN @generation::bigint ELSE synced_generation END,
+    attempts = CASE WHEN @synced::bool THEN 0 ELSE attempts + 1 END,
+    sync = CASE WHEN NOT @synced::bool THEN 'failed' WHEN wanted_generation > @generation::bigint THEN 'pending' ELSE 'in_sync' END,
+    sync_reason = sqlc.narg(reason),
+    synced_at = CASE WHEN @synced::bool THEN now() ELSE synced_at END,
+    checked_at = CASE WHEN @checked::bool THEN now() ELSE checked_at END,
+    due_at = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
+                  WHEN @synced::bool THEN NULL
+                  ELSE sqlc.narg(retry_at)::timestamptz END
+WHERE id = @id AND lease_until = @lease_until;

@@ -140,19 +140,8 @@ func New(ctx context.Context, cfg Config, a Authenticator, r Repositories, s Sna
 
 // prepare empties the data directory, left from a container that restarted, and writes the hook.
 func (s *Server) prepare() error {
-	dirEntries, err := os.ReadDir(s.cfg.DataDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("reading %s: %w", s.cfg.DataDir, err)
-	}
-	for _, entry := range dirEntries {
-		if err := os.RemoveAll(filepath.Join(s.cfg.DataDir, entry.Name())); err != nil {
-			return fmt.Errorf("emptying %s: %w", s.cfg.DataDir, err)
-		}
-	}
-	for _, dir := range []string{filepath.Join(cacheDir, incomingDir), workDir, hooksDir} {
-		if err := os.MkdirAll(filepath.Join(s.cfg.DataDir, dir), 0o700); err != nil {
-			return fmt.Errorf("making %s: %w", dir, err)
-		}
+	if err := emptyDataDir(s.cfg.DataDir, filepath.Join(cacheDir, incomingDir), workDir, hooksDir); err != nil {
+		return err
 	}
 	quoted := make([]string, 0, len(s.cfg.Hook))
 	for _, arg := range s.cfg.Hook {
@@ -161,6 +150,26 @@ func (s *Server) prepare() error {
 	script := "#!/bin/sh\nexec " + strings.Join(quoted, " ") + "\n"
 	if err := os.WriteFile(filepath.Join(s.cfg.DataDir, hooksDir, "pre-receive"), []byte(script), 0o700); err != nil {
 		return fmt.Errorf("writing the hook: %w", err)
+	}
+	return nil
+}
+
+// emptyDataDir empties dataDir, left from a container that restarted, keeping the directory itself, and makes dirs
+// under it.
+func emptyDataDir(dataDir string, dirs ...string) error {
+	dirEntries, err := os.ReadDir(dataDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("reading %s: %w", dataDir, err)
+	}
+	for _, entry := range dirEntries {
+		if err := os.RemoveAll(filepath.Join(dataDir, entry.Name())); err != nil {
+			return fmt.Errorf("emptying %s: %w", dataDir, err)
+		}
+	}
+	for _, dir := range dirs {
+		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o700); err != nil {
+			return fmt.Errorf("making %s: %w", dir, err)
+		}
 	}
 	return nil
 }

@@ -19,17 +19,24 @@ import (
 // from the cache, and HEAD at main. It returns the repository's directory and what removes it, which
 // the request calls when it ends.
 func (s *Server) workspace(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot) (string, func(), error) {
-	dir, err := os.MkdirTemp(filepath.Join(s.cfg.DataDir, workDir), "repo-")
+	return workspace(ctx, s.cache, filepath.Join(s.cfg.DataDir, workDir), s.repoConfig(), repoID, snapshot)
+}
+
+// workspace builds a throwaway bare repository under root from snapshot, with config as its configuration and its
+// packs hard-linked from cache, which is on root's filesystem. It returns the repository's directory and what removes
+// it.
+func workspace(ctx context.Context, cache *cache, root, config string, repoID uuid.UUID, snapshot git.Snapshot) (string, func(), error) {
+	dir, err := os.MkdirTemp(root, "repo-")
 	if err != nil {
 		return "", nil, fmt.Errorf("making a throwaway repository: %w", err)
 	}
 	remove := func() { _ = os.RemoveAll(dir) } // the pod's end empties the directory anyway
-	if err := layout(dir, snapshot, s.repoConfig()); err != nil {
+	if err := layout(dir, snapshot, config); err != nil {
 		remove()
 		return "", nil, err
 	}
 	for _, pack := range snapshot.Packs {
-		if err := s.cache.link(ctx, repoID, pack, filepath.Join(dir, "objects", "pack")); err != nil {
+		if err := cache.link(ctx, repoID, pack, filepath.Join(dir, "objects", "pack")); err != nil {
 			remove()
 			return "", nil, err
 		}
