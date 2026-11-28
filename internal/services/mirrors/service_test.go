@@ -517,3 +517,31 @@ func TestMirrorPlan(t *testing.T) {
 		t.Errorf("Change() of a waiting mirror to paused = %+v, %v", got, err)
 	}
 }
+
+func TestMirrorSyncs(t *testing.T) {
+	f := newFixture(t)
+	var history []mirrors.PastSync
+	for i := range 3 {
+		history = append(history, mirrors.PastSync{ID: uuid.New(), Result: mirrors.ResultSynced, FinishedAt: f.store.Now.Add(-time.Duration(i) * time.Hour)})
+	}
+	f.store.History = map[uuid.UUID][]mirrors.PastSync{f.origin.ID: history}
+	first, err := f.service.Syncs(t.Context(), f.gwen, f.acme, f.website, f.origin.ID, mirrors.SyncCursor{}, 2)
+	if err != nil || len(first.Syncs) != 2 || first.Next != (mirrors.SyncCursor{FinishedAt: history[1].FinishedAt, ID: history[1].ID}) {
+		t.Fatalf("Syncs() as a Reader = %+v, %v, want the two newest and the cursor of the second", first, err)
+	}
+	if rest, err := f.service.Syncs(t.Context(), f.gwen, f.acme, f.website, f.origin.ID, first.Next, 2); err != nil || len(rest.Syncs) != 1 ||
+		rest.Syncs[0].ID != history[2].ID || rest.Next != (mirrors.SyncCursor{}) {
+		t.Errorf("Syncs() from the cursor = %+v, %v, want the oldest and no next page", rest, err)
+	}
+	if all, err := f.service.Syncs(t.Context(), f.gwen, f.acme, f.website, f.origin.ID, mirrors.SyncCursor{}, 0); err != nil || len(all.Syncs) != 3 {
+		t.Errorf("Syncs() with no limit = %+v, %v, want a default page", all, err)
+	}
+	var invalid *orgs.ValidationError
+	if _, err := f.service.Syncs(t.Context(), f.gwen, f.acme, f.website, f.origin.ID, mirrors.SyncCursor{}, mirrors.MaxSyncPage+1); !errors.As(err, &invalid) {
+		t.Errorf("Syncs() of too large a page = %v, want it refused as invalid", err)
+	}
+	_, err = f.service.Syncs(t.Context(), f.nia, f.acme, f.website, f.origin.ID, mirrors.SyncCursor{}, 0)
+	assertErr(t, err, mirrors.ErrNotFound)
+	_, err = f.service.Syncs(t.Context(), f.olivia, f.acme, f.docs, f.origin.ID, mirrors.SyncCursor{}, 0)
+	assertErr(t, err, mirrors.ErrNotFound)
+}

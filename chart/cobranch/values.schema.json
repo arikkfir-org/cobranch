@@ -607,6 +607,11 @@
           "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$",
           "description": "How long one push to a remote may take, such as 30m."
         },
+        "reconcileInterval": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$",
+          "description": "How often each mirror's remote is compared with its repository, such as 15m."
+        },
         "allowedCIDRs": {
           "type": "array",
           "items": {

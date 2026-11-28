@@ -8,10 +8,12 @@
   value: %s
 - name: COBRANCH_MIRRORS_PUSH_TIMEOUT
   value: %s
+- name: COBRANCH_MIRRORS_RECONCILE_INTERVAL
+  value: %s
 - name: COBRANCH_JOBS_EGRESS_EXCEPT
   value: %s
 - name: COBRANCH_MIRRORS_ALLOWED_CIDRS
-  value: %s` ($values.cache.size | quote) ($values.pushTimeout | quote) (join "," .Values.jobs.egress.except | quote) (join "," $values.allowedCIDRs | quote) }}
+  value: %s` ($values.cache.size | quote) ($values.pushTimeout | quote) ($values.reconcileInterval | default "15m" | quote) (join "," .Values.jobs.egress.except | quote) (join "," $values.allowedCIDRs | quote) }}
 {{- $data := dict "name" "mirrors" "mountPath" "/var/lib/cobranch/mirrors" "emptyDir" (dict "sizeLimit" $values.storage.sizeLimit) }}
 {{- include "cobranch.server" (dict "root" . "component" "mirror-worker" "values" $values "readsBlobs" true "service" false "env" $env "volumes" (list $data)) }}
 {{- end }}

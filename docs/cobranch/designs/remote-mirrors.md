@@ -121,7 +121,7 @@ Both, because each covers what the other can't.
 
 ![A mirror’s life: in sync until Cobranch changes or someone else does](remote-mirrors/states.svg)
 
-Every drift is an event naming the ref, what Cobranch expected and what it found, whether it was repaired or paused on.
+Every sync that finds drift is an event naming the refs, what Cobranch expected of each and what it found, and whether it was repaired or paused on.
 
 | Drift | Found by | Repair |
 | --- | --- | --- |
@@ -133,10 +133,20 @@ Every drift is an event naming the ref, what Cobranch expected and what it found
 | The remote's history rewritten by its host (a repository restored from backup, say) | The listing | The same as a foreign write |
 
 - **Repair is the default,** because a mirror that keeps someone else's commits is not a mirror. Each repair is an
-  event, `mirror.drifted`, naming the ref, what Cobranch expected and what it found; the Console lists them. The foreign
-  commit itself is not kept: whether its SHA can still be fetched from the remote is up to its host.
+  event, `mirror.drifted`, naming the refs (the first twenty; the mirror's history keeps them all), what Cobranch expected
+  of each and what it found; the Console lists them. The foreign commit itself is not kept: whether its SHA can still be
+  fetched from the remote is up to its host.
+- **What counts as drift.** Each sync compares its listing with what the last one left on the remote (`remote_refs`): a
+  ref the remote holds elsewhere, holds without the mirror having put it there, or lost. A ref already where the
+  repository has it is no drift, so a sync whose result was lost isn't taken for someone else's write, and neither is
+  what a push that failed halfway did write.
 - **Pause on drift instead,** per mirror, for a remote whose owner wants to look first: the mirror stops syncing and
-  waits for Sync now.
+  waits for Sync now. It turns `waiting`, with the repair as its plan, exactly as a first sync onto a remote that holds
+  history does ([rollout](#rollout)): Sync now confirms that plan, and what else is written to the
+  remote meanwhile leaves it waiting again.
+  Only that confirmation pushes the repair: a waiting mirror keeps what its last sync left, not what the remote holds
+  now, so one made active another way, paused and resumed or given a new credential, finds the same drift and waits
+  again.
 - **Drift is the alarm.** On a remote whose adapter enforces read-only, drift should never happen; one there means the
   remote's protection failed or was bypassed, and it raises the mirror's alert
   ([failures](#security-and-failure-modes)).
@@ -315,20 +325,20 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 
 | Where | What |
 | --- | --- |
-| REST | `GET`, `POST …/repos/{repo}/mirrors`; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what a waiting mirror's first sync would create, move and delete on the remote, as the worker last found it, changing nothing; `POST …/mirrors/{id}/syncs` (202, the mirror's `Location`), Sync now, which for a waiting mirror takes `planID`, the plan it confirms; `GET …/mirrors/{id}/syncs`, each sync's result and drift, with the history |
-| GraphQL | `repository.mirrors` and `repository.mirror`, each with its `plan`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
+| REST | `GET`, `POST …/repos/{repo}/mirrors`; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what a waiting mirror's first sync would create, move and delete on the remote, as the worker last found it, changing nothing; `POST …/mirrors/{id}/syncs` (202, the mirror's `Location`), Sync now, which for a waiting mirror takes `planID`, the plan it confirms; `GET …/mirrors/{id}/syncs`, a page of the mirror's history, newest first, each sync with its trigger, result, reason, the refs it created, moved and deleted, and the drift it found, the next page by `Link` |
+| GraphQL | `repository.mirrors` and `repository.mirror`, each with its `plan` and a page of its `syncs`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
-| Events | `mirror.synced`, `mirror.drifted`, `mirror.failed`, in the activity view and the audit trail |
+| Events | `mirror.synced`, for a sync that pushed; `mirror.drifted`; `mirror.failed`, once when a mirror starts failing, not for each retry; each by the mirror's own principal, in the activity view and the audit trail |
 | Metrics | Lag behind the repository, syncs by result, drift found; an alert for a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
-| Chart | Workload `mirror-worker`, with `urls.git`: `mirrorWorker.replicas` (two, or null for an autoscaler), `mirrorWorker.cache.size` and `mirrorWorker.storage.sizeLimit`, its packs' cache and disk, as the Git server's; `mirrorWorker.pushTimeout`; `mirrorWorker.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in; `mirrors.reconcileInterval` with the reconciler |
+| Chart | Workload `mirror-worker`, with `urls.git`: `mirrorWorker.replicas` (two, or null for an autoscaler), `mirrorWorker.cache.size` and `mirrorWorker.storage.sizeLimit`, its packs' cache and disk, as the Git server's; `mirrorWorker.pushTimeout`; `mirrorWorker.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in; `mirrorWorker.reconcileInterval`, how often each mirror is checked (15 minutes) |
 | Console | Settings · Mirrors: each mirror's remote, host, state, protection, last sync and lag, its drift and history; Add mirror (URL, detected host, credential, visibility, the publication check for a public one); Sync now, Pause, Delete. A "Mirrored to" link in the repository's header. Each screen is in Figma first |
 
 ## Data model
 
 | Table | Change |
 | --- | --- |
-| `mirrors` | New: `id`, `org_id`, `repo_id`, `principal_id`, `url`, `host` (`git`, `github`), `username`, `secret_id` (none for GitHub), `github_installation_id`, `ssh_host_key`, `visibility` (`private`, `public`), `on_drift` (`repair`, `pause`), `ca_certificate`, `state` (`waiting` for its first sync to be confirmed, `active`, `paused`, `deleting`), `plan`, `plan_id` and `confirmed_plan_id` (what a waiting mirror would do, what of the remote that overwrites, and the plan someone confirmed), `wanted_generation`, `synced_generation`, `due_at`, `lease_until`, `attempts`, `sync` (pending, syncing, in sync, failed) and `protection` (enforced, unverified, broken) with their reasons, `remote_refs` (what the last sync left), `checked_at`, `version`; policy `organization`, trigger `audit()` without `remote_refs` |
-| `mirror_syncs` | New: `id`, `org_id`, `mirror_id`, trigger, generation, started and finished, refs created, moved and deleted, drift found (ref, expected, found), result and reason; kept 30 days |
+| `mirrors` | New: `id`, `org_id`, `repo_id`, `principal_id`, `url`, `host` (`git`, `github`), `username`, `secret_id` (none for GitHub), `github_installation_id`, `ssh_host_key`, `visibility` (`private`, `public`), `on_drift` (`repair`, `pause`), `ca_certificate`, `state` (`waiting` for its first sync, or the repair of one that pauses on drift, to be confirmed, `active`, `paused`, `deleting`), `plan`, `plan_id` and `confirmed_plan_id` (what a waiting mirror would do, what of the remote that overwrites, and the plan someone confirmed), `wanted_generation`, `synced_generation`, `due_at`, `due_trigger` (what made it due: `push`, `reconcile`, `request`, `change`), `lease_until`, `attempts`, `sync` (pending, syncing, in sync, failed) and `protection` (enforced, unverified, broken) with their reasons, `remote_refs` (what the last sync left on the remote, by ref), `checked_at`, `version`; policy `organization`, trigger `audit()` without `remote_refs` |
+| `mirror_syncs` | New, a row for each sync that pushed, found drift, failed or left the mirror waiting, none for a check that found the remote as it should be: `id`, `org_id`, `mirror_id`, `trigger`, `generation`, `started_at` and `finished_at`, `created_count`, `moved_count` and `deleted_count`, `drift` (ref, expected, found), `result` (`synced`, `failed`, `waiting`) and `reason`; kept 30 days; policy `organization` |
 | `principals` | Kind `mirror` |
 | `roles` | `repo.mirrors.manage`, in Maintainer |
 | `installation_settings` | `mirrors` (`forbidden`, `allowed`) and its allowed hosts, empty for any; the GitHub App's ID, slug and private key, the key sealed as identity providers' secrets are |

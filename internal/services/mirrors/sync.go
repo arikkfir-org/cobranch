@@ -1,12 +1,15 @@
 package mirrors
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"time"
@@ -30,8 +33,33 @@ type Claimed struct {
 	Attempts int
 	// LeaseUntil is when the claim ends, and names the claim to Finish.
 	LeaseUntil time.Time
-	// ConfirmedPlanID names the plan someone confirmed for its first sync; empty when nobody did.
+	// ConfirmedPlanID names the plan someone confirmed for it; empty when nobody did.
 	ConfirmedPlanID string
+	// Trigger is what made it due.
+	Trigger Trigger
+	// RemoteRefs is what its last listing found on its remote, by ref: what the last sync left there. Nil for a
+	// remote no sync has left anything on yet.
+	RemoteRefs map[string]string
+}
+
+// Trigger is what made a mirror due its sync.
+type Trigger string
+
+// The triggers of a sync: a change to the repository's refs, the reconciler's schedule, a person's Sync now, and a
+// change to the mirror itself, its creation included.
+const (
+	TriggerPush      Trigger = "push"
+	TriggerReconcile Trigger = "reconcile"
+	TriggerRequest   Trigger = "request"
+	TriggerChange    Trigger = "change"
+)
+
+// Drift is a ref of a remote that someone else wrote: Expected is the SHA the mirror's last sync left it at and
+// Found the one it holds now, git.ZeroSHA for a ref the sync left absent or found deleted.
+type Drift struct {
+	Ref      string
+	Expected string
+	Found    string
 }
 
 // Outcome is how a sync ended.
@@ -42,11 +70,103 @@ type Outcome struct {
 	Checked bool
 	// Reason says why a sync failed; empty for one that didn't.
 	Reason string
-	// RetryAt is when a failed sync is due again; zero leaves the mirror until someone changes it.
-	RetryAt time.Time
+	// DueAt is when the mirror is due again: a failed sync's next attempt, or the reconciler's next check of one in
+	// sync; zero leaves the mirror until someone changes it.
+	DueAt time.Time
 	// Waiting is whether the sync left the mirror waiting for someone to confirm Plan, which it didn't carry out.
 	Waiting bool
 	Plan    []Command
+	// StartedAt is when the sync began.
+	StartedAt time.Time
+	// Pushed is the commands the sync ran on the remote.
+	Pushed []Command
+	// Drift is what the sync found that someone else wrote to the remote since the last one.
+	Drift []Drift
+	// RemoteRefs is what the sync knows the remote to hold now, by ref, when that is news: nil keeps what the mirror
+	// has.
+	RemoteRefs map[string]string
+}
+
+// Result is how a sync ended, as the mirror's history keeps it.
+type Result string
+
+// The results of a sync: the remote holds what the repository held, the sync failed, or it left the mirror waiting
+// for someone to confirm its plan.
+const (
+	ResultSynced  Result = "synced"
+	ResultFailed  Result = "failed"
+	ResultWaiting Result = "waiting"
+)
+
+// Result is how the sync ended.
+func (o Outcome) Result() Result {
+	switch {
+	case o.Synced:
+		return ResultSynced
+	case o.Waiting:
+		return ResultWaiting
+	}
+	return ResultFailed
+}
+
+// Counts counts the refs the sync created, moved and deleted on the remote.
+func (o Outcome) Counts() (createdCount, movedCount, deletedCount int) {
+	for _, c := range o.Pushed {
+		switch {
+		case c.Old == git.ZeroSHA:
+			createdCount++
+		case c.New == git.ZeroSHA:
+			deletedCount++
+		default:
+			movedCount++
+		}
+	}
+	return createdCount, movedCount, deletedCount
+}
+
+// HistoryTTL is how long a mirror's history keeps a sync.
+const HistoryTTL = 30 * 24 * time.Hour
+
+// SyncCursor is a point in a mirror's history, which a page starts before: a sync's end and its ID, which orders those
+// that ended together. The zero cursor is after the newest.
+type SyncCursor struct {
+	FinishedAt time.Time
+	ID         uuid.UUID
+}
+
+// SyncPage is a page of a mirror's history, newest first, and where its next page starts; the zero cursor after the
+// last.
+type SyncPage struct {
+	Syncs []PastSync
+	Next  SyncCursor
+}
+
+// DefaultSyncPage and MaxSyncPage are how many syncs a page of a mirror's history holds unasked, and at most.
+const (
+	DefaultSyncPage = 30
+	MaxSyncPage     = 100
+)
+
+// PastSync is a sync in a mirror's history: one that pushed, found drift, failed or left the mirror waiting.
+type PastSync struct {
+	ID      uuid.UUID
+	Trigger Trigger
+	// Generation is the generation of the repository the sync carried.
+	Generation            int64
+	StartedAt, FinishedAt time.Time
+	// CreatedCount, MovedCount and DeletedCount count the refs it created, moved and deleted on the remote.
+	CreatedCount, MovedCount, DeletedCount int
+	// Drift is what it found that someone else wrote to the remote.
+	Drift  []Drift
+	Result Result
+	// Reason says why it failed or waits; empty for one that synced.
+	Reason string
+}
+
+// Recorded reports whether the sync is one the mirror's history keeps: any but a check that found the remote as it
+// should be.
+func (o Outcome) Recorded() bool {
+	return !o.Synced || len(o.Pushed) > 0 || len(o.Drift) > 0
 }
 
 // SyncStore is what the database keeps for the mirror worker.
@@ -144,6 +264,55 @@ func Plan(wanted, remote []git.Ref, reservedNamespaces []string) []Command {
 	return commands
 }
 
+// held is refs by name, without those in reservedNamespaces.
+func held(refs []git.Ref, reservedNamespaces []string) map[string]string {
+	out := make(map[string]string, len(refs))
+	for _, r := range refs {
+		if !reserved(r.Name, reservedNamespaces) {
+			out[r.Name] = r.SHA
+		}
+	}
+	return out
+}
+
+// FindDrift lists what someone else wrote to a remote: each ref that remote holds elsewhere than left, what the
+// mirror's last sync left there, unless it is where wanted has it, which nobody needs to repair and a sync whose
+// result was lost leaves too. Sorted by ref; nil for a remote no sync has left anything on.
+func FindDrift(left, remote, wanted map[string]string) []Drift {
+	if left == nil {
+		return nil
+	}
+	var drift []Drift
+	for ref, found := range remote {
+		if expected, known := left[ref]; found != wanted[ref] && (!known || expected != found) {
+			drift = append(drift, Drift{Ref: ref, Expected: cmp.Or(expected, git.ZeroSHA), Found: found})
+		}
+	}
+	for ref, expected := range left {
+		if _, found := remote[ref]; !found && wanted[ref] != "" {
+			drift = append(drift, Drift{Ref: ref, Expected: expected, Found: git.ZeroSHA})
+		}
+	}
+	slices.SortFunc(drift, func(a, b Drift) int { return strings.Compare(a.Ref, b.Ref) })
+	return drift
+}
+
+// taken is what a remote that held before holds once it took the commands among attempted that after, its listing
+// since, shows it at: what a push that failed left there of the mirror's own, without what anyone else wrote
+// meanwhile.
+func taken(before, after map[string]string, attempted []Command) map[string]string {
+	out := maps.Clone(before)
+	for _, c := range attempted {
+		switch sha, found := after[c.Ref]; {
+		case c.New == git.ZeroSHA && !found:
+			delete(out, c.Ref)
+		case c.New != git.ZeroSHA && sha == c.New:
+			out[c.Ref] = c.New
+		}
+	}
+	return out
+}
+
 // overwrites reports whether commands change anything a remote already holds: a move or a delete.
 func overwrites(commands []Command) bool {
 	return slices.ContainsFunc(commands, func(c Command) bool { return c.Old != git.ZeroSHA })
@@ -168,6 +337,7 @@ const (
 	reasonNotGranted = "The mirror may not read its secret: someone who may grant secrets grants it Secret reader on it."
 	reasonNotEmpty   = "The remote already holds refs that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	reasonNotEqual   = "The remote doesn't hold what was pushed to it."
+	reasonDrifted    = "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."
 )
 
 // SyncSettings is how the mirror worker syncs.
@@ -176,6 +346,9 @@ type SyncSettings struct {
 	Lease time.Duration
 	// RetryMin and RetryMax bound the wait before a failed sync's next attempt, which doubles with each failure.
 	RetryMin, RetryMax time.Duration
+	// ReconcileInterval is how long a mirror in sync waits for its next check, a tenth more or less so that mirrors
+	// don't sync at once.
+	ReconcileInterval time.Duration
 }
 
 // Syncer syncs the mirrors that are due, one at a time: the mirror worker's domain.
@@ -186,12 +359,15 @@ type Syncer struct {
 	remotes     Remotes
 	settings    SyncSettings
 	now         func() time.Time
+	// spread picks where in [0, 1) a mirror's next check falls within the tenth around the interval.
+	spread func() float64
 }
 
 // NewSyncer returns a Syncer over store, reading repositories from snapshots and credentials as each mirror's own
 // principal, and reaching the remotes through remotes.
 func NewSyncer(store SyncStore, snapshots Snapshots, credentials Credentials, remotes Remotes, settings SyncSettings) *Syncer {
-	return &Syncer{store: store, snapshots: snapshots, credentials: credentials, remotes: remotes, settings: settings, now: time.Now}
+	return &Syncer{store: store, snapshots: snapshots, credentials: credentials, remotes: remotes, settings: settings, now: time.Now,
+		spread: rand.Float64}
 }
 
 // Process syncs the mirror that has been due longest, and reports whether one was due. A sync that fails is the
@@ -208,7 +384,9 @@ func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 		return false, nil
 	}
 	span.SetAttributes(orgAttr(claimed.OrgID), repoAttr(claimed.RepoID), mirrorAttr(claimed.ID))
+	startedAt := s.now()
 	outcome := s.sync(ctx, claimed)
+	outcome.StartedAt = startedAt
 	span.SetAttributes(attribute.Bool("cobranch.mirror.synced", outcome.Synced))
 	held, err := s.store.Finish(ctx, claimed, outcome)
 	if err != nil {
@@ -227,32 +405,77 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 		return s.failed(ctx, c, false, err)
 	}
 	if reason != "" {
-		return Outcome{Reason: reason, RetryAt: s.now().Add(s.settings.RetryMax)}
+		return Outcome{Reason: reason, DueAt: s.now().Add(s.settings.RetryMax)}
 	}
 	snapshot, err := s.snapshots.Snapshot(ctx, c.RepoID)
 	if err != nil {
 		return s.failed(ctx, c, false, fmt.Errorf("reading the repository: %w", err))
 	}
-	remote, err := s.remotes.List(ctx, target)
+	listed, err := s.remotes.List(ctx, target)
 	if err != nil {
 		return s.failed(ctx, c, false, err)
 	}
-	commands := Plan(snapshot.Refs, remote, c.Host.ReservedNamespaces())
-	if c.SyncedGeneration == 0 && c.SyncedAt.IsZero() && overwrites(commands) && PlanID(commands) != c.ConfirmedPlanID {
+	reservedNamespaces := c.Host.ReservedNamespaces()
+	remote, wanted := held(listed, reservedNamespaces), held(snapshot.Refs, reservedNamespaces)
+	commands := Plan(snapshot.Refs, listed, reservedNamespaces)
+	drift := FindDrift(c.RemoteRefs, remote, wanted)
+	confirmed := PlanID(commands) == c.ConfirmedPlanID
+	switch {
+	case c.SyncedGeneration == 0 && c.SyncedAt.IsZero() && overwrites(commands) && !confirmed:
 		return Outcome{Checked: true, Waiting: true, Plan: commands, Reason: reasonNotEmpty}
+	case len(drift) > 0 && c.OnDrift == OnDriftPause && !confirmed:
+		// The mirror keeps what its last sync left, not what the remote holds now: whatever makes it active again
+		// short of confirming this plan, a resume or a new credential, then finds the same drift and waits again.
+		return Outcome{Checked: true, Waiting: true, Plan: commands, Reason: reasonDrifted, Drift: drift}
 	}
 	if len(commands) > 0 {
-		if err := s.remotes.Push(ctx, target, c.RepoID, snapshot, commands); err != nil {
-			return s.failed(ctx, c, true, err)
-		}
-		if remote, err = s.remotes.List(ctx, target); err != nil {
-			return s.failed(ctx, c, true, err)
-		}
-		if left := Plan(snapshot.Refs, remote, c.Host.ReservedNamespaces()); len(left) > 0 {
-			return s.failed(ctx, c, true, &RemoteError{Message: reasonNotEqual, Moved: true})
+		if o, ok := s.push(ctx, c, target, snapshot, commands, remote, drift); !ok {
+			return o
 		}
 	}
-	return Outcome{Synced: true, Checked: true}
+	return Outcome{Synced: true, Checked: true, Pushed: commands, Drift: drift, DueAt: s.nextCheck(), RemoteRefs: news(wanted, c)}
+}
+
+// news is refs when it isn't what c already knows its remote to hold, and nil when it is.
+func news(refs map[string]string, c Claimed) map[string]string {
+	if c.RemoteRefs != nil && maps.Equal(refs, c.RemoteRefs) {
+		return nil
+	}
+	return refs
+}
+
+// push runs commands on c's remote, which held remote, and checks the remote then holds the snapshot's refs. It
+// reports whether it does, and otherwise how the sync failed: with the drift found before the push, and what of the
+// push the remote took all the same, so that the next sync tells it from what someone else wrote.
+func (s *Syncer) push(ctx context.Context, c Claimed, target Target, snapshot git.Snapshot, commands []Command, remote map[string]string, drift []Drift) (Outcome, bool) {
+	reservedNamespaces := c.Host.ReservedNamespaces()
+	pushErr := s.remotes.Push(ctx, target, c.RepoID, snapshot, commands)
+	listed, listErr := s.remotes.List(ctx, target)
+	if pushErr == nil && listErr == nil && len(Plan(snapshot.Refs, listed, reservedNamespaces)) == 0 {
+		return Outcome{}, true
+	}
+	err := pushErr
+	if err == nil {
+		err = listErr
+	}
+	if err == nil {
+		err = &RemoteError{Message: reasonNotEqual, Moved: true}
+	}
+	o := s.failed(ctx, c, true, err)
+	o.Drift = drift
+	if listErr == nil {
+		remote = taken(remote, held(listed, reservedNamespaces), commands)
+	}
+	if listErr == nil || len(drift) > 0 {
+		o.RemoteRefs = news(remote, c)
+	}
+	return o, false
+}
+
+// nextCheck is when a mirror found in sync now is due its next check: the reconcile interval on, a tenth more or less.
+func (s *Syncer) nextCheck() time.Time {
+	interval := s.settings.ReconcileInterval
+	return s.now().Add(interval - interval/10 + time.Duration(s.spread()*float64(interval/5)))
 }
 
 // target is where c pushes, with its credential as its own principal receives it; or the reason it can't sync yet,
@@ -290,6 +513,6 @@ func (s *Syncer) failed(ctx context.Context, c Claimed, checked bool, err error)
 	} else {
 		slog.ErrorContext(ctx, "Syncing a mirror failed", "error", err, "mirror", c.ID)
 	}
-	o.RetryAt = s.now().Add(wait)
+	o.DueAt = s.now().Add(wait)
 	return o
 }

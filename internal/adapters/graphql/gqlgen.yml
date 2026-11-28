@@ -128,6 +128,7 @@ models:
   Mirror:
     fields:
       plan: { resolver: true }
+      syncs: { resolver: true }
   Environment:
     fields:
       deliveries: { resolver: true }

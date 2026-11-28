@@ -27,6 +27,8 @@ type Store struct {
 	BeforeChange func()
 	// Plans holds the plan each waiting mirror waits on.
 	Plans map[uuid.UUID]mirrors.AwaitedPlan
+	// History holds each mirror's past syncs, newest first.
+	History map[uuid.UUID][]mirrors.PastSync
 	// Now is the time the store writes.
 	Now time.Time
 }
@@ -162,6 +164,15 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 	s.Mirrors = slices.Delete(s.Mirrors, i, i+1)
 	s.Events = append(s.Events, "mirror.deleted")
 	return nil
+}
+
+// Syncs lists the mirror's history from History, which holds it newest first, from before.
+func (s *Store) Syncs(_ context.Context, id uuid.UUID, before mirrors.SyncCursor, limit int) ([]mirrors.PastSync, error) {
+	list := s.History[id]
+	if i := slices.IndexFunc(list, func(p mirrors.PastSync) bool { return p.ID == before.ID }); i >= 0 {
+		list = list[i+1:]
+	}
+	return list[:min(len(list), limit)], nil
 }
 
 // Plan reads the plan the mirror waits on.

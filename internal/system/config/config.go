@@ -386,6 +386,8 @@ type MirrorWorker struct {
 	// RetryMin and RetryMax bound the wait before a failed sync's next attempt, which doubles with each failure.
 	RetryMin time.Duration `envconfig:"MIRRORS_RETRY_MIN" default:"30s"`
 	RetryMax time.Duration `envconfig:"MIRRORS_RETRY_MAX" default:"15m"`
+	// ReconcileInterval is how often a mirror in sync is compared with its remote again.
+	ReconcileInterval time.Duration `envconfig:"MIRRORS_RECONCILE_INTERVAL" default:"15m"`
 	// EgressExcept are the address ranges runs may not reach, which mirrors' remotes may not be in either, and
 	// AllowedCIDRs the ranges of those where a remote may be all the same: a private Git host's.
 	EgressExcept    []string      `envconfig:"JOBS_EGRESS_EXCEPT"`
@@ -401,6 +403,9 @@ func LoadMirrorWorker() (MirrorWorker, error) {
 	}
 	if c.RetryMin <= 0 || c.RetryMax < c.RetryMin {
 		return MirrorWorker{}, fmt.Errorf("COBRANCH_MIRRORS_RETRY_MIN is %s and COBRANCH_MIRRORS_RETRY_MAX %s: a wait, and one at least as long", c.RetryMin, c.RetryMax)
+	}
+	if c.ReconcileInterval <= 0 {
+		return MirrorWorker{}, fmt.Errorf("COBRANCH_MIRRORS_RECONCILE_INTERVAL is %s: how long a mirror waits for its next check", c.ReconcileInterval)
 	}
 	return c, nil
 }

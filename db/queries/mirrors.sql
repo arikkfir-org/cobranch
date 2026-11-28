@@ -45,6 +45,7 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 -- One on another remote also forgets what its last sync and inspection said of the remote it left.
 -- A stale or paused one also drops the lease of a sync in flight, whose result is then of a mirror that no longer is.
 -- A stale one forgets its plan and the one confirmed, which were of the remote it left, and waits no longer.
+-- One resumed is due its check at once, whatever its repository did meanwhile.
 -- name: ChangeMirror :one
 UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secret_id)::uuid, ssh_host_key = sqlc.narg(ssh_host_key),
     ca_certificate = sqlc.narg(ca_certificate), visibility = @visibility, on_drift = @on_drift,
@@ -54,8 +55,10 @@ UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secre
     confirmed_plan_id = CASE WHEN @stale::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN @stale::bool THEN 0 ELSE synced_generation END,
     due_at = CASE WHEN @state::text = 'paused' THEN NULL
-                  WHEN @stale::bool OR (state = 'paused' AND wanted_generation > synced_generation) THEN now()
+                  WHEN @stale::bool OR state = 'paused' THEN now()
                   ELSE due_at END,
+    due_trigger = CASE WHEN @state::text <> 'paused' AND (@stale::bool OR state = 'paused') THEN 'change' ELSE due_trigger END,
+    remote_refs = CASE WHEN url <> @url THEN NULL ELSE remote_refs END,
     lease_until = CASE WHEN @stale::bool OR @state::text = 'paused' THEN NULL ELSE lease_until END,
     attempts = CASE WHEN @stale::bool THEN 0 ELSE attempts END,
     sync = CASE WHEN @stale::bool THEN 'pending' ELSE sync END,
@@ -85,7 +88,7 @@ DELETE FROM grants WHERE principal_id = @principal_id AND scope = 'secret';
 -- WantMirrors marks the repository's mirrors behind it, as its refs move: each wants one generation more, and an
 -- active one is due two seconds on at the latest, so a burst of pushes is one sync.
 -- name: WantMirrors :exec
-UPDATE mirrors SET wanted_generation = wanted_generation + 1,
+UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push',
     due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
     sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
@@ -103,13 +106,15 @@ WHERE id = (
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
-    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id;
+    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs;
 
 -- FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
 -- carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
--- one that failed is due again at retry_at, or not at all without one, until someone changes it. One that found a
--- remote whose history its first sync would overwrite leaves the mirror waiting, with its plan, due nothing until
--- someone confirms it.
+-- otherwise it is due its next check at due_at, as the reconciler has it. One that failed is due again at due_at, or
+-- not at all without one, until someone changes it. One that found a remote whose history its first sync would
+-- overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
+-- with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
+-- holds now.
 -- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
     state = CASE WHEN @waiting::bool THEN 'waiting' ELSE state END,
@@ -124,8 +129,10 @@ UPDATE mirrors SET lease_until = NULL,
     synced_at = CASE WHEN @synced::bool THEN now() ELSE synced_at END,
     checked_at = CASE WHEN @checked::bool THEN now() ELSE checked_at END,
     due_at = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
-                  WHEN @synced::bool THEN NULL
-                  ELSE sqlc.narg(retry_at)::timestamptz END
+                  ELSE sqlc.narg(due_at)::timestamptz END,
+    due_trigger = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN 'push'
+                       WHEN @synced::bool THEN 'reconcile' ELSE due_trigger END,
+    remote_refs = coalesce(sqlc.narg(remote_refs)::jsonb, remote_refs)
 WHERE id = @id AND lease_until = @lease_until;
 
 -- MirrorPlan reads what a mirror's first sync waits to do on its remote, as the worker last found it.
@@ -136,7 +143,7 @@ SELECT plan, plan_id, checked_at FROM mirrors WHERE id = $1;
 -- its ID, which the mirror then carries out. It answers no row for a paused mirror, or a plan that is no longer the
 -- mirror's.
 -- name: SyncMirror :one
-UPDATE mirrors SET state = 'active', due_at = now(), attempts = 0,
+UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', attempts = 0,
     confirmed_plan_id = CASE WHEN state = 'waiting' THEN plan_id ELSE confirmed_plan_id END,
     plan = NULL, plan_id = NULL,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
@@ -145,3 +152,21 @@ UPDATE mirrors SET state = 'active', due_at = now(), attempts = 0,
 WHERE id = @id AND (state = 'active' OR (state = 'waiting' AND plan_id = sqlc.narg(plan_id)::text))
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;
+
+-- InsertMirrorSync keeps a sync in its mirror's history.
+-- name: InsertMirrorSync :exec
+INSERT INTO mirror_syncs (org_id, mirror_id, trigger, generation, started_at, created_count, moved_count, deleted_count, drift, result, reason)
+VALUES (@org_id, @mirror_id, @trigger, @generation, @started_at, @created_count, @moved_count, @deleted_count, @drift, @result, sqlc.narg(reason));
+
+-- DeleteOldMirrorSyncs drops the syncs of a mirror's history that ended before a time.
+-- name: DeleteOldMirrorSyncs :exec
+DELETE FROM mirror_syncs WHERE mirror_id = @mirror_id AND finished_at < @before;
+
+-- MirrorSyncs lists a mirror's history, the newest sync first, from before the sync that before_at and before_id name,
+-- or from the newest without one.
+-- name: MirrorSyncs :many
+SELECT id, trigger, generation, started_at, finished_at, created_count, moved_count, deleted_count, drift, result, reason
+FROM mirror_syncs
+WHERE mirror_id = @mirror_id
+  AND (sqlc.narg(before_at)::timestamptz IS NULL OR (finished_at, id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))
+ORDER BY finished_at DESC, id DESC LIMIT @row_limit;

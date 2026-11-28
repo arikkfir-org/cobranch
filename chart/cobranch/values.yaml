@@ -318,6 +318,9 @@ mirrorWorker:
     sizeLimit: 20Gi
   # How long one push to a remote may take, such as 30m, before the sync fails and tries again later.
   pushTimeout: 30m
+  # How often each mirror's remote is compared with its repository, such as 15m, to put back what someone else wrote
+  # there; each check falls a tenth sooner or later, so mirrors don't sync at once.
+  reconcileInterval: 15m
   # Ranges of jobs.egress.except where remotes may be all the same, such as a Git host on your own network: the worker
   # checks each address it connects to, so a mirror reaches only what a job pod could, and these.
   allowedCIDRs: []

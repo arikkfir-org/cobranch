@@ -2,8 +2,10 @@ package rest
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -194,5 +196,54 @@ func TestMirrorsAPISync(t *testing.T) {
 				f.mirrorStore.Mirrors[0].State = mirrors.StatePaused
 			}},
 		{name: "sync one as a Reader", viewer: maxim, before: withMirror, method: "POST", path: fixed(originPath + "/syncs"), wantStatus: 403, wantCode: "auth.forbidden"},
+	})
+}
+
+// withHistory is withMirror, with a repair and the failure before it in the mirror's history.
+func withHistory(f *orgFixture) {
+	withMirror(f)
+	f.mirrorStore.History = map[uuid.UUID][]mirrors.PastSync{originID: {
+		{ID: uuid.MustParse("00000000-0000-7000-8000-00000000bb02"), Trigger: mirrors.TriggerReconcile, StartedAt: now, FinishedAt: now.Add(time.Second),
+			Result: mirrors.ResultSynced, MovedCount: 1, DeletedCount: 1, Drift: []mirrors.Drift{
+				{Ref: "refs/heads/main", Expected: strings.Repeat("a", 40), Found: strings.Repeat("f", 40)},
+				{Ref: "refs/heads/stray", Expected: git.ZeroSHA, Found: strings.Repeat("e", 40)}}},
+		{ID: uuid.MustParse("00000000-0000-7000-8000-00000000bb01"), Trigger: mirrors.TriggerPush, StartedAt: now.Add(-time.Hour), FinishedAt: now.Add(-time.Hour),
+			Result: mirrors.ResultFailed, Reason: "the remote refused the token"},
+	}}
+}
+
+// TestMirrorsAPIHistory reads a mirror's history.
+func TestMirrorsAPIHistory(t *testing.T) {
+	second := "?cursor=" + strconv.FormatInt(now.Add(time.Second).UnixMicro(), 10) + ".00000000-0000-7000-8000-00000000bb02&limit=1"
+	runOrgCases(t, []orgCase{
+		{name: "the first page, as a Reader", viewer: maxim, before: withHistory, method: "GET", path: fixed(originPath + "/syncs?limit=1"), wantStatus: 200,
+			wantHeader: http.Header{"Link": []string{`<` + second + `>; rel="next"`}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[struct{ Syncs []MirrorPastSync }](t, body).Syncs
+				if len(got) != 1 || got[0].Trigger != MirrorPastSyncTriggerReconcile || got[0].Result != MirrorPastSyncResultSynced || got[0].Reason != nil || got[0].MovedCount != 1 ||
+					got[0].DeletedCount != 1 || len(got[0].Drift) != 2 || got[0].Drift[0].ExpectedSHA == nil || got[0].Drift[1].ExpectedSHA != nil ||
+					got[0].Drift[1].FoundSHA == nil {
+					t.Errorf("the page is %s", body)
+				}
+			}},
+		{name: "the page its Link names", viewer: maxim, before: withHistory, method: "GET", path: fixed(originPath + "/syncs" + second), wantStatus: 200,
+			wantHeader: http.Header{"Link": nil},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[struct{ Syncs []MirrorPastSync }](t, body).Syncs
+				if len(got) != 1 || got[0].Result != MirrorPastSyncResultFailed || got[0].Reason == nil || len(got[0].Drift) != 0 {
+					t.Errorf("the page is %s", body)
+				}
+			}},
+		{name: "a mirror with no history", viewer: maxim, before: withMirror, method: "GET", path: fixed(originPath + "/syncs"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := strings.TrimSpace(string(body)); got != `{"syncs":[]}` {
+					t.Errorf("the page is %s", got)
+				}
+			}},
+		{name: "a cursor that isn't one", viewer: maxim, before: withHistory, method: "GET", path: fixed(originPath + "/syncs?cursor=newest"), wantStatus: 400,
+			wantCode: "cursor.invalid"},
+		{name: "too large a page", viewer: maxim, before: withHistory, method: "GET", path: fixed(originPath + "/syncs?limit=101"), wantStatus: 400},
+		{name: "a mirror that isn't there", viewer: olivia, before: withMirror, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/mirrors/" + uuid.NewString() + "/syncs"), wantStatus: 404, wantCode: "mirror.not_found"},
 	})
 }

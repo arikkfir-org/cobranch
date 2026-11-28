@@ -583,7 +583,7 @@ func TestLoadMirrorWorker(t *testing.T) {
 		{name: "defaults", env: map[string]string{"COBRANCH_DATABASE_URL": "postgres://db/cobranch"}, check: func(c MirrorWorker) bool {
 			return c.DatabaseURL == "postgres://db/cobranch" && c.DataDir == "/var/lib/cobranch/mirrors" && c.CacheSize == 10<<30 && c.PollInterval == 2*time.Second &&
 				c.ListTimeout == time.Minute && c.PushTimeout == 30*time.Minute && c.RetryMin == 30*time.Second && c.RetryMax == 15*time.Minute &&
-				len(c.EgressExcept) == 0 && len(c.AllowedCIDRs) == 0
+				c.ReconcileInterval == 15*time.Minute && len(c.EgressExcept) == 0 && len(c.AllowedCIDRs) == 0
 		}},
 		{name: "the ranges remotes may not be in, and those they may", env: map[string]string{"COBRANCH_JOBS_EGRESS_EXCEPT": "10.0.0.0/8,192.168.0.0/16",
 			"COBRANCH_MIRRORS_ALLOWED_CIDRS": "10.20.0.0/16"}, check: func(c MirrorWorker) bool {
@@ -591,6 +591,7 @@ func TestLoadMirrorWorker(t *testing.T) {
 		}},
 		{name: "a longest wait shorter than the shortest", env: map[string]string{"COBRANCH_MIRRORS_RETRY_MIN": "1h"}, wantErr: true},
 		{name: "a cache size that isn't one", env: map[string]string{"COBRANCH_MIRRORS_CACHE_SIZE": "lots"}, wantErr: true},
+		{name: "no time between a mirror's checks", env: map[string]string{"COBRANCH_MIRRORS_RECONCILE_INTERVAL": "0s"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

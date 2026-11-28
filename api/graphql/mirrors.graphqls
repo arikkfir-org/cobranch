@@ -41,7 +41,7 @@ enum MirrorOnDrift {
 
 "Whether a mirror syncs."
 enum MirrorState {
-  "Its first sync found a remote that already holds refs it would move or delete, and waits for someone to confirm its plan."
+  "Its first sync found a remote that already holds refs it would move or delete, or, set to pause on drift, a sync found what someone else wrote there: it waits for someone to confirm its plan."
   WAITING
   ACTIVE
   PAUSED
@@ -66,19 +66,19 @@ enum MirrorProtection {
   BROKEN
 }
 
-"What a waiting mirror's first sync would do on its remote, as Cobranch last found it."
+"What a waiting mirror's sync would do on its remote, as Cobranch last found it: its first sync, or the repair of a mirror that pauses on drift."
 type MirrorPlan {
   "Names what of the remote the plan overwrites, which a confirmation names; null for a mirror that waits for none."
   id: ID
   "When Cobranch listed the remote."
   checkedAt: Time
-  "What the first sync would do to each branch and tag of the remote, by ref."
+  "What the sync would do to each ref of the remote."
   changes: [MirrorPlanChange!]!
 }
 
 "What a mirror's plan does to one ref of its remote."
 type MirrorPlanChange {
-  "The branch's or the tag's full ref, such as refs/heads/main."
+  "The ref's full name, such as refs/heads/main."
   ref: String!
   action: MirrorPlanAction!
   "The commit the remote holds at the ref; null for a create."
@@ -97,9 +97,68 @@ enum MirrorPlanAction {
   DELETE
 }
 
+"A page of a mirror's history."
+type MirrorSyncPage {
+  syncs: [MirrorPastSync!]!
+  "Where the next page starts, as syncs' after; null after the last page."
+  nextCursor: String
+}
+
+"A sync in a mirror's history."
+type MirrorPastSync {
+  id: ID!
+  trigger: MirrorSyncTrigger!
+  startedAt: Time!
+  finishedAt: Time!
+  result: MirrorSyncResult!
+  "Why it failed or waits; null for one that synced."
+  reason: String
+  "How many refs it created on the remote."
+  createdCount: Int!
+  "How many refs of the remote it moved."
+  movedCount: Int!
+  "How many refs of the remote it deleted."
+  deletedCount: Int!
+  "What it found that someone else wrote to the remote since the sync before it. A sync that synced put each back; one that waits or failed didn't."
+  drift: [MirrorDrift!]!
+}
+
+"What made a mirror due a sync."
+enum MirrorSyncTrigger {
+  "A change to the repository's refs."
+  PUSH
+  "The scheduled check of the remote."
+  RECONCILE
+  "Someone's Sync now."
+  REQUEST
+  "A change to the mirror itself, its creation included."
+  CHANGE
+}
+
+"How a sync of a mirror ended."
+enum MirrorSyncResult {
+  "The remote holds what the repository held."
+  SYNCED
+  FAILED
+  "The mirror waits for someone to confirm its plan."
+  WAITING
+}
+
+"A ref of a mirror's remote that someone else wrote."
+type MirrorDrift {
+  "The ref's full name, such as refs/heads/main."
+  ref: String!
+  "The commit the mirror had left the ref at; null for a ref someone else created."
+  expectedSHA: String
+  "The commit the sync found the ref at; null for a ref someone else deleted."
+  foundSHA: String
+}
+
 "A mirror of a repository: a remote Cobranch keeps equal to it."
 type Mirror {
-  "What its first sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read."
+  "A page of its history, newest first, for the last 30 days: the syncs that pushed to the remote, found what someone else wrote there, failed, or left it waiting; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. first is 1 to 100."
+  syncs(first: Int! = 30, after: String): MirrorSyncPage!
+  "What its sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read."
   plan: MirrorPlan!
   id: ID!
   organizationID: ID!

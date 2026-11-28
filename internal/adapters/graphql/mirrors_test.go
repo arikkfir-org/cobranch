@@ -1,8 +1,10 @@
 package graphql
 
 import (
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -164,5 +166,37 @@ func TestMirrorsSync(t *testing.T) {
 			wantCode: conflict, wantReason: "mirror.plan_unconfirmed"},
 		{name: "sync one now", viewer: olivia, document: onOrigin("syncMirror", ``, ` { state sync }`), want: []string{`"state":"ACTIVE","sync":"PENDING"`}},
 		{name: "sync one as a Reader", viewer: maxim, document: onOrigin("syncMirror", ``, ` { id }`), wantCode: forbidden},
+	})
+}
+
+// TestMirrorsHistory reads a mirror's history.
+func TestMirrorsHistory(t *testing.T) {
+	repairID, failureID := uuid.MustParse("00000000-0000-7000-8000-00000000bb02"), uuid.MustParse("00000000-0000-7000-8000-00000000bb01")
+	history := func(f *orgFixture) {
+		f.withMirror()
+		f.mirrorStore.History = map[uuid.UUID][]mirrors.PastSync{originID: {
+			{ID: repairID, Trigger: mirrors.TriggerReconcile, StartedAt: now, FinishedAt: now.Add(time.Second), Result: mirrors.ResultSynced, MovedCount: 1,
+				Drift: []mirrors.Drift{{Ref: "refs/heads/main", Expected: strings.Repeat("a", 40), Found: strings.Repeat("f", 40)},
+					{Ref: "refs/heads/stray", Expected: git.ZeroSHA, Found: strings.Repeat("e", 40)}}},
+			{ID: failureID, Trigger: mirrors.TriggerPush, StartedAt: now.Add(-time.Hour), FinishedAt: now.Add(-time.Hour), Result: mirrors.ResultFailed,
+				Reason: "the remote refused the token"},
+		}}
+	}
+	syncs := func(args, selection string) func(f *orgFixture) string {
+		return func(f *orgFixture) string {
+			history(f)
+			return `{ organization(slug: "acme") { repository(slug: "website") { mirror(id: "` + originID.String() + `") { syncs` + args + selection + ` } } } }`
+		}
+	}
+	cursor := strconv.FormatInt(now.Add(time.Second).UnixMicro(), 10) + "." + repairID.String()
+	runOrgCases(t, []orgCase{
+		{name: "the first page, as a Reader", viewer: maxim,
+			document: syncs(`(first: 1)`, ` { nextCursor syncs { trigger result reason movedCount drift { ref expectedSHA foundSHA } } }`),
+			want: []string{`"nextCursor":"` + cursor + `"`, `"trigger":"RECONCILE","result":"SYNCED","reason":null,"movedCount":1`,
+				`{"ref":"refs/heads/stray","expectedSHA":null,"foundSHA":"` + strings.Repeat("e", 40) + `"}`}},
+		{name: "the page its cursor names", viewer: maxim, document: syncs(`(first: 1, after: "`+cursor+`")`, ` { nextCursor syncs { id trigger result reason } }`),
+			want: []string{`"nextCursor":null,"syncs":[{"id":"` + failureID.String() + `","trigger":"PUSH","result":"FAILED","reason":"the remote refused the token"}]`}},
+		{name: "a cursor that isn't one", viewer: maxim, document: syncs(`(after: "newest")`, ` { nextCursor }`), wantCode: badUserInput, wantReason: "cursor.invalid"},
+		{name: "too large a page", viewer: maxim, document: syncs(`(first: 101)`, ` { nextCursor }`), wantCode: badUserInput},
 	})
 }
