@@ -24,6 +24,8 @@ import (
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/issues/issuestest"
+	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/mirrors/mirrorstest"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
 	"cobranch.dev/internal/services/overview"
@@ -68,6 +70,8 @@ type orgFixture struct {
 	scout            agents.Agent
 	secretStore      *secretstest.Store
 	secrets          *secrets.Service
+	mirrorStore      *mirrorstest.Store
+	mirrors          *mirrors.Service
 	artifactStore    *artifactstest.Store
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
@@ -195,6 +199,8 @@ func (f *orgFixture) addChats() {
 func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
+	f.mirrorStore = mirrorstest.NewStore(store)
+	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store))
 }
 
 // shaOf is the object name of 40 letter's.
@@ -205,7 +211,7 @@ func (f *orgFixture) query(viewer *auth.Authentication, document string) string 
 	req := httptest.NewRequest("POST", "/", strings.NewReader(`{"query":`+jsonString(document)+`}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", "", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, NewHandler("v1", "", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.artifacts, f.overview)).ServeHTTP(rec, req)
 	return rec.Body.String()
 }
 
@@ -408,7 +414,7 @@ func TestOrganizationsSubscription(t *testing.T) {
 	f.service.WithNotifier(notifier)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	srv := httptest.NewServer(as(&f.nia, NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.artifacts, f.overview)))
+	srv := httptest.NewServer(as(&f.nia, NewHandler("v1", "https://console.example.com", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.artifacts, f.overview)))
 	defer srv.Close()
 	conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "https://console.example.com")
 	if err != nil {

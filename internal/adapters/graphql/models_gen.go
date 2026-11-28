@@ -1162,6 +1162,63 @@ type MergedHead struct {
 	Sha    string `json:"sha"`
 }
 
+// A mirror of a repository: a remote Cobranch keeps equal to it.
+type Mirror struct {
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationID"`
+	RepositoryID   string `json:"repositoryID"`
+	// Its own principal, which receives its secret.
+	PrincipalID string `json:"principalID"`
+	// The remote, over HTTPS or SSH, without credentials.
+	URL  string     `json:"url"`
+	Host MirrorHost `json:"host"`
+	// Who it signs in to the remote as.
+	Username string `json:"username"`
+	// The secret that holds its token or private key; null once that secret is deleted.
+	SecretID *string `json:"secretID,omitempty"`
+	// Whether its principal may read its secret; until it may, the mirror doesn't sync.
+	CredentialGranted bool `json:"credentialGranted"`
+	// The public key its SSH remote must present, as a known_hosts line has it without the host.
+	SSHHostKey *string `json:"sshHostKey,omitempty"`
+	// The PEM certificates its HTTPS remote's own is checked against, besides the system's.
+	CaCertificate *string          `json:"caCertificate,omitempty"`
+	Visibility    MirrorVisibility `json:"visibility"`
+	OnDrift       MirrorOnDrift    `json:"onDrift"`
+	State         MirrorState      `json:"state"`
+	Sync          MirrorSync       `json:"sync"`
+	// Why its last sync failed; null otherwise.
+	SyncReason *string `json:"syncReason,omitempty"`
+	// When the remote last held what the repository held; null before the first sync.
+	SyncedAt   *time.Time       `json:"syncedAt,omitempty"`
+	Protection MirrorProtection `json:"protection"`
+	// What its host's last inspection found wrong; null otherwise.
+	ProtectionReason *string `json:"protectionReason,omitempty"`
+	// When the remote was last compared with the repository; null before the first.
+	CheckedAt *time.Time `json:"checkedAt,omitempty"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who added it; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// Who last changed it; null once they are gone.
+	UpdatedByID *string   `json:"updatedByID,omitempty"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+// What changes a mirror: each field left out keeps what the mirror has.
+type MirrorChange struct {
+	URL      *string `json:"url,omitempty"`
+	Username *string `json:"username,omitempty"`
+	SecretID *string `json:"secretID,omitempty"`
+	// An empty string clears it.
+	SSHHostKey *string `json:"sshHostKey,omitempty"`
+	// An empty string clears it.
+	CaCertificate *string           `json:"caCertificate,omitempty"`
+	Visibility    *MirrorVisibility `json:"visibility,omitempty"`
+	OnDrift       *MirrorOnDrift    `json:"onDrift,omitempty"`
+	State         *MirrorState      `json:"state,omitempty"`
+}
+
 // One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
 type Model struct {
 	Provider string `json:"provider"`
@@ -1279,6 +1336,24 @@ type NewArtifactVersion struct {
 	Body string `json:"body"`
 	// Why it was written, at most 500 characters.
 	Note *string `json:"note,omitempty"`
+}
+
+// What makes a mirror.
+type NewMirror struct {
+	// The remote: https://host/path, ssh://host/path or user@host:path, without a password.
+	URL string `json:"url"`
+	// Who it signs in as; git when left out, or the user the remote names.
+	Username *string `json:"username,omitempty"`
+	// One of the organization's own secrets or the repository's, holding the token or the private key.
+	SecretID string `json:"secretID"`
+	// The public key an SSH remote must present; an SSH remote needs one.
+	SSHHostKey *string `json:"sshHostKey,omitempty"`
+	// PEM certificates to check an HTTPS remote's own against, besides the system's.
+	CaCertificate *string `json:"caCertificate,omitempty"`
+	// PRIVATE when left out.
+	Visibility *MirrorVisibility `json:"visibility,omitempty"`
+	// REPAIR when left out.
+	OnDrift *MirrorOnDrift `json:"onDrift,omitempty"`
 }
 
 // What makes a secret.
@@ -1639,6 +1714,10 @@ type Repository struct {
 	Runs *RunPage `json:"runs"`
 	// One of the repository's runs by number: null unless it is there; takes repo.read.
 	Run *Run `json:"run,omitempty"`
+	// The repository's mirrors, by remote; takes repo.read.
+	Mirrors []*Mirror `json:"mirrors"`
+	// One of the repository's mirrors, or null when it has none by this ID; takes repo.read.
+	Mirror *Mirror `json:"mirror,omitempty"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
@@ -3833,6 +3912,353 @@ func (e *MergeMethod) UnmarshalJSON(b []byte) error {
 }
 
 func (e MergeMethod) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The kind of host a mirror's remote is on.
+type MirrorHost string
+
+const (
+	// Any Git remote, which Cobranch pushes to and can't protect.
+	MirrorHostGit MirrorHost = "GIT"
+)
+
+var AllMirrorHost = []MirrorHost{
+	MirrorHostGit,
+}
+
+func (e MirrorHost) IsValid() bool {
+	switch e {
+	case MirrorHostGit:
+		return true
+	}
+	return false
+}
+
+func (e MirrorHost) String() string {
+	return string(e)
+}
+
+func (e *MirrorHost) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorHost(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorHost", str)
+	}
+	return nil
+}
+
+func (e MirrorHost) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorHost) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorHost) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a mirror does with what others write to its remote.
+type MirrorOnDrift string
+
+const (
+	// Writes the repository over it.
+	MirrorOnDriftRepair MirrorOnDrift = "REPAIR"
+	// Pauses, and leaves it for a person.
+	MirrorOnDriftPause MirrorOnDrift = "PAUSE"
+)
+
+var AllMirrorOnDrift = []MirrorOnDrift{
+	MirrorOnDriftRepair,
+	MirrorOnDriftPause,
+}
+
+func (e MirrorOnDrift) IsValid() bool {
+	switch e {
+	case MirrorOnDriftRepair, MirrorOnDriftPause:
+		return true
+	}
+	return false
+}
+
+func (e MirrorOnDrift) String() string {
+	return string(e)
+}
+
+func (e *MirrorOnDrift) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorOnDrift(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorOnDrift", str)
+	}
+	return nil
+}
+
+func (e MirrorOnDrift) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorOnDrift) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorOnDrift) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Whether a mirror's host keeps everyone but Cobranch from writing to it.
+type MirrorProtection string
+
+const (
+	MirrorProtectionEnforced MirrorProtection = "ENFORCED"
+	// The host can't say: a plain Git remote.
+	MirrorProtectionUnverified MirrorProtection = "UNVERIFIED"
+	// The host lets others write, for protectionReason.
+	MirrorProtectionBroken MirrorProtection = "BROKEN"
+)
+
+var AllMirrorProtection = []MirrorProtection{
+	MirrorProtectionEnforced,
+	MirrorProtectionUnverified,
+	MirrorProtectionBroken,
+}
+
+func (e MirrorProtection) IsValid() bool {
+	switch e {
+	case MirrorProtectionEnforced, MirrorProtectionUnverified, MirrorProtectionBroken:
+		return true
+	}
+	return false
+}
+
+func (e MirrorProtection) String() string {
+	return string(e)
+}
+
+func (e *MirrorProtection) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorProtection(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorProtection", str)
+	}
+	return nil
+}
+
+func (e MirrorProtection) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorProtection) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorProtection) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Whether a mirror syncs.
+type MirrorState string
+
+const (
+	MirrorStateActive MirrorState = "ACTIVE"
+	MirrorStatePaused MirrorState = "PAUSED"
+)
+
+var AllMirrorState = []MirrorState{
+	MirrorStateActive,
+	MirrorStatePaused,
+}
+
+func (e MirrorState) IsValid() bool {
+	switch e {
+	case MirrorStateActive, MirrorStatePaused:
+		return true
+	}
+	return false
+}
+
+func (e MirrorState) String() string {
+	return string(e)
+}
+
+func (e *MirrorState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorState", str)
+	}
+	return nil
+}
+
+func (e MirrorState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a mirror's last sync left it.
+type MirrorSync string
+
+const (
+	// It has yet to carry the repository's latest refs.
+	MirrorSyncPending MirrorSync = "PENDING"
+	MirrorSyncSyncing MirrorSync = "SYNCING"
+	MirrorSyncInSync  MirrorSync = "IN_SYNC"
+	// Its last sync failed, for syncReason.
+	MirrorSyncFailed MirrorSync = "FAILED"
+)
+
+var AllMirrorSync = []MirrorSync{
+	MirrorSyncPending,
+	MirrorSyncSyncing,
+	MirrorSyncInSync,
+	MirrorSyncFailed,
+}
+
+func (e MirrorSync) IsValid() bool {
+	switch e {
+	case MirrorSyncPending, MirrorSyncSyncing, MirrorSyncInSync, MirrorSyncFailed:
+		return true
+	}
+	return false
+}
+
+func (e MirrorSync) String() string {
+	return string(e)
+}
+
+func (e *MirrorSync) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorSync(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorSync", str)
+	}
+	return nil
+}
+
+func (e MirrorSync) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorSync) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorSync) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Who reads a mirror's remote.
+type MirrorVisibility string
+
+const (
+	MirrorVisibilityPrivate MirrorVisibility = "PRIVATE"
+	MirrorVisibilityPublic  MirrorVisibility = "PUBLIC"
+)
+
+var AllMirrorVisibility = []MirrorVisibility{
+	MirrorVisibilityPrivate,
+	MirrorVisibilityPublic,
+}
+
+func (e MirrorVisibility) IsValid() bool {
+	switch e {
+	case MirrorVisibilityPrivate, MirrorVisibilityPublic:
+		return true
+	}
+	return false
+}
+
+func (e MirrorVisibility) String() string {
+	return string(e)
+}
+
+func (e *MirrorVisibility) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorVisibility(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorVisibility", str)
+	}
+	return nil
+}
+
+func (e MirrorVisibility) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorVisibility) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorVisibility) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

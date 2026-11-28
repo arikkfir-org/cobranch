@@ -710,6 +710,34 @@ type ComplexityRoot struct {
 		Sha    func(childComplexity int) int
 	}
 
+	Mirror struct {
+		CaCertificate     func(childComplexity int) int
+		CheckedAt         func(childComplexity int) int
+		CreatedAt         func(childComplexity int) int
+		CreatedByID       func(childComplexity int) int
+		CredentialGranted func(childComplexity int) int
+		Host              func(childComplexity int) int
+		ID                func(childComplexity int) int
+		OnDrift           func(childComplexity int) int
+		OrganizationID    func(childComplexity int) int
+		PrincipalID       func(childComplexity int) int
+		Protection        func(childComplexity int) int
+		ProtectionReason  func(childComplexity int) int
+		RepositoryID      func(childComplexity int) int
+		SSHHostKey        func(childComplexity int) int
+		SecretID          func(childComplexity int) int
+		State             func(childComplexity int) int
+		Sync              func(childComplexity int) int
+		SyncReason        func(childComplexity int) int
+		SyncedAt          func(childComplexity int) int
+		URL               func(childComplexity int) int
+		UpdatedAt         func(childComplexity int) int
+		UpdatedByID       func(childComplexity int) int
+		Username          func(childComplexity int) int
+		Version           func(childComplexity int) int
+		Visibility        func(childComplexity int) int
+	}
+
 	Model struct {
 		Agents      func(childComplexity int) int
 		CreatedAt   func(childComplexity int) int
@@ -758,6 +786,7 @@ type ComplexityRoot struct {
 		CreateArtifact            func(childComplexity int, organizationID string, repositoryID *string, input NewArtifact) int
 		CreateIssue               func(childComplexity int, organizationID string, input IssueInput) int
 		CreateLabel               func(childComplexity int, organizationID string, input LabelInput) int
+		CreateMirror              func(childComplexity int, organizationID string, repositoryID string, input NewMirror) int
 		CreateOrganization        func(childComplexity int, slug string, name string) int
 		CreatePersonalToken       func(childComplexity int, input PersonalTokenInput) int
 		CreateRepository          func(childComplexity int, organizationID string, input RepositoryInput) int
@@ -775,6 +804,7 @@ type ComplexityRoot struct {
 		DeleteIssue               func(childComplexity int, organizationID string, number int, expectedVersion *int) int
 		DeleteIssueChatMessage    func(childComplexity int, organizationID string, number int, threadID string, messageID string, expectedVersion *int) int
 		DeleteLabel               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
+		DeleteMirror              func(childComplexity int, organizationID string, repositoryID string, id string, expectedVersion *int) int
 		DeleteOrganization        func(childComplexity int, id string, expectedVersion *int) int
 		DeleteRole                func(childComplexity int, organizationID string, id string) int
 		DeleteSSHKey              func(childComplexity int, id string) int
@@ -837,6 +867,7 @@ type ComplexityRoot struct {
 		UpdateArtifact            func(childComplexity int, organizationID string, id string, input ArtifactPatch, expectedVersion *int) int
 		UpdateIssue               func(childComplexity int, organizationID string, number int, input IssuePatch, expectedVersion *int) int
 		UpdateLabel               func(childComplexity int, organizationID string, id string, input LabelPatch, expectedVersion *int) int
+		UpdateMirror              func(childComplexity int, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) int
 		UpdateOrganization        func(childComplexity int, id string, input OrganizationSettings, expectedVersion *int) int
 		UpdatePreferences         func(childComplexity int, input PreferencesPatch, expectedVersion *int) int
 		UpdateRepository          func(childComplexity int, id string, input RepositoryInput) int
@@ -1052,6 +1083,8 @@ type ComplexityRoot struct {
 		History           func(childComplexity int, branch string, ref *string, path *string, query *string, parents *HistoryParents, first int, after *string) int
 		ID                func(childComplexity int) int
 		JobPrincipals     func(childComplexity int) int
+		Mirror            func(childComplexity int, id string) int
+		Mirrors           func(childComplexity int) int
 		Name              func(childComplexity int) int
 		ObjectFormat      func(childComplexity int) int
 		OrganizationID    func(childComplexity int) int
@@ -1438,6 +1471,9 @@ type MutationResolver interface {
 	RerunRun(ctx context.Context, repositoryID string, number int) (*Run, error)
 	RunJob(ctx context.Context, repositoryID string, branch string, job string) (*Run, error)
 	PostEvent(ctx context.Context, repositoryID string, name string, branch *string, data any) ([]*Run, error)
+	CreateMirror(ctx context.Context, organizationID string, repositoryID string, input NewMirror) (*Mirror, error)
+	UpdateMirror(ctx context.Context, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) (*Mirror, error)
+	DeleteMirror(ctx context.Context, organizationID string, repositoryID string, id string, expectedVersion *int) (bool, error)
 	CreateRepository(ctx context.Context, organizationID string, input RepositoryInput) (*Repository, error)
 	UpdateRepository(ctx context.Context, id string, input RepositoryInput) (*Repository, error)
 	GrantRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error)
@@ -1539,6 +1575,8 @@ type RepositoryResolver interface {
 	DeliveryTargets(ctx context.Context, obj *Repository) ([]*DeliveryTarget, error)
 	Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, states []RunState, query *string, first int, after *string) (*RunPage, error)
 	Run(ctx context.Context, obj *Repository, number int) (*Run, error)
+	Mirrors(ctx context.Context, obj *Repository) ([]*Mirror, error)
+	Mirror(ctx context.Context, obj *Repository, id string) (*Mirror, error)
 	Secrets(ctx context.Context, obj *Repository) ([]*Secret, error)
 	JobPrincipals(ctx context.Context, obj *Repository) ([]*Grantee, error)
 }
@@ -4391,6 +4429,157 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MergedHead.Sha(childComplexity), true
 
+	case "Mirror.caCertificate":
+		if e.ComplexityRoot.Mirror.CaCertificate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.CaCertificate(childComplexity), true
+	case "Mirror.checkedAt":
+		if e.ComplexityRoot.Mirror.CheckedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.CheckedAt(childComplexity), true
+	case "Mirror.createdAt":
+		if e.ComplexityRoot.Mirror.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.CreatedAt(childComplexity), true
+	case "Mirror.createdByID":
+		if e.ComplexityRoot.Mirror.CreatedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.CreatedByID(childComplexity), true
+	case "Mirror.credentialGranted":
+		if e.ComplexityRoot.Mirror.CredentialGranted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.CredentialGranted(childComplexity), true
+	case "Mirror.host":
+		if e.ComplexityRoot.Mirror.Host == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.Host(childComplexity), true
+	case "Mirror.id":
+		if e.ComplexityRoot.Mirror.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.ID(childComplexity), true
+	case "Mirror.onDrift":
+		if e.ComplexityRoot.Mirror.OnDrift == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.OnDrift(childComplexity), true
+	case "Mirror.organizationID":
+		if e.ComplexityRoot.Mirror.OrganizationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.OrganizationID(childComplexity), true
+	case "Mirror.principalID":
+		if e.ComplexityRoot.Mirror.PrincipalID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.PrincipalID(childComplexity), true
+	case "Mirror.protection":
+		if e.ComplexityRoot.Mirror.Protection == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.Protection(childComplexity), true
+	case "Mirror.protectionReason":
+		if e.ComplexityRoot.Mirror.ProtectionReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.ProtectionReason(childComplexity), true
+	case "Mirror.repositoryID":
+		if e.ComplexityRoot.Mirror.RepositoryID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.RepositoryID(childComplexity), true
+	case "Mirror.sshHostKey":
+		if e.ComplexityRoot.Mirror.SSHHostKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.SSHHostKey(childComplexity), true
+	case "Mirror.secretID":
+		if e.ComplexityRoot.Mirror.SecretID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.SecretID(childComplexity), true
+	case "Mirror.state":
+		if e.ComplexityRoot.Mirror.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.State(childComplexity), true
+	case "Mirror.sync":
+		if e.ComplexityRoot.Mirror.Sync == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.Sync(childComplexity), true
+	case "Mirror.syncReason":
+		if e.ComplexityRoot.Mirror.SyncReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.SyncReason(childComplexity), true
+	case "Mirror.syncedAt":
+		if e.ComplexityRoot.Mirror.SyncedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.SyncedAt(childComplexity), true
+	case "Mirror.url":
+		if e.ComplexityRoot.Mirror.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.URL(childComplexity), true
+	case "Mirror.updatedAt":
+		if e.ComplexityRoot.Mirror.UpdatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.UpdatedAt(childComplexity), true
+	case "Mirror.updatedByID":
+		if e.ComplexityRoot.Mirror.UpdatedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.UpdatedByID(childComplexity), true
+	case "Mirror.username":
+		if e.ComplexityRoot.Mirror.Username == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.Username(childComplexity), true
+	case "Mirror.version":
+		if e.ComplexityRoot.Mirror.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.Version(childComplexity), true
+	case "Mirror.visibility":
+		if e.ComplexityRoot.Mirror.Visibility == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.Visibility(childComplexity), true
+
 	case "Model.agents":
 		if e.ComplexityRoot.Model.Agents == nil {
 			break
@@ -4692,6 +4881,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateLabel(childComplexity, args["organizationID"].(string), args["input"].(LabelInput)), true
+	case "Mutation.createMirror":
+		if e.ComplexityRoot.Mutation.CreateMirror == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_createMirror_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CreateMirror(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["input"].(NewMirror)), true
 	case "Mutation.createOrganization":
 		if e.ComplexityRoot.Mutation.CreateOrganization == nil {
 			break
@@ -4879,6 +5079,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteLabel(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.deleteMirror":
+		if e.ComplexityRoot.Mutation.DeleteMirror == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteMirror_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteMirror(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteOrganization":
 		if e.ComplexityRoot.Mutation.DeleteOrganization == nil {
 			break
@@ -5561,6 +5772,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateLabel(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(LabelPatch), args["expectedVersion"].(*int)), true
+	case "Mutation.updateMirror":
+		if e.ComplexityRoot.Mutation.UpdateMirror == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_updateMirror_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpdateMirror(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["id"].(string), args["input"].(MirrorChange), args["expectedVersion"].(*int)), true
 	case "Mutation.updateOrganization":
 		if e.ComplexityRoot.Mutation.UpdateOrganization == nil {
 			break
@@ -6669,6 +6891,23 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.JobPrincipals(childComplexity), true
+	case "Repository.mirror":
+		if e.ComplexityRoot.Repository.Mirror == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_mirror_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.Mirror(childComplexity, args["id"].(string)), true
+	case "Repository.mirrors":
+		if e.ComplexityRoot.Repository.Mirrors == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Repository.Mirrors(childComplexity), true
 	case "Repository.name":
 		if e.ComplexityRoot.Repository.Name == nil {
 			break
@@ -7975,9 +8214,11 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("LabelInput", ec.unmarshalInputLabelInput),
 			graphql.NewInputUnmarshaler("LabelPatch", ec.unmarshalInputLabelPatch),
 			graphql.NewInputUnmarshaler("MergeInput", ec.unmarshalInputMergeInput),
+			graphql.NewInputUnmarshaler("MirrorChange", ec.unmarshalInputMirrorChange),
 			graphql.NewInputUnmarshaler("ModelInput", ec.unmarshalInputModelInput),
 			graphql.NewInputUnmarshaler("NewArtifact", ec.unmarshalInputNewArtifact),
 			graphql.NewInputUnmarshaler("NewArtifactVersion", ec.unmarshalInputNewArtifactVersion),
+			graphql.NewInputUnmarshaler("NewMirror", ec.unmarshalInputNewMirror),
 			graphql.NewInputUnmarshaler("NewSecret", ec.unmarshalInputNewSecret),
 			graphql.NewInputUnmarshaler("OrganizationSettings", ec.unmarshalInputOrganizationSettings),
 			graphql.NewInputUnmarshaler("PersonalTokenInput", ec.unmarshalInputPersonalTokenInput),
@@ -10415,6 +10656,145 @@ type Job {
   checkout: Boolean!
 }
 `, BuiltIn: false},
+	{Name: "../../../api/graphql/mirrors.graphqls", Input: `# A repository's remote mirrors: the exact, read-only copies it keeps of itself on other Git hosts, which Cobranch alone
+# pushes to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md).
+
+extend type Repository {
+  "The repository's mirrors, by remote; takes repo.read."
+  mirrors: [Mirror!]!
+  "One of the repository's mirrors, or null when it has none by this ID; takes repo.read."
+  mirror(id: ID!): Mirror
+}
+
+extend type Mutation {
+  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than a repository keeps (CONFLICT, mirror.too_many)."
+  createMirror(organizationID: ID!, repositoryID: ID!, input: NewMirror!): Mirror!
+  "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
+  updateMirror(organizationID: ID!, repositoryID: ID!, id: ID!, input: MirrorChange!, expectedVersion: Int): Mirror!
+  "Deletes a mirror, its principal and the grants it holds, and answers true; takes repo.mirrors.manage on its repository. The remote keeps what it holds. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
+  deleteMirror(organizationID: ID!, repositoryID: ID!, id: ID!, expectedVersion: Int): Boolean!
+}
+
+"The kind of host a mirror's remote is on."
+enum MirrorHost {
+  "Any Git remote, which Cobranch pushes to and can't protect."
+  GIT
+}
+
+"Who reads a mirror's remote."
+enum MirrorVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+"What a mirror does with what others write to its remote."
+enum MirrorOnDrift {
+  "Writes the repository over it."
+  REPAIR
+  "Pauses, and leaves it for a person."
+  PAUSE
+}
+
+"Whether a mirror syncs."
+enum MirrorState {
+  ACTIVE
+  PAUSED
+}
+
+"How a mirror's last sync left it."
+enum MirrorSync {
+  "It has yet to carry the repository's latest refs."
+  PENDING
+  SYNCING
+  IN_SYNC
+  "Its last sync failed, for syncReason."
+  FAILED
+}
+
+"Whether a mirror's host keeps everyone but Cobranch from writing to it."
+enum MirrorProtection {
+  ENFORCED
+  "The host can't say: a plain Git remote."
+  UNVERIFIED
+  "The host lets others write, for protectionReason."
+  BROKEN
+}
+
+"A mirror of a repository: a remote Cobranch keeps equal to it."
+type Mirror {
+  id: ID!
+  organizationID: ID!
+  repositoryID: ID!
+  "Its own principal, which receives its secret."
+  principalID: ID!
+  "The remote, over HTTPS or SSH, without credentials."
+  url: String!
+  host: MirrorHost!
+  "Who it signs in to the remote as."
+  username: String!
+  "The secret that holds its token or private key; null once that secret is deleted."
+  secretID: ID
+  "Whether its principal may read its secret; until it may, the mirror doesn't sync."
+  credentialGranted: Boolean!
+  "The public key its SSH remote must present, as a known_hosts line has it without the host."
+  sshHostKey: String
+  "The PEM certificates its HTTPS remote's own is checked against, besides the system's."
+  caCertificate: String
+  visibility: MirrorVisibility!
+  onDrift: MirrorOnDrift!
+  state: MirrorState!
+  sync: MirrorSync!
+  "Why its last sync failed; null otherwise."
+  syncReason: String
+  "When the remote last held what the repository held; null before the first sync."
+  syncedAt: Time
+  protection: MirrorProtection!
+  "What its host's last inspection found wrong; null otherwise."
+  protectionReason: String
+  "When the remote was last compared with the repository; null before the first."
+  checkedAt: Time
+  "Counts its changes from 1."
+  version: Int!
+  "Who added it; null once they are gone."
+  createdByID: ID
+  createdAt: Time!
+  "Who last changed it; null once they are gone."
+  updatedByID: ID
+  updatedAt: Time!
+}
+
+"What makes a mirror."
+input NewMirror {
+  "The remote: https://host/path, ssh://host/path or user@host:path, without a password."
+  url: String!
+  "Who it signs in as; git when left out, or the user the remote names."
+  username: String
+  "One of the organization's own secrets or the repository's, holding the token or the private key."
+  secretID: ID!
+  "The public key an SSH remote must present; an SSH remote needs one."
+  sshHostKey: String
+  "PEM certificates to check an HTTPS remote's own against, besides the system's."
+  caCertificate: String
+  "PRIVATE when left out."
+  visibility: MirrorVisibility
+  "REPAIR when left out."
+  onDrift: MirrorOnDrift
+}
+
+"What changes a mirror: each field left out keeps what the mirror has."
+input MirrorChange {
+  url: String
+  username: String
+  secretID: ID
+  "An empty string clears it."
+  sshHostKey: String
+  "An empty string clears it."
+  caCertificate: String
+  visibility: MirrorVisibility
+  onDrift: MirrorOnDrift
+  state: MirrorState
+}
+`, BuiltIn: false},
 	{Name: "../../../api/graphql/repositories.graphqls", Input: `# Repositories: an organization's Git repositories, their settings and the grants that reach them
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
 
@@ -12396,6 +12776,62 @@ func (ec *executionContext) childFields_MergedHead(ctx context.Context, field gr
 	return nil, fmt.Errorf("no field named %q was found under type MergedHead", field.Name)
 }
 
+func (ec *executionContext) childFields_Mirror(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Mirror_id(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Mirror_organizationID(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_Mirror_repositoryID(ctx, field)
+	case "principalID":
+		return ec.fieldContext_Mirror_principalID(ctx, field)
+	case "url":
+		return ec.fieldContext_Mirror_url(ctx, field)
+	case "host":
+		return ec.fieldContext_Mirror_host(ctx, field)
+	case "username":
+		return ec.fieldContext_Mirror_username(ctx, field)
+	case "secretID":
+		return ec.fieldContext_Mirror_secretID(ctx, field)
+	case "credentialGranted":
+		return ec.fieldContext_Mirror_credentialGranted(ctx, field)
+	case "sshHostKey":
+		return ec.fieldContext_Mirror_sshHostKey(ctx, field)
+	case "caCertificate":
+		return ec.fieldContext_Mirror_caCertificate(ctx, field)
+	case "visibility":
+		return ec.fieldContext_Mirror_visibility(ctx, field)
+	case "onDrift":
+		return ec.fieldContext_Mirror_onDrift(ctx, field)
+	case "state":
+		return ec.fieldContext_Mirror_state(ctx, field)
+	case "sync":
+		return ec.fieldContext_Mirror_sync(ctx, field)
+	case "syncReason":
+		return ec.fieldContext_Mirror_syncReason(ctx, field)
+	case "syncedAt":
+		return ec.fieldContext_Mirror_syncedAt(ctx, field)
+	case "protection":
+		return ec.fieldContext_Mirror_protection(ctx, field)
+	case "protectionReason":
+		return ec.fieldContext_Mirror_protectionReason(ctx, field)
+	case "checkedAt":
+		return ec.fieldContext_Mirror_checkedAt(ctx, field)
+	case "version":
+		return ec.fieldContext_Mirror_version(ctx, field)
+	case "createdByID":
+		return ec.fieldContext_Mirror_createdByID(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Mirror_createdAt(ctx, field)
+	case "updatedByID":
+		return ec.fieldContext_Mirror_updatedByID(ctx, field)
+	case "updatedAt":
+		return ec.fieldContext_Mirror_updatedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Mirror", field.Name)
+}
+
 func (ec *executionContext) childFields_Model(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "provider":
@@ -12888,6 +13324,10 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_runs(ctx, field)
 	case "run":
 		return ec.fieldContext_Repository_run(ctx, field)
+	case "mirrors":
+		return ec.fieldContext_Repository_mirrors(ctx, field)
+	case "mirror":
+		return ec.fieldContext_Repository_mirror(ctx, field)
 	case "secrets":
 		return ec.fieldContext_Repository_secrets(ctx, field)
 	case "jobPrincipals":
@@ -13970,6 +14410,36 @@ func (ec *executionContext) field_Mutation_createLabel_args(ctx context.Context,
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_createMirror_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (NewMirror, error) {
+			return ec.unmarshalNNewMirror2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewMirror(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_createOrganization_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -14453,6 +14923,44 @@ func (ec *executionContext) field_Mutation_deleteLabel_args(ctx context.Context,
 		return nil, err
 	}
 	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteMirror_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg3
 	return args, nil
 }
 
@@ -16372,6 +16880,52 @@ func (ec *executionContext) field_Mutation_updateLabel_args(ctx context.Context,
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_updateMirror_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (MirrorChange, error) {
+			return ec.unmarshalNMirrorChange2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorChange(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg4
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_updateOrganization_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -17161,6 +17715,20 @@ func (ec *executionContext) field_Repository_history_args(ctx context.Context, r
 		return nil, err
 	}
 	args["after"] = arg6
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_mirror_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -28722,6 +29290,581 @@ func (ec *executionContext) fieldContext_MergedHead_sha(_ context.Context, field
 	return graphql.NewScalarFieldContext("MergedHead", field, false, false, "String")
 }
 
+func (ec *executionContext) _Mirror_id(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_organizationID(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_organizationID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OrganizationID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_repositoryID(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_repositoryID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RepositoryID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_principalID(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_principalID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PrincipalID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_principalID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_url(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _Mirror_host(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_host(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Host, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorHost) graphql.Marshaler {
+			return ec.marshalNMirrorHost2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_host(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorHost")
+}
+
+func (ec *executionContext) _Mirror_username(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_username(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Username, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_username(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _Mirror_secretID(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_secretID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SecretID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_secretID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_credentialGranted(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_credentialGranted(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CredentialGranted, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_credentialGranted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Mirror_sshHostKey(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_sshHostKey(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SSHHostKey, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_sshHostKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _Mirror_caCertificate(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_caCertificate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CaCertificate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_caCertificate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _Mirror_visibility(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_visibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Visibility, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorVisibility) graphql.Marshaler {
+			return ec.marshalNMirrorVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_visibility(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorVisibility")
+}
+
+func (ec *executionContext) _Mirror_onDrift(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_onDrift(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OnDrift, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorOnDrift) graphql.Marshaler {
+			return ec.marshalNMirrorOnDrift2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_onDrift(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorOnDrift")
+}
+
+func (ec *executionContext) _Mirror_state(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorState) graphql.Marshaler {
+			return ec.marshalNMirrorState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorState")
+}
+
+func (ec *executionContext) _Mirror_sync(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_sync(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sync, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorSync) graphql.Marshaler {
+			return ec.marshalNMirrorSync2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSync(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_sync(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorSync")
+}
+
+func (ec *executionContext) _Mirror_syncReason(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_syncReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SyncReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_syncReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _Mirror_syncedAt(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_syncedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SyncedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_syncedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Mirror_protection(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_protection(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Protection, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorProtection) graphql.Marshaler {
+			return ec.marshalNMirrorProtection2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorProtection(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_protection(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorProtection")
+}
+
+func (ec *executionContext) _Mirror_protectionReason(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_protectionReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ProtectionReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_protectionReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _Mirror_checkedAt(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_checkedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CheckedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_checkedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Mirror_version(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Mirror_createdByID(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_createdByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_createdByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_createdAt(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Mirror_updatedByID(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_updatedByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_updatedByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Mirror_updatedAt(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_updatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UpdatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Time")
+}
+
 func (ec *executionContext) _Model_provider(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -32249,6 +33392,138 @@ func (ec *executionContext) fieldContext_Mutation_postEvent(ctx context.Context,
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_postEvent_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_createMirror(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_createMirror(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CreateMirror(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["input"].(NewMirror))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Mirror) graphql.Marshaler {
+			return ec.marshalNMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirror(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_createMirror(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Mirror(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_createMirror_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_updateMirror(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_updateMirror(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpdateMirror(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["id"].(string), fc.Args["input"].(MirrorChange), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Mirror) graphql.Marshaler {
+			return ec.marshalNMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirror(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_updateMirror(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Mirror(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_updateMirror_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteMirror(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteMirror(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteMirror(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteMirror(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteMirror_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -38516,6 +39791,82 @@ func (ec *executionContext) fieldContext_Repository_run(ctx context.Context, fie
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Repository_run_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_mirrors(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_mirrors(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Repository().Mirrors(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Mirror) graphql.Marshaler {
+			return ec.marshalNMirror2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_mirrors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Mirror(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_mirror(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_mirror(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().Mirror(ctx, obj, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Mirror) graphql.Marshaler {
+			return ec.marshalOMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirror(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_mirror(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Mirror(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_mirror_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -45308,6 +46659,97 @@ func UnmarshalMergeInput(ctx context.Context, raw any) (MergeInput, error) {
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputMirrorChange(ctx context.Context, obj any) (MirrorChange, error) {
+	var it MirrorChange
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"url", "username", "secretID", "sshHostKey", "caCertificate", "visibility", "onDrift", "state"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "url":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("url"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.URL = data
+		case "username":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("username"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Username = data
+		case "secretID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("secretID"))
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SecretID = data
+		case "sshHostKey":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sshHostKey"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SSHHostKey = data
+		case "caCertificate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("caCertificate"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CaCertificate = data
+		case "visibility":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("visibility"))
+			data, err := ec.unmarshalOMirrorVisibility2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Visibility = data
+		case "onDrift":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("onDrift"))
+			data, err := ec.unmarshalOMirrorOnDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OnDrift = data
+		case "state":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("state"))
+			data, err := ec.unmarshalOMirrorState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.State = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalMirrorChange unmarshals raw into the MirrorChange input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalMirrorChange(ctx context.Context, raw any) (MirrorChange, error) {
+	var out MirrorChange
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "MirrorChange", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputModelInput(ctx context.Context, obj any) (ModelInput, error) {
 	var it ModelInput
 	if obj == nil {
@@ -45529,6 +46971,90 @@ func (ec *executionContext) unmarshalInputNewArtifactVersion(ctx context.Context
 func UnmarshalNewArtifactVersion(ctx context.Context, raw any) (NewArtifactVersion, error) {
 	var out NewArtifactVersion
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "NewArtifactVersion", raw, &out)
+	return out, err
+}
+
+func (ec *executionContext) unmarshalInputNewMirror(ctx context.Context, obj any) (NewMirror, error) {
+	var it NewMirror
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"url", "username", "secretID", "sshHostKey", "caCertificate", "visibility", "onDrift"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "url":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("url"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.URL = data
+		case "username":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("username"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Username = data
+		case "secretID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("secretID"))
+			data, err := ec.unmarshalNID2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SecretID = data
+		case "sshHostKey":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("sshHostKey"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.SSHHostKey = data
+		case "caCertificate":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("caCertificate"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.CaCertificate = data
+		case "visibility":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("visibility"))
+			data, err := ec.unmarshalOMirrorVisibility2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Visibility = data
+		case "onDrift":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("onDrift"))
+			data, err := ec.unmarshalOMirrorOnDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.OnDrift = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalNewMirror unmarshals raw into the NewMirror input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalNewMirror(ctx context.Context, raw any) (NewMirror, error) {
+	var out NewMirror
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "NewMirror", raw, &out)
 	return out, err
 }
 
@@ -50636,6 +52162,159 @@ func (ec *executionContext) _MergedHead(ctx context.Context, sel ast.SelectionSe
 	return out
 }
 
+var mirrorImplementors = []string{"Mirror"}
+
+func (ec *executionContext) _Mirror(ctx context.Context, sel ast.SelectionSet, obj *Mirror) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mirrorImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Mirror")
+		case "id":
+			out.Values[i] = ec._Mirror_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "organizationID":
+			out.Values[i] = ec._Mirror_organizationID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "repositoryID":
+			out.Values[i] = ec._Mirror_repositoryID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "principalID":
+			out.Values[i] = ec._Mirror_principalID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "url":
+			out.Values[i] = ec._Mirror_url(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "host":
+			out.Values[i] = ec._Mirror_host(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "username":
+			out.Values[i] = ec._Mirror_username(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "secretID":
+			out.Values[i] = ec._Mirror_secretID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "credentialGranted":
+			out.Values[i] = ec._Mirror_credentialGranted(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sshHostKey":
+			out.Values[i] = ec._Mirror_sshHostKey(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "caCertificate":
+			out.Values[i] = ec._Mirror_caCertificate(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "visibility":
+			out.Values[i] = ec._Mirror_visibility(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "onDrift":
+			out.Values[i] = ec._Mirror_onDrift(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._Mirror_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "sync":
+			out.Values[i] = ec._Mirror_sync(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "syncReason":
+			out.Values[i] = ec._Mirror_syncReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "syncedAt":
+			out.Values[i] = ec._Mirror_syncedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "protection":
+			out.Values[i] = ec._Mirror_protection(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "protectionReason":
+			out.Values[i] = ec._Mirror_protectionReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "checkedAt":
+			out.Values[i] = ec._Mirror_checkedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._Mirror_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdByID":
+			out.Values[i] = ec._Mirror_createdByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._Mirror_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updatedByID":
+			out.Values[i] = ec._Mirror_updatedByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "updatedAt":
+			out.Values[i] = ec._Mirror_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var modelImplementors = []string{"Model"}
 
 func (ec *executionContext) _Model(ctx context.Context, sel ast.SelectionSet, obj *Model) graphql.Marshaler {
@@ -51324,6 +53003,27 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "postEvent":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_postEvent(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createMirror":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_createMirror(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "updateMirror":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_updateMirror(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteMirror":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteMirror(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -53027,6 +54727,18 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_run(ctx, field, obj)
+				})
+		case "mirrors":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_mirrors(ctx, field, obj)
+				})
+		case "mirror":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_mirror(ctx, field, obj)
 				})
 		case "secrets":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -56579,6 +58291,95 @@ func (ec *executionContext) marshalNMergedHead2ᚖcobranchᚗdevᚋinternalᚋad
 	return ec._MergedHead(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNMirror2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorᚄ(ctx context.Context, sel ast.SelectionSet, v []*Mirror) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirror(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirror(ctx context.Context, sel ast.SelectionSet, v *Mirror) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Mirror!")
+		return graphql.Null
+	}
+	return ec._Mirror(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMirrorChange2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorChange(ctx context.Context, v any) (MirrorChange, error) {
+	res, err := ec.unmarshalInputMirrorChange(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNMirrorHost2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx context.Context, v any) (MirrorHost, error) {
+	var res MirrorHost
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorHost2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx context.Context, sel ast.SelectionSet, v MirrorHost) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNMirrorOnDrift2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx context.Context, v any) (MirrorOnDrift, error) {
+	var res MirrorOnDrift
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorOnDrift2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx context.Context, sel ast.SelectionSet, v MirrorOnDrift) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNMirrorProtection2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorProtection(ctx context.Context, v any) (MirrorProtection, error) {
+	var res MirrorProtection
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorProtection2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorProtection(ctx context.Context, sel ast.SelectionSet, v MirrorProtection) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNMirrorState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx context.Context, v any) (MirrorState, error) {
+	var res MirrorState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx context.Context, sel ast.SelectionSet, v MirrorState) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNMirrorSync2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSync(ctx context.Context, v any) (MirrorSync, error) {
+	var res MirrorSync
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorSync2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSync(ctx context.Context, sel ast.SelectionSet, v MirrorSync) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNMirrorVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx context.Context, v any) (MirrorVisibility, error) {
+	var res MirrorVisibility
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx context.Context, sel ast.SelectionSet, v MirrorVisibility) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNModel2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐModelᚄ(ctx context.Context, sel ast.SelectionSet, v []*Model) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -56671,6 +58472,11 @@ func (ec *executionContext) unmarshalNNewArtifact2cobranchᚗdevᚋinternalᚋad
 
 func (ec *executionContext) unmarshalNNewArtifactVersion2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewArtifactVersion(ctx context.Context, v any) (NewArtifactVersion, error) {
 	res, err := ec.unmarshalInputNewArtifactVersion(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) unmarshalNNewMirror2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewMirror(ctx context.Context, v any) (NewMirror, error) {
+	res, err := ec.unmarshalInputNewMirror(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
@@ -58438,6 +60244,61 @@ func (ec *executionContext) marshalOMergedHead2ᚕᚖcobranchᚗdevᚋinternal�
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalOMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirror(ctx context.Context, sel ast.SelectionSet, v *Mirror) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Mirror(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMirrorOnDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx context.Context, v any) (*MirrorOnDrift, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(MirrorOnDrift)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMirrorOnDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx context.Context, sel ast.SelectionSet, v *MirrorOnDrift) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOMirrorState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx context.Context, v any) (*MirrorState, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(MirrorState)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMirrorState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx context.Context, sel ast.SelectionSet, v *MirrorState) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOMirrorVisibility2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx context.Context, v any) (*MirrorVisibility, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(MirrorVisibility)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMirrorVisibility2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorVisibility(ctx context.Context, sel ast.SelectionSet, v *MirrorVisibility) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) marshalOMyTaskConversation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMyTaskConversation(ctx context.Context, sel ast.SelectionSet, v *MyTaskConversation) graphql.Marshaler {

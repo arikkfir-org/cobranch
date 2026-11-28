@@ -315,7 +315,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | Where | What |
 | --- | --- |
 | REST | `GET`, `POST …/repos/{repo}/mirrors`; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what the next sync would create, move and delete on the remote, changing nothing; `POST …/mirrors/{id}/syncs` (202, the sync's `Location`); `GET …/mirrors/{id}/syncs`, each sync's result and drift |
-| GraphQL | `repository.mirrors` and their syncs; a subscription that follows a repository's mirrors |
+| GraphQL | `repository.mirrors` and `repository.mirror`, with their syncs, and the mutations that add, change and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
 | Events | `mirror.synced`, `mirror.drifted`, `mirror.failed`, in the activity view and the audit trail |
 | Metrics | Lag behind the repository, syncs by result, drift found; an alert for a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
