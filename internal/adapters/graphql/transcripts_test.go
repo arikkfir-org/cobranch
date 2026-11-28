@@ -12,22 +12,22 @@ import (
 )
 
 // working is a viewer under a task token of Scout's for Acme's task number, Scout a Member of Acme.
-func working(number int64) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func working(number int64) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.store.AddMember(f.acme.ID, f.scout.ID, auth.RoleMember)
 		task, err := f.agentStore.Task(context.Background(), f.acme.ID, number)
 		if err != nil {
 			panic(err)
 		}
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: f.scout.ID, Kind: auth.KindAgent, DisplayName: "Scout"}},
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: f.scout.ID, Kind: auth.KindAgent, DisplayName: "Scout"}},
 			Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: f.scout.ID,
 				Task: auth.TaskGrant{ID: task.ID, OrgID: f.acme.ID, AssignerID: task.AssignedBy.ID}}}
 	}
 }
 
 // withScoutOnIssue is withIssues with ACME-1 assigned to Scout by Max, which gives Scout task 4.
-func withScoutOnIssue(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return withIssues(func(f *orgFixture) *auth.Authenticated {
+func withScoutOnIssue(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
 		scout := f.scout.ID
 		if _, err := f.issues.Update(context.Background(), f.max.User, f.acme.ID, 1, issues.Patch{AssigneeID: &scout}); err != nil {
 			panic(err)

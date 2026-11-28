@@ -83,20 +83,20 @@ func invalid(field, code, message string) error {
 // stands now, the period's totals and days, and its repositories' share of them.
 type Overview struct {
 	Period Period
-	// Members counts the organization's members, Repositories the repositories the viewer reads, and Agents its
-	// agents.
-	Members      int64
-	Repositories int64
-	Agents       int64
+	// MemberCount counts the organization's members, RepositoryCount the repositories the viewer reads, and AgentCount
+	// its agents.
+	MemberCount     int64
+	RepositoryCount int64
+	AgentCount      int64
 	// Issues counts its open issues and those opened in the period; nil for a viewer who may not read its issues.
 	Issues *Issues
-	// Ready and Blocked count the live branches, but main, of the repositories the viewer reads that are Ready and
-	// Blocked.
-	Ready   int64
-	Blocked int64
-	// Working counts the agents with a task running, and Queued the tasks waiting for one.
-	Working int64
-	Queued  int64
+	// ReadyBranches and BlockedBranches count the live branches, but main, of the repositories the viewer reads that are
+	// Ready and Blocked.
+	ReadyBranches   int64
+	BlockedBranches int64
+	// WorkingAgents counts the agents with a task running, and QueuedTasks the tasks waiting for one.
+	WorkingAgents int64
+	QueuedTasks   int64
 	// Totals sum up the period's days.
 	Totals Figures
 	// Days are the period's days, first to last, each with what the organization did then. They count every task and
@@ -110,17 +110,17 @@ type Overview struct {
 
 // Issues counts an organization's open issues, and the issues opened in a period, whether open now or not.
 type Issues struct {
-	Open   int64
-	Opened int64
+	OpenCount   int64
+	OpenedCount int64
 }
 
 // Figures is what an organization, or one of its repositories, did over a span: the tasks queued, what its tasks'
 // calls of their models cost, and its job runs that ended, with the minutes they ran, each rounded up to a minute.
 type Figures struct {
-	Tasks      int64
-	Spent      agents.USD
-	JobMinutes int64
-	Jobs       int64
+	TaskCount   int64
+	Spend       agents.USD
+	JobMinutes  int64
+	JobRunCount int64
 }
 
 // Day is what an organization did on one day of a period, as its first moment in the period's zone.
@@ -132,14 +132,14 @@ type Day struct {
 // RepositoryFigures is what happened in one of an organization's repositories over a period: the commits first pushed
 // to it, the branches merged into its main, and its tasks' and job runs' figures.
 type RepositoryFigures struct {
-	RepoID  uuid.UUID
-	Repo    string
-	Commits int64
-	Merged  int64
+	RepoID            uuid.UUID
+	RepoSlug          string
+	CommitCount       int64
+	MergedBranchCount int64
 	Figures
 }
 
 // add sums f and g.
 func (f Figures) add(g Figures) Figures {
-	return Figures{Tasks: f.Tasks + g.Tasks, Spent: f.Spent + g.Spent, JobMinutes: f.JobMinutes + g.JobMinutes, Jobs: f.Jobs + g.Jobs}
+	return Figures{TaskCount: f.TaskCount + g.TaskCount, Spend: f.Spend + g.Spend, JobMinutes: f.JobMinutes + g.JobMinutes, JobRunCount: f.JobRunCount + g.JobRunCount}
 }

@@ -15,7 +15,7 @@ import (
 
 // working is ctx under a task token of task's agent, assigned by the task's assigner.
 func working(ctx context.Context, task agents.Task) context.Context {
-	return auth.WithViewer(ctx, auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: task.Agent.ID, Kind: auth.KindAgent}},
+	return auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: auth.Principal{ID: task.Agent.ID, Kind: auth.KindAgent}},
 		Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: task.Agent.ID,
 			Task: auth.TaskGrant{ID: task.ID, OrgID: task.OrgID, AssignerID: task.AssignedBy.ID}}})
 }

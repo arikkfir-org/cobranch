@@ -13,7 +13,7 @@ import (
 
 // signedIn is ctx with v signed in with a session.
 func signedIn(ctx context.Context, v artifacts.Viewer) context.Context {
-	return auth.WithViewer(ctx, auth.Authenticated{User: v, Session: auth.Session{ID: uuid.New()}})
+	return auth.WithViewer(ctx, auth.Authentication{User: v, Session: auth.Session{ID: uuid.New()}})
 }
 
 // granted are the roles principals hold on v, by display name.

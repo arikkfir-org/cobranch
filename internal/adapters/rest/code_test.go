@@ -286,8 +286,8 @@ func asked(method code.MergeMethod, bypass bool) func(t *testing.T, f *orgFixtur
 func TestMergeBranchAPI(t *testing.T) {
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/merge"
 	// failingFor is Olivia once the Git server fails every merge with err.
-	failingFor := func(err error) func(f *orgFixture) *auth.Authenticated {
-		return func(f *orgFixture) *auth.Authenticated {
+	failingFor := func(err error) func(f *orgFixture) *auth.Authentication {
+		return func(f *orgFixture) *auth.Authentication {
 			f.objects.Fail = err
 			return &f.olivia
 		}
@@ -337,8 +337,8 @@ func TestDeleteBranchAPI(t *testing.T) {
 	const feature = "/v1/orgs/acme/repos/website/branches/feature"
 	at := func(sha string) http.Header { return http.Header{"If-Match": {`"` + sha + `"`}} }
 	// failingFor is Olivia once the Git server fails every deletion with err.
-	failingFor := func(err error) func(f *orgFixture) *auth.Authenticated {
-		return func(f *orgFixture) *auth.Authenticated {
+	failingFor := func(err error) func(f *orgFixture) *auth.Authentication {
+		return func(f *orgFixture) *auth.Authentication {
 			f.objects.Fail = err
 			return &f.olivia
 		}
@@ -379,8 +379,8 @@ func TestDeleteBranchAPI(t *testing.T) {
 func TestDeletedBranchAPI(t *testing.T) {
 	const old = "/v1/orgs/acme/repos/website/deleted-branches/old"
 	// withOld is viewer once old was deleted, at d, by Olivia, after she merged it.
-	withOld := func(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-		return func(f *orgFixture) *auth.Authenticated {
+	withOld := func(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+		return func(f *orgFixture) *auth.Authentication {
 			by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
 			f.codeStore.Deleted[f.website.ID] = []code.DeletedBranch{{Name: "old", Head: shaOf("d"), CreatedAt: now, DeletedAt: now.Add(time.Hour),
 				DeletedBy: by, Merge: &code.Merge{Head: shaOf("d"), By: by, At: now}}}

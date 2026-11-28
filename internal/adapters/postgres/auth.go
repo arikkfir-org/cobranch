@@ -327,14 +327,14 @@ func (s *AuthStore) Revoke(ctx context.Context, userID, id uuid.UUID, now time.T
 }
 
 // SeededUsers lists the demo data's users: those with an identity of auth.SeedIssuer, by display name.
-func (s *AuthStore) SeededUsers(ctx context.Context) ([]auth.Seeded, error) {
+func (s *AuthStore) SeededUsers(ctx context.Context) ([]auth.SeedUser, error) {
 	rows, err := s.db.Everywhere(signingIn).SeededUsers(ctx, auth.SeedIssuer)
 	if err != nil {
 		return nil, fmt.Errorf("listing the seeded users: %w", err)
 	}
-	var users []auth.Seeded
+	var users []auth.SeedUser
 	for _, r := range rows {
-		users = append(users, auth.Seeded{Subject: r.Subject, DisplayName: r.DisplayName, Email: r.Email})
+		users = append(users, auth.SeedUser{Subject: r.Subject, DisplayName: r.DisplayName, Email: r.Email})
 	}
 	return users, nil
 }

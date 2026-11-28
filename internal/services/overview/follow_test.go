@@ -19,7 +19,7 @@ func queued(t *testing.T, ch <-chan overview.Overview) int64 {
 		if !ok {
 			t.Fatal("the follower stopped")
 		}
-		return o.Queued
+		return o.QueuedTasks
 	case <-time.After(5 * time.Second):
 		t.Fatal("the follower sent nothing")
 		return 0
@@ -46,7 +46,7 @@ func TestFollowOverview(t *testing.T) {
 		t.Errorf("first = %d queued; want 5", got)
 	}
 	o := f.store.Overviews[f.org]
-	o.Queued = 6
+	o.QueuedTasks = 6
 	f.store.Overviews[f.org] = o
 	notifier.Wake(f.org)
 	if got := queued(t, figures); got != 6 {

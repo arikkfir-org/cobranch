@@ -46,8 +46,8 @@ func TestOrgStoreAllOrganizations(t *testing.T) {
 			var slugs []string
 			for _, o := range got {
 				slugs = append(slugs, o.Slug)
-				if want := map[string]int{"acme": 2, "globex": 1}[o.Slug]; o.Members != want {
-					t.Errorf("%s has %d members, want %d", o.Slug, o.Members, want)
+				if want := map[string]int{"acme": 2, "globex": 1}[o.Slug]; o.MemberCount != want {
+					t.Errorf("%s has %d members, want %d", o.Slug, o.MemberCount, want)
 				}
 			}
 			if !slices.Equal(slugs, tt.wantSlugs) {
@@ -118,10 +118,10 @@ func TestOrgStoreAllUsers(t *testing.T) {
 			continue
 		}
 		want := admin.User{ID: f.olivia, DisplayName: u.DisplayName, Emails: []auth.Email{{Email: "olivia@example.com", Verified: true}},
-			Issuers: []string{"https://idp.example.com"}, Roles: []string{"Installation admin"}, Organizations: 1,
+			Issuers: []string{"https://idp.example.com"}, Roles: []string{"Installation admin"}, OrganizationCount: 1,
 			CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt}
 		if u.DisplayName == "" || u.LastSignInAt.IsZero() || !slices.Equal(u.Emails, want.Emails) || !slices.Equal(u.Issuers, want.Issuers) ||
-			!slices.Equal(u.Roles, want.Roles) || u.Organizations != 1 {
+			!slices.Equal(u.Roles, want.Roles) || u.OrganizationCount != 1 {
 			t.Errorf("Olivia = %+v, want %+v", u, want)
 		}
 	}

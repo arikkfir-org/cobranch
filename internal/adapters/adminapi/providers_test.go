@@ -128,7 +128,7 @@ func TestChangeProvider(t *testing.T) {
 func TestRemoveProvider(t *testing.T) {
 	tests := []struct {
 		name, path, ifMatch string
-		viewer              func(*fixture) *auth.Authenticated
+		viewer              func(*fixture) *auth.Authentication
 		wantStatus          int
 		wantCode            string
 	}{

@@ -21,12 +21,12 @@ import (
 
 // withIssues is a viewer's fixture with Acme's issues, Max a Developer of website: ACME-1, by Max, assigned to him and
 // about website, ACME-2 done, and ACME-3 in Todo, its description Markdown.
-func withIssues(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withIssues(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		ctx := context.Background()
 		f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		for _, in := range []struct {
-			by *auth.Authenticated
+			by *auth.Authentication
 			in issues.Input
 		}{
 			{&f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.User.ID, RepositoryID: f.website.ID, Priority: issues.PriorityHigh}},
@@ -200,8 +200,8 @@ func TestIssueActivityAPI(t *testing.T) {
 }
 
 // withTaskStart is viewer's fixture with an agent's start of task 318 on ACME-1, on website's feature/push-worker.
-func withTaskStart(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withTaskStart(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		v := viewer(f)
 		for id := range f.issueStore.Events {
 			f.issueStore.Events[id] = append(f.issueStore.Events[id], issues.Event{ID: uuid.New(), Kind: "issue.task_started", At: time.Now(),
@@ -231,8 +231,8 @@ func TestIssueKeyAPI(t *testing.T) {
 }
 
 // withLinks is withIssues with website's live branches main, feature and fix, and feature linked to ACME-1 by Olivia.
-func withLinks(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return withIssues(func(f *orgFixture) *auth.Authenticated {
+func withLinks(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
 		for _, name := range []string{"main", "feature", "fix"} {
 			f.issueStore.AddBranch(f.website.ID, name)
 		}
@@ -420,7 +420,7 @@ func (s *lockedIssues) Link(ctx context.Context, actor uuid.UUID, branch issues.
 
 // waitThrough has viewer read path with the ETag of what it reads now and a wait, makes change once both the read's
 // followers watch id, wakes id, and answers the read's answer, or fails after a few seconds.
-func waitThrough(t *testing.T, f *orgFixture, viewer *auth.Authenticated, path string, notifier *livetest.Notifier, id uuid.UUID,
+func waitThrough(t *testing.T, f *orgFixture, viewer *auth.Authentication, path string, notifier *livetest.Notifier, id uuid.UUID,
 	change func(ctx context.Context)) *httptest.ResponseRecorder {
 	t.Helper()
 	tag := http.Header{"If-None-Match": {f.callWith(viewer, "GET", path, "", nil).Header().Get("Etag")}}

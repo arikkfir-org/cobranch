@@ -70,9 +70,9 @@ func TestRepositoriesAPI(t *testing.T) {
 }
 
 // oliviaToken is Olivia under a personal token that lists permissions.
-func oliviaToken(permissions ...string) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
-		return &auth.Authenticated{User: f.olivia.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: permissions}}
+func oliviaToken(permissions ...string) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		return &auth.Authentication{User: f.olivia.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: permissions}}
 	}
 }
 

@@ -9,8 +9,8 @@ import (
 )
 
 // reviewerOff is viewer with the organization's AI reviewer unable to review, for err.
-func reviewerOff(err error, viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func reviewerOff(err error, viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.codeStore.ReviewerOff = err
 		return viewer(f)
 	}
@@ -35,7 +35,7 @@ func TestRequestReviewMutation(t *testing.T) {
 }
 
 func TestBranchAIReview(t *testing.T) {
-	failed := func(f *orgFixture) *auth.Authenticated {
+	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.AIReview = &code.AIReview{Task: 7, State: code.ReviewWaiting, Reason: "Pushed from outside the organization."}
 		})
@@ -50,7 +50,7 @@ func TestBranchAIReview(t *testing.T) {
 }
 
 func TestBranchAICheck(t *testing.T) {
-	cancelled := func(f *orgFixture) *auth.Authenticated {
+	cancelled := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "main", func(b *code.Branch) {
 			b.Requirements = &git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{AI: true}}
 		})

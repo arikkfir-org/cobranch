@@ -376,8 +376,8 @@ func TestOrgStoreRolesAndExpiry(t *testing.T) {
 		t.Errorf("Roles() = %+v, %v, want Automation, Guest, Member and Owner", roles, err)
 	}
 	for _, r := range roles {
-		if want := map[string]int{"Automation": 1, "Member": 1, "Owner": 1}[r.Name]; r.Holders != want { // Automation: the AI reviewer
-			t.Errorf("%s's holders = %d, want %d", r.Name, r.Holders, want)
+		if want := map[string]int{"Automation": 1, "Member": 1, "Owner": 1}[r.Name]; r.HolderCount != want { // Automation: the AI reviewer
+			t.Errorf("%s's holders = %d, want %d", r.Name, r.HolderCount, want)
 		}
 	}
 	if r, err := f.s.Role(ctx, auth.RoleOwner); err != nil || r.Name != "Owner" || !slices.Contains(r.Permissions, "org.manage") {

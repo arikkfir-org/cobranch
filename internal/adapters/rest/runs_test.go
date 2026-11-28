@@ -16,8 +16,8 @@ import (
 
 // withRuns adds three runs of ci/build to website before the viewer's setup: #1 at b, succeeded; #2 at c, waiting for
 // a member; #3 at c, queued.
-func withRuns(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		job := code.Principal{ID: uuid.New(), DisplayName: "ci/build"}
 		def := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions}
 		at := time.Date(2026, 11, 1, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
@@ -39,8 +39,8 @@ func withRuns(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *a
 }
 
 // withAgentRun adds, after withRuns' runs, #4 of ai/check, which names agent checker, at c, running as task 12.
-func withAgentRun(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withRuns(func(f *orgFixture) *auth.Authenticated {
+func withAgentRun(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
 		def := jobs.Job{Name: "ai/check", Permissions: jobs.DefaultPermissions, Agent: &jobs.Agent{Name: "checker", Instructions: "Check the links."}}
 		f.codeStore.AddRun(f.website.ID, code.Run{SHA: shaOf("c"), Ref: "refs/heads/main", Definition: def, State: jobs.StateRunning, Task: 12,
 			Job: code.Principal{ID: uuid.New(), DisplayName: def.Name}, Trigger: jobs.Event{Kind: jobs.EventPush, SHA: shaOf("c"), Ref: "refs/heads/main"},
@@ -176,8 +176,8 @@ func TestRunAPI(t *testing.T) {
 
 // withJobs gives website a main at c whose /cobranch.yaml declares deploy, which members start by hand or by event
 // deploy/requested, and ci/build, on pushes, before the viewer's setup, with withRuns' runs.
-func withJobs(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withRuns(func(f *orgFixture) *auth.Authenticated {
+func withJobs(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
 		f.codeStore.BranchList[f.website.ID] = append(f.codeStore.BranchList[f.website.ID], code.Branch{Name: "main", Head: shaOf("c")})
 		f.codeStore.Defined[f.website.ID] = map[string][]jobs.Job{"main": {
 			{Name: "deploy", Script: "make deploy", On: jobs.Triggers{Manual: &jobs.ManualTrigger{}, Event: &jobs.EventTrigger{Names: []string{"deploy/requested"}}}},

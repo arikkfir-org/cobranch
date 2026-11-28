@@ -28,18 +28,18 @@ func (s *Service) IssueTaskToken(ctx context.Context, taskID uuid.UUID) (string,
 
 // authenticateTaskToken resolves a task token whose secret hashes to hash to the task's agent, with the task the
 // token works.
-func (s *Service) authenticateTaskToken(ctx context.Context, hash []byte) (Authenticated, error) {
+func (s *Service) authenticateTaskToken(ctx context.Context, hash []byte) (Authentication, error) {
 	credential, agent, err := s.store.TaskToken(ctx, hash)
 	if errors.Is(err, ErrNotFound) {
-		return Authenticated{}, ErrUnauthenticated
+		return Authentication{}, ErrUnauthenticated
 	}
 	if err != nil {
-		return Authenticated{}, fmt.Errorf("finding the task token: %w", err)
+		return Authentication{}, fmt.Errorf("finding the task token: %w", err)
 	}
 	if !credential.Live(s.now()) || agent.Suspended {
-		return Authenticated{}, ErrUnauthenticated
+		return Authentication{}, ErrUnauthenticated
 	}
-	return Authenticated{User: agent, Credential: credential}, nil
+	return Authentication{User: agent, Credential: credential}, nil
 }
 
 // DeleteExpiredTaskTokens deletes the task tokens that expired, and those of tasks that ended, and returns how many:

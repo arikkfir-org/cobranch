@@ -10,8 +10,8 @@ import (
 )
 
 // reviewedByOlivia is the viewer of next after Olivia requested changes of main's head, c.
-func reviewedByOlivia(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func reviewedByOlivia(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.codeStore.Names[f.olivia.User.ID] = "Olivia"
 		in := code.ReviewInput{State: code.ReviewChangesRequested, Body: "Rename the handler"}
 		if _, err := f.codeStore.SubmitReview(context.Background(), f.olivia.User.ID, f.website.ID, shaOf("c"), in); err != nil {

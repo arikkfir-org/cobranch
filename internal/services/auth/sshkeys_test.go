@@ -98,7 +98,7 @@ func TestValidateSSHKey(t *testing.T) {
 // addSSHKeyCase adds a key as Alice, as the case has her.
 type addSSHKeyCase struct {
 	name     string
-	as       func(a auth.Authenticated) auth.Authenticated
+	as       func(a auth.Authentication) auth.Authentication
 	in       func(t *testing.T) auth.SSHKeyInput
 	before   bool
 	fail     bool
@@ -110,22 +110,22 @@ func TestAddSSHKey(t *testing.T) {
 	apiKey := auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAPIKey, DisplayName: "Deploy"}}
 	same := newSSHKey(t)
 	tests := []addSSHKeyCase{
-		{name: "from a session", as: func(a auth.Authenticated) auth.Authenticated { return a }},
-		{name: "from a personal token", as: func(a auth.Authenticated) auth.Authenticated {
-			return auth.Authenticated{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken}}
+		{name: "from a session", as: func(a auth.Authentication) auth.Authentication { return a }},
+		{name: "from a personal token", as: func(a auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken}}
 		}, wantErr: auth.ErrForbidden},
-		{name: "from an API key", as: func(auth.Authenticated) auth.Authenticated {
-			return auth.Authenticated{User: apiKey, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
+		{name: "from an API key", as: func(auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: apiKey, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
 		}, wantErr: auth.ErrForbidden},
-		{name: "a key that isn't one", as: func(a auth.Authenticated) auth.Authenticated { return a },
+		{name: "a key that isn't one", as: func(a auth.Authentication) auth.Authentication { return a },
 			in: func(*testing.T) auth.SSHKeyInput {
 				return auth.SSHKeyInput{Name: "Laptop", PublicKey: "ssh-ed25519 nope"}
 			}, wantCode: "ssh_key.invalid"},
-		{name: "a key added already", as: func(a auth.Authenticated) auth.Authenticated { return a },
+		{name: "a key added already", as: func(a auth.Authentication) auth.Authentication { return a },
 			in: func(*testing.T) auth.SSHKeyInput {
 				return auth.SSHKeyInput{Name: "Laptop", PublicKey: authtest.AuthorizedKey(same, "")}
 			}, before: true, wantCode: "ssh_key.taken"},
-		{name: "a store that fails", as: func(a auth.Authenticated) auth.Authenticated { return a }, fail: true, wantErr: errDown},
+		{name: "a store that fails", as: func(a auth.Authentication) auth.Authentication { return a }, fail: true, wantErr: errDown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) { runAddSSHKey(t, tt) })
@@ -171,7 +171,7 @@ func runAddSSHKey(t *testing.T, tt addSSHKeyCase) {
 // authenticateSSHKeyCase signs in with Alice's key, which change may change first, or with a key nobody added.
 type authenticateSSHKeyCase struct {
 	name      string
-	change    func(c *auth.Credential, store *authtest.Store, a auth.Authenticated)
+	change    func(c *auth.Credential, store *authtest.Store, a auth.Authentication)
 	other     bool
 	wantErr   error
 	wantTouch bool
@@ -180,16 +180,16 @@ type authenticateSSHKeyCase struct {
 func TestAuthenticateSSHKey(t *testing.T) {
 	tests := []authenticateSSHKeyCase{
 		{name: "a key its user added", wantTouch: true},
-		{name: "a key used lately", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authenticated) {
+		{name: "a key used lately", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authentication) {
 			c.LastUsedAt = now.Add(time.Hour - time.Second)
 		}},
 		{name: "a key nobody added", other: true, wantErr: auth.ErrUnauthenticated},
-		{name: "a suspended user", change: func(_ *auth.Credential, store *authtest.Store, a auth.Authenticated) {
+		{name: "a suspended user", change: func(_ *auth.Credential, store *authtest.Store, a auth.Authentication) {
 			u := store.Users[a.User.ID]
 			u.Suspended = true
 			store.Users[a.User.ID] = u
 		}, wantErr: auth.ErrUnauthenticated},
-		{name: "a personal token's hash", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authenticated) {
+		{name: "a personal token's hash", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authentication) {
 			c.Kind = auth.CredentialPersonalToken
 		},
 			wantErr: auth.ErrUnauthenticated},
@@ -273,22 +273,22 @@ func TestDeleteSSHKey(t *testing.T) {
 	apiKey := auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAPIKey, DisplayName: "Deploy"}}
 	tests := []struct {
 		name    string
-		as      func(a auth.Authenticated) auth.Authenticated
+		as      func(a auth.Authentication) auth.Authentication
 		fail    bool
 		wantErr error
 	}{
-		{name: "from a session", as: func(a auth.Authenticated) auth.Authenticated { return a }},
-		{name: "from a personal token", as: func(a auth.Authenticated) auth.Authenticated {
-			return auth.Authenticated{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
+		{name: "from a session", as: func(a auth.Authentication) auth.Authentication { return a }},
+		{name: "from a personal token", as: func(a auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
 		}, wantErr: auth.ErrForbidden},
-		{name: "from an API key", as: func(auth.Authenticated) auth.Authenticated {
-			return auth.Authenticated{User: apiKey, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
+		{name: "from an API key", as: func(auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: apiKey, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
 		}, wantErr: auth.ErrForbidden},
-		{name: "another user's key", as: func(a auth.Authenticated) auth.Authenticated {
+		{name: "another user's key", as: func(a auth.Authentication) auth.Authentication {
 			a.User.ID = uuid.New()
 			return a
 		}, wantErr: auth.ErrNotFound},
-		{name: "a store that fails", as: func(a auth.Authenticated) auth.Authenticated { return a }, fail: true, wantErr: errDown},
+		{name: "a store that fails", as: func(a auth.Authentication) auth.Authentication { return a }, fail: true, wantErr: errDown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -116,14 +116,14 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.period = p
 	day := func(d int) time.Time { return time.Date(2026, 11, d, 0, 0, 0, 0, time.UTC) }
-	f.store.Overviews[f.org] = overview.Overview{Members: 4, Agents: 3, Issues: &overview.Issues{Open: 24, Opened: 3}, Ready: 3, Blocked: 2, Working: 2, Queued: 5,
+	f.store.Overviews[f.org] = overview.Overview{MemberCount: 4, AgentCount: 3, Issues: &overview.Issues{OpenCount: 24, OpenedCount: 3}, ReadyBranches: 3, BlockedBranches: 2, WorkingAgents: 2, QueuedTasks: 5,
 		Days: []overview.Day{
-			{Date: day(2), Figures: overview.Figures{Tasks: 2, Spent: 1_500_000, JobMinutes: 40, Jobs: 3}},
-			{Date: day(4), Figures: overview.Figures{Tasks: 1, Spent: 250_000, JobMinutes: 7, Jobs: 1}},
+			{Date: day(2), Figures: overview.Figures{TaskCount: 2, Spend: 1_500_000, JobMinutes: 40, JobRunCount: 3}},
+			{Date: day(4), Figures: overview.Figures{TaskCount: 1, Spend: 250_000, JobMinutes: 7, JobRunCount: 1}},
 		},
 		ByRepository: []overview.RepositoryFigures{
-			{RepoID: f.secret, Repo: "secret", Commits: 9, Figures: overview.Figures{Tasks: 2, Spent: 1_500_000}},
-			{RepoID: f.website, Repo: "website", Commits: 3, Merged: 1, Figures: overview.Figures{Tasks: 1, Spent: 250_000, JobMinutes: 47, Jobs: 4}},
+			{RepoID: f.secret, RepoSlug: "secret", CommitCount: 9, Figures: overview.Figures{TaskCount: 2, Spend: 1_500_000}},
+			{RepoID: f.website, RepoSlug: "website", CommitCount: 3, MergedBranchCount: 1, Figures: overview.Figures{TaskCount: 1, Spend: 250_000, JobMinutes: 47, JobRunCount: 4}},
 		}}
 	return f
 }
@@ -135,7 +135,7 @@ func TestOverview(t *testing.T) {
 	boom := errors.New("boom")
 	tests := []overviewCase{
 		{name: "a member sees the issues and the repositories they read", viewer: func(f *fixture) overview.Viewer { return f.max },
-			wantIssues: &overview.Issues{Open: 24, Opened: 3}, wantRepos: []string{"website"}},
+			wantIssues: &overview.Issues{OpenCount: 24, OpenedCount: 3}, wantRepos: []string{"website"}},
 		{name: "a guest sees no issues", viewer: func(f *fixture) overview.Viewer { return f.gus }, wantRepos: []string{"website"}},
 		{name: "no member", viewer: func(f *fixture) overview.Viewer { return f.nia }, wantErr: orgs.ErrNotFound},
 		{name: "the store failing", viewer: func(f *fixture) overview.Viewer { return f.max }, fail: boom, wantErr: boom},
@@ -175,13 +175,13 @@ func (tt overviewCase) check(t *testing.T, got overview.Overview) {
 	}
 	var repos []string
 	for _, r := range got.ByRepository {
-		repos = append(repos, r.Repo)
+		repos = append(repos, r.RepoSlug)
 	}
 	if !slices.Equal(repos, tt.wantRepos) {
 		t.Errorf("Overview().ByRepository = %v, want %v", repos, tt.wantRepos)
 	}
-	if got.Repositories != 1 || got.Members != 4 || got.Ready != 3 || got.Queued != 5 {
-		t.Errorf("Overview() counts = %d repositories, %d members, %d ready, %d queued; want 1, 4, 3, 5", got.Repositories, got.Members, got.Ready, got.Queued)
+	if got.RepositoryCount != 1 || got.MemberCount != 4 || got.ReadyBranches != 3 || got.QueuedTasks != 5 {
+		t.Errorf("Overview() counts = %d repositories, %d members, %d ready, %d queued; want 1, 4, 3, 5", got.RepositoryCount, got.MemberCount, got.ReadyBranches, got.QueuedTasks)
 	}
 }
 
@@ -198,11 +198,11 @@ func TestOverviewDays(t *testing.T) {
 		t.Fatalf("Overview() has %d days, want %d", len(got.Days), len(wantTasks))
 	}
 	for i, d := range got.Days {
-		if d.Tasks != wantTasks[i] || d.Date.Day() != i+1 || d.Date.Location().String() != "Asia/Jerusalem" {
-			t.Errorf("day %d = %s with %d tasks, want 2026-11-%02d in Asia/Jerusalem with %d", i, d.Date, d.Tasks, i+1, wantTasks[i])
+		if d.TaskCount != wantTasks[i] || d.Date.Day() != i+1 || d.Date.Location().String() != "Asia/Jerusalem" {
+			t.Errorf("day %d = %s with %d tasks, want 2026-11-%02d in Asia/Jerusalem with %d", i, d.Date, d.TaskCount, i+1, wantTasks[i])
 		}
 	}
-	want := overview.Figures{Tasks: 3, Spent: 1_750_000, JobMinutes: 47, Jobs: 4}
+	want := overview.Figures{TaskCount: 3, Spend: 1_750_000, JobMinutes: 47, JobRunCount: 4}
 	if got.Totals != want || got.Period != f.period || f.store.Asked != f.period {
 		t.Errorf("Overview() totals %+v over %v, asked %v; want %+v over %v", got.Totals, got.Period, f.store.Asked, want, f.period)
 	}

@@ -16,7 +16,7 @@ func TestRepositoryQueries(t *testing.T) {
 				`"access":[{"displayName":"Olivia","kind":"user","roles":[{"name":"Maintainer"}],` +
 					`"grants":[{"role":{"name":"Maintainer"},"through":"repository"},{"role":{"name":"Owner"},"through":"organization"}]}]`,
 				`{"name":"Reader"},{"name":"Developer"}`}},
-		{name: "a repository summed up", viewer: func(f *orgFixture) *auth.Authenticated {
+		{name: "a repository summed up", viewer: func(f *orgFixture) *auth.Authentication {
 			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: time.Date(2026, 11, 5, 1, 2, 3, 0, time.UTC), Main: repos.MainFailing}
 			return &f.olivia
 		},

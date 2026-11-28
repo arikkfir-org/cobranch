@@ -22,15 +22,15 @@ import (
 // {repo}, {org}, {thread} and {message}, the website's ID, Acme's, and the last thread started and message posted.
 type chatStep struct {
 	name                 string
-	viewer               func(f *orgFixture) *auth.Authenticated
+	viewer               func(f *orgFixture) *auth.Authentication
 	document             string
 	want                 []string
 	wantCode, wantReason string
 }
 
 // maxAs is Max, holding role on the website.
-func maxAs(role uuid.UUID) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func maxAs(role uuid.UUID) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.store.Grant(f.max.User.ID, role, auth.ScopeRepository, f.website.ID)
 		return &f.max
 	}
@@ -42,8 +42,8 @@ var startedID = regexp.MustCompile(`"(start(?:Issue)?ChatThread|post(?:Issue)?Ch
 
 // agentOnTask is Scout, a Developer on the website, through the token of its task numbered number, whose number the
 // chats know.
-func agentOnTask(number int64) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func agentOnTask(number int64) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		task, err := f.agentStore.Task(context.Background(), f.acme.ID, number)
 		if err != nil {
 			panic(err)
@@ -51,7 +51,7 @@ func agentOnTask(number int64) func(*orgFixture) *auth.Authenticated {
 		f.store.AddMember(f.acme.ID, f.scout.ID, auth.RoleMember)
 		f.store.Grant(f.scout.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		f.chatStore.Names[f.scout.ID], f.chatStore.Tasks[task.ID] = "Scout", number
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: f.scout.ID, Kind: auth.KindAgent, DisplayName: "Scout"}},
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: f.scout.ID, Kind: auth.KindAgent, DisplayName: "Scout"}},
 			Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: f.scout.ID,
 				Task: auth.TaskGrant{ID: task.ID, OrgID: f.acme.ID, AssignerID: task.AssignedBy.ID}}}
 	}

@@ -10,20 +10,20 @@ import (
 )
 
 // maxDeveloping is Max as a Developer of website, who sets annotations and deletes his own.
-func maxDeveloping(f *orgFixture) *auth.Authenticated {
+func maxDeveloping(f *orgFixture) *auth.Authentication {
 	f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 	f.codeStore.Names[f.max.User.ID] = "Max"
 	return &f.max
 }
 
 // maxReading is Max as a Reader of website.
-func maxReading(f *orgFixture) *auth.Authenticated {
+func maxReading(f *orgFixture) *auth.Authentication {
 	f.store.Grant(f.max.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
 	return &f.max
 }
 
 // oliviaAnnotated is Olivia, who set ci/build on main's head, c, Failed.
-func oliviaAnnotated(f *orgFixture) *auth.Authenticated {
+func oliviaAnnotated(f *orgFixture) *auth.Authentication {
 	f.codeStore.Names[f.olivia.User.ID] = "Olivia"
 	in := code.AnnotationInput{Name: "ci/build", Status: code.AnnotationFailed, Summary: "2 tests failed", Link: "https://ci.example.com/7"}
 	if _, err := f.codeStore.SetAnnotation(context.Background(), f.olivia.User.ID, f.website.ID, shaOf("c"), in); err != nil {
@@ -33,8 +33,8 @@ func oliviaAnnotated(f *orgFixture) *auth.Authenticated {
 }
 
 // then makes the viewer of first's setup, as next.
-func then(first, next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func then(first, next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		first(f)
 		return next(f)
 	}
@@ -146,7 +146,7 @@ func TestDeleteAnnotationAPI(t *testing.T) {
 			header: http.Header{"If-Match": {`"7"`}}, wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "a Developer may not delete another's", viewer: then(oliviaAnnotated, maxDeveloping), method: http.MethodDelete, path: fixed(buildPath),
 			header: atFirst, wantStatus: 403, wantCode: "auth.forbidden"},
-		{name: "a Maintainer deletes another's", viewer: then(oliviaAnnotated, func(f *orgFixture) *auth.Authenticated {
+		{name: "a Maintainer deletes another's", viewer: then(oliviaAnnotated, func(f *orgFixture) *auth.Authentication {
 			f.store.Grant(f.max.User.ID, auth.RoleMaintainer, auth.ScopeRepository, f.website.ID)
 			return &f.max
 		}), method: http.MethodDelete, path: fixed(buildPath), header: atFirst, wantStatus: 204},

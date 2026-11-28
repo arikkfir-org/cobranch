@@ -12,8 +12,8 @@ import (
 )
 
 // withLabels is withIssues' fixture with Acme's labels Bug, red, and UI, blue, and ACME-1 carrying Bug.
-func withLabels(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return withIssues(func(f *orgFixture) *auth.Authenticated {
+func withLabels(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
 		ctx := context.Background()
 		bug, err := f.issues.CreateLabel(ctx, f.olivia.User, f.acme.ID, issues.LabelInput{Name: "Bug", Color: issues.ColorRed})
 		if err != nil {

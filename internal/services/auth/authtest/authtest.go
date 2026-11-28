@@ -376,10 +376,10 @@ func (s *Store) Session(_ context.Context, tokenHash []byte) (auth.Session, auth
 }
 
 // Touch marks session id used at seen.
-func (s *Store) Touch(_ context.Context, id uuid.UUID, seen time.Time) error {
+func (s *Store) Touch(_ context.Context, id uuid.UUID, seenAt time.Time) error {
 	for k, session := range s.ByToken {
 		if session.ID == id {
-			session.LastSeenAt, session.IdleExpiresAt = seen, seen.Add(auth.SessionIdle)
+			session.LastSeenAt, session.IdleExpiresAt = seenAt, seenAt.Add(auth.SessionIdle)
 			s.ByToken[k] = session
 		}
 	}
@@ -410,11 +410,11 @@ func (s *Store) Revoke(_ context.Context, userID, id uuid.UUID, at time.Time) er
 }
 
 // SeededUsers lists the users with a seed identity.
-func (s *Store) SeededUsers(context.Context) ([]auth.Seeded, error) {
-	var out []auth.Seeded
+func (s *Store) SeededUsers(context.Context) ([]auth.SeedUser, error) {
+	var out []auth.SeedUser
 	for _, i := range s.Identities {
 		if i.Issuer == auth.SeedIssuer {
-			out = append(out, auth.Seeded{Subject: i.Subject, DisplayName: s.Users[i.UserID].DisplayName, Email: i.Email})
+			out = append(out, auth.SeedUser{Subject: i.Subject, DisplayName: s.Users[i.UserID].DisplayName, Email: i.Email})
 		}
 	}
 	return out, nil

@@ -22,7 +22,7 @@ func TestGetSettings(t *testing.T) {
 	tests := []struct {
 		name       string
 		values     auth.Settings
-		viewer     func(*fixture) *auth.Authenticated
+		viewer     func(*fixture) *auth.Authentication
 		noneMatch  func(etag string) string
 		wantStatus int
 		wantCode   string
@@ -46,7 +46,7 @@ func TestGetSettings(t *testing.T) {
 			if tt.noneMatch != nil {
 				header["If-None-Match"] = tt.noneMatch(f.read(t))
 			}
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(f)
 			}
@@ -72,7 +72,7 @@ func TestChangeSettings(t *testing.T) {
 	tests := []struct {
 		name       string
 		values     auth.Settings
-		viewer     func(*fixture) *auth.Authenticated
+		viewer     func(*fixture) *auth.Authentication
 		ifMatch    func(etag string) string
 		body       string
 		wantStatus int

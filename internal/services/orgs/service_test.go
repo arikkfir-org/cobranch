@@ -595,7 +595,7 @@ func TestMembers(t *testing.T) {
 		t.Errorf("an outsider's Members() error = %v, want not found", err)
 	}
 	roles, err := f.service.Roles(t.Context(), f.gwen, f.acme.ID)
-	if err != nil || len(roles) != 4 || roles[0].Name != "Owner" || roles[0].Holders != 1 {
+	if err != nil || len(roles) != 4 || roles[0].Name != "Owner" || roles[0].HolderCount != 1 {
 		t.Errorf("Roles() = %+v, %v, want Owner first, held by Olivia alone", roles, err)
 	}
 	if _, err := f.service.Roles(t.Context(), f.nia, f.acme.ID); !errors.Is(err, orgs.ErrNotFound) {
@@ -725,7 +725,7 @@ func TestCreated(t *testing.T) {
 				f.service.WithLimits(*tt.limits)
 			}
 			f.createForNia(t, tt.created, tt.byAnAdmin)
-			got, err := f.service.Created(t.Context(), f.nia)
+			got, err := f.service.CreationQuota(t.Context(), f.nia)
 			if !errors.Is(err, tt.wantErr) || got != tt.want {
 				t.Errorf("Created() = %+v, %v, want %+v, %v", got, err, tt.want, tt.wantErr)
 			}

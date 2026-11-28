@@ -115,8 +115,8 @@ func TestAgentCap(t *testing.T) {
 
 // spending is a viewer under a task token of Scout's, on a-model with a cap of $8 a task, for Acme's running task
 // number.
-func spending(t *testing.T, number int64) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func spending(t *testing.T, number int64) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.withProvider(t)
 		f.withScoutOnModel(t)
 		f.agentStore.SetState(f.acme.ID, number, agents.TaskRunning)

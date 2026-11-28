@@ -55,7 +55,7 @@ var ErrPreferencesChanged = errors.New("the preferences changed since they were 
 
 // Preferences reads the person a signs in as's preferences, the defaults until they change one. Only a person has
 // them: an agent's or an API key's credential answers ErrForbidden.
-func (s *Service) Preferences(ctx context.Context, a Authenticated) (Preferences, error) {
+func (s *Service) Preferences(ctx context.Context, a Authentication) (Preferences, error) {
 	if a.User.Kind != KindUser {
 		return Preferences{}, fmt.Errorf("%w: preferences are a person's", ErrForbidden)
 	}
@@ -70,7 +70,7 @@ func (s *Service) Preferences(ctx context.Context, a Authenticated) (Preferences
 // now are; ErrPreferencesChanged when they changed since the version the patch read, and a ValidationError for a
 // theme there isn't. A patch that changes nothing writes nothing. A patch at AnyPreferences applies to whichever
 // version is there: when another change lands between its read and its save, it reads them again and applies to those.
-func (s *Service) UpdatePreferences(ctx context.Context, a Authenticated, patch PreferencesPatch) (Preferences, error) {
+func (s *Service) UpdatePreferences(ctx context.Context, a Authentication, patch PreferencesPatch) (Preferences, error) {
 	if a.User.Kind != KindUser {
 		return Preferences{}, fmt.Errorf("%w: preferences are a person's", ErrForbidden)
 	}
@@ -104,9 +104,9 @@ func (s *Service) patchPreferences(ctx context.Context, userID uuid.UUID, patch 
 		return current, nil
 	}
 	next.UpdatedAt = s.now()
-	saved, err := s.store.SavePreferences(ctx, userID, next, current.Version)
+	preferences, err := s.store.SavePreferences(ctx, userID, next, current.Version)
 	if err != nil {
 		return Preferences{}, fmt.Errorf("saving the preferences of %s: %w", userID, err)
 	}
-	return saved, nil
+	return preferences, nil
 }

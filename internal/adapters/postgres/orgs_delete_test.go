@@ -118,7 +118,7 @@ func (f *deletionFixture) checkDeleting(t *testing.T) {
 	if _, err := f.o.Update(ctx, f.olivia, f.acme, orgs.AnyVersion); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("Update() = %v, want %v", err, orgs.ErrNotFound)
 	}
-	if n, err := f.o.Created(ctx, f.olivia); n != 0 || err != nil {
+	if n, err := f.o.CreatedCount(ctx, f.olivia); n != 0 || err != nil {
 		t.Errorf("Created(Olivia) = %d, %v, want 0", n, err)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM agent_tasks WHERE id = $1 AND state = 'cancelled' AND reason = $2 AND cancelled_by = $3",

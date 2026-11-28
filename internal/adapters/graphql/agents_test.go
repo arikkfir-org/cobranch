@@ -18,7 +18,7 @@ import (
 func (f *orgFixture) addAgents() {
 	f.agentStore = agentstest.NewStore()
 	f.agentStore.Now = now
-	for _, v := range []auth.Authenticated{f.olivia, f.max, f.nia} {
+	for _, v := range []auth.Authentication{f.olivia, f.max, f.nia} {
 		f.agentStore.Names[v.User.ID] = v.User.DisplayName
 	}
 	f.agentStore.Repos[f.website.ID] = agentstest.Repository{Org: f.acme.ID, Slug: "website"}
@@ -29,7 +29,7 @@ func (f *orgFixture) addAgents() {
 	f.scout = f.agentStore.AddAgent(agents.Agent{OrgID: f.acme.ID, Name: "Scout", Instructions: "Be brief.", CreatedBy: &agents.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}})
 	f.agentStore.AddAgent(agents.Agent{OrgID: f.acme.ID, Name: "Reviewer", BuiltIn: true})
 	for _, a := range []struct {
-		by *auth.Authenticated
+		by *auth.Authentication
 		in agents.TaskInput
 	}{
 		{&f.max, agents.TaskInput{Title: "Tidy up"}},
@@ -179,7 +179,7 @@ func TestRepositoryAgents(t *testing.T) {
 	}
 	tests := []struct {
 		name     string
-		viewer   *auth.Authenticated
+		viewer   *auth.Authentication
 		document string
 		want     string
 	}{

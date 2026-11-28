@@ -13,14 +13,14 @@ import (
 type Sessions interface {
 	Sessions(ctx context.Context, userID uuid.UUID) ([]auth.Session, error)
 	Revoke(ctx context.Context, userID, id uuid.UUID) error
-	CreateToken(ctx context.Context, a auth.Authenticated, in auth.TokenInput) (auth.Credential, string, error)
+	CreateToken(ctx context.Context, a auth.Authentication, in auth.TokenInput) (auth.Credential, string, error)
 	Tokens(ctx context.Context, userID uuid.UUID) ([]auth.Credential, error)
 	RevokeToken(ctx context.Context, userID, id uuid.UUID) error
-	AddSSHKey(ctx context.Context, a auth.Authenticated, in auth.SSHKeyInput) (auth.Credential, error)
+	AddSSHKey(ctx context.Context, a auth.Authentication, in auth.SSHKeyInput) (auth.Credential, error)
 	SSHKeys(ctx context.Context, userID uuid.UUID) ([]auth.Credential, error)
-	DeleteSSHKey(ctx context.Context, a auth.Authenticated, id uuid.UUID) error
-	Preferences(ctx context.Context, a auth.Authenticated) (auth.Preferences, error)
-	UpdatePreferences(ctx context.Context, a auth.Authenticated, p auth.PreferencesPatch) (auth.Preferences, error)
+	DeleteSSHKey(ctx context.Context, a auth.Authentication, id uuid.UUID) error
+	Preferences(ctx context.Context, a auth.Authentication) (auth.Preferences, error)
+	UpdatePreferences(ctx context.Context, a auth.Authentication, p auth.PreferencesPatch) (auth.Preferences, error)
 }
 
 // Resolver resolves api/graphql/'s schema. gqlgen generates its methods' stubs into <schema>.resolvers.go and keeps

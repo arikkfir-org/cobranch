@@ -250,7 +250,7 @@ func TestList(t *testing.T) {
 }
 
 // checkSummary fails t unless the listed repository sums up as busy if it is busyID, or as none.
-func checkSummary(t *testing.T, r repos.Listed, busyID uuid.UUID, busy repos.Summary) {
+func checkSummary(t *testing.T, r repos.ListEntry, busyID uuid.UUID, busy repos.Summary) {
 	t.Helper()
 	want := repos.Summary{Main: repos.MainNone}
 	if r.ID == busyID {
@@ -315,7 +315,7 @@ func TestGet(t *testing.T) {
 func TestLocate(t *testing.T) {
 	// readOnly is Max's personal token that holds repo.read alone.
 	readOnly := func(ctx context.Context, f *fixture) context.Context {
-		return auth.WithViewer(ctx, auth.Authenticated{User: auth.User{Principal: f.max.Principal},
+		return auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: f.max.Principal},
 			Credential: auth.Credential{Kind: auth.CredentialPersonalToken, PrincipalID: f.max.ID, Permissions: []string{"repo.read"}}})
 	}
 	runCases(t, []testCase{

@@ -70,8 +70,8 @@ type storedProviders struct {
 	sealer Sealer
 	build  ProviderBuilder
 
-	mu    sync.Mutex
-	built map[string]builtProvider
+	mu             sync.Mutex
+	builtProviders map[string]builtProvider
 }
 
 // builtProvider is a stored provider's Provider, at the version it was built from.
@@ -83,42 +83,42 @@ type builtProvider struct {
 // UseStoredProviders makes the service offer the providers the Back-office added, beside the values', opening their
 // secrets with sealer and building each with build. A stored provider whose ID the values use is theirs.
 func (s *Service) UseStoredProviders(sealer Sealer, build ProviderBuilder) {
-	s.stored = &storedProviders{sealer: sealer, build: build, built: map[string]builtProvider{}}
+	s.storedProviders = &storedProviders{sealer: sealer, build: build, builtProviders: map[string]builtProvider{}}
 }
 
 // Providers lists the installation's identity providers: the values', in their order, then the Back-office's by ID,
 // as the database has them now. One the service can't build (its secret no longer opens) is left out and logged.
 func (s *Service) Providers(ctx context.Context) ([]Provider, error) {
-	if s.stored == nil {
+	if s.storedProviders == nil {
 		return s.order, nil
 	}
-	stored, err := s.store.IdentityProviders(ctx)
+	storedProviders, err := s.store.IdentityProviders(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("reading the identity providers: %w", err)
 	}
-	out := append(make([]Provider, 0, len(s.order)+len(stored)), s.order...)
-	s.stored.mu.Lock()
-	defer s.stored.mu.Unlock()
-	kept := make(map[string]builtProvider, len(stored))
-	for _, sp := range stored {
-		if _, values := s.providers[sp.ID]; values {
+	out := append(make([]Provider, 0, len(s.order)+len(storedProviders)), s.order...)
+	s.storedProviders.mu.Lock()
+	defer s.storedProviders.mu.Unlock()
+	keptProviders := make(map[string]builtProvider, len(storedProviders))
+	for _, sp := range storedProviders {
+		if _, inValues := s.providers[sp.ID]; inValues {
 			continue
 		}
-		b, err := s.stored.provider(sp)
+		b, err := s.storedProviders.provider(sp)
 		if err != nil {
 			slog.ErrorContext(ctx, "An identity provider can't sign in", "provider", sp.ID, "error", err)
 			continue
 		}
-		kept[sp.ID] = b
+		keptProviders[sp.ID] = b
 		out = append(out, b.provider)
 	}
-	s.stored.built = kept
+	s.storedProviders.builtProviders = keptProviders
 	return out, nil
 }
 
 // provider returns sp's Provider: the one built for its version, or a new one.
 func (p *storedProviders) provider(sp StoredProvider) (builtProvider, error) {
-	if b, ok := p.built[sp.ID]; ok && b.version == sp.Version {
+	if b, ok := p.builtProviders[sp.ID]; ok && b.version == sp.Version {
 		return b, nil
 	}
 	secret, err := p.sealer.Open(sp.SealedSecret, SecretAbout(sp.ID))
@@ -131,12 +131,12 @@ func (p *storedProviders) provider(sp StoredProvider) (builtProvider, error) {
 			return builtProvider{}, fmt.Errorf("no preset %q", sp.Preset)
 		}
 	}
-	built, err := p.build(ProviderConfig{ID: sp.ID, Name: sp.Name, Issuer: issuer, Preset: sp.Preset, ClientID: sp.ClientID,
+	provider, err := p.build(ProviderConfig{ID: sp.ID, Name: sp.Name, Issuer: issuer, Preset: sp.Preset, ClientID: sp.ClientID,
 		ClientSecret: string(secret)})
 	if err != nil {
 		return builtProvider{}, fmt.Errorf("building it: %w", err)
 	}
-	return builtProvider{version: sp.Version, provider: built}, nil
+	return builtProvider{version: sp.Version, provider: provider}, nil
 }
 
 // provider finds the provider id names, the values' or the Back-office's, or ErrUnknownProvider.

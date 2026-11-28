@@ -89,11 +89,11 @@ func rsaBits(key ssh.PublicKey) (int, bool) {
 // AddSSHKey adds an SSH key for the user a signs in, from a session only: never from a token or an API key's secret,
 // so no narrowed credential makes an unnarrowed one. The key then acts as its user over SSH, as their session would,
 // until its user deletes it.
-func (s *Service) AddSSHKey(ctx context.Context, a Authenticated, in SSHKeyInput) (Credential, error) {
+func (s *Service) AddSSHKey(ctx context.Context, a Authentication, in SSHKeyInput) (Credential, error) {
 	if a.Session.ID == uuid.Nil || a.User.Kind != KindUser {
 		return Credential{}, fmt.Errorf("%w: only a signed-in user adds an SSH key, never a token or a key", ErrForbidden)
 	}
-	parsed, err := ValidateSSHKey(in)
+	parsedSSHKey, err := ValidateSSHKey(in)
 	if err != nil {
 		return Credential{}, err
 	}
@@ -101,9 +101,9 @@ func (s *Service) AddSSHKey(ctx context.Context, a Authenticated, in SSHKeyInput
 	if err != nil {
 		return Credential{}, fmt.Errorf("making the key's ID: %w", err)
 	}
-	key := Credential{ID: id, Kind: CredentialSSHKey, PrincipalID: a.User.ID, Hint: parsed.Fingerprint, CreatedAt: s.now(), CreatedBy: a.User.ID,
-		Name: parsed.Name, PublicKey: parsed.PublicKey}
-	err = s.store.AddSSHKey(ctx, key, parsed.Hash)
+	key := Credential{ID: id, Kind: CredentialSSHKey, PrincipalID: a.User.ID, Hint: parsedSSHKey.Fingerprint, CreatedAt: s.now(), CreatedBy: a.User.ID,
+		Name: parsedSSHKey.Name, PublicKey: parsedSSHKey.PublicKey}
+	err = s.store.AddSSHKey(ctx, key, parsedSSHKey.Hash)
 	if errors.Is(err, ErrSSHKeyTaken) {
 		return Credential{}, &ValidationError{Field: "publicKey", Code: "ssh_key.taken", Message: "this key is added already, to your account or another's"}
 	}
@@ -125,7 +125,7 @@ func (s *Service) SSHKeys(ctx context.Context, userID uuid.UUID) ([]Credential, 
 // DeleteSSHKey deletes SSH key id of the user a signs in, or ErrNotFound; the next connection with it fails. Like
 // adding one, only a session deletes one, never a token or an API key's secret, so a token narrowed to reading
 // repositories can't take its user's SSH access away.
-func (s *Service) DeleteSSHKey(ctx context.Context, a Authenticated, id uuid.UUID) error {
+func (s *Service) DeleteSSHKey(ctx context.Context, a Authentication, id uuid.UUID) error {
 	if a.Session.ID == uuid.Nil || a.User.Kind != KindUser {
 		return fmt.Errorf("%w: only a signed-in user deletes an SSH key, never a token or a key", ErrForbidden)
 	}
@@ -137,7 +137,7 @@ func (s *Service) DeleteSSHKey(ctx context.Context, a Authenticated, id uuid.UUI
 
 // AuthenticateSSHKey resolves an SSH public key, in its wire form, to the user who added it, unnarrowed:
 // ErrUnauthenticated for a key nobody added, or whose user is suspended. A key is marked used, at most once a minute.
-func (s *Service) AuthenticateSSHKey(ctx context.Context, wire []byte) (Authenticated, error) {
+func (s *Service) AuthenticateSSHKey(ctx context.Context, wire []byte) (Authentication, error) {
 	hash := sha256.Sum256(wire)
 	return s.authenticateCredential(ctx, hash[:], CredentialSSHKey)
 }

@@ -263,7 +263,7 @@ func TestPrivateTasks(t *testing.T) {
 	}
 	token := func(private bool) context.Context {
 		g := auth.TaskGrant{ID: uuid.New(), OrgID: f.org, AssignerID: f.mel.ID, Private: private}
-		return auth.WithViewer(context.Background(), auth.Authenticated{User: f.bot, Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: f.bot.ID, Task: g}})
+		return auth.WithViewer(context.Background(), auth.Authentication{User: f.bot, Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: f.bot.ID, Task: g}})
 	}
 	tests := []struct {
 		name   string

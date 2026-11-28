@@ -18,7 +18,7 @@ import (
 )
 
 // tagOf is the ETag of the viewer's organizations as the API answers them now.
-func tagOf(t *testing.T, f *orgFixture, viewer *auth.Authenticated) string {
+func tagOf(t *testing.T, f *orgFixture, viewer *auth.Authentication) string {
 	t.Helper()
 	rec := f.call(viewer, "GET", "/v1/me/organizations", "")
 	if rec.Code != http.StatusOK || rec.Header().Get("ETag") == "" {

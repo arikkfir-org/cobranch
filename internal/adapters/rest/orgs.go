@@ -24,7 +24,7 @@ type Organizations interface {
 	Create(ctx context.Context, v orgs.Viewer, slug, name string) (orgs.Organization, error)
 	Memberships(ctx context.Context, v orgs.Viewer) ([]orgs.Membership, error)
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
-	Created(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
+	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
 	ViewerPermissions(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]string, error)
 	Update(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, settings orgs.Settings) (orgs.Organization, error)
@@ -434,7 +434,7 @@ func (a api) ListRoles(ctx context.Context, req ListRolesRequestObject) (ListRol
 		out := ListRoles200JSONResponse{}
 		out.Body.Roles = mapAll(list, func(r orgs.Role) Role {
 			shown := role(r)
-			shown.Holders = &r.Holders
+			shown.Holders = &r.HolderCount
 			return shown
 		})
 		return listAnswer("roles", out.Body, req.Params.IfNoneMatch,

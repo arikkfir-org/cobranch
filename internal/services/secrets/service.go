@@ -27,9 +27,9 @@ type Service struct {
 	authz  *auth.Authorizer
 	sealer auth.Sealer
 	newID  func() uuid.UUID
-	// changes says when an organization's secrets may have changed, for those who follow them; nil, which never says,
+	// notifier says when an organization's secrets may have changed, for those who follow them; nil, which never says,
 	// leaves them to read again once a minute.
-	changes live.Notifier
+	notifier live.Notifier
 }
 
 // NewService returns a Service over store, checking permissions with authz and sealing values with sealer: nil when
@@ -52,18 +52,18 @@ type Viewer = auth.User
 // place checks that v manages the secrets where they live, the organization's (repoID uuid.Nil) or a repository's:
 // ErrNotFound when v can't see it, auth.ErrForbidden without secrets.manage there.
 func (s *Service) place(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) error {
-	scope, scopeID, read := auth.ScopeOrganization, orgID, orgs.PermRead
+	scope, scopeID, readPermission := auth.ScopeOrganization, orgID, orgs.PermRead
 	if repoID != uuid.Nil {
-		scope, scopeID, read = auth.ScopeRepository, repoID, repos.PermRead
+		scope, scopeID, readPermission = auth.ScopeRepository, repoID, repos.PermRead
 	}
-	held, err := s.authz.Holds(ctx, v.ID, scope, scopeID)
+	permissions, err := s.authz.Holds(ctx, v.ID, scope, scopeID)
 	if err != nil {
 		return fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
 	switch {
-	case !slices.Contains(held, read):
+	case !slices.Contains(permissions, readPermission):
 		return ErrNotFound
-	case !slices.Contains(held, PermManage):
+	case !slices.Contains(permissions, PermManage):
 		return fmt.Errorf("%w: %s at the %s", auth.ErrForbidden, PermManage, scope)
 	}
 	return nil
@@ -79,30 +79,30 @@ func (s *Service) secret(ctx context.Context, v Viewer, orgID, id uuid.UUID) (Se
 	if secret.OrgID != orgID {
 		return Secret{}, nil, ErrNotFound
 	}
-	scope, scopeID, read := auth.ScopeOrganization, orgID, orgs.PermRead
+	scope, scopeID, readPermission := auth.ScopeOrganization, orgID, orgs.PermRead
 	if secret.RepoID != uuid.Nil {
-		scope, scopeID, read = auth.ScopeRepository, secret.RepoID, repos.PermRead
+		scope, scopeID, readPermission = auth.ScopeRepository, secret.RepoID, repos.PermRead
 	}
-	if err := s.authz.Can(ctx, v.ID, read, scope, scopeID); err != nil {
+	if err := s.authz.Can(ctx, v.ID, readPermission, scope, scopeID); err != nil {
 		if errors.Is(err, auth.ErrForbidden) {
 			return Secret{}, nil, ErrNotFound
 		}
 		return Secret{}, nil, fmt.Errorf("checking the viewer's permissions: %w", err)
 	}
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeSecret, id)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeSecret, id)
 	if err != nil {
 		return Secret{}, nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	return secret, held, nil
+	return secret, permissions, nil
 }
 
 // managed finds one of the organization's secrets for v holding secrets.manage on it.
 func (s *Service) managed(ctx context.Context, v Viewer, orgID, id uuid.UUID) (Secret, error) {
-	secret, held, err := s.secret(ctx, v, orgID, id)
+	secret, permissions, err := s.secret(ctx, v, orgID, id)
 	if err != nil {
 		return Secret{}, err
 	}
-	if !slices.Contains(held, PermManage) {
+	if !slices.Contains(permissions, PermManage) {
 		return Secret{}, fmt.Errorf("%w: %s on the secret", auth.ErrForbidden, PermManage)
 	}
 	return secret, nil
@@ -127,7 +127,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) (
 // WithNotifier has the service's followers read the secrets again as soon as n says their organization's changed;
 // without it, they read them once a minute.
 func (s *Service) WithNotifier(n live.Notifier) *Service {
-	s.changes = n
+	s.notifier = n
 	return s
 }
 
@@ -138,7 +138,7 @@ func (s *Service) FollowList(ctx context.Context, v Viewer, orgID, repoID uuid.U
 	ctx, span := tracer.Start(ctx, "secrets.Service.FollowList", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	lists, err := live.Follow(ctx, s.changes, live.Poll, func(ctx context.Context) ([]Secret, error) {
+	lists, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Secret, error) {
 		return s.List(ctx, v, orgID, repoID)
 	}, orgID)
 	return lists, wrap("following the secrets", err)
@@ -151,7 +151,7 @@ func (s *Service) FollowAccess(ctx context.Context, v Viewer, orgID, id uuid.UUI
 	ctx, span := tracer.Start(ctx, "secrets.Service.FollowAccess", trace.WithAttributes(orgAttr(orgID), secretAttr(id)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	lists, err := live.Follow(ctx, s.changes, live.Poll, func(ctx context.Context) ([]Principal, error) {
+	lists, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Principal, error) {
 		list, err := s.Access(ctx, v, orgID, id)
 		if errors.Is(err, ErrNotFound) {
 			return nil, fmt.Errorf("%w: %w", live.ErrGone, err)
@@ -218,8 +218,8 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err != nil {
 		return Secret{}, err
 	}
-	created, err := s.store.Create(ctx, v.ID, Secret{ID: id, OrgID: orgID, RepoID: repoID, Name: in.Name}, sealed)
-	return created, wrap("creating the secret", err)
+	secret, err := s.store.Create(ctx, v.ID, Secret{ID: id, OrgID: orgID, RepoID: repoID, Name: in.Name}, sealed)
+	return secret, wrap("creating the secret", err)
 }
 
 // Replace renames the secret and, unless in leaves the value empty, replaces its value, if it is still at version
@@ -263,11 +263,11 @@ func (s *Service) Access(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ 
 	ctx, span := tracer.Start(ctx, "secrets.Service.Access", trace.WithAttributes(orgAttr(orgID), secretAttr(id)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	_, held, err := s.secret(ctx, v, orgID, id)
+	_, permissions, err := s.secret(ctx, v, orgID, id)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(held, PermManage) {
+	if !slices.Contains(permissions, PermManage) {
 		if err := s.authz.Can(ctx, v.ID, orgs.PermGrantsManage, auth.ScopeOrganization, orgID); err != nil {
 			return nil, fmt.Errorf("checking the viewer's permissions: %w", err)
 		}
@@ -282,14 +282,14 @@ func (s *Service) Access(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ 
 // grantable finds the secret and checks the principal a grant or a revocation names, for a viewer with
 // org.grants.manage who holds secrets.read on the secret, as granting a role takes every permission it gives.
 func (s *Service) grantable(ctx context.Context, v Viewer, orgID, id, principalID uuid.UUID) (Secret, error) {
-	secret, held, err := s.secret(ctx, v, orgID, id)
+	secret, permissions, err := s.secret(ctx, v, orgID, id)
 	if err != nil {
 		return Secret{}, err
 	}
 	if err := s.authz.Can(ctx, v.ID, orgs.PermGrantsManage, auth.ScopeOrganization, orgID); err != nil {
 		return Secret{}, fmt.Errorf("checking the viewer's permissions: %w", err)
 	}
-	if !slices.Contains(held, PermRead) {
+	if !slices.Contains(permissions, PermRead) {
 		return Secret{}, fmt.Errorf("%w: granting Secret reader takes %s on the secret", auth.ErrForbidden, PermRead)
 	}
 	if _, err := s.store.Principal(ctx, orgID, principalID); err != nil {

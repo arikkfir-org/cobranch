@@ -58,23 +58,23 @@ func (s *Service) Overview(ctx context.Context, v Viewer, orgID uuid.UUID, p Per
 		attribute.String("cobranch.overview.to", p.To.Format(dateLayout)),
 		attribute.String("cobranch.overview.zone", p.Zone)))
 	defer span.End()
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
-		return Overview{}, failed(span, "reading the overview", fmt.Errorf("reading the viewer's permissions: %w", err))
+		return Overview{}, recordFailure(span, "reading the overview", fmt.Errorf("reading the viewer's permissions: %w", err))
 	}
-	if !slices.Contains(held, orgs.PermRead) {
-		return Overview{}, failed(span, "reading the overview", orgs.ErrNotFound)
+	if !slices.Contains(permissions, orgs.PermRead) {
+		return Overview{}, recordFailure(span, "reading the overview", orgs.ErrNotFound)
 	}
 	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
 	if err != nil {
-		return Overview{}, failed(span, "reading the overview", fmt.Errorf("listing the repositories the viewer reads: %w", err))
+		return Overview{}, recordFailure(span, "reading the overview", fmt.Errorf("listing the repositories the viewer reads: %w", err))
 	}
 	o, err := s.store.Overview(ctx, orgID, readable, p)
 	if err != nil {
-		return Overview{}, failed(span, "reading the overview", err)
+		return Overview{}, recordFailure(span, "reading the overview", err)
 	}
-	o.Period, o.Repositories = p, int64(len(readable))
-	if !slices.Contains(held, issues.PermRead) {
+	o.Period, o.RepositoryCount = p, int64(len(readable))
+	if !slices.Contains(permissions, issues.PermRead) {
 		o.Issues = nil
 	}
 	o.Days = everyDay(p, o.Days)
@@ -99,8 +99,8 @@ func everyDay(p Period, days []Day) []Day {
 	return out
 }
 
-// failed records err on span as the failure of what, and wraps it, unless it is an answer the viewer's request earns.
-func failed(span trace.Span, what string, err error) error {
+// recordFailure records err on span as the failure of what, and wraps it, unless it is an answer the viewer's request earns.
+func recordFailure(span trace.Span, what string, err error) error {
 	var verr *orgs.ValidationError
 	if errors.Is(err, orgs.ErrNotFound) || errors.As(err, &verr) {
 		return err

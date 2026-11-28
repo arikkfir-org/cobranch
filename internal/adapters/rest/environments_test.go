@@ -21,8 +21,8 @@ var (
 
 // withEnvironments adds website's production environment of main, whose delivery #1 of b succeeded and #2 of c is
 // queued, and its preview of feature/login, whose #3 of c waits for a member, before the viewer's setup.
-func withEnvironments(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withEnvironments(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		at := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		f.codeStore.Now = at
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: productionID, Target: code.Principal{ID: uuid.New(), DisplayName: "production"},
@@ -177,7 +177,7 @@ func TestEnvironmentActionsAPI(t *testing.T) {
 
 // heldThenStarted is held's header, read before website's delivery #3 starts: #3 is its preview's newest, so starting
 // it changes how the preview reads and not the preview's version.
-func heldThenStarted(viewer func(*orgFixture) *auth.Authenticated, path func(*orgFixture) string) func(*orgFixture) http.Header {
+func heldThenStarted(viewer func(*orgFixture) *auth.Authentication, path func(*orgFixture) string) func(*orgFixture) http.Header {
 	return func(f *orgFixture) http.Header {
 		header := held(viewer, path)(f)
 		if _, err := f.codeStore.StartDelivery(context.Background(), uuid.New(), f.website.ID, 3); err != nil {
@@ -188,8 +188,8 @@ func heldThenStarted(viewer func(*orgFixture) *auth.Authenticated, path func(*or
 }
 
 // paused pauses website's production environment before the viewer's setup.
-func paused(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func paused(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.codeStore.EnvironmentList[f.website.ID][0].Paused = true
 		return viewer(f)
 	}
@@ -222,8 +222,8 @@ func TestDeliveryAPI(t *testing.T) {
 
 // rendering is the token of production's delivery #2, which renders: what its render pod uploads with. other is
 // another delivery's token in its place.
-func rendering(other bool) func(*orgFixture) *auth.Authenticated {
-	return withEnvironments(func(f *orgFixture) *auth.Authenticated {
+func rendering(other bool) func(*orgFixture) *auth.Authentication {
+	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		d := &f.codeStore.DeliveryList[f.website.ID][1]
 		d.State = code.DeliveryRendering
 		target := auth.Principal{ID: uuid.New(), Kind: auth.KindTarget, DisplayName: "production"}
@@ -231,7 +231,7 @@ func rendering(other bool) func(*orgFixture) *auth.Authenticated {
 		if other {
 			id = uuid.New()
 		}
-		return &auth.Authenticated{User: auth.User{Principal: target}, Credential: auth.Credential{ID: id, Kind: auth.CredentialDeliveryToken,
+		return &auth.Authentication{User: auth.User{Principal: target}, Credential: auth.Credential{ID: id, Kind: auth.CredentialDeliveryToken,
 			PrincipalID: target.ID, OrgID: f.acme.ID, RepoID: f.website.ID, Permissions: []string{"repo.read"}}}
 	})
 }
@@ -253,7 +253,7 @@ func TestUploadManifestsAPI(t *testing.T) {
 			wantStatus: 201, wantHeader: http.Header{"Location": {path}}, check: kept(render)},
 		{name: "past 16 MiB", viewer: rendering(false), method: http.MethodPost, path: fixed(path), header: yaml,
 			body: strings.Repeat("a", code.MaxRender+1), wantStatus: 413, wantCode: "render.too_large", check: kept("")},
-		{name: "a second time", viewer: func(f *orgFixture) *auth.Authenticated {
+		{name: "a second time", viewer: func(f *orgFixture) *auth.Authentication {
 			token := rendering(false)(f)
 			f.codeStore.Renders[f.codeStore.DeliveryList[f.website.ID][1].ID] = []byte("before")
 			return token
@@ -275,8 +275,8 @@ var clusterID = uuid.MustParse("0195d3c4-0000-7000-8000-0000000000c1")
 
 // withPlans gives withEnvironments' production its cluster, its URL, what it renders and what it holds, and website
 // its targets, before the viewer's setup.
-func withPlans(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withEnvironments(func(f *orgFixture) *auth.Authenticated {
+func withPlans(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][0]
 		e.Cluster, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}}

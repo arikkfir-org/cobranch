@@ -17,7 +17,7 @@ import (
 const reviewsPath = "/v1/orgs/acme/repos/website/commits/cccccccccccccccccccccccccccccccccccccccc/reviews"
 
 // oliviaReviewed is Olivia, who requested changes of main's head, c.
-func oliviaReviewed(f *orgFixture) *auth.Authenticated {
+func oliviaReviewed(f *orgFixture) *auth.Authentication {
 	f.codeStore.Names[f.olivia.User.ID] = "Olivia"
 	if _, err := f.codeStore.SubmitReview(context.Background(), f.olivia.User.ID, f.website.ID, shaOf("c"),
 		code.ReviewInput{State: code.ReviewChangesRequested, Body: "Rename the handler"}); err != nil {

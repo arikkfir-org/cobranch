@@ -61,8 +61,8 @@ func (s *Store) shown(ctx context.Context, repo repos.Repository) repos.Reposito
 		if !reaches || g.Principal == repo.CreatedBy || slices.Contains(s.Orgs.Grants, orgstest.Grant{Principal: g.Principal, Role: auth.RoleOwner, Scope: auth.ScopeOrganization, ScopeID: repo.OrgID}) {
 			continue
 		}
-		held, _ := s.Orgs.Permissions(ctx, g.Principal, auth.ScopeRepository, repo.ID) // the fake's Permissions never fails
-		if slices.Contains(held, repos.PermRead) {
+		permissions, _ := s.Orgs.Permissions(ctx, g.Principal, auth.ScopeRepository, repo.ID) // the fake's Permissions never fails
+		if slices.Contains(permissions, repos.PermRead) {
 			repo.Visibility = repos.VisibilityInternal
 		}
 	}
@@ -74,14 +74,14 @@ func (s *Store) Create(_ context.Context, _ uuid.UUID, repo repos.Repository, li
 	if s.Fail != nil {
 		return s.Fail
 	}
-	held := int64(0)
+	repoCount := int64(0)
 	for _, r := range s.Repos {
 		if r.OrgID == repo.OrgID {
-			held++
+			repoCount++
 		}
 	}
-	if limits.Exceeds(limit, held, 1) {
-		return &limits.ExceededError{Kind: limits.KindRepositories, Limit: limit, Used: held, Adding: 1}
+	if limits.Exceeds(limit, repoCount, 1) {
+		return &limits.ExceededError{Kind: limits.KindRepositories, Limit: limit, Used: repoCount, Adding: 1}
 	}
 	for _, r := range s.Repos {
 		if r.OrgID == repo.OrgID && r.Slug == repo.Slug {
@@ -152,11 +152,11 @@ func (s *Store) Summaries(_ context.Context, orgID uuid.UUID, ids []uuid.UUID) (
 // Usage counts the organization's repositories and sums their Git data, and lists those of ids among them, by slug,
 // each with its Git data.
 func (s *Store) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) (limits.Usage, []repos.RepositoryUsage, error) {
-	var used limits.Usage
+	var usage limits.Usage
 	for id, r := range s.Repos {
 		if r.OrgID == orgID {
-			used.Repositories++
-			used.GitData += s.GitData[id]
+			usage.Repositories++
+			usage.GitData += s.GitData[id]
 		}
 	}
 	among, _ := s.Among(ctx, orgID, ids) // the fake's Among never fails
@@ -164,7 +164,7 @@ func (s *Store) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) (li
 	for _, r := range among {
 		byRepository = append(byRepository, repos.RepositoryUsage{Repository: r, GitData: s.GitData[r.ID]})
 	}
-	return used, byRepository, nil
+	return usage, byRepository, nil
 }
 
 // Update writes the repository and claims its slug.

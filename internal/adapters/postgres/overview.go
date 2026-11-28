@@ -33,23 +33,23 @@ func (s *OverviewStore) Overview(ctx context.Context, orgID uuid.UUID, repoIDs [
 	if err != nil {
 		return overview.Overview{}, fmt.Errorf("counting the figures of organization %s: %w", orgID, err)
 	}
-	out := overview.Overview{Members: c.Members, Agents: c.Agents, Issues: &overview.Issues{Open: c.OpenIssues, Opened: c.OpenedIssues},
-		Ready: c.Ready, Blocked: c.Blocked, Working: c.Working, Queued: c.Queued}
+	out := overview.Overview{MemberCount: c.Members, AgentCount: c.Agents, Issues: &overview.Issues{OpenCount: c.OpenIssues, OpenedCount: c.OpenedIssues},
+		ReadyBranches: c.Ready, BlockedBranches: c.Blocked, WorkingAgents: c.Working, QueuedTasks: c.Queued}
 	days, err := s.db.In(orgID).OverviewDays(ctx, queries.OverviewDaysParams{Zone: p.Zone, OrgID: orgID, Since: since, Until: until})
 	if err != nil {
 		return overview.Overview{}, fmt.Errorf("summing the days of organization %s: %w", orgID, err)
 	}
 	for _, d := range days {
 		out.Days = append(out.Days, overview.Day{Date: time.Date(d.Day.Time.Year(), d.Day.Time.Month(), d.Day.Time.Day(), 0, 0, 0, 0, p.From.Location()),
-			Figures: overview.Figures{Tasks: d.Tasks, Spent: agents.USD(d.Spent), JobMinutes: d.JobMinutes, Jobs: d.Jobs}})
+			Figures: overview.Figures{TaskCount: d.Tasks, Spend: agents.USD(d.Spent), JobMinutes: d.JobMinutes, JobRunCount: d.Jobs}})
 	}
 	repos, err := s.db.In(orgID).OverviewRepositories(ctx, queries.OverviewRepositoriesParams{OrgID: orgID, Since: since, Until: until, RepoIds: repoIDs})
 	if err != nil {
 		return overview.Overview{}, fmt.Errorf("summing the repositories of organization %s: %w", orgID, err)
 	}
 	for _, r := range repos {
-		out.ByRepository = append(out.ByRepository, overview.RepositoryFigures{RepoID: r.ID, Repo: r.Slug, Commits: r.Commits, Merged: r.Merged,
-			Figures: overview.Figures{Tasks: r.Tasks, Spent: agents.USD(r.Spent), JobMinutes: r.JobMinutes, Jobs: r.Jobs}})
+		out.ByRepository = append(out.ByRepository, overview.RepositoryFigures{RepoID: r.ID, RepoSlug: r.Slug, CommitCount: r.Commits, MergedBranchCount: r.Merged,
+			Figures: overview.Figures{TaskCount: r.Tasks, Spend: agents.USD(r.Spent), JobMinutes: r.JobMinutes, JobRunCount: r.Jobs}})
 	}
 	return out, nil
 }

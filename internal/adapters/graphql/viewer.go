@@ -15,10 +15,10 @@ import (
 const unauthenticated = "UNAUTHENTICATED"
 
 // viewer returns who the request signs in, or an UNAUTHENTICATED error for Anonymous.
-func viewer(ctx context.Context) (auth.Authenticated, error) {
+func viewer(ctx context.Context) (auth.Authentication, error) {
 	v, ok := auth.Viewer(ctx)
 	if !ok {
-		return auth.Authenticated{}, &gqlerror.Error{
+		return auth.Authentication{}, &gqlerror.Error{
 			Path: graphql.GetPath(ctx), Message: "sign in first", Extensions: map[string]any{"code": unauthenticated},
 		}
 	}
@@ -35,7 +35,7 @@ func user(u auth.User) *User {
 }
 
 // sessions lists the viewer's live sessions, marking the request's own.
-func (r *Resolver) sessions(ctx context.Context, v auth.Authenticated) ([]*Session, error) {
+func (r *Resolver) sessions(ctx context.Context, v auth.Authentication) ([]*Session, error) {
 	all, err := r.Sessions.Sessions(ctx, v.User.ID)
 	if err != nil {
 		return nil, errors.New("the sessions could not be listed")

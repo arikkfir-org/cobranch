@@ -57,7 +57,7 @@ func TestValidateToken(t *testing.T) {
 }
 
 // signedInAs returns the service, its store and who a fresh session of Alice's resolves to.
-func signedInAs(t *testing.T) (*auth.Service, *authtest.Store, auth.Authenticated) {
+func signedInAs(t *testing.T) (*auth.Service, *authtest.Store, auth.Authentication) {
 	t.Helper()
 	s, store, _ := newService(auth.Settings{SignUp: auth.PolicyAnyone}, alice)
 	a, err := s.Authenticate(context.Background(), signedIn(t, s))
@@ -71,21 +71,21 @@ func TestCreateToken(t *testing.T) {
 	key := auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAPIKey, DisplayName: "Deploy"}}
 	tests := []struct {
 		name    string
-		as      func(a auth.Authenticated) auth.Authenticated
+		as      func(a auth.Authentication) auth.Authentication
 		in      auth.TokenInput
 		fail    bool
 		wantErr error
 	}{
-		{name: "from a session", as: func(a auth.Authenticated) auth.Authenticated { return a }, in: auth.TokenInput{Name: "Laptop"}},
-		{name: "from a personal token", as: func(a auth.Authenticated) auth.Authenticated {
-			return auth.Authenticated{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken}}
+		{name: "from a session", as: func(a auth.Authentication) auth.Authentication { return a }, in: auth.TokenInput{Name: "Laptop"}},
+		{name: "from a personal token", as: func(a auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: a.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken}}
 		}, in: auth.TokenInput{Name: "Laptop"}, wantErr: auth.ErrForbidden},
-		{name: "from an API key", as: func(auth.Authenticated) auth.Authenticated {
-			return auth.Authenticated{User: key, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
+		{name: "from an API key", as: func(auth.Authentication) auth.Authentication {
+			return auth.Authentication{User: key, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialAPIKey}}
 		}, in: auth.TokenInput{Name: "Laptop"}, wantErr: auth.ErrForbidden},
-		{name: "from nobody", as: func(auth.Authenticated) auth.Authenticated { return auth.Authenticated{} }, in: auth.TokenInput{Name: "Laptop"}, wantErr: auth.ErrForbidden},
-		{name: "without a name", as: func(a auth.Authenticated) auth.Authenticated { return a }, wantErr: &auth.ValidationError{}},
-		{name: "a store that fails", as: func(a auth.Authenticated) auth.Authenticated { return a }, in: auth.TokenInput{Name: "Laptop"}, fail: true, wantErr: errDown},
+		{name: "from nobody", as: func(auth.Authentication) auth.Authentication { return auth.Authentication{} }, in: auth.TokenInput{Name: "Laptop"}, wantErr: auth.ErrForbidden},
+		{name: "without a name", as: func(a auth.Authentication) auth.Authentication { return a }, wantErr: &auth.ValidationError{}},
+		{name: "a store that fails", as: func(a auth.Authentication) auth.Authentication { return a }, in: auth.TokenInput{Name: "Laptop"}, fail: true, wantErr: errDown},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -113,7 +113,7 @@ func TestCreateToken(t *testing.T) {
 }
 
 // checkToken checks that token is a's, from a's session, recorded, and that its secret is shaped as a personal token's.
-func checkToken(t *testing.T, store *authtest.Store, a auth.Authenticated, token auth.Credential, secret string) {
+func checkToken(t *testing.T, store *authtest.Store, a auth.Authentication, token auth.Credential, secret string) {
 	t.Helper()
 	if !auth.ValidSecret(auth.PrefixPersonalToken, secret) || token.Hint != auth.Hint(secret) {
 		t.Errorf("secret %q, hint %q: not a personal token's", secret, token.Hint)
@@ -135,25 +135,25 @@ func checkToken(t *testing.T, store *authtest.Store, a auth.Authenticated, token
 func TestAuthenticateToken(t *testing.T) {
 	tests := []struct {
 		name      string
-		change    func(c *auth.Credential, store *authtest.Store, a auth.Authenticated)
+		change    func(c *auth.Credential, store *authtest.Store, a auth.Authentication)
 		at        time.Time
 		wantErr   error
 		wantTouch bool
 	}{
 		{name: "a live token", at: now.Add(time.Hour), wantTouch: true},
-		{name: "a token used lately", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authenticated) {
+		{name: "a token used lately", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authentication) {
 			c.LastUsedAt = now.Add(time.Hour - time.Second)
 		},
 			at: now.Add(time.Hour)},
 		{name: "an expired token", at: now.Add(auth.TokenLifetime), wantErr: auth.ErrUnauthenticated},
-		{name: "a revoked token", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authenticated) { c.RevokedAt = now.Add(time.Minute) },
+		{name: "a revoked token", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authentication) { c.RevokedAt = now.Add(time.Minute) },
 			at: now.Add(time.Hour), wantErr: auth.ErrUnauthenticated},
-		{name: "a suspended user", change: func(_ *auth.Credential, store *authtest.Store, a auth.Authenticated) {
+		{name: "a suspended user", change: func(_ *auth.Credential, store *authtest.Store, a auth.Authentication) {
 			u := store.Users[a.User.ID]
 			u.Suspended = true
 			store.Users[a.User.ID] = u
 		}, at: now.Add(time.Hour), wantErr: auth.ErrUnauthenticated},
-		{name: "an API key's secret under the token's prefix", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authenticated) { c.Kind = auth.CredentialAPIKey },
+		{name: "an API key's secret under the token's prefix", change: func(c *auth.Credential, _ *authtest.Store, _ auth.Authentication) { c.Kind = auth.CredentialAPIKey },
 			at: now.Add(time.Hour), wantErr: auth.ErrUnauthenticated},
 	}
 	for _, tt := range tests {

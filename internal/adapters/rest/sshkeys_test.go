@@ -14,8 +14,8 @@ import (
 )
 
 func TestMySSHKeys(t *testing.T) {
-	underToken := func(alice auth.Authenticated) *auth.Authenticated {
-		return &auth.Authenticated{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
+	underToken := func(alice auth.Authentication) *auth.Authentication {
+		return &auth.Authentication{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
 	}
 	old, key := authtest.NewSSHKey(t).PublicKey(), authtest.NewSSHKey(t).PublicKey()
 	added := sshKeyBody("", authtest.AuthorizedKey(key, "alice@desktop"))
@@ -35,14 +35,14 @@ func TestMySSHKeys(t *testing.T) {
 			wantStatus: 403, wantCode: "ssh_key.session_required"},
 		{name: "delete as anonymous", method: "DELETE", path: sshKeyPath, wantStatus: 401, wantCode: "auth.unauthenticated"},
 		{name: "delete one", viewer: self, method: "DELETE", path: sshKeyPath, wantStatus: 204,
-			check: func(t *testing.T, service *auth.Service, alice auth.Authenticated, _ []byte) {
+			check: func(t *testing.T, service *auth.Service, alice auth.Authentication, _ []byte) {
 				if keys, err := service.SSHKeys(context.Background(), alice.User.ID); err != nil || len(keys) != 0 {
 					t.Errorf("SSHKeys() after the deletion = %+v, %v, want none", keys, err)
 				}
 			}},
 		{name: "delete one nobody has", viewer: self, method: "DELETE", path: fixedPath("/v1/me/ssh-keys/" + uuid.NewString()), wantStatus: 404, wantCode: "ssh_key.not_found"},
 		{name: "delete one under a token", viewer: underToken, method: "DELETE", path: sshKeyPath, wantStatus: 403, wantCode: "ssh_key.session_required",
-			check: func(t *testing.T, service *auth.Service, alice auth.Authenticated, _ []byte) {
+			check: func(t *testing.T, service *auth.Service, alice auth.Authentication, _ []byte) {
 				if keys, err := service.SSHKeys(context.Background(), alice.User.ID); err != nil || len(keys) != 1 {
 					t.Errorf("SSHKeys() after the refusal = %+v, %v, want the key kept", keys, err)
 				}
@@ -51,8 +51,8 @@ func TestMySSHKeys(t *testing.T) {
 }
 
 // seedSSHKey adds key as Alice's SSH key "Old laptop".
-func seedSSHKey(key ssh.PublicKey) func(t *testing.T, service *auth.Service, alice auth.Authenticated) uuid.UUID {
-	return func(t *testing.T, service *auth.Service, alice auth.Authenticated) uuid.UUID {
+func seedSSHKey(key ssh.PublicKey) func(t *testing.T, service *auth.Service, alice auth.Authentication) uuid.UUID {
+	return func(t *testing.T, service *auth.Service, alice auth.Authentication) uuid.UUID {
 		t.Helper()
 		added, err := service.AddSSHKey(context.Background(), alice, auth.SSHKeyInput{Name: "Old laptop", PublicKey: authtest.AuthorizedKey(key, "")})
 		if err != nil {
@@ -76,8 +76,8 @@ func sshKeyBody(name, publicKey string) string {
 }
 
 // checkSSHKeys checks that body lists key, the one the case starts with, as its user sees it.
-func checkSSHKeys(key ssh.PublicKey) func(t *testing.T, service *auth.Service, alice auth.Authenticated, body []byte) {
-	return func(t *testing.T, _ *auth.Service, _ auth.Authenticated, body []byte) {
+func checkSSHKeys(key ssh.PublicKey) func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
+	return func(t *testing.T, _ *auth.Service, _ auth.Authentication, body []byte) {
 		t.Helper()
 		got := decode[struct {
 			SSHKeys []SSHKey `json:"sshKeys"`
@@ -90,8 +90,8 @@ func checkSSHKeys(key ssh.PublicKey) func(t *testing.T, service *auth.Service, a
 }
 
 // checkAdded checks that body is key, added as name, which then signs Alice in.
-func checkAdded(key ssh.PublicKey, name string) func(t *testing.T, service *auth.Service, alice auth.Authenticated, body []byte) {
-	return func(t *testing.T, service *auth.Service, alice auth.Authenticated, body []byte) {
+func checkAdded(key ssh.PublicKey, name string) func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
+	return func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
 		t.Helper()
 		got := decode[SSHKey](t, body)
 		if got.Name != name || got.Fingerprint != ssh.FingerprintSHA256(key) || got.PublicKey != authtest.AuthorizedKey(key, "") ||

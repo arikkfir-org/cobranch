@@ -32,8 +32,8 @@ import (
 
 // Authenticator resolves a personal token or an API key's secret, or an SSH key, to who it acts as: auth.Service.
 type Authenticator interface {
-	Authenticate(ctx context.Context, token string) (auth.Authenticated, error)
-	AuthenticateSSHKey(ctx context.Context, wire []byte) (auth.Authenticated, error)
+	Authenticate(ctx context.Context, token string) (auth.Authentication, error)
+	AuthenticateSSHKey(ctx context.Context, wire []byte) (auth.Authentication, error)
 }
 
 // Repositories finds the repository a Git URL names, or the internal call's ID, for a viewer who reads it:
@@ -188,7 +188,7 @@ func (s *Server) Handler() http.Handler {
 
 // request is one request for a repository, by someone who reads it.
 type request struct {
-	viewer auth.Authenticated
+	viewer auth.Authentication
 	repo   repos.Repository
 	held   []string
 }
@@ -226,7 +226,7 @@ func (s *Server) serve(next func(w http.ResponseWriter, r *http.Request, req req
 
 // authenticate resolves the request's credential: a token as the Basic password, with any user name, or as a bearer
 // token. A session's token never works here, so no page can push for its visitor.
-func (s *Server) authenticate(r *http.Request) (auth.Authenticated, error) {
+func (s *Server) authenticate(r *http.Request) (auth.Authentication, error) {
 	token := ""
 	if _, password, ok := r.BasicAuth(); ok {
 		token = password
@@ -234,11 +234,11 @@ func (s *Server) authenticate(r *http.Request) (auth.Authenticated, error) {
 		token = strings.TrimSpace(bearer)
 	}
 	if token == "" || strings.HasPrefix(token, auth.PrefixSession) {
-		return auth.Authenticated{}, auth.ErrUnauthenticated
+		return auth.Authentication{}, auth.ErrUnauthenticated
 	}
 	a, err := s.auth.Authenticate(r.Context(), token)
 	if err != nil {
-		return auth.Authenticated{}, fmt.Errorf("authenticating: %w", err)
+		return auth.Authentication{}, fmt.Errorf("authenticating: %w", err)
 	}
 	return a, nil
 }

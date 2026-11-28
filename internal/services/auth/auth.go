@@ -102,9 +102,9 @@ type Email struct {
 	Verified bool
 }
 
-// Seeded is a demo user the sign-in page offers while seeding is on: the subject of their SeedIssuer identity signs
+// SeedUser is a demo user the sign-in page offers while seeding is on: the subject of their SeedIssuer identity signs
 // them in.
-type Seeded struct {
+type SeedUser struct {
 	Subject     string
 	DisplayName string
 	Email       string
@@ -230,8 +230,8 @@ type TaskGrant struct {
 	// ThreadID alone, the thread it talks in; uuid.Nil for a task that talks in none yet.
 	Private  bool
 	ThreadID uuid.UUID
-	// Job is whether the task is a job's run's, which may do nothing once its run ended.
-	Job bool
+	// IsJob is whether the task is a job's run's, which may do nothing once its run ended.
+	IsJob bool
 	// Run is what the job's run the task is may do while it runs, which caps the task in place of the job's own grants;
 	// zero for a task of no run, and once the run ended.
 	Run RunGrant

@@ -12,28 +12,28 @@ import (
 )
 
 // working is a viewer under a task token of Scout's for Acme's task number, Scout a Member of Acme.
-func working(number int64) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func working(number int64) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.store.AddMember(f.acme.ID, f.scout.ID, auth.RoleMember)
 		return token(f, number)
 	}
 }
 
 // workingInRepo is working with Scout holding only Developer on website, and so no org.read.
-func workingInRepo(number int64) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func workingInRepo(number int64) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.store.Grant(f.scout.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		return token(f, number)
 	}
 }
 
 // token is a viewer under a task token of Scout's for Acme's task number.
-func token(f *orgFixture, number int64) *auth.Authenticated {
+func token(f *orgFixture, number int64) *auth.Authentication {
 	task, err := f.agentStore.Task(context.Background(), f.acme.ID, number)
 	if err != nil {
 		panic(err)
 	}
-	return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: f.scout.ID, Kind: auth.KindAgent, DisplayName: "Scout"}},
+	return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: f.scout.ID, Kind: auth.KindAgent, DisplayName: "Scout"}},
 		Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: f.scout.ID,
 			Task: auth.TaskGrant{ID: task.ID, OrgID: f.acme.ID, AssignerID: task.AssignedBy.ID}}}
 }

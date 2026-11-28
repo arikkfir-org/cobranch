@@ -14,7 +14,7 @@ import (
 // Authenticator resolves a credential's token, a session's, a personal token or an API key's, to who it acts as;
 // auth.ErrUnauthenticated when nobody.
 type Authenticator interface {
-	Authenticate(ctx context.Context, token string) (auth.Authenticated, error)
+	Authenticate(ctx context.Context, token string) (auth.Authentication, error)
 }
 
 // Authenticate resolves the request's credential and puts who it acts as on the request's context for the API to

@@ -76,7 +76,7 @@ func TestGetOrganizationLimits(t *testing.T) {
 	tests := []struct {
 		name       string
 		own        admin.OwnLimits
-		viewer     func(*fixture) *auth.Authenticated
+		viewer     func(*fixture) *auth.Authentication
 		path       string
 		noneMatch  bool
 		wantStatus int
@@ -125,7 +125,7 @@ func TestChangeOrganizationLimits(t *testing.T) {
 	tests := []struct {
 		name       string
 		own        admin.OwnLimits
-		viewer     func(*fixture) *auth.Authenticated
+		viewer     func(*fixture) *auth.Authentication
 		path       string
 		ifMatch    func(etag string) string
 		body       string
