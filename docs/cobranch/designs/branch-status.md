@@ -477,7 +477,7 @@ Nothing changes for an operator: no chart value is added, and a repository opts 
 | Any branch but `main` may be deleted; the Console asks harder for one with commits `main` lacks | Git deletes unmerged branches too, and maintenance keeps their objects | Proposed |
 | Merging and deleting stay two requests, which the Console makes in one step | Each answers on its own: a branch that moved after its merge is kept, and the merge stands | Proposed |
 | A push keeps the IDs of the branches it merged, and the push worker records a merge on that row, deleted or not | A merge and a deletion asked together would otherwise lose the merge | Proposed |
-| The deleted branch's page reads `GET …/deleted-branches/{branch}`, the latest deletion of that name | `GET …/branches/{branch}` keeps answering 404 for a branch that isn't live, as its clients expect | Proposed |
+| An archived branch has a page of its own, `…/archived/{id}`, which a name no live branch answers leads to ([archiving branches](branch-archiving.md)) | `GET …/branches/{branch}` keeps answering 404 for a branch that isn't live, as its clients expect | Decided |
 | Deleting merged branches automatically waits for `/cobranch.yaml`'s parser ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)) | One parser for the file | Proposed |
 
 ## Open questions
@@ -486,8 +486,8 @@ Nothing changes for an operator: no chart value is added, and a repository opts 
    own API and Console control; the column and the requirements keyed by name already allow it later.
 2. **No rebase in Cobranch's merge?** Recommended: yes. A Ready branch always fast-forwards, so linear history needs no
    rebase; rebasing a branch onto its base can come as an action of its own.
-3. **Does merging in the Console delete the branch by default?** Recommended: yes, the checkbox checked. Every commit of
-   a merged branch is in `main`, so deleting it loses nothing, and a branch someone means to keep working on is one
+3. **Does merging in the Console archive the branch by default?** Recommended: yes, the checkbox checked. Every commit of
+   a merged branch is in `main`, so archiving it loses nothing, and a branch someone means to keep working on is one
    click away from staying.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

@@ -110,13 +110,16 @@ export async function archivedList({ org, root, path, at, fail, follow }, active
   more.addEventListener("click", async () => {
     follows(null);
     more.disabled = true;
+    // A show that started meanwhile drew another list: this page isn't its next.
+    const generation = loadCount;
     try {
       const page = await apiPage(next);
+      if (generation !== loadCount) return;
       rows.append(...page.data.branches.map((b) => archivedRow(at, b)));
       next = page.next;
       more.hidden = !next;
     } catch (err) {
-      fail(err);
+      if (generation === loadCount) fail(err);
     } finally {
       more.disabled = false;
     }

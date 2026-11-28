@@ -106,10 +106,10 @@ function archivedHeader({ org, orgCan }, b) {
 }
 
 // archivedBanner says who archived b and when, after its merge or without one, the head it was at, and what became of
-// it: for a branch that never merged, that no branch holds its commits any more.
+// it: for a branch that never merged with commits main lacked, that no branch holds them any more.
 function archivedBanner(b) {
   const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
-  const lost = b.merged ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + " are" : "the commits main lacked are") + " on no branch.";
+  const lost = b.merged || b.aheadCount === 0 ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
   return banner(b.merged ? "info" : "warning", "Archived" + by + " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging"),
     "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; its conversation, changes, jobs and deliveries stay here.");
 }

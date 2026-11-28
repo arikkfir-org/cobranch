@@ -42,9 +42,12 @@ export async function repositoryBranches(ctx) {
       h("div", { class: "branches-side" }, main ? mergeCard(ctx, main) : null, environmentsCard(at, root, environments)))];
   }
   if (archived.tag) follow(path + "/archived-branches?limit=1", archived.tag);
-  if (!branches.length) return [h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-branch")),
-    h("h2", { class: "empty-title" }, "No branches yet"),
-    h("p", { class: "empty-description" }, "Nothing has been pushed to this repository. Clone it and push main: every other branch is then a request to merge into it.")))];
+  // A repository with no live branch may still have archived ones: the switch keeps them in reach.
+  if (!branches.length) return [archived.archivedCount ? h("div", { class: "branch-filters" }, stateSwitch(root, false, 0, archived.archivedCount)) : null,
+    h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-branch")),
+      h("h2", { class: "empty-title" }, archived.archivedCount ? "No active branches" : "No branches yet"),
+      h("p", { class: "empty-description" }, archived.archivedCount ? "Every branch of this repository is archived. Push main: every other branch is then a request to merge into it."
+        : "Nothing has been pushed to this repository. Clone it and push main: every other branch is then a request to merge into it.")))];
   const main = branches.find((b) => !b.status);
   const others = branches.filter((b) => b.status);
   const rows = others.map((b) => [b, branchRow(ctx, b)]);
