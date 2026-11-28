@@ -53,14 +53,14 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		if err := json.Unmarshal(r.RefUpdates, &refs); err != nil {
 			return code.Activity{}, fmt.Errorf("reading the refs of the push of event %s: %w", r.ID, err)
 		}
-		var merged []headJSON
-		if err := json.Unmarshal(r.Merged, &merged); err != nil {
+		var mergedHeads []headJSON
+		if err := json.Unmarshal(r.Merged, &mergedHeads); err != nil {
 			return code.Activity{}, fmt.Errorf("reading the merges of the push of event %s: %w", r.ID, err)
 		}
 		for _, u := range refs {
 			a.Refs = append(a.Refs, git.RefUpdate(u))
 		}
-		for _, h := range merged {
+		for _, h := range mergedHeads {
 			a.MergedHeads = append(a.MergedHeads, git.Head{Branch: h.Branch, SHA: h.SHA})
 		}
 		if len(a.MergedHeads) > 0 {

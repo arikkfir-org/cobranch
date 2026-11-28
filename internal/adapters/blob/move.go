@@ -224,14 +224,14 @@ func copyObject(ctx context.Context, to *blob.Bucket, dst string, from *blob.Buc
 
 // checkCopy checks the copy dst against the size and MD5 its bytes had, and deletes it when it differs.
 func checkCopy(ctx context.Context, to *blob.Bucket, dst string, size int64, sum []byte) error {
-	got, err := to.Attributes(ctx, dst)
+	dstAttributes, err := to.Attributes(ctx, dst)
 	if err != nil {
 		return err //nolint:wrapcheck // the store's own error, whose code Go Cloud reads
 	}
-	if got.Size == size && (len(got.MD5) == 0 || bytes.Equal(got.MD5, sum)) {
+	if dstAttributes.Size == size && (len(dstAttributes.MD5) == 0 || bytes.Equal(dstAttributes.MD5, sum)) {
 		return nil
 	}
-	err = fmt.Errorf("the copy of %s is %d bytes with MD5 %x, not %d bytes with MD5 %x", dst, got.Size, got.MD5, size, sum)
+	err = fmt.Errorf("the copy of %s is %d bytes with MD5 %x, not %d bytes with MD5 %x", dst, dstAttributes.Size, dstAttributes.MD5, size, sum)
 	if delErr := to.Delete(ctx, dst); delErr != nil {
 		return errors.Join(err, delErr)
 	}
@@ -243,24 +243,24 @@ func checkCopy(ctx context.Context, to *blob.Bucket, dst string, size int64, sum
 // sizes is left as it is and counted as left: objects never change, so the stores disagree, and the operator decides.
 // It deletes nothing from either store.
 func Move(ctx context.Context, to, from *blob.Bucket) (Moved, error) {
-	var moved Moved
+	var moveResult Moved
 	var errs []error
 	it := from.List(nil)
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
-			return moved, errors.Join(errs...)
+			return moveResult, errors.Join(errs...)
 		}
 		if err != nil {
-			return moved, errors.Join(append(errs, fmt.Errorf("listing the old store: %w", err))...)
+			return moveResult, errors.Join(append(errs, fmt.Errorf("listing the old store: %w", err))...)
 		}
 		copied, err := moveObject(ctx, to, from, obj)
 		switch {
 		case err != nil:
-			moved.Left++
+			moveResult.Left++
 			errs = append(errs, fmt.Errorf("moving %s: %w", obj.Key, err))
 		case copied:
-			moved.Copied++
+			moveResult.Copied++
 		}
 	}
 }

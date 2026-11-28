@@ -46,17 +46,17 @@ type reviewRequest struct {
 // branch the push deleted or moved on from, then queues the review of the head of each branch but the default that the
 // push created or moved, and still names. A reviewer that can't review, or settings that leave the branch out, queue
 // nothing.
-func queueReviews(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
-	if err := cancelStaleReviews(ctx, q, claimed.RepoID); err != nil {
+func queueReviews(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
+	if err := cancelStaleReviews(ctx, q, push.RepoID); err != nil {
 		return err
 	}
 	var updates []refUpdateJSON
-	if err := json.Unmarshal(claimed.RefUpdates, &updates); err != nil {
+	if err := json.Unmarshal(push.RefUpdates, &updates); err != nil {
 		return fmt.Errorf("reading the push's ref updates: %w", err)
 	}
-	r := reviewRequest{repoID: claimed.RepoID}
-	if claimed.PusherID != nil {
-		r.pusher = *claimed.PusherID
+	r := reviewRequest{repoID: push.RepoID}
+	if push.PusherID != nil {
+		r.pusher = *push.PusherID
 	}
 	for _, u := range updates {
 		name, isBranch := git.Branch(u.Name)
@@ -262,11 +262,11 @@ func (s *CodeStore) RequestReview(ctx context.Context, actor uuid.UUID, repoID u
 			return err
 		}
 		out = r
-		reviewed, err := q.ReviewedBranch(ctx, repoID, branch)
+		reviewedBranch, err := q.ReviewedBranch(ctx, repoID, branch)
 		if err != nil {
 			return fmt.Errorf("reading branch %s: %w", branch, err)
 		}
-		return restatusAt(ctx, q, repoID, reviewed.Head)
+		return restatusAt(ctx, q, repoID, reviewedBranch.Head)
 	})
 	return out, err
 }

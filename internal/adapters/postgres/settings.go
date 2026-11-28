@@ -73,7 +73,7 @@ func (s *OrgStore) ChangeInstallationSettings(ctx context.Context, actor uuid.UU
 		policy := string(*settings.SignUp)
 		params.SignUp = &policy
 	}
-	var written admin.StoredSettings
+	var writtenSettings admin.StoredSettings
 	err := s.transact(ctx, s.db.Everywhere(installation), "changing the installation's settings", actor, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.ChangeInstallationSettings(ctx, params)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -82,11 +82,11 @@ func (s *OrgStore) ChangeInstallationSettings(ctx context.Context, actor uuid.UU
 		if err != nil {
 			return fmt.Errorf("writing them: %w", err)
 		}
-		written = storedSettings(row)
+		writtenSettings = storedSettings(row)
 		return nil
 	})
 	if err != nil {
 		return admin.StoredSettings{}, err
 	}
-	return written, nil
+	return writtenSettings, nil
 }

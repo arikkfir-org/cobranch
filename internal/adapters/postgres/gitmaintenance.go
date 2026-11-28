@@ -24,7 +24,7 @@ func (s *GitStore) Crowded(ctx context.Context, threshold int) ([]uuid.UUID, err
 
 // Compact lists the compacted pack and supersedes the packs it replaces in one transaction that locks the repository,
 // so it applies between two pushes, never beside one (git.PackStore). Cobranch's own change, it names nobody.
-func (s *GitStore) Compact(ctx context.Context, repoID uuid.UUID, pack git.Pack, superseded []string) error {
+func (s *GitStore) Compact(ctx context.Context, repoID uuid.UUID, pack git.Pack, supersededNames []string) error {
 	return s.db.Everywhere(maintenance).Transact(ctx, "listing a compacted pack", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		orgID, err := q.LockRepository(ctx, repoID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -37,12 +37,12 @@ func (s *GitStore) Compact(ctx context.Context, repoID uuid.UUID, pack git.Pack,
 			Size: pack.Size, Objects: pack.Objects}); err != nil {
 			return fmt.Errorf("listing the pack: %w", err)
 		}
-		n, err := q.SupersedePacks(ctx, repoID, superseded)
+		n, err := q.SupersedePacks(ctx, repoID, supersededNames)
 		if err != nil {
 			return fmt.Errorf("superseding the packs it replaces: %w", err)
 		}
-		if n != int64(len(superseded)) {
-			return fmt.Errorf("%d of the %d packs it replaces are active: %w", n, len(superseded), git.ErrPacksChanged)
+		if n != int64(len(supersededNames)) {
+			return fmt.Errorf("%d of the %d packs it replaces are active: %w", n, len(supersededNames), git.ErrPacksChanged)
 		}
 		return nil
 	})

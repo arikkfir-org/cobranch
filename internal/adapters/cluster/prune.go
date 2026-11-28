@@ -37,7 +37,7 @@ func (c *Cluster) Prune(ctx context.Context, env Environment, previous, current 
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
-		return failed(span, fmt.Errorf("pruning %d of %d objects: %w", len(errs), len(previous), err))
+		return recordFailure(span, fmt.Errorf("pruning %d of %d objects: %w", len(errs), len(previous), err))
 	}
 	return nil
 }

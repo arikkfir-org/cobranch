@@ -95,9 +95,9 @@ func retryable(status int) bool {
 
 // wait is how long to wait before the next attempt: what the provider asked, or the backoff doubled each attempt, and
 // never more than maxWait.
-func (c caller) wait(attempt int, asked time.Duration) time.Duration {
-	if asked > 0 {
-		return min(asked, maxWait)
+func (c caller) wait(attempt int, askedDelay time.Duration) time.Duration {
+	if askedDelay > 0 {
+		return min(askedDelay, maxWait)
 	}
 	return min(c.backoff<<(attempt-1), maxWait)
 }

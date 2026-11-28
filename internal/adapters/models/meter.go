@@ -38,11 +38,11 @@ type metered struct {
 	meter           Meter
 	next            http.Handler
 	// mu holds one turn at a time, as the harness asks them, with what it reads and writes below.
-	mu      sync.Mutex
-	pending *agents.Usage
-	held    *answer
-	turn    [sha256.Size]byte
-	ended   bool
+	mu         sync.Mutex
+	pending    *agents.Usage
+	heldAnswer *answer
+	turn       [sha256.Size]byte
+	ended      bool
 }
 
 // answer is a turn's answer held back until what the turn spent is recorded: the request it answers, by its digest, and
@@ -89,10 +89,10 @@ func (m *metered) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if held := m.held; held != nil {
-		m.held = nil
-		if held.turn == m.turn {
-			held.serve(w)
+	if heldAnswer := m.heldAnswer; heldAnswer != nil {
+		m.heldAnswer = nil
+		if heldAnswer.turn == m.turn {
+			heldAnswer.serve(w)
 			return
 		}
 	}
@@ -118,16 +118,16 @@ func (m *metered) admit(r *http.Request) (int, error) {
 	}
 	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(body)), int64(len(body))
 	m.turn = sha256.Sum256(body)
-	var asked struct {
+	var request struct {
 		Model  string `json:"model"`
 		Stream bool   `json:"stream"`
 	}
 	switch {
-	case json.Unmarshal(body, &asked) != nil:
+	case json.Unmarshal(body, &request) != nil:
 		return http.StatusBadRequest, errors.New("a turn's request is a JSON object")
-	case asked.Stream:
+	case request.Stream:
 		return http.StatusBadRequest, errors.New("the model proxy sends on a turn asked whole, not streamed")
-	case m.provider != "google" && asked.Model != m.model:
+	case m.provider != "google" && request.Model != m.model:
 		return http.StatusForbidden, fmt.Errorf("the task runs on %s alone", m.model)
 	}
 	return 0, nil
@@ -177,7 +177,7 @@ func (m *metered) meterAnswer(resp *http.Response) error {
 	case err != nil:
 		slog.WarnContext(ctx, "Reporting a call's spend failed: its answer waits for the turn asked again", "error", err)
 		m.pending = &u
-		m.held = &answer{turn: m.turn, status: resp.StatusCode, header: resp.Header.Clone(), body: body}
+		m.heldAnswer = &answer{turn: m.turn, status: resp.StatusCode, header: resp.Header.Clone(), body: body}
 		return errUnrecorded
 	}
 	return nil
@@ -189,7 +189,7 @@ func (m *metered) report(ctx context.Context, u agents.Usage) error {
 	spend, err := m.meter.RecordSpend(ctx, u)
 	if err != nil {
 		if errors.Is(err, agents.ErrEnded) || errors.Is(err, harness.ErrRefused) {
-			m.ended, m.pending, m.held = true, nil, nil
+			m.ended, m.pending, m.heldAnswer = true, nil, nil
 		}
 		return fmt.Errorf("reporting call %s: %w", u.ID, err)
 	}

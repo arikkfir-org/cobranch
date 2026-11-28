@@ -95,12 +95,12 @@ func fit() error {
 // own puts the clone on branch, the task's own: the Git server's, when an earlier pod of the task pushed it, or a new
 // one from the default branch's head.
 func (w *Workspace) own(ctx context.Context, branch string) error {
-	pushed, err := w.run(ctx, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/"+branch)
+	remoteRefs, err := w.run(ctx, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/"+branch)
 	if err != nil {
 		return fmt.Errorf("finding the task's branch %s: %w", branch, err)
 	}
 	args := []string{"switch", "--quiet", "--create", branch}
-	if pushed != "" {
+	if remoteRefs != "" {
 		args = []string{"switch", "--quiet", branch}
 	}
 	if _, err := w.run(ctx, args...); err != nil {

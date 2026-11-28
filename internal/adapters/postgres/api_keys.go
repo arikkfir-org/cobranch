@@ -137,11 +137,11 @@ func (s *OrgStore) secretsHeld(ctx context.Context, orgID uuid.UUID) (map[uuid.U
 	if err != nil {
 		return nil, fmt.Errorf("listing the keys' secrets: %w", err)
 	}
-	held := map[uuid.UUID][]orgs.Secret{}
+	secretsByPrincipal := map[uuid.UUID][]orgs.Secret{}
 	for _, c := range rows {
-		held[c.PrincipalID] = append(held[c.PrincipalID], secret(c))
+		secretsByPrincipal[c.PrincipalID] = append(secretsByPrincipal[c.PrincipalID], secret(c))
 	}
-	return held, nil
+	return secretsByPrincipal, nil
 }
 
 // APIKeys lists the organization's API keys with their roles and secrets, by name.
@@ -260,11 +260,11 @@ func (s *OrgStore) RevokeSecret(ctx context.Context, actor uuid.UUID, orgID, key
 		if _, err := lockedKey(ctx, q, orgID, keyID); err != nil {
 			return err
 		}
-		revoked, err := q.RevokeCredential(ctx, at, secretID, keyID)
+		revokedCount, err := q.RevokeCredential(ctx, at, secretID, keyID)
 		if err != nil {
 			return fmt.Errorf("updating the secret: %w", err)
 		}
-		if revoked == 0 {
+		if revokedCount == 0 {
 			return orgs.ErrNotFound
 		}
 		return orgEvent(ctx, q, &orgID, actor, "api_key.secret_revoked", keyID, map[string]any{"secret": secretID})
@@ -295,13 +295,13 @@ func (s *OrgStore) GrantKeyRole(ctx context.Context, actor uuid.UUID, orgID, key
 		if _, err := q.Role(ctx, roleID); err != nil {
 			return wrapOrg("reading the role", err)
 		}
-		granted, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
 			PrincipalID: keyID, RoleID: roleID, Scope: string(auth.ScopeOrganization), ScopeID: &orgID, Source: string(auth.SourceGrant),
 		})
 		if err != nil {
 			return fmt.Errorf("inserting the grant: %w", err)
 		}
-		if granted == 0 {
+		if grantedCount == 0 {
 			return orgs.ErrGranted
 		}
 		return orgEvent(ctx, q, &orgID, actor, "api_key.role_granted", keyID, map[string]any{"role": roleID})
@@ -316,18 +316,18 @@ func (s *OrgStore) RevokeKeyRole(ctx context.Context, actor uuid.UUID, orgID, ke
 		if _, err := lockedKey(ctx, q, orgID, keyID); err != nil {
 			return err
 		}
-		held, err := q.CountOrganizationRoles(ctx, keyID, orgID)
+		roleCount, err := q.CountOrganizationRoles(ctx, keyID, orgID)
 		if err != nil {
 			return fmt.Errorf("counting the key's roles: %w", err)
 		}
-		revoked, err := q.DeleteOrganizationGrant(ctx, keyID, roleID, orgID)
+		revokedCount, err := q.DeleteOrganizationGrant(ctx, keyID, roleID, orgID)
 		if err != nil {
 			return fmt.Errorf("deleting the grant: %w", err)
 		}
-		if revoked == 0 {
+		if revokedCount == 0 {
 			return orgs.ErrNotFound
 		}
-		if held <= 1 {
+		if roleCount <= 1 {
 			return orgs.ErrLastKeyRole
 		}
 		return orgEvent(ctx, q, &orgID, actor, "api_key.role_revoked", keyID, map[string]any{"role": roleID})

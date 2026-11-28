@@ -135,12 +135,12 @@ func (s *AgentStore) PutModel(ctx context.Context, actor, orgID uuid.UUID, provi
 // putModel adds the model or changes it, as PutModel's version says, and answers whether it added it.
 func putModel(ctx context.Context, q *queries.Queries, actor, orgID uuid.UUID, provider, name string, in agents.ModelInput, version int64) (bool, error) {
 	if version == agents.NoVersion {
-		added, err := q.InsertModel(ctx, queries.InsertModelParams{OrgID: orgID, Provider: provider, Model: name,
+		addedCount, err := q.InsertModel(ctx, queries.InsertModelParams{OrgID: orgID, Provider: provider, Model: name,
 			InputPrice: int64(in.InputPrice), OutputPrice: int64(in.OutputPrice), IsDefault: in.Default, CreatedBy: &actor})
 		switch {
 		case err != nil:
 			return false, fmt.Errorf("adding model %s of %s: %w", name, provider, err)
-		case added == 0:
+		case addedCount == 0:
 			return false, agents.ErrChanged
 		}
 		return true, nil
@@ -237,13 +237,13 @@ func (s *AgentStore) RecordSpend(ctx context.Context, taskID uuid.UUID, u agents
 
 // spendPrices answers the prices of the organization's model that the task's call asked, of its agent's provider, or
 // its agent's model's when the organization has none for that one; none when it has neither.
-func spendPrices(ctx context.Context, q *queries.Queries, t queries.LockSpendingTaskRow, provider, asked string) (agents.Model, error) {
-	p, err := q.ModelPrices(ctx, t.OrgID, provider, asked)
+func spendPrices(ctx context.Context, q *queries.Queries, t queries.LockSpendingTaskRow, provider, askedModel string) (agents.Model, error) {
+	p, err := q.ModelPrices(ctx, t.OrgID, provider, askedModel)
 	switch {
 	case err == nil:
 		return agents.Model{InputPrice: agents.USD(p.InputPrice), OutputPrice: agents.USD(p.OutputPrice)}, nil
 	case !errors.Is(err, pgx.ErrNoRows):
-		return agents.Model{}, fmt.Errorf("pricing model %s of %s: %w", asked, provider, err)
+		return agents.Model{}, fmt.Errorf("pricing model %s of %s: %w", askedModel, provider, err)
 	}
 	return agents.Model{InputPrice: usd(t.InputPrice), OutputPrice: usd(t.OutputPrice)}, nil
 }

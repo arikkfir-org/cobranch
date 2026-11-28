@@ -119,11 +119,11 @@ func (c *API) Append(ctx context.Context, org string, number int64, e agents.Ent
 // Tasks lists the tasks of one of the organization's agents in the states named, newest first, at most limit of them
 // (harness.Cobranch).
 func (c *API) Tasks(ctx context.Context, org string, agent uuid.UUID, states []agents.TaskState, limit int) ([]agents.Task, error) {
-	wanted := make([]TaskState, 0, len(states))
+	wantedStates := make([]TaskState, 0, len(states))
 	for _, s := range states {
-		wanted = append(wanted, TaskState(s))
+		wantedStates = append(wantedStates, TaskState(s))
 	}
-	resp, err := c.api.ListTasksWithResponse(ctx, org, &ListTasksParams{AgentID: &agent, State: &wanted, Limit: &limit})
+	resp, err := c.api.ListTasksWithResponse(ctx, org, &ListTasksParams{AgentID: &agent, State: &wantedStates, Limit: &limit})
 	if err != nil {
 		return nil, fmt.Errorf("listing the agent's tasks: %w", err)
 	}
@@ -141,8 +141,8 @@ func (c *API) Tasks(ctx context.Context, org string, agent uuid.UUID, states []a
 // oldest first as it takes them, and how many tasks the queue holds in all (harness.Cobranch). The list pages newest
 // first, so Queue reads the queue to its end, keeping the oldest it saw.
 func (c *API) Queue(ctx context.Context, org string, agent uuid.UUID, limit int) ([]agents.Task, int, error) {
-	queued, page := []TaskState{TaskState(agents.TaskQueued)}, agents.MaxPage
-	params := &ListTasksParams{AgentID: &agent, State: &queued, Limit: &page}
+	queuedStates, page := []TaskState{TaskState(agents.TaskQueued)}, agents.MaxPage
+	params := &ListTasksParams{AgentID: &agent, State: &queuedStates, Limit: &page}
 	var head []agents.Task
 	total := 0
 	for {

@@ -86,7 +86,7 @@ func checkDeclared(ctx context.Context, q *queries.Queries, orgID uuid.UUID, dec
 	if len(declared) == 0 {
 		return nil
 	}
-	allowed, err := q.RepositoryRolePermissions(ctx, ceiling)
+	allowedPermissions, err := q.RepositoryRolePermissions(ctx, ceiling)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refused(declared[0].Line, "repository.jobs.ceiling names no repository role, "+ceiling+", which the agents stay within")
 	}
@@ -95,7 +95,7 @@ func checkDeclared(ctx context.Context, q *queries.Queries, orgID uuid.UUID, dec
 	}
 	for _, d := range declared {
 		for _, p := range d.Permissions {
-			if !slices.Contains(allowed, p) {
+			if !slices.Contains(allowedPermissions, p) {
 				return refused(d.Line, fmt.Sprintf("agent %s lists %s, beyond the ceiling, %s", d.Name, p, ceiling))
 			}
 		}

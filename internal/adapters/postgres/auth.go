@@ -158,14 +158,14 @@ func signUpUser(ctx context.Context, q *queries.Queries, up auth.SignUp) error {
 // and creates the session and its event.
 func (s *AuthStore) SignIn(ctx context.Context, i auth.Identity, admin bool, session auth.Session) error {
 	return s.transact(ctx, "signing in", i.UserID, func(ctx context.Context, q *queries.Queries) error {
-		updated, err := q.UpdateIdentity(ctx, queries.UpdateIdentityParams{
+		updatedCount, err := q.UpdateIdentity(ctx, queries.UpdateIdentityParams{
 			Issuer: i.Issuer, Subject: i.Subject, Email: i.Email, EmailVerified: i.EmailVerified, Name: i.Name,
 			SignedInAt: i.LastSignInAt,
 		})
 		if err != nil {
 			return fmt.Errorf("updating the identity: %w", err)
 		}
-		if updated == 0 {
+		if updatedCount == 0 {
 			return auth.ErrNotFound
 		}
 		if err := setAdmin(ctx, q, i.UserID, admin); err != nil {
@@ -196,11 +196,11 @@ func setAdmin(ctx context.Context, q *queries.Queries, userID uuid.UUID, admin b
 	if admin {
 		return grant(ctx, q, userID, auth.Grant{RoleID: auth.RoleInstallationAdmin, Source: auth.SourceAdmins})
 	}
-	deleted, err := q.DeleteGrant(ctx, userID, auth.RoleInstallationAdmin, string(auth.SourceAdmins))
+	deletedCount, err := q.DeleteGrant(ctx, userID, auth.RoleInstallationAdmin, string(auth.SourceAdmins))
 	if err != nil {
 		return fmt.Errorf("taking the admin grant back: %w", err)
 	}
-	if deleted > 0 {
+	if deletedCount > 0 {
 		return event(ctx, q, userID, "grant.removed", userID,
 			map[string]any{"role": auth.RoleInstallationAdmin, "source": auth.SourceAdmins})
 	}
@@ -292,8 +292,8 @@ func (s *AuthStore) user(ctx context.Context, p queries.Principal) (auth.User, e
 }
 
 // Touch records that session id was used at seen.
-func (s *AuthStore) Touch(ctx context.Context, id uuid.UUID, seen time.Time) error {
-	if err := s.db.Everywhere(signingIn).TouchSession(ctx, seen, seen.Add(auth.SessionIdle), id); err != nil {
+func (s *AuthStore) Touch(ctx context.Context, id uuid.UUID, seenAt time.Time) error {
+	if err := s.db.Everywhere(signingIn).TouchSession(ctx, seenAt, seenAt.Add(auth.SessionIdle), id); err != nil {
 		return fmt.Errorf("marking the session used: %w", err)
 	}
 	return nil
@@ -315,11 +315,11 @@ func (s *AuthStore) Sessions(ctx context.Context, userID uuid.UUID) ([]auth.Sess
 // Revoke revokes session id of user userID at now.
 func (s *AuthStore) Revoke(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
 	return s.transact(ctx, "revoking the session", userID, func(ctx context.Context, q *queries.Queries) error {
-		revoked, err := q.RevokeSession(ctx, now, id, userID)
+		revokedCount, err := q.RevokeSession(ctx, now, id, userID)
 		if err != nil {
 			return fmt.Errorf("updating the session: %w", err)
 		}
-		if revoked == 0 {
+		if revokedCount == 0 {
 			return auth.ErrNotFound
 		}
 		return event(ctx, q, userID, "session.revoked", id, nil)

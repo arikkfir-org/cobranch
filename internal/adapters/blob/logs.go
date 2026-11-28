@@ -74,16 +74,16 @@ func (l Logs) Read(ctx context.Context, repoID, runID uuid.UUID) (map[string][]b
 // Expire deletes the logs written before before, past the failures to delete some, and counts those it deleted:
 // maintenance keeps them for the chart's jobs.logs.retention.
 func (l Logs) Expire(ctx context.Context, before time.Time) (int, error) {
-	deleted := 0
+	deletedCount := 0
 	var errs []error
 	it := l.Bucket.List(&blob.ListOptions{Prefix: logsPrefix})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
-			return deleted, errors.Join(errs...)
+			return deletedCount, errors.Join(errs...)
 		}
 		if err != nil {
-			return deleted, errors.Join(append(errs, fmt.Errorf("listing %s: %w", logsPrefix, err))...)
+			return deletedCount, errors.Join(append(errs, fmt.Errorf("listing %s: %w", logsPrefix, err))...)
 		}
 		if obj.IsDir || !obj.ModTime.Before(before) {
 			continue
@@ -92,7 +92,7 @@ func (l Logs) Expire(ctx context.Context, before time.Time) (int, error) {
 			errs = append(errs, fmt.Errorf("deleting %s: %w", obj.Key, err))
 			continue
 		}
-		deleted++
+		deletedCount++
 	}
 }
 
@@ -109,17 +109,17 @@ func (l Logs) DropGone(ctx context.Context, live func(ctx context.Context, ids [
 	if err != nil {
 		return 0, fmt.Errorf("finding the repositories the logs belong to: %w", err)
 	}
-	deleted := 0
+	deletedCount := 0
 	var errs []error
 	for _, repoID := range repos {
 		if slices.Contains(alive, repoID) {
 			continue
 		}
 		n, err := l.deleteUnder(ctx, logsPrefix+repoID.String()+"/")
-		deleted += n
+		deletedCount += n
 		errs = append(errs, err)
 	}
-	return deleted, errors.Join(errs...)
+	return deletedCount, errors.Join(errs...)
 }
 
 // repositories lists the repositories the store keeps logs of; a key of another shape is left alone.
@@ -142,21 +142,21 @@ func (l Logs) repositories(ctx context.Context) ([]uuid.UUID, error) {
 
 // deleteUnder deletes every object under prefix, past the failures to delete some, and counts those it deleted.
 func (l Logs) deleteUnder(ctx context.Context, prefix string) (int, error) {
-	deleted := 0
+	deletedCount := 0
 	var errs []error
 	it := l.Bucket.List(&blob.ListOptions{Prefix: prefix})
 	for {
 		obj, err := it.Next(ctx)
 		if errors.Is(err, io.EOF) {
-			return deleted, errors.Join(errs...)
+			return deletedCount, errors.Join(errs...)
 		}
 		if err != nil {
-			return deleted, errors.Join(append(errs, fmt.Errorf("listing %s: %w", prefix, err))...)
+			return deletedCount, errors.Join(append(errs, fmt.Errorf("listing %s: %w", prefix, err))...)
 		}
 		if err := l.Bucket.Delete(ctx, obj.Key); err != nil {
 			errs = append(errs, fmt.Errorf("deleting %s: %w", obj.Key, err))
 			continue
 		}
-		deleted++
+		deletedCount++
 	}
 }

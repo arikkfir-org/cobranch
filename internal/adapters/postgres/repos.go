@@ -85,12 +85,12 @@ func (s *RepoStore) Create(ctx context.Context, actor uuid.UUID, repo repos.Repo
 			if err := lockLimit(ctx, q, limits.KindRepositories, repo.OrgID); err != nil {
 				return err
 			}
-			held, err := q.CountRepositories(ctx, repo.OrgID)
+			repositoryCount, err := q.CountRepositories(ctx, repo.OrgID)
 			if err != nil {
 				return fmt.Errorf("counting the organization's repositories: %w", err)
 			}
-			if limits.Exceeds(limit, held, 1) {
-				return &limits.ExceededError{Kind: limits.KindRepositories, Limit: limit, Used: held, Adding: 1}
+			if limits.Exceeds(limit, repositoryCount, 1) {
+				return &limits.ExceededError{Kind: limits.KindRepositories, Limit: limit, Used: repositoryCount, Adding: 1}
 			}
 		}
 		if err := q.InsertRepository(ctx, queries.InsertRepositoryParams{
@@ -187,7 +187,7 @@ func (s *RepoStore) Summaries(ctx context.Context, orgID uuid.UUID, ids []uuid.U
 // Usage counts the organization's repositories and sums the bytes of their active packs, and lists those of ids that
 // are its repositories, by slug, each with the bytes of its own.
 func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID) (limits.Usage, []repos.RepositoryUsage, error) {
-	used, err := s.db.In(orgID).OrganizationUsage(ctx, orgID)
+	usage, err := s.db.In(orgID).OrganizationUsage(ctx, orgID)
 	if err != nil {
 		return limits.Usage{}, nil, fmt.Errorf("counting the organization's usage: %w", err)
 	}
@@ -207,7 +207,7 @@ func (s *RepoStore) Usage(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID)
 	for _, r := range among {
 		byRepository = append(byRepository, repos.RepositoryUsage{Repository: r, GitData: sizes[r.ID]})
 	}
-	return limits.Usage{Repositories: used.Repositories, GitData: used.GitData}, byRepository, nil
+	return limits.Usage{Repositories: usage.Repositories, GitData: usage.GitData}, byRepository, nil
 }
 
 // Update writes the repository's settings and claims its slug, keeping the old one as a redirect.
@@ -283,13 +283,13 @@ func (s *RepoStore) Grant(ctx context.Context, actor uuid.UUID, repo repos.Repos
 		if _, err := q.Role(ctx, roleID); err != nil {
 			return wrapRepo("reading the role", err)
 		}
-		granted, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
 			PrincipalID: principalID, RoleID: roleID, Scope: string(auth.ScopeRepository), ScopeID: &repo.ID, Source: string(auth.SourceGrant),
 		})
 		if err != nil {
 			return fmt.Errorf("inserting the grant: %w", err)
 		}
-		if granted == 0 {
+		if grantedCount == 0 {
 			return repos.ErrGranted
 		}
 		return orgEvent(ctx, q, &repo.OrgID, actor, "repo.role_granted", principalID, map[string]any{"repo": repo.ID, "role": roleID})

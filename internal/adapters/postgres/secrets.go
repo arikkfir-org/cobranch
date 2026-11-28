@@ -202,13 +202,13 @@ func (s *SecretStore) Grant(ctx context.Context, actor uuid.UUID, secret secrets
 		if _, err := current(ctx, q, secret.ID, secrets.AnyVersion); err != nil {
 			return err
 		}
-		granted, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
 			PrincipalID: principalID, RoleID: auth.RoleSecretReader, Scope: string(auth.ScopeSecret), ScopeID: &secret.ID, Source: string(auth.SourceGrant),
 		})
 		if err != nil {
 			return fmt.Errorf("inserting the grant: %w", err)
 		}
-		if granted == 0 {
+		if grantedCount == 0 {
 			return secrets.ErrGranted
 		}
 		return orgEvent(ctx, q, &secret.OrgID, actor, "secret.granted", principalID, map[string]any{"secret": secret.ID, "role": auth.RoleSecretReader})

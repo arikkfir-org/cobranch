@@ -24,28 +24,28 @@ func (c *API) CreateArtifact(ctx context.Context, org string, a harness.NewArtif
 		in.Branch = &a.Branch
 	}
 	var (
-		made   *Artifact
-		resp   *http.Response
-		status int
-		body   []byte
+		newArtifact *Artifact
+		resp        *http.Response
+		status      int
+		body        []byte
 	)
 	if a.Repo == "" {
 		r, err := c.api.CreateOrganizationArtifactWithResponse(ctx, org, in)
 		if err != nil {
 			return harness.Artifact{}, fmt.Errorf("writing artifact %s: %w", a.ID, err)
 		}
-		made, resp, status, body = either(r.JSON201, r.JSON200), r.HTTPResponse, r.StatusCode(), r.Body
+		newArtifact, resp, status, body = either(r.JSON201, r.JSON200), r.HTTPResponse, r.StatusCode(), r.Body
 	} else {
 		r, err := c.api.CreateArtifactWithResponse(ctx, org, a.Repo, in)
 		if err != nil {
 			return harness.Artifact{}, fmt.Errorf("writing artifact %s: %w", a.ID, err)
 		}
-		made, resp, status, body = either(r.JSON201, r.JSON200), r.HTTPResponse, r.StatusCode(), r.Body
+		newArtifact, resp, status, body = either(r.JSON201, r.JSON200), r.HTTPResponse, r.StatusCode(), r.Body
 	}
-	if made == nil {
+	if newArtifact == nil {
 		return harness.Artifact{}, refused("writing artifact "+a.ID.String(), status, body)
 	}
-	return artifact(*made, resp.Header.Get("ETag")), nil
+	return artifact(*newArtifact, resp.Header.Get("ETag")), nil
 }
 
 // Artifact reads one of the organization's artifacts with its version number n, 0 for its newest (harness.Cobranch).
@@ -81,14 +81,14 @@ func (c *API) AddArtifactVersion(ctx context.Context, org string, id uuid.UUID, 
 	if err != nil {
 		return 0, "", fmt.Errorf("adding a version to artifact %s: %w", id, err)
 	}
-	added := either(r.JSON201, r.JSON200)
+	artifactVersion := either(r.JSON201, r.JSON200)
 	switch {
 	case r.StatusCode() == http.StatusPreconditionFailed:
 		return 0, "", fmt.Errorf("adding a version to artifact %s: %w", id, harness.ErrArtifactChanged)
-	case added == nil:
+	case artifactVersion == nil:
 		return 0, "", refused("adding a version to artifact "+id.String(), r.StatusCode(), r.Body)
 	}
-	return int(added.Number), r.HTTPResponse.Header.Get("ETag"), nil
+	return int(artifactVersion.Number), r.HTTPResponse.Header.Get("ETag"), nil
 }
 
 // either is created, or else found: the 201 of a call that made something, or the 200 of one that found it made.

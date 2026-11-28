@@ -193,11 +193,11 @@ func gone(ctx context.Context, q *queries.Queries, issue issues.Issue) error {
 // transaction that acts for actor (issues.Store).
 func (s *IssueStore) Delete(ctx context.Context, actor uuid.UUID, issue issues.Issue, version int64) error {
 	return s.db.In(issue.OrgID).Transact(ctx, "deleting the issue", actor, func(ctx context.Context, q *queries.Queries) error {
-		deleted, err := q.DeleteIssue(ctx, issue.ID, version)
+		deletedCount, err := q.DeleteIssue(ctx, issue.ID, version)
 		if err != nil {
 			return fmt.Errorf("deleting the issue: %w", err)
 		}
-		if deleted == 0 {
+		if deletedCount == 0 {
 			return gone(ctx, q, issue)
 		}
 		if err := q.DeleteIssueEvents(ctx, &issue.ID); err != nil {

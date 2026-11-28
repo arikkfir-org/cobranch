@@ -109,11 +109,11 @@ func (s *IssueStore) DeleteLabel(ctx context.Context, actor uuid.UUID, label iss
 		if err := q.RenewLabelledIssues(ctx, label.ID); err != nil {
 			return fmt.Errorf("renewing the label's issues: %w", err)
 		}
-		deleted, err := q.DeleteLabel(ctx, label.ID, version)
+		deletedCount, err := q.DeleteLabel(ctx, label.ID, version)
 		if err != nil {
 			return fmt.Errorf("deleting the label: %w", err)
 		}
-		if deleted == 0 {
+		if deletedCount == 0 {
 			if _, err := q.LabelByID(ctx, label.OrgID, label.ID); errors.Is(err, pgx.ErrNoRows) {
 				return issues.ErrLabelNotFound
 			} else if err != nil {

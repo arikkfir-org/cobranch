@@ -173,16 +173,16 @@ func recordBypasses(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 // recordMerges records, in the push worker's transaction, the merges the claimed push made into the default branch:
 // each branch it merged, deleted since or not, keeps the head merged, the default branch's tip it was merged onto, its
 // pusher and when the push was recorded.
-func recordMerges(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
+func recordMerges(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var heads []headJSON
-	if err := json.Unmarshal(claimed.Merged, &heads); err != nil {
+	if err := json.Unmarshal(push.Merged, &heads); err != nil {
 		return fmt.Errorf("reading the push's merges: %w", err)
 	}
 	if len(heads) == 0 {
 		return nil
 	}
 	var updates []refUpdateJSON
-	if err := json.Unmarshal(claimed.RefUpdates, &updates); err != nil {
+	if err := json.Unmarshal(push.RefUpdates, &updates); err != nil {
 		return fmt.Errorf("reading the push's ref updates: %w", err)
 	}
 	base := ""
@@ -193,14 +193,14 @@ func recordMerges(ctx context.Context, q *queries.Queries, claimed queries.Claim
 	}
 	rows := make([]queries.RecordMergeParams, 0, len(heads))
 	for _, h := range heads {
-		rows = append(rows, queries.RecordMergeParams{Head: h.SHA, Base: base, MergedBy: claimed.PusherID, MergedAt: claimed.CommittedAt,
-			RepoID: claimed.RepoID, ID: h.ID, Name: h.Branch})
+		rows = append(rows, queries.RecordMergeParams{Head: h.SHA, Base: base, MergedBy: push.PusherID, MergedAt: push.CommittedAt,
+			RepoID: push.RepoID, ID: h.ID, Name: h.Branch})
 	}
-	var failed error
+	var firstErr error
 	q.RecordMerge(ctx, rows).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("recording the merge of branch %s: %w", rows[i].Name, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("recording the merge of branch %s: %w", rows[i].Name, err)
 		}
 	})
-	return failed
+	return firstErr
 }

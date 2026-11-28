@@ -222,7 +222,7 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 	if err != nil {
 		return fmt.Errorf("encoding the ref updates: %w", err)
 	}
-	merged, err := mergedJSON(ctx, q, push)
+	mergedHeadsJSON, err := mergedJSON(ctx, q, push)
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 	}
 	if err := q.InsertPush(ctx, queries.InsertPushParams{
 		ID: push.ID, OrgID: orgID, RepoID: push.RepoID, PusherID: &push.PusherID, Transport: string(push.Transport),
-		RefUpdates: updates, Pack: pack, ReceivedAt: push.ReceivedAt, Traceparent: traceparent(ctx), Merged: merged,
+		RefUpdates: updates, Pack: pack, ReceivedAt: push.ReceivedAt, Traceparent: traceparent(ctx), Merged: mergedHeadsJSON,
 		Peeled: peeled,
 	}); err != nil {
 		return fmt.Errorf("recording the push: %w", err)
@@ -251,7 +251,7 @@ func weighPack(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push gi
 	if err := lockLimit(ctx, q, limits.KindGitData, orgID); err != nil {
 		return err
 	}
-	used, err := q.GitData(ctx, orgID)
+	usedBytes, err := q.GitData(ctx, orgID)
 	if err != nil {
 		return fmt.Errorf("summing the organization's Git data: %w", err)
 	}
@@ -263,8 +263,8 @@ func weighPack(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push gi
 	if active {
 		adding = 0
 	}
-	if limits.Exceeds(push.GitDataLimit, used, adding) {
-		exceeded := &limits.ExceededError{Kind: limits.KindGitData, Limit: push.GitDataLimit, Used: used, Adding: adding}
+	if limits.Exceeds(push.GitDataLimit, usedBytes, adding) {
+		exceeded := &limits.ExceededError{Kind: limits.KindGitData, Limit: push.GitDataLimit, Used: usedBytes, Adding: adding}
 		return &git.RefusedError{Message: exceeded.Error()}
 	}
 	return nil
@@ -284,78 +284,78 @@ func insertCommits(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 			CommitterZone: c.Committer.Zone, Signature: c.Signature, FirstPush: push.ID,
 		})
 	}
-	var failed error
+	var firstErr error
 	q.InsertCommit(ctx, rows).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("recording commit %s: %w", rows[i].Sha, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("recording commit %s: %w", rows[i].Sha, err)
 		}
 	})
-	return failed
+	return firstErr
 }
 
 // Process claims the push that has waited longest and processes it in one transaction (git.Store). A push it fails
 // is kept waiting in a transaction of its own, the failed one rolled back.
 func (s *GitStore) Process(ctx context.Context, retry func(attempts int) time.Duration) (uuid.UUID, error) {
-	var claimed queries.ClaimPushRow
+	var push queries.ClaimPushRow
 	err := s.db.Everywhere(pushQueue).Transact(ctx, "processing a push", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		var err error
-		claimed, err = q.ClaimPush(ctx)
+		push, err = q.ClaimPush(ctx)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
 			return fmt.Errorf("claiming a push: %w", err)
 		}
-		linkPush(ctx, claimed.Traceparent)
-		if err := s.follow(ctx, q, claimed); err != nil {
+		linkPush(ctx, push.Traceparent)
+		if err := s.follow(ctx, q, push); err != nil {
 			return err
 		}
-		if err := q.MarkPushProcessed(ctx, claimed.ID); err != nil {
+		if err := q.MarkPushProcessed(ctx, push.ID); err != nil {
 			return fmt.Errorf("marking the push processed: %w", err)
 		}
 		return nil
 	})
-	if err == nil || claimed.ID == uuid.Nil {
-		return claimed.ID, err
+	if err == nil || push.ID == uuid.Nil {
+		return push.ID, err
 	}
-	delay := retry(int(claimed.Attempts) + 1)
-	if failed := s.db.Everywhere(pushQueue).FailPush(ctx, err.Error(), delay.Seconds(), claimed.ID); failed != nil {
-		return claimed.ID, errors.Join(err, fmt.Errorf("keeping the push for another try: %w", failed))
+	delay := retry(int(push.Attempts) + 1)
+	if failErr := s.db.Everywhere(pushQueue).FailPush(ctx, err.Error(), delay.Seconds(), push.ID); failErr != nil {
+		return push.ID, errors.Join(err, fmt.Errorf("keeping the push for another try: %w", failErr))
 	}
-	return claimed.ID, err
+	return push.ID, err
 }
 
 // follow attributes the claimed push's commits and does what the push brings (followPush), unless its organization is
 // being deleted: the push then brings nothing, since its organization's work is cancelled.
-func (s *GitStore) follow(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
-	live, err := liveOrganization(ctx, q, claimed.RepoID)
+func (s *GitStore) follow(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
+	live, err := liveOrganization(ctx, q, push.RepoID)
 	if err != nil || !live {
 		return err
 	}
-	if err := s.attribute(ctx, q, claimed); err != nil {
+	if err := s.attribute(ctx, q, push); err != nil {
 		return err
 	}
-	return followPush(ctx, q, claimed)
+	return followPush(ctx, q, push)
 }
 
 // followPush does, in the push worker's transaction, what the claimed push brings once its commits are attributed:
 // takes the repository's delivery queue when it delivers and then its run queue, before it locks a branch, links its
 // branches to their issues, records its merges and finishes their issues, queues its jobs' runs and deliveries and its
 // heads' reviews, and works out the status of the branches waiting on it.
-func followPush(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
-	if err := lockDeliveries(ctx, q, claimed.RepoID); err != nil {
+func followPush(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
+	if err := lockDeliveries(ctx, q, push.RepoID); err != nil {
 		return err
 	}
-	if err := q.LockRunQueue(ctx, claimed.RepoID); err != nil {
+	if err := q.LockRunQueue(ctx, push.RepoID); err != nil {
 		return fmt.Errorf("locking the repository's runs: %w", err)
 	}
 	for _, step := range []func(context.Context, *queries.Queries, queries.ClaimPushRow) error{linkPushed, recordMerges, finishMerged, queuePushRuns,
 		queueReviews} {
-		if err := step(ctx, q, claimed); err != nil {
+		if err := step(ctx, q, push); err != nil {
 			return err
 		}
 	}
-	return restatusWaiting(ctx, q, claimed.RepoID, claimed.ID)
+	return restatusWaiting(ctx, q, push.RepoID, push.ID)
 }
 
 // traceparent is the W3C traceparent of the span in ctx, or "" without one.
@@ -371,13 +371,13 @@ func linkPush(ctx context.Context, traceparent string) {
 	if traceparent == "" {
 		return
 	}
-	pushed := propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": traceparent})
-	trace.SpanFromContext(ctx).AddLink(trace.LinkFromContext(pushed))
+	pushCtx := propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{"traceparent": traceparent})
+	trace.SpanFromContext(ctx).AddLink(trace.LinkFromContext(pushCtx))
 }
 
 // attribute resolves the authors and committers of the commits the claimed push first brought to their principals.
-func (s *GitStore) attribute(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
-	commits, err := q.PushCommits(ctx, claimed.ID)
+func (s *GitStore) attribute(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
+	commits, err := q.PushCommits(ctx, push.ID)
 	if err != nil {
 		return fmt.Errorf("reading the push's commits: %w", err)
 	}
@@ -387,34 +387,34 @@ func (s *GitStore) attribute(ctx context.Context, q *queries.Queries, claimed qu
 	principals := map[string]*uuid.UUID{}
 	rows := make([]queries.SetCommitPrincipalsParams, 0, len(commits))
 	for _, c := range commits {
-		author, err := s.principalOf(ctx, q, principals, c.AuthorName, c.AuthorEmail, claimed.ReceivedAt)
+		author, err := s.principalOf(ctx, q, principals, c.AuthorName, c.AuthorEmail, push.ReceivedAt)
 		if err != nil {
 			return err
 		}
-		committer, err := s.principalOf(ctx, q, principals, c.CommitterName, c.CommitterEmail, claimed.ReceivedAt)
+		committer, err := s.principalOf(ctx, q, principals, c.CommitterName, c.CommitterEmail, push.ReceivedAt)
 		if err != nil {
 			return err
 		}
-		rows = append(rows, queries.SetCommitPrincipalsParams{AuthorID: author, CommitterID: committer, RepoID: claimed.RepoID, Sha: c.Sha})
+		rows = append(rows, queries.SetCommitPrincipalsParams{AuthorID: author, CommitterID: committer, RepoID: push.RepoID, Sha: c.Sha})
 	}
-	var failed error
+	var firstErr error
 	q.SetCommitPrincipals(ctx, rows).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("attributing commit %s: %w", rows[i].Sha, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("attributing commit %s: %w", rows[i].Sha, err)
 		}
 	})
-	return failed
+	return firstErr
 }
 
 // principalOf resolves who a commit's author or committer is, by lowercased email: the user who holds it verified, or
 // else the login-less user who holds it, or else a new login-less user holding it unverified, named after the commit.
 // An empty email, or one a user holds unverified, is nobody. resolved remembers each email's answer for the push.
-func (s *GitStore) principalOf(ctx context.Context, q *queries.Queries, resolved map[string]*uuid.UUID, name, email string, at time.Time) (*uuid.UUID, error) {
+func (s *GitStore) principalOf(ctx context.Context, q *queries.Queries, principalIDsByEmail map[string]*uuid.UUID, name, email string, at time.Time) (*uuid.UUID, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
 		return nil, nil
 	}
-	if id, ok := resolved[email]; ok {
+	if id, ok := principalIDsByEmail[email]; ok {
 		return id, nil
 	}
 	id, err := holder(ctx, q, email)
@@ -424,7 +424,7 @@ func (s *GitStore) principalOf(ctx context.Context, q *queries.Queries, resolved
 	if err != nil {
 		return nil, err
 	}
-	resolved[email] = id
+	principalIDsByEmail[email] = id
 	return id, nil
 }
 

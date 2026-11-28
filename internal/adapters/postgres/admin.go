@@ -95,7 +95,7 @@ func (s *OrgStore) Enter(ctx context.Context, actor, orgID uuid.UUID, reason str
 				return fmt.Errorf("inserting the membership: %w", err)
 			}
 		}
-		granted, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
 			PrincipalID: actor, RoleID: auth.RoleOwner, Scope: string(auth.ScopeOrganization), ScopeID: &orgID, Source: string(auth.SourceEntry),
 		})
 		if err != nil {
@@ -107,7 +107,7 @@ func (s *OrgStore) Enter(ctx context.Context, actor, orgID uuid.UUID, reason str
 				return err
 			}
 			err = orgEvent(ctx, q, &orgID, actor, "member.joined", actor, map[string]any{"role": auth.RoleOwner, "how": "entered"})
-		case granted == 1:
+		case grantedCount == 1:
 			err = orgEvent(ctx, q, &orgID, actor, "role.granted", actor, map[string]any{"role": auth.RoleOwner})
 		}
 		if err != nil {
@@ -143,7 +143,7 @@ func (s *OrgStore) OwnLimits(ctx context.Context, orgID uuid.UUID) (admin.OwnLim
 // unless their version is no longer own's (0: none yet): then admin.ErrStale. It holds the organization's lock, so an
 // organization deleted meanwhile is orgs.ErrNotFound.
 func (s *OrgStore) ChangeOwnLimits(ctx context.Context, actor, orgID uuid.UUID, own admin.OwnLimits, at time.Time) (admin.OwnLimits, error) {
-	var written admin.OwnLimits
+	var writtenLimits admin.OwnLimits
 	err := s.transact(ctx, s.db.Everywhere(adminAPI), "changing the organization's limits", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockOrganization(ctx, orgID); err != nil {
 			return wrapOrg("locking the organization", err)
@@ -163,12 +163,12 @@ func (s *OrgStore) ChangeOwnLimits(ctx context.Context, actor, orgID uuid.UUID, 
 		if err != nil {
 			return fmt.Errorf("writing them: %w", err)
 		}
-		written = ownLimits(row)
+		writtenLimits = ownLimits(row)
 		return orgEvent(ctx, q, &orgID, actor, "org.limits_changed", orgID,
 			map[string]any{"repositories": own.Repositories, "gitData": own.GitData})
 	})
 	if err != nil {
 		return admin.OwnLimits{}, err
 	}
-	return written, nil
+	return writtenLimits, nil
 }

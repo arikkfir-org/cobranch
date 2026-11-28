@@ -69,7 +69,7 @@ func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch) (err e
 		return fmt.Errorf("%w: %w", runner.ErrRefused, err)
 	}
 	ns, name := c.namespace(l.Run.OrgID), w.name(l.Run.ID)
-	created, err := c.client.CoreV1().Pods(ns).Create(ctx, pod, metav1.CreateOptions{FieldManager: fieldManager})
+	createdPod, err := c.client.CoreV1().Pods(ns).Create(ctx, pod, metav1.CreateOptions{FieldManager: fieldManager})
 	switch {
 	case apierrors.IsAlreadyExists(err):
 		if err := c.remove(ctx, ns, name); err != nil {
@@ -82,7 +82,7 @@ func (c *Cluster) start(ctx context.Context, w workload, l runner.Launch) (err e
 	case err != nil:
 		return classify(err, "creating pod "+name)
 	}
-	secret, err := secretOf(l, created)
+	secret, err := secretOf(l, createdPod)
 	if err != nil {
 		return err
 	}

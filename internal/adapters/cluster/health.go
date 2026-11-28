@@ -65,7 +65,7 @@ func (c *Cluster) Health(ctx context.Context, refs []Ref) ([]ObjectHealth, Healt
 		all = append(all, h.Health)
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, "", failed(span, fmt.Errorf("reading the objects' health: %w", err))
+		return nil, "", recordFailure(span, fmt.Errorf("reading the objects' health: %w", err))
 	}
 	return out, Worst(all...), nil
 }
@@ -86,8 +86,8 @@ func (c *Cluster) health(ctx context.Context, r Ref) ObjectHealth {
 	}
 	h, message := healthOf(u)
 	out := ObjectHealth{Ref: r, Health: h, Message: message, Ready: readyOf(u)}
-	if created := u.GetCreationTimestamp(); !created.IsZero() {
-		at := created.UTC()
+	if createdAt := u.GetCreationTimestamp(); !createdAt.IsZero() {
+		at := createdAt.UTC()
 		out.Created = &at
 	}
 	return out

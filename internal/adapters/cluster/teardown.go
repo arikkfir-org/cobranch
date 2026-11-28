@@ -21,7 +21,7 @@ func (c *Cluster) Teardown(ctx context.Context, env Environment, refs []Ref) ([]
 	ctx, span := tracer.Start(ctx, "cluster.Teardown", trace.WithAttributes(attribute.String("cobranch.environment.id", env.ID),
 		attribute.Int("cobranch.delivery.objects", len(refs))))
 	defer span.End()
-	pruned := c.Prune(ctx, env, refs, nil)
+	pruneErr := c.Prune(ctx, env, refs, nil)
 	var remaining []Ref
 	var errs []error
 	for _, r := range refs {
@@ -37,8 +37,8 @@ func (c *Cluster) Teardown(ctx context.Context, env Environment, refs []Ref) ([]
 		}
 	}
 	// What it couldn't delete, or read, remains, and the error says why.
-	if err := errors.Join(append(errs, pruned)...); err != nil {
-		return remaining, failed(span, err)
+	if err := errors.Join(append(errs, pruneErr)...); err != nil {
+		return remaining, recordFailure(span, err)
 	}
 	return remaining, nil
 }

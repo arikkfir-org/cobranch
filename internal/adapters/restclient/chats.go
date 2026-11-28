@@ -262,13 +262,13 @@ func (c *API) ChatUpdates(ctx context.Context, org string, chat harness.Chat, af
 	if r.value == nil {
 		return nil, "", refused("waiting for the chat's updates", r.status, r.body)
 	}
-	var changed []uuid.UUID
+	var changedIDs []uuid.UUID
 	for _, u := range r.value.Updates {
-		if !slices.Contains(changed, u.Thread.Id) {
-			changed = append(changed, u.Thread.Id)
+		if !slices.Contains(changedIDs, u.Thread.Id) {
+			changedIDs = append(changedIDs, u.Thread.Id)
 		}
 	}
-	return changed, r.value.After, nil
+	return changedIDs, r.value.After, nil
 }
 
 // updates waits for the chat's updates.

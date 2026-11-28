@@ -67,13 +67,13 @@ func recordFacts(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 		rows = append(rows, queries.SetBranchFactsParams{Base: git.DefaultBranch, Ahead: int32(f.Ahead), Behind: int32(f.Behind),
 			Merges: int32Of(f.Merges), PushID: push.ID, RepoID: push.RepoID, Name: f.Branch, Force: movesDefault || moved[f.Branch]})
 	}
-	var failed error
+	var firstErr error
 	q.SetBranchFacts(ctx, rows).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("storing the facts of branch %s: %w", rows[i].Name, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("storing the facts of branch %s: %w", rows[i].Name, err)
 		}
 	})
-	return failed
+	return firstErr
 }
 
 // replaceRequirements replaces the repository's merge requirements with the push's.
@@ -93,13 +93,13 @@ func replaceRequirements(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 		}
 		rows = append(rows, row)
 	}
-	var failed error
+	var firstErr error
 	q.InsertMergeRequirements(ctx, rows).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("storing the merge requirements of branch %s: %w", rows[i].Branch, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("storing the merge requirements of branch %s: %w", rows[i].Branch, err)
 		}
 	})
-	return failed
+	return firstErr
 }
 
 // setReviewSettings replaces the repository's AI review settings with the push's, which it carries when it moves the

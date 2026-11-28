@@ -32,21 +32,21 @@ func recordSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 		}
 		branches = append(branches, queries.SetBranchSettingsParams{Blob: blob, RepoID: push.RepoID, Name: tip.Branch})
 	}
-	var failed error
+	var firstErr error
 	q.InsertSettingsFile(ctx, files).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("recording /%s %s: %w", git.SettingsFile, files[i].Blob, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("recording /%s %s: %w", git.SettingsFile, files[i].Blob, err)
 		}
 	})
-	if failed != nil {
-		return failed
+	if firstErr != nil {
+		return firstErr
 	}
 	q.SetBranchSettings(ctx, branches).Exec(func(i int, err error) {
-		if err != nil && failed == nil {
-			failed = fmt.Errorf("naming the settings of branch %s: %w", branches[i].Name, err)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("naming the settings of branch %s: %w", branches[i].Name, err)
 		}
 	})
-	return failed
+	return firstErr
 }
 
 // queuePushRuns queues the runs the claimed push triggers, in the push worker's transaction: for each branch it
@@ -54,27 +54,27 @@ func recordSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 // repository's run lock, which followPush took, so a later push that another push worker processed meanwhile is seen:
 // a ref that moved on since this push queues nothing. Each branch it creates or moves also queues its deliveries, and
 // each it deletes its environments' teardowns.
-func queuePushRuns(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
+func queuePushRuns(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var updates []refUpdateJSON
-	if err := json.Unmarshal(claimed.RefUpdates, &updates); err != nil {
+	if err := json.Unmarshal(push.RefUpdates, &updates); err != nil {
 		return fmt.Errorf("reading the push's ref updates: %w", err)
 	}
 	var peeled map[string]string
-	if err := json.Unmarshal(claimed.Peeled, &peeled); err != nil {
+	if err := json.Unmarshal(push.Peeled, &peeled); err != nil {
 		return fmt.Errorf("reading the push's tags: %w", err)
 	}
-	pushed := jobs.Event{RepoID: claimed.RepoID, PushID: claimed.ID}
-	if claimed.PusherID != nil {
-		pushed.ActorID = *claimed.PusherID
+	event := jobs.Event{RepoID: push.RepoID, PushID: push.ID}
+	if push.PusherID != nil {
+		event.ActorID = *push.PusherID
 	}
 	for _, u := range updates {
 		if branch, isBranch := git.Branch(u.Name); isBranch && u.New == git.ZeroSHA {
-			if err := tearDownBranch(ctx, q, claimed.RepoID, branch, claimed.ID); err != nil {
+			if err := tearDownBranch(ctx, q, push.RepoID, branch, push.ID); err != nil {
 				return err
 			}
 			continue
 		}
-		e, ok, err := pushEvent(ctx, q, pushed, u, peeled[u.Name])
+		e, ok, err := pushEvent(ctx, q, event, u, peeled[u.Name])
 		switch {
 		case err != nil:
 			return err
@@ -95,8 +95,8 @@ func queuePushRuns(ctx context.Context, q *queries.Queries, claimed queries.Clai
 // creates or moves, or a tag that names a commit and still names what the push set it to; none for a deleted ref, or
 // a tag that moved on since. The later push that moved it, which another push worker may have processed first, makes
 // that tag's event.
-func pushEvent(ctx context.Context, q *queries.Queries, pushed jobs.Event, u refUpdateJSON, peeled string) (jobs.Event, bool, error) {
-	e := pushed
+func pushEvent(ctx context.Context, q *queries.Queries, event jobs.Event, u refUpdateJSON, peeled string) (jobs.Event, bool, error) {
+	e := event
 	e.Ref = u.Name
 	_, isBranch := git.Branch(u.Name)
 	switch {
@@ -151,7 +151,7 @@ func queueRuns(ctx context.Context, q *queries.Queries, e jobs.Event) ([]int64, 
 	if err != nil {
 		return nil, err
 	}
-	var queued []int64
+	var queuedRunNumbers []int64
 	for _, job := range defined {
 		if !job.Matches(e) {
 			continue
@@ -161,13 +161,13 @@ func queueRuns(ctx context.Context, q *queries.Queries, e jobs.Event) ([]int64, 
 			return nil, err
 		}
 		if number != 0 {
-			queued = append(queued, number)
+			queuedRunNumbers = append(queuedRunNumbers, number)
 		}
 	}
-	if len(queued) == 0 {
+	if len(queuedRunNumbers) == 0 {
 		return nil, nil
 	}
-	return queued, restatusAt(ctx, q, e.RepoID, e.SHA)
+	return queuedRunNumbers, restatusAt(ctx, q, e.RepoID, e.SHA)
 }
 
 // queueBranchRuns queues, in the transaction of the change that caused e, the runs e triggers on each live branch
@@ -395,12 +395,12 @@ func recordRun(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUI
 	if err != nil {
 		return err
 	}
-	taken, err := setJobAnnotation(ctx, q, r.orgID, jobID, r.event.RepoID, r.event.SHA, r.job.Name, annotationOfState(state, reason))
+	takenBy, err := setJobAnnotation(ctx, q, r.orgID, jobID, r.event.RepoID, r.event.SHA, r.job.Name, annotationOfState(state, reason))
 	switch {
 	case err != nil:
 		return err
-	case taken != "":
-		state, reason = jobs.StateFailed, "another principal, "+taken+", holds annotation "+r.job.Name+" on this commit"
+	case takenBy != "":
+		state, reason = jobs.StateFailed, "another principal, "+takenBy+", holds annotation "+r.job.Name+" on this commit"
 	}
 	return insertRun(ctx, q, r, jobID, number, state, reason)
 }
@@ -408,7 +408,7 @@ func recordRun(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUI
 // initialState is the state a run starts in: Failed when its job lists permissions beyond its ceiling, Waiting when
 // it waits for a member, and Queued otherwise; with the reason.
 func initialState(ctx context.Context, q *queries.Queries, r newRun) (jobs.State, string, error) {
-	allowed, err := q.RepositoryRolePermissions(ctx, r.ceiling)
+	allowedPermissions, err := q.RepositoryRolePermissions(ctx, r.ceiling)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return jobs.StateFailed, "repository.jobs.ceiling names no repository role: " + r.ceiling, nil
 	}
@@ -416,7 +416,7 @@ func initialState(ctx context.Context, q *queries.Queries, r newRun) (jobs.State
 		return "", "", fmt.Errorf("reading the jobs' ceiling: %w", err)
 	}
 	for _, p := range r.job.Permissions {
-		if !slices.Contains(allowed, p) {
+		if !slices.Contains(allowedPermissions, p) {
 			return jobs.StateFailed, fmt.Sprintf("the job lists %s, beyond its ceiling, %s", p, r.ceiling), nil
 		}
 	}

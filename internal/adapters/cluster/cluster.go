@@ -127,11 +127,11 @@ func (c *Cluster) Capabilities(ctx context.Context) (string, []string, error) {
 	c.discovery.Invalidate()
 	version, err := c.discovery.ServerVersion()
 	if err != nil {
-		return "", nil, failed(span, fmt.Errorf("reading the cluster's version: %w", err))
+		return "", nil, recordFailure(span, fmt.Errorf("reading the cluster's version: %w", err))
 	}
 	_, lists, err := c.discovery.ServerGroupsAndResources()
 	if err != nil && !discovery.IsGroupDiscoveryFailedError(err) {
-		return "", nil, failed(span, fmt.Errorf("discovering the cluster's APIs: %w", err))
+		return "", nil, recordFailure(span, fmt.Errorf("discovering the cluster's APIs: %w", err))
 	}
 	var out []string
 	for _, l := range lists {
@@ -145,8 +145,8 @@ func (c *Cluster) Capabilities(ctx context.Context) (string, []string, error) {
 	return version.GitVersion, out, nil
 }
 
-// failed records err on span and returns it.
-func failed(span trace.Span, err error) error {
+// recordFailure records err on span and returns it.
+func recordFailure(span trace.Span, err error) error {
 	span.SetStatus(codes.Error, err.Error())
 	span.RecordError(err)
 	return err

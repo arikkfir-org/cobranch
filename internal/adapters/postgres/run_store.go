@@ -132,11 +132,11 @@ func (s *RunStore) Finish(ctx context.Context, runID uuid.UUID, state jobs.State
 // ended, works out the status of the branches there again and queues the runs the annotation triggers, the run their
 // cause. Another principal holding the annotation changes nothing: the run failed as it was queued then.
 func annotateRun(ctx context.Context, q *queries.Queries, r ranRun, in code.AnnotationInput, moved bool) error {
-	taken, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, r.RepoID, r.Sha, r.Job, in)
+	takenBy, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, r.RepoID, r.Sha, r.Job, in)
 	if err != nil || !moved {
 		return err
 	}
-	if err := restatusAt(ctx, q, r.RepoID, r.Sha); err != nil || taken != "" {
+	if err := restatusAt(ctx, q, r.RepoID, r.Sha); err != nil || takenBy != "" {
 		return err
 	}
 	e := jobs.Event{Kind: jobs.EventAnnotation, RepoID: r.RepoID, SHA: r.Sha, Name: r.Job, State: string(in.Status), ActorID: r.JobID,
@@ -284,12 +284,12 @@ func (s *RunStore) KeepSteps(ctx context.Context, runID uuid.UUID, steps []jobs.
 			rows[i] = queries.InsertRunStepParams{RunID: runID, Position: int32(i), Name: step.Name, State: string(step.State), //nolint:gosec // a pod holds far fewer than 2^31 containers
 				ExitCode: step.ExitCode, Reason: step.Reason, StartedAt: step.StartedAt, EndedAt: step.EndedAt}
 		}
-		var failed error
+		var firstErr error
 		q.InsertRunStep(ctx, rows).Exec(func(i int, err error) {
-			if err != nil && failed == nil {
-				failed = fmt.Errorf("keeping run %s's step %s: %w", runID, steps[i].Name, err)
+			if err != nil && firstErr == nil {
+				firstErr = fmt.Errorf("keeping run %s's step %s: %w", runID, steps[i].Name, err)
 			}
 		})
-		return failed
+		return firstErr
 	})
 }
