@@ -59,10 +59,11 @@ type Quotas interface {
 // the push worker, and the packs' compaction and deletion for the maintenance job (WithPacks). It checks no
 // permission: the Git server checks the pusher's before a push reaches it, and maintenance acts for nobody.
 type Service struct {
-	store     Store
-	packStore PackStore
-	packs     Packs
-	quotas    Quotas
+	store        Store
+	packStore    PackStore
+	packs        Packs
+	quotas       Quotas
+	archiveStore ArchiveStore
 }
 
 // NewService returns a Service over store.
@@ -211,7 +212,8 @@ func (s *Service) record(ctx context.Context, push Push) error {
 
 // Process processes the push that has waited longest for the push worker, and reports whether one waited: false once
 // none does, so the push worker waits for the next. A push it fails waits for another try, sooner after its first
-// failures than after many.
+// failures than after many. With archiving, it then archives the branches the push merged that their repository's
+// policy archives at once, as it does by default; a failure there leaves them to maintenance, and the push processed.
 func (s *Service) Process(ctx context.Context) (bool, error) {
 	ctx, span := tracer.Start(ctx, "git.Service.Process")
 	defer span.End()
@@ -224,7 +226,13 @@ func (s *Service) Process(ctx context.Context) (bool, error) {
 		span.SetStatus(codes.Error, "processing a push")
 		return id != uuid.Nil, fmt.Errorf("processing push %s: %w", id, err)
 	}
-	return id != uuid.Nil, nil
+	if id == uuid.Nil || s.archiveStore == nil {
+		return id != uuid.Nil, nil
+	}
+	if err := s.archiveMerged(ctx, id); err != nil {
+		return true, fmt.Errorf("archiving what push %s merged: %w", id, err)
+	}
+	return true, nil
 }
 
 // RetryAfter is how long a push the push worker failed attempts times waits for its next try: a second, doubling

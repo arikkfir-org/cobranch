@@ -31,10 +31,18 @@ const (
 	// KindMirror is a mirror a repository keeps on another Git host: a principal of its organization that holds
 	// Secret reader on the mirror's credential and nothing else.
 	KindMirror Kind = "mirror"
+	// KindInstallation is the installation itself: Cobranch, one built-in principal (CobranchID).
+	KindInstallation Kind = "installation"
 )
 
-// AnonymousID is the ID of Anonymous, the one built-in principal, which the first migration writes.
+// AnonymousID is the ID of Anonymous, the built-in principal of whoever is not signed in, which the first migration
+// writes.
 var AnonymousID = uuid.MustParse("00000000-0000-7000-8000-000000000001")
+
+// CobranchID is the ID of Cobranch, the built-in principal of the installation, which migration 90 writes: who does
+// what Cobranch does by itself, such as archiving the branches a repository's policy names. It holds no grant and no
+// credential, so nobody acts as it.
+var CobranchID = uuid.MustParse("00000000-0000-7000-8000-000000000002")
 
 // The built-in roles, by the IDs migration 2 gives them, and migration 40 RoleOrgAutomation, which the AI reviewer
 // holds: those a sign-in grants, the organizations' and the repositories'.

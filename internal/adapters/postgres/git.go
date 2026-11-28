@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/limits"
 )
@@ -58,9 +60,14 @@ func (s *GitStore) Snapshot(ctx context.Context, repoID uuid.UUID) (git.Snapshot
 	return snapshot, nil
 }
 
-// Record applies the push in one transaction that acts for its pusher (git.Store).
+// Record applies the push in one transaction that acts for its pusher (git.Store), or for nobody when Cobranch pushes,
+// as Cobranch's own changes do.
 func (s *GitStore) Record(ctx context.Context, push git.Push) error {
-	return s.db.Of(Repositories, push.RepoID).Transact(ctx, "recording the push", push.PusherID, func(ctx context.Context, q *queries.Queries) error {
+	actor := push.PusherID
+	if actor == auth.CobranchID {
+		actor = uuid.Nil
+	}
+	return s.db.Of(Repositories, push.RepoID).Transact(ctx, "recording the push", actor, func(ctx context.Context, q *queries.Queries) error {
 		orgID, err := q.LockRepository(ctx, push.RepoID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return git.ErrNotFound
@@ -531,12 +538,12 @@ func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 }
 
 // archiveBranch archives the live branch of name, whose ref the push removed: its row stays, at the head it was at,
-// naming the pusher, the cause the push's transport tells and defaultTip, the default branch's tip, and event
-// branch.archived says so
+// naming the pusher, the push's cause or else the one its transport tells, and defaultTip, the default branch's tip,
+// and event branch.archived says so
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Archiving a branch"). A ref
 // no branch's row stood for archives nothing.
 func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, at time.Time, defaultTip string) error {
-	cause := git.ArchiveCauseOf(push.Transport)
+	cause := cmp.Or(push.ArchiveCause, git.ArchiveCauseOf(push.Transport))
 	in := queries.ArchiveBranchParams{At: at, ArchivedBy: &push.PusherID, ArchiveCause: string(cause), RepoID: push.RepoID, Name: name}
 	if defaultTip != "" {
 		in.ArchivedBase = &defaultTip

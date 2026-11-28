@@ -23,11 +23,11 @@ import (
 )
 
 // runMaintenance deletes what expired, sign-in flows, sessions, invitations and join requests, purges the deleted
-// organizations whose environments are torn down, and, given a number of packs to compact at, deletes the packs nobody
-// lists any more and compacts the repositories that have too many, and, while objects move between stores, copies the
-// old store over, and, given a retention, deletes the runs' logs kept past it and those of repositories that are gone,
-// once, and exits. The chart runs it as an hourly CronJob. A failure of one part leaves the others to run, and fails
-// the run.
+// organizations whose environments are torn down, archives the branches the repositories' policies name, and, given a
+// number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
+// many, and, while objects move between stores, copies the old store over, and, given a retention, deletes the runs'
+// logs kept past it and those of repositories that are gone, once, and exits. The chart runs it as an hourly CronJob.
+// A failure of one part leaves the others to run, and fails the run.
 func runMaintenance(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "maintenance", buildinfo.Version())
 	if err != nil {
@@ -43,7 +43,7 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("connecting to the database: %w", err)
 	}
 	defer pool.Close()
-	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool))
+	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), archiveBranches(ctx, pool))
 	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 {
 		return expireErr
 	}
@@ -58,6 +58,19 @@ func purgeOrganizations(ctx context.Context, pool *pgxpool.Pool) error {
 	slog.InfoContext(ctx, "Purged the deleted organizations", "organizations", purged)
 	if err != nil {
 		return fmt.Errorf("purging deleted organizations: %w", err)
+	}
+	return nil
+}
+
+// archiveBranches archives the branches the repositories' policies name, a few of each repository a run
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "The policy").
+func archiveBranches(ctx context.Context, pool *pgxpool.Pool) error {
+	store := postgres.NewGitStore(pool)
+	archiveResult, err := git.NewService(store).WithArchiving(store).Archive(ctx)
+	slog.InfoContext(ctx, "Archived the branches the repositories' policies name", "archived", archiveResult.ArchivedCount,
+		"moved", archiveResult.MovedCount, "perRepository", git.ArchivePerRun)
+	if err != nil {
+		return fmt.Errorf("archiving branches: %w", err)
 	}
 	return nil
 }

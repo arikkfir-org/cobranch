@@ -9992,7 +9992,9 @@ components:
           type: string
           format: date-time
         archivedBy:
-          $ref: "#/components/schemas/Principal"
+          description: Who archived it, a person or Cobranch by the policy of main's /cobranch.yaml; left out when no one was recorded, or once they are gone.
+          allOf:
+            - $ref: "#/components/schemas/Principal"
         cause:
           $ref: "#/components/schemas/ArchiveCause"
         base:
@@ -10011,8 +10013,10 @@ components:
     ArchiveCause:
       type: string
       description: >-
-        Why a branch was archived: someone asked Cobranch to (request), or a client's push deleted its ref (push).
-      enum: [request, push]
+        Why a branch was archived: someone asked Cobranch to (request), a client's push deleted its ref (push), or
+        Cobranch archived it by the policy of main's /cobranch.yaml, for having merged at its head (merged) or for
+        nobody having pushed to it, written in its conversation or reviewed its head for long enough (inactive).
+      enum: [request, push, merged, inactive]
     DeletedBranch:
       type: object
       description: The latest deletion of a branch of a name, which keeps what it was at and its merge.

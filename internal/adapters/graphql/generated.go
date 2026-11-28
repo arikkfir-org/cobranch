@@ -10070,6 +10070,10 @@ enum ArchiveCause {
   REQUEST
   "A Git client's push removed its ref."
   PUSH
+  "Cobranch archived it by the policy of main's /cobranch.yaml: it merged at its head."
+  MERGED
+  "Cobranch archived it by the policy of main's /cobranch.yaml: nobody pushed to it, wrote in its conversation or reviewed its head for long enough."
+  INACTIVE
 }
 
 "A branch whose ref was removed: out of Git, with its record kept."
@@ -10084,7 +10088,7 @@ type ArchivedBranch {
   commit: Commit
   createdAt: Time!
   archivedAt: Time!
-  "Who archived it; null when no one was recorded, or once they are gone."
+  "Who archived it: a person, or Cobranch by the policy of main's /cobranch.yaml; null when no one was recorded, or once they are gone."
   archivedBy: PrincipalRef
   cause: ArchiveCause!
   "main's tip when it was archived, which one archived unmerged shows its changes against; null when the repository had no main then."

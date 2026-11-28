@@ -163,8 +163,9 @@ func TestAudit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s, pool := authStore(t)
+			migrated := len(auditLog(t, pool, tc.table)) // the migrations' own rows, such as the principal Cobranch
 			principal := tc.do(t, s, pool)
-			got := auditLog(t, pool, tc.table)
+			got := auditLog(t, pool, tc.table)[migrated:]
 			if len(got) != len(tc.want) {
 				t.Fatalf("got %d rows, want %d: %+v", len(got), len(tc.want), got)
 			}

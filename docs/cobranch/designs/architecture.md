@@ -321,8 +321,9 @@ push worker gives it a review task on every push.
 
 - **Live updates.** A client that reconnects passes the last event ID it saw, and the GraphQL server replays from
   `events`.
-- **Maintenance.** The hourly CronJob compacts packs, deletes unreferenced objects, applies log retention, and drops
-  expired sessions and tokens.
+- **Maintenance.** The hourly CronJob compacts packs, deletes unreferenced objects, applies log retention, drops
+  expired sessions and tokens, and archives the branches repositories' [archive policies](branch-archiving.md#the-policy)
+  name.
 - **Day-one events** (2026-10-27): `branch.created`, `branch.pushed`, `branch.merged`, `branch.deleted`, `tag.pushed`,
   `review.submitted` and `annotation.changed`. Jobs also take cron and manual triggers.
 
