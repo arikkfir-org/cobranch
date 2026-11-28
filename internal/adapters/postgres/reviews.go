@@ -124,7 +124,7 @@ func openComments(ctx context.Context, q *queries.Queries, actor, repoID, review
 		if err != nil {
 			return fmt.Errorf("naming the comment's message: %w", err)
 		}
-		if _, err := insertThread(ctx, q, chats.Poster{ID: actor}, subj, id, messageID, &c.Anchor, &reviewID, chats.Said{Body: c.Body}); err != nil {
+		if _, err := insertThread(ctx, q, chats.Poster{ID: actor}, subj, id, messageID, &c.Anchor, &reviewID, chats.MessageContent{Body: c.Body}); err != nil {
 			return err
 		}
 		if err := chatChanged(ctx, q, actor, subj, chats.ThreadStarted, chatEvent{Thread: id, Message: &messageID}); err != nil {
@@ -172,5 +172,5 @@ func authorsAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, shas [
 // reviewOf is the domain's view of a reviews row, with the display name and kind of its reviewer.
 func reviewOf(r queries.Review, displayName, kind *string) code.Review {
 	return code.Review{ID: r.ID, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body,
-		Reviewer: principalOf(r.ReviewerID, displayName), Person: kind != nil && *kind == string(auth.KindUser), SubmittedAt: r.SubmittedAt}
+		Reviewer: principalOf(r.ReviewerID, displayName), ByPerson: kind != nil && *kind == string(auth.KindUser), SubmittedAt: r.SubmittedAt}
 }

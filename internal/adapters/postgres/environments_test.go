@@ -464,7 +464,7 @@ func TestCodeStoreReadsDeliveries(t *testing.T) {
 	}
 	got, err := f.c.Environment(ctx, repo, preview.ID)
 	if err != nil || got.Target.DisplayName != "previews" || got.Branch != "feature/login" || got.Namespace != "shop-feature-login" ||
-		got.Cluster != nil || got.Health != code.Unknown || got.Latest == nil || got.Latest.Number != 2 || got.Latest.Subject != "Change "+shaB[:1] ||
+		got.ClusterSecretID != nil || got.Health != code.Unknown || got.Latest == nil || got.Latest.Number != 2 || got.Latest.Subject != "Change "+shaB[:1] ||
 		got.Version < 1 {
 		t.Errorf("Environment(preview) = %+v, %v", got, err)
 	}
@@ -543,7 +543,7 @@ func TestCodeStorePlansEnvironments(t *testing.T) {
 		t.Errorf("Environment(previews) in shop-kept = %+v, %v, want its overlay of shop-kept", one, err)
 	}
 	targets, err := f.c.DeliveryTargets(ctx, repo)
-	if err != nil || len(targets) != 2 || targets[1].Cluster == nil || *targets[1].Cluster != secret ||
+	if err != nil || len(targets) != 2 || targets[1].ClusterSecretID == nil || *targets[1].ClusterSecretID != secret ||
 		targets[1].URL != "https://${branch.slug}.${repository}.${organization}.example.com" {
 		t.Errorf("DeliveryTargets() = %+v, %v, want production and previews, as main declares them", targets, err)
 	}

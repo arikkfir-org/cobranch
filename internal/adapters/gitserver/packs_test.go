@@ -155,7 +155,7 @@ func compactAndSweep(t *testing.T, s *stack) {
 	next := commit(t, dir, "about.html", "<h1>About</h1>\n")
 	mustGit(t, dir, "push", "-q", "origin", "HEAD:refs/heads/main")
 	before := s.bucketKeys()
-	if swept, err := domain.Sweep(ctx); swept != (git.Swept{}) || err != nil {
+	if swept, err := domain.Sweep(ctx); swept != (git.SweepResult{}) || err != nil {
 		t.Errorf("Sweep() within Grace = %+v, %v, want nothing swept", swept, err)
 	}
 	if got := s.bucketKeys(); !slices.Equal(got, before) {
@@ -163,7 +163,7 @@ func compactAndSweep(t *testing.T, s *stack) {
 	}
 
 	s.aGraceLater()
-	if swept, err := domain.Sweep(ctx); swept != (git.Swept{Superseded: 4, Unlisted: 1}) || err != nil {
+	if swept, err := domain.Sweep(ctx); swept != (git.SweepResult{SupersededCount: 4, Unlisted: 1}) || err != nil {
 		t.Errorf("Sweep() = %+v, %v, want the four superseded packs and the stray upload", swept, err)
 	}
 	if got := query[int](t, s.pool, "SELECT count(*) FROM packs WHERE repo_id = $1", website); got != 2 {

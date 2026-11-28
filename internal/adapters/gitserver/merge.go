@@ -70,17 +70,17 @@ func (s *Server) mergeHandler() http.HandlerFunc {
 
 // mergeFor makes req's merge in repository repoID once viewer may ask for it: they see the repository, hold repo.merge,
 // and repo.bypass for a merge past main's requirements, and merge as themselves.
-func (s *Server) mergeFor(ctx context.Context, viewer auth.User, repoID uuid.UUID, req code.MergeRequest) (code.Merged, error) {
+func (s *Server) mergeFor(ctx context.Context, viewer auth.User, repoID uuid.UUID, req code.MergeRequest) (code.MergeResult, error) {
 	repo, held, err := s.repos.ByID(ctx, viewer, repoID)
 	switch {
 	case err != nil:
-		return code.Merged{}, fmt.Errorf("finding repository %s for its merge: %w", repoID, err)
+		return code.MergeResult{}, fmt.Errorf("finding repository %s for its merge: %w", repoID, err)
 	case req.By.ID != viewer.ID:
-		return code.Merged{}, fmt.Errorf("%w: a merge only for the viewer who asks for it", auth.ErrForbidden)
+		return code.MergeResult{}, fmt.Errorf("%w: a merge only for the viewer who asks for it", auth.ErrForbidden)
 	case !slices.Contains(held, repos.PermMerge):
-		return code.Merged{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermMerge)
+		return code.MergeResult{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermMerge)
 	case req.Bypass && !slices.Contains(held, repos.PermBypass):
-		return code.Merged{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermBypass)
+		return code.MergeResult{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermBypass)
 	}
 	return s.merge(ctx, repo, req)
 }
@@ -127,34 +127,34 @@ func validMerge(req code.MergeRequest) error {
 
 // merge builds the merge req asks for over a snapshot of the repository read now, and records it as a push of its
 // base.
-func (s *Server) merge(ctx context.Context, repo repos.Repository, req code.MergeRequest) (code.Merged, error) {
+func (s *Server) merge(ctx context.Context, repo repos.Repository, req code.MergeRequest) (code.MergeResult, error) {
 	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, opMerge)
 	if err != nil {
-		return code.Merged{}, err
+		return code.MergeResult{}, err
 	}
 	defer remove()
 	base, err := s.mergeTips(ctx, dir, req)
 	if err != nil {
-		return code.Merged{}, err
+		return code.MergeResult{}, err
 	}
 	commit, err := s.mergeCommit(ctx, dir, req, base)
 	if err != nil {
-		return code.Merged{}, err
+		return code.MergeResult{}, err
 	}
 	push, err := s.mergePush(ctx, dir, repo, req, git.RefUpdate{Name: "refs/heads/" + req.Base, Old: base, New: commit})
 	if err != nil {
-		return code.Merged{}, err
+		return code.MergeResult{}, err
 	}
 	answer, err := s.recorder.Record(ctx, push)
 	switch {
 	case err != nil:
-		return code.Merged{}, fmt.Errorf("recording the merge: %w", err)
+		return code.MergeResult{}, fmt.Errorf("recording the merge: %w", err)
 	case answer.Stale:
-		return code.Merged{}, code.ErrBranchMoved
+		return code.MergeResult{}, code.ErrBranchMoved
 	case !answer.Accepted:
-		return code.Merged{}, &code.MergeError{Code: code.MergeRefused, Message: answer.Message}
+		return code.MergeResult{}, &code.MergeError{Code: code.MergeRefused, Message: answer.Message}
 	}
-	return code.Merged{Base: req.Base, Head: req.Head, Commit: commit}, nil
+	return code.MergeResult{Base: req.Base, Head: req.Head, Commit: commit}, nil
 }
 
 // mergeTips returns the commit req's base is at in the repository at dir, once its branch proves to be at req's head:
@@ -266,7 +266,7 @@ func (s *Server) mergePush(ctx context.Context, dir string, repo repos.Repositor
 	}
 	return git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo.ID, OrgID: repo.OrgID, PusherID: req.By.ID, Transport: git.TransportAPI, Updates: updates,
 		Pack: pack, Commits: commits, ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts,
-		Tips: branches.tips, Brought: branches.brought, Bypass: req.Bypass, Merging: &git.Head{Branch: req.Branch, SHA: req.Head},
+		Tips: branches.tips, Brought: branches.brought, Bypass: req.Bypass, MergeHead: &git.Head{Branch: req.Branch, SHA: req.Head},
 		Settings: branches.settings, Peeled: branches.peeled, ReviewSettings: branches.reviewSettings}, nil
 }
 

@@ -50,7 +50,7 @@ func TestRequestReview(t *testing.T) {
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("RequestReview() error = %v, want %v", err, tt.wantErr)
 			}
-			if err == nil && (got.Task != tt.wantTask || got.State != code.ReviewQueued) {
+			if err == nil && (got.TaskNumber != tt.wantTask || got.State != code.ReviewQueued) {
 				t.Errorf("RequestReview() = %+v, want task %d, queued", got, tt.wantTask)
 			}
 		})

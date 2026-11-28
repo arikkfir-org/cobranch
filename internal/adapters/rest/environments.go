@@ -13,7 +13,7 @@ import (
 // environment is e as the API shows it.
 func environment(e code.Environment) Environment {
 	out := Environment{Id: e.ID, Target: Principal{Id: e.Target.ID, DisplayName: e.Target.DisplayName}, Branch: e.Branch,
-		Cluster: e.Cluster, ClusterName: optional(e.ClusterName), Namespace: e.Namespace, Url: optional(e.URL),
+		Cluster: e.ClusterSecretID, ClusterName: optional(e.ClusterName), Namespace: e.Namespace, Url: optional(e.URL),
 		Renders: make([]Render, 0, len(e.Renders)), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(e.Sync),
 		Health: EnvironmentHealth(e.Health), Paused: e.Paused, CreatedAt: e.CreatedAt.UTC(), Version: e.Version}
 	for _, r := range e.Renders {
@@ -45,15 +45,15 @@ func delivery(d code.Delivery) Delivery {
 func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 	out := EnvironmentObject{Group: optional(o.Group), Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
 		Health: EnvironmentHealth(o.Health), Message: o.Message, Ready: optional(o.Ready), CreatedAt: utc(o.CreatedAt)}
-	if o.Delivery != 0 {
-		out.Delivery = &o.Delivery
+	if o.DeliveryNumber != 0 {
+		out.Delivery = &o.DeliveryNumber
 	}
 	return out
 }
 
 // deliveryTarget is t as the API shows it.
 func deliveryTarget(t code.DeliveryTarget) DeliveryTarget {
-	return DeliveryTarget{Name: t.Name, Branches: t.Branches, Cluster: t.Cluster, ClusterName: optional(t.ClusterName),
+	return DeliveryTarget{Name: t.Name, Branches: t.Branches, Cluster: t.ClusterSecretID, ClusterName: optional(t.ClusterName),
 		Namespace: t.Namespace, Url: optional(t.URL)}
 }
 

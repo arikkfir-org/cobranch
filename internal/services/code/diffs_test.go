@@ -30,7 +30,7 @@ func TestBranchDiff(t *testing.T) {
 		wantErr error
 	}{
 		{name: "from its merge base with its base's tip to its head", viewer: func(f *fixture) code.Viewer { return f.max }, branch: "feature/x",
-			want: code.DiffRequest{Base: "main", Head: sha(6), MergeBase: true}},
+			want: code.DiffRequest{Base: "main", Head: sha(6), FromMergeBase: true}},
 		{name: "main merges into nothing", viewer: func(f *fixture) code.Viewer { return f.max }, branch: "main", wantErr: invalid("branch.default")},
 		{name: "a branch that doesn't live", viewer: func(f *fixture) code.Viewer { return f.max }, branch: "gone", wantErr: repos.ErrNotFound},
 		{name: "a viewer who doesn't read the repository finds none", viewer: func(f *fixture) code.Viewer { return f.nia }, branch: "feature/x",
@@ -71,11 +71,11 @@ func TestBranchDiffOfAMergedBranch(t *testing.T) {
 		want  code.DiffRequest
 	}{
 		{name: "at the head merged, from the tip it was merged onto", merge: code.Merge{Head: sha(6), Base: sha(4)},
-			want: code.DiffRequest{Base: sha(4), Head: sha(6), MergeBase: true}},
+			want: code.DiffRequest{Base: sha(4), Head: sha(6), FromMergeBase: true}},
 		{name: "pushed again since, from main's tip", merge: code.Merge{Head: sha(5), Base: sha(4)},
-			want: code.DiffRequest{Base: "main", Head: sha(6), MergeBase: true}},
+			want: code.DiffRequest{Base: "main", Head: sha(6), FromMergeBase: true}},
 		{name: "merged without the tip recorded, from main's tip", merge: code.Merge{Head: sha(6)},
-			want: code.DiffRequest{Base: "main", Head: sha(6), MergeBase: true}},
+			want: code.DiffRequest{Base: "main", Head: sha(6), FromMergeBase: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -124,7 +124,7 @@ func TestBranchDiffCounts(t *testing.T) {
 			if got != tt.want {
 				t.Errorf("got %+v, want %+v", got, tt.want)
 			}
-			if asked := (code.DiffRequest{Base: "main", Head: sha(6), MergeBase: true, CountsOnly: true}); len(f.objects.Diffs) != 1 || f.objects.Diffs[0] != asked {
+			if asked := (code.DiffRequest{Base: "main", Head: sha(6), FromMergeBase: true, CountsOnly: true}); len(f.objects.Diffs) != 1 || f.objects.Diffs[0] != asked {
 				t.Errorf("asked Git for %v, want %v", f.objects.Diffs, asked)
 			}
 		})

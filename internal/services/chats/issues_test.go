@@ -42,7 +42,7 @@ func newIssueFixture(t *testing.T) *issueFixture {
 		f.store.Names[v.ID] = v.DisplayName
 	}
 	f.store.Now = now
-	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, Issue: "ACME-7", Org: "acme"})
+	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
 	f.service = chats.NewService(f.store, f.notifier, renderer{}, auth.NewAuthorizer(f.grants))
 	return f
 }
@@ -176,7 +176,7 @@ func TestIssueChatApart(t *testing.T) {
 	f := newIssueFixture(t)
 	ctx := context.Background()
 	th := f.start(t, f.mem, "On the issue")
-	other := f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 8, Issue: "ACME-8", Org: "acme"})
+	other := f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 8, IssueIdentifier: "ACME-8", OrgSlug: "acme"})
 	if _, err := f.service.Thread(ctx, f.mem, other, th.ID); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Thread() through another issue = %v, want %v", err, repos.ErrNotFound)
 	}

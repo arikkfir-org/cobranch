@@ -79,7 +79,7 @@ func (s *Store) Add(repoID uuid.UUID, push code.Push, commits ...code.Commit) {
 	}
 	s.Pushes[push.ID] = push
 	for _, c := range commits {
-		c.FirstPush = push.ID
+		c.FirstPushID = push.ID
 		s.Commits[repoID][c.SHA] = c
 	}
 }
@@ -135,10 +135,10 @@ func (s *Store) DeletedBranch(_ context.Context, repoID uuid.UUID, name string) 
 	if slices.ContainsFunc(s.BranchList[repoID], func(b code.Branch) bool { return b.Name == name }) {
 		return code.DeletedBranch{}, repos.ErrNotFound
 	}
-	deleted := s.Deleted[repoID]
-	for i := len(deleted) - 1; i >= 0; i-- {
-		if deleted[i].Name == name {
-			return deleted[i], nil
+	deletedBranches := s.Deleted[repoID]
+	for i := len(deletedBranches) - 1; i >= 0; i-- {
+		if deletedBranches[i].Name == name {
+			return deletedBranches[i], nil
 		}
 	}
 	return code.DeletedBranch{}, repos.ErrNotFound
@@ -214,7 +214,7 @@ func (s *Store) SubmitReview(_ context.Context, actor uuid.UUID, repoID uuid.UUI
 		return code.Review{}, repos.ErrNotFound
 	}
 	r := code.Review{ID: uuid.New(), SHA: sha, State: in.State, Body: in.Body, Reviewer: &code.Principal{ID: actor, DisplayName: s.Names[actor]},
-		Person: !s.NotPeople[actor], SubmittedAt: s.Now}
+		ByPerson: !s.NotPeople[actor], SubmittedAt: s.Now}
 	s.ReviewList[repoID] = append(s.ReviewList[repoID], r)
 	s.Submitted[r.ID] = in
 	return r, nil
@@ -234,7 +234,7 @@ func (s *Store) RequestReview(_ context.Context, _ uuid.UUID, repoID uuid.UUID, 
 		return code.AIReview{}, s.ReviewerOff
 	}
 	s.Tasks++
-	r := code.AIReview{Task: s.Tasks, State: code.ReviewQueued}
+	r := code.AIReview{TaskNumber: s.Tasks, State: code.ReviewQueued}
 	s.BranchList[repoID][i].AIReview = &r
 	return r, nil
 }
@@ -343,7 +343,7 @@ func (s *Store) Commit(_ context.Context, repoID uuid.UUID, sha string) (code.Co
 	if !ok {
 		return code.Commit{}, code.Push{}, repos.ErrNotFound
 	}
-	return s.annotated(repoID, c), s.Pushes[c.FirstPush], nil
+	return s.annotated(repoID, c), s.Pushes[c.FirstPushID], nil
 }
 
 // Line records commits named shas in the repository as push brought them, oldest first, each the first parent of the

@@ -89,9 +89,9 @@ func versionOf(r queries.ArtifactVersionRow) artifacts.Version {
 	return v
 }
 
-// With lists the IDs of the organization's artifacts, or the repository's for a repoID, where the principal holds
+// IDsWith lists the IDs of the organization's artifacts, or the repository's for a repoID, where the principal holds
 // permission.
-func (s *ArtifactStore) With(ctx context.Context, principalID, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error) {
+func (s *ArtifactStore) IDsWith(ctx context.Context, principalID, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	ids, err := s.db.In(orgID).ArtifactsWith(ctx, queries.ArtifactsWithParams{OrgID: orgID, RepoID: nullable(repoID), PrincipalID: principalID,
 		Permission: permission})
 	if err != nil {
@@ -127,7 +127,7 @@ func get(ctx context.Context, q *queries.Queries, id uuid.UUID) (artifacts.Artif
 }
 
 // Create writes the artifact, its first version and its makers' roles, and records the event.
-func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts.New) (artifacts.Artifact, error) {
+func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts.NewArtifact) (artifacts.Artifact, error) {
 	var out artifacts.Artifact
 	a := n.Artifact
 	err := s.transact(ctx, s.db.In(a.OrgID), "creating the artifact", actor, func(ctx context.Context, q *queries.Queries) error {
@@ -145,7 +145,7 @@ func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts
 			MediaType: n.First.MediaType, Body: n.First.Body, AuthorID: actor, TaskID: nullable(a.TaskID), Note: n.First.Note}); err != nil {
 			return fmt.Errorf("inserting the first version: %w", err)
 		}
-		for _, g := range n.Owners {
+		for _, g := range n.Grants {
 			if _, err := q.InsertGrant(ctx, queries.InsertGrantParams{PrincipalID: g.PrincipalID, RoleID: g.RoleID,
 				Scope: string(auth.ScopeArtifact), ScopeID: &a.ID, Source: string(auth.SourceGrant)}); err != nil {
 				return fmt.Errorf("granting the artifact's makers: %w", err)

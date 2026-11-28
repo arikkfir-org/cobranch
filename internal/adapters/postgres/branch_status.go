@@ -275,12 +275,12 @@ func reviewersFor(ctx context.Context, q *queries.Queries, repoID uuid.UUID, bra
 	tasks := make(map[uuid.UUID]*code.AIReview, len(rows))
 	for _, r := range rows {
 		if r.BranchID != nil {
-			tasks[*r.BranchID] = &code.AIReview{Task: r.Number, State: code.ReviewTaskState(r.State), Reason: r.Reason}
+			tasks[*r.BranchID] = &code.AIReview{TaskNumber: r.Number, State: code.ReviewTaskState(r.State), Reason: r.Reason}
 		}
 	}
 	out := make(map[uuid.UUID]code.AIReviewer, len(branches))
 	for _, b := range branches {
-		out[b.ID] = code.AIReviewer{ID: reviewer.row.PrincipalID, Off: reviewer.reviews(b.Name), Task: tasks[b.ID]}
+		out[b.ID] = code.AIReviewer{ID: reviewer.row.PrincipalID, OffErr: reviewer.reviews(b.Name), Task: tasks[b.ID]}
 	}
 	return out, nil
 }

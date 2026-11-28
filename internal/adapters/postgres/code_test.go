@@ -229,7 +229,7 @@ func TestCodeStoreCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.FirstPush != f.second.ID || p.ID != f.second.ID || p.Transport != git.TransportHTTPS || p.Pusher == nil || p.Pusher.ID != f.olivia ||
+	if c.FirstPushID != f.second.ID || p.ID != f.second.ID || p.Transport != git.TransportHTTPS || p.Pusher == nil || p.Pusher.ID != f.olivia ||
 		p.Pusher.DisplayName == "" || !p.At.After(now.AddDate(-1, 0, 0)) || !slices.Equal(p.Branches, []string{"main", "feature", "stray"}) {
 		t.Errorf("Commit(d) was pushed in %+v, want the second push, by Olivia, of main, feature and stray", p)
 	}

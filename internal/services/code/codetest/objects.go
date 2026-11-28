@@ -273,12 +273,12 @@ func name(content string) string {
 }
 
 // Merge records req and answers its head as the commit its base is at, as a fast-forward would.
-func (o *Objects) Merge(_ context.Context, _ uuid.UUID, req code.MergeRequest) (code.Merged, error) {
+func (o *Objects) Merge(_ context.Context, _ uuid.UUID, req code.MergeRequest) (code.MergeResult, error) {
 	if o.Fail != nil {
-		return code.Merged{}, o.Fail
+		return code.MergeResult{}, o.Fail
 	}
 	o.Merges = append(o.Merges, req)
-	return code.Merged{Base: req.Base, Head: req.Head, Commit: req.Head}, nil
+	return code.MergeResult{Base: req.Base, Head: req.Head, Commit: req.Head}, nil
 }
 
 // Diff compares the files of the commits req names, file by file in path order: each changed file is one hunk of its
@@ -297,7 +297,7 @@ func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (co
 			return code.Diff{}, err
 		}
 	}
-	if req.MergeBase {
+	if req.FromMergeBase {
 		d.BaseTip = d.Base
 	}
 	paths := slices.Collect(maps.Keys(before))

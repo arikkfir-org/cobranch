@@ -118,7 +118,7 @@ func (c *Client) Paths(ctx context.Context, repoID uuid.UUID, ref string) (code.
 // Diff reads the change req asks for, up to the limits of a diff (code.Objects).
 func (c *Client) Diff(ctx context.Context, repoID uuid.UUID, req code.DiffRequest) (code.Diff, error) {
 	query := url.Values{"ref": {req.Head}, "base": {req.Base}}
-	if req.MergeBase {
+	if req.FromMergeBase {
 		query.Set("mergeBase", "true")
 	}
 	if req.CountsOnly {
@@ -132,18 +132,18 @@ func (c *Client) Diff(ctx context.Context, repoID uuid.UUID, req code.DiffReques
 }
 
 // Merge has the Git server build the merge req asks for and record it as a push of its base (code.Objects).
-func (c *Client) Merge(ctx context.Context, repoID uuid.UUID, req code.MergeRequest) (code.Merged, error) {
+func (c *Client) Merge(ctx context.Context, repoID uuid.UUID, req code.MergeRequest) (code.MergeResult, error) {
 	body, err := json.Marshal(MergeRequestOf(req))
 	if err != nil {
-		return code.Merged{}, fmt.Errorf("asking the Git server for a merge of repository %s: %w", repoID, err)
+		return code.MergeResult{}, fmt.Errorf("asking the Git server for a merge of repository %s: %w", repoID, err)
 	}
 	resp, err := c.do(ctx, http.MethodPost, repoID, "merge", nil, bytes.NewReader(body))
 	if err != nil {
-		return code.Merged{}, err
+		return code.MergeResult{}, err
 	}
 	var merged Merged
 	if err := readJSON(resp, &merged, "merge", repoID); err != nil {
-		return code.Merged{}, err
+		return code.MergeResult{}, err
 	}
 	return merged.Domain(), nil
 }

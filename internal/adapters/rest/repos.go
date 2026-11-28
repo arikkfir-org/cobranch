@@ -29,10 +29,10 @@ type Repositories interface {
 }
 
 // repository is r as the API shows it, with what the viewer holds there.
-func repository(r repos.Repository, held []string) Repository {
+func repository(r repos.Repository, permissions []string) Repository {
 	out := Repository{Id: r.ID, OrgId: r.OrgID, Slug: r.Slug, Name: r.Name, Description: r.Description,
 		ObjectFormat: RepositoryObjectFormat(r.ObjectFormat), Visibility: RepositoryVisibility(r.Visibility), CreatedAt: r.CreatedAt,
-		ViewerPermissions: nonNil(held)}
+		ViewerPermissions: nonNil(permissions)}
 	if r.CreatedBy != uuid.Nil {
 		out.CreatedBy = &r.CreatedBy
 	}
@@ -65,11 +65,11 @@ func (a api) repo(ctx context.Context, v repos.Viewer, orgSlug, slug string) (re
 	if err != nil {
 		return repos.Repository{}, nil, err
 	}
-	repo, held, err := a.repos.Get(ctx, v, org.ID, slug)
+	repo, permissions, err := a.repos.Get(ctx, v, org.ID, slug)
 	if err != nil {
 		return repos.Repository{}, nil, fail(err, "repository")
 	}
-	return repo, held, nil
+	return repo, permissions, nil
 }
 
 // ListRepositories lists the organization's repositories the viewer reads, or, with If-None-Match and wait, once they
@@ -89,11 +89,11 @@ func (a api) ListRepositories(ctx context.Context, req ListRepositoriesRequestOb
 		out := ListRepositories200JSONResponse{}
 		out.Body.Repositories = make([]Repository, 0, len(list))
 		for _, r := range list {
-			_, held, err := a.repos.ByID(ctx, v, r.ID)
+			_, permissions, err := a.repos.ByID(ctx, v, r.ID)
 			if err != nil {
 				return nil, false, fail(err, "repository")
 			}
-			listed := repository(r.Repository, held)
+			listed := repository(r.Repository, permissions)
 			listed.Summary = summary(r.Summary)
 			out.Body.Repositories = append(out.Body.Repositories, listed)
 		}
@@ -126,11 +126,11 @@ func (a api) CreateRepository(ctx context.Context, req CreateRepositoryRequestOb
 	if err != nil {
 		return nil, fail(err, "organization")
 	}
-	_, held, err := a.repos.ByID(ctx, v, repo.ID)
+	_, permissions, err := a.repos.ByID(ctx, v, repo.ID)
 	if err != nil {
 		return nil, fail(err, "repository")
 	}
-	return CreateRepository201JSONResponse(repository(repo, held)), nil
+	return CreateRepository201JSONResponse(repository(repo, permissions)), nil
 }
 
 // GetRepository answers the repository the slugs name, or 304 while the caller holds it, after waiting for it to change
@@ -141,13 +141,13 @@ func (a api) GetRepository(ctx context.Context, req GetRepositoryRequestObject) 
 		return nil, err
 	}
 	return readList(ctx, waits, func(ctx context.Context) (repos.View, error) {
-		repo, held, err := a.repos.Get(ctx, v, org.ID, req.Repo)
-		return repos.View{Repository: repo, Held: held}, fail(err, "repository")
+		repo, permissions, err := a.repos.Get(ctx, v, org.ID, req.Repo)
+		return repos.View{Repository: repo, Permissions: permissions}, fail(err, "repository")
 	}, func(ctx context.Context) (<-chan repos.View, error) {
 		shown, err := a.repos.FollowRepository(ctx, v, org.ID, req.Repo)
 		return shown, fail(err, "repository")
 	}, func(shown repos.View) (GetRepositoryResponseObject, bool, error) {
-		out := GetRepository200JSONResponse{Body: repository(shown.Repository, shown.Held)}
+		out := GetRepository200JSONResponse{Body: repository(shown.Repository, shown.Permissions)}
 		return listAnswer("repository", out.Body, req.Params.IfNoneMatch,
 			func(etag string) GetRepositoryResponseObject { out.Headers.ETag = etag; return out },
 			func(etag string) GetRepositoryResponseObject {
@@ -177,11 +177,11 @@ func (a api) UpdateRepository(ctx context.Context, req UpdateRepositoryRequestOb
 	if err != nil {
 		return nil, fail(err, "repository")
 	}
-	_, held, err := a.repos.ByID(ctx, v, repo.ID)
+	_, permissions, err := a.repos.ByID(ctx, v, repo.ID)
 	if err != nil {
 		return nil, fail(err, "repository")
 	}
-	return UpdateRepository200JSONResponse(repository(updated, held)), nil
+	return UpdateRepository200JSONResponse(repository(updated, permissions)), nil
 }
 
 // ListRepositoryRoles lists the roles the repository grants.

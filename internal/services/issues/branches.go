@@ -62,10 +62,10 @@ type Link struct {
 // EventBranch is the branch an issue.branch_linked or issue.branch_unlinked event names; its repository's slug and its
 // name are blank for a viewer who doesn't read the repository.
 type EventBranch struct {
-	RepositoryID uuid.UUID
-	Repository   string
-	Name         string
-	LinkedBy     LinkedBy
+	RepositoryID   uuid.UUID
+	RepositorySlug string
+	Name           string
+	LinkedBy       LinkedBy
 }
 
 // ErrBranchNotFound is a branch that isn't one of the repository's live branches.
@@ -78,11 +78,11 @@ var StartsFrom = []State{StateBacklog, StateTodo}
 // one.
 var FinishesFrom = []State{StateBacklog, StateTodo, StateInProgress, StateInReview}
 
-// Named is the number of the issue a branch's name names under the organization's key: its first identifier that
+// IssueNumberIn is the number of the issue a branch's name names under the organization's key: its first identifier that
 // stands as a word of its own, in any case, bounded by the name's ends or by anything but a letter or a digit of any
 // script, so acme-42-login, alice/ACME-42 and fix/acme-42_retry name 42, acme-420 names 420, and xacme-42 and caféacme-42
 // none. The default branch names none.
-func Named(name, key string) (int, bool) {
+func IssueNumberIn(name, key string) (int, bool) {
 	if name == git.DefaultBranch || key == "" {
 		return 0, false
 	}
@@ -112,23 +112,23 @@ func (s *Service) Branches(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
 	issue, err := s.get(ctx, v, orgID, number, PermRead)
 	if err != nil {
-		return nil, failed(span, "listing the issue's branches", err)
+		return nil, recordFailure(span, "listing the issue's branches", err)
 	}
 	all, err := s.store.Branches(ctx, issue.ID)
 	if err != nil {
-		return nil, failed(span, "listing the issue's branches", err)
+		return nil, recordFailure(span, "listing the issue's branches", err)
 	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return nil, failed(span, "listing the issue's branches", err)
+		return nil, recordFailure(span, "listing the issue's branches", err)
 	}
-	shown := make([]LinkedBranch, 0, len(all))
+	linkedBranches := make([]LinkedBranch, 0, len(all))
 	for _, b := range all {
 		if slices.Contains(readable, b.Repository.ID) {
-			shown = append(shown, b)
+			linkedBranches = append(linkedBranches, b)
 		}
 	}
-	return shown, nil
+	return linkedBranches, nil
 }
 
 // OfBranch is the issue a live branch of the organization's repository works on, for v: nil when it has none, when
@@ -141,11 +141,11 @@ func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 	if name == git.DefaultBranch {
 		return nil, nil
 	}
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
-		return nil, failed(span, "reading the branch's issue", fmt.Errorf("reading the viewer's permissions: %w", err))
+		return nil, recordFailure(span, "reading the branch's issue", fmt.Errorf("reading the viewer's permissions: %w", err))
 	}
-	if !slices.Contains(held, PermRead) {
+	if !slices.Contains(permissions, PermRead) {
 		return nil, nil
 	}
 	b, err := s.branch(ctx, v, orgID, repoID, name)
@@ -153,29 +153,29 @@ func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 		return nil, nil
 	}
 	if err != nil {
-		return nil, failed(span, "reading the branch's issue", err)
+		return nil, recordFailure(span, "reading the branch's issue", err)
 	}
 	if b.IssueID == uuid.Nil {
 		return nil, nil
 	}
 	issue, err := s.store.ByID(ctx, b.IssueID)
 	if err != nil {
-		return nil, failed(span, "reading the branch's issue", wrap("finding the issue", err))
+		return nil, recordFailure(span, "reading the branch's issue", wrap("finding the issue", err))
 	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return nil, failed(span, "reading the branch's issue", err)
+		return nil, recordFailure(span, "reading the branch's issue", err)
 	}
 	return &Link{Issue: shown(issue, readable), LinkedBy: b.LinkedBy}, nil
 }
 
 // branch finds the live branch of the organization's repository by name, which v reads, or ErrBranchNotFound.
 func (s *Service) branch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) (Branch, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
 	if err != nil {
 		return Branch{}, fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 	}
-	if !slices.Contains(held, repos.PermRead) {
+	if !slices.Contains(permissions, repos.PermRead) {
 		return Branch{}, ErrBranchNotFound
 	}
 	b, err := s.store.Branch(ctx, orgID, repoID, name)
@@ -194,31 +194,31 @@ func (s *Service) Link(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, n
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name),
 		attribute.Int("cobranch.issue.number", number))
 	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
-		return Link{}, failed(span, "linking the branch", err)
+		return Link{}, recordFailure(span, "linking the branch", err)
 	}
 	if name == git.DefaultBranch {
 		return Link{}, &orgs.ValidationError{Field: "branch", Code: "branch.default", Message: "the default branch works on no issue"}
 	}
 	b, err := s.branch(ctx, v, orgID, repoID, name)
 	if err != nil {
-		return Link{}, failed(span, "linking the branch", err)
+		return Link{}, recordFailure(span, "linking the branch", err)
 	}
 	issue, err := s.store.Get(ctx, orgID, number)
 	if errors.Is(err, ErrNotFound) {
 		return Link{}, &orgs.ValidationError{Field: "number", Code: "issue.invalid", Message: "not an issue of this organization"}
 	}
 	if err != nil {
-		return Link{}, failed(span, "linking the branch", fmt.Errorf("finding the issue: %w", err))
+		return Link{}, recordFailure(span, "linking the branch", fmt.Errorf("finding the issue: %w", err))
 	}
 	how := b.LinkedBy
 	if b.IssueID != issue.ID {
 		if err := s.store.Link(ctx, v.ID, b, &issue.ID); err != nil {
-			return Link{}, failed(span, "linking the branch", err)
+			return Link{}, recordFailure(span, "linking the branch", err)
 		}
 		how = LinkedByHand
 	}
 	if issue, err = s.find(ctx, v, orgID, number); err != nil {
-		return Link{}, failed(span, "linking the branch", fmt.Errorf("reading the issue back: %w", err))
+		return Link{}, recordFailure(span, "linking the branch", fmt.Errorf("reading the issue back: %w", err))
 	}
 	return Link{Issue: issue, LinkedBy: how}, nil
 }
@@ -230,14 +230,14 @@ func (s *Service) Unlink(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
 	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
-		return failed(span, "unlinking the branch", err)
+		return recordFailure(span, "unlinking the branch", err)
 	}
 	b, err := s.branch(ctx, v, orgID, repoID, name)
 	if err != nil {
-		return failed(span, "unlinking the branch", err)
+		return recordFailure(span, "unlinking the branch", err)
 	}
 	if b.IssueID == uuid.Nil && b.LinkedBy == LinkedByHand {
 		return nil
 	}
-	return failed(span, "unlinking the branch", s.store.Link(ctx, v.ID, b, nil))
+	return recordFailure(span, "unlinking the branch", s.store.Link(ctx, v.ID, b, nil))
 }

@@ -108,7 +108,7 @@ func issueEvent(e issues.Event) *IssueEvent {
 	if b := e.Branch; b != nil {
 		out.Branch = &IssueEventBranch{LinkedBy: linkedBy[b.LinkedBy]}
 		if b.Name != "" {
-			out.Branch.Repository, out.Branch.Name = &b.Repository, &b.Name
+			out.Branch.Repository, out.Branch.Name = &b.RepositorySlug, &b.Name
 		}
 	}
 	if t := e.Task; t != nil {
@@ -330,7 +330,7 @@ func colorOf(c LabelColor) issues.Color {
 
 // labelOf is l as the API shows it.
 func labelOf(l issues.Label) *Label {
-	return &Label{ID: l.ID.String(), Name: l.Name, Color: labelColors[l.Color], Description: l.Description, Issues: l.Issues,
+	return &Label{ID: l.ID.String(), Name: l.Name, Color: labelColors[l.Color], Description: l.Description, Issues: l.IssueCount,
 		CreatedAt: l.CreatedAt.UTC(), UpdatedAt: l.UpdatedAt.UTC(), Version: int(l.Version)}
 }
 

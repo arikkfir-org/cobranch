@@ -157,7 +157,7 @@ func linkNaming(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue 
 	}
 	started := false
 	for _, r := range rows {
-		if n, ok := issues.Named(r.Name, issue.Key); !ok || n != issue.Number {
+		if n, ok := issues.IssueNumberIn(r.Name, issue.Key); !ok || n != issue.Number {
 			continue
 		}
 		linked, err := linkByName(ctx, q, actor, branchRef{orgID: r.OrgID, repoID: r.RepoID, repo: r.RepoSlug, name: r.Name}, r.ID, issue.ID)
@@ -181,7 +181,7 @@ func linkPushed(ctx context.Context, q *queries.Queries, claimed queries.ClaimPu
 		return fmt.Errorf("finding the push's unlinked branches: %w", err)
 	}
 	for _, r := range rows {
-		number, ok := issues.Named(r.Name, r.IssueKey)
+		number, ok := issues.IssueNumberIn(r.Name, r.IssueKey)
 		if !ok {
 			continue
 		}

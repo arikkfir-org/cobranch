@@ -21,9 +21,9 @@ func activityLine(a code.Activity, who map[uuid.UUID]string) string {
 		for _, u := range a.Refs {
 			line += " " + strings.TrimPrefix(u.Name, "refs/heads/") + "@" + u.New[:1]
 		}
-		line += fmt.Sprintf(" (%d commits)", a.Commits)
+		line += fmt.Sprintf(" (%d commits)", a.CommitCount)
 	case code.ActivityMerged:
-		for _, h := range a.Merged {
+		for _, h := range a.MergedHeads {
 			line += " " + h.Branch + "@" + h.SHA[:1]
 		}
 	case code.ActivityReviewed:

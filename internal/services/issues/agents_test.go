@@ -60,7 +60,7 @@ func TestCreateAssignedToAnAgent(t *testing.T) {
 	t.Parallel()
 	f := newAgentFixture(t)
 	got := f.create(t, f.max, issues.Input{Title: "Fix the login", Description: "It **fails**.", AssigneeID: f.builder.ID, RepositoryID: f.website.ID})
-	if got.Assignee == nil || !got.Assignee.Agent || got.Task == nil || got.Task.Number != 1 || got.Task.State != agents.TaskQueued {
+	if got.Assignee == nil || !got.Assignee.IsAgent || got.Task == nil || got.Task.Number != 1 || got.Task.State != agents.TaskQueued {
 		t.Fatalf("Create = assignee %+v, task %+v; want Builder and task 1, queued", got.Assignee, got.Task)
 	}
 	task := f.task(t, 1)

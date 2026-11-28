@@ -44,7 +44,7 @@ func TestIssueStoreAgentAssignee(t *testing.T) {
 	t.Parallel()
 	f := newIssueTaskFixture(t)
 	ctx := context.Background()
-	if p, err := f.is.Assignee(ctx, f.acme.ID, f.scout.ID); err != nil || !p.Agent || p.DisplayName != "Scout" {
+	if p, err := f.is.Assignee(ctx, f.acme.ID, f.scout.ID); err != nil || !p.IsAgent || p.DisplayName != "Scout" {
 		t.Errorf("Assignee(Scout) = %+v, %v; want the agent", p, err)
 	}
 	if _, err := f.is.Assignee(ctx, uuid.New(), f.scout.ID); !errors.Is(err, issues.ErrNotFound) {
@@ -62,7 +62,7 @@ func TestIssueStoreAgentTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := f.is.Get(ctx, f.acme.ID, 1)
-	if err != nil || got.Assignee == nil || !got.Assignee.Agent || got.Task == nil || *got.Task != (issues.Task{Number: 1, State: agents.TaskQueued, RepoID: f.website.ID}) {
+	if err != nil || got.Assignee == nil || !got.Assignee.IsAgent || got.Task == nil || *got.Task != (issues.Task{Number: 1, State: agents.TaskQueued, RepoID: f.website.ID}) {
 		t.Fatalf("Get() = assignee %+v, task %+v, %v; want Scout and task 1", got.Assignee, got.Task, err)
 	}
 	task, err := f.a.Task(ctx, f.acme.ID, 1)

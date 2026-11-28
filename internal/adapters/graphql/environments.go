@@ -13,8 +13,8 @@ func environment(repositoryID string, e code.Environment) *Environment {
 		Revision: nonEmpty(e.Revision), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(strings.ToUpper(string(e.Sync))),
 		Health: EnvironmentHealth(strings.ToUpper(string(e.Health))), Paused: e.Paused, CreatedAt: e.CreatedAt.UTC(),
 		Version: int(e.Version), RepositoryID: repositoryID}
-	if e.Cluster != nil {
-		cluster := e.Cluster.String()
+	if e.ClusterSecretID != nil {
+		cluster := e.ClusterSecretID.String()
 		out.Cluster = &cluster
 	}
 	out.ClusterName, out.URL = nonEmpty(e.ClusterName), nonEmpty(e.URL)
@@ -32,8 +32,8 @@ func environmentObject(o code.EnvironmentObject) *EnvironmentObject {
 	out := &EnvironmentObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
 		Health: EnvironmentHealth(strings.ToUpper(string(o.Health))), Message: o.Message, Ready: nonEmpty(o.Ready),
 		CreatedAt: utc(o.CreatedAt)}
-	if o.Delivery != 0 {
-		number := int(o.Delivery)
+	if o.DeliveryNumber != 0 {
+		number := int(o.DeliveryNumber)
 		out.Delivery = &number
 	}
 	return out
@@ -43,8 +43,8 @@ func environmentObject(o code.EnvironmentObject) *EnvironmentObject {
 func deliveryTarget(t code.DeliveryTarget) *DeliveryTarget {
 	out := &DeliveryTarget{Name: t.Name, Branches: t.Branches, ClusterName: nonEmpty(t.ClusterName), Namespace: t.Namespace,
 		URL: nonEmpty(t.URL)}
-	if t.Cluster != nil {
-		cluster := t.Cluster.String()
+	if t.ClusterSecretID != nil {
+		cluster := t.ClusterSecretID.String()
 		out.Cluster = &cluster
 	}
 	return out

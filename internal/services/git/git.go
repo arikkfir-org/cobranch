@@ -37,10 +37,10 @@ type Snapshot struct {
 // pack's name is its content's hash, so a push that brings the same objects again brings a pack of the same name; each
 // upload of a pack's files has an ID of its own, so maintenance deletes only an upload no row lists.
 type Pack struct {
-	Name    string
-	Upload  uuid.UUID
-	Size    int64
-	Objects int64
+	Name     string
+	UploadID uuid.UUID
+	Size     int64
+	Objects  int64
 }
 
 // RefUpdate is one ref a push moves, from Old to New; ZeroSHA as Old creates the ref, as New deletes it.
@@ -114,9 +114,9 @@ type Push struct {
 	Brought []Brought
 	// Bypass is whether the pusher holds repo.bypass, which pushes past merge requirements.
 	Bypass bool
-	// Merging is the branch a merge asked of Cobranch (TransportAPI) merges, at the head it merges: it must be Ready
+	// MergeHead is the branch a merge asked of Cobranch (TransportAPI) merges, at the head it merges: it must be Ready
 	// there, whatever its base requires, unless the pusher holds repo.bypass. nil for a client's push.
-	Merging *Head
+	MergeHead *Head
 	// Settings are the SettingsFile at each branch tip the push moves a branch to, which the jobs of that tip read.
 	Settings []TipSettings
 	// Peeled names the commit each tag the push creates or moves names, by ref, through any annotated tags; a tag that

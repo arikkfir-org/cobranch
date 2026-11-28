@@ -26,7 +26,7 @@ type Code interface {
 	Review(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.Review, error)
 	SubmitReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error)
 	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
-	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.Merged, error)
+	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
 	DeleteBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string) error
 	DeletedBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.DeletedBranch, error)
 	Tags(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.Tag, error)
@@ -249,7 +249,7 @@ func reviewStateOf(state ReviewState) code.ReviewState {
 
 func review(r code.Review) *Review {
 	return &Review{ID: r.ID.String(), Sha: r.SHA, State: reviewStates[r.State], Body: r.Body, HTML: r.HTML, Reviewer: commitPrincipal(r.Reviewer),
-		Person: r.Person, SubmittedAt: r.SubmittedAt.UTC()}
+		Person: r.ByPerson, SubmittedAt: r.SubmittedAt.UTC()}
 }
 
 // annotationStatuses maps the domain's annotation statuses to the schema's, and back.
@@ -375,7 +375,7 @@ func branch(b code.Branch) *Branch {
 
 // aiReview is the AI reviewer's task for a branch's head as the API shows it.
 func aiReview(r code.AIReview) *AIReview {
-	out := &AIReview{Task: int(r.Task), State: AIReviewState(strings.ToUpper(string(r.State)))}
+	out := &AIReview{Task: int(r.TaskNumber), State: AIReviewState(strings.ToUpper(string(r.State)))}
 	if r.Reason != "" {
 		out.Reason = &r.Reason
 	}

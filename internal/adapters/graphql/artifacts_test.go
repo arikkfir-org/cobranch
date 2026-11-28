@@ -32,11 +32,11 @@ func (f *orgFixture) withArtifacts() {
 		{id: planID, title: "Plan", media: artifacts.MediaMarkdown, body: "# Plan\n", kind: artifacts.KindDocument, reach: artifacts.ReachNone},
 		{id: chartID, title: "Chart", media: artifacts.MediaSVG, body: "<svg/>", kind: artifacts.KindDiagram, reach: artifacts.ReachView},
 	} {
-		if _, err := f.artifactStore.Create(context.Background(), f.olivia.User.ID, artifacts.New{
+		if _, err := f.artifactStore.Create(context.Background(), f.olivia.User.ID, artifacts.NewArtifact{
 			Artifact: artifacts.Artifact{ID: a.id, OrgID: f.acme.ID, RepoID: f.website.ID, Title: a.title, Kind: a.kind, RepositoryAccess: a.reach,
 				OrganizationAccess: artifacts.ReachNone, Owner: artifacts.Principal{ID: f.olivia.User.ID, Kind: auth.KindUser, DisplayName: "Olivia"}},
 			First:  artifacts.VersionInput{ID: a.id, MediaType: a.media, Body: a.body},
-			Owners: []artifacts.NewGrant{{PrincipalID: f.olivia.User.ID, RoleID: auth.RoleArtifactOwner}},
+			Grants: []artifacts.NewGrant{{PrincipalID: f.olivia.User.ID, RoleID: auth.RoleArtifactOwner}},
 		}); err != nil {
 			panic(err)
 		}

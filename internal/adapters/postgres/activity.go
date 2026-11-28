@@ -61,12 +61,12 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 			a.Refs = append(a.Refs, git.RefUpdate(u))
 		}
 		for _, h := range merged {
-			a.Merged = append(a.Merged, git.Head{Branch: h.Branch, SHA: h.SHA})
+			a.MergedHeads = append(a.MergedHeads, git.Head{Branch: h.Branch, SHA: h.SHA})
 		}
-		if len(a.Merged) > 0 {
+		if len(a.MergedHeads) > 0 {
 			a.Kind = code.ActivityMerged
 		}
-		a.Commits = int(r.Commits)
+		a.CommitCount = int(r.Commits)
 	case code.ActivityReviewed:
 		a.SHA, a.Review, a.Branch = r.Sha, code.ReviewState(r.ReviewState), r.ReviewBranch
 	case code.ActivityDelivered:

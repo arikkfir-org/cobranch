@@ -125,7 +125,7 @@ func TestRunStoreRunsAnAgentsTask(t *testing.T) {
 func (f *runFixture) checkCancelTask(t *testing.T, run runner.Run, task agents.Task) {
 	t.Helper()
 	ctx := context.Background()
-	if runs, err := f.c.Runs(ctx, f.website.ID, code.RunsQuery{Limit: 10}); err != nil || len(runs) != 1 || runs[0].Task != task.Number {
+	if runs, err := f.c.Runs(ctx, f.website.ID, code.RunsQuery{Limit: 10}); err != nil || len(runs) != 1 || runs[0].TaskNumber != task.Number {
 		t.Errorf("Runs() = %+v, %v, want the run with its task's number", runs, err)
 	}
 	if cancelled, err := f.r.CancelTask(ctx, run.ID, "The job's run timed out after 1h0m0s."); !cancelled || err != nil {

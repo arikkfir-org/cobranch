@@ -121,7 +121,7 @@ func TestConversation(t *testing.T) {
 			case chats.KindAgent:
 				agent = f.agent
 			}
-			if subj.Kind() != tt.kind || !subj.Private() || subj.OfIssue() || subj.OwnerID != v.ID || subj.Org != "acme" ||
+			if subj.Kind() != tt.kind || !subj.Private() || subj.OfIssue() || subj.OwnerID != v.ID || subj.OrgSlug != "acme" ||
 				subj.ID() != chats.ConversationID(v.ID, f.org, repo, agent) {
 				t.Errorf("the conversation = %+v (kind %s), want %s's own %s conversation", subj, subj.Kind(), v.DisplayName, tt.kind)
 			}

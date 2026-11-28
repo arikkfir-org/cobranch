@@ -165,7 +165,7 @@ func (q quotas) WeighPush(_ context.Context, _ uuid.UUID, size int64) (int64, er
 
 func TestServiceRecordHoldsThePackToItsLimit(t *testing.T) {
 	broken := errors.New("broken")
-	pack := &git.Pack{Name: "pack-" + a, Upload: uuid.New(), Size: 10 << 20, Objects: 3}
+	pack := &git.Pack{Name: "pack-" + a, UploadID: uuid.New(), Size: 10 << 20, Objects: 3}
 	tests := []struct {
 		name      string
 		quotas    *quotas
@@ -214,9 +214,9 @@ func TestServiceWeigh(t *testing.T) {
 		{name: "over", quotas: &quotas{limit: 1 << 30, used: 1000 << 20}, size: 100 << 20,
 			want: "This organization stores 1000 MiB of Git data, and this push adds 100 MiB: over its limit of 1 GiB. Nothing changed; an administrator can raise the limit."},
 		{name: "over, but the repository lists the pack already", quotas: &quotas{limit: 1 << 30, used: 1 << 30}, size: 100 << 20,
-			store: &store{snapshot: git.Snapshot{Packs: []git.Pack{{Name: pack, Upload: uuid.New()}}}}},
+			store: &store{snapshot: git.Snapshot{Packs: []git.Pack{{Name: pack, UploadID: uuid.New()}}}}},
 		{name: "over, and the repository lists other packs", quotas: &quotas{limit: 1 << 30, used: 1 << 30}, size: 100 << 20,
-			store: &store{snapshot: git.Snapshot{Packs: []git.Pack{{Name: "pack-" + a, Upload: uuid.New()}}}},
+			store: &store{snapshot: git.Snapshot{Packs: []git.Pack{{Name: "pack-" + a, UploadID: uuid.New()}}}},
 			want:  "This organization stores 1 GiB of Git data, and this push adds 100 MiB: over its limit of 1 GiB. Nothing changed; an administrator can raise the limit."},
 		{name: "no quotas", size: 1 << 40},
 		{name: "the limits can't be read", quotas: &quotas{err: broken}, size: 1, wantErr: broken},
@@ -240,7 +240,7 @@ func TestServiceWeigh(t *testing.T) {
 }
 
 func TestServiceSnapshot(t *testing.T) {
-	want := git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: a}}, Packs: []git.Pack{{Name: "pack-" + b, Upload: uuid.New()}}}
+	want := git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: a}}, Packs: []git.Pack{{Name: "pack-" + b, UploadID: uuid.New()}}}
 	got, err := git.NewService(&store{snapshot: want}).Snapshot(t.Context(), uuid.New())
 	if err != nil || len(got.Refs) != 1 || got.Refs[0] != want.Refs[0] || len(got.Packs) != 1 || got.Packs[0] != want.Packs[0] {
 		t.Errorf("Snapshot() = %+v, %v, want %+v", got, err, want)

@@ -109,22 +109,22 @@ func NewService(store Store, objects Objects, markdown Renderer, authz *auth.Aut
 // Viewer is who an operation runs for: a signed-in user, or the user or API key a credential acts as.
 type Viewer = auth.User
 
-// read checks that v reads the repository, or answers repos.ErrNotFound.
-func (s *Service) read(ctx context.Context, v Viewer, repoID uuid.UUID) error {
+// requireRead checks that v reads the repository, or answers repos.ErrNotFound.
+func (s *Service) requireRead(ctx context.Context, v Viewer, repoID uuid.UUID) error {
 	_, err := s.holds(ctx, v, repoID)
 	return err
 }
 
 // holds returns what v holds on the repository, or repos.ErrNotFound without repo.read.
 func (s *Service) holds(ctx context.Context, v Viewer, repoID uuid.UUID) ([]string, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	if !slices.Contains(held, repos.PermRead) {
+	if !slices.Contains(permissions, repos.PermRead) {
 		return nil, repos.ErrNotFound
 	}
-	return held, nil
+	return permissions, nil
 }
 
 // Branches lists the repository's live branches, main first and then the latest pushed first, by name among equals, each
@@ -133,15 +133,15 @@ func (s *Service) Branches(ctx context.Context, v Viewer, repoID uuid.UUID) ([]B
 	ctx, span := tracer.Start(ctx, "code.Service.Branches")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the branches", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "reading the branches", err)
 	}
 	branches, err := s.store.Branches(ctx, repoID)
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, headsOf(branches...))
 	}
 	if err != nil {
-		return nil, failed(span, "reading the branches", err)
+		return nil, recordFailure(span, "reading the branches", err)
 	}
 	slices.SortFunc(branches, func(a, b Branch) int {
 		return cmp.Or(cmp.Compare(rank(a), rank(b)), b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.Name, b.Name))
@@ -155,15 +155,15 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 	ctx, span := tracer.Start(ctx, "code.Service.Branch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Branch{}, failed(span, "reading the branch", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Branch{}, recordFailure(span, "reading the branch", err)
 	}
 	b, err := s.store.Branch(ctx, repoID, name)
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, headsOf(b))
 	}
 	if err != nil {
-		return Branch{}, failed(span, "reading the branch", err)
+		return Branch{}, recordFailure(span, "reading the branch", err)
 	}
 	return b, nil
 }
@@ -193,8 +193,8 @@ func (s *Service) Commit(ctx context.Context, v Viewer, repoID uuid.UUID, sha st
 	ctx, span := tracer.Start(ctx, "code.Service.Commit")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Commit{}, Push{}, failed(span, "reading the commit", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Commit{}, Push{}, recordFailure(span, "reading the commit", err)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
 		return Commit{}, Push{}, err
@@ -204,14 +204,14 @@ func (s *Service) Commit(ctx context.Context, v Viewer, repoID uuid.UUID, sha st
 		err = s.renderCommits(ctx, repoID, []Commit{commit})
 	}
 	if err != nil {
-		return Commit{}, Push{}, failed(span, "reading the commit", err)
+		return Commit{}, Push{}, recordFailure(span, "reading the commit", err)
 	}
 	return commit, push, nil
 }
 
-// failed records err on span and returns it with what's context, unless it is nil or one of the domain's own
+// recordFailure records err on span and returns it with what's context, unless it is nil or one of the domain's own
 // answers, which it returns as it is.
-func failed(span trace.Span, what string, err error) error {
+func recordFailure(span trace.Span, what string, err error) error {
 	var verr *orgs.ValidationError
 	switch {
 	case err == nil:

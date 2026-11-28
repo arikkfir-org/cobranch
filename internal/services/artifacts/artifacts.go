@@ -275,11 +275,11 @@ type Changes struct {
 	OrganizationAccess Reach
 }
 
-// New is an artifact as the store writes it, with its first version and the roles its makers get on it.
-type New struct {
+// NewArtifact is an artifact as the store writes it, with its first version and the roles its makers get on it.
+type NewArtifact struct {
 	Artifact Artifact
 	First    VersionInput
-	Owners   []NewGrant
+	Grants   []NewGrant
 }
 
 // Filter narrows a list of the organization's artifacts.
@@ -302,8 +302,8 @@ func invalid(field, code, message string) error {
 	return &orgs.ValidationError{Field: field, Code: code, Message: message}
 }
 
-// text checks a line of text people read: at most limit characters, and no control characters.
-func text(s string, limit int) bool {
+// validText checks a line of text people read: at most limit characters, and no control characters.
+func validText(s string, limit int) bool {
 	return utf8.RuneCountInString(s) <= limit && strings.IndexFunc(s, unicode.IsControl) < 0
 }
 
@@ -337,7 +337,7 @@ func Validate(in Input) (Input, error) {
 // validateRow checks an artifact's row as a change leaves it.
 func validateRow(c Changes) error {
 	switch {
-	case c.Title == "" || !text(c.Title, MaxTitleLength):
+	case c.Title == "" || !validText(c.Title, MaxTitleLength):
 		return invalid("title", "artifact.title_invalid", fmt.Sprintf("an artifact's title is 1 to %d characters, none of them control characters", MaxTitleLength))
 	case utf8.RuneCountInString(c.Summary) > MaxSummaryLength:
 		return invalid("summary", "artifact.summary_invalid", fmt.Sprintf("an artifact's summary is at most %d characters", MaxSummaryLength))
@@ -364,8 +364,8 @@ func ValidateVersion(in VersionInput) (VersionInput, error) {
 }
 
 func validKind(k Kind) bool {
-	for _, known := range Kinds {
-		if k == known {
+	for _, kind := range Kinds {
+		if k == kind {
 			return true
 		}
 	}
@@ -377,8 +377,8 @@ func validReach(r Reach) bool {
 }
 
 func validMediaType(t string) bool {
-	for _, known := range MediaTypes {
-		if t == known {
+	for _, mediaType := range MediaTypes {
+		if t == mediaType {
 			return true
 		}
 	}
@@ -388,16 +388,16 @@ func validMediaType(t string) bool {
 // Store is what the database keeps for artifacts. Each write is one transaction, which acts for actor, so the audit
 // log records who changed each row, and records the organization's event.
 type Store interface {
-	// With lists the IDs of the organization's artifacts, or of those attached to the repository when repoID isn't
+	// IDsWith lists the IDs of the organization's artifacts, or of those attached to the repository when repoID isn't
 	// uuid.Nil, where the principal's grants, its own and the artifacts' audiences give it permission.
-	With(ctx context.Context, principalID, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error)
+	IDsWith(ctx context.Context, principalID, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error)
 	// List reads the artifacts ids names, newest change first.
 	List(ctx context.Context, ids []uuid.UUID) ([]Artifact, error)
 	// Get finds an artifact, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (Artifact, error)
 	// Create writes the artifact, its first version and its makers' roles: ErrNotFound when its repository, if any,
 	// isn't its organization's, ErrExists when its ID or its version's is taken.
-	Create(ctx context.Context, actor uuid.UUID, n New) (Artifact, error)
+	Create(ctx context.Context, actor uuid.UUID, n NewArtifact) (Artifact, error)
 	// Update changes the artifact's row if it is still at version (any with AnyVersion): ErrChanged otherwise,
 	// ErrNotFound when it's gone.
 	Update(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, c Changes) (Artifact, error)

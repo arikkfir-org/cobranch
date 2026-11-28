@@ -36,8 +36,8 @@ func newAskFixture(t *testing.T) *askFixture {
 	f.o.Grant(f.scout, auth.RoleGuest, auth.ScopeOrganization, f.org)
 	f.o.Grant(f.reader, auth.RoleGuest, auth.ScopeOrganization, f.org)
 	f.o.Grant(f.reader, auth.RoleReader, auth.ScopeRepository, f.repo)
-	f.feature = f.store.SetBranch(chats.Subject{OrgID: f.org, RepoID: f.repo, Branch: "feature", Head: sha(2), Org: "acme", Repo: "website"})
-	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, Issue: "ACME-7", Org: "acme"})
+	f.feature = f.store.SetBranch(chats.Subject{OrgID: f.org, RepoID: f.repo, Branch: "feature", Head: sha(2), OrgSlug: "acme", RepoSlug: "website"})
+	f.issue = f.store.SetIssue(chats.Subject{OrgID: f.org, Number: 7, IssueIdentifier: "ACME-7", OrgSlug: "acme"})
 	f.tasks.Repos[f.repo] = agentstest.Repository{Org: f.org, Slug: "website"}
 	f.tasks.Branches[f.feature.BranchID] = agentstest.Branch{Repo: f.repo, Name: "feature"}
 	f.tasks.Names[f.mem.ID] = "Mem"

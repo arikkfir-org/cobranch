@@ -46,7 +46,7 @@ var parseDeliveryTests = []struct {
 `, want: code.DeliverySettings{
 		Targets: []code.Target{
 			{Name: "production", Branches: []string{"main"}, Namespace: "shop"},
-			{Name: "previews", Branches: []string{"feature/**", "fix-*"}, Cluster: &previewsCluster, Namespace: "shop-${branch.slug}"},
+			{Name: "previews", Branches: []string{"feature/**", "fix-*"}, ClusterSecretID: &previewsCluster, Namespace: "shop-${branch.slug}"},
 		},
 		Roots: []code.Root{
 			{Path: "deploy/chart", Helm: &code.HelmRoot{Release: "shop", ValuesFiles: []string{"values-${target}.yaml"},
@@ -97,7 +97,7 @@ var parseDeliveryTests = []struct {
 	{name: "a URL that is no address", settings: "delivery:\n  targets:\n    prod:\n      branches: [main]\n      namespace: p\n      url: example.com\n",
 		wantErr: "/cobranch.yaml: line 6: a URL starts with https:// or http://"},
 	{name: "namespace labels", settings: "delivery:\n  targets:\n    preview:\n      branches: [main]\n      cluster: 0190a3a5-1111-7000-8000-000000000001\n      namespace: p\n      namespaceLabels:\n        pod-security.kubernetes.io/enforce: restricted\n        team: web\n        empty: \"\"\n",
-		want: code.DeliverySettings{Targets: []code.Target{{Name: "preview", Branches: []string{"main"}, Cluster: &labelsCluster, Namespace: "p",
+		want: code.DeliverySettings{Targets: []code.Target{{Name: "preview", Branches: []string{"main"}, ClusterSecretID: &labelsCluster, Namespace: "p",
 			NamespaceLabels: map[string]string{"pod-security.kubernetes.io/enforce": "restricted", "team": "web", "empty": ""}}}}},
 	{name: "namespace labels on the installation's cluster", settings: "delivery:\n  targets:\n    prod:\n      branches: [main]\n      namespace: p\n      namespaceLabels:\n        team: web\n",
 		wantErr: "/cobranch.yaml: line 7: namespaceLabels needs a cluster: the installation's own cluster labels its namespaces itself"},

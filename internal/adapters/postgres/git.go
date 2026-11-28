@@ -50,7 +50,7 @@ func (s *GitStore) Snapshot(ctx context.Context, repoID uuid.UUID) (git.Snapshot
 	}
 	snapshot := git.Snapshot{}
 	for i, name := range row.Packs {
-		snapshot.Packs = append(snapshot.Packs, git.Pack{Name: name, Upload: row.PackUploads[i]})
+		snapshot.Packs = append(snapshot.Packs, git.Pack{Name: name, UploadID: row.PackUploads[i]})
 	}
 	for i, name := range row.RefNames {
 		snapshot.Refs = append(snapshot.Refs, git.Ref{Name: name, SHA: row.RefShas[i]})
@@ -213,7 +213,7 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 		if err := weighPack(ctx, q, orgID, push); err != nil {
 			return err
 		}
-		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: push.RepoID, Name: pack, OrgID: orgID, Upload: push.Pack.Upload,
+		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: push.RepoID, Name: pack, OrgID: orgID, Upload: push.Pack.UploadID,
 			Size: push.Pack.Size, Objects: push.Pack.Objects}); err != nil {
 			return fmt.Errorf("listing the pack: %w", err)
 		}

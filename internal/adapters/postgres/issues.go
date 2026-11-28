@@ -235,7 +235,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 			e.Changes = append(e.Changes, issues.Change{Field: c.Field, From: c.From, To: c.To, FromID: c.FromID, ToID: c.ToID})
 		}
 		if details.Branch != "" {
-			e.Branch = &issues.EventBranch{RepositoryID: details.RepoID, Repository: details.Repo, Name: details.Branch,
+			e.Branch = &issues.EventBranch{RepositoryID: details.RepoID, RepositorySlug: details.Repo, Name: details.Branch,
 				LinkedBy: issues.LinkedBy(details.By)}
 		}
 		out = append(out, e)
@@ -246,7 +246,7 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	}
 	for _, t := range tasks {
 		e := issues.Event{ID: t.ID, Kind: "issue.task_started", At: t.StartedAt,
-			Actor: &issues.Principal{ID: t.AgentID, DisplayName: t.AgentName, Agent: true}, Task: &issues.EventTask{Number: t.Number}}
+			Actor: &issues.Principal{ID: t.AgentID, DisplayName: t.AgentName, IsAgent: true}, Task: &issues.EventTask{Number: t.Number}}
 		if t.RepoID != nil {
 			e.Task.RepoID = *t.RepoID
 		}
@@ -269,7 +269,7 @@ func (s *IssueStore) Assignee(ctx context.Context, orgID, principalID uuid.UUID)
 	if err != nil {
 		return issues.Principal{}, fmt.Errorf("finding the assignee: %w", err)
 	}
-	return issues.Principal{ID: row.ID, DisplayName: row.DisplayName, Agent: row.Kind == string(auth.KindAgent)}, nil
+	return issues.Principal{ID: row.ID, DisplayName: row.DisplayName, IsAgent: row.Kind == string(auth.KindAgent)}, nil
 }
 
 // Transact runs fn in one transaction that acts for actor, which the writes of the stores it calls with its context
@@ -319,7 +319,7 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 		Description: i.Description, State: issues.State(i.State), Priority: issues.Priority(i.Priority), CreatedAt: i.CreatedAt,
 		UpdatedAt: i.UpdatedAt, ClosedAt: i.ClosedAt, Version: i.Version, Labels: issueLabelsOf(r.Labels)}
 	if i.AssigneeID != nil && r.AssigneeName != nil {
-		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, Agent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
+		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
 	}
 	out.Task = issueTaskOf(r.Task)
 	out.Branch = issueBranchOf(r.Branch)

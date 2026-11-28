@@ -115,9 +115,9 @@ func (tt apiMergeCase) asker(t *testing.T, s *stack) context.Context {
 // checkMerge checks that main is at the commit the merge answered, the merge or feature, that a fresh clone gets it,
 // that a push over transport api recorded it, and that feature is Merged by Olivia once the push worker processed the
 // push.
-func checkMerge(t *testing.T, s *stack, tt apiMergeCase, answered code.Merged, main, before, feature string) {
+func checkMerge(t *testing.T, s *stack, tt apiMergeCase, answered code.MergeResult, main, before, feature string) {
 	t.Helper()
-	if want := (code.Merged{Base: "main", Head: feature, Commit: main}); answered != want {
+	if want := (code.MergeResult{Base: "main", Head: feature, Commit: main}); answered != want {
 		t.Errorf("Merge = %+v, want %+v", answered, want)
 	}
 	if tt.wantParents == 0 && main != feature {

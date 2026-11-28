@@ -40,7 +40,7 @@ func TestPushOverGitDataLimit(t *testing.T) {
 		// Another push stores the organization's whole limit first, between this push's weighing and its record.
 		other := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: push.RepoID, OrgID: push.OrgID, PusherID: olivia, Transport: git.TransportHTTPS,
 			Updates: []git.RefUpdate{{Name: "refs/tags/other", Old: git.ZeroSHA, New: strings.Repeat("a", 40)}}, ReceivedAt: time.Now(),
-			Pack: &git.Pack{Name: "pack-" + strings.Repeat("b", 40), Upload: uuid.Must(uuid.NewV7()), Size: 1 << 20, Objects: 1}}
+			Pack: &git.Pack{Name: "pack-" + strings.Repeat("b", 40), UploadID: uuid.Must(uuid.NewV7()), Size: 1 << 20, Objects: 1}}
 		if err := next.Record(ctx, other); err != nil {
 			return fmt.Errorf("filling the limit first: %w", err)
 		}

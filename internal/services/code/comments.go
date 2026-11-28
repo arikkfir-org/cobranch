@@ -117,12 +117,12 @@ func (s *Service) checkComments(ctx context.Context, repoID uuid.UUID, in Review
 			shas = append(shas, c.Anchor.SHA)
 		}
 	}
-	held, err := s.store.CommitsAt(ctx, repoID, shas)
+	commitsBySHA, err := s.store.CommitsAt(ctx, repoID, shas)
 	if err != nil {
 		return fmt.Errorf("finding the comments' commits: %w", err)
 	}
 	for i, c := range in.Comments {
-		if _, found := held[c.Anchor.SHA]; !found {
+		if _, found := commitsBySHA[c.Anchor.SHA]; !found {
 			return &orgs.ValidationError{Field: fmt.Sprintf("comments[%d].anchor.sha", i), Code: "anchor.commit_not_found",
 				Message: "the repository holds no such commit"}
 		}

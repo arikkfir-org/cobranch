@@ -138,7 +138,7 @@ func nextCursor(link string) string {
 
 // review is r as the code service names it.
 func review(r Review) code.Review {
-	out := code.Review{ID: r.Id, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body, Person: r.Person, SubmittedAt: r.SubmittedAt}
+	out := code.Review{ID: r.Id, SHA: r.Sha, State: code.ReviewState(r.State), Body: r.Body, ByPerson: r.Person, SubmittedAt: r.SubmittedAt}
 	if r.Reviewer != nil {
 		out.Reviewer = &code.Principal{ID: r.Reviewer.Id, DisplayName: r.Reviewer.DisplayName}
 	}

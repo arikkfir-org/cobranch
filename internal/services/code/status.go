@@ -105,9 +105,9 @@ type Check struct {
 // branch's pushes (ErrNoReviewer, ErrReviewerNoModel, ErrReviewerSuspended or ErrReviewOff; nil when it reviews
 // them), and its latest review task of the branch's head, nil without one.
 type AIReviewer struct {
-	ID   uuid.UUID
-	Off  error
-	Task *AIReview
+	ID     uuid.UUID
+	OffErr error
+	Task   *AIReview
 }
 
 // Standing is what a branch's status follows from: whether it waits for the push worker, its base's requirements,
@@ -179,23 +179,23 @@ func Checks(s Standing) []Check {
 // reviewChecks lists how a head's reviews meet required: its approvals, when it requires any, counting each person's
 // latest review that approves it, besides those of authors; the AI reviewer's approval, when it requires it; then each
 // other reviewer whose latest review requests changes, in the order they first reviewed it.
-func reviewChecks(required git.ReviewRequirements, reviews []Review, authors []uuid.UUID, reviewer AIReviewer) []Check {
+func reviewChecks(requirements git.ReviewRequirements, reviews []Review, authors []uuid.UUID, reviewer AIReviewer) []Check {
 	latest := Latest(reviews)
 	var checks []Check
-	if required.Approvals > 0 {
+	if requirements.Approvals > 0 {
 		approvals := 0
 		for _, r := range latest {
-			if r.State == ReviewApproved && r.Person && !slices.Contains(authors, r.Reviewer.ID) {
+			if r.State == ReviewApproved && r.ByPerson && !slices.Contains(authors, r.Reviewer.ID) {
 				approvals++
 			}
 		}
-		checks = append(checks, Check{Kind: CheckApprovals, Count: approvals, Required: required.Approvals, Met: approvals >= required.Approvals})
+		checks = append(checks, Check{Kind: CheckApprovals, Count: approvals, Required: requirements.Approvals, Met: approvals >= requirements.Approvals})
 	}
-	if required.AI {
+	if requirements.AI {
 		checks = append(checks, aiCheck(latest, reviewer))
 	}
 	for _, r := range latest {
-		if r.State == ReviewChangesRequested && (!required.AI || !isReviewer(r, reviewer.ID)) {
+		if r.State == ReviewChangesRequested && (!requirements.AI || !isReviewer(r, reviewer.ID)) {
 			checks = append(checks, Check{Kind: CheckChangesRequested, Name: r.Reviewer.DisplayName})
 		}
 	}
@@ -223,8 +223,8 @@ func aiCheck(latest []Review, reviewer AIReviewer) Check {
 		c.AI = AIChangesRequested
 	case task != nil && (task.State == ReviewFailed || task.State == ReviewCancelled):
 		c.AI, c.Reason = AIState(task.State), task.Reason
-	case reviewer.Off != nil:
-		c.AI = offState(reviewer.Off)
+	case reviewer.OffErr != nil:
+		c.AI = offState(reviewer.OffErr)
 	case verdict != "" || task != nil:
 		c.AI = AINotApproved
 	default:

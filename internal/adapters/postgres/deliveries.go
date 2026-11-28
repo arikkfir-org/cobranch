@@ -397,7 +397,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	if d.namespace == "" {
 		return env, capitalize(d.planErr.Error()), nil
 	}
-	holder, err := q.NamespaceHolder(ctx, d.target.Cluster, d.namespace)
+	holder, err := q.NamespaceHolder(ctx, d.target.ClusterSecretID, d.namespace)
 	switch {
 	case err == nil && holder.RepoID == d.event.RepoID:
 		return env, fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.Target, holder.Branch), nil
@@ -411,7 +411,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 		return env, "", fmt.Errorf("making an ID: %w", err)
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
-		TargetID: targetID, Branch: d.branch, Cluster: d.target.Cluster, Namespace: d.namespace, NamespaceLabels: labels})
+		TargetID: targetID, Branch: d.branch, Cluster: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
 }
 

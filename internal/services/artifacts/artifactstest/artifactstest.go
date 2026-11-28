@@ -73,15 +73,15 @@ func (s *Store) sync(a artifacts.Artifact) {
 		RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess)}
 }
 
-// With lists the IDs of the organization's artifacts, or the repository's for a repoID, where the principal holds
+// IDsWith lists the IDs of the organization's artifacts, or the repository's for a repoID, where the principal holds
 // permission, by ID.
-func (s *Store) With(ctx context.Context, principalID, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error) {
+func (s *Store) IDsWith(ctx context.Context, principalID, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	var out []uuid.UUID
 	for id, a := range s.Artifacts {
 		if a.OrgID != orgID || (repoID != uuid.Nil && a.RepoID != repoID) {
 			continue
 		}
-		if held, _ := s.Orgs.Permissions(ctx, principalID, auth.ScopeArtifact, id); slices.Contains(held, permission) {
+		if permissions, _ := s.Orgs.Permissions(ctx, principalID, auth.ScopeArtifact, id); slices.Contains(permissions, permission) {
 			out = append(out, id)
 		}
 	}
@@ -128,7 +128,7 @@ func (s *Store) versionTaken(id uuid.UUID) bool {
 }
 
 // Create writes the artifact, its first version and its makers' roles, with its task's branch when it names none.
-func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.New) (artifacts.Artifact, error) {
+func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifact) (artifacts.Artifact, error) {
 	if s.Fail != nil {
 		return artifacts.Artifact{}, s.Fail
 	}
@@ -149,7 +149,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.New) (art
 	a.Permissions = nil
 	s.Artifacts[a.ID] = a
 	s.Kept[a.ID] = []artifacts.Version{s.version(a.ID, 1, actor, a.TaskID, n.First)}
-	for _, g := range n.Owners {
+	for _, g := range n.Grants {
 		s.Orgs.Grant(g.PrincipalID, g.RoleID, auth.ScopeArtifact, a.ID)
 	}
 	s.sync(a)

@@ -347,10 +347,10 @@ func putPack(ctx context.Context, bucket *blob.Bucket, repoID uuid.UUID, name st
 	if err != nil {
 		return git.Pack{}, 0, err
 	}
-	pack := git.Pack{Name: name, Upload: uuid.Must(uuid.NewV7()), Objects: objects}
+	pack := git.Pack{Name: name, UploadID: uuid.Must(uuid.NewV7()), Objects: objects}
 	var stored int64
 	for _, suffix := range packFiles {
-		n, err := upload(ctx, bucket, packKey(repoID, pack.Upload, name+suffix), at(name+suffix))
+		n, err := upload(ctx, bucket, packKey(repoID, pack.UploadID, name+suffix), at(name+suffix))
 		if err != nil {
 			return git.Pack{}, 0, err
 		}

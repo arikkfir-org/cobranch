@@ -37,7 +37,7 @@ func TestRequestReviewMutation(t *testing.T) {
 func TestBranchAIReview(t *testing.T) {
 	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
-			b.AIReview = &code.AIReview{Task: 7, State: code.ReviewWaiting, Reason: "Pushed from outside the organization."}
+			b.AIReview = &code.AIReview{TaskNumber: 7, State: code.ReviewWaiting, Reason: "Pushed from outside the organization."}
 		})
 		return &f.olivia
 	}

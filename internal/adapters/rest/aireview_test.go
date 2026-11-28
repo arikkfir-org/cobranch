@@ -24,7 +24,7 @@ func TestRequestReviewAPI(t *testing.T) {
 		if r.Task != 1 || r.State != AIReviewStateQueued || r.Reason != nil {
 			t.Errorf("review = %s", body)
 		}
-		if b := f.codeStore.BranchList[f.website.ID]; b[1].Name != "feature" || b[1].AIReview == nil || b[1].AIReview.Task != 1 {
+		if b := f.codeStore.BranchList[f.website.ID]; b[1].Name != "feature" || b[1].AIReview == nil || b[1].AIReview.TaskNumber != 1 {
 			t.Errorf("branch feature's review = %+v", b[1].AIReview)
 		}
 	}
@@ -50,7 +50,7 @@ func TestRequestReviewAPI(t *testing.T) {
 func TestBranchAIReviewAPI(t *testing.T) {
 	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
-			b.AIReview = &code.AIReview{Task: 7, State: code.ReviewFailed, Reason: "The model's provider refused the credentials."}
+			b.AIReview = &code.AIReview{TaskNumber: 7, State: code.ReviewFailed, Reason: "The model's provider refused the credentials."}
 		})
 		return &f.olivia
 	}

@@ -19,36 +19,36 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
 	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
-		return Issue{}, failed(span, "changing the issue", err)
+		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	if p.Version < 0 {
 		return Issue{}, &orgs.ValidationError{Field: "version", Code: "version.invalid", Message: "a version of the issue, from 1"}
 	}
 	cur, err := s.store.Get(ctx, orgID, number)
 	if err != nil {
-		return Issue{}, failed(span, "changing the issue", err)
+		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	if Stale(p.Version, cur.Version) {
 		return Issue{}, ErrChanged
 	}
 	next, changes, err := s.apply(ctx, v, cur, p)
 	if err != nil {
-		return Issue{}, failed(span, "changing the issue", err)
+		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return Issue{}, failed(span, "changing the issue", err)
+		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
 	if len(changes) == 0 {
 		return s.rendered(ctx, shown(cur, readable))
 	}
-	updated, err := s.save(ctx, v, cur, next, func(ctx context.Context) (Issue, error) {
+	issue, err := s.save(ctx, v, cur, next, func(ctx context.Context) (Issue, error) {
 		return s.store.Update(ctx, v.ID, next, cur.Version, changes)
 	})
 	if err != nil {
-		return Issue{}, failed(span, "changing the issue", err)
+		return Issue{}, recordFailure(span, "changing the issue", err)
 	}
-	return s.rendered(ctx, shown(updated, readable))
+	return s.rendered(ctx, shown(issue, readable))
 }
 
 // apply is cur with p's fields, validated, and the changes they make: the time it closed when its state closes it,
@@ -173,14 +173,14 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
-		return failed(span, "deleting the issue", err)
+		return recordFailure(span, "deleting the issue", err)
 	}
 	if version < 0 {
 		return &orgs.ValidationError{Field: "version", Code: "version.invalid", Message: "a version of the issue, from 1"}
 	}
 	issue, err := s.store.Get(ctx, orgID, number)
 	if err != nil {
-		return failed(span, "deleting the issue", err)
+		return recordFailure(span, "deleting the issue", err)
 	}
 	if Stale(version, issue.Version) {
 		return ErrChanged
@@ -188,7 +188,7 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID uuid.UUID, number 
 	_, err = s.save(ctx, v, issue, Issue{}, func(ctx context.Context) (Issue, error) {
 		return Issue{}, s.store.Delete(ctx, v.ID, issue, issue.Version)
 	})
-	return failed(span, "deleting the issue", err)
+	return recordFailure(span, "deleting the issue", err)
 }
 
 // Activity lists what happened to one of the organization's issues, oldest first; it takes issues.read. A change of
@@ -199,15 +199,15 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
 	issue, err := s.get(ctx, v, orgID, number, PermRead)
 	if err != nil {
-		return nil, failed(span, "reading the issue's activity", err)
+		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
 	events, err := s.store.Activity(ctx, issue.ID)
 	if err != nil {
-		return nil, failed(span, "reading the issue's activity", err)
+		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return nil, failed(span, "reading the issue's activity", err)
+		return nil, recordFailure(span, "reading the issue's activity", err)
 	}
 	return hideRepositories(events, readable), nil
 }

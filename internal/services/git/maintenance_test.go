@@ -36,11 +36,11 @@ type packStore struct {
 	threshold     int
 	compactErr    map[uuid.UUID]error
 	compacted     map[uuid.UUID]compaction
-	superseded    []git.Superseded
+	superseded    []git.SupersededPack
 	supersededErr error
 	before        time.Time
 	forgetErr     map[string]error
-	forgotten     []git.Superseded
+	forgotten     []git.SupersededPack
 	uploads       []uuid.UUID
 	uploadsErr    error
 }
@@ -61,12 +61,12 @@ func (s *packStore) Compact(_ context.Context, repoID uuid.UUID, pack git.Pack, 
 	return nil
 }
 
-func (s *packStore) Superseded(_ context.Context, before time.Time) ([]git.Superseded, error) {
+func (s *packStore) SupersededPacks(_ context.Context, before time.Time) ([]git.SupersededPack, error) {
 	s.before = before
 	return s.superseded, s.supersededErr
 }
 
-func (s *packStore) Forget(_ context.Context, p git.Superseded) error {
+func (s *packStore) Forget(_ context.Context, p git.SupersededPack) error {
 	if err := s.forgetErr[p.Pack.Name]; err != nil {
 		return err
 	}
@@ -113,7 +113,7 @@ func (p *packs) Delete(_ context.Context, _ uuid.UUID, upload uuid.UUID) error {
 func snapshotOf(names ...string) git.Snapshot {
 	s := git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: a}}}
 	for _, name := range names {
-		s.Packs = append(s.Packs, git.Pack{Name: name, Upload: uuid.New()})
+		s.Packs = append(s.Packs, git.Pack{Name: name, UploadID: uuid.New()})
 	}
 	return s
 }
@@ -121,7 +121,7 @@ func snapshotOf(names ...string) git.Snapshot {
 func TestServiceCompact(t *testing.T) {
 	one, two := uuid.New(), uuid.New()
 	broken := errors.New("the bucket is down")
-	merged := git.Pack{Name: "pack-merged", Upload: uuid.New(), Size: 300, Objects: 9}
+	merged := git.Pack{Name: "pack-merged", UploadID: uuid.New(), Size: 300, Objects: 9}
 	runCompactCases(t, []uuid.UUID{one, two}, []compactCase{
 		{name: "every crowded repository", threshold: 2,
 			snapshots:     map[uuid.UUID]git.Snapshot{one: snapshotOf("pack-1", "pack-2"), two: snapshotOf("pack-3", "pack-4", "pack-5")},
@@ -138,9 +138,9 @@ func TestServiceCompact(t *testing.T) {
 		// One pack held every object already: it stays, with the upload it lists.
 		{name: "a pack the repack gives again", threshold: 2,
 			snapshots: map[uuid.UUID]git.Snapshot{one: snapshotOf("pack-1", "pack-2"), two: snapshotOf("pack-3", "pack-4")},
-			repacked:  map[uuid.UUID]git.Pack{one: {Name: "pack-2", Upload: merged.Upload}, two: merged},
+			repacked:  map[uuid.UUID]git.Pack{one: {Name: "pack-2", UploadID: merged.UploadID}, two: merged},
 			want:      2, wantRepacked: []uuid.UUID{one, two},
-			wantCompacted: map[uuid.UUID]compaction{one: {git.Pack{Name: "pack-2", Upload: merged.Upload}, []string{"pack-1"}},
+			wantCompacted: map[uuid.UUID]compaction{one: {git.Pack{Name: "pack-2", UploadID: merged.UploadID}, []string{"pack-1"}},
 				two: {merged, []string{"pack-3", "pack-4"}}}},
 		{name: "a compaction that lost a race", threshold: 2,
 			snapshots:  map[uuid.UUID]git.Snapshot{one: snapshotOf("pack-1", "pack-2"), two: snapshotOf("pack-3", "pack-4")},
@@ -249,29 +249,29 @@ func TestServiceSweep(t *testing.T) {
 	repoID := uuid.New()
 	broken := errors.New("the bucket is down")
 	old, gone, kept := uuid.New(), uuid.New(), uuid.New()
-	superseded := []git.Superseded{{RepoID: repoID, Pack: git.Pack{Name: "pack-1", Upload: old}}, {RepoID: repoID, Pack: git.Pack{Name: "pack-2", Upload: gone}}}
+	superseded := []git.SupersededPack{{RepoID: repoID, Pack: git.Pack{Name: "pack-1", UploadID: old}}, {RepoID: repoID, Pack: git.Pack{Name: "pack-2", UploadID: gone}}}
 	listed, unlisted, recent := uuid.New(), uuid.New(), uuid.New()
 	bucket := []git.Upload{
-		{RepoID: repoID, ID: listed, Written: time.Now().Add(-2 * git.Grace)},
-		{RepoID: repoID, ID: unlisted, Written: time.Now().Add(-2 * git.Grace)},
+		{RepoID: repoID, ID: listed, WrittenAt: time.Now().Add(-2 * git.Grace)},
+		{RepoID: repoID, ID: unlisted, WrittenAt: time.Now().Add(-2 * git.Grace)},
 		// A push may still be recording it.
-		{RepoID: repoID, ID: recent, Written: time.Now().Add(-git.Grace / 2)},
+		{RepoID: repoID, ID: recent, WrittenAt: time.Now().Add(-git.Grace / 2)},
 	}
 	runSweepCases(t, []sweepCase{
 		{name: "superseded packs and unlisted uploads", superseded: superseded, rowUploads: []uuid.UUID{listed, kept}, bucket: bucket,
-			want: git.Swept{Superseded: 2, Unlisted: 1}, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-1", "pack-2"}},
+			want: git.SweepResult{SupersededCount: 2, Unlisted: 1}, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-1", "pack-2"}},
 		{name: "nothing to sweep", rowUploads: []uuid.UUID{listed, unlisted, recent}, bucket: bucket},
 		// Its row stays, for the next sweep, and the files of the rest go.
 		{name: "a superseded pack's files that fail", superseded: superseded, rowUploads: []uuid.UUID{listed}, bucket: bucket,
 			deleteErr: map[uuid.UUID]error{old: broken},
-			want:      git.Swept{Superseded: 1, Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{gone, unlisted}, wantForgotten: []string{"pack-2"}},
+			want:      git.SweepResult{SupersededCount: 1, Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{gone, unlisted}, wantForgotten: []string{"pack-2"}},
 		{name: "a row that fails", superseded: superseded, rowUploads: []uuid.UUID{listed}, bucket: bucket, forgetErr: map[string]error{"pack-1": broken},
-			want: git.Swept{Superseded: 1, Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-2"}},
+			want: git.SweepResult{SupersededCount: 1, Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-2"}},
 		{name: "an unlisted upload that fails", rowUploads: []uuid.UUID{}, bucket: bucket, deleteErr: map[uuid.UUID]error{listed: broken},
-			want: git.Swept{Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{unlisted}},
+			want: git.SweepResult{Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{unlisted}},
 		{name: "superseded packs that can't be listed", supersededErr: broken, rowUploads: []uuid.UUID{listed}, bucket: bucket, wantErr: true},
 		{name: "a bucket that can't be listed", superseded: superseded, bucketErr: broken,
-			want: git.Swept{Superseded: 2}, wantErr: true, wantDeleted: []uuid.UUID{old, gone}, wantForgotten: []string{"pack-1", "pack-2"}},
+			want: git.SweepResult{SupersededCount: 2}, wantErr: true, wantDeleted: []uuid.UUID{old, gone}, wantForgotten: []string{"pack-1", "pack-2"}},
 		// Nothing unlisted is deleted when the rows can't say which uploads they list.
 		{name: "rows that can't be listed", rowUploadsErr: broken, bucket: bucket, wantErr: true},
 		{name: "a service without packs", withoutPacks: true, superseded: superseded, bucket: bucket, wantErr: true},
@@ -282,7 +282,7 @@ func TestServiceSweep(t *testing.T) {
 type sweepCase struct {
 	name          string
 	withoutPacks  bool
-	superseded    []git.Superseded
+	superseded    []git.SupersededPack
 	supersededErr error
 	forgetErr     map[string]error
 	rowUploads    []uuid.UUID
@@ -290,7 +290,7 @@ type sweepCase struct {
 	bucket        []git.Upload
 	bucketErr     error
 	deleteErr     map[uuid.UUID]error
-	want          git.Swept
+	want          git.SweepResult
 	wantErr       bool
 	wantDeleted   []uuid.UUID
 	wantForgotten []string

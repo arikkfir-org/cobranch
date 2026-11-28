@@ -253,7 +253,7 @@ func (s *Store) Repositories(ctx context.Context, principal, orgID uuid.UUID, pe
 
 // Create records the organization with its creator as Owner, counted against them, unless they created limit already.
 func (s *Store) Create(ctx context.Context, actor uuid.UUID, org orgs.Organization, limit int64) error {
-	createdCount, _ := s.CreatedCount(ctx, actor) // the fake's Created never fails
+	createdCount, _ := s.CreatedCount(ctx, actor) // the fake's CreatedCount never fails
 	if limits.Exceeds(limit, createdCount, 1) {
 		return &limits.ExceededError{Kind: limits.KindOrganizations, Limit: limit, Used: createdCount, Adding: 1}
 	}

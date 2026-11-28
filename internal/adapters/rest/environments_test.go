@@ -279,13 +279,13 @@ func withPlans(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) 
 	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][0]
-		e.Cluster, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}}
+		e.ClusterSecretID, e.URL, e.Renders = &clusterID, "https://shop.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}}
 		f.codeStore.Clusters = []code.ClusterSecret{{ID: clusterID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "prod-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
-			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, Delivery: 1},
+			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Healthy, Ready: "2/2", CreatedAt: &created, DeliveryNumber: 1},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Missing, Message: "it is gone"}}
 		f.codeStore.Targets[f.website.ID] = []code.Target{
-			{Name: "production", Branches: []string{"main"}, Cluster: &clusterID, Namespace: "shop", URL: "https://shop.example.com"},
+			{Name: "production", Branches: []string{"main"}, ClusterSecretID: &clusterID, Namespace: "shop", URL: "https://shop.example.com"},
 			{Name: "previews", Branches: []string{"feature/**"}, Namespace: "shop-${branch.slug}"}}
 		f.codeStore.AddDelivery(f.website.ID, code.Delivery{EnvironmentID: productionID, Kind: code.Resync, SHA: shaOf("b"),
 			Trigger: code.TriggeredBySchedule, State: code.DeliverySucceeded})

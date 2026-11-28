@@ -51,10 +51,10 @@ type Run struct {
 	RerunOf int64
 	// Definition is the job as it was declared when the run was queued.
 	Definition jobs.Job
-	// Task is the number of the agent's task the run of a job that names an agent is, in its organization; 0 for any
+	// TaskNumber is the number of the agent's task the run of a job that names an agent is, in its organization; 0 for any
 	// other run, and before the task is assigned.
-	Task  int64
-	State jobs.State
+	TaskNumber int64
+	State      jobs.State
 	// Reason says why it waits, failed or was cancelled.
 	Reason string
 	// StartedBy is who started it from Waiting, or re-ran it; nil for any other run.
@@ -150,8 +150,8 @@ func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQu
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", q.SHA),
 		attribute.String("cobranch.job", q.Job), attribute.String("cobranch.branch", q.Branch))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return RunPage{}, failed(span, "reading the runs", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return RunPage{}, recordFailure(span, "reading the runs", err)
 	}
 	if err := validateRunsQuery(q); err != nil {
 		return RunPage{}, err
@@ -163,7 +163,7 @@ func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQu
 	q.Limit++
 	list, err := s.store.Runs(ctx, repoID, q)
 	if err != nil {
-		return RunPage{}, failed(span, "reading the runs", err)
+		return RunPage{}, recordFailure(span, "reading the runs", err)
 	}
 	page := RunPage{Runs: list}
 	if len(list) > limit {
@@ -173,7 +173,7 @@ func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQu
 	if q.Before == 0 {
 		n, err := s.store.CountRuns(ctx, repoID, q)
 		if err != nil {
-			return RunPage{}, failed(span, "counting the runs", err)
+			return RunPage{}, recordFailure(span, "counting the runs", err)
 		}
 		page.Total = &n
 	}
@@ -217,12 +217,12 @@ func (s *Service) Run(ctx context.Context, v Viewer, repoID uuid.UUID, number in
 	ctx, span := tracer.Start(ctx, "code.Service.Run")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Run{}, failed(span, "reading the run", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Run{}, recordFailure(span, "reading the run", err)
 	}
 	r, err := s.store.Run(ctx, repoID, number)
 	if err != nil {
-		return Run{}, failed(span, "reading the run", err)
+		return Run{}, recordFailure(span, "reading the run", err)
 	}
 	return r, nil
 }
@@ -233,12 +233,12 @@ func (s *Service) CancelRun(ctx context.Context, v Viewer, repoID uuid.UUID, num
 	ctx, span := tracer.Start(ctx, "code.Service.CancelRun")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
-	if err := s.runJobs(ctx, v, repoID); err != nil {
-		return Run{}, failed(span, "cancelling the run", err)
+	if err := s.requireRunJobs(ctx, v, repoID); err != nil {
+		return Run{}, recordFailure(span, "cancelling the run", err)
 	}
 	r, err := s.store.CancelRun(ctx, v.ID, repoID, number)
 	if err != nil {
-		return Run{}, failed(span, "cancelling the run", err)
+		return Run{}, recordFailure(span, "cancelling the run", err)
 	}
 	return r, nil
 }
@@ -249,12 +249,12 @@ func (s *Service) StartRun(ctx context.Context, v Viewer, repoID uuid.UUID, numb
 	ctx, span := tracer.Start(ctx, "code.Service.StartRun")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
-	if err := s.runJobs(ctx, v, repoID); err != nil {
-		return Run{}, failed(span, "starting the run", err)
+	if err := s.requireRunJobs(ctx, v, repoID); err != nil {
+		return Run{}, recordFailure(span, "starting the run", err)
 	}
 	r, err := s.store.StartRun(ctx, v.ID, repoID, number)
 	if err != nil {
-		return Run{}, failed(span, "starting the run", err)
+		return Run{}, recordFailure(span, "starting the run", err)
 	}
 	return r, nil
 }
@@ -265,12 +265,12 @@ func (s *Service) RerunRun(ctx context.Context, v Viewer, repoID uuid.UUID, numb
 	ctx, span := tracer.Start(ctx, "code.Service.RerunRun")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
-	if err := s.runJobs(ctx, v, repoID); err != nil {
-		return Run{}, failed(span, "re-running the run", err)
+	if err := s.requireRunJobs(ctx, v, repoID); err != nil {
+		return Run{}, recordFailure(span, "re-running the run", err)
 	}
 	r, err := s.store.RerunRun(ctx, v.ID, repoID, number)
 	if err != nil {
-		return Run{}, failed(span, "re-running the run", err)
+		return Run{}, recordFailure(span, "re-running the run", err)
 	}
 	return r, nil
 }
@@ -283,15 +283,15 @@ func (s *Service) RunJob(ctx context.Context, v Viewer, repoID uuid.UUID, branch
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch),
 		attribute.String("cobranch.job", job))
-	if err := s.runJobs(ctx, v, repoID); err != nil {
-		return Run{}, failed(span, "running the job", err)
+	if err := s.requireRunJobs(ctx, v, repoID); err != nil {
+		return Run{}, recordFailure(span, "running the job", err)
 	}
 	if ValidateAnnotationName(job) != nil {
-		return Run{}, failed(span, "running the job", repos.ErrNotFound)
+		return Run{}, recordFailure(span, "running the job", repos.ErrNotFound)
 	}
 	r, err := s.store.RunJob(ctx, v.ID, repoID, branch, job)
 	if err != nil {
-		return Run{}, failed(span, "running the job", err)
+		return Run{}, recordFailure(span, "running the job", err)
 	}
 	return r, nil
 }
@@ -303,8 +303,8 @@ func (s *Service) PostEvent(ctx context.Context, v Viewer, repoID uuid.UUID, in 
 	ctx, span := tracer.Start(ctx, "code.Service.PostEvent")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.event", in.Name))
-	if err := s.runJobs(ctx, v, repoID); err != nil {
-		return nil, failed(span, "posting the event", err)
+	if err := s.requireRunJobs(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "posting the event", err)
 	}
 	if in.Branch == "" {
 		in.Branch = git.DefaultBranch
@@ -314,7 +314,7 @@ func (s *Service) PostEvent(ctx context.Context, v Viewer, repoID uuid.UUID, in 
 	}
 	runs, err := s.store.PostEvent(ctx, v.ID, repoID, in)
 	if err != nil {
-		return nil, failed(span, "posting the event", err)
+		return nil, recordFailure(span, "posting the event", err)
 	}
 	return runs, nil
 }
@@ -332,13 +332,13 @@ func validateEvent(in EventInput) error {
 	return nil
 }
 
-// runJobs checks that v holds jobs.run on the repository: repos.ErrNotFound without repo.read.
-func (s *Service) runJobs(ctx context.Context, v Viewer, repoID uuid.UUID) error {
-	held, err := s.holds(ctx, v, repoID)
+// requireRunJobs checks that v holds jobs.run on the repository: repos.ErrNotFound without repo.read.
+func (s *Service) requireRunJobs(ctx context.Context, v Viewer, repoID uuid.UUID) error {
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(held, PermRunJobs) {
+	if !slices.Contains(permissions, PermRunJobs) {
 		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, PermRunJobs)
 	}
 	return nil

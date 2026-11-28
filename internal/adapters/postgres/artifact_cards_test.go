@@ -24,15 +24,15 @@ func TestArtifactCards(t *testing.T) {
 	if _, err := f.s.Artifact(ctx, uuid.New()); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Artifact() of none = %v", err)
 	}
-	thread, _, err := f.s.StartThread(ctx, chats.Poster{ID: f.max}, f.feature, v7(), v7(), nil, chats.Said{Body: "Wrote the plan.", ArtifactID: plan.ID})
+	thread, _, err := f.s.StartThread(ctx, chats.Poster{ID: f.max}, f.feature, v7(), v7(), nil, chats.MessageContent{Body: "Wrote the plan.", ArtifactID: plan.ID})
 	if err != nil || len(thread.Messages) != 1 || thread.Messages[0].Artifact == nil || *thread.Messages[0].Artifact != want {
 		t.Fatalf("StartThread() = %+v, %v", thread, err)
 	}
-	posted, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, f.feature, thread.ID, v7(), chats.Said{Body: "Revised it.", ArtifactID: plan.ID})
+	posted, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Revised it.", ArtifactID: plan.ID})
 	if err != nil || posted.Artifact == nil || *posted.Artifact != want {
 		t.Errorf("Post() = %+v, %v", posted, err)
 	}
-	plain, _, err := f.s.Post(ctx, chats.Poster{ID: f.olivia}, f.feature, thread.ID, v7(), chats.Said{Body: "Thanks."})
+	plain, _, err := f.s.Post(ctx, chats.Poster{ID: f.olivia}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Thanks."})
 	if err != nil || plain.Artifact != nil {
 		t.Errorf("Post() without a card = %+v, %v", plain, err)
 	}

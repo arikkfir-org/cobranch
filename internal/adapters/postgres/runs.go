@@ -130,7 +130,7 @@ func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery
 		}
 		run.CausedBy = actorOf(r.CausedByID, r.CausedByName, r.CausedByKind)
 		if r.TaskNumber != nil {
-			run.Task = *r.TaskNumber
+			run.TaskNumber = *r.TaskNumber
 		}
 		out = append(out, run)
 	}
@@ -179,7 +179,7 @@ func (s *CodeStore) Run(ctx context.Context, repoID uuid.UUID, number int64) (co
 	}
 	run.CausedBy = actorOf(row.CausedByID, row.CausedByName, row.CausedByKind)
 	if row.TaskNumber != nil {
-		run.Task = *row.TaskNumber
+		run.TaskNumber = *row.TaskNumber
 	}
 	return run, nil
 }

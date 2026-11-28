@@ -69,7 +69,7 @@ func TestEvaluate(t *testing.T) {
 func TestEvaluateReviews(t *testing.T) {
 	alice, bob, carol, agent := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	by := func(id uuid.UUID, name string, state code.ReviewState) code.Review {
-		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, Person: id != agent}
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ByPerson: id != agent}
 	}
 	two := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 2}}
 	none := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{}}
@@ -99,7 +99,7 @@ func TestEvaluateReviews(t *testing.T) {
 			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), by(bob, "Bob", code.ReviewApproved), by(alice, "Alice", code.ReviewNeutral)}},
 			want: code.StatusBlocked, wantChecks: []code.Check{approvals(1), upToDate}},
 		{name: "a gone reviewer's approval doesn't count", in: code.Standing{Requirements: two, Facts: git.Facts{Ahead: 1},
-			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), {ID: uuid.New(), State: code.ReviewApproved, Person: true}}},
+			Reviews: []code.Review{by(alice, "Alice", code.ReviewApproved), {ID: uuid.New(), State: code.ReviewApproved, ByPerson: true}}},
 			want: code.StatusBlocked, wantChecks: []code.Check{approvals(1), upToDate}},
 		{name: "changes requested by anyone block, an agent's too", in: code.Standing{Requirements: none, Facts: git.Facts{Ahead: 1},
 			Reviews: []code.Review{by(agent, "AI reviewer", code.ReviewChangesRequested), by(alice, "Alice", code.ReviewChangesRequested)}},
@@ -131,11 +131,11 @@ func TestEvaluateReviews(t *testing.T) {
 func TestEvaluateAI(t *testing.T) {
 	alice, reviewer := uuid.New(), uuid.New()
 	by := func(id uuid.UUID, name string, state code.ReviewState) code.Review {
-		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, Person: id == alice}
+		return code.Review{ID: uuid.New(), State: state, Reviewer: &code.Principal{ID: id, DisplayName: name}, ByPerson: id == alice}
 	}
 	approved, changes := by(reviewer, "AI reviewer", code.ReviewApproved), by(reviewer, "AI reviewer", code.ReviewChangesRequested)
 	task := func(state code.ReviewTaskState, reason string) code.AIReviewer {
-		return code.AIReviewer{ID: reviewer, Task: &code.AIReview{Task: 7, State: state, Reason: reason}}
+		return code.AIReviewer{ID: reviewer, Task: &code.AIReview{TaskNumber: 7, State: state, Reason: reason}}
 	}
 	ai := git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{AI: true}}
 	upToDate := code.Check{Kind: code.CheckUpToDate, Met: true}
@@ -170,16 +170,16 @@ func TestEvaluateAI(t *testing.T) {
 			wantChecks: []code.Check{check(code.AICancelled, "Cancelled"), upToDate}},
 		{name: "no review task and no review", reviewer: code.AIReviewer{ID: reviewer}, want: code.StatusBlocked,
 			wantChecks: []code.Check{check(code.AIUnreviewed, ""), upToDate}},
-		{name: "a reviewer without a model", reviewer: code.AIReviewer{ID: reviewer, Off: code.ErrReviewerNoModel}, want: code.StatusBlocked,
+		{name: "a reviewer without a model", reviewer: code.AIReviewer{ID: reviewer, OffErr: code.ErrReviewerNoModel}, want: code.StatusBlocked,
 			wantChecks: []code.Check{check(code.AINoModel, ""), upToDate}},
-		{name: "a suspended reviewer", reviewer: code.AIReviewer{ID: reviewer, Off: code.ErrReviewerSuspended}, want: code.StatusBlocked,
+		{name: "a suspended reviewer", reviewer: code.AIReviewer{ID: reviewer, OffErr: code.ErrReviewerSuspended}, want: code.StatusBlocked,
 			wantChecks: []code.Check{check(code.AISuspended, ""), upToDate}},
-		{name: "settings that leave the branch out", reviewer: code.AIReviewer{ID: reviewer, Off: code.ErrReviewOff}, want: code.StatusBlocked,
+		{name: "settings that leave the branch out", reviewer: code.AIReviewer{ID: reviewer, OffErr: code.ErrReviewOff}, want: code.StatusBlocked,
 			wantChecks: []code.Check{check(code.AIOff, ""), upToDate}},
-		{name: "an organization without its reviewer", reviewer: code.AIReviewer{Off: code.ErrNoReviewer}, want: code.StatusBlocked,
+		{name: "an organization without its reviewer", reviewer: code.AIReviewer{OffErr: code.ErrNoReviewer}, want: code.StatusBlocked,
 			wantChecks: []code.Check{check(code.AIMissing, ""), upToDate}},
 		{name: "an approval stands once the reviewer lost its model", reviews: []code.Review{approved},
-			reviewer: code.AIReviewer{ID: reviewer, Off: code.ErrReviewerNoModel}, want: code.StatusReady,
+			reviewer: code.AIReviewer{ID: reviewer, OffErr: code.ErrReviewerNoModel}, want: code.StatusReady,
 			wantChecks: []code.Check{check(code.AIApproved, ""), upToDate}},
 	}
 	for _, tt := range tests {

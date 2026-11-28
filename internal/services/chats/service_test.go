@@ -92,7 +92,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.store.Now = now
 	f.store.AddCommit(f.repo, sha(1))
-	f.feature = f.store.SetBranch(chats.Subject{OrgID: o.Repos[f.repo], RepoID: f.repo, Branch: "feature", Head: sha(2), Org: "acme", Repo: "website"})
+	f.feature = f.store.SetBranch(chats.Subject{OrgID: o.Repos[f.repo], RepoID: f.repo, Branch: "feature", Head: sha(2), OrgSlug: "acme", RepoSlug: "website"})
 	f.service = chats.NewService(f.store, f.notifier, renderer{}, auth.NewAuthorizer(f.grants))
 	return f
 }

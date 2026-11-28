@@ -76,28 +76,28 @@ func (s *Service) artifact(ctx context.Context, v Viewer, orgID, id uuid.UUID) (
 	if a.OrgID != orgID {
 		return Artifact{}, nil, ErrNotFound
 	}
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeArtifact, id)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeArtifact, id)
 	if err != nil {
 		return Artifact{}, nil, fmt.Errorf("reading the viewer's permissions on the artifact: %w", err)
 	}
-	if !slices.Contains(held, PermRead) {
+	if !slices.Contains(permissions, PermRead) {
 		return Artifact{}, nil, ErrNotFound
 	}
-	return a, held, nil
+	return a, permissions, nil
 }
 
 // holding finds one of the organization's artifacts that v reads and holds every one of permissions on.
 func (s *Service) holding(ctx context.Context, v Viewer, orgID, id uuid.UUID, permissions ...string) (Artifact, []string, error) {
-	a, held, err := s.artifact(ctx, v, orgID, id)
+	a, heldPermissions, err := s.artifact(ctx, v, orgID, id)
 	if err != nil {
 		return Artifact{}, nil, err
 	}
 	for _, p := range permissions {
-		if !slices.Contains(held, p) {
+		if !slices.Contains(heldPermissions, p) {
 			return Artifact{}, nil, fmt.Errorf("%w: %s on the artifact", auth.ErrForbidden, p)
 		}
 	}
-	return a, held, nil
+	return a, heldPermissions, nil
 }
 
 // List lists the artifacts attached to the repository that v may list or read, of kind (all of them for ""), newest
@@ -133,22 +133,22 @@ func (s *Service) ListOrganization(ctx context.Context, v Viewer, orgID uuid.UUI
 // listed lists the organization's artifacts that f keeps and v may list or read, each with which of artifacts.list and
 // artifacts.read v holds on it; one v may only list holds only what Listed keeps.
 func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) ([]Artifact, error) {
-	held := map[uuid.UUID][]string{}
+	permissionsByArtifact := map[uuid.UUID][]string{}
 	for _, permission := range []string{PermList, PermRead} {
 		ids, err := s.authz.Among(ctx, v.ID, permission, func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error) {
-			return s.store.With(ctx, principalID, orgID, f.RepoID, permission)
+			return s.store.IDsWith(ctx, principalID, orgID, f.RepoID, permission)
 		})
 		if err != nil {
 			return nil, fmt.Errorf("listing the artifacts where the viewer holds %s: %w", permission, err)
 		}
 		for _, id := range ids {
-			held[id] = append(held[id], permission)
+			permissionsByArtifact[id] = append(permissionsByArtifact[id], permission)
 		}
 	}
-	if len(held) == 0 {
+	if len(permissionsByArtifact) == 0 {
 		return []Artifact{}, nil
 	}
-	list, err := s.store.List(ctx, slices.Collect(maps.Keys(held)))
+	list, err := s.store.List(ctx, slices.Collect(maps.Keys(permissionsByArtifact)))
 	if err != nil {
 		return nil, fmt.Errorf("reading the artifacts: %w", err)
 	}
@@ -156,7 +156,7 @@ func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filte
 		return a.OrgID != orgID || (f.Kind != "" && a.Kind != f.Kind) || (f.Mine && a.Owner.ID != v.ID)
 	})
 	for i := range list {
-		list[i].Permissions = held[list[i].ID]
+		list[i].Permissions = permissionsByArtifact[list[i].ID]
 		if list[i].Withheld() {
 			list[i] = list[i].Listed()
 		}
@@ -169,11 +169,11 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Art
 	ctx, span := tracer.Start(ctx, "artifacts.Service.Get", trace.WithAttributes(orgAttr(orgID), artifactAttr(id)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	a, held, err := s.artifact(ctx, v, orgID, id)
+	a, permissions, err := s.artifact(ctx, v, orgID, id)
 	if err != nil {
 		return Artifact{}, err
 	}
-	a.Permissions = held
+	a.Permissions = permissions
 	return a, nil
 }
 
@@ -211,7 +211,7 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 		}
 	}
 	span.SetAttributes(artifactAttr(in.ID))
-	a, err := s.store.Create(ctx, v.ID, made(ctx, v, orgID, repoID, in))
+	a, err := s.store.Create(ctx, v.ID, newArtifact(ctx, v, orgID, repoID, in))
 	if err != nil {
 		return Artifact{}, false, wrap("creating the artifact", err)
 	}
@@ -225,20 +225,20 @@ func holdsArtifacts(kind auth.Kind) bool {
 	return kind == auth.KindUser || kind == auth.KindAPIKey || kind == auth.KindAgent
 }
 
-// made is the artifact in makes, with its owner and its makers' roles: v owns it, unless v is an agent on a task, whose
+// newArtifact is the artifact in makes, with its owner and its makers' roles: v owns it, unless v is an agent on a task, whose
 // assigner owns it, the agent holding Artifact editor.
-func made(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, in Input) New {
-	n := New{
+func newArtifact(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, in Input) NewArtifact {
+	n := NewArtifact{
 		Artifact: Artifact{ID: in.ID, OrgID: orgID, RepoID: repoID, Owner: Principal{ID: v.ID}, Title: in.Title, Summary: in.Summary, Kind: in.Kind,
 			RepositoryAccess: in.RepositoryAccess, OrganizationAccess: in.OrganizationAccess, Branch: in.Branch},
 		First:  VersionInput{ID: in.ID, MediaType: in.MediaType, Body: in.Body, Note: in.Note},
-		Owners: []NewGrant{{PrincipalID: v.ID, RoleID: auth.RoleArtifactOwner}},
+		Grants: []NewGrant{{PrincipalID: v.ID, RoleID: auth.RoleArtifactOwner}},
 	}
 	if task, ok := auth.TaskOf(ctx, v.ID); ok {
 		n.Artifact.Agent, n.Artifact.TaskID = Principal{ID: v.ID}, task.ID
 		if task.AssignerID != v.ID {
 			n.Artifact.Owner = Principal{ID: task.AssignerID}
-			n.Owners = []NewGrant{{PrincipalID: task.AssignerID, RoleID: auth.RoleArtifactOwner}, {PrincipalID: v.ID, RoleID: auth.RoleArtifactEditor}}
+			n.Grants = []NewGrant{{PrincipalID: task.AssignerID, RoleID: auth.RoleArtifactOwner}, {PrincipalID: v.ID, RoleID: auth.RoleArtifactEditor}}
 		}
 	}
 	return n
@@ -300,8 +300,8 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID, id uuid.UUID, ver
 	if a.RepoID == uuid.Nil && c.RepositoryAccess != ReachNone {
 		return Artifact{}, unattachedAudience()
 	}
-	updated, err := s.store.Update(ctx, v.ID, id, version, c)
-	return updated, wrap("changing the artifact", err)
+	artifact, err := s.store.Update(ctx, v.ID, id, version, c)
+	return artifact, wrap("changing the artifact", err)
 }
 
 // Delete deletes an artifact still at version (any with AnyVersion), its versions and every grant on it; it takes
@@ -344,15 +344,15 @@ func (s *Service) AddVersion(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 		in.ID = s.newID()
 	}
 	taskID, _ := auth.WorkingTask(ctx, v.ID)
-	updated, err := s.store.AddVersion(ctx, v.ID, id, version, in, taskID)
+	artifact, err := s.store.AddVersion(ctx, v.ID, id, version, in, taskID)
 	if err != nil {
 		return Artifact{}, Version{}, false, wrap("adding the version", err)
 	}
-	ver, err := s.store.Version(ctx, id, updated.Head)
+	ver, err := s.store.Version(ctx, id, artifact.Head)
 	if err != nil {
 		return Artifact{}, Version{}, false, wrap("reading the version", err)
 	}
-	return updated, bodiless(ver), true, nil
+	return artifact, bodiless(ver), true, nil
 }
 
 // bodiless is ver without its body, as a list answers it.
@@ -430,11 +430,11 @@ func (s *Service) Share(ctx context.Context, v Viewer, orgID, id, principalID uu
 	if !ok || role == RoleLister {
 		return invalid("role", "artifact.role_invalid", "an artifact grants viewer, editor or owner")
 	}
-	a, held, err := s.holding(ctx, v, orgID, id, PermManage)
+	a, permissions, err := s.holding(ctx, v, orgID, id, PermManage)
 	if err != nil {
 		return err
 	}
-	if !auth.Covers(held, rolePermissions[role]) {
+	if !auth.Covers(permissions, rolePermissions[role]) {
 		return fmt.Errorf("%w: sharing an artifact as its %s takes every permission the role gives", auth.ErrForbidden, role)
 	}
 	p, err := s.store.Principal(ctx, orgID, principalID)
@@ -453,7 +453,7 @@ func (s *Service) Unshare(ctx context.Context, v Viewer, orgID, id, principalID 
 	ctx, span := tracer.Start(ctx, "artifacts.Service.Unshare", trace.WithAttributes(orgAttr(orgID), artifactAttr(id), principalAttr(principalID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	a, held, err := s.holding(ctx, v, orgID, id, PermManage)
+	a, permissions, err := s.holding(ctx, v, orgID, id, PermManage)
 	if err != nil {
 		return err
 	}
@@ -462,7 +462,7 @@ func (s *Service) Unshare(ctx context.Context, v Viewer, orgID, id, principalID 
 		return fmt.Errorf("listing who holds a role on the artifact: %w", err)
 	}
 	for _, g := range grants {
-		if g.Principal.ID == principalID && !auth.Covers(held, rolePermissions[g.Role]) {
+		if g.Principal.ID == principalID && !auth.Covers(permissions, rolePermissions[g.Role]) {
 			return fmt.Errorf("%w: unsharing an artifact's %s takes every permission the role gives", auth.ErrForbidden, g.Role)
 		}
 	}

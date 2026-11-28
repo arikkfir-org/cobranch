@@ -59,19 +59,19 @@ type ActivityDelivery struct {
 // (Merged); a review names its commit (SHA), its verdict (Review) and the live branch whose head it is, if any
 // (Branch); a delivery names its commit (SHA, none for a teardown) and itself (Delivery).
 type Activity struct {
-	ID       uuid.UUID
-	At       time.Time
-	Kind     ActivityKind
-	Actor    Actor
-	RepoID   uuid.UUID
-	Repo     string
-	Refs     []git.RefUpdate
-	Commits  int
-	Merged   []git.Head
-	SHA      string
-	Review   ReviewState
-	Branch   string
-	Delivery *ActivityDelivery
+	ID          uuid.UUID
+	At          time.Time
+	Kind        ActivityKind
+	Actor       Actor
+	RepoID      uuid.UUID
+	Repo        string
+	Refs        []git.RefUpdate
+	CommitCount int
+	MergedHeads []git.Head
+	SHA         string
+	Review      ReviewState
+	Branch      string
+	Delivery    *ActivityDelivery
 }
 
 // ActivityCursor is a point in an organization's activity, which a page starts before: an activity's time and ID, which
@@ -99,12 +99,12 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, befor
 	ctx, span := tracer.Start(ctx, "code.Service.Activity")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
-		return ActivityPage{}, failed(span, "listing the activity", fmt.Errorf("reading the viewer's permissions: %w", err))
+		return ActivityPage{}, recordFailure(span, "listing the activity", fmt.Errorf("reading the viewer's permissions: %w", err))
 	}
-	if !slices.Contains(held, orgs.PermRead) {
-		return ActivityPage{}, failed(span, "listing the activity", orgs.ErrNotFound)
+	if !slices.Contains(permissions, orgs.PermRead) {
+		return ActivityPage{}, recordFailure(span, "listing the activity", orgs.ErrNotFound)
 	}
 	if limit < 0 || limit > MaxActivityPage {
 		return ActivityPage{}, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: fmt.Sprintf("at most %d events a page", MaxActivityPage)}
@@ -114,14 +114,14 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, befor
 	}
 	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
 	if err != nil {
-		return ActivityPage{}, failed(span, "listing the activity", fmt.Errorf("listing the repositories the viewer reads: %w", err))
+		return ActivityPage{}, recordFailure(span, "listing the activity", fmt.Errorf("listing the repositories the viewer reads: %w", err))
 	}
 	if len(readable) == 0 {
 		return ActivityPage{}, nil
 	}
 	list, err := s.store.Activity(ctx, orgID, readable, before, limit+1)
 	if err != nil {
-		return ActivityPage{}, failed(span, "listing the activity", err)
+		return ActivityPage{}, recordFailure(span, "listing the activity", err)
 	}
 	page := ActivityPage{Activity: list}
 	if len(list) > limit {

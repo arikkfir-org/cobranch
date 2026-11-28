@@ -140,7 +140,7 @@ func TestUpdateLabel(t *testing.T) {
 			if failed(t, "UpdateLabel()", err, tt.want) {
 				return
 			}
-			if got.Name != "Defect" || got.Color != issues.ColorYellow || got.Version != 2 || got.Issues != 1 {
+			if got.Name != "Defect" || got.Color != issues.ColorYellow || got.Version != 2 || got.IssueCount != 1 {
 				t.Errorf("UpdateLabel() = %+v", got)
 			}
 		})

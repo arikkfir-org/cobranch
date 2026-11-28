@@ -151,7 +151,7 @@ func (c *cache) download(ctx context.Context, repoID uuid.UUID, pack git.Pack) e
 	defer func() { _ = os.RemoveAll(incoming) }() // emptied by the move, or left from a failure
 	var size int64
 	for _, suffix := range packFiles {
-		n, err := fetch(ctx, c.bucket, packKey(repoID, pack.Upload, pack.Name+suffix), filepath.Join(incoming, pack.Name+suffix))
+		n, err := fetch(ctx, c.bucket, packKey(repoID, pack.UploadID, pack.Name+suffix), filepath.Join(incoming, pack.Name+suffix))
 		if err != nil {
 			return err
 		}

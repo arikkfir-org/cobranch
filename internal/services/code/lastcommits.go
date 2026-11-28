@@ -31,18 +31,18 @@ func (s *Service) TreeCommits(ctx context.Context, v Viewer, repoID uuid.UUID, r
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
 	if err := s.check(ctx, v, repoID, ref, path); err != nil {
-		return TreeCommits{}, failed(span, "reading the tree's last commits", err)
+		return TreeCommits{}, recordFailure(span, "reading the tree's last commits", err)
 	}
 	last, err := s.objects.LastCommits(ctx, repoID, ref, path)
 	if err != nil {
-		return TreeCommits{}, failed(span, "reading the tree's last commits", err)
+		return TreeCommits{}, recordFailure(span, "reading the tree's last commits", err)
 	}
 	out, err := s.recordedLast(ctx, repoID, last)
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, out.Commits)
 	}
 	if err != nil {
-		return TreeCommits{}, failed(span, "reading the tree's last commits", err)
+		return TreeCommits{}, recordFailure(span, "reading the tree's last commits", err)
 	}
 	return out, nil
 }

@@ -56,7 +56,7 @@ func parseAgent(name string, line int, node *yaml.Node) (agents.Declared, error)
 	if err := agentFields(&d, node); err != nil {
 		return d, err
 	}
-	checked, err := agents.ValidateDeclared(d)
+	declared, err := agents.ValidateDeclared(d)
 	var verr *orgs.ValidationError
 	if errors.As(err, &verr) {
 		at := line
@@ -68,7 +68,7 @@ func parseAgent(name string, line int, node *yaml.Node) (agents.Declared, error)
 	if err != nil {
 		return d, fmt.Errorf("checking agent %s: %w", name, err)
 	}
-	return checked, nil
+	return declared, nil
 }
 
 // agentFields reads the fields of one agent under agents, node, into d, as written, for the domain to check.

@@ -46,7 +46,7 @@ type Commit struct {
 	Author      Person
 	Committer   Person
 	Signature   string
-	FirstPush   uuid.UUID
+	FirstPushID uuid.UUID
 	Annotations []Annotation
 	Reviews     []Review
 }
@@ -131,12 +131,12 @@ func ValidateSHA(field, sha string) error {
 }
 
 // pageSize is the size of the page a caller asked for: DefaultPageSize for 0, at most MaxPageSize.
-func pageSize(asked int) (int, error) {
+func pageSize(requestedSize int) (int, error) {
 	switch {
-	case asked == 0:
+	case requestedSize == 0:
 		return DefaultPageSize, nil
-	case asked < 0 || asked > MaxPageSize:
+	case requestedSize < 0 || requestedSize > MaxPageSize:
 		return 0, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: "a page holds 1 to 100 entries"}
 	}
-	return asked, nil
+	return requestedSize, nil
 }

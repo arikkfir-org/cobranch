@@ -42,7 +42,7 @@ func withRuns(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *
 func withAgentRun(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return withRuns(func(f *orgFixture) *auth.Authentication {
 		def := jobs.Job{Name: "ai/check", Permissions: jobs.DefaultPermissions, Agent: &jobs.Agent{Name: "checker", Instructions: "Check the links."}}
-		f.codeStore.AddRun(f.website.ID, code.Run{SHA: shaOf("c"), Ref: "refs/heads/main", Definition: def, State: jobs.StateRunning, Task: 12,
+		f.codeStore.AddRun(f.website.ID, code.Run{SHA: shaOf("c"), Ref: "refs/heads/main", Definition: def, State: jobs.StateRunning, TaskNumber: 12,
 			Job: code.Principal{ID: uuid.New(), DisplayName: def.Name}, Trigger: jobs.Event{Kind: jobs.EventPush, SHA: shaOf("c"), Ref: "refs/heads/main"},
 			QueuedAt: time.Now()})
 		return viewer(f)

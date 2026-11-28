@@ -26,8 +26,8 @@ func run(r code.Run) (Run, error) {
 	if r.RerunOf != 0 {
 		out.RerunOf = &r.RerunOf
 	}
-	if r.Task != 0 {
-		out.Task = &r.Task
+	if r.TaskNumber != 0 {
+		out.Task = &r.TaskNumber
 	}
 	if err := recode(r.Definition, &out.Definition); err != nil {
 		return Run{}, fmt.Errorf("encoding run #%d's definition: %w", r.Number, err)

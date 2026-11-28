@@ -30,7 +30,7 @@ type DeliverySettings struct {
 type Target struct {
 	Name            string            `json:"name"`
 	Branches        []string          `json:"branches"`
-	Cluster         *uuid.UUID        `json:"cluster,omitempty"`
+	ClusterSecretID *uuid.UUID        `json:"cluster,omitempty"`
 	Namespace       string            `json:"namespace"`
 	URL             string            `json:"url,omitempty"`
 	NamespaceLabels map[string]string `json:"namespaceLabels,omitempty"`
@@ -65,14 +65,14 @@ var Variables = []string{"target", "branch", "branch.slug", "commit", "commit.sh
 // ErrUnknownVariable is a ${name} that Variables doesn't list, or that has no value where it is expanded.
 var ErrUnknownVariable = errors.New("unknown variable")
 
-// variable is ${name}, or $${name}, which writes ${name} itself.
-var variable = regexp.MustCompile(`\$?\$\{([^}]*)\}`)
+// variablePattern is ${name}, or $${name}, which writes ${name} itself.
+var variablePattern = regexp.MustCompile(`\$?\$\{([^}]*)\}`)
 
 // Expand replaces each ${name} in s with values[name], and each $${name} with ${name}. A name values lacks is
 // ErrUnknownVariable, naming it.
 func Expand(s string, values map[string]string) (string, error) {
 	var bad error
-	out := variable.ReplaceAllStringFunc(s, func(m string) string {
+	out := variablePattern.ReplaceAllStringFunc(s, func(m string) string {
 		if strings.HasPrefix(m, "$$") {
 			return m[1:]
 		}
@@ -86,9 +86,9 @@ func Expand(s string, values map[string]string) (string, error) {
 	return out, bad
 }
 
-// namespaceRefuses are the Variables a namespace takes none of: itself, and the commit, since an environment keeps
+// namespaceForbiddenVariables are the Variables a namespace takes none of: itself, and the commit, since an environment keeps
 // one namespace whatever commit it delivers.
-var namespaceRefuses = []string{"namespace", "commit", "commit.short"}
+var namespaceForbiddenVariables = []string{"namespace", "commit", "commit.short"}
 
 // urlRefuses are the Variables a target's URL takes none of: the commit, since an environment keeps one URL whatever
 // commit it delivers.
@@ -96,7 +96,7 @@ var urlRefuses = []string{"commit", "commit.short"}
 
 // checkVariables reports a ${name} in s that Variables doesn't list or that refuses lists, for what s is.
 func checkVariables(s, what string, refuses []string) error {
-	for _, m := range variable.FindAllStringSubmatch(s, -1) {
+	for _, m := range variablePattern.FindAllStringSubmatch(s, -1) {
 		if strings.HasPrefix(m[0], "$$") {
 			continue
 		}
@@ -186,13 +186,13 @@ func parseTarget(name string, node *yaml.Node) (Target, error) {
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || err != nil {
 			return t, &SettingsError{Line: n.Line, Message: "cluster must be the ID of the secret that holds its kubeconfig"}
 		}
-		t.Cluster = &id
+		t.ClusterSecretID = &id
 	}
 	namespace := valueOf(node, "namespace")
 	if namespace == nil || isNull(namespace) {
 		return t, &SettingsError{Line: node.Line, Message: name + " needs a namespace"}
 	}
-	if t.Namespace, err = templated(namespace, "namespace", namespaceRefuses); err != nil {
+	if t.Namespace, err = templated(namespace, "namespace", namespaceForbiddenVariables); err != nil {
 		return t, err
 	}
 	if n := valueOf(node, "url"); n != nil && !isNull(n) {
@@ -203,7 +203,7 @@ func parseTarget(name string, node *yaml.Node) (Target, error) {
 			return t, &SettingsError{Line: n.Line, Message: "a URL starts with https:// or http://"}
 		}
 	}
-	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"), t.Cluster)
+	t.NamespaceLabels, err = namespaceLabels(valueOf(node, "namespaceLabels"), t.ClusterSecretID)
 	return t, err
 }
 
@@ -392,7 +392,7 @@ func checkValues(node *yaml.Node) error {
 	}
 	if node.Kind == yaml.MappingNode {
 		for i := 0; i < len(node.Content); i += 2 {
-			if key := node.Content[i]; variable.MatchString(key.Value) {
+			if key := node.Content[i]; variablePattern.MatchString(key.Value) {
 				return &SettingsError{Line: key.Line, Message: fmt.Sprintf("values' keys take no variables: %q", key.Value)}
 			}
 		}

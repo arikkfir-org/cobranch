@@ -105,8 +105,8 @@ type Environment struct {
 	// Target is the target's principal, named as the target.
 	Target Principal
 	Branch string
-	// Cluster is the ID of the secret that holds the cluster's kubeconfig; nil for the installation's own cluster.
-	Cluster *uuid.UUID
+	// ClusterSecretID is the ID of the secret that holds the cluster's kubeconfig; nil for the installation's own cluster.
+	ClusterSecretID *uuid.UUID
 	// ClusterName is that secret's name, for a viewer who may manage it; empty otherwise.
 	ClusterName string
 	Namespace   string
@@ -146,8 +146,8 @@ type EnvironmentObject struct {
 	Ready string
 	// CreatedAt is when the cluster created it; nil before a health read found it.
 	CreatedAt *time.Time
-	// Delivery is the number of the delivery whose apply recorded it; 0 once that delivery is gone.
-	Delivery int64
+	// DeliveryNumber is the number of the delivery whose apply recorded it; 0 once that delivery is gone.
+	DeliveryNumber int64
 }
 
 // DeliveryTarget is a target the default branch's /cobranch.yaml declares, with the name of its cluster's secret for a
@@ -262,15 +262,15 @@ func (s *Service) Environments(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	ctx, span := tracer.Start(ctx, "code.Service.Environments")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the environments", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "reading the environments", err)
 	}
 	list, err := s.store.Environments(ctx, repoID, branch)
 	if err != nil {
-		return nil, failed(span, "reading the environments", err)
+		return nil, recordFailure(span, "reading the environments", err)
 	}
 	if err := s.nameEnvironmentClusters(ctx, v, repoID, list); err != nil {
-		return nil, failed(span, "reading the environments", err)
+		return nil, recordFailure(span, "reading the environments", err)
 	}
 	return list, nil
 }
@@ -281,15 +281,15 @@ func (s *Service) Environment(ctx context.Context, v Viewer, repoID, id uuid.UUI
 	ctx, span := tracer.Start(ctx, "code.Service.Environment")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", id.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Environment{}, failed(span, "reading the environment", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Environment{}, recordFailure(span, "reading the environment", err)
 	}
 	e, err := s.store.Environment(ctx, repoID, id)
 	if err != nil {
-		return Environment{}, failed(span, "reading the environment", err)
+		return Environment{}, recordFailure(span, "reading the environment", err)
 	}
 	if e, err = s.nameEnvironmentCluster(ctx, v, repoID, e); err != nil {
-		return Environment{}, failed(span, "reading the environment", err)
+		return Environment{}, recordFailure(span, "reading the environment", err)
 	}
 	return e, nil
 }
@@ -300,12 +300,12 @@ func (s *Service) EnvironmentObjects(ctx context.Context, v Viewer, repoID, envi
 	ctx, span := tracer.Start(ctx, "code.Service.EnvironmentObjects")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the environment's objects", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "reading the environment's objects", err)
 	}
 	list, err := s.store.EnvironmentObjects(ctx, repoID, environmentID)
 	if err != nil {
-		return nil, failed(span, "reading the environment's objects", err)
+		return nil, recordFailure(span, "reading the environment's objects", err)
 	}
 	return list, nil
 }
@@ -316,28 +316,28 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 	ctx, span := tracer.Start(ctx, "code.Service.DeliveryTargets")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the targets", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "reading the targets", err)
 	}
 	targets, err := s.store.DeliveryTargets(ctx, repoID)
 	if err != nil {
-		return nil, failed(span, "reading the targets", err)
+		return nil, recordFailure(span, "reading the targets", err)
 	}
 	var ids []uuid.UUID
 	for _, t := range targets {
-		if t.Cluster != nil {
-			ids = append(ids, *t.Cluster)
+		if t.ClusterSecretID != nil {
+			ids = append(ids, *t.ClusterSecretID)
 		}
 	}
 	names, err := s.clusterNames(ctx, v, repoID, ids)
 	if err != nil {
-		return nil, failed(span, "reading the targets", err)
+		return nil, recordFailure(span, "reading the targets", err)
 	}
 	out := make([]DeliveryTarget, 0, len(targets))
 	for _, t := range targets {
 		d := DeliveryTarget{Target: t}
-		if t.Cluster != nil {
-			d.ClusterName = names[*t.Cluster]
+		if t.ClusterSecretID != nil {
+			d.ClusterName = names[*t.ClusterSecretID]
 		}
 		out = append(out, d)
 	}
@@ -358,8 +358,8 @@ func (s *Service) nameEnvironmentCluster(ctx context.Context, v Viewer, repoID u
 func (s *Service) nameEnvironmentClusters(ctx context.Context, v Viewer, repoID uuid.UUID, envs []Environment) error {
 	var ids []uuid.UUID
 	for _, e := range envs {
-		if e.Cluster != nil {
-			ids = append(ids, *e.Cluster)
+		if e.ClusterSecretID != nil {
+			ids = append(ids, *e.ClusterSecretID)
 		}
 	}
 	names, err := s.clusterNames(ctx, v, repoID, ids)
@@ -367,8 +367,8 @@ func (s *Service) nameEnvironmentClusters(ctx context.Context, v Viewer, repoID 
 		return err
 	}
 	for i, e := range envs {
-		if e.Cluster != nil {
-			envs[i].ClusterName = names[*e.Cluster]
+		if e.ClusterSecretID != nil {
+			envs[i].ClusterName = names[*e.ClusterSecretID]
 		}
 	}
 	return nil
@@ -390,11 +390,11 @@ func (s *Service) clusterNames(ctx context.Context, v Viewer, repoID uuid.UUID, 
 		if c.RepoID != nil {
 			scope, scopeID = auth.ScopeRepository, *c.RepoID
 		}
-		held, err := s.authz.Holds(ctx, v.ID, scope, scopeID)
+		permissions, err := s.authz.Holds(ctx, v.ID, scope, scopeID)
 		if err != nil {
 			return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 		}
-		if slices.Contains(held, secrets.PermManage) {
+		if slices.Contains(permissions, secrets.PermManage) {
 			names[c.ID] = c.Name
 		}
 	}
@@ -409,8 +409,8 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentI
 	ctx, span := tracer.Start(ctx, "code.Service.Deliveries")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return DeliveryPage{}, failed(span, "reading the deliveries", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
 	if limit < 0 || limit > MaxDeliveriesPage || before < 0 {
 		return DeliveryPage{}, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: fmt.Sprintf("at most %d deliveries a page", MaxDeliveriesPage)}
@@ -425,7 +425,7 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentI
 	}
 	list, err := s.store.Deliveries(ctx, repoID, environmentID, kinds, before, limit+1)
 	if err != nil {
-		return DeliveryPage{}, failed(span, "reading the deliveries", err)
+		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
 	page := DeliveryPage{Deliveries: list}
 	if len(list) > limit {
@@ -441,12 +441,12 @@ func (s *Service) Delivery(ctx context.Context, v Viewer, repoID uuid.UUID, numb
 	ctx, span := tracer.Start(ctx, "code.Service.Delivery")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Delivery{}, failed(span, "reading the delivery", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Delivery{}, recordFailure(span, "reading the delivery", err)
 	}
 	d, err := s.store.Delivery(ctx, repoID, number)
 	if err != nil {
-		return Delivery{}, failed(span, "reading the delivery", err)
+		return Delivery{}, recordFailure(span, "reading the delivery", err)
 	}
 	return d, nil
 }
@@ -458,11 +458,11 @@ func (s *Service) Redeliver(ctx context.Context, v Viewer, repoID, environmentID
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
 	if err := s.runDelivery(ctx, v, repoID); err != nil {
-		return Delivery{}, failed(span, "redelivering", err)
+		return Delivery{}, recordFailure(span, "redelivering", err)
 	}
 	d, err := s.store.Redeliver(ctx, v.ID, repoID, environmentID)
 	if err != nil {
-		return Delivery{}, failed(span, "redelivering", err)
+		return Delivery{}, recordFailure(span, "redelivering", err)
 	}
 	return d, nil
 }
@@ -474,14 +474,14 @@ func (s *Service) PauseEnvironment(ctx context.Context, v Viewer, repoID, enviro
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
 	if err := s.runDelivery(ctx, v, repoID); err != nil {
-		return Environment{}, failed(span, "pausing the environment", err)
+		return Environment{}, recordFailure(span, "pausing the environment", err)
 	}
 	e, err := s.store.PauseEnvironment(ctx, v.ID, repoID, environmentID)
 	if err != nil {
-		return Environment{}, failed(span, "pausing the environment", err)
+		return Environment{}, recordFailure(span, "pausing the environment", err)
 	}
 	if e, err = s.nameEnvironmentCluster(ctx, v, repoID, e); err != nil {
-		return Environment{}, failed(span, "pausing the environment", err)
+		return Environment{}, recordFailure(span, "pausing the environment", err)
 	}
 	return e, nil
 }
@@ -493,14 +493,14 @@ func (s *Service) ResumeEnvironment(ctx context.Context, v Viewer, repoID, envir
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
 	if err := s.runDelivery(ctx, v, repoID); err != nil {
-		return Environment{}, failed(span, "resuming the environment", err)
+		return Environment{}, recordFailure(span, "resuming the environment", err)
 	}
 	e, err := s.store.ResumeEnvironment(ctx, v.ID, repoID, environmentID)
 	if err != nil {
-		return Environment{}, failed(span, "resuming the environment", err)
+		return Environment{}, recordFailure(span, "resuming the environment", err)
 	}
 	if e, err = s.nameEnvironmentCluster(ctx, v, repoID, e); err != nil {
-		return Environment{}, failed(span, "resuming the environment", err)
+		return Environment{}, recordFailure(span, "resuming the environment", err)
 	}
 	return e, nil
 }
@@ -512,11 +512,11 @@ func (s *Service) StartDelivery(ctx context.Context, v Viewer, repoID uuid.UUID,
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number))
 	if err := s.runDelivery(ctx, v, repoID); err != nil {
-		return Delivery{}, failed(span, "starting the delivery", err)
+		return Delivery{}, recordFailure(span, "starting the delivery", err)
 	}
 	d, err := s.store.StartDelivery(ctx, v.ID, repoID, number)
 	if err != nil {
-		return Delivery{}, failed(span, "starting the delivery", err)
+		return Delivery{}, recordFailure(span, "starting the delivery", err)
 	}
 	return d, nil
 }
@@ -529,32 +529,32 @@ func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number),
 		attribute.Int("cobranch.render.bytes", len(manifests)))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return failed(span, "uploading the render", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return recordFailure(span, "uploading the render", err)
 	}
 	d, err := s.store.Delivery(ctx, repoID, number)
 	if err != nil {
-		return failed(span, "uploading the render", err)
+		return recordFailure(span, "uploading the render", err)
 	}
 	if err := s.authz.Renders(ctx, d.ID); err != nil {
-		return failed(span, "uploading the render", err)
+		return recordFailure(span, "uploading the render", err)
 	}
 	if len(manifests) > MaxRender {
-		return failed(span, "uploading the render", ErrRenderTooLarge)
+		return recordFailure(span, "uploading the render", ErrRenderTooLarge)
 	}
 	if err := s.store.KeepRender(ctx, d.ID, manifests); err != nil {
-		return failed(span, "uploading the render", err)
+		return recordFailure(span, "uploading the render", err)
 	}
 	return nil
 }
 
 // runDelivery checks that v holds delivery.run on the repository: repos.ErrNotFound without repo.read.
 func (s *Service) runDelivery(ctx context.Context, v Viewer, repoID uuid.UUID) error {
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(held, PermRunDelivery) {
+	if !slices.Contains(permissions, PermRunDelivery) {
 		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, PermRunDelivery)
 	}
 	return nil

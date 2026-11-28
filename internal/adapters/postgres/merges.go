@@ -115,10 +115,10 @@ func violations(ctx context.Context, q *queries.Queries, push git.Push, name str
 // of Cobranch: its branch isn't Ready at the head it merges. A client's push into such a branch breaks nothing; with
 // requirements, Violations already holds every branch the move brings to being Ready.
 func mergingViolations(ctx context.Context, q *queries.Queries, push git.Push, name string) ([]string, error) {
-	if push.Merging == nil {
+	if push.MergeHead == nil {
 		return nil, nil
 	}
-	brought := git.Brought{Branch: name, Heads: []git.Head{*push.Merging}}
+	brought := git.Brought{Branch: name, Heads: []git.Head{*push.MergeHead}}
 	live, err := incoming(ctx, q, push.RepoID, brought)
 	if err != nil {
 		return nil, err
