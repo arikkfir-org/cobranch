@@ -393,10 +393,10 @@ runs execute pods, their job namespaces', in the cluster, as the servers' Servic
 below that name an acronym in mixed case (blob.moveFromUrl, a provider's clientId), are honoured still, until the
 release after this one (ENG-334). */}}
 {{- define "cobranch.gitSSHURL" -}}
-{{ .Values.urls.gitSSH | default .Values.urls.gitSsh }}
+{{ .Values.urls.gitSSH | default .Values.urls.gitSsh | default "" }}
 {{- end }}
 
 {{/* The store packs move from, blob.moveFromURL. */}}
 {{- define "cobranch.blobMoveFromURL" -}}
-{{ .Values.blob.moveFromURL | default .Values.blob.moveFromUrl }}
+{{ .Values.blob.moveFromURL | default .Values.blob.moveFromUrl | default "" }}
 {{- end }}
