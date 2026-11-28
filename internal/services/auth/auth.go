@@ -243,6 +243,9 @@ type TaskGrant struct {
 	ThreadID uuid.UUID
 	// IsJob is whether the task is a job's run's, which may do nothing once its run ended.
 	IsJob bool
+	// AtCommit is whether the task works at one commit, such as an archived branch's head, which it reads and pushes
+	// nothing from.
+	AtCommit bool
 	// Run is what the job's run the task is may do while it runs, which caps the task in place of the job's own grants;
 	// zero for a task of no run, and once the run ended.
 	Run RunGrant

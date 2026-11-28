@@ -146,7 +146,7 @@ SELECT t.id, t.org_id, t.number, t.agent_id, t.kind, t.assigned_by, t.title, t.i
     rp.slug AS repo_slug, b.name AS branch_name, o.slug AS org_slug, o.issue_key, ag.instructions AS agent_instructions,
     i.number AS issue_number, ti.number AS thread_issue_number, th.conversation_id, cr.slug AS conversation_repo_slug,
     cv.agent_id AS conversation_agent_id, sp.spent, sp.input_tokens, sp.output_tokens, coalesce(ag.cap, 0)::bigint AS cap,
-    jr.number AS run_number
+    jr.number AS run_number, coalesce(b.archived_at IS NOT NULL, false)::boolean AS branch_archived
 FROM agent_tasks t JOIN agents ag ON ag.principal_id = t.agent_id JOIN organizations o ON o.id = t.org_id
     LEFT JOIN principals asg ON asg.id = t.assigned_by LEFT JOIN principals cn ON cn.id = t.cancelled_by
     LEFT JOIN repositories rp ON rp.id = t.repo_id LEFT JOIN branches b ON b.id = t.branch_id
@@ -181,6 +181,7 @@ type TaskByIDRow struct {
 	OutputTokens         int64
 	Cap                  int64
 	RunNumber            *int64
+	BranchArchived       bool
 }
 
 // TaskByID finds a task by its ID, with the names Task gives it, its organization's slug and issue key, its agent's
@@ -233,6 +234,7 @@ func (q *Queries) TaskByID(ctx context.Context, id uuid.UUID) (TaskByIDRow, erro
 		&i.OutputTokens,
 		&i.Cap,
 		&i.RunNumber,
+		&i.BranchArchived,
 	)
 	return i, err
 }

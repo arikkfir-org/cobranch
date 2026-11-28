@@ -2410,7 +2410,7 @@ type ChatMessageInput struct {
 	// ArtifactID An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
-	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. In an archived branch's chat, the task reads the branch at the head it was archived at and pushes nothing. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its Markdown, at most 20,000 characters.
@@ -2463,7 +2463,7 @@ type ChatThreadInput struct {
 	// ArtifactID An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
-	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. In an archived branch's chat, the task reads the branch at the head it was archived at and pushes nothing. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its first message's Markdown, at most 20,000 characters.
@@ -2503,6 +2503,9 @@ type Commit struct {
 	// Author A commit's author or committer as the commit writes them.
 	Author Person `json:"author"`
 
+	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+	Branch *CommitBranch `json:"branch,omitempty"`
+
 	// Committer A commit's author or committer as the commit writes them.
 	Committer Person `json:"committer"`
 	Message   string `json:"message"`
@@ -2520,6 +2523,18 @@ type Commit struct {
 	// Signature Its signature as written, not checked yet; empty for an unsigned commit.
 	Signature string `json:"signature"`
 	Tree      string `json:"tree"`
+}
+
+// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+type CommitBranch struct {
+	// Archived Whether it is archived.
+	Archived bool `json:"archived"`
+
+	// Id The branch's ID, which outlives its name.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
 }
 
 // DeletedBranch The latest deletion of a branch of a name, which keeps what it was at and its merge.
@@ -3591,6 +3606,9 @@ type MyTask struct {
 	// AgentInstructions The standing instructions, in Markdown, of the task's agent; empty for none.
 	AgentInstructions string `json:"agentInstructions"`
 
+	// BranchArchived Whether the branch the task works on is archived: no ref reaches it, so the task fetches its sha by name, talks in the branch's chat by its ID, and pushes nothing; absent for a live branch, and for none.
+	BranchArchived *bool `json:"branchArchived,omitempty"`
+
 	// Conversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 	Conversation *MyTaskConversation `json:"conversation,omitempty"`
 
@@ -4504,7 +4522,7 @@ type Task struct {
 	// Run The number of the job's run it is, in its repository, for a task of kind job; absent for any other, and once the run is gone.
 	Run *int64 `json:"run,omitempty"`
 
-	// Sha The commit it works at, such as the head a review task reviews; absent for none.
+	// Sha The commit it works at, and pushes nothing from: the head a review task reviews, a job's run's commit, or the head an archived branch was archived at, for a task asked in its chat; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
 	// SpentUSD What it spent so far, at its organization's prices, in US dollars such as 0.42.

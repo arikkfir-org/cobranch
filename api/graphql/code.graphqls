@@ -651,6 +651,18 @@ type Commit {
   reviews: [Review!]!
   "The push that first brought it; Repository.commit alone answers it, and null elsewhere."
   push: Push
+  "The branch that brought it, live or archived; null when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good."
+  branch: CommitBranch
+}
+
+"The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch)."
+type CommitBranch {
+  "The branch's ID, which outlives its name."
+  id: ID!
+  "Its name, without refs/heads/; an archived branch's name may belong to a live one by now."
+  name: String!
+  "Whether it is archived."
+  archived: Boolean!
 }
 
 "A principal's verdict on a commit, such as ci/build passing. It belongs to the commit, so every branch at that commit shows it; a commit holds at most one of each name, which only its principal changes."

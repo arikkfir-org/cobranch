@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/code/codetest"
@@ -257,6 +259,31 @@ func TestCommitAPI(t *testing.T) {
 					t.Errorf("commits = %s", body)
 				}
 			}},
+		{name: "a commit no branch brought leaves its branch out", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if decode[Commit](t, body).Branch != nil || strings.Contains(string(body), `"branch"`) {
+					t.Errorf("commit = %s, want no branch", body)
+				}
+			}},
+		{name: "a commit with the branch that brought it, live", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
+			before: broughtBy(code.CommitBranch{ID: liveSSO, Name: "add-sso"}), wantStatus: 200, check: cameWith(liveSSO, "add-sso", false)},
+		{name: "a commit with the branch that brought it, archived", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
+			before: broughtBy(code.CommitBranch{ID: archivedSSO, Name: "add-sso", Archived: true}), wantStatus: 200, check: cameWith(archivedSSO, "add-sso", true)},
+		{name: "a list's commits come with their branches", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits?limit=1"),
+			before: broughtBy(code.CommitBranch{ID: archivedSSO, Name: "add-sso", Archived: true}), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[commitPage](t, body).Commits
+				if len(got) != 1 || got[0].Branch == nil || got[0].Branch.Id != archivedSSO || !got[0].Branch.Archived {
+					t.Errorf("commits = %s, want c with archived add-sso", body)
+				}
+			}},
+		{name: "a Member who doesn't read it learns no branch", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
+			before: broughtBy(code.CommitBranch{ID: archivedSSO, Name: "add-sso", Archived: true}), wantStatus: 404, wantCode: "repository.not_found",
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if strings.Contains(string(body), "add-sso") || strings.Contains(string(body), archivedSSO.String()) {
+					t.Errorf("answer = %s, which names the branch", body)
+				}
+			}},
 		{name: "a commit the repository doesn't hold", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("e")),
 			wantStatus: 404, wantCode: "commit.not_found"},
 		{name: "an abbreviated name", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/cccccc"),
@@ -266,6 +293,27 @@ func TestCommitAPI(t *testing.T) {
 		{name: "a token with repo.read alone reads it", viewer: oliviaToken("repo.read"), method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
 			wantStatus: 200},
 	})
+}
+
+// liveSSO and archivedSSO are the IDs of branches add-sso, the live one and the one archived before it.
+var liveSSO, archivedSSO = uuid.New(), uuid.New()
+
+// broughtBy readies the fixture with website's commit c brought by branch.
+func broughtBy(branch code.CommitBranch) func(f *orgFixture) {
+	return func(f *orgFixture) {
+		c := f.codeStore.Commits[f.website.ID][shaOf("c")]
+		c.Branch = &branch
+		f.codeStore.Commits[f.website.ID][shaOf("c")] = c
+	}
+}
+
+// cameWith checks that the commit answered came with the branch of id and name, archived or not.
+func cameWith(id uuid.UUID, name string, archived bool) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		if b := decode[Commit](t, body).Branch; b == nil || b.Id != id || b.Name != name || b.Archived != archived {
+			t.Errorf("commit = %s, want it brought by %s %s, archived %t", body, name, id, archived)
+		}
+	}
 }
 
 // asked checks that the Git server was asked for one merge of feature at d, by method, for Olivia, past main's

@@ -33,13 +33,13 @@ WHERE packs.state <> 'active';
 INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
 VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged_heads, @peeled);
 
--- InsertCommit records a commit a push brought, unless another push brought it first; the push worker fills in its
--- author's and committer's principals.
+-- InsertCommit records a commit a push brought, with the branch it brought it to, unless another push brought it
+-- first; the push worker fills in its author's and committer's principals.
 -- name: InsertCommit :batchexec
 INSERT INTO commits (repo_id, sha, org_id, tree, parents, message, author_name, author_email, authored_at, author_zone,
-    committer_name, committer_email, committed_at, committer_zone, signature, first_push_id)
+    committer_name, committer_email, committed_at, committer_zone, signature, first_push_id, first_branch_id)
 VALUES (@repo_id, @sha, @org_id, @tree, @parents, @message, @author_name, @author_email, @authored_at, @author_zone,
-    @committer_name, @committer_email, @committed_at, @committer_zone, @signature, @first_push_id)
+    @committer_name, @committer_email, @committed_at, @committer_zone, @signature, @first_push_id, sqlc.narg(first_branch_id))
 ON CONFLICT (repo_id, sha) DO NOTHING;
 
 -- EmailPrincipal finds who holds an email, whether verified, and whether they sign in: a principal with no identity is

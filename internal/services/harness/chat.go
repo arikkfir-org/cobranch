@@ -51,6 +51,8 @@ func (r *run) chat() (Chat, bool) {
 		return Chat{}, false
 	case c != nil:
 		return Chat{InConversation: true, Repo: c.RepoSlug, AgentID: c.AgentID}, true
+	case t.Branch != "" && r.work.BranchArchived:
+		return Chat{Repo: t.RepoSlug, Branch: t.Branch, ArchivedBranchID: t.BranchID}, true
 	case t.Branch != "":
 		return Chat{Repo: t.RepoSlug, Branch: t.Branch}, true
 	case r.work.IssueNumber != 0:

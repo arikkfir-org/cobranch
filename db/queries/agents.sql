@@ -58,6 +58,10 @@ SELECT slug FROM repositories WHERE id = @id AND org_id = @org_id;
 SELECT id, name FROM branches
 WHERE repo_id = @repo_id AND archived_at IS NULL AND (id = sqlc.narg(id)::uuid OR (sqlc.narg(id)::uuid IS NULL AND name = @name));
 
+-- ArchivedTaskBranch finds one of a repository's archived branches for a task, by ID, with the head it was archived at.
+-- name: ArchivedTaskBranch :one
+SELECT name, head FROM branches WHERE repo_id = @repo_id AND id = @id AND archived_at IS NOT NULL;
+
 -- ThreadBranch answers the branch a chat thread belongs to.
 -- name: ThreadBranch :one
 SELECT branch_id FROM chat_threads WHERE id = $1;

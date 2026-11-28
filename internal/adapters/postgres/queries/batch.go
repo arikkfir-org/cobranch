@@ -20,9 +20,9 @@ var (
 
 const insertCommit = `-- name: InsertCommit :batchexec
 INSERT INTO commits (repo_id, sha, org_id, tree, parents, message, author_name, author_email, authored_at, author_zone,
-    committer_name, committer_email, committed_at, committer_zone, signature, first_push_id)
+    committer_name, committer_email, committed_at, committer_zone, signature, first_push_id, first_branch_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-    $11, $12, $13, $14, $15, $16)
+    $11, $12, $13, $14, $15, $16, $17)
 ON CONFLICT (repo_id, sha) DO NOTHING
 `
 
@@ -49,10 +49,11 @@ type InsertCommitParams struct {
 	CommitterZone  string
 	Signature      string
 	FirstPushID    uuid.UUID
+	FirstBranchID  *uuid.UUID
 }
 
-// InsertCommit records a commit a push brought, unless another push brought it first; the push worker fills in its
-// author's and committer's principals.
+// InsertCommit records a commit a push brought, with the branch it brought it to, unless another push brought it
+// first; the push worker fills in its author's and committer's principals.
 func (q *Queries) InsertCommit(ctx context.Context, arg []InsertCommitParams) *InsertCommitBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {
@@ -73,6 +74,7 @@ func (q *Queries) InsertCommit(ctx context.Context, arg []InsertCommitParams) *I
 			a.CommitterZone,
 			a.Signature,
 			a.FirstPushID,
+			a.FirstBranchID,
 		}
 		batch.Queue(insertCommit, vals...)
 	}

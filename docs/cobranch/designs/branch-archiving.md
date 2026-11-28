@@ -187,7 +187,7 @@ archive:
 | Finished runs, their annotations | Kept; logs for as long as the installation keeps logs | The Jobs tab, as it was |
 | Scheduled and manual jobs | None start on it; Run is not offered | |
 | Agent tasks working on it | A person's Archive names them and cancels them once confirmed; the policy waits for them | Each task's page stays, linked from the conversation |
-| Its conversation | Stays open: threads, messages and resolving. A question to an agent there is refused (`ask.archived`) until agents read archived branches ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)); then they read the branch at its head and push nothing | Read and written, as on a live branch |
+| Its conversation | Stays open: threads, messages and resolving. A question to an agent there asks for a task that reads the branch at its head and pushes nothing ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)) | Read and written, as on a live branch |
 | Reviews and approvals | Refused with 409: there is nothing left to merge | Shown as they were |
 | Linked issue | The link stays; the issue lists the branch as Archived | Linked from the banner |
 
@@ -249,6 +249,11 @@ message. Search across branches is its own discussion, later.
 - **Trace.** Every commit knows the branch its first push brought it to. A commit's page, a file's blame and a line's
   history each link "Came in with `sso-retries`", live or archived, so a line of code leads to the discussion and the
   approvals behind it.
+- **Which branch brought a commit.** The push's transaction records it with the commit: a move of a branch to a commit
+  brings it the push's new commits its head reaches. One that several moves of one push reach came with `main`, when
+  `main` is one of them, since a branch moved with it no longer changes it, and otherwise with the first branch the
+  push moved. A commit pushed again later keeps the branch its first push gave it, so a branch pushed from a stale
+  clone doesn't take an archived branch's commits; one only a tag brought has none.
 - **Search is not in this plan.** Cobranch has no search today, and searching branches, conversations and code deserves
   a scope of its own ([phase 2](product.md#phase-2)). When it comes, it covers archived branches as it does live ones,
   with their state as a filter.
@@ -321,7 +326,7 @@ No new permission and no change to any role.
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
 | `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
-| `GET …/commits/{sha}` | Gains `branch`: the branch that brought the commit, live or archived |
+| `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
 | GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`; mutations `archiveBranch`, `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events | `branch.archived`, `branch.restored`, `branch.deleted` |
@@ -332,7 +337,7 @@ No new permission and no change to any role.
 | Table | Change |
 | --- | --- |
 | `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy), migration 00090); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
-| `commits` | `first_branch`, the branch its first push brought it to, written by the push worker and backfilled from `pushes` |
+| `commits` | `first_branch_id`, the branch its first push brought it to, written with the commit by the push's transaction and, for commits pushed before, backfilled from `pushes` by migration 00089: the branch of the move's name that lived when the push was recorded. Commits the previous release's Git servers record while the new ones roll out have none |
 | `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
 | `settings_files` | Unchanged: the JSON it keeps of a `/cobranch.yaml` gains `archive`, `mergedAfterSeconds` and `inactiveAfterSeconds` (null for never), read through `main`'s `settings_blob`; a file kept before has none and reads as the default |
 | `principals` | One built-in row, Cobranch (kind `installation`, `00000000-0000-7000-8000-000000000002`), that archives by the policy (migration 00090) |
@@ -370,7 +375,7 @@ Every table keeps its row-level security policy; migration numbers come from the
 | Someone without `repo.read` traces a commit | 404, as for the repository itself |
 | A leaked secret sits in an archived branch | Rotate it. Deleting the branch for good removes the record; its commits are still served by SHA until Cobranch prunes |
 | Someone posts in an archived branch years later | Its participants are notified as on a live branch; the banner still says archived, and nothing posted reopens it |
-| An agent is asked for work in an archived branch's conversation | Refused (`ask.archived`) until agents read archived branches ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)); then it reads the branch at its head and answers, pushing nothing there. Work that needs pushes starts by restoring the branch |
+| An agent is asked for work in an archived branch's conversation | It reads the branch at its head, fetched by the commit since no ref reaches it, and answers in that conversation; its token is refused `repo.push`, `repo.merge` and `repo.bypass`, so it pushes nothing there ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)). Work that needs pushes starts by restoring the branch |
 | The organization is deleted | Archived branches go with their repositories; there is nothing left to tear down for them |
 
 ## Slices
