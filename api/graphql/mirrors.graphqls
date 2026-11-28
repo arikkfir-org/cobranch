@@ -41,7 +41,7 @@ enum MirrorOnDrift {
 
 "Whether a mirror syncs."
 enum MirrorState {
-  "Its first sync found a remote that already holds branches or tags it would move or delete, and waits for someone to confirm its plan."
+  "Its first sync found a remote that already holds refs it would move or delete, and waits for someone to confirm its plan."
   WAITING
   ACTIVE
   PAUSED

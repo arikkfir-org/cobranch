@@ -4272,7 +4272,7 @@ func (e MirrorProtection) MarshalJSON() ([]byte, error) {
 type MirrorState string
 
 const (
-	// Its first sync found a remote that already holds branches or tags it would move or delete, and waits for someone to confirm its plan.
+	// Its first sync found a remote that already holds refs it would move or delete, and waits for someone to confirm its plan.
 	MirrorStateWaiting MirrorState = "WAITING"
 	MirrorStateActive  MirrorState = "ACTIVE"
 	MirrorStatePaused  MirrorState = "PAUSED"

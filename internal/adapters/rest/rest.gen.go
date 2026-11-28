@@ -3216,7 +3216,7 @@ type Mirror struct {
 	// SshHostKey The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
 	SshHostKey *string `json:"sshHostKey,omitempty"`
 
-	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds branches or tags it would move or delete, and syncs only once someone confirms its plan.
+	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
 	State MirrorState `json:"state"`
 
 	// Sync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -3254,7 +3254,7 @@ type MirrorOnDrift string
 // MirrorProtection How the remote is kept read-only, its host refuses every write but Cobranch's, Cobranch can't tell, or the host's protection was found missing.
 type MirrorProtection string
 
-// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds branches or tags it would move or delete, and syncs only once someone confirms its plan.
+// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
 type MirrorState string
 
 // MirrorSync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.

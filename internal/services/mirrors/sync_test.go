@@ -121,7 +121,7 @@ type syncCase struct {
 func syncCases() []syncCase {
 	main := []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}
 	movesMain := []mirrors.Command{{Ref: "refs/heads/main", Old: sha("b"), New: sha("a")}}
-	notEmpty := "The remote already holds branches or tags that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
+	notEmpty := "The remote already holds refs that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	return []syncCase{
 		{name: "a first sync onto an empty remote", want: mirrors.Outcome{Synced: true, Checked: true}, wantPush: true},
 		{name: "a first sync onto a remote that holds the same", set: func(f *syncFixture) { f.remote = main },
@@ -147,8 +147,8 @@ func syncCases() []syncCase {
 			f.claimed.Attempts, f.listErr = 2, &mirrors.RemoteError{Message: "The remote refused the mirror's credential."}
 		}, want: mirrors.Outcome{Reason: "The remote refused the mirror's credential."}, wantRetry: 4 * time.Minute},
 		{name: "a remote that moved under the push is synced again at once", set: func(f *syncFixture) {
-			f.pushErr = &mirrors.RemoteError{Message: "The remote's branches or tags moved while the mirror synced.", Moved: true}
-		}, want: mirrors.Outcome{Checked: true, Reason: "The remote's branches or tags moved while the mirror synced."}, wantPush: true, wantAtOnce: true},
+			f.pushErr = &mirrors.RemoteError{Message: "The remote's refs moved while the mirror synced.", Moved: true}
+		}, want: mirrors.Outcome{Checked: true, Reason: "The remote's refs moved while the mirror synced."}, wantPush: true, wantAtOnce: true},
 		{name: "a remote that takes the push and holds something else", set: func(f *syncFixture) { f.keeps = true },
 			want: mirrors.Outcome{Checked: true, Reason: "The remote doesn't hold what was pushed to it."}, wantPush: true, wantAtOnce: true},
 		{name: "a repository that can't be read fails without saying why", set: func(f *syncFixture) { f.snapshotErr = errors.New("the bucket is down") },

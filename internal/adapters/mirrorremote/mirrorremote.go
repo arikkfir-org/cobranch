@@ -226,7 +226,7 @@ var refusals = []struct{ said, message string }{
 // refusal is the *mirrors.RemoteError of a git command that failed, from what it printed.
 func refusal(stdout, stderr string) error {
 	if strings.Contains(stdout, "(stale info)") || strings.Contains(stderr, "(stale info)") {
-		return &mirrors.RemoteError{Message: "The remote's branches or tags moved while the mirror synced.", Moved: true}
+		return &mirrors.RemoteError{Message: "The remote's refs moved while the mirror synced.", Moved: true}
 	}
 	for _, known := range refusals {
 		if strings.Contains(stderr, known.said) {

@@ -166,7 +166,7 @@ func PlanID(commands []Command) string {
 const (
 	reasonNoSecret   = "The mirror's secret was deleted: give it another."
 	reasonNotGranted = "The mirror may not read its secret: someone who may grant secrets grants it Secret reader on it."
-	reasonNotEmpty   = "The remote already holds branches or tags that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
+	reasonNotEmpty   = "The remote already holds refs that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	reasonNotEqual   = "The remote doesn't hold what was pushed to it."
 )
 

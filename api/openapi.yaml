@@ -11073,7 +11073,7 @@ components:
         state:
           type: string
           enum: [waiting, active, paused]
-          description: Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds branches or tags it would move or delete, and syncs only once someone confirms its plan.
+          description: Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
         sync:
           type: string
           enum: [pending, syncing, in_sync, failed]
