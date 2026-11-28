@@ -78,8 +78,8 @@ type RunsQuery struct {
 	SHA    string
 	Job    string
 	Branch string
-	// BranchID tells a branch from another of its name archived before it; uuid.Nil for any.
-	BranchID uuid.UUID
+	// BranchID tells a branch from another of its name archived before it; nil for any.
+	BranchID *uuid.UUID
 	States   []jobs.State
 	Query    string
 	Before   int64

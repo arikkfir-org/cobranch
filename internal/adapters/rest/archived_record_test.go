@@ -137,6 +137,8 @@ func TestListRunsOfABranchByIDAPI(t *testing.T) {
 			wantHeader: http.Header{"Link": {`<?branchID=` + archivedID(1).String() + `&cursor=3&limit=1>; rel="next"`}}},
 		{name: "a branch that is none has none", viewer: withArchivedRecord(olivia), method: "GET",
 			path: fixed(runsPath + "?branchID=" + archivedID(9).String()), wantStatus: 200, check: wantNumbers("runs")},
+		{name: "the zero ID is no branch's", viewer: withArchivedRecord(olivia), method: "GET",
+			path: fixed(runsPath + "?branchID=" + uuid.Nil.String()), wantStatus: 200, check: wantNumbers("runs")},
 		{name: "an ID that is none", viewer: withArchivedRecord(olivia), method: "GET", path: fixed(runsPath + "?branchID=one"), wantStatus: 400},
 	})
 }

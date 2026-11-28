@@ -319,7 +319,7 @@ No new permission and no change to any role.
 | --- | --- |
 | `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy)); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
 | `commits` | `first_branch`, the branch its first push brought it to, written by the push worker and backfilled from `pushes` |
-| `environments`, `runs` | Name their branch by its row where they name it by its name alone, so an archived branch's page lists its own and never a later namesake's |
+| `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
 | `merge_requirements`' sibling | The parsed `archive` policy, replaced by the push that moves `main`, as requirements are |
 
 Every table keeps its row-level security policy; migration numbers come from the registry when each slice starts.

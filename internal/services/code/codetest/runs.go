@@ -62,7 +62,7 @@ func (s *Store) runKept(q code.RunsQuery, r code.Run) bool {
 	branch, _ := strings.CutPrefix(r.Ref, "refs/heads/")
 	query := strings.ToLower(q.Query)
 	return (q.SHA == "" || r.SHA == q.SHA) && (q.Job == "" || r.Job.DisplayName == q.Job) && (q.Branch == "" || r.Ref == "refs/heads/"+q.Branch) &&
-		(q.BranchID == uuid.Nil || s.ranOn(q.BranchID, r)) &&
+		(q.BranchID == nil || s.ranOn(*q.BranchID, r)) &&
 		(len(q.States) == 0 || slices.Contains(q.States, r.State)) &&
 		(query == "" || strings.Contains(strings.ToLower(r.Job.DisplayName), query) || strings.Contains(strings.ToLower(branch), query) ||
 			strings.HasPrefix(r.SHA, query))

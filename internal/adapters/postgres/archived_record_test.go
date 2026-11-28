@@ -45,10 +45,11 @@ func TestCodeStoreReadsAnArchivedBranchRecord(t *testing.T) {
 		{name: "the archived branch's", branchID: first.ID, want: func(line string) bool { return lineAt(line, "feature/login@b") }},
 		{name: "the branch that took its name", branchID: again.ID, want: func(line string) bool { return lineAt(line, "feature/login@c") }},
 		{name: "a branch that is none", branchID: uuid.New(), want: func(string) bool { return false }},
+		{name: "the zero ID, which is no branch's", branchID: uuid.Nil, want: func(string) bool { return false }},
 	}
 	for _, tt := range tests {
 		want := slices.DeleteFunc(slices.Clone(all), func(line string) bool { return !tt.want(line) })
-		q := code.RunsQuery{BranchID: tt.branchID, Limit: 100}
+		q := code.RunsQuery{BranchID: &tt.branchID, Limit: 100}
 		list, err := f.c.Runs(ctx, repo, q)
 		if err != nil {
 			t.Fatal(err)

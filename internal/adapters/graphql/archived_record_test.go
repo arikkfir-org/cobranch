@@ -84,6 +84,7 @@ func TestRunsOfABranchByIDQuery(t *testing.T) {
 		{name: "an archived branch's, without those of its name before it", viewer: olivia, document: list(archivedID(1).String()),
 			want: []string{`"runs":{"runs":[{"number":3},{"number":2}],"total":2}`}},
 		{name: "a branch that is none has none", viewer: olivia, document: list(archivedID(9).String()), want: []string{`"runs":{"runs":[],"total":0}`}},
+		{name: "the zero ID is no branch's", viewer: olivia, document: list(uuid.Nil.String()), want: []string{`"runs":{"runs":[],"total":0}`}},
 		{name: "an ID that is none", viewer: olivia, document: list("one"), wantCode: notFound, wantReason: "branch.not_found"},
 	})
 }

@@ -107,9 +107,11 @@ func (r *repositoryResolver) Runs(ctx context.Context, obj *Repository, sha *str
 	}
 	q := code.RunsQuery{SHA: orEmpty(sha), Job: orEmpty(job), Branch: orEmpty(branch), Query: orEmpty(query), Before: before, Limit: first}
 	if branchID != nil {
-		if q.BranchID, err = parseID(ctx, *branchID, "branch"); err != nil {
+		id, err := parseID(ctx, *branchID, "branch")
+		if err != nil {
 			return nil, err
 		}
+		q.BranchID = &id
 	}
 	for _, st := range states {
 		q.States = append(q.States, jobs.State(strings.ToLower(string(st))))

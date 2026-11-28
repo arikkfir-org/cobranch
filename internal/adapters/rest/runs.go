@@ -120,9 +120,7 @@ func runsQuery(p ListRunsParams) (code.RunsQuery, error) {
 		}
 		q.Before = before
 	}
-	if p.BranchID != nil {
-		q.BranchID = *p.BranchID
-	}
+	q.BranchID = p.BranchID
 	if p.Limit != nil {
 		q.Limit = *p.Limit
 	}
