@@ -15,6 +15,7 @@ import (
 	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/egress"
 	"cobranch.dev/internal/adapters/gitserver"
+	"cobranch.dev/internal/adapters/mirrormetrics"
 	"cobranch.dev/internal/adapters/mirrorremote"
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/adapters/pushworker"
@@ -99,7 +100,11 @@ func mirrorSyncer(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Po
 	credentials := secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(postgres.NewOrgStore(pool)), box)
 	// A lease outlasts the longest sync: a listing, a push and the listing that checks it.
 	lease := 2*cfg.ListTimeout + cfg.PushTimeout + time.Minute
-	return mirrors.NewSyncer(postgres.NewMirrorStore(pool), gitservice(pool), credentials, remotes,
+	store, err := mirrormetrics.Observe(nil, postgres.NewMirrorStore(pool))
+	if err != nil {
+		return nil, fmt.Errorf("setting up the mirrors' metrics: %w", err)
+	}
+	return mirrors.NewSyncer(store, gitservice(pool), credentials, remotes,
 		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax,
 			ReconcileInterval: cfg.ReconcileInterval}), nil
 }

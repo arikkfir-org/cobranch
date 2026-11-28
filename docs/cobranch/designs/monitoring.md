@@ -11,7 +11,8 @@ chart](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8) · Built by
 
 Cobranch measures what its pages cost: how long each Console page takes to show and how many throwaway repositories it
 builds, how long each REST route and GraphQL field takes, what each throwaway repository costs in time and disk, and how
-often the Git server’s pack cache hits. Every workload exports these metrics through OpenTelemetry to whatever the
+often the Git server’s pack cache hits. It also counts how [mirrors](remote-mirrors.md) do: their syncs by how they end,
+what others wrote to their remotes, and how far the one furthest behind is. Every workload exports these metrics through OpenTelemetry to whatever the
 operator runs, pushed over OTLP or scraped from Prometheus’s format, and an operator who sets nothing sees no change.
 
 ## Scope
@@ -55,6 +56,10 @@ Choices beyond the issue are collected under [Decisions](#decisions).
 | `cobranch.git.pack_cache.lookups` | Counter, `{lookup}` | `cobranch.git.pack_cache.result` | Git server | How often the pack cache holds the pack a repository links: its hit rate |
 | `cobranch.git.pack_cache.usage` | Gauge, By | | Git server | How full each pod's pack cache is |
 | `cobranch.git.pack_cache.limit` | Gauge, By | | Git server | What the cache keeps before it evicts (`gitServer.cache.size`) |
+| `cobranch.mirror.syncs` | Counter, `{sync}` | `cobranch.mirror.sync.result`, `cobranch.mirror.sync.trigger` | Mirror worker | How many syncs of mirrors end how, checks that found nothing to do included |
+| `cobranch.mirror.drift` | Counter, `{ref}` | | Mirror worker | How many refs of mirrors' remotes someone else wrote |
+| `cobranch.mirror.count` | Gauge, `{mirror}` | `cobranch.mirror.standing` | Mirror worker | How many mirrors the installation has, by where they stand |
+| `cobranch.mirror.lag` | Gauge, s | | Mirror worker | How long the mirror furthest behind its repository has been behind |
 
 Every metric carries the workload's resource, as traces do: `service.name` the workload, `service.namespace`,
 `service.version` and whatever `OTEL_RESOURCE_ATTRIBUTES` adds, such as `deployment.environment.name`.
@@ -68,6 +73,9 @@ Every metric carries the workload's resource, as traces do: `service.name` the w
 | `cobranch.graphql.field` | A root field of `Query` or `Mutation`, as the schema names it |
 | `cobranch.git.pack_cache.result` | `hit`, the cache held the pack; `miss`, it downloaded the pack or waited on another request's download of it |
 | `cobranch.git.operation` | `tree`, `blob`, `raw`, `log` and `diff`, the internal call's reads, and `merge`, its merges; `info-refs`, the refs an HTTPS client asks for first; `upload-pack`, a clone's or a fetch's pack, and `receive-pack`, a push, over HTTPS or SSH |
+| `cobranch.mirror.sync.result` | `synced`, the remote holds what the repository held; `failed`; `waiting`, the mirror waits for someone to confirm its plan |
+| `cobranch.mirror.sync.trigger` | `push`, a change to the repository's refs; `reconcile`, the scheduled check; `request`, someone's Sync now; `change`, a change to the mirror |
+| `cobranch.mirror.standing` | `in_sync`, `pending`, `syncing` and `failed`, an active mirror's sync; `waiting` and `paused`, the state of one that isn't active |
 
 ## A page view
 
@@ -149,6 +157,8 @@ Every other OTLP setting is OpenTelemetry’s own: endpoint, headers, certificat
 | Is a commit-graph per snapshot worth building? | `http.server.request.duration` of `/v1/orgs/{org}/repos/{repo}/commits` growing with history pages, and `repository.commits` page times |
 | Is the pack cache big enough? | `cobranch.git.pack_cache.lookups`' hit rate, with `usage` against `limit` |
 | What do throwaway repositories cost? | `cobranch.git.workspace.duration` and `cobranch.git.workspace.size` by operation, and their count |
+| Is a mirror stuck? | `cobranch.mirror.count` with standing `failed` above zero for longer than a retry takes, or `cobranch.mirror.lag` growing; the mirror's history says which and why |
+| Does anyone write to the mirrors' remotes? | `cobranch.mirror.drift`'s rate, which is zero while Cobranch alone writes there |
 
 ## Decisions
 

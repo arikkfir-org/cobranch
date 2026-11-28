@@ -449,3 +449,21 @@ func (s *MirrorStore) Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, p
 	})
 	return out, err
 }
+
+// Standings counts every organization's mirrors by where they stand, with the lag of the active one furthest behind
+// its repository: what the mirror worker's metrics report.
+func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) {
+	rows, err := s.db.Everywhere(mirrorStandings).MirrorStandings(ctx)
+	if err != nil {
+		return mirrors.Standings{}, fmt.Errorf("counting the mirrors: %w", err)
+	}
+	out := mirrors.Standings{MirrorCounts: map[mirrors.Standing]int64{}}
+	for _, r := range rows {
+		standing := mirrors.Standing(r.Standing)
+		out.MirrorCounts[standing] = r.MirrorCount
+		if lag := time.Duration(r.LagSeconds * float64(time.Second)); standing != mirrors.StandingWaiting && standing != mirrors.StandingPaused {
+			out.Lag = max(out.Lag, lag)
+		}
+	}
+	return out, nil
+}

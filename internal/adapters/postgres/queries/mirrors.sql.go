@@ -25,6 +25,7 @@ UPDATE mirrors SET url = $1, username = $2, secret_id = $3::uuid, ssh_host_key =
                   ELSE due_at END,
     due_trigger = CASE WHEN $9::text <> 'paused' AND ($8::bool OR state = 'paused') THEN 'change' ELSE due_trigger END,
     remote_refs = CASE WHEN url <> $1 THEN NULL ELSE remote_refs END,
+    behind_since = CASE WHEN $8::bool THEN coalesce(behind_since, now()) ELSE behind_since END,
     lease_until = CASE WHEN $8::bool OR $9::text = 'paused' THEN NULL ELSE lease_until END,
     attempts = CASE WHEN $8::bool THEN 0 ELSE attempts END,
     sync = CASE WHEN $8::bool THEN 'pending' ELSE sync END,
@@ -280,7 +281,9 @@ UPDATE mirrors SET lease_until = NULL,
                   ELSE $8::timestamptz END,
     due_trigger = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN 'push'
                        WHEN $4::bool THEN 'reconcile' ELSE due_trigger END,
-    remote_refs = coalesce($9::jsonb, remote_refs)
+    remote_refs = coalesce($9::jsonb, remote_refs),
+    behind_since = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
+                        WHEN $4::bool THEN NULL ELSE behind_since END
 WHERE id = $10 AND lease_until = $11
 `
 
@@ -645,6 +648,40 @@ func (q *Queries) MirrorPlan(ctx context.Context, id uuid.UUID) (MirrorPlanRow, 
 	return i, err
 }
 
+const mirrorStandings = `-- name: MirrorStandings :many
+SELECT (CASE WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
+    coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
+FROM mirrors GROUP BY 1
+`
+
+type MirrorStandingsRow struct {
+	Standing    string
+	MirrorCount int64
+	LagSeconds  float64
+}
+
+// MirrorStandings counts every organization's mirrors by where they stand, a paused or waiting one by its state and an
+// active one by its sync, with how long the one furthest behind its repository has been.
+func (q *Queries) MirrorStandings(ctx context.Context) ([]MirrorStandingsRow, error) {
+	rows, err := q.db.Query(ctx, mirrorStandings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MirrorStandingsRow
+	for rows.Next() {
+		var i MirrorStandingsRow
+		if err := rows.Scan(&i.Standing, &i.MirrorCount, &i.LagSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mirrorSyncs = `-- name: MirrorSyncs :many
 SELECT id, trigger, generation, started_at, finished_at, created_count, moved_count, deleted_count, drift, result, reason
 FROM mirror_syncs
@@ -876,7 +913,7 @@ func (q *Queries) SyncMirror(ctx context.Context, actorID uuid.UUID, iD uuid.UUI
 }
 
 const wantMirrors = `-- name: WantMirrors :exec
-UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push',
+UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push', behind_since = coalesce(behind_since, now()),
     due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
     sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END

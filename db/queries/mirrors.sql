@@ -59,6 +59,7 @@ UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secre
                   ELSE due_at END,
     due_trigger = CASE WHEN @state::text <> 'paused' AND (@stale::bool OR state = 'paused') THEN 'change' ELSE due_trigger END,
     remote_refs = CASE WHEN url <> @url THEN NULL ELSE remote_refs END,
+    behind_since = CASE WHEN @stale::bool THEN coalesce(behind_since, now()) ELSE behind_since END,
     lease_until = CASE WHEN @stale::bool OR @state::text = 'paused' THEN NULL ELSE lease_until END,
     attempts = CASE WHEN @stale::bool THEN 0 ELSE attempts END,
     sync = CASE WHEN @stale::bool THEN 'pending' ELSE sync END,
@@ -88,7 +89,7 @@ DELETE FROM grants WHERE principal_id = @principal_id AND scope = 'secret';
 -- WantMirrors marks the repository's mirrors behind it, as its refs move: each wants one generation more, and an
 -- active one is due two seconds on at the latest, so a burst of pushes is one sync.
 -- name: WantMirrors :exec
-UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push',
+UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push', behind_since = coalesce(behind_since, now()),
     due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
     sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
@@ -132,7 +133,9 @@ UPDATE mirrors SET lease_until = NULL,
                   ELSE sqlc.narg(due_at)::timestamptz END,
     due_trigger = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN 'push'
                        WHEN @synced::bool THEN 'reconcile' ELSE due_trigger END,
-    remote_refs = coalesce(sqlc.narg(remote_refs)::jsonb, remote_refs)
+    remote_refs = coalesce(sqlc.narg(remote_refs)::jsonb, remote_refs),
+    behind_since = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
+                        WHEN @synced::bool THEN NULL ELSE behind_since END
 WHERE id = @id AND lease_until = @lease_until;
 
 -- MirrorPlan reads what a mirror's first sync waits to do on its remote, as the worker last found it.
@@ -170,3 +173,10 @@ FROM mirror_syncs
 WHERE mirror_id = @mirror_id
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (finished_at, id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))
 ORDER BY finished_at DESC, id DESC LIMIT @row_limit;
+
+-- MirrorStandings counts every organization's mirrors by where they stand, a paused or waiting one by its state and an
+-- active one by its sync, with how long the one furthest behind its repository has been.
+-- name: MirrorStandings :many
+SELECT (CASE WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
+    coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
+FROM mirrors GROUP BY 1;
