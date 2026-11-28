@@ -50,7 +50,7 @@ urls:
   # ssh://git@git.cobranch.example.com, or ssh://git@cobranch.example.com:2222. With it and git, the Git server also
   # serves SSH, behind its Service of gitServer.ssh.service, and the Console shows clone URLs under it too. No route
   # reaches it: give the Service a LoadBalancer, or route TCP to it yourself.
-  gitSsh: ""
+  gitSSH: ""
 
 # Sign-in (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/sign-in-and-organizations.md). Without a provider, the Console
 # says that sign-in isn't set up yet.
@@ -62,7 +62,7 @@ auth:
   #   - id: google
   #     name: Google
   #     preset: google
-  #     clientId: 1234.apps.googleusercontent.com
+  #     clientID: 1234.apps.googleusercontent.com
   #     clientSecret:
   #       secretName: cobranch-google
   #       key: client-secret
@@ -114,10 +114,10 @@ blob:
   url: ""
   # The store objects move from, named as url names one, while an installation moves its packs into url's: the Git
   # server reads from it what url's store lacks, and maintenance copies it over every hour and logs how many objects
-  # are left. Once a run logs that none are, remove moveFromUrl, and delete the old store when you like: nothing deletes
+  # are left. Once a run logs that none are, remove moveFromURL, and delete the old store when you like: nothing deletes
   # it for you. A file:// store must be on blob.volume, under mountPath, and lasting: on an emptyDir, each pod's own,
   # maintenance never sees the Git server's packs, so the chart refuses it.
-  moveFromUrl: ""
+  moveFromURL: ""
   # A Secret whose keys become the Git server's and maintenance's environment, for credentials the URL's driver reads
   # (such as AWS_ACCESS_KEY_ID). Prefer the cloud's workload identity: serviceAccount.annotations.
   envFromSecret: ""
@@ -261,7 +261,7 @@ gitServer:
   # cache.size by a few maxPushSize.
   storage:
     sizeLimit: 16Gi
-  # SSH, with urls.gitSsh.
+  # SSH, with urls.gitSSH.
   ssh:
     # The Service SSH clients reach the Git server through, on port 22 or yours: ClusterIP for a route of yours, or
     # LoadBalancer, with your cloud's annotations, to reach it directly.

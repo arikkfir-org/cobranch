@@ -65,14 +65,14 @@ func TestAddProvider(t *testing.T) {
 		wantCode     string
 		wantLocation string
 	}{
-		{name: "an issuer", body: `{"id":"auth0","name":"Auth0","issuer":"https://acme.auth0.com/","clientId":"a","clientSecret":"as"}`,
+		{name: "an issuer", body: `{"id":"auth0","name":"Auth0","issuer":"https://acme.auth0.com/","clientID":"a","clientSecret":"as"}`,
 			wantStatus: 201, wantLocation: "/v1/providers/auth0"},
-		{name: "a preset", body: `{"id":"gsuite","name":"Google Workspace","preset":"google","clientId":"g","clientSecret":"gs"}`,
+		{name: "a preset", body: `{"id":"gsuite","name":"Google Workspace","preset":"google","clientID":"g","clientSecret":"gs"}`,
 			wantStatus: 201, wantLocation: "/v1/providers/gsuite"},
-		{name: "the values' ID", body: `{"id":"google","name":"G","preset":"google","clientId":"g","clientSecret":"gs"}`, wantStatus: 409, wantCode: "provider.taken"},
-		{name: "an added provider's ID", body: `{"id":"okta","name":"O","issuer":"https://acme.okta.com","clientId":"o","clientSecret":"os"}`, wantStatus: 409, wantCode: "provider.taken"},
-		{name: "an issuer that doesn't answer", body: `{"id":"x","name":"X","issuer":"https://down.example.com","clientId":"x","clientSecret":"xs"}`, wantStatus: 400, wantCode: "issuer.unreachable"},
-		{name: "no secret", body: `{"id":"x","name":"X","issuer":"https://x.example.com","clientId":"x","clientSecret":""}`, wantStatus: 400, wantCode: "client_secret.invalid"},
+		{name: "the values' ID", body: `{"id":"google","name":"G","preset":"google","clientID":"g","clientSecret":"gs"}`, wantStatus: 409, wantCode: "provider.taken"},
+		{name: "an added provider's ID", body: `{"id":"okta","name":"O","issuer":"https://acme.okta.com","clientID":"o","clientSecret":"os"}`, wantStatus: 409, wantCode: "provider.taken"},
+		{name: "an issuer that doesn't answer", body: `{"id":"x","name":"X","issuer":"https://down.example.com","clientID":"x","clientSecret":"xs"}`, wantStatus: 400, wantCode: "issuer.unreachable"},
+		{name: "no secret", body: `{"id":"x","name":"X","issuer":"https://x.example.com","clientID":"x","clientSecret":""}`, wantStatus: 400, wantCode: "client_secret.invalid"},
 		{name: "not JSON", body: `{`, wantStatus: 400},
 	}
 	for _, tt := range tests {

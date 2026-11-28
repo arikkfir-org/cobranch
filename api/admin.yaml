@@ -819,7 +819,7 @@ components:
     Provider:
       type: object
       description: An identity provider, never with its client secret.
-      required: [id, name, clientId, source, shadowed]
+      required: [id, name, clientID, source, shadowed]
       properties:
         id:
           type: string
@@ -833,7 +833,7 @@ components:
         preset:
           type: string
           description: A known provider whose issuer it is, such as google.
-        clientId:
+        clientID:
           type: string
         source:
           type: string
@@ -857,7 +857,7 @@ components:
     NewProvider:
       type: object
       description: An identity provider to add, at an issuer or a preset, one of the two.
-      required: [id, name, clientId, clientSecret]
+      required: [id, name, clientID, clientSecret]
       properties:
         id:
           type: string
@@ -872,7 +872,7 @@ components:
           type: string
           description: A known provider instead of an issuer.
           enum: [google]
-        clientId:
+        clientID:
           type: string
         clientSecret:
           type: string
@@ -890,7 +890,7 @@ components:
         preset:
           type: string
           enum: [google]
-        clientId:
+        clientID:
           type: string
         clientSecret:
           type: string

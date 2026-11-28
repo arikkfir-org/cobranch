@@ -37,7 +37,7 @@ func TestRunAuthServer(t *testing.T) {
 		{
 			name: "a Google client, seeding off",
 			env: map[string]string{
-				"COBRANCH_AUTH_PROVIDERS":            `[{"id":"google","name":"Google","preset":"google","clientId":"c"}]`,
+				"COBRANCH_AUTH_PROVIDERS":            `[{"id":"google","name":"Google","preset":"google","clientId":"c"}]`, // the key's older spelling, still read
 				"COBRANCH_AUTH_CLIENT_SECRET_GOOGLE": "s",
 			},
 			requests: []request{
@@ -84,7 +84,7 @@ func TestRunAuthServerConfiguration(t *testing.T) {
 	}{
 		{name: "no URLs", env: map[string]string{}, wantErr: "COBRANCH_CONSOLE_URL and COBRANCH_AUTH_URL"},
 		{name: "a bad policy", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_AUTH_SIGN_UP_POLICY": "everyone"}, wantErr: "not a sign-up policy"},
-		{name: "an unknown preset", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_AUTH_PROVIDERS": `[{"id":"x","preset":"nope","clientId":"c"}]`, "COBRANCH_AUTH_CLIENT_SECRET_X": "s"}, wantErr: "no preset"},
+		{name: "an unknown preset", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_AUTH_PROVIDERS": `[{"id":"x","preset":"nope","clientID":"c"}]`, "COBRANCH_AUTH_CLIENT_SECRET_X": "s"}, wantErr: "no preset"},
 		{name: "a short secrets key", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_SECRETS_KEY": "short"}, wantErr: "COBRANCH_SECRETS_KEY"},
 		{name: "hosts without a parent", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://auth.example"}, wantErr: "naming the session cookie"},
 	}

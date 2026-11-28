@@ -28,7 +28,7 @@ set -- --namespace "$ns" --wait --wait-for-jobs --timeout 5m \
   --set images.backOffice.pullPolicy=Never --set postgresql.image.pullPolicy=Never \
   --set urls.console=https://cobranch.test --set urls.rest=https://cobranch.test/api --set urls.auth=https://cobranch.test/auth \
   --set urls.admin=https://cobranch.test/admin --set urls.backOffice=https://cobranch.test/back-office \
-  --set urls.git=https://cobranch.test/git --set urls.gitSsh=ssh://git@cobranch.test \
+  --set urls.git=https://cobranch.test/git --set urls.gitSSH=ssh://git@cobranch.test \
   --set maintenance.compaction.minPacks=2 \
   --set seed.enabled=true --set 'auth.admins[0]=ada@cobranch.example' --set delivery.inCluster.enabled=true
 password() { kubectl -n "$ns" get secret cobranch-postgresql -o jsonpath='{.data.password}'; }
