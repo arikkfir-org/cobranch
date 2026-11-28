@@ -320,3 +320,53 @@ func TestChatThreadNamesItsReview(t *testing.T) {
 		})
 	}
 }
+
+func TestArchivedChats(t *testing.T) {
+	f := newOrgFixture()
+	var ids chatIDs
+	before := chatStep{name: "a thread started while the branch lived", viewer: olivia,
+		document: `mutation { startChatThread(repositoryID: "{repo}", branch: "feature/login", input: {body: "Why?"}) { id } }`}
+	before.run(t, f, &ids)
+	subj, err := f.chatStore.Subject(t.Context(), f.website.ID, "feature/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := subj.BranchID.String()
+	chat := func(args string) string {
+		return `{ organization(slug: "acme") { repository(slug: "website") { chat(` + args + `) { threads { id messages { body } } } } } }`
+	}
+	(chatStep{name: "a live branch's ID names no archived branch", viewer: olivia, document: chat(`archivedBranchID: "` + live + `"`),
+		want: []string{`"chat":null`}}).run(t, f, &ids)
+	f.chatStore.Archive(subj.BranchID)
+	target := `repositoryID: "{repo}", archivedBranchID: "` + live + `"`
+	steps := []chatStep{
+		{name: "a Reader reads the chat by the branch's ID", viewer: maxAs(auth.RoleReader), document: chat(`archivedBranchID: "` + live + `"`),
+			want: []string{`"id":"{thread}","messages":[{"body":"Why?"}]`}},
+		{name: "a Reader may not post", viewer: maxAs(auth.RoleReader),
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Hi"}) { id } }`, wantCode: forbidden},
+		{name: "a Developer replies: the chat stays open", viewer: maxAs(auth.RoleDeveloper),
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "It moved"}) { id body author { displayName } } }`,
+			want:     []string{`"body":"It moved","author":{"displayName":"Max"}`}},
+		{name: "its author edits it", viewer: maxAs(auth.RoleDeveloper),
+			document: `mutation { editChatMessage(` + target + `, threadID: "{thread}", messageID: "{message}", body: "It moved on") { body } }`,
+			want:     []string{`"body":"It moved on"`}},
+		{name: "its starter resolves the thread", viewer: olivia,
+			document: `mutation { resolveChatThread(` + target + `, threadID: "{thread}", resolved: true) { resolvedBy { displayName } } }`,
+			want:     []string{`"resolvedBy":{"displayName":"Olivia"}`}},
+		{name: "its author deletes the reply", viewer: maxAs(auth.RoleDeveloper),
+			document: `mutation { deleteChatMessage(` + target + `, threadID: "{thread}", messageID: "{message}") }`, want: []string{`"deleteChatMessage":true`}},
+		{name: "a new thread", viewer: olivia, document: `mutation { startChatThread(` + target + `, input: {body: "One more"}) { id } }`, want: []string{`"id":"`}},
+		{name: "its name still finds its chat", viewer: olivia, document: chat(`branch: "feature/login"`), want: []string{`"body":"One more"`}},
+		{name: "named both ways", viewer: olivia, document: chat(`branch: "feature/login", archivedBranchID: "` + live + `"`),
+			wantCode: badUserInput, wantReason: "branch.invalid"},
+		{name: "named neither way", viewer: olivia, document: `mutation { startChatThread(repositoryID: "{repo}", input: {body: "Where?"}) { id } }`,
+			wantCode: badUserInput, wantReason: "branch.invalid"},
+		{name: "an ID that is none", viewer: olivia, document: chat(`archivedBranchID: "login"`), want: []string{`"chat":null`}},
+		{name: "an ID no branch has, changed", viewer: olivia,
+			document: `mutation { startChatThread(repositoryID: "{repo}", archivedBranchID: "` + uuid.NewString() + `", input: {body: "Hi"}) { id } }`,
+			wantCode: notFound, wantReason: "branch.not_found"},
+	}
+	for _, s := range steps {
+		s.run(t, f, &ids)
+	}
+}

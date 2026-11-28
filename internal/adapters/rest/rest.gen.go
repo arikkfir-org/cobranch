@@ -5285,6 +5285,54 @@ type GetArchivedBranchParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// ListArchivedChatThreadsParams defines parameters for ListArchivedChatThreads.
+type ListArchivedChatThreadsParams struct {
+	// Cursor Where the page starts, as the previous page's Link names it; the newest thread when left out. Opaque.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many threads the page holds at most.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetArchivedChatThreadParams defines parameters for GetArchivedChatThread.
+type GetArchivedChatThreadParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// UpdateArchivedChatThreadParams defines parameters for UpdateArchivedChatThread.
+type UpdateArchivedChatThreadParams struct {
+	// IfMatch The ETag of the thread or the message the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+	IfMatch *IfMatchChat `json:"If-Match,omitempty"`
+}
+
+// DeleteArchivedChatMessageParams defines parameters for DeleteArchivedChatMessage.
+type DeleteArchivedChatMessageParams struct {
+	// IfMatch The ETag of the thread or the message the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+	IfMatch *IfMatchChat `json:"If-Match,omitempty"`
+}
+
+// GetArchivedChatMessageParams defines parameters for GetArchivedChatMessage.
+type GetArchivedChatMessageParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// EditArchivedChatMessageParams defines parameters for EditArchivedChatMessage.
+type EditArchivedChatMessageParams struct {
+	// IfMatch The ETag of the thread or the message the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+	IfMatch *IfMatchChat `json:"If-Match,omitempty"`
+}
+
+// ListArchivedChatUpdatesParams defines parameters for ListArchivedChatUpdates.
+type ListArchivedChatUpdatesParams struct {
+	// UpdatesCursor Where the updates start, as listArchivedChatThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
+
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+}
+
 // ListArtifactsParams defines parameters for ListArtifacts.
 type ListArtifactsParams struct {
 	// Kind Only the artifacts of this kind.
@@ -6002,6 +6050,18 @@ type UpdateRepositoryJSONRequestBody = RepositorySettings
 // GrantRepositoryRoleJSONRequestBody defines body for GrantRepositoryRole for application/json ContentType.
 type GrantRepositoryRoleJSONRequestBody GrantRepositoryRoleJSONBody
 
+// StartArchivedChatThreadJSONRequestBody defines body for StartArchivedChatThread for application/json ContentType.
+type StartArchivedChatThreadJSONRequestBody = ChatThreadInput
+
+// UpdateArchivedChatThreadApplicationMergePatchPlusJSONRequestBody defines body for UpdateArchivedChatThread for application/merge-patch+json ContentType.
+type UpdateArchivedChatThreadApplicationMergePatchPlusJSONRequestBody = ChatThreadPatch
+
+// PostArchivedChatMessageJSONRequestBody defines body for PostArchivedChatMessage for application/json ContentType.
+type PostArchivedChatMessageJSONRequestBody = ChatMessageInput
+
+// EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody defines body for EditArchivedChatMessage for application/merge-patch+json ContentType.
+type EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody = ChatMessagePatch
+
 // CreateArtifactJSONRequestBody defines body for CreateArtifact for application/json ContentType.
 type CreateArtifactJSONRequestBody = NewArtifact
 
@@ -6454,6 +6514,33 @@ type ServerInterface interface {
 	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id})
 	GetArchivedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchParams)
+	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat)
+	ListArchivedChatThreads(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedChatThreadsParams)
+	// StartArchivedChatThread Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads)
+	StartArchivedChatThread(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID)
+	// GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread})
+	GetArchivedChatThread(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params GetArchivedChatThreadParams)
+	// UpdateArchivedChatThread Resolves one of the archived branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// (PATCH /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread})
+	UpdateArchivedChatThread(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params UpdateArchivedChatThreadParams)
+	// PostArchivedChatMessage Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages)
+	PostArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID)
+	// DeleteArchivedChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes messages.post for the viewer's own and messages.moderate for another's. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+	// (DELETE /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message})
+	DeleteArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, messageID MessageID, params DeleteArchivedChatMessageParams)
+	// GetArchivedChatMessage One of the messages of one of the archived branch's chat threads; takes repo.read.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message})
+	GetArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, messageID MessageID, params GetArchivedChatMessageParams)
+	// EditArchivedChatMessage Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+	// (PATCH /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message})
+	EditArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, messageID MessageID, params EditArchivedChatMessageParams)
+	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates)
+	ListArchivedChatUpdates(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedChatUpdatesParams)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArtifactsParams)
@@ -6550,7 +6637,7 @@ type ServerInterface interface {
 	// ListReviews A page of the reviews submitted of one of the repository's commits, in the order they were; takes repo.read. Each reviewer's latest is the one that counts. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/commits/{sha}/reviews)
 	ListReviews(w http.ResponseWriter, r *http.Request, org Org, repo Repo, sha SHA, params ListReviewsParams)
-	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.deleted.
+	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
 	// (POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews)
 	SubmitReview(w http.ResponseWriter, r *http.Request, org Org, repo Repo, sha SHA)
 	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
@@ -13112,6 +13199,661 @@ func (siw *ServerInterfaceWrapper) GetArchivedBranch(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetArchivedBranch(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListArchivedChatThreads operation middleware
+func (siw *ServerInterfaceWrapper) ListArchivedChatThreads(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListArchivedChatThreadsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListArchivedChatThreads(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartArchivedChatThread operation middleware
+func (siw *ServerInterfaceWrapper) StartArchivedChatThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartArchivedChatThread(w, r, org, repo, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArchivedChatThread operation middleware
+func (siw *ServerInterfaceWrapper) GetArchivedChatThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "thread" -------------
+	var threadID ThreadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread", r.PathValue("thread"), &threadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetArchivedChatThreadParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArchivedChatThread(w, r, org, repo, id, threadID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateArchivedChatThread operation middleware
+func (siw *ServerInterfaceWrapper) UpdateArchivedChatThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "thread" -------------
+	var threadID ThreadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread", r.PathValue("thread"), &threadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateArchivedChatThreadParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchChat
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateArchivedChatThread(w, r, org, repo, id, threadID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostArchivedChatMessage operation middleware
+func (siw *ServerInterfaceWrapper) PostArchivedChatMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "thread" -------------
+	var threadID ThreadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread", r.PathValue("thread"), &threadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostArchivedChatMessage(w, r, org, repo, id, threadID)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteArchivedChatMessage operation middleware
+func (siw *ServerInterfaceWrapper) DeleteArchivedChatMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "thread" -------------
+	var threadID ThreadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread", r.PathValue("thread"), &threadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "message" -------------
+	var messageID MessageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message", r.PathValue("message"), &messageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteArchivedChatMessageParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchChat
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteArchivedChatMessage(w, r, org, repo, id, threadID, messageID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArchivedChatMessage operation middleware
+func (siw *ServerInterfaceWrapper) GetArchivedChatMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "thread" -------------
+	var threadID ThreadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread", r.PathValue("thread"), &threadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "message" -------------
+	var messageID MessageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message", r.PathValue("message"), &messageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetArchivedChatMessageParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArchivedChatMessage(w, r, org, repo, id, threadID, messageID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditArchivedChatMessage operation middleware
+func (siw *ServerInterfaceWrapper) EditArchivedChatMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "thread" -------------
+	var threadID ThreadID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread", r.PathValue("thread"), &threadID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "message" -------------
+	var messageID MessageID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message", r.PathValue("message"), &messageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params EditArchivedChatMessageParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchChat
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditArchivedChatMessage(w, r, org, repo, id, threadID, messageID, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListArchivedChatUpdates operation middleware
+func (siw *ServerInterfaceWrapper) ListArchivedChatUpdates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListArchivedChatUpdatesParams
+
+	// ------------- Required query parameter "updatesCursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "updatesCursor", r.URL.Query(), &params.UpdatesCursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatesCursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatesCursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListArchivedChatUpdates(w, r, org, repo, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19820,6 +20562,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/deleted-branches/{branch}", wrapper.GetDeletedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches", wrapper.ListArchivedBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}", wrapper.GetArchivedBranch)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat", wrapper.ListArchivedChatThreads)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads", wrapper.StartArchivedChatThread)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}", wrapper.GetArchivedChatThread)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}", wrapper.UpdateArchivedChatThread)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages", wrapper.PostArchivedChatMessage)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}", wrapper.DeleteArchivedChatMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}", wrapper.GetArchivedChatMessage)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}", wrapper.EditArchivedChatMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates", wrapper.ListArchivedChatUpdates)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issue", wrapper.UnlinkBranch)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/issue", wrapper.LinkBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/merge", wrapper.MergeBranch)
@@ -32969,6 +33720,1039 @@ func (response GetArchivedBranchdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListArchivedChatThreadsRequestObject struct {
+	Org    Org              `json:"org"`
+	Repo   Repo             `json:"repo"`
+	Id     ArchivedBranchID `json:"id"`
+	Params ListArchivedChatThreadsParams
+}
+
+type ListArchivedChatThreadsResponseObject interface {
+	VisitListArchivedChatThreadsResponse(w http.ResponseWriter) error
+}
+
+type ListArchivedChatThreads200ResponseHeaders struct {
+	Link *string
+}
+
+type ListArchivedChatThreads200JSONResponse struct {
+	Body struct {
+		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the chat's updates stood when the page was read, as listArchivedChatUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
+	}
+	Headers ListArchivedChatThreads200ResponseHeaders
+}
+
+func (response ListArchivedChatThreads200JSONResponse) VisitListArchivedChatThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.Link != nil {
+		w.Header().Set("Link", fmt.Sprint(*response.Headers.Link))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatThreads400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListArchivedChatThreads400ApplicationProblemPlusJSONResponse) VisitListArchivedChatThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatThreads401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListArchivedChatThreads401ApplicationProblemPlusJSONResponse) VisitListArchivedChatThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatThreads404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListArchivedChatThreads404ApplicationProblemPlusJSONResponse) VisitListArchivedChatThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatThreadsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListArchivedChatThreadsdefaultApplicationProblemPlusJSONResponse) VisitListArchivedChatThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThreadRequestObject struct {
+	Org  Org              `json:"org"`
+	Repo Repo             `json:"repo"`
+	Id   ArchivedBranchID `json:"id"`
+	Body *StartArchivedChatThreadJSONRequestBody
+}
+
+type StartArchivedChatThreadResponseObject interface {
+	VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error
+}
+
+type StartArchivedChatThread201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type StartArchivedChatThread201JSONResponse struct {
+	Body    ChatThread
+	Headers StartArchivedChatThread201ResponseHeaders
+}
+
+func (response StartArchivedChatThread201JSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThread400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartArchivedChatThread400ApplicationProblemPlusJSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThread401ApplicationProblemPlusJSONResponse Problem
+
+func (response StartArchivedChatThread401ApplicationProblemPlusJSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThread403ApplicationProblemPlusJSONResponse Problem
+
+func (response StartArchivedChatThread403ApplicationProblemPlusJSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThread404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartArchivedChatThread404ApplicationProblemPlusJSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThread409ApplicationProblemPlusJSONResponse Problem
+
+func (response StartArchivedChatThread409ApplicationProblemPlusJSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartArchivedChatThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartArchivedChatThreaddefaultApplicationProblemPlusJSONResponse) VisitStartArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatThreadRequestObject struct {
+	Org      Org              `json:"org"`
+	Repo     Repo             `json:"repo"`
+	Id       ArchivedBranchID `json:"id"`
+	ThreadID ThreadID         `json:"thread"`
+	Params   GetArchivedChatThreadParams
+}
+
+type GetArchivedChatThreadResponseObject interface {
+	VisitGetArchivedChatThreadResponse(w http.ResponseWriter) error
+}
+
+type GetArchivedChatThread200ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedChatThread200JSONResponse struct {
+	Body    ChatThread
+	Headers GetArchivedChatThread200ResponseHeaders
+}
+
+func (response GetArchivedChatThread200JSONResponse) VisitGetArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatThread304ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedChatThread304Response struct {
+	Headers GetArchivedChatThread304ResponseHeaders
+}
+
+func (response GetArchivedChatThread304Response) VisitGetArchivedChatThreadResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetArchivedChatThread401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetArchivedChatThread401ApplicationProblemPlusJSONResponse) VisitGetArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatThread404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedChatThread404ApplicationProblemPlusJSONResponse) VisitGetArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetArchivedChatThreaddefaultApplicationProblemPlusJSONResponse) VisitGetArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThreadRequestObject struct {
+	Org      Org              `json:"org"`
+	Repo     Repo             `json:"repo"`
+	Id       ArchivedBranchID `json:"id"`
+	ThreadID ThreadID         `json:"thread"`
+	Params   UpdateArchivedChatThreadParams
+	Body     *UpdateArchivedChatThreadApplicationMergePatchPlusJSONRequestBody
+}
+
+type UpdateArchivedChatThreadResponseObject interface {
+	VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error
+}
+
+type UpdateArchivedChatThread200ResponseHeaders struct {
+	ETag string
+}
+
+type UpdateArchivedChatThread200JSONResponse struct {
+	Body    ChatThread
+	Headers UpdateArchivedChatThread200ResponseHeaders
+}
+
+func (response UpdateArchivedChatThread200JSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThread400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateArchivedChatThread400ApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThread401ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateArchivedChatThread401ApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThread403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateArchivedChatThread403ApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThread404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateArchivedChatThread404ApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThread412ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateArchivedChatThread412ApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThread428ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateArchivedChatThread428ApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateArchivedChatThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response UpdateArchivedChatThreaddefaultApplicationProblemPlusJSONResponse) VisitUpdateArchivedChatThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessageRequestObject struct {
+	Org      Org              `json:"org"`
+	Repo     Repo             `json:"repo"`
+	Id       ArchivedBranchID `json:"id"`
+	ThreadID ThreadID         `json:"thread"`
+	Body     *PostArchivedChatMessageJSONRequestBody
+}
+
+type PostArchivedChatMessageResponseObject interface {
+	VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error
+}
+
+type PostArchivedChatMessage201ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type PostArchivedChatMessage201JSONResponse struct {
+	Body    ChatMessage
+	Headers PostArchivedChatMessage201ResponseHeaders
+}
+
+func (response PostArchivedChatMessage201JSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessage400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response PostArchivedChatMessage400ApplicationProblemPlusJSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessage401ApplicationProblemPlusJSONResponse Problem
+
+func (response PostArchivedChatMessage401ApplicationProblemPlusJSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessage403ApplicationProblemPlusJSONResponse Problem
+
+func (response PostArchivedChatMessage403ApplicationProblemPlusJSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessage404ApplicationProblemPlusJSONResponse Problem
+
+func (response PostArchivedChatMessage404ApplicationProblemPlusJSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessage409ApplicationProblemPlusJSONResponse Problem
+
+func (response PostArchivedChatMessage409ApplicationProblemPlusJSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArchivedChatMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PostArchivedChatMessagedefaultApplicationProblemPlusJSONResponse) VisitPostArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedChatMessageRequestObject struct {
+	Org       Org              `json:"org"`
+	Repo      Repo             `json:"repo"`
+	Id        ArchivedBranchID `json:"id"`
+	ThreadID  ThreadID         `json:"thread"`
+	MessageID MessageID        `json:"message"`
+	Params    DeleteArchivedChatMessageParams
+}
+
+type DeleteArchivedChatMessageResponseObject interface {
+	VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error
+}
+
+type DeleteArchivedChatMessage204Response struct {
+}
+
+func (response DeleteArchivedChatMessage204Response) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteArchivedChatMessage401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteArchivedChatMessage401ApplicationProblemPlusJSONResponse) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedChatMessage403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedChatMessage403ApplicationProblemPlusJSONResponse) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedChatMessage404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedChatMessage404ApplicationProblemPlusJSONResponse) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedChatMessage412ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedChatMessage412ApplicationProblemPlusJSONResponse) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedChatMessage428ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedChatMessage428ApplicationProblemPlusJSONResponse) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedChatMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteArchivedChatMessagedefaultApplicationProblemPlusJSONResponse) VisitDeleteArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatMessageRequestObject struct {
+	Org       Org              `json:"org"`
+	Repo      Repo             `json:"repo"`
+	Id        ArchivedBranchID `json:"id"`
+	ThreadID  ThreadID         `json:"thread"`
+	MessageID MessageID        `json:"message"`
+	Params    GetArchivedChatMessageParams
+}
+
+type GetArchivedChatMessageResponseObject interface {
+	VisitGetArchivedChatMessageResponse(w http.ResponseWriter) error
+}
+
+type GetArchivedChatMessage200ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedChatMessage200JSONResponse struct {
+	Body    ChatMessage
+	Headers GetArchivedChatMessage200ResponseHeaders
+}
+
+func (response GetArchivedChatMessage200JSONResponse) VisitGetArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatMessage304ResponseHeaders struct {
+	ETag string
+}
+
+type GetArchivedChatMessage304Response struct {
+	Headers GetArchivedChatMessage304ResponseHeaders
+}
+
+func (response GetArchivedChatMessage304Response) VisitGetArchivedChatMessageResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetArchivedChatMessage401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetArchivedChatMessage401ApplicationProblemPlusJSONResponse) VisitGetArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatMessage404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetArchivedChatMessage404ApplicationProblemPlusJSONResponse) VisitGetArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArchivedChatMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetArchivedChatMessagedefaultApplicationProblemPlusJSONResponse) VisitGetArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessageRequestObject struct {
+	Org       Org              `json:"org"`
+	Repo      Repo             `json:"repo"`
+	Id        ArchivedBranchID `json:"id"`
+	ThreadID  ThreadID         `json:"thread"`
+	MessageID MessageID        `json:"message"`
+	Params    EditArchivedChatMessageParams
+	Body      *EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody
+}
+
+type EditArchivedChatMessageResponseObject interface {
+	VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error
+}
+
+type EditArchivedChatMessage200ResponseHeaders struct {
+	ETag string
+}
+
+type EditArchivedChatMessage200JSONResponse struct {
+	Body    ChatMessage
+	Headers EditArchivedChatMessage200ResponseHeaders
+}
+
+func (response EditArchivedChatMessage200JSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response EditArchivedChatMessage400ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage401ApplicationProblemPlusJSONResponse Problem
+
+func (response EditArchivedChatMessage401ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage403ApplicationProblemPlusJSONResponse Problem
+
+func (response EditArchivedChatMessage403ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage404ApplicationProblemPlusJSONResponse Problem
+
+func (response EditArchivedChatMessage404ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage409ApplicationProblemPlusJSONResponse Problem
+
+func (response EditArchivedChatMessage409ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage412ApplicationProblemPlusJSONResponse Problem
+
+func (response EditArchivedChatMessage412ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessage428ApplicationProblemPlusJSONResponse Problem
+
+func (response EditArchivedChatMessage428ApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditArchivedChatMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EditArchivedChatMessagedefaultApplicationProblemPlusJSONResponse) VisitEditArchivedChatMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatUpdatesRequestObject struct {
+	Org    Org              `json:"org"`
+	Repo   Repo             `json:"repo"`
+	Id     ArchivedBranchID `json:"id"`
+	Params ListArchivedChatUpdatesParams
+}
+
+type ListArchivedChatUpdatesResponseObject interface {
+	VisitListArchivedChatUpdatesResponse(w http.ResponseWriter) error
+}
+
+type ListArchivedChatUpdates200JSONResponse struct {
+	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
+}
+
+func (response ListArchivedChatUpdates200JSONResponse) VisitListArchivedChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatUpdates400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListArchivedChatUpdates400ApplicationProblemPlusJSONResponse) VisitListArchivedChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatUpdates401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListArchivedChatUpdates401ApplicationProblemPlusJSONResponse) VisitListArchivedChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatUpdates404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListArchivedChatUpdates404ApplicationProblemPlusJSONResponse) VisitListArchivedChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListArchivedChatUpdatesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListArchivedChatUpdatesdefaultApplicationProblemPlusJSONResponse) VisitListArchivedChatUpdatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListArtifactsRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -44696,6 +46480,33 @@ type StrictServerInterface interface {
 	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id})
 	GetArchivedBranch(ctx context.Context, request GetArchivedBranchRequestObject) (GetArchivedBranchResponseObject, error)
+	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat)
+	ListArchivedChatThreads(ctx context.Context, request ListArchivedChatThreadsRequestObject) (ListArchivedChatThreadsResponseObject, error)
+	// StartArchivedChatThread Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads)
+	StartArchivedChatThread(ctx context.Context, request StartArchivedChatThreadRequestObject) (StartArchivedChatThreadResponseObject, error)
+	// GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread})
+	GetArchivedChatThread(ctx context.Context, request GetArchivedChatThreadRequestObject) (GetArchivedChatThreadResponseObject, error)
+	// UpdateArchivedChatThread Resolves one of the archived branch's chat threads, or opens it again; takes messages.post for a thread the viewer started and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is 428. A thread already so is answered as it is.
+	// (PATCH /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread})
+	UpdateArchivedChatThread(ctx context.Context, request UpdateArchivedChatThreadRequestObject) (UpdateArchivedChatThreadResponseObject, error)
+	// PostArchivedChatMessage Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages)
+	PostArchivedChatMessage(ctx context.Context, request PostArchivedChatMessageRequestObject) (PostArchivedChatMessageResponseObject, error)
+	// DeleteArchivedChatMessage Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes messages.post for the viewer's own and messages.moderate for another's. The deletion names the message's ETag in If-Match; without it, the answer is 428.
+	// (DELETE /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message})
+	DeleteArchivedChatMessage(ctx context.Context, request DeleteArchivedChatMessageRequestObject) (DeleteArchivedChatMessageResponseObject, error)
+	// GetArchivedChatMessage One of the messages of one of the archived branch's chat threads; takes repo.read.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message})
+	GetArchivedChatMessage(ctx context.Context, request GetArchivedChatMessageRequestObject) (GetArchivedChatMessageResponseObject, error)
+	// EditArchivedChatMessage Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+	// (PATCH /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message})
+	EditArchivedChatMessage(ctx context.Context, request EditArchivedChatMessageRequestObject) (EditArchivedChatMessageResponseObject, error)
+	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates)
+	ListArchivedChatUpdates(ctx context.Context, request ListArchivedChatUpdatesRequestObject) (ListArchivedChatUpdatesResponseObject, error)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(ctx context.Context, request ListArtifactsRequestObject) (ListArtifactsResponseObject, error)
@@ -44792,7 +46603,7 @@ type StrictServerInterface interface {
 	// ListReviews A page of the reviews submitted of one of the repository's commits, in the order they were; takes repo.read. Each reviewer's latest is the one that counts. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/commits/{sha}/reviews)
 	ListReviews(ctx context.Context, request ListReviewsRequestObject) (ListReviewsResponseObject, error)
-	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.deleted.
+	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
 	// (POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews)
 	SubmitReview(ctx context.Context, request SubmitReviewRequestObject) (SubmitReviewResponseObject, error)
 	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
@@ -48728,6 +50539,302 @@ func (sh *strictHandler) GetArchivedBranch(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetArchivedBranchResponseObject); ok {
 		if err := validResponse.VisitGetArchivedBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListArchivedChatThreads operation middleware
+func (sh *strictHandler) ListArchivedChatThreads(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedChatThreadsParams) {
+	var request ListArchivedChatThreadsRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListArchivedChatThreads(ctx, request.(ListArchivedChatThreadsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListArchivedChatThreads")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListArchivedChatThreadsResponseObject); ok {
+		if err := validResponse.VisitListArchivedChatThreadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartArchivedChatThread operation middleware
+func (sh *strictHandler) StartArchivedChatThread(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID) {
+	var request StartArchivedChatThreadRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+
+	var body StartArchivedChatThreadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartArchivedChatThread(ctx, request.(StartArchivedChatThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartArchivedChatThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartArchivedChatThreadResponseObject); ok {
+		if err := validResponse.VisitStartArchivedChatThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetArchivedChatThread operation middleware
+func (sh *strictHandler) GetArchivedChatThread(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params GetArchivedChatThreadParams) {
+	var request GetArchivedChatThreadRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.ThreadID = threadID
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetArchivedChatThread(ctx, request.(GetArchivedChatThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetArchivedChatThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetArchivedChatThreadResponseObject); ok {
+		if err := validResponse.VisitGetArchivedChatThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateArchivedChatThread operation middleware
+func (sh *strictHandler) UpdateArchivedChatThread(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params UpdateArchivedChatThreadParams) {
+	var request UpdateArchivedChatThreadRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.ThreadID = threadID
+	request.Params = params
+
+	var body UpdateArchivedChatThreadApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateArchivedChatThread(ctx, request.(UpdateArchivedChatThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateArchivedChatThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateArchivedChatThreadResponseObject); ok {
+		if err := validResponse.VisitUpdateArchivedChatThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostArchivedChatMessage operation middleware
+func (sh *strictHandler) PostArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID) {
+	var request PostArchivedChatMessageRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.ThreadID = threadID
+
+	var body PostArchivedChatMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PostArchivedChatMessage(ctx, request.(PostArchivedChatMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostArchivedChatMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostArchivedChatMessageResponseObject); ok {
+		if err := validResponse.VisitPostArchivedChatMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteArchivedChatMessage operation middleware
+func (sh *strictHandler) DeleteArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, messageID MessageID, params DeleteArchivedChatMessageParams) {
+	var request DeleteArchivedChatMessageRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.ThreadID = threadID
+	request.MessageID = messageID
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteArchivedChatMessage(ctx, request.(DeleteArchivedChatMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteArchivedChatMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteArchivedChatMessageResponseObject); ok {
+		if err := validResponse.VisitDeleteArchivedChatMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetArchivedChatMessage operation middleware
+func (sh *strictHandler) GetArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, messageID MessageID, params GetArchivedChatMessageParams) {
+	var request GetArchivedChatMessageRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.ThreadID = threadID
+	request.MessageID = messageID
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetArchivedChatMessage(ctx, request.(GetArchivedChatMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetArchivedChatMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetArchivedChatMessageResponseObject); ok {
+		if err := validResponse.VisitGetArchivedChatMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditArchivedChatMessage operation middleware
+func (sh *strictHandler) EditArchivedChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, messageID MessageID, params EditArchivedChatMessageParams) {
+	var request EditArchivedChatMessageRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.ThreadID = threadID
+	request.MessageID = messageID
+	request.Params = params
+
+	var body EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EditArchivedChatMessage(ctx, request.(EditArchivedChatMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditArchivedChatMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditArchivedChatMessageResponseObject); ok {
+		if err := validResponse.VisitEditArchivedChatMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListArchivedChatUpdates operation middleware
+func (sh *strictHandler) ListArchivedChatUpdates(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params ListArchivedChatUpdatesParams) {
+	var request ListArchivedChatUpdatesRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListArchivedChatUpdates(ctx, request.(ListArchivedChatUpdatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListArchivedChatUpdates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListArchivedChatUpdatesResponseObject); ok {
+		if err := validResponse.VisitListArchivedChatUpdatesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

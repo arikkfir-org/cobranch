@@ -821,7 +821,7 @@ type ComplexityRoot struct {
 		DeleteAnnotation          func(childComplexity int, repositoryID string, sha string, name string, expectedVersion *int) int
 		DeleteArtifact            func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteBranch              func(childComplexity int, repositoryID string, branch string, expectedHead *string) int
-		DeleteChatMessage         func(childComplexity int, repositoryID string, branch string, threadID string, messageID string, expectedVersion *int) int
+		DeleteChatMessage         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) int
 		DeleteConversationMessage func(childComplexity int, scope ConversationScope, threadID string, messageID string, expectedVersion *int) int
 		DeleteIssue               func(childComplexity int, organizationID string, number int, expectedVersion *int) int
 		DeleteIssueChatMessage    func(childComplexity int, organizationID string, number int, threadID string, messageID string, expectedVersion *int) int
@@ -831,7 +831,7 @@ type ComplexityRoot struct {
 		DeleteRole                func(childComplexity int, organizationID string, id string) int
 		DeleteSSHKey              func(childComplexity int, id string) int
 		DeleteSecret              func(childComplexity int, organizationID string, id string, expectedVersion *int) int
-		EditChatMessage           func(childComplexity int, repositoryID string, branch string, threadID string, messageID string, body string, expectedVersion *int) int
+		EditChatMessage           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) int
 		EditConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) int
 		EditIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) int
 		GrantAPIKeyRole           func(childComplexity int, organizationID string, id string, roleID string) int
@@ -843,7 +843,7 @@ type ComplexityRoot struct {
 		LinkBranch                func(childComplexity int, organizationID string, repositoryID string, branch string, number int) int
 		MergeBranch               func(childComplexity int, repositoryID string, branch string, input *MergeInput) int
 		PauseEnvironment          func(childComplexity int, repositoryID string, environmentID string) int
-		PostChatMessage           func(childComplexity int, repositoryID string, branch string, threadID string, input ChatMessageInput) int
+		PostChatMessage           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) int
 		PostConversationMessage   func(childComplexity int, scope ConversationScope, threadID string, input ChatMessageInput) int
 		PostEvent                 func(childComplexity int, repositoryID string, name string, branch *string, data any) int
 		PostIssueChatMessage      func(childComplexity int, organizationID string, number int, threadID string, input ChatMessageInput) int
@@ -855,7 +855,7 @@ type ComplexityRoot struct {
 		RequestReview             func(childComplexity int, repositoryID string, branch string) int
 		RequestToJoin             func(childComplexity int, slug string, note *string) int
 		RerunRun                  func(childComplexity int, repositoryID string, number int) int
-		ResolveChatThread         func(childComplexity int, repositoryID string, branch string, threadID string, resolved bool, expectedVersion *int) int
+		ResolveChatThread         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
 		ResolveConversationThread func(childComplexity int, scope ConversationScope, threadID string, resolved bool, expectedVersion *int) int
 		ResolveIssueChatThread    func(childComplexity int, organizationID string, number int, threadID string, resolved bool, expectedVersion *int) int
 		ResumeEnvironment         func(childComplexity int, repositoryID string, environmentID string) int
@@ -876,7 +876,7 @@ type ComplexityRoot struct {
 		SetModelProvider          func(childComplexity int, organizationID string, provider string, secretID string, expectedVersion *int) int
 		ShareArtifact             func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
 		ShareMyArtifacts          func(childComplexity int, principalID string, role ArtifactRole) int
-		StartChatThread           func(childComplexity int, repositoryID string, branch string, input ChatThreadInput) int
+		StartChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) int
 		StartConversationThread   func(childComplexity int, scope ConversationScope, input ChatThreadInput) int
 		StartDelivery             func(childComplexity int, repositoryID string, number int) int
 		StartIssueChatThread      func(childComplexity int, organizationID string, number int, input ChatThreadInput) int
@@ -1092,7 +1092,7 @@ type ComplexityRoot struct {
 		BranchDiff        func(childComplexity int, name string) int
 		BranchDiffCounts  func(childComplexity int, name string) int
 		Branches          func(childComplexity int) int
-		Chat              func(childComplexity int, branch string, first int, after *string) int
+		Chat              func(childComplexity int, branch *string, archivedBranchID *string, first int, after *string) int
 		Commit            func(childComplexity int, sha string) int
 		CommitDiff        func(childComplexity int, sha string) int
 		Conversation      func(childComplexity int, first int, after *string) int
@@ -1270,7 +1270,7 @@ type ComplexityRoot struct {
 	}
 
 	Subscription struct {
-		ChatUpdates         func(childComplexity int, repositoryID string, branch string, updatesCursor string) int
+		ChatUpdates         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) int
 		ConversationUpdates func(childComplexity int, scope ConversationScope, updatesCursor string) int
 		IssueChatUpdates    func(childComplexity int, organizationID string, number int, updatesCursor string) int
 		Organizations       func(childComplexity int) int
@@ -1456,11 +1456,11 @@ type MutationResolver interface {
 	UnshareArtifact(ctx context.Context, organizationID string, id string, principalID string) (bool, error)
 	ShareMyArtifacts(ctx context.Context, principalID string, role ArtifactRole) (bool, error)
 	UnshareMyArtifacts(ctx context.Context, principalID string) (bool, error)
-	StartChatThread(ctx context.Context, repositoryID string, branch string, input ChatThreadInput) (*ChatThread, error)
-	PostChatMessage(ctx context.Context, repositoryID string, branch string, threadID string, input ChatMessageInput) (*ChatMessage, error)
-	EditChatMessage(ctx context.Context, repositoryID string, branch string, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error)
-	DeleteChatMessage(ctx context.Context, repositoryID string, branch string, threadID string, messageID string, expectedVersion *int) (bool, error)
-	ResolveChatThread(ctx context.Context, repositoryID string, branch string, threadID string, resolved bool, expectedVersion *int) (*ChatThread, error)
+	StartChatThread(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) (*ChatThread, error)
+	PostChatMessage(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, input ChatMessageInput) (*ChatMessage, error)
+	EditChatMessage(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error)
+	DeleteChatMessage(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) (bool, error)
+	ResolveChatThread(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) (*ChatThread, error)
 	StartIssueChatThread(ctx context.Context, organizationID string, number int, input ChatThreadInput) (*ChatThread, error)
 	PostIssueChatMessage(ctx context.Context, organizationID string, number int, threadID string, input ChatMessageInput) (*ChatMessage, error)
 	EditIssueChatMessage(ctx context.Context, organizationID string, number int, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error)
@@ -1576,7 +1576,7 @@ type RepositoryResolver interface {
 	Roles(ctx context.Context, obj *Repository) ([]*Role, error)
 
 	Artifacts(ctx context.Context, obj *Repository, kind *ArtifactKind) ([]*Artifact, error)
-	Chat(ctx context.Context, obj *Repository, branch string, first int, after *string) (*ChatPage, error)
+	Chat(ctx context.Context, obj *Repository, branch *string, archivedBranchID *string, first int, after *string) (*ChatPage, error)
 	Branches(ctx context.Context, obj *Repository) ([]*Branch, error)
 	Branch(ctx context.Context, obj *Repository, name string) (*Branch, error)
 	ArchivedBranches(ctx context.Context, obj *Repository, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) (*ArchivedBranchPage, error)
@@ -1615,7 +1615,7 @@ type SecretResolver interface {
 	Access(ctx context.Context, obj *Secret) ([]*Grantee, error)
 }
 type SubscriptionResolver interface {
-	ChatUpdates(ctx context.Context, repositoryID string, branch string, updatesCursor string) (<-chan *ChatUpdate, error)
+	ChatUpdates(ctx context.Context, repositoryID string, branch *string, archivedBranchID *string, updatesCursor string) (<-chan *ChatUpdate, error)
 	IssueChatUpdates(ctx context.Context, organizationID string, number int, updatesCursor string) (<-chan *ChatUpdate, error)
 	ConversationUpdates(ctx context.Context, scope ConversationScope, updatesCursor string) (<-chan *ChatUpdate, error)
 	Organizations(ctx context.Context) (<-chan []*Organization, error)
@@ -5164,7 +5164,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(*string), args["archivedBranchID"].(*string), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteConversationMessage":
 		if e.ComplexityRoot.Mutation.DeleteConversationMessage == nil {
 			break
@@ -5274,7 +5274,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.EditChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.EditChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(*string), args["archivedBranchID"].(*string), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.editConversationMessage":
 		if e.ComplexityRoot.Mutation.EditConversationMessage == nil {
 			break
@@ -5406,7 +5406,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.PostChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["input"].(ChatMessageInput)), true
+		return e.ComplexityRoot.Mutation.PostChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(*string), args["archivedBranchID"].(*string), args["threadID"].(string), args["input"].(ChatMessageInput)), true
 	case "Mutation.postConversationMessage":
 		if e.ComplexityRoot.Mutation.PostConversationMessage == nil {
 			break
@@ -5538,7 +5538,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ResolveChatThread(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.ResolveChatThread(childComplexity, args["repositoryID"].(string), args["branch"].(*string), args["archivedBranchID"].(*string), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
 	case "Mutation.resolveConversationThread":
 		if e.ComplexityRoot.Mutation.ResolveConversationThread == nil {
 			break
@@ -5769,7 +5769,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.StartChatThread(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["input"].(ChatThreadInput)), true
+		return e.ComplexityRoot.Mutation.StartChatThread(childComplexity, args["repositoryID"].(string), args["branch"].(*string), args["archivedBranchID"].(*string), args["input"].(ChatThreadInput)), true
 	case "Mutation.startConversationThread":
 		if e.ComplexityRoot.Mutation.StartConversationThread == nil {
 			break
@@ -6923,7 +6923,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Repository.Chat(childComplexity, args["branch"].(string), args["first"].(int), args["after"].(*string)), true
+		return e.ComplexityRoot.Repository.Chat(childComplexity, args["branch"].(*string), args["archivedBranchID"].(*string), args["first"].(int), args["after"].(*string)), true
 	case "Repository.commit":
 		if e.ComplexityRoot.Repository.Commit == nil {
 			break
@@ -7799,7 +7799,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Subscription.ChatUpdates(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["updatesCursor"].(string)), true
+		return e.ComplexityRoot.Subscription.ChatUpdates(childComplexity, args["repositoryID"].(string), args["branch"].(*string), args["archivedBranchID"].(*string), args["updatesCursor"].(string)), true
 	case "Subscription.conversationUpdates":
 		if e.ComplexityRoot.Subscription.ConversationUpdates == nil {
 			break
@@ -9099,8 +9099,8 @@ input NewArtifactVersion {
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch chats").
 
 extend type Repository {
-  "A page of the chat of one of the repository's branches, by name without refs/heads/: the live one, or else the one of that name deleted last, whose chat stays as it was; its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
-  chat(branch: String!, first: Int! = 30, after: String): ChatPage
+  "A page of the chat of one of the repository's branches: by branch, its name without refs/heads/, the live one, or else the one of that name archived last; or by archivedBranchID, an archived branch's ID, which names it whatever took its name since. Name it one way (BAD_USER_INPUT, branch.invalid otherwise). An archived branch's chat stays open. Its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
+  chat(branch: String, archivedBranchID: ID, first: Int! = 30, after: String): ChatPage
 }
 
 "A page of a branch's chat."
@@ -9246,21 +9246,21 @@ input ChatMessageInput {
 }
 
 extend type Mutation {
-  "Starts a thread on the chat of one of the repository's live branches for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. A deleted branch's chat is refused (CONFLICT, branch.deleted), as is every change to it. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
-  startChatThread(repositoryID: ID!, branch: String!, input: ChatThreadInput!): ChatThread!
+  "Starts a thread on the chat of one of the repository's branches for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. The branch is named as Repository.chat names it, here and in every change to its chat: an archived branch's chat takes changes as a live one's does. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
+  startChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, input: ChatThreadInput!): ChatThread!
   "Posts a message to one of the threads of a branch's chat for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
-  postChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
+  postChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, input: ChatMessageInput!): ChatMessage!
   "Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  editChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
+  editChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  deleteChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
+  deleteChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
   "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  resolveChatThread(repositoryID: ID!, branch: String!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
+  resolveChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 type Subscription {
-  "The changes to the chat of one of the repository's branches after cursor updatesCursor, the live one or else the one of that name deleted last, which has none, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
-  chatUpdates(repositoryID: ID!, branch: String!, updatesCursor: String!): ChatUpdate!
+  "The changes to the chat of one of the repository's branches, named as Repository.chat names it, after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
+  chatUpdates(repositoryID: ID!, branch: String, archivedBranchID: ID, updatesCursor: String!): ChatUpdate!
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
@@ -9606,7 +9606,7 @@ extend type Mutation {
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String): ID!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
-  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.deleted)."
+  "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
   requestReview(repositoryID: ID!, branch: String!): AIReview!
@@ -15025,37 +15025,45 @@ func (ec *executionContext) field_Mutation_deleteChatMessage_args(ctx context.Co
 	}
 	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["branch"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["threadID"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "messageID",
+	args["threadID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "messageID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["messageID"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+	args["messageID"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["expectedVersion"] = arg4
+	args["expectedVersion"] = arg5
 	return args, nil
 }
 
@@ -15341,45 +15349,53 @@ func (ec *executionContext) field_Mutation_editChatMessage_args(ctx context.Cont
 	}
 	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["branch"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["threadID"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "messageID",
+	args["threadID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "messageID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["messageID"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "body",
+	args["messageID"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "body",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["body"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+	args["body"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["expectedVersion"] = arg5
+	args["expectedVersion"] = arg6
 	return args, nil
 }
 
@@ -15749,29 +15765,37 @@ func (ec *executionContext) field_Mutation_postChatMessage_args(ctx context.Cont
 	}
 	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["branch"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["threadID"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+	args["threadID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (ChatMessageInput, error) {
 			return ec.unmarshalNChatMessageInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐChatMessageInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["input"] = arg3
+	args["input"] = arg4
 	return args, nil
 }
 
@@ -16085,37 +16109,45 @@ func (ec *executionContext) field_Mutation_resolveChatThread_args(ctx context.Co
 	}
 	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["branch"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "threadID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["threadID"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "resolved",
+	args["threadID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "resolved",
 		func(ctx context.Context, v any) (bool, error) {
 			return ec.unmarshalNBoolean2bool(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["resolved"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+	args["resolved"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["expectedVersion"] = arg4
+	args["expectedVersion"] = arg5
 	return args, nil
 }
 
@@ -16787,21 +16819,29 @@ func (ec *executionContext) field_Mutation_startChatThread_args(ctx context.Cont
 	}
 	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["branch"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (ChatThreadInput, error) {
 			return ec.unmarshalNChatThreadInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐChatThreadInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["input"] = arg2
+	args["input"] = arg3
 	return args, nil
 }
 
@@ -17899,29 +17939,37 @@ func (ec *executionContext) field_Repository_chat_args(ctx context.Context, rawA
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["branch"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "first",
-		func(ctx context.Context, v any) (int, error) {
-			return ec.unmarshalNInt2int(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["first"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg2
+	args["branch"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg3
 	return args, nil
 }
 
@@ -18267,21 +18315,29 @@ func (ec *executionContext) field_Subscription_chatUpdates_args(ctx context.Cont
 	}
 	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
 	args["branch"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "updatesCursor",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "archivedBranchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archivedBranchID"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "updatesCursor",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["updatesCursor"] = arg2
+	args["updatesCursor"] = arg3
 	return args, nil
 }
 
@@ -32428,7 +32484,7 @@ func (ec *executionContext) _Mutation_startChatThread(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().StartChatThread(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["input"].(ChatThreadInput))
+			return ec.Resolvers.Mutation().StartChatThread(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["input"].(ChatThreadInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatThread) graphql.Marshaler {
@@ -32472,7 +32528,7 @@ func (ec *executionContext) _Mutation_postChatMessage(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PostChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["input"].(ChatMessageInput))
+			return ec.Resolvers.Mutation().PostChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["threadID"].(string), fc.Args["input"].(ChatMessageInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatMessage) graphql.Marshaler {
@@ -32516,7 +32572,7 @@ func (ec *executionContext) _Mutation_editChatMessage(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().EditChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["body"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().EditChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["body"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatMessage) graphql.Marshaler {
@@ -32560,7 +32616,7 @@ func (ec *executionContext) _Mutation_deleteChatMessage(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32604,7 +32660,7 @@ func (ec *executionContext) _Mutation_resolveChatThread(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ResolveChatThread(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["resolved"].(bool), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().ResolveChatThread(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["threadID"].(string), fc.Args["resolved"].(bool), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatThread) graphql.Marshaler {
@@ -39585,7 +39641,7 @@ func (ec *executionContext) _Repository_chat(ctx context.Context, field graphql.
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Repository().Chat(ctx, obj, fc.Args["branch"].(string), fc.Args["first"].(int), fc.Args["after"].(*string))
+			return ec.Resolvers.Repository().Chat(ctx, obj, fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatPage) graphql.Marshaler {
@@ -43155,7 +43211,7 @@ func (ec *executionContext) _Subscription_chatUpdates(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Subscription().ChatUpdates(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["updatesCursor"].(string))
+			return ec.Resolvers.Subscription().ChatUpdates(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(*string), fc.Args["archivedBranchID"].(*string), fc.Args["updatesCursor"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatUpdate) graphql.Marshaler {

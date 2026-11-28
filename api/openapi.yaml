@@ -5842,6 +5842,368 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat:
+    get:
+      operationId: listArchivedChatThreads
+      summary: >-
+        A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads
+        newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it
+        answers every change the page may lack.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - name: cursor
+          in: query
+          description: Where the page starts, as the previous page's Link names it; the newest thread when left out. Opaque.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: How many threads the page holds at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+      responses:
+        "200":
+          description: The page's threads, newest first.
+          headers:
+            Link:
+              description: The next page, as rel="next" (RFC 8288), relative to this page's URL; absent after the last page.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [threads, updatesCursor]
+                properties:
+                  threads:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChatThread"
+                  updatesCursor:
+                    type: string
+                    description: Where the chat's updates stood when the page was read, as listArchivedChatUpdates takes it. Opaque.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads:
+    post:
+      operationId: startArchivedChatThread
+      summary: >-
+        Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file
+        at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked
+        answers it as it is, and an ID of another's thread answers 409.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatThreadInput"
+      responses:
+        "201":
+          description: The thread, with its message.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatThread"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}:
+    get:
+      operationId: getArchivedChatThread
+      summary: One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/thread"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The thread.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatThread"
+        "304":
+          description: The thread is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateArchivedChatThread
+      summary: >-
+        Resolves one of the archived branch's chat threads, or opens it again; takes messages.post for a thread the viewer started
+        and messages.moderate for another's. The change names the thread's ETag in If-Match; without it, the answer is
+        428. A thread already so is answered as it is.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/thread"
+        - $ref: "#/components/parameters/ifMatchChat"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ChatThreadPatch"
+      responses:
+        "200":
+          description: The thread as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatThread"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages:
+    post:
+      operationId: postArchivedChatMessage
+      summary: >-
+        Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's
+        message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/thread"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatMessageInput"
+      responses:
+        "201":
+          description: The message.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}:
+    get:
+      operationId: getArchivedChatMessage
+      summary: One of the messages of one of the archived branch's chat threads; takes repo.read.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/thread"
+        - $ref: "#/components/parameters/message"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The message.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+        "304":
+          description: The message is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: editArchivedChatMessage
+      summary: >-
+        Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. The
+        edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/thread"
+        - $ref: "#/components/parameters/message"
+        - $ref: "#/components/parameters/ifMatchChat"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/ChatMessagePatch"
+      responses:
+        "200":
+          description: The message as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatMessage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteArchivedChatMessage
+      summary: >-
+        Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it; takes
+        messages.post for the viewer's own and messages.moderate for another's. The deletion names the message's ETag in
+        If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/thread"
+        - $ref: "#/components/parameters/message"
+        - $ref: "#/components/parameters/ifMatchChat"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates:
+    get:
+      operationId: listArchivedChatUpdates
+      summary: >-
+        The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now;
+        takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
+        the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID,
+        holds the chat as it is.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - name: updatesCursor
+          in: query
+          required: true
+          description: Where the updates start, as listArchivedChatThreads' updatesCursor or a previous answer's names it. Opaque.
+          schema:
+            type: string
+        - name: waitSeconds
+          in: query
+          description: How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 15
+            default: 0
+      responses:
+        "200":
+          description: The updates, at most 100, in order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [updates, updatesCursor]
+                properties:
+                  updates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChatUpdate"
+                  updatesCursor:
+                    type: string
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/branches/{branch}/issue:
     put:
       operationId: linkBranch
@@ -7008,7 +7370,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: submitReview
-      summary: Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.deleted.
+      summary: Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.archived.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"

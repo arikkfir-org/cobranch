@@ -54,7 +54,7 @@ const (
 	KindAgent        Kind = "agent"
 )
 
-// Subject is what a chat belongs to: one of a repository's branches, by its row, so a branch deleted and pushed again
+// Subject is what a chat belongs to: one of a repository's branches, by its row, so a branch archived and pushed again
 // is another, with a chat of its own; one of an organization's issues, whose comments it holds; or a person's private
 // conversation about the organization, one of its repositories or one of its agents. The service answers it to a
 // viewer who reads the repository or the issue, or whose conversation it is and who reads what it is about, and every
@@ -70,6 +70,8 @@ type Subject struct {
 	Branch string
 	// Head is the object that branch is at; empty for a repository without it.
 	Head string
+	// Archived is whether the branch is archived, which its ID then names rather than its name.
+	Archived bool
 	// IssueID is the issue's; uuid.Nil for any other chat.
 	IssueID uuid.UUID
 	// Number is the issue's number in its organization, and IssueIdentifier its identifier, such as ACME-42.
@@ -316,8 +318,9 @@ var ErrChanged = errors.New("it changed since it was read")
 // poster's, or one of another thread or chat.
 var ErrIDTaken = errors.New("another thread or message has this ID")
 
-// ErrBranchDeleted is a change to the chat of a branch that was deleted, which stays as it was.
-var ErrBranchDeleted = errors.New("the branch was deleted; its chat stays as it was")
+// ErrBranchArchived is a review's comments for the chat of a branch archived meanwhile: an archived branch takes no
+// review, though its chat stays open.
+var ErrBranchArchived = errors.New("the branch is archived; it takes no review")
 
 // ErrDeleted is an edit of a message that was deleted.
 var ErrDeleted = errors.New("the message was deleted")

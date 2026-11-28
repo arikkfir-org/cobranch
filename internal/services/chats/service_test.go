@@ -135,6 +135,27 @@ func TestBranch(t *testing.T) {
 	}
 }
 
+func TestArchivedBranch(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	if _, err := f.service.ArchivedBranch(ctx, f.rae, f.repo, f.feature.BranchID); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("ArchivedBranch() of a live branch = %v, want %v", err, repos.ErrNotFound)
+	}
+	f.store.Archive(f.feature.BranchID)
+	want := f.feature
+	want.Archived = true
+	if subj, err := f.service.ArchivedBranch(ctx, f.rae, f.repo, f.feature.BranchID); err != nil || subj != want {
+		t.Errorf("ArchivedBranch() = %+v, %v; want %+v", subj, err, want)
+	}
+	if _, err := f.service.ArchivedBranch(ctx, f.nia, f.repo, f.feature.BranchID); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("ArchivedBranch() for a viewer without access = %v, want %v", err, repos.ErrNotFound)
+	}
+	// Its chat stays open: a developer posts to it as to a live branch's.
+	if _, err := f.service.StartThread(ctx, f.dev, want, chats.ThreadInput{Body: "Why was this dropped?"}); err != nil {
+		t.Errorf("StartThread() on an archived branch's chat = %v", err)
+	}
+}
+
 func TestStartThread(t *testing.T) {
 	anchor := &chats.Anchor{SHA: sha(1), Path: "src/main.go", StartLine: 3, EndLine: 5}
 	mine := uuid.Must(uuid.NewV7())

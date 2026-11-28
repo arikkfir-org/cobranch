@@ -1,10 +1,17 @@
 -- ChatSubject finds a repository's branch by name, as the subject of its chat: the live one, or else the one of that
--- name deleted last, with the commit it is at and the slugs of the repository and its organization.
+-- name archived last, with the commit it is at, whether it is archived and the slugs of the repository and its organization.
 -- name: ChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
 WHERE b.repo_id = $1 AND b.name = $2
 ORDER BY b.archived_at DESC NULLS FIRST LIMIT 1;
+
+-- ArchivedChatSubject finds one of a repository's archived branches by its ID, as the subject of its chat, as
+-- ChatSubject finds one by name.
+-- name: ArchivedChatSubject :one
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL;
 
 -- IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with its
 -- organization's slug and issue key.
@@ -172,9 +179,9 @@ UPDATE chat_threads SET version = version + 1 WHERE id = @id;
 -- name: BranchHead :one
 SELECT head FROM branches WHERE id = $1;
 
--- BranchDeleted reports whether a branch was deleted.
--- name: BranchDeleted :one
-SELECT (archived_at IS NOT NULL)::boolean AS deleted FROM branches WHERE id = $1;
+-- BranchArchived reports whether a branch is archived.
+-- name: BranchArchived :one
+SELECT (archived_at IS NOT NULL)::boolean AS archived FROM branches WHERE id = $1;
 
 -- HoldIssue finds an issue and keeps it from being deleted until the transaction ends, so that a change to its chat
 -- doesn't race its deletion.

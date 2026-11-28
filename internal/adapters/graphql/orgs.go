@@ -86,7 +86,7 @@ var conflicts = map[error]string{
 	repos.ErrGranted:          "grant.exists",
 	chats.ErrIDTaken:          "chat.id_taken",
 	chats.ErrDeleted:          "message.deleted",
-	chats.ErrBranchDeleted:    "branch.deleted",
+	chats.ErrBranchArchived:   "branch.archived",
 	code.ErrRunEnded:          "run.ended",
 	code.ErrRunNotWaiting:     "run.not_waiting",
 	code.ErrReviewOff:         "review.off",

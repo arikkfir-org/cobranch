@@ -24,13 +24,15 @@ import (
 var tracer = otel.Tracer("cobranch.dev/internal/services/chats")
 
 // Store keeps the chats. Every change it makes appends the chat's event, whose subject is the chat's branch, issue or
-// conversation, and wakes the servers that follow it once its transaction commits; a change to the chat of a deleted
-// branch is ErrBranchDeleted, and to that of a deleted issue, or a conversation whose subject or owner is gone,
-// repos.ErrNotFound. A change to a conversation makes it, the first time.
+// conversation, and wakes the servers that follow it once its transaction commits; a change to the chat of a branch
+// deleted for good, of a deleted issue, or of a conversation whose subject or owner is gone, is repos.ErrNotFound. An
+// archived branch's chat takes changes as a live one's does. A change to a conversation makes it, the first time.
 type Store interface {
-	// Subject finds a repository's branch by name as a chat's subject: the live one, or else the one of that name deleted
+	// Subject finds a repository's branch by name as a chat's subject: the live one, or else the one of that name archived
 	// last; repos.ErrNotFound when no branch had the name.
 	Subject(ctx context.Context, repoID uuid.UUID, branch string) (Subject, error)
+	// ArchivedBranch finds one of a repository's archived branches by its ID as a chat's subject, or repos.ErrNotFound.
+	ArchivedBranch(ctx context.Context, repoID, branchID uuid.UUID) (Subject, error)
 	// Issue finds one of the organization's issues by number as a chat's subject, or repos.ErrNotFound.
 	Issue(ctx context.Context, orgID uuid.UUID, number int) (Subject, error)
 	// Conversation finds owner's private conversation as a chat's subject: about the organization, about its repository
@@ -221,8 +223,7 @@ func subjectAttributes(subj Subject) []attribute.KeyValue {
 }
 
 // Branch finds the chat of one of the repository's branches by name, without refs/heads/: the live one, or else the
-// one of that name deleted last, whose chat stays readable and refuses changes; it takes repo.read. A name no branch
-// had is repos.ErrNotFound.
+// one of that name archived last; it takes repo.read. A name no branch had is repos.ErrNotFound.
 func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name string) (Subject, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.Branch")
 	defer span.End()
@@ -231,6 +232,21 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 		return Subject{}, recordFailure(span, "finding the chat", err)
 	}
 	subj, err := s.store.Subject(ctx, repoID, name)
+	return subj, recordFailure(span, "finding the chat", err)
+}
+
+// ArchivedBranch finds the chat of one of the repository's archived branches by its ID, which names it whatever
+// branches took its name since, and which stays open: people post to it as to a live branch's
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Live, archived,
+// gone"); it takes repo.read. An ID no archived branch of the repository has is repos.ErrNotFound.
+func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, branchID uuid.UUID) (Subject, error) {
+	ctx, span := tracer.Start(ctx, "chats.Service.ArchivedBranch")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", branchID.String()))
+	if _, err := s.holdsBy(ctx, v, branchRules, repoID); err != nil {
+		return Subject{}, recordFailure(span, "finding the chat", err)
+	}
+	subj, err := s.store.ArchivedBranch(ctx, repoID, branchID)
 	return subj, recordFailure(span, "finding the chat", err)
 }
 
@@ -899,7 +915,7 @@ func recordFailure(span trace.Span, what string, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, repos.ErrNotFound), errors.As(err, &verr), errors.Is(err, auth.ErrForbidden), errors.Is(err, ErrChanged),
-		errors.Is(err, ErrIDTaken), errors.Is(err, ErrDeleted), errors.Is(err, ErrBranchDeleted):
+		errors.Is(err, ErrIDTaken), errors.Is(err, ErrDeleted), errors.Is(err, ErrBranchArchived):
 		return err
 	}
 	span.RecordError(err)

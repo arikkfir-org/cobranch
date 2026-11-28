@@ -20,6 +20,7 @@ import (
 // Chats is what the API needs of the chats' service.
 type Chats interface {
 	Branch(ctx context.Context, v chats.Viewer, repoID uuid.UUID, name string) (chats.Subject, error)
+	ArchivedBranch(ctx context.Context, v chats.Viewer, repoID, branchID uuid.UUID) (chats.Subject, error)
 	Issue(ctx context.Context, v chats.Viewer, orgID uuid.UUID, number int) (chats.Subject, error)
 	Organization(ctx context.Context, v chats.Viewer, orgID uuid.UUID) (chats.Subject, error)
 	Repository(ctx context.Context, v chats.Viewer, orgID, repoID uuid.UUID) (chats.Subject, error)
@@ -132,6 +133,9 @@ func chatPath(subj chats.Subject, parts ...string) string {
 		p = org + "/agents/" + subj.AgentID.String() + "/conversation"
 	default:
 		p = org + "/repos/" + url.PathEscape(subj.RepoSlug) + "/branches/" + url.PathEscape(subj.Branch) + "/chat"
+		if subj.Archived {
+			p = archivedBranchPath(subj.OrgSlug, subj.RepoSlug, subj.BranchID) + "/chat"
+		}
 	}
 	for _, part := range parts {
 		p += "/" + url.PathEscape(part)
@@ -155,6 +159,24 @@ func (a api) chat(ctx context.Context, orgSlug, slug, branch string) (chats.View
 		return chats.Viewer{}, chats.Subject{}, err
 	}
 	subj, err := a.chats.Branch(ctx, v, repo.ID, branch)
+	if err != nil {
+		return chats.Viewer{}, chats.Subject{}, fail(err, "branch")
+	}
+	return v, subj, nil
+}
+
+// archivedChat finds the chat of the archived branch the path names by its ID, for a viewer with repo.read on its
+// repository.
+func (a api) archivedChat(ctx context.Context, orgSlug, slug string, branchID uuid.UUID) (chats.Viewer, chats.Subject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return chats.Viewer{}, chats.Subject{}, err
+	}
+	repo, err := a.codeRepo(ctx, v, orgSlug, slug)
+	if err != nil {
+		return chats.Viewer{}, chats.Subject{}, err
+	}
+	subj, err := a.chats.ArchivedBranch(ctx, v, repo.ID, branchID)
 	if err != nil {
 		return chats.Viewer{}, chats.Subject{}, fail(err, "branch")
 	}

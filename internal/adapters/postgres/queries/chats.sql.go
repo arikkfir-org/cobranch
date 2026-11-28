@@ -38,16 +38,51 @@ func (q *Queries) AgentConversationSubject(ctx context.Context, orgID uuid.UUID,
 	return i, err
 }
 
-const branchDeleted = `-- name: BranchDeleted :one
-SELECT (archived_at IS NOT NULL)::boolean AS deleted FROM branches WHERE id = $1
+const archivedChatSubject = `-- name: ArchivedChatSubject :one
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
+FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
+WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
 `
 
-// BranchDeleted reports whether a branch was deleted.
-func (q *Queries) BranchDeleted(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, branchDeleted, id)
-	var deleted bool
-	err := row.Scan(&deleted)
-	return deleted, err
+type ArchivedChatSubjectRow struct {
+	ID       uuid.UUID
+	OrgID    uuid.UUID
+	RepoID   uuid.UUID
+	Name     string
+	Head     string
+	Archived bool
+	RepoSlug string
+	OrgSlug  string
+}
+
+// ArchivedChatSubject finds one of a repository's archived branches by its ID, as the subject of its chat, as
+// ChatSubject finds one by name.
+func (q *Queries) ArchivedChatSubject(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (ArchivedChatSubjectRow, error) {
+	row := q.db.QueryRow(ctx, archivedChatSubject, repoID, iD)
+	var i ArchivedChatSubjectRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.Name,
+		&i.Head,
+		&i.Archived,
+		&i.RepoSlug,
+		&i.OrgSlug,
+	)
+	return i, err
+}
+
+const branchArchived = `-- name: BranchArchived :one
+SELECT (archived_at IS NOT NULL)::boolean AS archived FROM branches WHERE id = $1
+`
+
+// BranchArchived reports whether a branch is archived.
+func (q *Queries) BranchArchived(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, branchArchived, id)
+	var archived bool
+	err := row.Scan(&archived)
+	return archived, err
 }
 
 const branchHead = `-- name: BranchHead :one
@@ -269,7 +304,7 @@ func (q *Queries) ChatMessagesOf(ctx context.Context, threadIds []uuid.UUID) ([]
 }
 
 const chatSubject = `-- name: ChatSubject :one
-SELECT b.id, b.org_id, b.repo_id, b.name, b.head, r.slug AS repo_slug, o.slug AS org_slug
+SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::boolean AS archived, r.slug AS repo_slug, o.slug AS org_slug
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
 WHERE b.repo_id = $1 AND b.name = $2
 ORDER BY b.archived_at DESC NULLS FIRST LIMIT 1
@@ -281,12 +316,13 @@ type ChatSubjectRow struct {
 	RepoID   uuid.UUID
 	Name     string
 	Head     string
+	Archived bool
 	RepoSlug string
 	OrgSlug  string
 }
 
 // ChatSubject finds a repository's branch by name, as the subject of its chat: the live one, or else the one of that
-// name deleted last, with the commit it is at and the slugs of the repository and its organization.
+// name archived last, with the commit it is at, whether it is archived and the slugs of the repository and its organization.
 func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string) (ChatSubjectRow, error) {
 	row := q.db.QueryRow(ctx, chatSubject, repoID, name)
 	var i ChatSubjectRow
@@ -296,6 +332,7 @@ func (q *Queries) ChatSubject(ctx context.Context, repoID uuid.UUID, name string
 		&i.RepoID,
 		&i.Name,
 		&i.Head,
+		&i.Archived,
 		&i.RepoSlug,
 		&i.OrgSlug,
 	)

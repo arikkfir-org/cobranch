@@ -55,9 +55,22 @@ func (s *ChatStore) Subject(ctx context.Context, repoID uuid.UUID, branch string
 	return chatSubjectOf(row), nil
 }
 
+// ArchivedBranch finds one of the repository's archived branches by its ID as a chat's subject, or repos.ErrNotFound
+// (chats.Store).
+func (s *ChatStore) ArchivedBranch(ctx context.Context, repoID, branchID uuid.UUID) (chats.Subject, error) {
+	row, err := s.db.Of(Repositories, repoID).ArchivedChatSubject(ctx, repoID, branchID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return chats.Subject{}, repos.ErrNotFound
+	}
+	if err != nil {
+		return chats.Subject{}, fmt.Errorf("finding archived branch %s: %w", branchID, err)
+	}
+	return chatSubjectOf(queries.ChatSubjectRow(row)), nil
+}
+
 // chatSubjectOf is the domain's view of a branch as a chat's subject.
 func chatSubjectOf(row queries.ChatSubjectRow) chats.Subject {
-	return chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, OrgSlug: row.OrgSlug,
+	return chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, Archived: row.Archived, OrgSlug: row.OrgSlug,
 		RepoSlug: row.RepoSlug}
 }
 
@@ -257,8 +270,8 @@ func chatMessages(ctx context.Context, q *queries.Queries, subj chats.Subject, i
 	return out, nil
 }
 
-// changeChat runs fn in a transaction that acts for actor and holds the subject's chat, whose branch must still live:
-// chats.ErrBranchDeleted otherwise; an issue's is held from deletion meanwhile, and repos.ErrNotFound once it is gone.
+// changeChat runs fn in a transaction that acts for actor and holds the subject's chat, whose branch must still be
+// there, live or archived; an issue's is held from deletion meanwhile; either is repos.ErrNotFound once it is gone.
 // Unless fn changed nothing, it then appends the chat's event of the kind fn answers, about the thread and the message,
 // if any, and notifies the servers that listen.
 func (s *ChatStore) changeChat(ctx context.Context, actor uuid.UUID, subj chats.Subject, what string, fn func(ctx context.Context, q *queries.Queries) (chats.UpdateKind, chatEvent, error)) error {
@@ -275,18 +288,17 @@ func (s *ChatStore) changeChat(ctx context.Context, actor uuid.UUID, subj chats.
 }
 
 // holdChat holds the subject's chat for the rest of q's transaction, whose events then commit in the order of their
-// seq, and checks that it takes changes (live).
+// seq, and checks that it takes changes (there).
 func holdChat(ctx context.Context, q *queries.Queries, subj chats.Subject) error {
 	if err := q.LockChat(ctx, subj.ID().String()); err != nil {
 		return fmt.Errorf("locking the chat: %w", err)
 	}
-	return live(ctx, q, subj)
+	return there(ctx, q, subj)
 }
 
-// live checks that the subject's chat takes changes: that its issue is there, or its conversation, which it makes the
-// first time, and then holds either from deletion until the transaction ends; or that its branch was not deleted,
-// chats.ErrBranchDeleted otherwise.
-func live(ctx context.Context, q *queries.Queries, subj chats.Subject) error {
+// there checks that the subject's chat takes changes: that its issue is there, or its conversation, which it makes the
+// first time, and then holds either from deletion until the transaction ends; or that its branch is, live or archived.
+func there(ctx context.Context, q *queries.Queries, subj chats.Subject) error {
 	if subj.Private() {
 		return holdConversation(ctx, q, subj)
 	}
@@ -298,14 +310,12 @@ func live(ctx context.Context, q *queries.Queries, subj chats.Subject) error {
 		}
 		return nil
 	}
-	deleted, err := q.BranchDeleted(ctx, subj.BranchID)
+	_, err := q.BranchArchived(ctx, subj.BranchID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return repos.ErrNotFound
 	case err != nil:
 		return fmt.Errorf("finding the chat's branch: %w", err)
-	case deleted:
-		return chats.ErrBranchDeleted
 	}
 	return nil
 }

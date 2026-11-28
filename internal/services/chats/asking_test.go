@@ -200,6 +200,20 @@ func TestAskOnceTheThreadsTaskEnds(t *testing.T) {
 	}
 }
 
+func TestAskInAnArchivedBranchChat(t *testing.T) {
+	t.Parallel()
+	f := newAskFixture(t)
+	f.store.Archive(f.feature.BranchID)
+	subj := f.feature
+	subj.Archived = true
+	if _, err := f.service.StartThread(context.Background(), f.mem, subj, chats.ThreadInput{Body: "Look", Ask: f.agent}); !is(err, invalid("ask.archived")) {
+		t.Errorf("StartThread = %v; want ask.archived", err)
+	}
+	if kept := f.tasks.KeptTasks(); len(kept) != 0 {
+		t.Errorf("tasks = %+v; want none", kept)
+	}
+}
+
 func TestAskWithoutAgents(t *testing.T) {
 	t.Parallel()
 	f := newConversationFixture(t)

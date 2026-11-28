@@ -50,13 +50,14 @@ holds messages, and may point at lines of a file at one commit, which is how a r
 
 ![A branch’s chat is threads of messages; a thread may point at lines of a file at one commit](agents/chat-model.svg)
 
-A deleted branch keeps its row, so its chat stays readable. [ENG-216](https://linear.app/arikkfir/issue/ENG-216)’s
+An [archived](branch-archiving.md) branch keeps its row, and its chat with it, read and written by the branch's ID. [ENG-216](https://linear.app/arikkfir/issue/ENG-216)’s
 review comments are anchored threads, and [ENG-217](https://linear.app/arikkfir/issue/ENG-217)’s issues hold threads of
 their own.
 
-- **Every branch has one,** from its creation, kept with its `branches` row after the branch is deleted, so the
-  conversation outlives it, read-only from then on ([ENG-241](https://linear.app/arikkfir/issue/ENG-241) shows deleted
-  branches). A thread may sit on the branch as a whole, or point at a file and a range of lines at one of the
+- **Every branch has one,** from its creation, kept with its `branches` row after the branch is [archived](branch-archiving.md), so the
+  conversation outlives it and stays open: threads, messages and resolving go on under
+  `…/archived-branches/{id}/chat`, while a question to an agent there is refused (`ask.archived`) until agents read archived branches
+  ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)). A thread may sit on the branch as a whole, or point at a file and a range of lines at one of the
   repository's commits.
 - **Messages are Markdown,** at most 20,000 characters, rendered as the Console renders READMEs, so a message's HTML is
   the same wherever it shows. A message can be edited by its author, and deleted by its author or a moderator; a deleted

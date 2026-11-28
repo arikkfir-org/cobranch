@@ -3,8 +3,8 @@
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/agents.md, "Branch chats").
 
 extend type Repository {
-  "A page of the chat of one of the repository's branches, by name without refs/heads/: the live one, or else the one of that name deleted last, whose chat stays as it was; its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
-  chat(branch: String!, first: Int! = 30, after: String): ChatPage
+  "A page of the chat of one of the repository's branches: by branch, its name without refs/heads/, the live one, or else the one of that name archived last; or by archivedBranchID, an archived branch's ID, which names it whatever took its name since. Name it one way (BAD_USER_INPUT, branch.invalid otherwise). An archived branch's chat stays open. Its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
+  chat(branch: String, archivedBranchID: ID, first: Int! = 30, after: String): ChatPage
 }
 
 "A page of a branch's chat."
@@ -150,21 +150,21 @@ input ChatMessageInput {
 }
 
 extend type Mutation {
-  "Starts a thread on the chat of one of the repository's live branches for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. A deleted branch's chat is refused (CONFLICT, branch.deleted), as is every change to it. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
-  startChatThread(repositoryID: ID!, branch: String!, input: ChatThreadInput!): ChatThread!
+  "Starts a thread on the chat of one of the repository's branches for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. The branch is named as Repository.chat names it, here and in every change to its chat: an archived branch's chat takes changes as a live one's does. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
+  startChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, input: ChatThreadInput!): ChatThread!
   "Posts a message to one of the threads of a branch's chat for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
-  postChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
+  postChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, input: ChatMessageInput!): ChatMessage!
   "Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  editChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
+  editChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  deleteChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
+  deleteChatMessage(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
   "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  resolveChatThread(repositoryID: ID!, branch: String!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
+  resolveChatThread(repositoryID: ID!, branch: String, archivedBranchID: ID, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 type Subscription {
-  "The changes to the chat of one of the repository's branches after cursor updatesCursor, the live one or else the one of that name deleted last, which has none, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
-  chatUpdates(repositoryID: ID!, branch: String!, updatesCursor: String!): ChatUpdate!
+  "The changes to the chat of one of the repository's branches, named as Repository.chat names it, after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
+  chatUpdates(repositoryID: ID!, branch: String, archivedBranchID: ID, updatesCursor: String!): ChatUpdate!
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file

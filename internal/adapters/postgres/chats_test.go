@@ -40,9 +40,19 @@ func TestChatStoreSubject(t *testing.T) {
 		s.RepoSlug != "website" || s.BranchID == uuid.Nil {
 		t.Errorf("Subject(feature) = %+v", s)
 	}
-	// A deleted branch's chat stays readable by its name; a name no branch had is not found.
-	if old, err := f.s.Subject(ctx, f.website.ID, "old"); err != nil || old.Branch != "old" || old.Head != shaA {
-		t.Errorf("Subject(old) = %+v, %v; want the deleted branch", old, err)
+	// An archived branch's chat is found by its name, and by its ID; a name no branch had is not found.
+	old, err := f.s.Subject(ctx, f.website.ID, "old")
+	if err != nil || old.Branch != "old" || old.Head != shaA || !old.Archived || f.feature.Archived {
+		t.Errorf("Subject(old) = %+v, %v; want the archived branch", old, err)
+	}
+	if byID, err := f.s.ArchivedBranch(ctx, f.website.ID, old.BranchID); err != nil || byID != old {
+		t.Errorf("ArchivedBranch(old) = %+v, %v; want %+v", byID, err, old)
+	}
+	for name, at := range map[string][2]uuid.UUID{"a live branch's ID": {f.website.ID, f.feature.BranchID}, "another repository's": {f.secret.ID, old.BranchID},
+		"an ID no branch has": {f.website.ID, uuid.New()}} {
+		if got, err := f.s.ArchivedBranch(ctx, at[0], at[1]); !errors.Is(err, repos.ErrNotFound) {
+			t.Errorf("ArchivedBranch(%s) = %+v, %v, want %v", name, got, err, repos.ErrNotFound)
+		}
 	}
 	if _, err := f.s.Subject(ctx, f.website.ID, "nothing"); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("Subject(nothing) = %v, want %v", err, repos.ErrNotFound)
@@ -255,7 +265,7 @@ func TestChatStoreUpdates(t *testing.T) {
 	}
 }
 
-func TestChatStoreDeletedBranch(t *testing.T) {
+func TestChatStoreArchivedBranch(t *testing.T) {
 	t.Parallel()
 	f := newChatFixture(t)
 	ctx := context.Background()
@@ -263,15 +273,16 @@ func TestChatStoreDeletedBranch(t *testing.T) {
 	if _, err := f.pool.Exec(ctx, "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE id = $1", f.feature.BranchID); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Late"}); !errors.Is(err, chats.ErrBranchDeleted) {
-		t.Errorf("Post() to a deleted branch's chat = %v, want %v", err, chats.ErrBranchDeleted)
+	// An archived branch's chat stays open.
+	if _, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Late"}); err != nil {
+		t.Errorf("Post() to an archived branch's chat = %v, want it posted", err)
 	}
-	if kept, err := f.s.Thread(ctx, f.feature, thread.ID); err != nil || len(kept.Messages) != 1 {
-		t.Errorf("Thread() of a deleted branch's chat = %+v, %v; want it as it was", kept, err)
+	if kept, err := f.s.Thread(ctx, f.feature, thread.ID); err != nil || len(kept.Messages) != 2 {
+		t.Errorf("Thread() of an archived branch's chat = %+v, %v; want both messages", kept, err)
 	}
 	// Its name finds it while no live branch has the name, and the live one once the name is pushed again.
 	if subj, err := f.s.Subject(ctx, f.feature.RepoID, f.feature.Branch); err != nil || subj.BranchID != f.feature.BranchID {
-		t.Errorf("Subject() of a deleted branch = %+v, %v; want branch %s", subj, err, f.feature.BranchID)
+		t.Errorf("Subject() of an archived branch = %+v, %v; want branch %s", subj, err, f.feature.BranchID)
 	}
 	again := v7()
 	if _, err := f.pool.Exec(ctx, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at)
@@ -280,6 +291,21 @@ func TestChatStoreDeletedBranch(t *testing.T) {
 	}
 	if subj, err := f.s.Subject(ctx, f.feature.RepoID, f.feature.Branch); err != nil || subj.BranchID != again {
 		t.Errorf("Subject() of a name pushed again = %+v, %v; want the live branch %s", subj, err, again)
+	}
+	// Its ID still names the archived one, whose chat still takes messages.
+	archived, err := f.s.ArchivedBranch(ctx, f.feature.RepoID, f.feature.BranchID)
+	if err != nil || archived.BranchID != f.feature.BranchID {
+		t.Fatalf("ArchivedBranch() once its name is pushed again = %+v, %v; want branch %s", archived, err, f.feature.BranchID)
+	}
+	if _, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, archived, thread.ID, v7(), chats.MessageContent{Body: "Later"}); err != nil {
+		t.Errorf("Post() to the archived branch's chat once its name is pushed again = %v", err)
+	}
+	// A branch deleted for good takes none.
+	if _, err := f.pool.Exec(ctx, "DELETE FROM branches WHERE id = $1", f.feature.BranchID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, archived, thread.ID, v7(), chats.MessageContent{Body: "Gone"}); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("Post() to the chat of a branch deleted for good = %v, want %v", err, repos.ErrNotFound)
 	}
 }
 
