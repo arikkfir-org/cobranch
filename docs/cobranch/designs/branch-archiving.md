@@ -163,7 +163,7 @@ archive:
 - **In `/cobranch.yaml` on `main`,** beside `branches`, because it is a rule about the repository's branches that should
   change by review, as merge requirements do. Either key may be `never`.
 - **Defaults:** `merged: 0d`, so a branch is archived as soon as it merges, however it merged, and `inactive: never`.
-  Archiving loses nothing and restoring is one click, so the safe default is the tidy one.
+  Archiving loses nothing and restoring takes one dialog, so the safe default is the tidy one.
 - **Never by policy:** `main`; a branch `/cobranch.yaml` names under `branches`, such as a release branch; a branch an
   agent task hasn't finished working on.
 - **Maintenance runs it,** hourly, asking the Git server for the same push a person's archive is, recorded for nobody
@@ -215,29 +215,37 @@ archive:
 
 ![In the Console: one switch on the Branches tab, and an archived branch’s page that reads like a live one](branch-archiving/console.svg)
 
-Screens are drawn in Figma first: the switch, the archived row, the banner and the archive icon are new there.
+Screens are drawn in Figma first: the switch, the archived row, the banner, the archive and restore icons and the
+Restore dialog are new there.
 
 - **The switch is a segmented control on the Branches tab,** Active and Archived, each with its count, kept in the URL
   (`?state=archived`). A switch, not another tab: the repository's tabs name kinds of things, and these are the same
   kind in another state. The Archived count is the list's `archivedCount`, which the tab follows.
 - **The archived list** is paged, newest archived first, Older branches adding the next page. A row shows the name,
   who archived it and when, who merged it or that it never merged, Merged or Not merged, and its archiver's avatar;
-  it ends in Restore for those who may, once restoring ships (slice 3). Its linked issue shows on its page, as a live
+  it ends in Restore for those who may push. Its linked issue shows on its page, as a live
   branch's does.
 - **Filters,** all kept in the URL beside the state: a part of the name, All, Merged or Not merged, the person who
   pushed, merged or archived (Anyone, Me, or one of the organization's members and agents), the linked issue's number,
   and the days it was archived between. A filter that keeps nothing says so, with Clear filters.
 - **The archived branch's page** is the branch's page with a banner in place of its actions: Archived by whom and when,
   after its merge or without one, the head it was at, and, for one that never merged, that no branch holds its commits
-  any more; Restore joins it with slice 3. The Overview shows its head's annotations and reviews, Files changed its
+  any more; and Restore, for those who may push. The Overview shows its head's annotations and reviews, Files changed its
   changes with its conversation's threads, Jobs the runs it had and Environment the deliveries its environments took,
   all without buttons; the conversation keeps its composer. It replaces the deleted-branch page.
+- **Restore** opens a dialog that says what comes back (the same branch at its head, with its conversation, reviews
+  and issue; its status worked out again, its environments delivered, its jobs run) and asks for the name, its own
+  to start with. A name a live branch holds marks the field as soon as the dialog opens, or once the API answers
+  `branch.name_taken`, and takes another; any other refusal shows above the field. Once restored, the live branch's
+  page opens, and the organization's activity says who restored which branch. A branch someone else restored
+  meanwhile (`branch.not_found`) opens as the live branch it became when it kept its name; otherwise the dialog says
+  it is no longer archived.
 - **Addresses.** `/acme/web/branches/add-sso` shows the live branch, or else opens the latest archived one of that
   name; `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
-- **Figma first:** the switch, the archived row, the banner, the archive and restore icons, and the empty and no-match
-  states are added to the design system before any page changes.
+- **Figma first:** the switch, the archived row, the banner, the archive and restore icons, the Restore dialog with a
+  name a live branch holds, and the empty and no-match states are added to the design system before any page changes.
 
 ## Finding archived work
 

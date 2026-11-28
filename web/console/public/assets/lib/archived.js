@@ -1,7 +1,9 @@
 import { api, apiPage } from "./api.js";
 import { branchBadge } from "./branches.js";
+import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
-import { fromNow, whenExactly } from "./format.js";
+import { field, input } from "./forms.js";
+import { fromNow, shortSHA, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
 import { popover } from "./menu.js";
 import { go } from "./router.js";
@@ -72,7 +74,7 @@ function apiQuery(params) {
 // archived between. The address keeps the filters. They come newest archived first, a page at a time, Older branches
 // adding the next. It follows the first page it shows with follow(path, tag), until the viewer reads older ones, which
 // a page drawn again would drop.
-export async function archivedList({ org, root, path, at, fail, follow }, activeCount) {
+export async function archivedList({ org, root, path, at, can, fail, follow }, activeCount) {
   const rows = h("ul", { class: "list" });
   const more = h("button", { class: "btn btn-sm", type: "button", hidden: true }, "Older branches");
   const card = h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Archived"), h("span", { class: "card-meta" }, "Newest first")),
@@ -101,7 +103,7 @@ export async function archivedList({ org, root, path, at, fail, follow }, active
     follow(first, page.tag);
     const total = page.data.archivedCount;
     switchSlot.replaceChildren(stateSwitch(root, true, activeCount, total));
-    rows.replaceChildren(...page.data.branches.map((b) => archivedRow(at, b)));
+    rows.replaceChildren(...page.data.branches.map((b) => archivedRow({ path, at, can }, b)));
     next = page.next;
     more.hidden = !next;
     card.hidden = !page.data.branches.length;
@@ -119,7 +121,7 @@ export async function archivedList({ org, root, path, at, fail, follow }, active
     try {
       const page = await apiPage(next);
       if (generation !== loadCount) return;
-      rows.append(...page.data.branches.map((b) => archivedRow(at, b)));
+      rows.append(...page.data.branches.map((b) => archivedRow({ path, at, can }, b)));
       next = page.next;
       more.hidden = !next;
     } catch (err) {
@@ -195,13 +197,69 @@ function archivedMeta(b) {
 }
 
 // archivedRow is an archived branch as an Archived branch row: its name, linking to its page, over who archived it and
-// when; Merged or Not merged; and the avatar of who archived it.
-function archivedRow(at, b) {
+// when; Merged or Not merged; the avatar of who archived it; and Restore, for a viewer who may push to the repository.
+function archivedRow({ path, at, can }, b) {
   const meta = archivedMeta(b);
   return h("li", { class: "archived-branch-row" }, icon("archive"),
     h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.archived(b.id), "data-nav": "" }, b.name),
       h("span", { class: "row-meta", title: "Archived " + whenExactly(b.archivedAt) }, meta)),
-    b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"), b.archivedBy ? principalAvatar(b.archivedBy) : null);
+    b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"), b.archivedBy ? principalAvatar(b.archivedBy) : null,
+    can("repo.push") ? restoreButton(path, at, b) : null);
+}
+
+// restoreButton is Restore (a Ghost Small Button, archive-restore), which opens the dialog that restores b.
+export const restoreButton = (path, at, b) => h("button", { class: "btn btn-ghost btn-sm", type: "button", title: "Restore " + b.name,
+  onclick: () => restoreDialog(path, at, b) }, icon("archive-restore"), "Restore");
+
+// restoreDialog asks for the name the archived branch b of the repository at path comes back under, the name it was
+// archived with until another is typed, and restores it: the same branch, live again at the head it was archived at,
+// whose page it then opens. A name a live branch has, as the dialog opens or once it asks, marks the field, which
+// takes another; b restored meanwhile opens as the live branch it became (openRestored); any other refusal, such as a
+// name the viewer may not push to, shows above it.
+export function restoreDialog(path, at, b) {
+  const own = "The name it was archived with, or another.";
+  const name = input({ type: "text", value: b.name, required: true, autofocus: true, autocomplete: "off", spellcheck: "false" });
+  const nameField = field("Name", name, own);
+  const help = nameField.querySelector(".field-help");
+  // taken marks the field for a name a live branch has, or clears it for none.
+  const taken = (named) => {
+    name.setAttribute("aria-invalid", String(!!named));
+    help.textContent = named ? "A live branch is named " + named + ": give this one another name." : own;
+  };
+  name.addEventListener("input", () => taken(null));
+  openDialog({ title: "Restore " + b.name, action: "Restore branch",
+    body: [h("p", {}, "It comes back as the same branch at " + shortSHA(b.head) + ", with its conversation, reviews and linked issue. Its status is worked out again " +
+      "against main, its environments are delivered and its jobs run."), nameField],
+    submit: async () => {
+      const wanted = name.value.trim();
+      try {
+        const restored = await api("POST", path + "/archived-branches/" + encodeURIComponent(b.id) + "/restore", { name: wanted });
+        go(at.branchPage(restored.name).slice(base.length - 1));
+      } catch (err) {
+        if (err.code === "branch.not_found") return openRestored(path, at, b, err);
+        if (err.code !== "branch.name_taken") throw err;
+        taken(wanted);
+        name.select();
+        throw Object.assign(err, { shown: true });
+      }
+    } });
+  // A live branch that has the name already asks for another before the viewer does. A read that fails leaves it to
+  // the restoring to say.
+  // b itself, restored meanwhile, is no other branch: Restore opens it.
+  api("GET", path + "/branches/" + encodeURIComponent(b.name)).then((live) => {
+    if (live.id === b.id || name.value.trim() !== b.name) return;
+    taken(b.name);
+    name.select();
+  }, () => {});
+}
+
+// openRestored opens the live branch b became when another restoring brought it back meanwhile under the name it was
+// archived with. Brought back under another name, or deleted, it is no archived branch any more, which err, the
+// restoring's refusal, then says; a read of the live branch that fails says the same.
+async function openRestored(path, at, b, err) {
+  const live = await api("GET", path + "/branches/" + encodeURIComponent(b.name)).catch(() => null);
+  if (live && live.id === b.id) return go(at.branchPage(live.name).slice(base.length - 1));
+  throw Object.assign(err, { message: "It is no longer archived: it was restored under another name, or deleted, meanwhile." });
 }
 
 // noneShown is what the list shows in place of its card when it has no branch to show: none archived yet, or none the

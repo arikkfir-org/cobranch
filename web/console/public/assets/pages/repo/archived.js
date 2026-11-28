@@ -1,5 +1,6 @@
 import { commitAnnotations } from "../../lib/annotations.js";
 import { api } from "../../lib/api.js";
+import { restoreButton } from "../../lib/archived.js";
 import { branchBadge } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
 import { diffView } from "../../lib/diff.js";
@@ -39,7 +40,8 @@ function readArchived(path, id) {
 }
 
 // archivedBranch is an archived branch's page: its heading, that it is archived, by whom and when, and its tabs, each
-// what the branch's was when it was archived. Nobody acts on it there: it has no Merge, no menu and no review form. It
+// what the branch's was when it was archived. The one thing done there is Restore, in its banner for a viewer who may
+// push to the repository: it has no Merge, no menu and no review form. It
 // follows the branch, and its Jobs and Environment tabs what they show; an ID no archived branch has says so.
 async function archivedBranch(ctx, id) {
   let b;
@@ -57,7 +59,7 @@ async function archivedBranch(ctx, id) {
   // A branch archived unmerged while the repository had no main has no changes to show.
   const changes = b.merged || !!b.base;
   const tab = changes || tabShown() !== "changes" ? tabShown() : "";
-  return [archivedHeader(ctx, b), archivedBanner(b), archivedTabBar(ctx, b, tab, changes), ...await tabContent(ctx, b, tab)].filter(Boolean);
+  return [archivedHeader(ctx, b), archivedBanner(ctx, b), archivedTabBar(ctx, b, tab, changes), ...await tabContent(ctx, b, tab)].filter(Boolean);
 }
 
 // tabContent is what the archived branch b's tab shows: the annotations and reviews of its head, its changes with its
@@ -106,10 +108,12 @@ function archivedHeader({ org, orgCan }, b) {
 }
 
 // archivedBanner says who archived b and when, after its merge or without one, the head it was at, and what became of
-// it: for a branch that never merged with commits main lacked, that no branch holds them any more.
-function archivedBanner(b) {
+// it: for a branch that never merged with commits main lacked, that no branch holds them any more; with Restore, for a
+// viewer who may push to the repository.
+function archivedBanner({ path, at, can }, b) {
   const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
   const lost = b.merged || b.aheadCount === 0 ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
   return banner(b.merged ? "info" : "warning", "Archived" + by + " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging"),
-    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; its conversation, changes, jobs and deliveries stay here.");
+    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; its conversation, changes, jobs and deliveries stay here.",
+    can("repo.push") ? restoreButton(path, at, b) : null);
 }
