@@ -139,6 +139,10 @@ type Push struct {
 	// MergeHead is the branch a merge asked of Cobranch (TransportAPI) merges, at the head it merges: it must be Ready
 	// there, whatever its base requires, unless the pusher holds repo.bypass. nil for a client's push.
 	MergeHead *Head
+	// RestoredBranchID names the archived branch that the branch the push creates brings back, as the same branch:
+	// its row lives again, under the name the push creates, at the head it was archived at. uuid.Nil for a push that
+	// restores none; a client's push never does.
+	RestoredBranchID uuid.UUID
 	// Settings are the SettingsFile at each branch tip the push moves a branch to, which the jobs of that tip read.
 	Settings []TipSettings
 	// Peeled names the commit each tag the push creates or moves names, by ref, through any annotated tags; a tag that

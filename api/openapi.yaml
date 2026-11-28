@@ -5973,6 +5973,52 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/restore:
+    post:
+      operationId: restoreBranch
+      summary: >-
+        Restores the archived branch for the viewer as the same branch, live again, and answers once Cobranch has
+        recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are
+        the ones it had, its status is worked out again against today's main, its environments are delivered and jobs
+        a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has
+        answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer
+        with repo.bypass, and one it breaks a rule of answers 409 branch.refused. An ID no archived branch has, one
+        restored already included, answers 404 branch.not_found. It records the push on the Git server: an
+        installation without one answers 503.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreInput"
+      responses:
+        "201":
+          description: The branch, live again.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoredBranch"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/archived-branches/{id}/diff:
     get:
       operationId: getArchivedBranchDiff
@@ -9699,7 +9745,7 @@ components:
         One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
         its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or
-        began to fail its mirror, which is also who did it.
+        began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
       required: [id, at, kind, actor, repository]
       properties:
         id:
@@ -9730,6 +9776,10 @@ components:
           description: The branches a merge brought into main, each at the head it brought.
           items:
             $ref: "#/components/schemas/MergedHead"
+        restoredBranchID:
+          type: string
+          format: uuid
+          description: The archived branch a push brought back to life, as the branch its ref names; left out for a push that restored none.
         sha:
           type: string
           description: The commit a review is of, or a delivery delivered; none for a teardown.
@@ -9967,6 +10017,25 @@ components:
           type: string
           format: date-time
           description: When Cobranch recorded the push.
+    RestoreInput:
+      type: object
+      description: How to restore an archived branch.
+      properties:
+        name:
+          type: string
+          description: The name it lives under; left out, the name it was archived with.
+    RestoredBranch:
+      type: object
+      description: An archived branch brought back to life.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The branch's ID, which it had while archived and before.
+        name:
+          type: string
+          description: The name it lives under.
     ArchivedBranch:
       type: object
       description: >-

@@ -37,6 +37,42 @@ func (a api) ArchiveBranch(ctx context.Context, req ArchiveBranchRequestObject) 
 	return ArchiveBranch204Response{Headers: ArchiveBranch204ResponseHeaders{Location: &location}}, nil
 }
 
+// RestoreBranch restores an archived branch for the viewer, under the name its body gives or its own, and names the
+// live branch.
+func (a api) RestoreBranch(ctx context.Context, req RestoreBranchRequestObject) (RestoreBranchResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	name := ""
+	if req.Body != nil && req.Body.Name != nil {
+		name = *req.Body.Name
+	}
+	name, err = a.code.RestoreBranch(ctx, v, repo.ID, req.Id, name)
+	if err != nil {
+		return nil, restoreFail(err)
+	}
+	location := BaseURL + "/orgs/" + url.PathEscape(req.Org) + "/repos/" + url.PathEscape(req.Repo) + "/branches/" + url.PathEscape(name)
+	return RestoreBranch201JSONResponse{Body: RestoredBranch{Id: req.Id, Name: name}, Headers: RestoreBranch201ResponseHeaders{Location: location}}, nil
+}
+
+// restoreFail is fail for restorings: 409 for a restoring Cobranch won't make, under a name a live branch has
+// included, and 503 without a Git server.
+func restoreFail(err error) error {
+	var refused *code.RestoreError
+	switch {
+	case errors.As(err, &refused):
+		return refuse(http.StatusConflict, refused.Code, refused.Message)
+	case errors.Is(err, code.ErrUnavailable):
+		return refuse(http.StatusServiceUnavailable, "git.unavailable", "This installation runs no Git server to restore with.")
+	}
+	return fail(err, "branch")
+}
+
 // archivedBranchPath is the path of the archived branch of id, in the repository at the slugs, from the API's base.
 func archivedBranchPath(orgSlug, repoSlug string, id uuid.UUID) string {
 	return BaseURL + "/orgs/" + url.PathEscape(orgSlug) + "/repos/" + url.PathEscape(repoSlug) + "/archived-branches/" + id.String()

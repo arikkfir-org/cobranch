@@ -70,6 +70,7 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 			a.Kind = code.ActivityMerged
 		}
 		a.CommitCount = int(r.Commits)
+		a.RestoredBranchID = r.RestoredBranchID
 	case code.ActivityReviewed:
 		a.SHA, a.Review, a.Branch = r.Sha, code.ReviewState(r.ReviewState), r.ReviewBranch
 	case code.ActivityDelivered:

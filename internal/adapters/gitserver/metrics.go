@@ -31,6 +31,7 @@ const (
 // name themselves.
 const (
 	opMerge      = "merge"
+	opRestore    = "restore"
 	opInfoRefs   = "info-refs"
 	opUploadPack = "upload-pack"
 	opRecvPack   = "receive-pack"

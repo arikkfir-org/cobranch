@@ -23,14 +23,17 @@ func activityCursorOf(n int) string {
 	return strconv.FormatInt(now.Add(time.Duration(n)*time.Minute).UnixMicro(), 10) + "." + activityID(n).String()
 }
 
-// websiteActivity is what happened in website, oldest first, a minute apart: Olivia pushed feature/login, then merged
-// it, then a target delivered main, then Max reviewed feature's head.
+// restoredID is the ID of the archived branch the push of website's activity restored.
+var restoredID = uuid.MustParse("00000000-0000-4000-8000-0000000000ad")
+
+// websiteActivity is what happened in website, oldest first, a minute apart: Olivia restored archived branch
+// feature/login, then merged it, then a target delivered main, then Max reviewed feature's head.
 func websiteActivity(f *orgFixture) []code.Activity {
 	olivia := code.Actor{ID: f.olivia.User.ID, DisplayName: "Olivia", Kind: "user"}
 	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
 	return []code.Activity{
 		{ID: activityID(1), At: at(1), Kind: code.ActivityPushed, Actor: olivia, RepoID: f.website.ID, Repo: "website", CommitCount: 2,
-			Refs: []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaOf("c")}}},
+			Refs: []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaOf("c")}}, RestoredBranchID: restoredID},
 		{ID: activityID(2), At: at(2), Kind: code.ActivityMerged, Actor: olivia, RepoID: f.website.ID, Repo: "website",
 			Refs:        []git.RefUpdate{{Name: "refs/heads/main", Old: shaOf("b"), New: shaOf("c")}},
 			MergedHeads: []git.Head{{Branch: "feature/login", SHA: shaOf("c")}}},
@@ -44,15 +47,16 @@ func websiteActivity(f *orgFixture) []code.Activity {
 
 func TestOrganizationActivity(t *testing.T) {
 	fields := `activity(first: 4) { activity { kind actor { displayName kind } repository refs { name } commits mergedHeads { branch } sha reviewState branch ` +
-		`delivery { number kind environmentBranch state } } nextCursor }`
+		`delivery { number kind environmentBranch state } restoredBranchID } nextCursor }`
 	runOrgCases(t, []orgCase{
 		{name: "activity, newest first, with what each kind names", viewer: olivia, document: ofAcme(fields), want: []string{
 			`{"kind":"REVIEWED","actor":{"displayName":"Max","kind":"user"},"repository":"website","refs":null,"commits":null,"mergedHeads":null,"sha":"` +
-				shaOf("d") + `","reviewState":"APPROVED","branch":"feature","delivery":null}`,
+				shaOf("d") + `","reviewState":"APPROVED","branch":"feature","delivery":null,"restoredBranchID":null}`,
 			`{"kind":"DELIVERED","actor":{"displayName":"production","kind":"target"},"repository":"website","refs":null,"commits":null,"mergedHeads":null,"sha":"` +
-				shaOf("c") + `","reviewState":null,"branch":null,"delivery":{"number":4,"kind":"DELIVER","environmentBranch":"main","state":"SUCCEEDED"}}`,
+				shaOf("c") + `","reviewState":null,"branch":null,"delivery":{"number":4,"kind":"DELIVER","environmentBranch":"main","state":"SUCCEEDED"},"restoredBranchID":null}`,
 			`{"kind":"MERGED","actor":{"displayName":"Olivia","kind":"user"},"repository":"website","refs":[{"name":"refs/heads/main"}],"commits":0,"mergedHeads":[{"branch":"feature/login"}]`,
 			`{"kind":"PUSHED","actor":{"displayName":"Olivia","kind":"user"},"repository":"website","refs":[{"name":"refs/heads/feature/login"}],"commits":2,"mergedHeads":null`,
+			`"branch":null,"delivery":null,"restoredBranchID":"` + restoredID.String() + `"}`, `"branch":null,"delivery":null,"restoredBranchID":null}`,
 			`"nextCursor":null`}},
 		{name: "a page", viewer: olivia, document: ofAcme(`activity(first: 2) { activity { kind } nextCursor }`),
 			want: []string{`"activity":[{"kind":"REVIEWED"},{"kind":"DELIVERED"}],"nextCursor":"` + activityCursorOf(3) + `"`}},
