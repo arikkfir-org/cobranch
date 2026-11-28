@@ -69,15 +69,15 @@ func validDelete(req code.DeleteRequest) error {
 // deleteFor records req's deletion in repository repoID once viewer may ask for it: they see the repository, hold
 // repo.push, and repo.bypass for a deletion past the branch's requirements, and delete as themselves.
 func (s *Server) deleteFor(ctx context.Context, viewer auth.User, repoID uuid.UUID, req code.DeleteRequest) error {
-	_, held, err := s.repos.ByID(ctx, viewer, repoID)
+	_, permissions, err := s.repos.ByID(ctx, viewer, repoID)
 	switch {
 	case err != nil:
 		return fmt.Errorf("finding repository %s for its deletion: %w", repoID, err)
 	case req.By != viewer.ID:
 		return fmt.Errorf("%w: a deletion only for the viewer who asks for it", auth.ErrForbidden)
-	case !slices.Contains(held, repos.PermPush):
+	case !slices.Contains(permissions, repos.PermPush):
 		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermPush)
-	case req.Bypass && !slices.Contains(held, repos.PermBypass):
+	case req.Bypass && !slices.Contains(permissions, repos.PermBypass):
 		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermBypass)
 	}
 	return s.deleteBranch(ctx, repoID, req)

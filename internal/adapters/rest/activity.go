@@ -94,11 +94,11 @@ func activityCursor(cursor string) (code.ActivityCursor, error) {
 	if err != nil || micros < 1 {
 		return code.ActivityCursor{}, invalid
 	}
-	parsed, err := uuid.Parse(id)
+	parsedID, err := uuid.Parse(id)
 	if err != nil {
 		return code.ActivityCursor{}, invalid
 	}
-	return code.ActivityCursor{At: time.UnixMicro(micros), ID: parsed}, nil
+	return code.ActivityCursor{At: time.UnixMicro(micros), ID: parsedID}, nil
 }
 
 // activity is x as the API shows it, with only what its kind names.
@@ -110,8 +110,8 @@ func activity(x code.Activity) Activity {
 		refs := mapAll(x.Refs, func(u git.RefUpdate) RefUpdate { return RefUpdate{Name: u.Name, Old: u.Old, New: u.New} })
 		out.Refs, out.Commits = &refs, &x.CommitCount
 		if x.Kind == code.ActivityMerged {
-			merged := mapAll(x.MergedHeads, func(h git.Head) MergedHead { return MergedHead{Branch: h.Branch, Sha: h.SHA} })
-			out.Merged = &merged
+			mergedHeads := mapAll(x.MergedHeads, func(h git.Head) MergedHead { return MergedHead{Branch: h.Branch, Sha: h.SHA} })
+			out.Merged = &mergedHeads
 		}
 	case code.ActivityReviewed:
 		state := ReviewState(x.Review)

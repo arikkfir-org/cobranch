@@ -68,11 +68,11 @@ func (s *CodeStore) SetAnnotation(ctx context.Context, actor uuid.UUID, repoID u
 		case row.Status == in.Status && row.Summary == in.Summary && row.Link == in.Link:
 			return nil
 		}
-		updated, err := q.UpdateAnnotation(ctx, queries.UpdateAnnotationParams{Status: string(in.Status), Summary: in.Summary, Link: in.Link, ID: row.ID})
+		updatedAnnotation, err := q.UpdateAnnotation(ctx, queries.UpdateAnnotationParams{Status: string(in.Status), Summary: in.Summary, Link: in.Link, ID: row.ID})
 		if err != nil {
 			return fmt.Errorf("changing annotation %s: %w", in.Name, err)
 		}
-		out = annotationOf(updated, &row.Principal.DisplayName)
+		out = annotationOf(updatedAnnotation, &row.Principal.DisplayName)
 		if err := annotationEvent(ctx, q, orgID, actor, "set", repoID, out); err != nil {
 			return err
 		}
@@ -201,12 +201,12 @@ func reportedRuns(ctx context.Context, q *queries.Queries, actor, repoID uuid.UU
 	if state == "" {
 		return nil
 	}
-	ended, err := q.FinishReportedRuns(ctx, queries.FinishReportedRunsParams{State: string(state), Reason: "its webhook's receiver reported " + string(status),
+	endedRunIDs, err := q.FinishReportedRuns(ctx, queries.FinishReportedRunsParams{State: string(state), Reason: "its webhook's receiver reported " + string(status),
 		JobID: actor, RepoID: repoID, Sha: sha, Name: name})
 	if err != nil {
 		return fmt.Errorf("ending the webhook runs annotation %s reports: %w", name, err)
 	}
-	for _, id := range ended {
+	for _, id := range endedRunIDs {
 		if err := q.DeleteRunToken(ctx, id); err != nil {
 			return fmt.Errorf("deleting run %s's token: %w", id, err)
 		}

@@ -72,18 +72,18 @@ type Subject struct {
 	Head string
 	// IssueID is the issue's; uuid.Nil for any other chat.
 	IssueID uuid.UUID
-	// Number is the issue's number in its organization, and Issue its identifier, such as ACME-42.
+	// Number is the issue's number in its organization, and IssueIdentifier its identifier, such as ACME-42.
 	Number          int
 	IssueIdentifier string
 	// ConversationID is a private conversation's (ConversationID); uuid.Nil for a branch's chat or an issue's.
 	ConversationID uuid.UUID
 	// OwnerID is the principal whose private conversation it is, who alone reads it; uuid.Nil for a shared chat.
 	OwnerID uuid.UUID
-	// AgentID and Agent name the agent a conversation is with, by its principal and its name; uuid.Nil and empty
+	// AgentID and AgentName name the agent a conversation is with, by its principal and its name; uuid.Nil and empty
 	// otherwise.
 	AgentID   uuid.UUID
 	AgentName string
-	// OrgSlug and Repo are the slugs of the subject's organization and of the branch's repository, or the repository's a
+	// OrgSlug and RepoSlug are the slugs of the subject's organization and of the branch's repository, or the repository's a
 	// conversation is about, where messages' relative links lead.
 	OrgSlug  string
 	RepoSlug string

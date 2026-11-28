@@ -20,8 +20,8 @@ import (
 // webhookRun is a run of webhook job deploy, queued ago before now.
 func webhookRun(ago time.Duration) runner.Run {
 	job := jobs.Job{Name: "deploy", Permissions: jobs.DefaultPermissions,
-		Webhook: &jobs.Webhook{URL: "https://hooks.example.com/cobranch", SigningSecret: id("5160")}}
-	return runner.Run{ID: id("aaaa"), OrgID: id("0001"), RepoID: id("0002"), JobID: id("70b0"), Number: 7, Job: job.Name,
+		Webhook: &jobs.Webhook{URL: "https://hooks.example.com/cobranch", SigningSecretID: id("5160")}}
+	return runner.Run{ID: id("aaaa"), OrgID: id("0001"), RepoID: id("0002"), JobID: id("70b0"), Number: 7, JobName: job.Name,
 		OrgSlug: "acme", RepoSlug: "api", SHA: "abc123", Ref: "refs/heads/main", Event: json.RawMessage(`{"kind":"push"}`),
 		Definition: job, QueuedAt: now.Add(-ago)}
 }
@@ -64,7 +64,7 @@ func TestDeliver(t *testing.T) {
 			}
 			p := &poster{err: tt.postErr}
 			set := settings
-			set.Pods = tt.pods
+			set.RunsPods = tt.pods
 			svc := runner.NewService(s, &cluster{}, tt.vault, archive{}, p, authz{}, set)
 			svc.SetClock(func() time.Time { return now })
 			if ok, err := svc.Dispatch(context.Background()); !ok || err != nil {

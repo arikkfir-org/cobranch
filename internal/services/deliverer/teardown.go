@@ -66,12 +66,12 @@ func (s *Service) tearDown(ctx context.Context, deliveryID uuid.UUID) (err error
 
 // lookAgain fails t once TeardownTimeout passed, naming what remains, or the namespace when nothing else does, and
 // otherwise holds it until the controller looks again; failed is why this pass didn't finish, if it failed.
-func (s *Service) lookAgain(ctx context.Context, t Teardown, remaining []Object, failed error) error {
+func (s *Service) lookAgain(ctx context.Context, t Teardown, remaining []Object, lastErr error) error {
 	if s.now().Sub(t.StartedAt) < s.settings.TeardownTimeout {
 		if err := s.store.LookAgain(ctx, t.ID, s.now().Add(s.settings.HealthEvery)); err != nil {
 			return fmt.Errorf("holding teardown %s: %w", t.ID, err)
 		}
-		return failed
+		return lastErr
 	}
 	reason := "namespace " + t.Environment.Namespace + " is still there after " + s.settings.TeardownTimeout.String()
 	if len(remaining) > 0 {
@@ -88,8 +88,8 @@ func (s *Service) lookAgain(ctx context.Context, t Teardown, remaining []Object,
 		}
 		reason = fmt.Sprintf("%s after %s: %s", remain, s.settings.TeardownTimeout, strings.Join(names, ", "))
 	}
-	if failed != nil {
-		reason += "; the last attempt failed: " + failed.Error()
+	if lastErr != nil {
+		reason += "; the last attempt failed: " + lastErr.Error()
 	}
 	return s.endTeardown(ctx, t, remaining, code.DeliveryFailed, reason)
 }
@@ -108,10 +108,10 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.Schedule")
 	defer span.End()
 	defer func() { record(span, err) }()
-	queued, err := s.store.Schedule(ctx, s.settings.Resync)
+	queuedCount, err := s.store.Schedule(ctx, s.settings.ResyncInterval)
 	if err != nil {
 		return fmt.Errorf("queueing the environments' resyncs: %w", err)
 	}
-	span.SetAttributes(attribute.Int("cobranch.deliveries.scheduled", queued))
+	span.SetAttributes(attribute.Int("cobranch.deliveries.scheduled", queuedCount))
 	return nil
 }

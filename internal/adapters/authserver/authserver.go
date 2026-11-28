@@ -70,14 +70,14 @@ type seeded struct {
 // providers answers the identity providers and, while seeding is on, the seeded users, so the sign-in page knows
 // what to offer; an installation with none of either isn't set up yet.
 func (h *handler) providers(w http.ResponseWriter, r *http.Request) {
-	listed, err := h.service.Providers(r.Context())
+	signInProviders, err := h.service.Providers(r.Context())
 	if err != nil {
 		slog.ErrorContext(r.Context(), "Listing the identity providers failed", "error", err)
 		http.Error(w, "the identity providers could not be listed", http.StatusInternalServerError)
 		return
 	}
-	providers := make([]provider, 0, len(listed))
-	for _, p := range listed {
+	providers := make([]provider, 0, len(signInProviders))
+	for _, p := range signInProviders {
 		providers = append(providers, provider{ID: p.ID(), Name: p.Name()})
 	}
 	users, err := h.service.SeededUsers(r.Context())
@@ -201,9 +201,9 @@ func (h *handler) signOut(w http.ResponseWriter, r *http.Request) {
 // fail sends the browser to the Console's sign-in page with an error code it can explain.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	code := "internal"
-	var taken *auth.EmailTakenError
+	var emailTakenErr *auth.EmailTakenError
 	switch {
-	case errors.As(err, &taken):
+	case errors.As(err, &emailTakenErr):
 		code = "email_taken"
 	case errors.Is(err, auth.ErrSignUpRefused):
 		code = "refused"
@@ -221,8 +221,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	u := h.console.JoinPath("/sign-in")
 	q := url.Values{"error": {code}}
-	if taken != nil {
-		q.Set("issuer", taken.Issuer)
+	if emailTakenErr != nil {
+		q.Set("issuer", emailTakenErr.Issuer)
 	}
 	u.RawQuery = q.Encode()
 	http.Redirect(w, r, u.String(), http.StatusFound)

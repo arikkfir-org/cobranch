@@ -57,7 +57,7 @@ func TestRunStoreRunsARun(t *testing.T) {
 	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
 		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", jobsFile))
 	run := f.claim(t)
-	if run.Number != 1 || run.Job != "ci/build" || run.OrgSlug != "acme" || run.RepoSlug != "website" || run.SHA != shaA ||
+	if run.Number != 1 || run.JobName != "ci/build" || run.OrgSlug != "acme" || run.RepoSlug != "website" || run.SHA != shaA ||
 		run.Ref != "refs/heads/main" || run.Definition.Script != "make" || run.OrgID != f.acme.ID || run.RepoID != repo {
 		t.Fatalf("Claim() = %+v, want ci/build's run at main", run)
 	}
@@ -94,7 +94,7 @@ func (f *runFixture) checkToken(t *testing.T, hash []byte, run runner.Run) {
 	cred, principal, err := f.auths.Credential(context.Background(), hash)
 	if err != nil || cred.Kind != auth.CredentialRunToken || cred.ID != run.ID || cred.PrincipalID != run.JobID || cred.OrgID != run.OrgID ||
 		cred.RepoID != run.RepoID || !slices.Equal(cred.Permissions, run.Definition.Permissions) || principal.Kind != auth.KindJob ||
-		principal.DisplayName != run.Job {
+		principal.DisplayName != run.JobName {
 		t.Fatalf("Credential() = %+v, %+v, %v, want run %s's job", cred, principal, err, run.ID)
 	}
 	if err := f.auths.TouchCredential(context.Background(), cred.ID, cred.Kind, now); err != nil {
@@ -209,7 +209,7 @@ func TestRunStoreEndsWebhookRunsTheirReceiversReport(t *testing.T) {
 	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
 		commit(shaA, person("Olivia", "olivia@example.com"))), tip(t, "main", "blob-1", hookFile))
 	run := f.claim(t)
-	if run.Definition.Kind() != jobs.KindWebhook || run.Job != "deploy" || run.QueuedAt.IsZero() {
+	if run.Definition.Kind() != jobs.KindWebhook || run.JobName != "deploy" || run.QueuedAt.IsZero() {
 		t.Fatalf("Claim() = %+v, want deploy's webhook run, with when it was queued", run)
 	}
 	hash := f.token(t, run.ID, time.Now().Add(time.Hour))

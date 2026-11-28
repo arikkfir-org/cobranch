@@ -268,7 +268,7 @@ type Merger struct {
 	Email string    `json:"email"`
 }
 
-// Merged is the answer of a merge the Git server recorded: code.Merged.
+// Merged is the answer of a merge the Git server recorded: code.MergeResult.
 type Merged struct {
 	Base   string `json:"base"`
 	Head   string `json:"head"`

@@ -154,12 +154,12 @@ func (s *Store) RecordSpend(_ context.Context, taskID uuid.UUID, u agents.Usage)
 		if !ok {
 			priced = s.models[modelKey{t.OrgID, a.Provider, a.Model}]
 		}
-		cost := priced.Cost(u.Input, u.Output)
-		s.calls[taskID] = append(s.calls[taskID], call{id: u.ID, provider: a.Provider, model: u.Model, input: u.Input, output: u.Output, cost: cost, at: s.Now})
+		cost := priced.Cost(u.InputTokens, u.OutputTokens)
+		s.calls[taskID] = append(s.calls[taskID], call{id: u.ID, provider: a.Provider, model: u.Model, input: u.InputTokens, output: u.OutputTokens, cost: cost, at: s.Now})
 		t.Spent += cost
-		t.InputTokens, t.OutputTokens = t.InputTokens+u.Input, t.OutputTokens+u.Output
+		t.InputTokens, t.OutputTokens = t.InputTokens+u.InputTokens, t.OutputTokens+u.OutputTokens
 	}
-	out := agents.Spend{Spent: t.Spent, Input: t.InputTokens, Output: t.OutputTokens, Cap: t.Cap}
+	out := agents.Spend{Spent: t.Spent, InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, Cap: t.Cap}
 	if out.Cap > 0 && out.Spent >= out.Cap {
 		out.Ended = true
 		t.State, t.Reason, t.EndedAt = agents.TaskFailed, agents.CapReason(out.Spent, out.Cap), s.Now
@@ -184,7 +184,7 @@ type call struct {
 // Spend reports what the organization's agents spent from since until until, as the database's queries do: each
 // agent's tasks queued then and its calls then, the costliest of those tasks the viewer v describes sees, and each
 // model's calls then.
-func (s *Store) Spend(_ context.Context, orgID uuid.UUID, since, until time.Time, v agents.Shown) (agents.Report, error) {
+func (s *Store) Spend(_ context.Context, orgID uuid.UUID, since, until time.Time, v agents.SpendVisibility) (agents.Report, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	in := func(at time.Time) bool { return !at.Before(since) && at.Before(until) }
@@ -192,7 +192,7 @@ func (s *Store) Spend(_ context.Context, orgID uuid.UUID, since, until time.Time
 	for _, a := range s.agents {
 		if a.OrgID == orgID {
 			out.Agents = append(out.Agents, s.agentSpend(a, in, func(t agents.Task) bool {
-				return (t.RepoID == uuid.Nil || slices.Contains(v.Readable, t.RepoID)) && !slices.Contains(v.Hidden, t.Kind) && !t.HiddenFrom(v.PrivateFor)
+				return (t.RepoID == uuid.Nil || slices.Contains(v.ReadableRepoIDs, t.RepoID)) && !slices.Contains(v.HiddenKinds, t.Kind) && !t.HiddenFrom(v.PrivateFor)
 			}))
 		}
 	}
@@ -218,12 +218,12 @@ func (s *Store) agentSpend(a agents.Agent, in func(time.Time) bool, shown func(a
 		if !in(t.CreatedAt) {
 			continue
 		}
-		out.Tasks++
+		out.TaskCount++
 		switch {
 		case s.capped[t.ID]:
 			out.FailedOnCap++
 		case t.State.Active():
-			out.Active++
+			out.ActiveTaskCount++
 		}
 		if shown(t) && (out.Costliest == nil || t.Spent > out.Costliest.Spent || (t.Spent == out.Costliest.Spent && t.Number > out.Costliest.Number)) {
 			out.Costliest = &agents.TaskCost{Number: t.Number, Title: t.Title, Spent: t.Spent}
@@ -256,7 +256,7 @@ func (s *Store) modelSpend(orgID uuid.UUID, in func(time.Time) bool) []agents.Mo
 			}
 			tasks[k][t.ID] = true
 			m := by[k]
-			m.Tasks, m.Input, m.Output, m.Spent = int64(len(tasks[k])), m.Input+c.input, m.Output+c.output, m.Spent+c.cost
+			m.TaskCount, m.InputTokens, m.OutputTokens, m.Spent = int64(len(tasks[k])), m.InputTokens+c.input, m.OutputTokens+c.output, m.Spent+c.cost
 		}
 	}
 	out := []agents.ModelSpend{}

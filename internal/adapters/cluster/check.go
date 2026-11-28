@@ -36,9 +36,9 @@ func isCRD(gk schema.GroupKind) bool {
 }
 
 // crdKinds are the kinds the render's CRDs serve, by group, version and kind, with their resources and scopes.
-func crdKinds(rendered []*unstructured.Unstructured) map[schema.GroupVersionKind]object {
+func crdKinds(renderedObjects []*unstructured.Unstructured) map[schema.GroupVersionKind]object {
 	out := map[schema.GroupVersionKind]object{}
-	for _, u := range rendered {
+	for _, u := range renderedObjects {
 		if !isCRD(u.GroupVersionKind().GroupKind()) {
 			continue
 		}
@@ -66,11 +66,11 @@ func text(o map[string]any, fields ...string) string {
 
 // resolve finds each rendered object's resource and scope, refusing one whose kind neither the cluster nor a CRD of
 // the render defines.
-func (c *Cluster) resolve(rendered []*unstructured.Unstructured) ([]object, []string, error) {
-	defined := crdKinds(rendered)
-	objs := make([]object, 0, len(rendered))
+func (c *Cluster) resolve(renderedObjects []*unstructured.Unstructured) ([]object, []string, error) {
+	defined := crdKinds(renderedObjects)
+	objs := make([]object, 0, len(renderedObjects))
 	var refusals []string
-	for _, u := range rendered {
+	for _, u := range renderedObjects {
 		gvk := u.GroupVersionKind()
 		m, err := c.mapper.RESTMapping(gvk.GroupKind(), gvk.Version)
 		switch {
@@ -95,7 +95,7 @@ func (c *Cluster) resolve(rendered []*unstructured.Unstructured) ([]object, []st
 // object without a namespace takes env's, and every object gets env's label.
 func check(env Environment, objs []object) ([]object, []string) {
 	var refusals []string
-	accepted := make([]object, 0, len(objs))
+	acceptedObjects := make([]object, 0, len(objs))
 	seen := map[string]bool{}
 	for _, o := range objs {
 		if reason := refused(env, o); reason != "" {
@@ -120,9 +120,9 @@ func check(env Environment, objs []object) ([]object, []string) {
 		}
 		labels[EnvironmentLabel] = env.ID
 		o.u.SetLabels(labels)
-		accepted = append(accepted, o)
+		acceptedObjects = append(acceptedObjects, o)
 	}
-	return accepted, refusals
+	return acceptedObjects, refusals
 }
 
 // refused is why env can't take o, or "".

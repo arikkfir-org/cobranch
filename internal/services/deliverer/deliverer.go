@@ -62,7 +62,7 @@ type Object struct {
 	Health                                     code.Health
 	Message                                    string
 	Ready                                      string
-	Created                                    *time.Time
+	CreatedAt                                  *time.Time
 }
 
 // key is what makes an object the same one across renders: its group, kind, namespace and name.
@@ -201,9 +201,9 @@ type Render struct {
 	Args []string
 	// Env is what the pod's containers get: the token among them. The cluster keeps it in the pod's Secret.
 	Env map[string]string
-	// Masked are the values its logs never show: the token.
-	Masked  []string
-	Timeout time.Duration
+	// MaskedValues are the values its logs never show: the token.
+	MaskedValues []string
+	Timeout      time.Duration
 }
 
 // Pods runs the render pods in the organizations' job namespaces: the job cluster's.
@@ -270,8 +270,8 @@ type Archive interface {
 
 // Settings are the installation's for deliveries.
 type Settings struct {
-	// Pods is whether the installation runs pods: a delivery renders in one.
-	Pods bool
+	// RunsPods is whether the installation runs pods: a delivery renders in one.
+	RunsPods bool
 	// Lease is how long a claim holds a queued delivery, or an apply a delivery, before another controller may take
 	// it; RoomRetry how long a delivery the quota refused waits before it is tried again.
 	Lease, RoomRetry time.Duration
@@ -281,15 +281,15 @@ type Settings struct {
 	RESTURL, GitURL string
 	// LogLimit is the most of each render container's log the archive keeps, in bytes.
 	LogLimit int64
-	// Vanished is how long a rendering delivery may show no pod before it fails.
-	Vanished time.Duration
+	// VanishGrace is how long a rendering delivery may show no pod before it fails.
+	VanishGrace time.Duration
 	// HealthEvery is how often a Progressing environment's health is read again.
 	HealthEvery time.Duration
 	// KeepRenders is how many renders each environment keeps; a sweep deletes older ones.
 	KeepRenders int
-	// Resync is how often each environment's last render is applied again; TeardownTimeout how long a teardown waits
+	// ResyncInterval is how often each environment's last render is applied again; TeardownTimeout how long a teardown waits
 	// for what it deleted to go.
-	Resync, TeardownTimeout time.Duration
+	ResyncInterval, TeardownTimeout time.Duration
 }
 
 // Service delivers the deliveries.
@@ -304,8 +304,8 @@ type Service struct {
 	now      func() time.Time
 
 	mu sync.Mutex
-	// read is when each Progressing environment's health was last read.
-	read map[uuid.UUID]time.Time
+	// lastHealthRead is when each Progressing environment's health was last read.
+	lastHealthRead map[uuid.UUID]time.Time
 }
 
 // Ports are what a Service works through. An installation that delivers into no cluster of its own has no Target:
@@ -323,7 +323,7 @@ type Ports struct {
 // cluster, or to the one a target's kubeconfig, a secret it reads, reaches, keeping the renders' logs in the archive.
 func NewService(p Ports, settings Settings) *Service {
 	return &Service{store: p.Store, pods: p.Pods, target: p.Target, clusters: p.Clusters, secrets: p.Secrets, archive: p.Archive,
-		settings: settings, now: time.Now, read: map[uuid.UUID]time.Time{}}
+		settings: settings, now: time.Now, lastHealthRead: map[uuid.UUID]time.Time{}}
 }
 
 // SetClock replaces the Service's clock, for tests.

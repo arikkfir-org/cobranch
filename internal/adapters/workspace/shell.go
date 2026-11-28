@@ -104,9 +104,9 @@ func (h *headTail) Write(p []byte) (int, error) {
 // String is what was kept, saying how much was left out between the start and the end.
 func (h *headTail) String() string {
 	tail := h.tail[max(len(h.tail)-keptTail, 0):]
-	left := h.total - len(h.head) - len(tail)
-	if left == 0 {
+	omittedCount := h.total - len(h.head) - len(tail)
+	if omittedCount == 0 {
 		return string(h.head) + string(tail)
 	}
-	return string(h.head) + "\n[" + strconv.Itoa(left) + " bytes left out]\n" + string(tail)
+	return string(h.head) + "\n[" + strconv.Itoa(omittedCount) + " bytes left out]\n" + string(tail)
 }

@@ -234,7 +234,7 @@ func parseWebhook(node *yaml.Node) (*jobs.Webhook, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &jobs.Webhook{URL: raw, SigningSecret: id}, nil
+	return &jobs.Webhook{URL: raw, SigningSecretID: id}, nil
 }
 
 // envName is an environment variable's name a job's secret may take.

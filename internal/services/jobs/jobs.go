@@ -73,8 +73,8 @@ func (j Job) Kind() Kind {
 
 // Webhook is where a webhook job posts its runs, signed with the value of a secret.
 type Webhook struct {
-	URL           string    `json:"url"`
-	SigningSecret uuid.UUID `json:"signingSecret"`
+	URL             string    `json:"url"`
+	SigningSecretID uuid.UUID `json:"signingSecret"`
 }
 
 // Agent is the agent a job's runs are tasks of, by its name, the repository's agent first and then the
@@ -147,11 +147,11 @@ func (d *Duration) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return err //nolint:wrapcheck // json's own error, returned to json
 	}
-	parsed, err := time.ParseDuration(s)
+	duration, err := time.ParseDuration(s)
 	if err != nil {
 		return err //nolint:wrapcheck // time's own error, returned to json
 	}
-	*d = Duration(parsed)
+	*d = Duration(duration)
 	return nil
 }
 

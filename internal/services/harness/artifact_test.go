@@ -33,7 +33,7 @@ func (c *cobranch) CreateArtifact(_ context.Context, org string, a harness.NewAr
 	if found, ok := c.artifacts[a.ID]; ok {
 		return found.Artifact, nil
 	}
-	made := &artifact{Artifact: harness.Artifact{ID: a.ID, Title: a.Title, Kind: a.Kind, Repo: a.Repo, Head: 1, ETag: `"1"`},
+	made := &artifact{Artifact: harness.Artifact{ID: a.ID, Title: a.Title, Kind: a.Kind, Repo: a.Repo, LatestVersion: 1, ETag: `"1"`},
 		versions: []harness.ArtifactVersion{{ID: a.ID, Number: 1, Format: a.Format, Body: a.Body, Note: a.Note}}}
 	c.artifacts[a.ID] = made
 	return made.Artifact, nil
@@ -45,7 +45,7 @@ func (c *cobranch) Artifact(_ context.Context, org string, id uuid.UUID, n int) 
 		return harness.Artifact{}, errors.New("the API answered 404, artifact.not_found")
 	}
 	if n == 0 {
-		n = a.Head
+		n = a.LatestVersion
 	}
 	if n > len(a.versions) {
 		return harness.Artifact{}, errors.New("the API answered 404, version.not_found")
@@ -69,17 +69,17 @@ func (c *cobranch) AddArtifactVersion(_ context.Context, org string, id uuid.UUI
 	if etag != a.ETag {
 		return 0, "", harness.ErrArtifactChanged
 	}
-	a.Head++
-	v.Number = a.Head
+	a.LatestVersion++
+	v.Number = a.LatestVersion
 	a.versions = append(a.versions, v)
-	a.ETag = `"` + strconv.Itoa(a.Head+10) + `"`
+	a.ETag = `"` + strconv.Itoa(a.LatestVersion+10) + `"`
 	return v.Number, a.ETag, nil
 }
 
 // planned is the organization's plan, a Markdown document at version 2, attached to website; it moves on each time the
 // task reads it when bumping.
 func planned(id uuid.UUID, bumping bool) map[uuid.UUID]*artifact {
-	return map[uuid.UUID]*artifact{id: {Artifact: harness.Artifact{ID: id, Title: "Plan", Kind: "document", Repo: "website", Head: 2, ETag: `"4"`},
+	return map[uuid.UUID]*artifact{id: {Artifact: harness.Artifact{ID: id, Title: "Plan", Kind: "document", Repo: "website", LatestVersion: 2, ETag: `"4"`},
 		versions: []harness.ArtifactVersion{{ID: uuid.New(), Number: 1, Format: "text/markdown", Body: "# Plan"},
 			{ID: uuid.New(), Number: 2, Format: "text/markdown", Body: "# Plan\n\nRoll out.", Note: "Added the rollout"}}, bumpOnRead: bumping}}
 }

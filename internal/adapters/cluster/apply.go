@@ -43,20 +43,20 @@ func Decode(render []byte) ([]*unstructured.Unstructured, error) {
 // rest in Helm's install order, and returns what it applied, in order: the environment's new inventory, which it
 // records before it prunes the previous one's leftovers. When an apply fails partway, it returns what it had applied
 // with the error, which the inventory adds to the previous one's, so nothing applied is ever forgotten.
-func (c *Cluster) Apply(ctx context.Context, env Environment, rendered []*unstructured.Unstructured) ([]Ref, error) {
+func (c *Cluster) Apply(ctx context.Context, env Environment, renderedObjects []*unstructured.Unstructured) ([]Ref, error) {
 	ctx, span := tracer.Start(ctx, "cluster.Apply", trace.WithAttributes(
-		attribute.String("cobranch.environment.id", env.ID), attribute.Int("cobranch.delivery.objects", len(rendered))))
+		attribute.String("cobranch.environment.id", env.ID), attribute.Int("cobranch.delivery.objects", len(renderedObjects))))
 	defer span.End()
-	refs, err := c.apply(ctx, env, rendered)
+	refs, err := c.apply(ctx, env, renderedObjects)
 	if err != nil {
-		return refs, failed(span, err)
+		return refs, recordFailure(span, err)
 	}
 	return refs, nil
 }
 
 // apply is Apply without its span.
-func (c *Cluster) apply(ctx context.Context, env Environment, rendered []*unstructured.Unstructured) ([]Ref, error) {
-	objs, err := c.checked(ctx, env, rendered)
+func (c *Cluster) apply(ctx context.Context, env Environment, renderedObjects []*unstructured.Unstructured) ([]Ref, error) {
+	objs, err := c.checked(ctx, env, renderedObjects)
 	if err != nil {
 		return nil, err
 	}
@@ -70,12 +70,12 @@ func (c *Cluster) apply(ctx context.Context, env Environment, rendered []*unstru
 			}
 			waited = true
 		}
-		applied, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Apply(ctx, o.u.GetName(), o.u,
+		appliedObject, err := c.client(o.resource, o.namespaced, o.u.GetNamespace()).Apply(ctx, o.u.GetName(), o.u,
 			metav1.ApplyOptions{FieldManager: FieldManager, Force: true})
 		if err != nil {
 			return refs, fmt.Errorf("applying %s: %w", o, err)
 		}
-		refs = append(refs, refOf(applied))
+		refs = append(refs, refOf(appliedObject))
 	}
 	if !waited {
 		return refs, c.established(ctx, refs)
@@ -84,18 +84,18 @@ func (c *Cluster) apply(ctx context.Context, env Environment, rendered []*unstru
 }
 
 // checked resolves and checks every rendered object, or refuses the render naming each object it can't take.
-func (c *Cluster) checked(ctx context.Context, env Environment, rendered []*unstructured.Unstructured) ([]object, error) {
-	objs, refusals, err := c.resolve(rendered)
+func (c *Cluster) checked(ctx context.Context, env Environment, renderedObjects []*unstructured.Unstructured) ([]object, error) {
+	objs, refusals, err := c.resolve(renderedObjects)
 	if err != nil {
 		return nil, err
 	}
 	objs, refused := check(env, objs)
 	refusals = append(refusals, refused...)
-	owned, err := c.ownership(ctx, env, objs)
+	ownershipRefusals, err := c.ownership(ctx, env, objs)
 	if err != nil {
 		return nil, err
 	}
-	if refusals = append(refusals, owned...); len(refusals) > 0 {
+	if refusals = append(refusals, ownershipRefusals...); len(refusals) > 0 {
 		return nil, fmt.Errorf("%w: %s", ErrRefused, strings.Join(refusals, "; "))
 	}
 	return objs, nil
@@ -103,9 +103,9 @@ func (c *Cluster) checked(ctx context.Context, env Environment, rendered []*unst
 
 // established waits until each CRD among applied is Established, for at most c.Establish in all, and then forgets
 // what the cluster served before, so the kinds they define resolve.
-func (c *Cluster) established(ctx context.Context, applied []Ref) error {
+func (c *Cluster) established(ctx context.Context, appliedRefs []Ref) error {
 	var names []string
-	for _, r := range applied {
+	for _, r := range appliedRefs {
 		if isCRD(r.gvk().GroupKind()) {
 			names = append(names, r.Name)
 		}

@@ -68,19 +68,19 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 		return ending(agents.TaskFailed, "The review task names no repository, branch and commit to review."), nil
 	}
 	rv := &review{api: r.api, org: w.OrgSlug, task: t}
-	if done, err := rv.submitted(ctx); err != nil || done != nil {
-		return reviewed(done), failed(span, err)
+	if submittedReview, err := rv.submitted(ctx); err != nil || submittedReview != nil {
+		return reviewed(submittedReview), recordFailure(span, err)
 	}
-	settings, end, err := rv.settings(ctx)
-	if err != nil || end != nil {
-		return orEnd(end), failed(span, err)
+	settings, endKit, err := rv.settings(ctx)
+	if err != nil || endKit != nil {
+		return orEnd(endKit), recordFailure(span, err)
 	}
-	if end, err = rv.read(ctx, settings); err != nil || end != nil {
-		return orEnd(end), failed(span, err)
+	if endKit, err = rv.read(ctx, settings); err != nil || endKit != nil {
+		return orEnd(endKit), recordFailure(span, err)
 	}
 	instructions, err := rv.instructions(ctx, settings)
 	if err != nil {
-		return harness.Kit{}, failed(span, err)
+		return harness.Kit{}, recordFailure(span, err)
 	}
 	return harness.Kit{Tools: []harness.Tool{readDiff{rv}, submitReview{rv}}, Instructions: instructions, Unfinished: rv.unfinished,
 		Timeout: Timeout, Quiet: true}, nil
@@ -89,11 +89,11 @@ func (r *Reviewer) Prepare(ctx context.Context, w agents.Work) (harness.Kit, err
 // review is the review task the harness works: its organization and task, and once read, the change it reviews with
 // the files main's /cobranch-review.yaml leaves out of it.
 type review struct {
-	api     API
-	org     string
-	task    agents.Task
-	diff    code.Diff
-	ignored int
+	api              API
+	org              string
+	task             agents.Task
+	diff             code.Diff
+	ignoredFileCount int
 }
 
 // submitted answers the review the task submitted, nil before it did: the reviewer's latest of the commit since the
@@ -114,19 +114,19 @@ func (rv *review) submitted(ctx context.Context) (*code.Review, error) {
 
 // unfinished says what the task has left to do before it may succeed: submit its review (harness.Kit).
 func (rv *review) unfinished(ctx context.Context) (string, error) {
-	done, err := rv.submitted(ctx)
-	if err != nil || done != nil {
+	submittedReview, err := rv.submitted(ctx)
+	if err != nil || submittedReview != nil {
 		return "", err
 	}
 	return "submit your review of " + short(rv.task.SHA) + " with " + submitName + " first", nil
 }
 
 // reviewed is the kit of a task that already submitted done; an empty one for nil.
-func reviewed(done *code.Review) harness.Kit {
-	if done == nil {
+func reviewed(submittedReview *code.Review) harness.Kit {
+	if submittedReview == nil {
 		return harness.Kit{}
 	}
-	return ending(agents.TaskSucceeded, "Reviewed "+short(done.SHA)+": "+string(done.State)+".")
+	return ending(agents.TaskSucceeded, "Reviewed "+short(submittedReview.SHA)+": "+string(submittedReview.State)+".")
 }
 
 // ending is the kit of a task that ends as state says, for why: its summary when it succeeds, its reason otherwise.
@@ -139,11 +139,11 @@ func ending(state agents.TaskState, why string) harness.Kit {
 }
 
 // orEnd is end, or an empty kit for nil.
-func orEnd(end *harness.Kit) harness.Kit {
-	if end == nil {
+func orEnd(endKit *harness.Kit) harness.Kit {
+	if endKit == nil {
 		return harness.Kit{}
 	}
-	return *end
+	return *endKit
 }
 
 // short is a commit's name as a reader recognizes it: its first 12 characters.
@@ -159,8 +159,8 @@ func cut(s string, n int) string {
 	return s
 }
 
-// failed records err, if any, on span, and returns it.
-func failed(span trace.Span, err error) error {
+// recordFailure records err, if any, on span, and returns it.
+func recordFailure(span trace.Span, err error) error {
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

@@ -12,7 +12,7 @@ import (
 // so far (models.Meter): agents.ErrEnded once the task has ended, and harness.ErrRefused once its token acts no more,
 // as it does from then on. A repeat of the report counts once, so a retry after an answer that got lost is safe.
 func (c *API) RecordSpend(ctx context.Context, u agents.Usage) (agents.Spend, error) {
-	resp, err := c.api.RecordMyTaskSpendWithResponse(ctx, TaskUsage{Id: u.ID, Model: u.Model, InputTokens: u.Input, OutputTokens: u.Output})
+	resp, err := c.api.RecordMyTaskSpendWithResponse(ctx, TaskUsage{Id: u.ID, Model: u.Model, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens})
 	if err != nil {
 		return agents.Spend{}, fmt.Errorf("reporting call %s: %w", u.ID, err)
 	}
@@ -23,7 +23,7 @@ func (c *API) RecordSpend(ctx context.Context, u agents.Usage) (agents.Spend, er
 		return agents.Spend{}, refused(fmt.Sprintf("reporting call %s", u.ID), resp.StatusCode(), resp.Body)
 	}
 	s := resp.JSON200
-	out := agents.Spend{Input: s.InputTokens, Output: s.OutputTokens, Ended: s.Ended}
+	out := agents.Spend{InputTokens: s.InputTokens, OutputTokens: s.OutputTokens, Ended: s.Ended}
 	if out.Spent, err = agents.ParseUSD(s.Spent); err != nil {
 		return agents.Spend{}, fmt.Errorf("reading what the task spent, %q: %w", s.Spent, err)
 	}

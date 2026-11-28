@@ -93,11 +93,11 @@ func (r *mutationResolver) CreateArtifact(ctx context.Context, organizationID st
 	in := artifacts.Input{ID: id, Title: input.Title, Summary: orEmpty(input.Summary), Kind: artifacts.Kind(strings.ToLower(string(input.Kind))),
 		RepositoryAccess: reachOf(input.RepositoryAccess), OrganizationAccess: reachOf(input.OrganizationAccess), Branch: orEmpty(input.Branch),
 		MediaType: input.MediaType, Body: input.Body, Note: orEmpty(input.Note)}
-	made, _, err := r.Artifacts.Create(ctx, v.User, orgID, repoID, in)
+	newArtifact, _, err := r.Artifacts.Create(ctx, v.User, orgID, repoID, in)
 	if err != nil {
 		return nil, artifactFail(ctx, err, "repository", "making the artifact")
 	}
-	return artifact(made), nil
+	return artifact(newArtifact), nil
 }
 
 // UpdateArtifact is the resolver for the updateArtifact field.
@@ -112,11 +112,11 @@ func (r *mutationResolver) UpdateArtifact(ctx context.Context, organizationID st
 	}
 	p := artifacts.Patch{Title: input.Title, Summary: input.Summary, RepositoryAccess: reachPtr(input.RepositoryAccess),
 		OrganizationAccess: reachPtr(input.OrganizationAccess)}
-	changed, err := r.Artifacts.Update(ctx, v, orgID, artifactID, version, p)
+	updatedArtifact, err := r.Artifacts.Update(ctx, v, orgID, artifactID, version, p)
 	if err != nil {
 		return nil, artifactFail(ctx, err, "artifact", "changing the artifact")
 	}
-	return artifact(changed), nil
+	return artifact(updatedArtifact), nil
 }
 
 // AddArtifactVersion is the resolver for the addArtifactVersion field.

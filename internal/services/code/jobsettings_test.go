@@ -105,7 +105,7 @@ func TestParseSettingsTriggers(t *testing.T) {
 				"    webhook:\n      url: https://deploy.example.com/hook\n      signingSecret: " + secretID + "\n",
 			jobs: []jobs.Job{{Name: "deploy", Permissions: jobs.DefaultPermissions, Checkout: true,
 				On:      jobs.Triggers{Annotation: &jobs.AnnotationTrigger{Names: []string{"ci/build"}, Statuses: []string{"successful"}, Branches: []string{"main"}}},
-				Webhook: &jobs.Webhook{URL: "https://deploy.example.com/hook", SigningSecret: uuid.MustParse(secretID)}}}},
+				Webhook: &jobs.Webhook{URL: "https://deploy.example.com/hook", SigningSecretID: uuid.MustParse(secretID)}}}},
 		{name: "reviews, events and schedules", repository: defaults,
 			settings: "jobs:\n  nightly:\n    on:\n      review: {states: [changes_requested]}\n      event: {names: [deploy/requested]}\n" +
 				"      schedule:\n        - cron: \"0 3 * * *\"\n    script: make nightly\n",

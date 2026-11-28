@@ -241,7 +241,7 @@ func TestPrepareRefusesABadRange(t *testing.T) {
 func launch(change func(*runner.Launch)) runner.Launch {
 	l := runner.Launch{Run: runner.Run{ID: run, OrgID: org, Event: json.RawMessage(`{"kind":"push"}`)}, Script: "make", Image: "bash:5",
 		Checkout: true, Timeout: time.Hour, Env: map[string]string{"COBRANCH_TOKEN": "cbr_token", "API_TOKEN": "s3cret", "COBRANCH_SHA": "abc"},
-		Masked: []string{"cbr_token", "s3cret"}}
+		MaskedValues: []string{"cbr_token", "s3cret"}}
 	if change != nil {
 		change(&l)
 	}
@@ -522,7 +522,7 @@ func TestRenders(t *testing.T) {
 		t.Fatalf("Start() = %v", err)
 	}
 	render := deliverer.Render{Delivery: deliverer.Delivery{ID: delivery, OrgID: org}, Args: []string{"--target", "preview"},
-		Env: map[string]string{"COBRANCH_TOKEN": "cbd_token", "COBRANCH_UPLOAD_URL": "http://rest/v1/…"}, Masked: []string{"cbd_token"},
+		Env: map[string]string{"COBRANCH_TOKEN": "cbd_token", "COBRANCH_UPLOAD_URL": "http://rest/v1/…"}, MaskedValues: []string{"cbd_token"},
 		Timeout: 10 * time.Minute}
 	if err := c.StartRender(ctx, render); err != nil {
 		t.Fatalf("StartRender() = %v", err)

@@ -20,7 +20,7 @@ func spent(document func(*orgFixture) string) func(*orgFixture) string {
 			if err != nil {
 				panic(err)
 			}
-			if _, err := f.agentStore.RecordSpend(ctx, task.ID, agents.Usage{ID: uuid.New(), Model: "a-model", Input: input}); err != nil {
+			if _, err := f.agentStore.RecordSpend(ctx, task.ID, agents.Usage{ID: uuid.New(), Model: "a-model", InputTokens: input}); err != nil {
 				panic(err)
 			}
 		}

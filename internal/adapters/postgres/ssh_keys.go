@@ -44,11 +44,11 @@ func (s *AuthStore) SSHKeys(ctx context.Context, userID uuid.UUID) ([]auth.Crede
 // DeleteSSHKey deletes SSH key id of user userID, and records its event, or auth.ErrNotFound.
 func (s *AuthStore) DeleteSSHKey(ctx context.Context, userID, id uuid.UUID) error {
 	return s.transact(ctx, "deleting the SSH key", userID, func(ctx context.Context, q *queries.Queries) error {
-		deleted, err := q.DeleteSSHKey(ctx, id, userID)
+		deletedCount, err := q.DeleteSSHKey(ctx, id, userID)
 		if err != nil {
 			return fmt.Errorf("deleting the key: %w", err)
 		}
-		if deleted == 0 {
+		if deletedCount == 0 {
 			return auth.ErrNotFound
 		}
 		return event(ctx, q, userID, "ssh_key.deleted", id, nil)

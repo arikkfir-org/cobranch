@@ -47,12 +47,12 @@ type Task struct {
 	KeyID uuid.UUID
 	// Secrets are its agent's secrets, by the environment variable each becomes.
 	Secrets map[string]uuid.UUID
-	// Pods is how many pods it has had.
-	Pods int
+	// PodCount is how many pods it has had.
+	PodCount int
 }
 
-// Active is a task that runs or waits in a pod the controller started.
-type Active struct {
+// ActiveTask is a task that runs or waits in a pod the controller started.
+type ActiveTask struct {
 	ID, OrgID uuid.UUID
 	Number    int64
 	State     agents.TaskState
@@ -97,7 +97,7 @@ type Store interface {
 	// ended already.
 	Fail(ctx context.Context, taskID uuid.UUID, reason string) (bool, error)
 	// Active lists the tasks that run or wait.
-	Active(ctx context.Context) ([]Active, error)
+	Active(ctx context.Context) ([]ActiveTask, error)
 	// States answers the states of those of ids that are tasks.
 	States(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]agents.TaskState, error)
 }
@@ -147,16 +147,16 @@ type Cluster interface {
 
 // Settings are the installation's for agents' pods.
 type Settings struct {
-	// Pods is whether the installation runs pods at all: off, a task fails.
-	Pods bool
+	// RunsPods is whether the installation runs pods at all: off, a task fails.
+	RunsPods bool
 	// Lease is how long a claim holds a queued task; RoomRetry how long a task the quota refused waits.
 	Lease, RoomRetry time.Duration
 	// Timeout is the longest a task may run.
 	Timeout time.Duration
 	// Idle is how long a task that waits for an answer keeps its pod.
 	Idle time.Duration
-	// Vanished is how long a task's newest pod may not show before the controller counts it dead.
-	Vanished time.Duration
+	// VanishGrace is how long a task's newest pod may not show before the controller counts it dead.
+	VanishGrace time.Duration
 	// RESTURL and GitURL are where the harness reaches the REST API and the Git server.
 	RESTURL, GitURL string
 	// MaxTurns, ShellTimeout and MaxTokens bound the harness: its model's turns, a shell command, and a turn's tokens.

@@ -76,7 +76,7 @@ type Store interface {
 	SetModel(ctx context.Context, actor, orgID, id uuid.UUID, version int64, provider, model string) (Agent, error)
 	// SetSecrets names the secrets one of the organization's agents' tasks receive, for actor, at version or at any
 	// version for AnyVersion, and answers it; ErrChanged.
-	SetSecrets(ctx context.Context, actor, orgID, id uuid.UUID, version int64, named map[string]uuid.UUID) (Agent, error)
+	SetSecrets(ctx context.Context, actor, orgID, id uuid.UUID, version int64, secretIDsByEnv map[string]uuid.UUID) (Agent, error)
 	// SetImage names the image one of the organization's agents' tasks run in, or the installation's with an empty
 	// one, for actor, at version or at any version for AnyVersion, and answers it; ErrChanged.
 	SetImage(ctx context.Context, actor, orgID, id uuid.UUID, version int64, image string) (Agent, error)
@@ -96,7 +96,7 @@ type Store interface {
 	RecordSpend(ctx context.Context, taskID uuid.UUID, u Usage) (Spend, error)
 	// Spend reports what the organization's agents spent from since until until, as Report says, naming as an agent's
 	// costliest task only one the viewer v describes sees.
-	Spend(ctx context.Context, orgID uuid.UUID, since, until time.Time, v Shown) (Report, error)
+	Spend(ctx context.Context, orgID uuid.UUID, since, until time.Time, v SpendVisibility) (Report, error)
 	// Entries lists at most limit of a task's transcript entries numbered above after, in order.
 	Entries(ctx context.Context, taskID uuid.UUID, after, limit int) ([]Entry, error)
 	// Append records entry e of a task for actor, the next of its transcript, and, given change, moves the task to
@@ -114,8 +114,8 @@ type Service struct {
 	store Store
 	authz *auth.Authorizer
 	// providers are the names of the model providers the installation knows, sorted.
-	providers []string
-	guards    map[string]string
+	providers       []string
+	kindPermissions map[string]string
 	// notifier says when an organization's settings or tasks may have changed, for those who follow them; nil, which
 	// never says, leaves followers to read again once a minute.
 	notifier live.Notifier
@@ -123,7 +123,7 @@ type Service struct {
 
 // NewService returns a Service over store that checks permissions with authz.
 func NewService(store Store, authz *auth.Authorizer) *Service {
-	return &Service{store: store, authz: authz, guards: map[string]string{}}
+	return &Service{store: store, authz: authz, kindPermissions: map[string]string{}}
 }
 
 // Guard has the service show a task of kind only to viewers who hold permission at its organization, beside repo.read
@@ -131,14 +131,14 @@ func NewService(store Store, authz *auth.Authorizer) *Service {
 // and description, guards their kind with it, so the tasks show no more than the slice does. Call it while wiring,
 // before the service serves.
 func (s *Service) Guard(kind, permission string) {
-	s.guards[kind] = permission
+	s.kindPermissions[kind] = permission
 }
 
 // hidden lists the guarded kinds whose permission held lacks, in order.
-func (s *Service) hidden(held []string) []string {
+func (s *Service) hidden(permissions []string) []string {
 	out := []string{}
-	for kind, permission := range s.guards {
-		if !slices.Contains(held, permission) {
+	for kind, permission := range s.kindPermissions {
+		if !slices.Contains(permissions, permission) {
 			out = append(out, kind)
 		}
 	}
@@ -146,29 +146,29 @@ func (s *Service) hidden(held []string) []string {
 	return out
 }
 
-// held returns what v holds at the organization, or orgs.ErrNotFound without org.read.
-func (s *Service) held(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+// orgPermissions returns what v holds at the organization, or orgs.ErrNotFound without org.read.
+func (s *Service) orgPermissions(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	if !slices.Contains(held, orgs.PermRead) {
+	if !slices.Contains(permissions, orgs.PermRead) {
 		return nil, orgs.ErrNotFound
 	}
-	return held, nil
+	return permissions, nil
 }
 
 // require returns what v holds at the organization, orgs.ErrNotFound without org.read and auth.ErrForbidden without
 // permission.
 func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permission string) ([]string, error) {
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
 		return nil, err
 	}
-	if !slices.Contains(held, permission) {
+	if !slices.Contains(permissions, permission) {
 		return nil, fmt.Errorf("%w: %s at the organization", auth.ErrForbidden, permission)
 	}
-	return held, nil
+	return permissions, nil
 }
 
 // person refuses an agent acting as itself: an agent's task acts within its assigner's permissions, and an agent that
@@ -182,11 +182,11 @@ func person(v Viewer, what string) error {
 
 // reads reports whether v reads the repository, which takes repo.read there.
 func (s *Service) reads(ctx context.Context, v Viewer, repoID uuid.UUID) (bool, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
 	if err != nil {
 		return false, fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 	}
-	return slices.Contains(held, repos.PermRead), nil
+	return slices.Contains(permissions, repos.PermRead), nil
 }
 
 // onOrg gives the span of an operation on the organization's agents or tasks the organization's ID and attrs.
@@ -194,9 +194,9 @@ func onOrg(orgID uuid.UUID, attrs ...attribute.KeyValue) trace.SpanStartOption {
 	return trace.WithAttributes(append(attrs, attribute.String("cobranch.organization.id", orgID.String()))...)
 }
 
-// failed records err on span, wrapped with what the operation was doing unless it is one of the domain's own, and
+// recordFailure records err on span, wrapped with what the operation was doing unless it is one of the domain's own, and
 // returns it.
-func failed(span trace.Span, what string, err error) error {
+func recordFailure(span trace.Span, what string, err error) error {
 	if err == nil {
 		return nil
 	}
@@ -225,16 +225,16 @@ func wrap(what string, err error) error {
 func (s *Service) Agents(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Agent, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Agents", onOrg(orgID))
 	defer span.End()
-	if _, err := s.held(ctx, v, orgID); err != nil {
-		return nil, failed(span, "listing the agents", err)
+	if _, err := s.orgPermissions(ctx, v, orgID); err != nil {
+		return nil, recordFailure(span, "listing the agents", err)
 	}
 	list, err := s.store.Agents(ctx, orgID)
 	if err != nil || !slices.ContainsFunc(list, Agent.Declared) {
-		return list, failed(span, "listing the agents", err)
+		return list, recordFailure(span, "listing the agents", err)
 	}
 	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
 	if err != nil {
-		return nil, failed(span, "listing the repositories the viewer reads", err)
+		return nil, recordFailure(span, "listing the repositories the viewer reads", err)
 	}
 	return slices.DeleteFunc(list, func(a Agent) bool { return a.Declared() && !slices.Contains(readable, a.RepoID) }), nil
 }
@@ -244,8 +244,8 @@ func (s *Service) Agents(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Agen
 func (s *Service) Agent(ctx context.Context, v Viewer, orgID, id uuid.UUID) (Agent, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Agent", onOrg(orgID, attribute.String("cobranch.agent.id", id.String())))
 	defer span.End()
-	if _, err := s.held(ctx, v, orgID); err != nil {
-		return Agent{}, failed(span, "finding the agent", err)
+	if _, err := s.orgPermissions(ctx, v, orgID); err != nil {
+		return Agent{}, recordFailure(span, "finding the agent", err)
 	}
 	a, err := s.store.Agent(ctx, orgID, id)
 	if err == nil && a.Declared() {
@@ -255,7 +255,7 @@ func (s *Service) Agent(ctx context.Context, v Viewer, orgID, id uuid.UUID) (Age
 		}
 	}
 	if err != nil {
-		return Agent{}, failed(span, "finding the agent", err)
+		return Agent{}, recordFailure(span, "finding the agent", err)
 	}
 	return a, nil
 }
@@ -275,9 +275,9 @@ func (s *Service) organizations(ctx context.Context, orgID, id uuid.UUID) (Agent
 
 // roles holds the roles an organization grants at each scope, read once each.
 type roles struct {
-	store Store
-	orgID uuid.UUID
-	at    map[auth.Scope][]orgs.Role
+	store   Store
+	orgID   uuid.UUID
+	byScope map[auth.Scope][]orgs.Role
 }
 
 // find finds the role of id the organization grants where a grant on repoID applies: at the organization for
@@ -287,13 +287,13 @@ func (r *roles) find(ctx context.Context, id, repoID uuid.UUID) (orgs.Role, bool
 	if repoID != uuid.Nil {
 		scope = auth.ScopeRepository
 	}
-	list, ok := r.at[scope]
+	list, ok := r.byScope[scope]
 	if !ok {
 		var err error
 		if list, err = r.store.Roles(ctx, r.orgID, scope); err != nil {
 			return orgs.Role{}, false, fmt.Errorf("listing the roles: %w", err)
 		}
-		r.at[scope] = list
+		r.byScope[scope] = list
 	}
 	i := slices.IndexFunc(list, func(role orgs.Role) bool { return role.ID == id })
 	if i < 0 {
@@ -305,8 +305,8 @@ func (r *roles) find(ctx context.Context, id, repoID uuid.UUID) (orgs.Role, bool
 // grant checks one of a new agent's first grants: a role the organization grants where it applies, which v, holding
 // atOrg at the organization, holds every permission of; on a repository, the role's repository permissions, on one
 // of the organization's repositories v reads. It answers the grant with its names.
-func (s *Service) grant(ctx context.Context, v Viewer, orgID uuid.UUID, known *roles, atOrg []string, g Grant) (Grant, error) {
-	role, ok, err := known.find(ctx, g.RoleID, g.RepoID)
+func (s *Service) grant(ctx context.Context, v Viewer, orgID uuid.UUID, knownRoles *roles, orgPermissions []string, g Grant) (Grant, error) {
+	role, ok, err := knownRoles.find(ctx, g.RoleID, g.RepoID)
 	if err != nil {
 		return g, err
 	}
@@ -315,7 +315,7 @@ func (s *Service) grant(ctx context.Context, v Viewer, orgID uuid.UUID, known *r
 	}
 	g.RoleName = role.Name
 	if g.RepoID == uuid.Nil {
-		if !auth.Covers(atOrg, role.Permissions) {
+		if !auth.Covers(orgPermissions, role.Permissions) {
 			return g, fmt.Errorf("%w: giving an agent %s takes every permission of the role", auth.ErrForbidden, role.Name)
 		}
 		return g, nil
@@ -347,12 +347,12 @@ func (s *Service) grant(ctx context.Context, v Viewer, orgID uuid.UUID, known *r
 // seeing is grants with Guest at the organization added unless one of them already reads it: every agent sees its
 // organization, as its members do, or it couldn't read the conversations it is asked in. Its creator holds org.read,
 // so Guest is always theirs to give.
-func seeing(ctx context.Context, known *roles, grants []Grant) ([]Grant, error) {
+func seeing(ctx context.Context, knownRoles *roles, grants []Grant) ([]Grant, error) {
 	for _, g := range grants {
 		if g.RepoID != uuid.Nil {
 			continue
 		}
-		role, ok, err := known.find(ctx, g.RoleID, uuid.Nil)
+		role, ok, err := knownRoles.find(ctx, g.RoleID, uuid.Nil)
 		if err != nil {
 			return nil, err
 		}
@@ -370,37 +370,37 @@ func (s *Service) CreateAgent(ctx context.Context, v Viewer, orgID uuid.UUID, in
 	ctx, span := tracer.Start(ctx, "agents.Service.CreateAgent", onOrg(orgID))
 	defer span.End()
 	if err := person(v, "makes no agents"); err != nil {
-		return Agent{}, failed(span, "creating the agent", err)
+		return Agent{}, recordFailure(span, "creating the agent", err)
 	}
-	atOrg, err := s.require(ctx, v, orgID, PermCreate)
+	orgPermissions, err := s.require(ctx, v, orgID, PermCreate)
 	if err != nil {
-		return Agent{}, failed(span, "creating the agent", err)
+		return Agent{}, recordFailure(span, "creating the agent", err)
 	}
 	if in, err = ValidateInput(in); err != nil {
-		return Agent{}, failed(span, "creating the agent", err)
+		return Agent{}, recordFailure(span, "creating the agent", err)
 	}
-	known := &roles{store: s.store, orgID: orgID, at: map[auth.Scope][]orgs.Role{}}
+	knownRoles := &roles{store: s.store, orgID: orgID, byScope: map[auth.Scope][]orgs.Role{}}
 	a := Agent{OrgID: orgID, Name: in.Name, Description: in.Description, Instructions: in.Instructions,
 		CreatedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName}, Version: 1}
 	for _, g := range in.Grants {
-		g, err := s.grant(ctx, v, orgID, known, atOrg, g)
+		g, err := s.grant(ctx, v, orgID, knownRoles, orgPermissions, g)
 		if err != nil {
-			return Agent{}, failed(span, "checking the agent's grants", err)
+			return Agent{}, recordFailure(span, "checking the agent's grants", err)
 		}
 		a.Grants = append(a.Grants, g)
 	}
-	if a.Grants, err = seeing(ctx, known, a.Grants); err != nil {
-		return Agent{}, failed(span, "checking the agent's grants", err)
+	if a.Grants, err = seeing(ctx, knownRoles, a.Grants); err != nil {
+		return Agent{}, recordFailure(span, "checking the agent's grants", err)
 	}
 	if a.ID, err = uuid.NewV7(); err != nil {
-		return Agent{}, failed(span, "making the agent's ID", err)
+		return Agent{}, recordFailure(span, "making the agent's ID", err)
 	}
 	span.SetAttributes(attribute.String("cobranch.agent.id", a.ID.String()))
 	if err := s.store.CreateAgent(ctx, v.ID, a); err != nil {
-		return Agent{}, failed(span, "recording the agent", err)
+		return Agent{}, recordFailure(span, "recording the agent", err)
 	}
-	created, err := s.store.Agent(ctx, orgID, a.ID)
-	return created, failed(span, "reading the agent", err)
+	agent, err := s.store.Agent(ctx, orgID, a.ID)
+	return agent, recordFailure(span, "reading the agent", err)
 }
 
 // UpdateAgent changes one of the organization's agents from version, or from any version for AnyVersion; it takes
@@ -412,29 +412,29 @@ func (s *Service) UpdateAgent(ctx context.Context, v Viewer, orgID, id uuid.UUID
 	defer span.End()
 	if c.Cap != nil {
 		if err := person(v, "sets no cap"); err != nil {
-			return Agent{}, failed(span, "changing the agent", err)
+			return Agent{}, recordFailure(span, "changing the agent", err)
 		}
 	}
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return Agent{}, failed(span, "changing the agent", err)
+		return Agent{}, recordFailure(span, "changing the agent", err)
 	}
 	a, err := s.organizations(ctx, orgID, id)
 	if err != nil {
-		return Agent{}, failed(span, "finding the agent", err)
+		return Agent{}, recordFailure(span, "finding the agent", err)
 	}
-	manages := slices.Contains(held, orgs.PermPrincipalsManage)
+	manages := slices.Contains(permissions, orgs.PermPrincipalsManage)
 	switch {
 	case !manages && (a.CreatedBy == nil || a.CreatedBy.ID != v.ID):
-		return Agent{}, failed(span, "changing the agent", fmt.Errorf("%w: changing another's agent takes %s", auth.ErrForbidden, orgs.PermPrincipalsManage))
+		return Agent{}, recordFailure(span, "changing the agent", fmt.Errorf("%w: changing another's agent takes %s", auth.ErrForbidden, orgs.PermPrincipalsManage))
 	case !manages && c.Cap != nil:
-		return Agent{}, failed(span, "changing the agent", fmt.Errorf("%w: setting an agent's cap takes %s", auth.ErrForbidden, orgs.PermPrincipalsManage))
+		return Agent{}, recordFailure(span, "changing the agent", fmt.Errorf("%w: setting an agent's cap takes %s", auth.ErrForbidden, orgs.PermPrincipalsManage))
 	}
 	if c, err = ValidateChange(c); err != nil {
-		return Agent{}, failed(span, "changing the agent", err)
+		return Agent{}, recordFailure(span, "changing the agent", err)
 	}
 	a, err = s.store.UpdateAgent(ctx, v.ID, orgID, id, version, c)
-	return a, failed(span, "changing the agent", err)
+	return a, recordFailure(span, "changing the agent", err)
 }
 
 // DeleteAgent deletes one of the organization's agents with its grants and tasks, from version, or from any version
@@ -444,42 +444,42 @@ func (s *Service) UpdateAgent(ctx context.Context, v Viewer, orgID, id uuid.UUID
 func (s *Service) DeleteAgent(ctx context.Context, v Viewer, orgID, id uuid.UUID, version int64) error {
 	ctx, span := tracer.Start(ctx, "agents.Service.DeleteAgent", onOrg(orgID, attribute.String("cobranch.agent.id", id.String())))
 	defer span.End()
-	atOrg, err := s.require(ctx, v, orgID, orgs.PermPrincipalsManage)
+	orgPermissions, err := s.require(ctx, v, orgID, orgs.PermPrincipalsManage)
 	if err != nil {
-		return failed(span, "deleting the agent", err)
+		return recordFailure(span, "deleting the agent", err)
 	}
 	a, err := s.organizations(ctx, orgID, id)
 	if err != nil {
-		return failed(span, "finding the agent", err)
+		return recordFailure(span, "finding the agent", err)
 	}
 	if a.BuiltIn {
-		return failed(span, "deleting the agent", ErrBuiltIn)
+		return recordFailure(span, "deleting the agent", ErrBuiltIn)
 	}
-	if err := s.coversGrants(ctx, v, orgID, atOrg, a.Grants); err != nil {
-		return failed(span, "deleting the agent", err)
+	if err := s.coversGrants(ctx, v, orgID, orgPermissions, a.Grants); err != nil {
+		return recordFailure(span, "deleting the agent", err)
 	}
-	return failed(span, "deleting the agent", s.store.DeleteAgent(ctx, v.ID, orgID, id, version))
+	return recordFailure(span, "deleting the agent", s.store.DeleteAgent(ctx, v.ID, orgID, id, version))
 }
 
 // coversGrants refuses grants v, holding atOrg at the organization, doesn't hold every permission of where they apply.
-func (s *Service) coversGrants(ctx context.Context, v Viewer, orgID uuid.UUID, atOrg []string, grants []Grant) error {
-	known := &roles{store: s.store, orgID: orgID, at: map[auth.Scope][]orgs.Role{}}
+func (s *Service) coversGrants(ctx context.Context, v Viewer, orgID uuid.UUID, orgPermissions []string, grants []Grant) error {
+	knownRoles := &roles{store: s.store, orgID: orgID, byScope: map[auth.Scope][]orgs.Role{}}
 	for _, g := range grants {
-		role, ok, err := known.find(ctx, g.RoleID, g.RepoID)
+		role, ok, err := knownRoles.find(ctx, g.RoleID, g.RepoID)
 		if err != nil {
 			return err
 		}
 		if !ok {
 			continue
 		}
-		held, permissions := atOrg, role.Permissions
+		viewerPermissions, permissions := orgPermissions, role.Permissions
 		if g.RepoID != uuid.Nil {
-			if held, err = s.authz.Holds(ctx, v.ID, auth.ScopeRepository, g.RepoID); err != nil {
+			if viewerPermissions, err = s.authz.Holds(ctx, v.ID, auth.ScopeRepository, g.RepoID); err != nil {
 				return fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 			}
 			permissions = repos.RepositoryPermissions(permissions)
 		}
-		if !auth.Covers(held, permissions) {
+		if !auth.Covers(viewerPermissions, permissions) {
 			return fmt.Errorf("%w: deleting an agent that holds %s takes every permission it gives", auth.ErrForbidden, g.RoleName)
 		}
 	}

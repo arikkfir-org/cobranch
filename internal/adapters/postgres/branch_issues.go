@@ -117,11 +117,11 @@ func linkEvent(ctx context.Context, q *queries.Queries, actor uuid.UUID, kind st
 // linkByName links a branch that has no link to the issue its name names, as actor, and starts the issue: false when
 // the branch got a link meanwhile.
 func linkByName(ctx context.Context, q *queries.Queries, actor uuid.UUID, b branchRef, branchID, issueID uuid.UUID) (bool, error) {
-	linked, err := q.LinkBranchByName(ctx, branchID, b.orgID, &issueID)
+	linkedCount, err := q.LinkBranchByName(ctx, branchID, b.orgID, &issueID)
 	if err != nil {
 		return false, fmt.Errorf("linking branch %s: %w", b.name, err)
 	}
-	if linked == 0 {
+	if linkedCount == 0 {
 		return false, nil
 	}
 	if err := linkEvent(ctx, q, actor, "issue.branch_linked", issueID, b, issues.LinkedByName); err != nil {
@@ -172,11 +172,11 @@ func linkNaming(ctx context.Context, q *queries.Queries, actor uuid.UUID, issue 
 // linkPushed links, in the push worker's transaction, the live branches the claimed push created, moved or merged
 // that have no link yet to the issues their names name, for the pusher, and starts those issues. A push whose pusher
 // is gone links nothing, since an event names its actor: the branch's next push links it.
-func linkPushed(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
-	if claimed.PusherID == nil {
+func linkPushed(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
+	if push.PusherID == nil {
 		return nil
 	}
-	rows, err := q.UnlinkedPushBranches(ctx, claimed.RepoID, claimed.ID)
+	rows, err := q.UnlinkedPushBranches(ctx, push.RepoID, push.ID)
 	if err != nil {
 		return fmt.Errorf("finding the push's unlinked branches: %w", err)
 	}
@@ -193,7 +193,7 @@ func linkPushed(ctx context.Context, q *queries.Queries, claimed queries.ClaimPu
 			return fmt.Errorf("finding the issue branch %s names: %w", r.Name, err)
 		}
 		b := branchRef{orgID: r.OrgID, repoID: r.RepoID, repo: r.RepoSlug, name: r.Name}
-		if _, err := linkByName(ctx, q, *claimed.PusherID, b, r.ID, issue.Issue.ID); err != nil {
+		if _, err := linkByName(ctx, q, *push.PusherID, b, r.ID, issue.Issue.ID); err != nil {
 			return err
 		}
 	}
@@ -204,12 +204,12 @@ func linkPushed(ctx context.Context, q *queries.Queries, claimed queries.ClaimPu
 // merged to Done, for the pusher, once each, after recordMerges recorded the merges: a branch by the ID the push kept,
 // so a merge finishes its issue though the branch is deleted before the worker gets to it. A push whose pusher is gone
 // moves none, since an event names its actor.
-func finishMerged(ctx context.Context, q *queries.Queries, claimed queries.ClaimPushRow) error {
+func finishMerged(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var heads []headJSON
-	if err := json.Unmarshal(claimed.Merged, &heads); err != nil {
+	if err := json.Unmarshal(push.Merged, &heads); err != nil {
 		return fmt.Errorf("reading the push's merges: %w", err)
 	}
-	if len(heads) == 0 || claimed.PusherID == nil {
+	if len(heads) == 0 || push.PusherID == nil {
 		return nil
 	}
 	var ids []uuid.UUID
@@ -221,7 +221,7 @@ func finishMerged(ctx context.Context, q *queries.Queries, claimed queries.Claim
 			names = append(names, h.Branch)
 		}
 	}
-	rows, err := q.MergedIssues(ctx, claimed.RepoID, ids, names)
+	rows, err := q.MergedIssues(ctx, push.RepoID, ids, names)
 	if err != nil {
 		return fmt.Errorf("finding the issues the push's merges finish: %w", err)
 	}
@@ -231,7 +231,7 @@ func finishMerged(ctx context.Context, q *queries.Queries, claimed queries.Claim
 			continue
 		}
 		done[r.IssueID] = true
-		if err := moveIssue(ctx, q, r.OrgID, *claimed.PusherID, r.IssueID, issues.StateDone, issues.FinishesFrom); err != nil {
+		if err := moveIssue(ctx, q, r.OrgID, *push.PusherID, r.IssueID, issues.StateDone, issues.FinishesFrom); err != nil {
 			return err
 		}
 	}

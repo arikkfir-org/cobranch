@@ -84,11 +84,11 @@ func (a api) ListTranscript(ctx context.Context, req ListTranscriptRequestObject
 	out := ListTranscript200JSONResponse{}
 	out.Body.Entries = make([]TranscriptEntry, 0, len(entries))
 	for _, e := range entries {
-		shown, _, err := transcriptEntry(e)
+		apiTranscriptEntry, _, err := transcriptEntry(e)
 		if err != nil {
 			return nil, err
 		}
-		out.Body.Entries = append(out.Body.Entries, shown)
+		out.Body.Entries = append(out.Body.Entries, apiTranscriptEntry)
 	}
 	if len(entries) == limit {
 		next := url.Values{"after": {strconv.Itoa(entries[len(entries)-1].Seq)}, "limit": {strconv.Itoa(limit)}}

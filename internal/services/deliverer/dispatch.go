@@ -61,7 +61,7 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 // organization's job namespace, and starts the delivery's render pod.
 func (s *Service) start(ctx context.Context, d Delivery) error {
 	switch {
-	case !s.settings.Pods:
+	case !s.settings.RunsPods:
 		return s.fail(ctx, d.ID, noPods)
 	case s.settings.GitURL == "":
 		return s.fail(ctx, d.ID, noGit)
@@ -127,7 +127,7 @@ func (s *Service) render(ctx context.Context, d Delivery, version string, apis [
 		"COBRANCH_UPLOAD_URL": strings.TrimSuffix(s.settings.RESTURL, "/") + "/v1/orgs/" + repo + "/deliveries/" +
 			strconv.FormatInt(d.Number, 10) + "/manifests",
 	}
-	return Render{Delivery: d, Args: args, Env: env, Masked: []string{token}, Timeout: s.settings.Timeout}, nil
+	return Render{Delivery: d, Args: args, Env: env, MaskedValues: []string{token}, Timeout: s.settings.Timeout}, nil
 }
 
 // fail ends a claimed delivery Failed, naming why it couldn't render.

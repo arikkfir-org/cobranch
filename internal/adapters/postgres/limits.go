@@ -51,11 +51,11 @@ func (s *LimitStore) OrganizationLimits(ctx context.Context, orgID uuid.UUID) (l
 
 // GitData sums the bytes of the organization's repositories' active packs.
 func (s *LimitStore) GitData(ctx context.Context, orgID uuid.UUID) (int64, error) {
-	used, err := s.db.In(orgID).GitData(ctx, orgID)
+	usedBytes, err := s.db.In(orgID).GitData(ctx, orgID)
 	if err != nil {
 		return 0, fmt.Errorf("summing the organization's Git data: %w", err)
 	}
-	return used, nil
+	return usedBytes, nil
 }
 
 // lockLimit holds the subject's lock for limit until q's transaction ends.

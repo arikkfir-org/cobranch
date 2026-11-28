@@ -60,8 +60,8 @@ func (rv *review) page(from int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Branch %s at %s against %s: %d files, +%d -%d lines.", rv.task.Branch, short(d.Head), git.DefaultBranch,
 		len(d.Files)+d.FilesLeftOut, d.Additions, d.Deletions)
-	if rv.ignored > 0 {
-		fmt.Fprintf(&b, " %s leaves %d more out (`paths.ignore`).", settingsPath, rv.ignored)
+	if rv.ignoredFileCount > 0 {
+		fmt.Fprintf(&b, " %s leaves %d more out (`paths.ignore`).", settingsPath, rv.ignoredFileCount)
 	}
 	if d.FilesLeftOut > 0 {
 		fmt.Fprintf(&b, " %d of them are past the most a diff lists: read them in your workspace.", d.FilesLeftOut)
@@ -161,11 +161,11 @@ type submitArgs struct {
 // Run submits the review the call says, unless the task submitted one already (harness.Tool).
 func (t submitReview) Run(ctx context.Context, c harness.Call) (string, error) {
 	rv := t.rv
-	if done, err := rv.submitted(ctx); err != nil || done != nil {
+	if submittedReview, err := rv.submitted(ctx); err != nil || submittedReview != nil {
 		if err != nil {
 			return "", err
 		}
-		return "You submitted your review of " + short(rv.task.SHA) + " already: " + string(done.State) + ". Call finish now.", nil
+		return "You submitted your review of " + short(rv.task.SHA) + " already: " + string(submittedReview.State) + ". Call finish now.", nil
 	}
 	in, err := rv.input(c.Arguments)
 	if err != nil {

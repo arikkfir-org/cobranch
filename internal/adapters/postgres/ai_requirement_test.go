@@ -132,7 +132,7 @@ func (s aiSteps) fail(reason string) func() {
 // spend has the running review task's model proxy report a call that read input tokens, which reaches its cap.
 func (s aiSteps) spend(input int64) func() {
 	return func() {
-		spend, err := s.a.RecordSpend(context.Background(), s.running(), agents.Usage{ID: uuid.New(), Model: "review-1", Input: input})
+		spend, err := s.a.RecordSpend(context.Background(), s.running(), agents.Usage{ID: uuid.New(), Model: "review-1", InputTokens: input})
 		if err != nil || !spend.Ended {
 			s.t.Fatalf("RecordSpend() = %+v, %v; want the task ended", spend, err)
 		}

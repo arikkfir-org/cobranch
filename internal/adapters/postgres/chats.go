@@ -368,11 +368,11 @@ func touchThread(ctx context.Context, q *queries.Queries, id uuid.UUID) error {
 // thread of id that is there and false, and chats.ErrIDTaken when it isn't the subject's. A thread an agent's task
 // starts in its branch's chat, or its issue's, becomes the one the task talks in, when it talks in none yet
 // (chats.Store).
-func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, said chats.MessageContent) (chats.Thread, bool, error) {
+func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, content chats.MessageContent) (chats.Thread, bool, error) {
 	var out chats.Thread
 	created := false
 	err := s.changeChat(ctx, by.ID, subj, "starting the thread", func(ctx context.Context, q *queries.Queries) (chats.UpdateKind, chatEvent, error) {
-		inserted, err := insertThread(ctx, q, by, subj, id, messageID, anchor, nil, said)
+		inserted, err := insertThread(ctx, q, by, subj, id, messageID, anchor, nil, content)
 		if err != nil {
 			return "", chatEvent{}, err
 		}
@@ -397,7 +397,7 @@ func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats
 
 // insertThread inserts the subject's thread id for by, anchored when anchor is set and a comment of the review
 // reviewID names when it is set, with its first message, and reports whether it did: not when a thread of id is there.
-func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, reviewID *uuid.UUID, said chats.MessageContent) (bool, error) {
+func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, reviewID *uuid.UUID, content chats.MessageContent) (bool, error) {
 	p := queries.InsertChatThreadParams{ID: id, OrgID: subj.OrgID, RepoID: &subj.RepoID, BranchID: &subj.BranchID, CreatedBy: &by.ID, ReviewID: reviewID}
 	switch {
 	case subj.Private():
@@ -415,7 +415,7 @@ func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj
 		return false, fmt.Errorf("inserting thread %s: %w", id, err)
 	}
 	if _, err := q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: messageID, ThreadID: id, OrgID: subj.OrgID, AuthorID: &by.ID,
-		Body: said.Body, TaskID: taskOf(by), AskedTaskID: idOrNil(by.AskedTaskID), ArtifactID: idOrNil(said.ArtifactID)}); err != nil {
+		Body: content.Body, TaskID: taskOf(by), AskedTaskID: idOrNil(by.AskedTaskID), ArtifactID: idOrNil(content.ArtifactID)}); err != nil {
 		return false, fmt.Errorf("inserting message %s: %w", messageID, err)
 	}
 	return true, nil
@@ -423,7 +423,7 @@ func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj
 
 // Post posts message id to one of the subject's threads for by, and answers it and true; or answers the message of id
 // that is there and false, and chats.ErrIDTaken when it isn't the thread's (chats.Store).
-func (s *ChatStore) Post(ctx context.Context, by chats.Poster, subj chats.Subject, threadID, id uuid.UUID, said chats.MessageContent) (chats.Message, bool, error) {
+func (s *ChatStore) Post(ctx context.Context, by chats.Poster, subj chats.Subject, threadID, id uuid.UUID, content chats.MessageContent) (chats.Message, bool, error) {
 	var out chats.Message
 	created := false
 	err := s.changeChat(ctx, by.ID, subj, "posting the message", func(ctx context.Context, q *queries.Queries) (chats.UpdateKind, chatEvent, error) {
@@ -434,8 +434,8 @@ func (s *ChatStore) Post(ctx context.Context, by chats.Poster, subj chats.Subjec
 		if _, found := threads[threadID]; !found {
 			return "", chatEvent{}, repos.ErrNotFound
 		}
-		_, err = q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: id, ThreadID: threadID, OrgID: subj.OrgID, AuthorID: &by.ID, Body: said.Body,
-			TaskID: taskOf(by), AskedTaskID: idOrNil(by.AskedTaskID), ArtifactID: idOrNil(said.ArtifactID)})
+		_, err = q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: id, ThreadID: threadID, OrgID: subj.OrgID, AuthorID: &by.ID, Body: content.Body,
+			TaskID: taskOf(by), AskedTaskID: idOrNil(by.AskedTaskID), ArtifactID: idOrNil(content.ArtifactID)})
 		if errors.Is(err, pgx.ErrNoRows) { // one of its ID is there
 			out, err = chatMessage(ctx, q, subj, id)
 			if errors.Is(err, repos.ErrNotFound) || err == nil && out.ThreadID != threadID {
@@ -568,11 +568,11 @@ func (s *ChatStore) Updates(ctx context.Context, subj chats.Subject, after int64
 
 // chatThreadOf is the domain's view of a chat_threads row, with the display names of its starter and resolver, and the
 // commit its review reviewed, if any.
-func chatThreadOf(t queries.ChatThread, starter, resolver, reviewed *string) chats.Thread {
+func chatThreadOf(t queries.ChatThread, starter, resolver, reviewedSHA *string) chats.Thread {
 	out := chats.Thread{ID: t.ID, StartedBy: principalOf(t.CreatedBy, starter), CreatedAt: t.CreatedAt, ResolvedAt: t.ResolvedAt,
 		ResolvedBy: principalOf(t.ResolvedBy, resolver), Version: t.Version, ReviewID: t.ReviewID}
-	if reviewed != nil {
-		out.ReviewedSHA = *reviewed
+	if reviewedSHA != nil {
+		out.ReviewedSHA = *reviewedSHA
 	}
 	if t.Sha != nil && t.Path != nil && t.StartLine != nil && t.EndLine != nil {
 		out.Anchor = &chats.Anchor{SHA: *t.Sha, Path: *t.Path, StartLine: int(*t.StartLine), EndLine: int(*t.EndLine)}

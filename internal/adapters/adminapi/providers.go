@@ -17,12 +17,12 @@ func (a api) ListProviders(ctx context.Context, _ ListProvidersRequestObject) (L
 	if err != nil {
 		return nil, err
 	}
-	listed, err := a.admin.Providers(ctx, v)
+	storedProviders, err := a.admin.Providers(ctx, v)
 	if err != nil {
 		return nil, fail(err, "provider")
 	}
-	items := make([]Provider, 0, len(listed))
-	for _, p := range listed {
+	items := make([]Provider, 0, len(storedProviders))
+	for _, p := range storedProviders {
 		items = append(items, provider(p))
 	}
 	return ListProviders200JSONResponse{Items: items}, nil
@@ -121,8 +121,8 @@ func provider(p admin.Provider) Provider {
 	out := Provider{Id: p.ID, Name: p.Name, ClientId: p.ClientID, Source: ProviderSource(p.Source), Shadowed: p.Shadowed,
 		Issuer: optional(p.Issuer), Preset: optional(p.Preset)}
 	if p.Source == admin.SourceBackOffice {
-		created, updated := p.CreatedAt, p.UpdatedAt
-		out.CreatedAt, out.UpdatedAt = &created, &updated
+		createdAt, updatedAt := p.CreatedAt, p.UpdatedAt
+		out.CreatedAt, out.UpdatedAt = &createdAt, &updatedAt
 		if p.UpdatedBy != uuid.Nil {
 			by := p.UpdatedBy
 			out.UpdatedBy = &by

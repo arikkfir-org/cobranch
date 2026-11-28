@@ -259,16 +259,16 @@ func TestServiceSweep(t *testing.T) {
 	}
 	runSweepCases(t, []sweepCase{
 		{name: "superseded packs and unlisted uploads", superseded: superseded, rowUploads: []uuid.UUID{listed, kept}, bucket: bucket,
-			want: git.SweepResult{SupersededCount: 2, Unlisted: 1}, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-1", "pack-2"}},
+			want: git.SweepResult{SupersededCount: 2, UnlistedCount: 1}, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-1", "pack-2"}},
 		{name: "nothing to sweep", rowUploads: []uuid.UUID{listed, unlisted, recent}, bucket: bucket},
 		// Its row stays, for the next sweep, and the files of the rest go.
 		{name: "a superseded pack's files that fail", superseded: superseded, rowUploads: []uuid.UUID{listed}, bucket: bucket,
 			deleteErr: map[uuid.UUID]error{old: broken},
-			want:      git.SweepResult{SupersededCount: 1, Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{gone, unlisted}, wantForgotten: []string{"pack-2"}},
+			want:      git.SweepResult{SupersededCount: 1, UnlistedCount: 1}, wantErr: true, wantDeleted: []uuid.UUID{gone, unlisted}, wantForgotten: []string{"pack-2"}},
 		{name: "a row that fails", superseded: superseded, rowUploads: []uuid.UUID{listed}, bucket: bucket, forgetErr: map[string]error{"pack-1": broken},
-			want: git.SweepResult{SupersededCount: 1, Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-2"}},
+			want: git.SweepResult{SupersededCount: 1, UnlistedCount: 1}, wantErr: true, wantDeleted: []uuid.UUID{old, gone, unlisted}, wantForgotten: []string{"pack-2"}},
 		{name: "an unlisted upload that fails", rowUploads: []uuid.UUID{}, bucket: bucket, deleteErr: map[uuid.UUID]error{listed: broken},
-			want: git.SweepResult{Unlisted: 1}, wantErr: true, wantDeleted: []uuid.UUID{unlisted}},
+			want: git.SweepResult{UnlistedCount: 1}, wantErr: true, wantDeleted: []uuid.UUID{unlisted}},
 		{name: "superseded packs that can't be listed", supersededErr: broken, rowUploads: []uuid.UUID{listed}, bucket: bucket, wantErr: true},
 		{name: "a bucket that can't be listed", superseded: superseded, bucketErr: broken,
 			want: git.SweepResult{SupersededCount: 2}, wantErr: true, wantDeleted: []uuid.UUID{old, gone}, wantForgotten: []string{"pack-1", "pack-2"}},

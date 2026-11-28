@@ -102,7 +102,7 @@ func (a anthropic) chat(ctx context.Context, r harness.Request) (harness.Turn, a
 func anthropicMessageOf(m harness.Message) anthropicMessage {
 	out := anthropicMessage{Role: string(m.Role)}
 	for _, r := range m.Results {
-		out.Content = append(out.Content, anthropicBlock{Type: "tool_result", ToolUseID: r.CallID, Content: r.Text, IsError: r.Error})
+		out.Content = append(out.Content, anthropicBlock{Type: "tool_result", ToolUseID: r.CallID, Content: r.Text, IsError: r.Failed})
 	}
 	if m.Text != "" {
 		out.Content = append(out.Content, anthropicBlock{Type: "text", Text: m.Text})

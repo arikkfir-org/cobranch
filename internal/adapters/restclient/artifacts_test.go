@@ -57,14 +57,14 @@ func TestArtifacts(t *testing.T) {
 	ctx, made := context.Background(), uuid.MustParse("0190f1b2-0000-7000-8000-0000000000a2")
 	got, err := c.CreateArtifact(ctx, "acme", harness.NewArtifact{ID: made, Repo: "website", Branch: "tidy", Title: "Notes", Kind: "report",
 		Format: "text/markdown", Body: "# Notes", Note: "First"})
-	if err != nil || got.ID != made || got.Repo != "website" || got.Head != 1 || got.ETag != `"1"` {
+	if err != nil || got.ID != made || got.Repo != "website" || got.LatestVersion != 1 || got.ETag != `"1"` {
 		t.Errorf("CreateArtifact() = %+v, %v", got, err)
 	}
 	if got, err := c.CreateArtifact(ctx, "acme", harness.NewArtifact{ID: made, Title: "Notes", Kind: "report", Format: "text/markdown", Body: "# Notes"}); err != nil || got.Repo != "" {
 		t.Errorf("CreateArtifact() of none = %+v, %v", got, err)
 	}
 	read, err := c.Artifact(ctx, "acme", planID, 0)
-	if err != nil || read.Title != "Plan" || read.Head != 2 || read.ETag != `"4"` || read.Version.Number != 2 || read.Version.Body != "# Plan\n" ||
+	if err != nil || read.Title != "Plan" || read.LatestVersion != 2 || read.ETag != `"4"` || read.Version.Number != 2 || read.Version.Body != "# Plan\n" ||
 		read.Version.Format != "text/markdown" || read.Version.Note != "Added the rollout" {
 		t.Errorf("Artifact() = %+v, %v", read, err)
 	}

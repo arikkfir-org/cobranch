@@ -173,11 +173,11 @@ func (s *Server) peelTags(ctx context.Context, dir string, env []string, updates
 		if !strings.HasPrefix(u.Name, "refs/tags/") || u.New == git.ZeroSHA {
 			continue
 		}
-		checked, err := s.output(ctx, env, u.New+"^{commit}\n", "--git-dir="+dir, "cat-file", "--batch-check")
+		checkOutput, err := s.output(ctx, env, u.New+"^{commit}\n", "--git-dir="+dir, "cat-file", "--batch-check")
 		if err != nil {
 			return nil, err
 		}
-		fields := strings.Fields(checked)
+		fields := strings.Fields(checkOutput)
 		if len(fields) == 3 && fields[1] == "commit" {
 			if out == nil {
 				out = map[string]string{}
@@ -198,9 +198,9 @@ func (s *Server) brought(ctx context.Context, refs, dir string, env []string, ti
 		if !ok || u.New == git.ZeroSHA {
 			continue
 		}
-		b, added, err := s.bringing(ctx, refs, dir, env, tips, name, u)
+		b, addedRevs, err := s.bringing(ctx, refs, dir, env, tips, name, u)
 		if err == nil && protected[name] {
-			b.Merges, b.Unclean, err = s.mergesAdded(ctx, dir, env, added, b.Heads)
+			b.Merges, b.Unclean, err = s.mergesAdded(ctx, dir, env, addedRevs, b.Heads)
 		}
 		if err != nil {
 			return nil, err
@@ -235,13 +235,13 @@ func (s *Server) bringing(ctx context.Context, refs, dir string, env []string, t
 		list = append(list, "--no-merged="+main)
 		revs = append(revs, "^"+main)
 	}
-	listed, err := s.output(ctx, env, "", append(list, "refs/heads/")...)
+	listing, err := s.output(ctx, env, "", append(list, "refs/heads/")...)
 	if err != nil {
 		return git.Brought{}, nil, err
 	}
-	added := slices.Clone(revs)
+	addedRevs := slices.Clone(revs)
 	b := git.Brought{Branch: name}
-	for line := range strings.SplitSeq(strings.TrimSpace(listed), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(listing), "\n") {
 		branch, sha, ok := strings.Cut(line, " ")
 		if !ok || branch == name || branch == git.DefaultBranch {
 			continue
@@ -252,21 +252,21 @@ func (s *Server) bringing(ctx context.Context, refs, dir string, env []string, t
 	if b.Orphans, err = s.count(ctx, dir, env, append([]string{"--no-merges"}, revs...)...); err != nil {
 		return git.Brought{}, nil, err
 	}
-	return b, added, nil
+	return b, addedRevs, nil
 }
 
 // mergesAdded counts the merge commits git rev-list lists for added, the commits a move adds, and lists those of
 // them that none of heads holds whose tree isn't what Git merges their parents into
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-status.md, "By a push"). A Ready
 // branch's own merge commits count towards linear history, but its status already stands for their trees.
-func (s *Server) mergesAdded(ctx context.Context, dir string, env []string, added []string, heads []git.Head) (int, []string, error) {
-	all, err := s.mergeCommits(ctx, dir, env, added)
+func (s *Server) mergesAdded(ctx context.Context, dir string, env []string, addedRevs []string, heads []git.Head) (int, []string, error) {
+	all, err := s.mergeCommits(ctx, dir, env, addedRevs)
 	if err != nil {
 		return 0, nil, err
 	}
 	unheld := all
 	if len(heads) > 0 {
-		revs := slices.Clone(added)
+		revs := slices.Clone(addedRevs)
 		for _, h := range heads {
 			revs = append(revs, "^"+h.SHA)
 		}
@@ -295,12 +295,12 @@ type mergeCommit struct {
 
 // mergeCommits lists the merge commits git rev-list lists for revs.
 func (s *Server) mergeCommits(ctx context.Context, dir string, env []string, revs []string) ([]mergeCommit, error) {
-	listed, err := s.output(ctx, env, "", append([]string{"--git-dir=" + dir, "rev-list", "--merges", "--no-commit-header", "--format=%H %T %P"}, revs...)...)
+	listing, err := s.output(ctx, env, "", append([]string{"--git-dir=" + dir, "rev-list", "--merges", "--no-commit-header", "--format=%H %T %P"}, revs...)...)
 	if err != nil {
 		return nil, err
 	}
 	var out []mergeCommit
-	for line := range strings.SplitSeq(strings.TrimSpace(listed), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(listing), "\n") {
 		if fields := strings.Fields(line); len(fields) >= 4 {
 			out = append(out, mergeCommit{sha: fields[0], tree: fields[1], parents: fields[2:]})
 		}
@@ -314,11 +314,11 @@ func (s *Server) mergesCleanly(ctx context.Context, dir string, env []string, tr
 	if len(parents) != 2 {
 		return false, nil
 	}
-	merged, conflicts, err := s.mergeTreeOf(ctx, dir, env, parents[0], parents[1])
+	mergedTree, conflicts, err := s.mergeTreeOf(ctx, dir, env, parents[0], parents[1])
 	if err != nil {
 		return false, err
 	}
-	return len(conflicts) == 0 && merged == tree, nil
+	return len(conflicts) == 0 && mergedTree == tree, nil
 }
 
 // mergeTreeOf merges commits a and b as Git does, with no working tree, and returns the tree it writes, with the
@@ -346,12 +346,12 @@ func linearHistory(reqs []git.Requirements) bool {
 
 // branchTips are the repository's live branches once the push applies, by name, each with the commit it names.
 func (s *Server) branchTips(ctx context.Context, dir string, updates []git.RefUpdate) (map[string]string, error) {
-	listed, err := s.output(ctx, nil, "", "--git-dir="+dir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
+	listing, err := s.output(ctx, nil, "", "--git-dir="+dir, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
 		return nil, err
 	}
 	tips := map[string]string{}
-	for line := range strings.SplitSeq(strings.TrimSpace(listed), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(listing), "\n") {
 		sha, ref, ok := strings.Cut(line, " ")
 		if name, isBranch := git.Branch(ref); ok && isBranch {
 			tips[name] = sha
@@ -388,23 +388,23 @@ func (s *Server) settingsAt(ctx context.Context, dir string, env []string, commi
 // file, and a *code.SettingsError naming it when it is no file or is larger than maxSettings.
 func (s *Server) fileAt(ctx context.Context, dir string, env []string, commit, file string) (string, []byte, error) {
 	path := commit + ":" + file
-	checked, err := s.output(ctx, env, path+"\n", "--git-dir="+dir, "cat-file", "--batch-check")
+	checkOutput, err := s.output(ctx, env, path+"\n", "--git-dir="+dir, "cat-file", "--batch-check")
 	if err != nil {
 		return "", nil, err
 	}
-	fields := strings.Fields(checked)
+	fields := strings.Fields(checkOutput)
 	switch {
 	case len(fields) == 2 && fields[1] == "missing":
 		return "", nil, nil
 	case len(fields) != 3:
-		return "", nil, fmt.Errorf("git cat-file printed %q for %s", strings.TrimSpace(checked), path)
+		return "", nil, fmt.Errorf("git cat-file printed %q for %s", strings.TrimSpace(checkOutput), path)
 	case fields[1] != "blob":
 		return fields[0], nil, &code.SettingsError{File: file, Message: "it must be a file"}
 	}
 	blob := fields[0]
 	size, err := strconv.Atoi(fields[2])
 	if err != nil {
-		return "", nil, fmt.Errorf("git cat-file printed %q for %s", strings.TrimSpace(checked), path)
+		return "", nil, fmt.Errorf("git cat-file printed %q for %s", strings.TrimSpace(checkOutput), path)
 	}
 	if size > maxSettings {
 		return blob, nil, &code.SettingsError{File: file, Message: "it must be at most 1 MiB"}
@@ -441,13 +441,13 @@ func (s *Server) reviewSettings(ctx context.Context, dir string, env []string, h
 // ahead-behind does, over refs, the branches as they are once the push applies; and, when linear is true, the merges
 // among each one's commits that head lacks.
 func (s *Server) aheadBehind(ctx context.Context, refs, dir string, env []string, tips map[string]string, head string, linear bool) ([]git.Facts, error) {
-	listed, err := s.output(ctx, env, "", "--git-dir="+refs, "for-each-ref", "--format=%(refname:lstrip=2) %(ahead-behind:"+head+")",
+	listing, err := s.output(ctx, env, "", "--git-dir="+refs, "for-each-ref", "--format=%(refname:lstrip=2) %(ahead-behind:"+head+")",
 		"refs/heads/")
 	if err != nil {
 		return nil, err
 	}
 	var facts []git.Facts
-	for line := range strings.SplitSeq(strings.TrimSpace(listed), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(listing), "\n") {
 		f, err := parseAheadBehind(line)
 		if err != nil {
 			return nil, err

@@ -32,12 +32,12 @@ func (rv *review) settings(ctx context.Context) (git.ReviewSettings, *harness.Ki
 		err = errors.New("it isn't a text file of at most 1 MiB")
 	}
 	if err != nil {
-		end := ending(agents.TaskFailed, settingsPath+" doesn't parse: "+err.Error())
-		return git.ReviewSettings{}, &end, nil
+		endKit := ending(agents.TaskFailed, settingsPath+" doesn't parse: "+err.Error())
+		return git.ReviewSettings{}, &endKit, nil
 	}
 	if !s.Enabled || !slices.ContainsFunc(s.Branches, func(p string) bool { return jobs.Match(p, rv.task.Branch) }) {
-		end := ending(agents.TaskFailed, settingsPath+" no longer has the AI reviewer review branch "+rv.task.Branch+".")
-		return git.ReviewSettings{}, &end, nil
+		endKit := ending(agents.TaskFailed, settingsPath+" no longer has the AI reviewer review branch "+rv.task.Branch+".")
+		return git.ReviewSettings{}, &endKit, nil
 	}
 	return s, nil, nil
 }
@@ -48,18 +48,18 @@ func (rv *review) settings(ctx context.Context) (git.ReviewSettings, *harness.Ki
 func (rv *review) read(ctx context.Context, s git.ReviewSettings) (*harness.Kit, error) {
 	d, err := rv.api.BranchDiff(ctx, rv.org, rv.task.RepoSlug, rv.task.Branch)
 	if errors.Is(err, ErrNotFound) {
-		end := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" is gone.")
-		return &end, nil
+		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" is gone.")
+		return &endKit, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading the branch's diff: %w", err)
 	}
 	if d.Head != rv.task.SHA {
-		end := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" moved on from "+short(rv.task.SHA)+" to "+short(d.Head)+
+		endKit := ending(agents.TaskFailed, "Branch "+rv.task.Branch+" moved on from "+short(rv.task.SHA)+" to "+short(d.Head)+
 			", which a review task of its own reviews.")
-		return &end, nil
+		return &endKit, nil
 	}
-	rv.diff, rv.ignored = kept(d, s.Ignore)
+	rv.diff, rv.ignoredFileCount = kept(d, s.Ignore)
 	lines := rv.diff.Additions + rv.diff.Deletions
 	switch {
 	case len(d.Files) == 0 && d.FilesLeftOut == 0:
@@ -78,8 +78,8 @@ func (rv *review) neutral(ctx context.Context, why string) (*harness.Kit, error)
 	if _, err := rv.api.SubmitReview(ctx, rv.org, rv.task.RepoSlug, rv.task.SHA, code.ReviewInput{State: code.ReviewNeutral, Body: why}); err != nil {
 		return nil, fmt.Errorf("submitting a neutral review: %w", err)
 	}
-	end := ending(agents.TaskSucceeded, why)
-	return &end, nil
+	endKit := ending(agents.TaskSucceeded, why)
+	return &endKit, nil
 }
 
 // kept is d without the files whose paths match one of the patterns, and how many it left out: its counts are those of

@@ -98,7 +98,7 @@ func (s *Server) receivePack(w http.ResponseWriter, r *http.Request, req request
 		return
 	}
 	defer remove()
-	token := s.expect(&pending{ctx: r.Context(), id: id, repo: req.repo, pusher: req.viewer.User.ID, bypass: slices.Contains(req.held, repos.PermBypass),
+	token := s.expect(&pending{ctx: r.Context(), id: id, repo: req.repo, pusher: req.viewer.User.ID, bypass: slices.Contains(req.permissions, repos.PermBypass),
 		dir: dir, received: time.Now(), transport: git.TransportHTTPS})
 	defer s.forget(token)
 	w.Header().Set("Content-Type", "application/x-git-receive-pack-result")
@@ -108,7 +108,7 @@ func (s *Server) receivePack(w http.ResponseWriter, r *http.Request, req request
 
 // mayPush answers 403 to a request whose credential reads the repository but may not push to it.
 func mayPush(w http.ResponseWriter, req request) bool {
-	if slices.Contains(req.held, repos.PermPush) {
+	if slices.Contains(req.permissions, repos.PermPush) {
 		return true
 	}
 	http.Error(w, "You may read this repository, but not push to it", http.StatusForbidden)
@@ -130,7 +130,7 @@ func (s *Server) serveWorkspace(w http.ResponseWriter, r *http.Request, req requ
 // metrics name. The cache then drops the repository's packs the snapshot no longer lists. Removing it records the disk
 // it took.
 func (s *Server) snapshotWorkspace(ctx context.Context, repoID uuid.UUID, op string) (string, func(), error) {
-	read := time.Now()
+	readAt := time.Now()
 	snapshot, err := s.snaps.Snapshot(ctx, repoID)
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the repository's snapshot: %w", err)
@@ -139,8 +139,8 @@ func (s *Server) snapshotWorkspace(ctx context.Context, repoID uuid.UUID, op str
 	if err != nil {
 		return "", nil, err
 	}
-	s.metrics.built(ctx, op, read)
-	s.cache.retain(repoID, snapshot.Packs, read)
+	s.metrics.built(ctx, op, readAt)
+	s.cache.retain(repoID, snapshot.Packs, readAt)
 	measured := func() {
 		s.metrics.removed(context.WithoutCancel(ctx), op, dir)
 		remove()

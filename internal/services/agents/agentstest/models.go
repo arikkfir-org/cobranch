@@ -153,11 +153,11 @@ func (s *Store) SetModel(_ context.Context, actor, orgID, id uuid.UUID, version 
 }
 
 // SetSecrets names the secrets one of the organization's agents' tasks receive.
-func (s *Store) SetSecrets(_ context.Context, actor, orgID, id uuid.UUID, version int64, named map[string]uuid.UUID) (agents.Agent, error) {
+func (s *Store) SetSecrets(_ context.Context, actor, orgID, id uuid.UUID, version int64, secretIDsByEnv map[string]uuid.UUID) (agents.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.changeAgent(actor, orgID, id, version, "agent.secrets_set", func(a *agents.Agent) error {
-		a.Secrets = maps.Clone(named)
+		a.Secrets = maps.Clone(secretIDsByEnv)
 		return nil
 	})
 }

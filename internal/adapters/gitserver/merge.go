@@ -58,28 +58,28 @@ func (s *Server) mergeHandler() http.HandlerFunc {
 			attribute.String("cobranch.repository.id", id.String()), attribute.String("cobranch.branch", req.Branch),
 			attribute.String("cobranch.merge.method", string(req.Method))))
 		defer span.End()
-		merged, err := s.mergeFor(ctx, viewer.User, id, req)
+		mergeResult, err := s.mergeFor(ctx, viewer.User, id, req)
 		if err != nil {
 			answerChange(ctx, w, span, "merge", id, req.Branch, err)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(gitinternal.MergedOf(merged)) // a caller gone away gets nothing more
+		_ = json.NewEncoder(w).Encode(gitinternal.MergedOf(mergeResult)) // a caller gone away gets nothing more
 	}
 }
 
 // mergeFor makes req's merge in repository repoID once viewer may ask for it: they see the repository, hold repo.merge,
 // and repo.bypass for a merge past main's requirements, and merge as themselves.
 func (s *Server) mergeFor(ctx context.Context, viewer auth.User, repoID uuid.UUID, req code.MergeRequest) (code.MergeResult, error) {
-	repo, held, err := s.repos.ByID(ctx, viewer, repoID)
+	repo, permissions, err := s.repos.ByID(ctx, viewer, repoID)
 	switch {
 	case err != nil:
 		return code.MergeResult{}, fmt.Errorf("finding repository %s for its merge: %w", repoID, err)
 	case req.By.ID != viewer.ID:
 		return code.MergeResult{}, fmt.Errorf("%w: a merge only for the viewer who asks for it", auth.ErrForbidden)
-	case !slices.Contains(held, repos.PermMerge):
+	case !slices.Contains(permissions, repos.PermMerge):
 		return code.MergeResult{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermMerge)
-	case req.Bypass && !slices.Contains(held, repos.PermBypass):
+	case req.Bypass && !slices.Contains(permissions, repos.PermBypass):
 		return code.MergeResult{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermBypass)
 	}
 	return s.merge(ctx, repo, req)
@@ -160,12 +160,12 @@ func (s *Server) merge(ctx context.Context, repo repos.Repository, req code.Merg
 // mergeTips returns the commit req's base is at in the repository at dir, once its branch proves to be at req's head:
 // code.ErrBranchMoved when it isn't, or the branch or its base is gone.
 func (s *Server) mergeTips(ctx context.Context, dir string, req code.MergeRequest) (string, error) {
-	listed, err := s.read(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
+	listing, err := s.read(ctx, dir, nil, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/")
 	if err != nil {
 		return "", err
 	}
 	tips := map[string]string{}
-	for line := range strings.SplitSeq(strings.TrimSpace(string(listed)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(listing)), "\n") {
 		if sha, ref, ok := strings.Cut(line, " "); ok {
 			tips[ref] = sha
 		}
@@ -235,11 +235,11 @@ func (s *Server) mergeTree(ctx context.Context, dir string, req code.MergeReques
 	case len(paths) == 0:
 		return tree, nil
 	}
-	named := strings.Join(paths[:min(len(paths), mergeConflicts)], ", ")
+	conflictPaths := strings.Join(paths[:min(len(paths), mergeConflicts)], ", ")
 	if more := len(paths) - mergeConflicts; more > 0 {
-		named += " and " + strconv.Itoa(more) + " more"
+		conflictPaths += " and " + strconv.Itoa(more) + " more"
 	}
-	return "", &code.MergeError{Code: code.MergeConflict, Message: req.Branch + " and " + req.Base + " both change " + named +
+	return "", &code.MergeError{Code: code.MergeConflict, Message: req.Branch + " and " + req.Base + " both change " + conflictPaths +
 		": merge " + req.Base + " into " + req.Branch + ", resolve them, and push it again"}
 }
 

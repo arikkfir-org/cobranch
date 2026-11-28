@@ -44,7 +44,7 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 		return false, nil
 	}
 	span.SetAttributes(runAttrs(run.ID, run.OrgID, run.RepoID, run.Number)...)
-	span.SetAttributes(attribute.String("cobranch.job", run.Job))
+	span.SetAttributes(attribute.String("cobranch.job", run.JobName))
 	return true, s.start(ctx, run)
 }
 
@@ -90,7 +90,7 @@ func (s *Service) start(ctx context.Context, run Run) error {
 // pods, its pod spec isn't one jobs may use, or it names a secret its job may not read.
 func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 	job := run.Definition
-	if !s.settings.Pods {
+	if !s.settings.RunsPods {
 		return Launch{}, "this installation runs no pods", nil
 	}
 	if refusal := checkPod(job.Pod); refusal != "" {
@@ -113,14 +113,14 @@ func (s *Service) launch(ctx context.Context, run Run) (Launch, string, error) {
 		return Launch{}, "", fmt.Errorf("recording run %s's token: %w", run.ID, err)
 	}
 	l := Launch{Run: run, Pod: job.Pod, Script: job.Script, Image: job.Image, Checkout: job.Checkout, Timeout: timeout,
-		Env: map[string]string{}, Masked: []string{token}}
+		Env: map[string]string{}, MaskedValues: []string{token}}
 	if job.Kind() == jobs.KindScript && l.Image == "" {
 		l.Image = s.settings.ScriptImage
 	}
 	for name, id := range job.Secrets {
 		l.Env[name] = string(values[id].Value)
 		if len(values[id].Value) > 0 {
-			l.Masked = append(l.Masked, string(values[id].Value))
+			l.MaskedValues = append(l.MaskedValues, string(values[id].Value))
 		}
 	}
 	for name, value := range s.cobranchEnv(run, token) {
@@ -152,9 +152,9 @@ func (s *Service) receive(ctx context.Context, run Run, uses map[uuid.UUID]strin
 	var refused *secrets.RefusedError
 	switch {
 	case errors.As(err, &refused) && refused.Missing:
-		return nil, fmt.Sprintf("%s, which job %s %s, isn't there", refused.Label, run.Job, uses[refused.ID]), nil
+		return nil, fmt.Sprintf("%s, which job %s %s, isn't there", refused.Label, run.JobName, uses[refused.ID]), nil
 	case errors.As(err, &refused):
-		return nil, fmt.Sprintf("job %s may not read %s, which it %s: grant it Secret reader on %s", run.Job, refused.Label, uses[refused.ID],
+		return nil, fmt.Sprintf("job %s may not read %s, which it %s: grant it Secret reader on %s", run.JobName, refused.Label, uses[refused.ID],
 			grantable(refused.Label)), nil
 	case errors.Is(err, secrets.ErrNoSecretsKey):
 		return nil, "this installation has no secrets key to open its secrets with", nil
@@ -178,7 +178,7 @@ func grantable(l secrets.Label) string {
 func (s *Service) cobranchEnv(run Run, token string) map[string]string {
 	env := map[string]string{
 		"COBRANCH_URL": s.settings.RESTURL, "COBRANCH_TOKEN": token, "COBRANCH_ORG": run.OrgSlug, "COBRANCH_REPO": run.RepoSlug,
-		"COBRANCH_SHA": run.SHA, "COBRANCH_REF": run.Ref, "COBRANCH_JOB": run.Job, "COBRANCH_RUN": strconv.FormatInt(run.Number, 10),
+		"COBRANCH_SHA": run.SHA, "COBRANCH_REF": run.Ref, "COBRANCH_JOB": run.JobName, "COBRANCH_RUN": strconv.FormatInt(run.Number, 10),
 		"COBRANCH_EVENT": eventKind(run.Event),
 	}
 	if s.settings.GitURL != "" {

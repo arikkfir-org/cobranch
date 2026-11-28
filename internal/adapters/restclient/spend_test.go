@@ -48,7 +48,7 @@ func (a *spendAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestRecordSpend(t *testing.T) {
-	call := agents.Usage{ID: uuid.New(), Model: "test-model", Input: 100_000, Output: 10_000}
+	call := agents.Usage{ID: uuid.New(), Model: "test-model", InputTokens: 100_000, OutputTokens: 10_000}
 	tt := []struct {
 		name    string
 		status  int
@@ -59,11 +59,11 @@ func TestRecordSpend(t *testing.T) {
 		wantAny bool
 	}{
 		{name: "under its cap", body: TaskSpend{Spent: "0.45", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00")},
-			want: agents.Spend{Spent: 450_000, Input: 100_000, Output: 10_000, Cap: 1_000_000}},
+			want: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
 		{name: "with no cap", body: TaskSpend{Spent: "0.45", InputTokens: 100_000, OutputTokens: 10_000},
-			want: agents.Spend{Spent: 450_000, Input: 100_000, Output: 10_000}},
+			want: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000}},
 		{name: "the call that ends it", body: TaskSpend{Spent: "1.01", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00"), Ended: true},
-			want: agents.Spend{Spent: 1_010_000, Input: 100_000, Output: 10_000, Cap: 1_000_000, Ended: true}},
+			want: agents.Spend{Spent: 1_010_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000, Ended: true}},
 		{name: "once it ended", status: http.StatusConflict, wantErr: agents.ErrEnded},
 		{name: "a token that acts no more", token: "cba_spent", wantErr: harness.ErrRefused},
 		{name: "a failure", status: http.StatusBadRequest, wantAny: true},

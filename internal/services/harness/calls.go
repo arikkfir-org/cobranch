@@ -70,17 +70,17 @@ func (r *run) runCall(ctx context.Context, c Call) error {
 	defer span.End()
 	text, err := r.invoke(ctx, c)
 	if ctx.Err() != nil {
-		return failed(span, fmt.Errorf("running %s: %w", c.Name, ctx.Err()))
+		return recordFailure(span, fmt.Errorf("running %s: %w", c.Name, ctx.Err()))
 	}
 	res := result{CallID: c.ID, Name: c.Name, Text: text}
 	if err != nil {
-		res.Error, res.Text = true, err.Error()
+		res.Failed, res.Text = true, err.Error()
 		if text != "" {
 			res.Text += "\n\n" + text
 		}
 	}
-	slog.InfoContext(ctx, "Ran a tool", "tool", c.Name, "failed", res.Error, "bytes", len(res.Text))
-	return failed(span, r.append(ctx, agents.EntryResult, res.cut()))
+	slog.InfoContext(ctx, "Ran a tool", "tool", c.Name, "failed", res.Failed, "bytes", len(res.Text))
+	return recordFailure(span, r.append(ctx, agents.EntryResult, res.cut()))
 }
 
 // invoke runs the call with the tool it names.
@@ -106,16 +106,16 @@ func (r *run) invoke(ctx context.Context, c Call) (string, error) {
 func (r *run) finish(ctx context.Context, c Call) (bool, error) {
 	change, err := finishing(c.Arguments)
 	if err == nil && change.State == agents.TaskSucceeded && r.kit.Unfinished != nil {
-		var left string
-		if left, err = r.kit.Unfinished(ctx); err != nil {
+		var unfinished string
+		if unfinished, err = r.kit.Unfinished(ctx); err != nil {
 			return false, fmt.Errorf("finding what the task has left to do: %w", err)
 		}
-		if left != "" {
-			err = errors.New("finish can't end the task yet: " + left)
+		if unfinished != "" {
+			err = errors.New("finish can't end the task yet: " + unfinished)
 		}
 	}
 	if err != nil {
-		return false, r.append(ctx, agents.EntryResult, result{CallID: c.ID, Name: c.Name, Text: err.Error(), Error: true}.cut())
+		return false, r.append(ctx, agents.EntryResult, result{CallID: c.ID, Name: c.Name, Text: err.Error(), Failed: true}.cut())
 	}
 	slog.InfoContext(ctx, "The task finished", "state", change.State)
 	return true, r.append(ctx, agents.EntryState, change)

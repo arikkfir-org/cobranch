@@ -109,8 +109,8 @@ const maxSlug = 40
 // nonAlphanumeric is a run of characters a slug replaces with one '-'.
 var nonAlphanumeric = regexp.MustCompile(`[^a-z0-9]+`)
 
-// slugHash is how many characters of the branch name's hash end a slug that was cut.
-const slugHash = 6
+// slugHashLen is how many characters of the branch name's hash end a slug that was cut.
+const slugHashLen = 6
 
 // Slug is ${branch.slug}: branch lowercased, each run of characters other than letters and digits a '-', trimmed of
 // '-', and cut to maxSlug characters; "branch" if nothing is left. A slug that was cut ends with '-' and the first
@@ -120,7 +120,7 @@ func Slug(branch string) string {
 	s := strings.Trim(nonAlphanumeric.ReplaceAllString(strings.ToLower(branch), "-"), "-")
 	if len(s) > maxSlug {
 		sum := sha256.Sum256([]byte(branch))
-		s = strings.TrimRight(s[:maxSlug-slugHash-1], "-") + "-" + hex.EncodeToString(sum[:])[:slugHash]
+		s = strings.TrimRight(s[:maxSlug-slugHashLen-1], "-") + "-" + hex.EncodeToString(sum[:])[:slugHashLen]
 	}
 	if s == "" {
 		return "branch"
@@ -128,8 +128,8 @@ func Slug(branch string) string {
 	return s
 }
 
-// dnsLabel is a Kubernetes namespace's name.
-var dnsLabel = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
+// dnsLabelPattern is a Kubernetes namespace's name.
+var dnsLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 
 // releaseName is a Helm release's name, at most 53 characters.
 var releaseName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
@@ -144,7 +144,7 @@ func PlanFor(roots []code.Root, target code.Target, c Context) (Plan, error) {
 	if err != nil {
 		return Plan{}, fmt.Errorf("%w: target %s's namespace: %w", ErrInvalid, target.Name, err)
 	}
-	if !dnsLabel.MatchString(namespace) {
+	if !dnsLabelPattern.MatchString(namespace) {
 		return Plan{}, fmt.Errorf("%w: target %s's namespace %q is not a DNS label: 1 to 63 lowercase letters, digits and '-'", ErrInvalid, target.Name, namespace)
 	}
 	vars["namespace"] = namespace

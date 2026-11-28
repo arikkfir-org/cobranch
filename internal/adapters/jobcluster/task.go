@@ -81,7 +81,7 @@ func (c *Cluster) StartTask(ctx context.Context, l taskrunner.Launch) (err error
 	defer span.End()
 	defer func() { record(span, err) }()
 	ns, name := c.namespace(l.Task.OrgID), taskPodName(l.Task.ID, l.Pod)
-	created, err := c.client.CoreV1().Pods(ns).Create(ctx, c.taskPodOf(l), metav1.CreateOptions{FieldManager: fieldManager})
+	createdPod, err := c.client.CoreV1().Pods(ns).Create(ctx, c.taskPodOf(l), metav1.CreateOptions{FieldManager: fieldManager})
 	switch {
 	case apierrors.IsAlreadyExists(err):
 		if err := c.RemoveTask(ctx, l.Task.OrgID, l.Task.ID); err != nil {
@@ -98,8 +98,8 @@ func (c *Cluster) StartTask(ctx context.Context, l taskrunner.Launch) (err error
 	for k, v := range l.Env {
 		data[k] = []byte(v)
 	}
-	owner := metav1.OwnerReference{APIVersion: "v1", Kind: "Pod", Name: created.Name, UID: created.UID}
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, Labels: created.Labels,
+	owner := metav1.OwnerReference{APIVersion: "v1", Kind: "Pod", Name: createdPod.Name, UID: createdPod.UID}
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: ns, Labels: createdPod.Labels,
 		OwnerReferences: []metav1.OwnerReference{owner}}, Type: corev1.SecretTypeOpaque, Data: data}
 	secrets := c.client.CoreV1().Secrets(ns)
 	if _, err = secrets.Create(ctx, secret, metav1.CreateOptions{FieldManager: fieldManager}); apierrors.IsAlreadyExists(err) {

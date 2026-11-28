@@ -61,11 +61,11 @@ func (r *mutationResolver) CreateIssue(ctx context.Context, organizationID strin
 	if err != nil {
 		return nil, err
 	}
-	created, err := r.IssueService.Create(ctx, v, orgID, in)
+	createdIssue, err := r.IssueService.Create(ctx, v, orgID, in)
 	if err != nil {
 		return nil, issueFail(ctx, err, "creating the issue")
 	}
-	return issueOf(created), nil
+	return issueOf(createdIssue), nil
 }
 
 // UpdateIssue is the resolver for the updateIssue field.
@@ -81,11 +81,11 @@ func (r *mutationResolver) UpdateIssue(ctx context.Context, organizationID strin
 	if p.Version, err = issueVersion(ctx, expectedVersion); err != nil {
 		return nil, err
 	}
-	updated, err := r.IssueService.Update(ctx, v, orgID, number, p)
+	updatedIssue, err := r.IssueService.Update(ctx, v, orgID, number, p)
 	if err != nil {
 		return nil, issueFail(ctx, err, "changing the issue")
 	}
-	return issueOf(updated), nil
+	return issueOf(updatedIssue), nil
 }
 
 // DeleteIssue is the resolver for the deleteIssue field.
@@ -134,11 +134,11 @@ func (r *mutationResolver) CreateLabel(ctx context.Context, organizationID strin
 	if input.Description != nil {
 		in.Description = *input.Description
 	}
-	created, err := r.IssueService.CreateLabel(ctx, v, orgID, in)
+	createdLabel, err := r.IssueService.CreateLabel(ctx, v, orgID, in)
 	if err != nil {
 		return nil, issueFail(ctx, err, "creating the label")
 	}
-	return labelOf(created), nil
+	return labelOf(createdLabel), nil
 }
 
 // UpdateLabel is the resolver for the updateLabel field.
@@ -152,11 +152,11 @@ func (r *mutationResolver) UpdateLabel(ctx context.Context, organizationID strin
 		c := colorOf(*input.Color)
 		p.Color = &c
 	}
-	updated, err := r.IssueService.UpdateLabel(ctx, v, orgID, labelID, p)
+	updatedLabel, err := r.IssueService.UpdateLabel(ctx, v, orgID, labelID, p)
 	if err != nil {
 		return nil, issueFail(ctx, err, "changing the label")
 	}
-	return labelOf(updated), nil
+	return labelOf(updatedLabel), nil
 }
 
 // DeleteLabel is the resolver for the deleteLabel field.

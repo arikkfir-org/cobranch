@@ -75,11 +75,11 @@ func artifact(a artifacts.Artifact) Artifact {
 	}
 	repoAccess, orgAccess, audience, media := ArtifactReach(a.RepositoryAccess), ArtifactReach(a.OrganizationAccess), ArtifactAudience(a.Audience()),
 		ArtifactMediaType(a.MediaType)
-	created, updated := a.CreatedAt.UTC(), a.UpdatedAt.UTC()
+	createdAt, updatedAt := a.CreatedAt.UTC(), a.UpdatedAt.UTC()
 	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &audience
 	out.Agent, out.TaskNumber, out.Branch, out.Head, out.MediaType = artifactPrincipal(a.Agent), taskNumber(a.TaskNumber), &a.Branch, &a.Head, &media
-	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &a.Version, artifactPrincipal(a.CreatedBy), &created,
-		artifactPrincipal(a.UpdatedBy), &updated
+	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &a.Version, artifactPrincipal(a.CreatedBy), &createdAt,
+		artifactPrincipal(a.UpdatedBy), &updatedAt
 	if a.RepoID != uuid.Nil {
 		out.Repository = &ArtifactRepository{Id: a.RepoID, Slug: a.RepoSlug}
 	}
@@ -242,15 +242,15 @@ func (a api) CreateOrganizationArtifact(ctx context.Context, req CreateOrganizat
 	if err != nil {
 		return nil, err
 	}
-	made, created, err := a.artifacts.Create(ctx, v, org.ID, uuid.Nil, artifactInput(*req.Body))
+	newArtifact, created, err := a.artifacts.Create(ctx, v, org.ID, uuid.Nil, artifactInput(*req.Body))
 	if err != nil {
 		return nil, artifactFail(err, "organization")
 	}
-	tag, location := artifactTag(made), artifactLocation(req.Org, made.ID)
+	tag, location := artifactTag(newArtifact), artifactLocation(req.Org, newArtifact.ID)
 	if !created {
-		return CreateOrganizationArtifact200JSONResponse{Body: artifact(made), Headers: CreateOrganizationArtifact200ResponseHeaders{ETag: tag, Location: location}}, nil
+		return CreateOrganizationArtifact200JSONResponse{Body: artifact(newArtifact), Headers: CreateOrganizationArtifact200ResponseHeaders{ETag: tag, Location: location}}, nil
 	}
-	return CreateOrganizationArtifact201JSONResponse{Body: artifact(made), Headers: CreateOrganizationArtifact201ResponseHeaders{ETag: tag, Location: location}}, nil
+	return CreateOrganizationArtifact201JSONResponse{Body: artifact(newArtifact), Headers: CreateOrganizationArtifact201ResponseHeaders{ETag: tag, Location: location}}, nil
 }
 
 // CreateArtifact makes an artifact attached to the repository with its first version, or answers the one the body's
@@ -264,15 +264,15 @@ func (a api) CreateArtifact(ctx context.Context, req CreateArtifactRequestObject
 	if err != nil {
 		return nil, err
 	}
-	made, created, err := a.artifacts.Create(ctx, v, repo.OrgID, repo.ID, artifactInput(*req.Body))
+	newArtifact, created, err := a.artifacts.Create(ctx, v, repo.OrgID, repo.ID, artifactInput(*req.Body))
 	if err != nil {
 		return nil, artifactFail(err, "repository")
 	}
-	tag, location := artifactTag(made), artifactLocation(req.Org, made.ID)
+	tag, location := artifactTag(newArtifact), artifactLocation(req.Org, newArtifact.ID)
 	if !created {
-		return CreateArtifact200JSONResponse{Body: artifact(made), Headers: CreateArtifact200ResponseHeaders{ETag: tag, Location: location}}, nil
+		return CreateArtifact200JSONResponse{Body: artifact(newArtifact), Headers: CreateArtifact200ResponseHeaders{ETag: tag, Location: location}}, nil
 	}
-	return CreateArtifact201JSONResponse{Body: artifact(made), Headers: CreateArtifact201ResponseHeaders{ETag: tag, Location: location}}, nil
+	return CreateArtifact201JSONResponse{Body: artifact(newArtifact), Headers: CreateArtifact201ResponseHeaders{ETag: tag, Location: location}}, nil
 }
 
 // GetArtifact answers one of the organization's artifacts, or 304 while the caller holds its version.
@@ -285,15 +285,15 @@ func (a api) GetArtifact(ctx context.Context, req GetArtifactRequestObject) (Get
 	if err != nil {
 		return nil, err
 	}
-	got, err := a.artifacts.Get(ctx, v, org.ID, req.Id)
+	foundArtifact, err := a.artifacts.Get(ctx, v, org.ID, req.Id)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
-	tag := artifactTag(got)
+	tag := artifactTag(foundArtifact)
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetArtifact304Response{Headers: GetArtifact304ResponseHeaders{ETag: tag}}, nil
 	}
-	return GetArtifact200JSONResponse{Body: artifact(got), Headers: GetArtifact200ResponseHeaders{ETag: tag}}, nil
+	return GetArtifact200JSONResponse{Body: artifact(foundArtifact), Headers: GetArtifact200ResponseHeaders{ETag: tag}}, nil
 }
 
 // UpdateArtifact changes the fields the merge patch names.
@@ -320,11 +320,11 @@ func (a api) UpdateArtifact(ctx context.Context, req UpdateArtifactRequestObject
 		r := artifacts.Reach(*b.OrganizationAccess)
 		p.OrganizationAccess = &r
 	}
-	updated, err := a.artifacts.Update(ctx, v, org.ID, req.Id, match, p)
+	updatedArtifact, err := a.artifacts.Update(ctx, v, org.ID, req.Id, match, p)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
-	return UpdateArtifact200JSONResponse{Body: artifact(updated), Headers: UpdateArtifact200ResponseHeaders{ETag: artifactTag(updated)}}, nil
+	return UpdateArtifact200JSONResponse{Body: artifact(updatedArtifact), Headers: UpdateArtifact200ResponseHeaders{ETag: artifactTag(updatedArtifact)}}, nil
 }
 
 // DeleteArtifact deletes an artifact, its versions and every grant on it.
@@ -382,11 +382,11 @@ func (a api) AddArtifactVersion(ctx context.Context, req AddArtifactVersionReque
 	if req.Body.Id != nil {
 		in.ID = *req.Body.Id
 	}
-	updated, ver, added, err := a.artifacts.AddVersion(ctx, v, org.ID, req.Id, match, in)
+	updatedArtifact, ver, added, err := a.artifacts.AddVersion(ctx, v, org.ID, req.Id, match, in)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
-	tag, location := artifactTag(updated), versionLocation(req.Org, req.Id, ver.Number)
+	tag, location := artifactTag(updatedArtifact), versionLocation(req.Org, req.Id, ver.Number)
 	if !added {
 		return AddArtifactVersion200JSONResponse{Body: artifactVersion(ver), Headers: AddArtifactVersion200ResponseHeaders{ETag: tag, Location: location}}, nil
 	}
@@ -425,7 +425,7 @@ func (a api) GetArtifactVersionRaw(ctx context.Context, req GetArtifactVersionRa
 	if err != nil {
 		return nil, err
 	}
-	got, ver, err := a.artifacts.Version(ctx, v, org.ID, req.Id, req.Version)
+	foundArtifact, ver, err := a.artifacts.Version(ctx, v, org.ID, req.Id, req.Version)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
@@ -438,7 +438,7 @@ func (a api) GetArtifactVersionRaw(ctx context.Context, req GetArtifactVersionRa
 	headers := GetArtifactVersionRaw200ResponseHeaders{ETag: tag, CacheControl: cache, ContentSecurityPolicy: artifactPolicy,
 		XContentTypeOptions: "nosniff", CrossOriginResourcePolicy: "same-site"}
 	if req.Params.Download != nil && *req.Params.Download {
-		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": fileName(got.Title) + media[1]})
+		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": fileName(foundArtifact.Title) + media[1]})
 		headers.ContentDisposition = &disposition
 	}
 	return GetArtifactVersionRaw200AsteriskResponse{Body: strings.NewReader(ver.Body), Headers: headers, ContentType: media[0],

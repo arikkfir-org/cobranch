@@ -63,11 +63,11 @@ type AgentSpend struct {
 	Provider string
 	Model    string
 	Cap      USD
-	// Tasks counts its tasks queued in the span, and FailedOnCap and Active those of them that failed on reaching its
+	// TaskCount counts its tasks queued in the span, and FailedOnCap and ActiveTaskCount those of them that failed on reaching its
 	// cap then, whatever it is now, and that are queued, running or waiting.
-	Tasks       int64
-	FailedOnCap int64
-	Active      int64
+	TaskCount       int64
+	FailedOnCap     int64
+	ActiveTaskCount int64
 	// Spent is what its calls in the span cost.
 	Spent USD
 	// Costliest is the task of those queued in the span that spent most in all, of those the viewer sees; nil for none.
@@ -84,21 +84,21 @@ type TaskCost struct {
 // ModelSpend is what the calls of one model cost in a report's span: one of the organization's models, which shows
 // though none called it, or another its tasks asked; how many tasks called it, and the tokens it read and wrote.
 type ModelSpend struct {
-	Provider string
-	Model    string
-	Tasks    int64
-	Input    int64
-	Output   int64
-	Spent    USD
+	Provider     string
+	Model        string
+	TaskCount    int64
+	InputTokens  int64
+	OutputTokens int64
+	Spent        USD
 }
 
-// Shown says which tasks a report may name to its viewer: those that name no repository or one of Readable, are of none
-// of the kinds in Hidden, whose guards the viewer lacks, and aren't private to another than PrivateFor, whose private
+// SpendVisibility says which tasks a report may name to its viewer: those that name no repository or one of ReadableRepoIDs, are of none
+// of the kinds in HiddenKinds, whose guards the viewer lacks, and aren't private to another than PrivateFor, whose private
 // records the request reads (auth.PrivateFor), as Task.HiddenFrom says.
-type Shown struct {
-	Readable   []uuid.UUID
-	Hidden     []string
-	PrivateFor uuid.UUID
+type SpendVisibility struct {
+	ReadableRepoIDs []uuid.UUID
+	HiddenKinds     []string
+	PrivateFor      uuid.UUID
 }
 
 // Spend reports what the organization's agents spent from since until until, as Report says; it takes org.read. An
@@ -111,16 +111,16 @@ func (s *Service) Spend(ctx context.Context, v Viewer, orgID uuid.UUID, since, u
 		attribute.String("cobranch.spend.until", until.UTC().Format(time.RFC3339))))
 	defer span.End()
 	if !until.After(since) || until.Sub(since) > MaxSpan {
-		return Report{}, failed(span, "reporting the spend", invalid("since", "spend.span_invalid", "a report covers at most a year, and ends after it starts"))
+		return Report{}, recordFailure(span, "reporting the spend", invalid("since", "spend.span_invalid", "a report covers at most a year, and ends after it starts"))
 	}
-	held, err := s.held(ctx, v, orgID)
+	permissions, err := s.orgPermissions(ctx, v, orgID)
 	if err != nil {
-		return Report{}, failed(span, "reporting the spend", err)
+		return Report{}, recordFailure(span, "reporting the spend", err)
 	}
 	readable, err := s.authz.Repositories(ctx, v.ID, orgID, repos.PermRead)
 	if err != nil {
-		return Report{}, failed(span, "listing the repositories the viewer reads", err)
+		return Report{}, recordFailure(span, "listing the repositories the viewer reads", err)
 	}
-	r, err := s.store.Spend(ctx, orgID, since, until, Shown{Readable: readable, Hidden: s.hidden(held), PrivateFor: auth.PrivateFor(ctx, v.ID)})
-	return r, failed(span, "reporting the spend", err)
+	r, err := s.store.Spend(ctx, orgID, since, until, SpendVisibility{ReadableRepoIDs: readable, HiddenKinds: s.hidden(permissions), PrivateFor: auth.PrivateFor(ctx, v.ID)})
+	return r, recordFailure(span, "reporting the spend", err)
 }

@@ -129,7 +129,7 @@ func postCases() []chatCase {
 			turns: []harness.Turn{calling(call("a", "post_message", `{"body":"Looking."}`)), done},
 			check: func(t *testing.T, c *cobranch, m *model) {
 				for _, th := range c.threads {
-					if th.chat != (harness.Chat{Issue: 12}) {
+					if th.chat != (harness.Chat{IssueNumber: 12}) {
 						t.Errorf("started a thread of %+v", th.chat)
 					}
 				}

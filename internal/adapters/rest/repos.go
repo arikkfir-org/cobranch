@@ -93,9 +93,9 @@ func (a api) ListRepositories(ctx context.Context, req ListRepositoriesRequestOb
 			if err != nil {
 				return nil, false, fail(err, "repository")
 			}
-			listed := repository(r.Repository, permissions)
-			listed.Summary = summary(r.Summary)
-			out.Body.Repositories = append(out.Body.Repositories, listed)
+			apiRepository := repository(r.Repository, permissions)
+			apiRepository.Summary = summary(r.Summary)
+			out.Body.Repositories = append(out.Body.Repositories, apiRepository)
 		}
 		return listAnswer("repositories", out.Body, req.Params.IfNoneMatch,
 			func(etag string) ListRepositoriesResponseObject { out.Headers.ETag = etag; return out },
@@ -144,10 +144,10 @@ func (a api) GetRepository(ctx context.Context, req GetRepositoryRequestObject) 
 		repo, permissions, err := a.repos.Get(ctx, v, org.ID, req.Repo)
 		return repos.View{Repository: repo, Permissions: permissions}, fail(err, "repository")
 	}, func(ctx context.Context) (<-chan repos.View, error) {
-		shown, err := a.repos.FollowRepository(ctx, v, org.ID, req.Repo)
-		return shown, fail(err, "repository")
-	}, func(shown repos.View) (GetRepositoryResponseObject, bool, error) {
-		out := GetRepository200JSONResponse{Body: repository(shown.Repository, shown.Permissions)}
+		views, err := a.repos.FollowRepository(ctx, v, org.ID, req.Repo)
+		return views, fail(err, "repository")
+	}, func(view repos.View) (GetRepositoryResponseObject, bool, error) {
+		out := GetRepository200JSONResponse{Body: repository(view.Repository, view.Permissions)}
 		return listAnswer("repository", out.Body, req.Params.IfNoneMatch,
 			func(etag string) GetRepositoryResponseObject { out.Headers.ETag = etag; return out },
 			func(etag string) GetRepositoryResponseObject {
@@ -173,7 +173,7 @@ func (a api) UpdateRepository(ctx context.Context, req UpdateRepositoryRequestOb
 			*field = *value
 		}
 	}
-	updated, err := a.repos.Update(ctx, v, repo.ID, in)
+	updatedRepository, err := a.repos.Update(ctx, v, repo.ID, in)
 	if err != nil {
 		return nil, fail(err, "repository")
 	}
@@ -181,7 +181,7 @@ func (a api) UpdateRepository(ctx context.Context, req UpdateRepositoryRequestOb
 	if err != nil {
 		return nil, fail(err, "repository")
 	}
-	return UpdateRepository200JSONResponse(repository(updated, permissions)), nil
+	return UpdateRepository200JSONResponse(repository(updatedRepository, permissions)), nil
 }
 
 // ListRepositoryRoles lists the roles the repository grants.

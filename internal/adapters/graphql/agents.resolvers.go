@@ -29,11 +29,11 @@ func (r *mutationResolver) CreateAgent(ctx context.Context, organizationID strin
 	if err != nil {
 		return nil, err
 	}
-	created, err := r.Agents.CreateAgent(ctx, v.User, orgID, in)
+	createdAgent, err := r.Agents.CreateAgent(ctx, v.User, orgID, in)
 	if err != nil {
 		return nil, fail(ctx, err, "organization", "creating the agent")
 	}
-	return agent(created), nil
+	return agent(createdAgent), nil
 }
 
 // UpdateAgent is the resolver for the updateAgent field.
@@ -58,11 +58,11 @@ func (r *mutationResolver) UpdateAgent(ctx context.Context, organizationID strin
 	if c.Cap, err = capOrClear(ctx, input.Cap); err != nil {
 		return nil, err
 	}
-	changed, err := r.Agents.UpdateAgent(ctx, v.User, orgID, agentID, version, c)
+	updatedAgent, err := r.Agents.UpdateAgent(ctx, v.User, orgID, agentID, version, c)
 	if err != nil {
 		return nil, fail(ctx, err, "agent", "changing the agent")
 	}
-	return agent(changed), nil
+	return agent(updatedAgent), nil
 }
 
 // DeleteAgent is the resolver for the deleteAgent field.
@@ -94,11 +94,11 @@ func (r *mutationResolver) SetAgentModel(ctx context.Context, organizationID str
 	if err != nil {
 		return nil, err
 	}
-	changed, err := r.Agents.SetModel(ctx, v.User, orgID, agentID, orEmpty(provider), orEmpty(model), version)
+	updatedAgent, err := r.Agents.SetModel(ctx, v.User, orgID, agentID, orEmpty(provider), orEmpty(model), version)
 	if err != nil {
 		return nil, fail(ctx, err, "agent", "picking the agent's model")
 	}
-	return agent(changed), nil
+	return agent(updatedAgent), nil
 }
 
 // SetAgentSecrets is the resolver for the setAgentSecrets field.
@@ -111,7 +111,7 @@ func (r *mutationResolver) SetAgentSecrets(ctx context.Context, organizationID s
 	if err != nil {
 		return nil, err
 	}
-	named, err := agentSecrets(ctx, secrets)
+	secretIDsByEnv, err := agentSecrets(ctx, secrets)
 	if err != nil {
 		return nil, err
 	}
@@ -119,11 +119,11 @@ func (r *mutationResolver) SetAgentSecrets(ctx context.Context, organizationID s
 	if err != nil {
 		return nil, err
 	}
-	changed, err := r.Agents.SetSecrets(ctx, v.User, orgID, agentID, named, version)
+	updatedAgent, err := r.Agents.SetSecrets(ctx, v.User, orgID, agentID, secretIDsByEnv, version)
 	if err != nil {
 		return nil, fail(ctx, err, "agent", "naming the agent's secrets")
 	}
-	return agent(changed), nil
+	return agent(updatedAgent), nil
 }
 
 // SetAgentImage is the resolver for the setAgentImage field.
@@ -140,11 +140,11 @@ func (r *mutationResolver) SetAgentImage(ctx context.Context, organizationID str
 	if err != nil {
 		return nil, err
 	}
-	changed, err := r.Agents.SetImage(ctx, v.User, orgID, agentID, image, version)
+	updatedAgent, err := r.Agents.SetImage(ctx, v.User, orgID, agentID, image, version)
 	if err != nil {
 		return nil, fail(ctx, err, "agent", "naming the agent's image")
 	}
-	return agent(changed), nil
+	return agent(updatedAgent), nil
 }
 
 // SetModelProvider is the resolver for the setModelProvider field.
@@ -251,7 +251,7 @@ func (r *mutationResolver) RecordTaskSpend(ctx context.Context, input TaskUsageI
 	if err != nil {
 		return nil, fail(ctx, err, "task", "recording the task's spend")
 	}
-	return &TaskSpend{Spent: spend.Spent.String(), InputTokens: spend.Input, OutputTokens: spend.Output, Cap: optionalUSD(spend.Cap),
+	return &TaskSpend{Spent: spend.Spent.String(), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }
 
@@ -468,11 +468,11 @@ func (r *taskResolver) Transcript(ctx context.Context, obj *Task, after *int, fi
 	}
 	out := make([]*TranscriptEntry, 0, len(entries))
 	for _, e := range entries {
-		shown, err := transcriptEntry(e)
+		apiTranscriptEntry, err := transcriptEntry(e)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, shown)
+		out = append(out, apiTranscriptEntry)
 	}
 	return out, nil
 }

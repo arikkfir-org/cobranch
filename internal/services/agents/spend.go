@@ -133,10 +133,10 @@ func ValidateCap(c USD) error {
 // Usage is a call of a task's model, as the model proxy of its pod reports it: an ID of its own, so a report it repeats
 // counts once, the model it asked, and the tokens the model read and wrote.
 type Usage struct {
-	ID     uuid.UUID
-	Model  string
-	Input  int64
-	Output int64
+	ID           uuid.UUID
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
 }
 
 // ValidateUsage refuses a report without an ID or a model, or with tokens below 0 or above MaxTokens.
@@ -146,7 +146,7 @@ func ValidateUsage(u Usage) error {
 		return invalid("id", "spend.id_invalid", "a report names its call by an ID of its own")
 	case strings.TrimSpace(u.Model) == "":
 		return invalid("model", "spend.model_invalid", "a report names the model it asked")
-	case u.Input < 0 || u.Output < 0 || u.Input > MaxTokens || u.Output > MaxTokens:
+	case u.InputTokens < 0 || u.OutputTokens < 0 || u.InputTokens > MaxTokens || u.OutputTokens > MaxTokens:
 		return invalid("inputTokens", "spend.tokens_invalid", "a call reads and writes 0 to 100000000 tokens")
 	}
 	return nil
@@ -155,11 +155,11 @@ func ValidateUsage(u Usage) error {
 // Spend is what a task spent so far: in dollars, at its organization's prices, and in tokens; the most it may spend, 0
 // for none; and whether it has ended, as it does once it reaches that cap.
 type Spend struct {
-	Spent  USD
-	Input  int64
-	Output int64
-	Cap    USD
-	Ended  bool
+	Spent        USD
+	InputTokens  int64
+	OutputTokens int64
+	Cap          USD
+	Ended        bool
 }
 
 // CapReason is why a task that reached its cap failed.
@@ -171,22 +171,22 @@ func CapReason(spent, limit USD) string {
 func (s *Service) Models(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Model, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Models", onOrg(orgID))
 	defer span.End()
-	if _, err := s.held(ctx, v, orgID); err != nil {
-		return nil, failed(span, "listing the models", err)
+	if _, err := s.orgPermissions(ctx, v, orgID); err != nil {
+		return nil, recordFailure(span, "listing the models", err)
 	}
 	list, err := s.store.Models(ctx, orgID)
-	return list, failed(span, "listing the models", err)
+	return list, recordFailure(span, "listing the models", err)
 }
 
 // Model finds one of the organization's models, with the agents on it; it takes org.read.
 func (s *Service) Model(ctx context.Context, v Viewer, orgID uuid.UUID, provider, name string) (Model, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.Model", onModel(orgID, provider, name))
 	defer span.End()
-	if _, err := s.held(ctx, v, orgID); err != nil {
-		return Model{}, failed(span, "finding the model", err)
+	if _, err := s.orgPermissions(ctx, v, orgID); err != nil {
+		return Model{}, recordFailure(span, "finding the model", err)
 	}
 	m, err := s.store.Model(ctx, orgID, provider, name)
-	return m, failed(span, "finding the model", err)
+	return m, recordFailure(span, "finding the model", err)
 }
 
 // PutModel adds a model of a provider the organization added to its models, or changes one of them, and answers it and
@@ -197,7 +197,7 @@ func (s *Service) PutModel(ctx context.Context, v Viewer, orgID uuid.UUID, provi
 	ctx, span := tracer.Start(ctx, "agents.Service.PutModel", onModel(orgID, provider, name))
 	defer span.End()
 	if _, err := s.require(ctx, v, orgID, orgs.PermManage); err != nil {
-		return Model{}, false, failed(span, "setting the model", err)
+		return Model{}, false, recordFailure(span, "setting the model", err)
 	}
 	provider, name = strings.TrimSpace(provider), strings.TrimSpace(name)
 	err := ValidateModelInput(in)
@@ -205,10 +205,10 @@ func (s *Service) PutModel(ctx context.Context, v Viewer, orgID uuid.UUID, provi
 		err = invalid("model", "model.name_invalid", "a model is named, with its provider, in 1 to 200 characters on one line")
 	}
 	if err != nil {
-		return Model{}, false, failed(span, "setting the model", err)
+		return Model{}, false, recordFailure(span, "setting the model", err)
 	}
 	m, created, err := s.store.PutModel(ctx, v.ID, orgID, provider, name, in, version)
-	return m, created, failed(span, "setting the model", err)
+	return m, created, recordFailure(span, "setting the model", err)
 }
 
 // RemoveModel removes one of the organization's models, at version or at any version for AnyVersion; it takes
@@ -217,9 +217,9 @@ func (s *Service) RemoveModel(ctx context.Context, v Viewer, orgID uuid.UUID, pr
 	ctx, span := tracer.Start(ctx, "agents.Service.RemoveModel", onModel(orgID, provider, name))
 	defer span.End()
 	if _, err := s.require(ctx, v, orgID, orgs.PermManage); err != nil {
-		return failed(span, "removing the model", err)
+		return recordFailure(span, "removing the model", err)
 	}
-	return failed(span, "removing the model", s.store.RemoveModel(ctx, v.ID, orgID, provider, name, version))
+	return recordFailure(span, "removing the model", s.store.RemoveModel(ctx, v.ID, orgID, provider, name, version))
 }
 
 // RecordSpend records a call of the model of the task the request's task token works, as the model proxy of its pod
@@ -229,20 +229,20 @@ func (s *Service) RemoveModel(ctx context.Context, v Viewer, orgID uuid.UUID, pr
 // reports, and only while its task runs or waits: auth.ErrForbidden otherwise, or ErrEnded.
 func (s *Service) RecordSpend(ctx context.Context, v Viewer, u Usage) (Spend, error) {
 	ctx, span := tracer.Start(ctx, "agents.Service.RecordSpend", trace.WithAttributes(attribute.String("cobranch.spend.id", u.ID.String()),
-		attribute.String("cobranch.spend.model", u.Model), attribute.Int64("cobranch.spend.input_tokens", u.Input),
-		attribute.Int64("cobranch.spend.output_tokens", u.Output)))
+		attribute.String("cobranch.spend.model", u.Model), attribute.Int64("cobranch.spend.input_tokens", u.InputTokens),
+		attribute.Int64("cobranch.spend.output_tokens", u.OutputTokens)))
 	defer span.End()
 	id, ok := working(ctx, v)
 	if !ok {
-		return Spend{}, failed(span, "recording the task's spend", fmt.Errorf("%w: only a task token reports what its task spent", auth.ErrForbidden))
+		return Spend{}, recordFailure(span, "recording the task's spend", fmt.Errorf("%w: only a task token reports what its task spent", auth.ErrForbidden))
 	}
 	if err := ValidateUsage(u); err != nil {
-		return Spend{}, failed(span, "recording the task's spend", err)
+		return Spend{}, recordFailure(span, "recording the task's spend", err)
 	}
 	span.SetAttributes(attribute.String("cobranch.task.id", id.String()))
 	spend, err := s.store.RecordSpend(ctx, id, u)
 	if err != nil {
-		return Spend{}, failed(span, "recording the task's spend", err)
+		return Spend{}, recordFailure(span, "recording the task's spend", err)
 	}
 	span.SetAttributes(attribute.Int64("cobranch.task.spent", int64(spend.Spent)), attribute.Bool("cobranch.task.ended", spend.Ended))
 	return spend, nil

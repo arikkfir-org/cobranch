@@ -121,13 +121,13 @@ func refuse(ctx context.Context, code, reason, message string) error {
 // internal, with what failed and nothing of why.
 func fail(ctx context.Context, err error, kind, what string) error {
 	var verr *orgs.ValidationError
-	var taken *code.TakenError
+	var takenErr *code.TakenError
 	var exceeded *limits.ExceededError
 	switch {
 	case errors.As(err, &verr):
 		return refuse(ctx, badUserInput, verr.Code, verr.Message)
-	case errors.As(err, &taken):
-		return refuse(ctx, conflict, "annotation.taken", taken.Error())
+	case errors.As(err, &takenErr):
+		return refuse(ctx, conflict, "annotation.taken", takenErr.Error())
 	case errors.As(err, &exceeded):
 		return refuse(ctx, conflict, "limit."+string(exceeded.Kind), exceeded.Error())
 	case errors.Is(err, code.ErrAnnotationChanged):
@@ -152,11 +152,11 @@ func fail(ctx context.Context, err error, kind, what string) error {
 
 // parseID is id as a UUID, or a NOT_FOUND error for anything else: no object has such an ID.
 func parseID(ctx context.Context, id, kind string) (uuid.UUID, error) {
-	parsed, err := uuid.Parse(id)
+	parsedID, err := uuid.Parse(id)
 	if err != nil {
 		return uuid.Nil, refuse(ctx, notFound, kind+".not_found", "there is no such "+kind)
 	}
-	return parsed, nil
+	return parsedID, nil
 }
 
 // organization is o as the API shows it; its lazy fields resolve on their own.

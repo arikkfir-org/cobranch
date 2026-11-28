@@ -32,7 +32,7 @@ func (s *AuthStore) Preferences(ctx context.Context, userID uuid.UUID) (auth.Pre
 // SavePreferences writes a person's preferences as them, if they are still at version: inserting the row at version
 // 0, updating it at any other. auth.ErrPreferencesChanged when another change came first.
 func (s *AuthStore) SavePreferences(ctx context.Context, userID uuid.UUID, p auth.Preferences, version int64) (auth.Preferences, error) {
-	var saved auth.Preferences
+	var savedPreferences auth.Preferences
 	err := s.transact(ctx, "saving the preferences", userID, func(ctx context.Context, q *queries.Queries) error {
 		var row queries.Preference
 		var err error
@@ -48,11 +48,11 @@ func (s *AuthStore) SavePreferences(ctx context.Context, userID uuid.UUID, p aut
 		if err != nil {
 			return fmt.Errorf("writing them: %w", err)
 		}
-		saved = preferences(row)
+		savedPreferences = preferences(row)
 		return nil
 	})
 	if err != nil {
 		return auth.Preferences{}, err
 	}
-	return saved, nil
+	return savedPreferences, nil
 }

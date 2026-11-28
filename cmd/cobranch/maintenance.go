@@ -43,11 +43,11 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("connecting to the database: %w", err)
 	}
 	defer pool.Close()
-	expired := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool))
+	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool))
 	if cfg.CompactAt == 0 && cfg.BlobMoveFrom == "" && cfg.LogsRetention == 0 {
-		return expired
+		return expireErr
 	}
-	return errors.Join(expired, maintainStore(ctx, cfg, pool))
+	return errors.Join(expireErr, maintainStore(ctx, cfg, pool))
 }
 
 // purgeOrganizations deletes the rows of the deleted organizations whose environments are torn down, or that waited for
@@ -105,8 +105,8 @@ func expireLogs(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool,
 		return nil
 	}
 	logs := blob.Logs{Bucket: bucket}
-	deleted, expireErr := logs.Expire(ctx, time.Now().Add(-cfg.LogsRetention))
-	slog.InfoContext(ctx, "Deleted the runs' logs kept past their retention", "logs", deleted, "retention", cfg.LogsRetention.String())
+	deletedCount, expireErr := logs.Expire(ctx, time.Now().Add(-cfg.LogsRetention))
+	slog.InfoContext(ctx, "Deleted the runs' logs kept past their retention", "logs", deletedCount, "retention", cfg.LogsRetention.String())
 	gone, goneErr := logs.DropGone(ctx, postgres.NewRunStore(pool).Repositories)
 	slog.InfoContext(ctx, "Deleted the runs' logs of repositories that are gone", "logs", gone)
 	if err := errors.Join(expireErr, goneErr); err != nil {
@@ -124,8 +124,8 @@ func compactPacks(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Poo
 	}
 	store := postgres.NewGitStore(pool)
 	service := git.NewService(store).WithPacks(store, packs)
-	swept, sweepErr := service.Sweep(ctx)
-	slog.InfoContext(ctx, "Deleted the packs nobody lists", "superseded", swept.SupersededCount, "unlisted", swept.Unlisted)
+	sweepResult, sweepErr := service.Sweep(ctx)
+	slog.InfoContext(ctx, "Deleted the packs nobody lists", "superseded", sweepResult.SupersededCount, "unlisted", sweepResult.UnlistedCount)
 	compacted, compactErr := service.Compact(ctx, cfg.CompactAt)
 	slog.InfoContext(ctx, "Compacted the repositories' packs", "repositories", compacted, "compactAt", cfg.CompactAt)
 	return errors.Join(sweepErr, compactErr)
@@ -137,12 +137,12 @@ func moveObjects(ctx context.Context, cfg config.Maintenance, stores *blob.Store
 	if !stores.Moving() {
 		return nil
 	}
-	moved, err := stores.Move(ctx)
-	if moved.Left == 0 && err == nil {
-		slog.InfoContext(ctx, "Moved every object: stop naming the old store", "from", blob.Name(cfg.BlobMoveFrom), "to", blob.Name(cfg.BlobURL), "copied", moved.Copied)
+	moveResult, err := stores.Move(ctx)
+	if moveResult.Left == 0 && err == nil {
+		slog.InfoContext(ctx, "Moved every object: stop naming the old store", "from", blob.Name(cfg.BlobMoveFrom), "to", blob.Name(cfg.BlobURL), "copied", moveResult.Copied)
 		return nil
 	}
-	slog.InfoContext(ctx, "Moved objects, some left", "from", blob.Name(cfg.BlobMoveFrom), "to", blob.Name(cfg.BlobURL), "copied", moved.Copied, "left", moved.Left)
+	slog.InfoContext(ctx, "Moved objects, some left", "from", blob.Name(cfg.BlobMoveFrom), "to", blob.Name(cfg.BlobURL), "copied", moveResult.Copied, "left", moveResult.Left)
 	if err != nil {
 		return fmt.Errorf("moving objects from %s: %w", blob.Name(cfg.BlobMoveFrom), err)
 	}

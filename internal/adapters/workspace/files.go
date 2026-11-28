@@ -151,21 +151,21 @@ func (w *Workspace) read(_ context.Context, a readArgs) (string, error) {
 
 // nextLine reads r's next line, and answers its first keep bytes without its newline; ok is false past r's last line.
 func nextLine(r *bufio.Reader, keep int) (string, bool, error) {
-	var kept []byte
+	var keptBytes []byte
 	read := false
 	for {
 		chunk, err := r.ReadSlice('\n')
 		read = read || len(chunk) > 0
-		kept = append(kept, chunk[:min(len(chunk), keep-len(kept))]...)
+		keptBytes = append(keptBytes, chunk[:min(len(chunk), keep-len(keptBytes))]...)
 		switch {
 		case errors.Is(err, bufio.ErrBufferFull):
 			continue
 		case errors.Is(err, io.EOF):
-			return strings.TrimSuffix(string(kept), "\n"), read, nil
+			return strings.TrimSuffix(string(keptBytes), "\n"), read, nil
 		case err != nil:
 			return "", false, fmt.Errorf("reading a line: %w", err)
 		}
-		return strings.TrimSuffix(string(kept), "\n"), true, nil
+		return strings.TrimSuffix(string(keptBytes), "\n"), true, nil
 	}
 }
 

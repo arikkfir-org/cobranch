@@ -60,9 +60,9 @@ type cache struct {
 
 // cachedRepo is what the cache holds of one repository.
 type cachedRepo struct {
-	size  int64
-	used  time.Time
-	packs map[string]cachedPack
+	size   int64
+	usedAt time.Time
+	packs  map[string]cachedPack
 }
 
 // holds reports whether r, which may be nil, holds pack.
@@ -76,8 +76,8 @@ func (r *cachedRepo) holds(pack string) bool {
 
 // cachedPack is one pack the cache holds: how many bytes its files hold, and when the cache took it.
 type cachedPack struct {
-	size  int64
-	added time.Time
+	size    int64
+	addedAt time.Time
 }
 
 func newCache(dir string, limit int64, bucket *blob.Bucket) *cache {
@@ -126,7 +126,7 @@ func (c *cache) ensure(ctx context.Context, repoID uuid.UUID, pack git.Pack) err
 	c.mu.Lock()
 	r := c.repos[repoID]
 	if r.holds(pack.Name) {
-		r.used = time.Now()
+		r.usedAt = time.Now()
 		c.mu.Unlock()
 		c.metrics.lookedUp(ctx, true)
 		return nil
@@ -188,7 +188,7 @@ func (c *cache) add(repoID uuid.UUID, pack string, size int64, from func(file st
 	defer c.mu.Unlock()
 	r := c.repos[repoID]
 	if r.holds(pack) {
-		r.used = time.Now()
+		r.usedAt = time.Now()
 		return nil
 	}
 	if err := os.MkdirAll(filepath.Join(c.dir, repoID.String()), 0o700); err != nil {
@@ -203,7 +203,7 @@ func (c *cache) add(repoID uuid.UUID, pack string, size int64, from func(file st
 		r = &cachedRepo{packs: map[string]cachedPack{}}
 		c.repos[repoID] = r
 	}
-	r.packs[pack], r.size, r.used = cachedPack{size: size, added: time.Now()}, r.size+size, time.Now()
+	r.packs[pack], r.size, r.usedAt = cachedPack{size: size, addedAt: time.Now()}, r.size+size, time.Now()
 	c.size += size
 	c.evict(repoID)
 	return nil
@@ -212,7 +212,7 @@ func (c *cache) add(repoID uuid.UUID, pack string, size int64, from func(file st
 // retain deletes the repository's packs that the cache took before read and that packs, a snapshot read then, doesn't
 // list: compaction superseded them, and no later snapshot lists them again. One a push was still recording at the read
 // is downloaded again by the first request whose snapshot lists it, as is one a request with an older snapshot links.
-func (c *cache) retain(repoID uuid.UUID, packs []git.Pack, read time.Time) {
+func (c *cache) retain(repoID uuid.UUID, packs []git.Pack, readAt time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	r := c.repos[repoID]
@@ -224,7 +224,7 @@ func (c *cache) retain(repoID uuid.UUID, packs []git.Pack, read time.Time) {
 		listed[p.Name] = true
 	}
 	for name, p := range r.packs {
-		if listed[name] || !p.added.Before(read) {
+		if listed[name] || !p.addedAt.Before(readAt) {
 			continue
 		}
 		for _, suffix := range packFiles {
@@ -242,7 +242,7 @@ func (c *cache) evict(keep uuid.UUID) {
 	for c.size > c.limit {
 		var oldest uuid.UUID
 		for id, r := range c.repos {
-			if id != keep && (oldest == uuid.Nil || r.used.Before(c.repos[oldest].used)) {
+			if id != keep && (oldest == uuid.Nil || r.usedAt.Before(c.repos[oldest].usedAt)) {
 				oldest = id
 			}
 		}

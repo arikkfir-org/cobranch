@@ -56,14 +56,14 @@ func (u *URL) Decode(value string) error {
 		u.URL = nil
 		return nil
 	}
-	parsed, err := url.Parse(value)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.RawQuery != "" || parsed.Fragment != "" {
+	parsedURL, err := url.Parse(value)
+	if err != nil || (parsedURL.Scheme != "http" && parsedURL.Scheme != "https") || parsedURL.Host == "" || parsedURL.RawQuery != "" || parsedURL.Fragment != "" {
 		return fmt.Errorf("%q is not an absolute http or https URL of a host and a path", value)
 	}
-	parsed.Host = strings.ToLower(parsed.Host)
-	parsed.Path = strings.TrimSuffix(parsed.Path, "/")
-	parsed.RawPath = ""
-	u.URL = parsed
+	parsedURL.Host = strings.ToLower(parsedURL.Host)
+	parsedURL.Path = strings.TrimSuffix(parsedURL.Path, "/")
+	parsedURL.RawPath = ""
+	u.URL = parsedURL
 	return nil
 }
 
@@ -411,16 +411,16 @@ func LoadAgent() (Agent, error) {
 	if err := envconfig.Process(Prefix, &c); err != nil {
 		return Agent{}, fmt.Errorf("reading the agent's configuration from the COBRANCH_ variables: %w", err)
 	}
-	var missing []string
+	var missingVariables []string
 	for name, value := range map[string]bool{"REST_URL": c.REST.URL != nil, "TOKEN_FILE": c.TokenFile != "", "MODEL_PROVIDER": c.ModelProvider != "",
 		"MODEL": c.Model != "", "MODEL_KEY_FILE": c.ModelKeyFile != "" || c.ModelURL.URL != nil} {
 		if !value {
-			missing = append(missing, Prefix+"_"+name)
+			missingVariables = append(missingVariables, Prefix+"_"+name)
 		}
 	}
-	if len(missing) > 0 {
-		slices.Sort(missing)
-		return Agent{}, fmt.Errorf("the agent takes %s", strings.Join(missing, ", "))
+	if len(missingVariables) > 0 {
+		slices.Sort(missingVariables)
+		return Agent{}, fmt.Errorf("the agent takes %s", strings.Join(missingVariables, ", "))
 	}
 	if c.ModelMaxTokens < 1 || c.MaxTurns < 1 || c.ShellTimeout <= 0 {
 		return Agent{}, errors.New("COBRANCH_MODEL_MAX_TOKENS, COBRANCH_MAX_TURNS and COBRANCH_SHELL_TIMEOUT are more than 0")

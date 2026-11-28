@@ -141,12 +141,12 @@ func (s *OrgStore) Create(ctx context.Context, actor uuid.UUID, org orgs.Organiz
 			if err := lockLimit(ctx, q, limits.KindOrganizations, actor); err != nil {
 				return err
 			}
-			created, err := q.CreatedOrganizations(ctx, actor)
+			createdCount, err := q.CreatedOrganizations(ctx, actor)
 			if err != nil {
 				return fmt.Errorf("counting the creator's organizations: %w", err)
 			}
-			if limits.Exceeds(limit, created, 1) {
-				return &limits.ExceededError{Kind: limits.KindOrganizations, Limit: limit, Used: created, Adding: 1}
+			if limits.Exceeds(limit, createdCount, 1) {
+				return &limits.ExceededError{Kind: limits.KindOrganizations, Limit: limit, Used: createdCount, Adding: 1}
 			}
 		}
 		return create(ctx, q, actor, actor, &actor, org)
@@ -259,11 +259,11 @@ func (s *OrgStore) Update(ctx context.Context, actor uuid.UUID, org orgs.Organiz
 			return wrapOrg("reading the organization", err)
 		}
 		if before.Slug != org.Slug {
-			claimed, err := q.ClaimSlug(ctx, org.Slug, org.ID)
+			claimedCount, err := q.ClaimSlug(ctx, org.Slug, org.ID)
 			if err != nil {
 				return fmt.Errorf("claiming the slug: %w", err)
 			}
-			if claimed == 0 {
+			if claimedCount == 0 {
 				return orgs.ErrSlugTaken
 			}
 		}
@@ -294,11 +294,11 @@ func (s *OrgStore) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]org
 
 // CreatedCount counts the organizations the user created for themselves that still exist.
 func (s *OrgStore) CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error) {
-	created, err := s.db.Everywhere(personal).CreatedOrganizations(ctx, userID)
+	createdCount, err := s.db.Everywhere(personal).CreatedOrganizations(ctx, userID)
 	if err != nil {
 		return 0, fmt.Errorf("counting the organizations the user created: %w", err)
 	}
-	return created, nil
+	return createdCount, nil
 }
 
 // role is the domain's view of a roles row.
@@ -316,11 +316,11 @@ func (s *OrgStore) rolesHeld(ctx context.Context, orgID uuid.UUID) (map[uuid.UUI
 	if err != nil {
 		return nil, fmt.Errorf("listing the organization's grants: %w", err)
 	}
-	held := map[uuid.UUID][]orgs.Role{}
+	rolesByPrincipal := map[uuid.UUID][]orgs.Role{}
 	for _, r := range rows {
-		held[r.PrincipalID] = append(held[r.PrincipalID], role(r.Role))
+		rolesByPrincipal[r.PrincipalID] = append(rolesByPrincipal[r.PrincipalID], role(r.Role))
 	}
-	return held, nil
+	return rolesByPrincipal, nil
 }
 
 // Members lists the organization's members with the roles they hold there, by display name.
@@ -329,13 +329,13 @@ func (s *OrgStore) Members(ctx context.Context, orgID uuid.UUID) ([]orgs.Member,
 	if err != nil {
 		return nil, fmt.Errorf("listing the members: %w", err)
 	}
-	held, err := s.rolesHeld(ctx, orgID)
+	rolesByPrincipal, err := s.rolesHeld(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]orgs.Member, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, orgs.Member{UserID: r.UserID, DisplayName: r.DisplayName, Email: r.Email, JoinedAt: r.JoinedAt, Roles: held[r.UserID]})
+		out = append(out, orgs.Member{UserID: r.UserID, DisplayName: r.DisplayName, Email: r.Email, JoinedAt: r.JoinedAt, Roles: rolesByPrincipal[r.UserID]})
 	}
 	return out, nil
 }
@@ -374,11 +374,11 @@ func (s *OrgStore) Leave(ctx context.Context, actor uuid.UUID, orgID, userID uui
 		if err := notLastOwner(ctx, q, orgID, userID); err != nil {
 			return err
 		}
-		deleted, err := q.DeleteMembership(ctx, orgID, userID)
+		deletedCount, err := q.DeleteMembership(ctx, orgID, userID)
 		if err != nil {
 			return fmt.Errorf("deleting the membership: %w", err)
 		}
-		if deleted == 0 {
+		if deletedCount == 0 {
 			return orgs.ErrNotFound
 		}
 		if _, err := q.DeleteScopeGrants(ctx, userID, string(auth.ScopeOrganization), orgID); err != nil {
@@ -493,11 +493,11 @@ func (s *OrgStore) InvitationsFor(ctx context.Context, emails []string, now time
 
 // closeInvitation ends a pending invitation as state, at `at` by actor.
 func closeInvitation(ctx context.Context, q *queries.Queries, actor uuid.UUID, inv orgs.Invitation, state orgs.State, at time.Time) error {
-	closed, err := q.CloseInvitation(ctx, queries.CloseInvitationParams{ID: inv.ID, State: string(state), DecidedAt: &at, DecidedBy: &actor})
+	closedCount, err := q.CloseInvitation(ctx, queries.CloseInvitationParams{ID: inv.ID, State: string(state), DecidedAt: &at, DecidedBy: &actor})
 	if err != nil {
 		return fmt.Errorf("closing the invitation: %w", err)
 	}
-	if closed == 0 {
+	if closedCount == 0 {
 		return orgs.ErrNotFound
 	}
 	return orgEvent(ctx, q, &inv.OrgID, actor, "invitation."+string(state), inv.ID, map[string]any{"email": inv.Email})
@@ -586,11 +586,11 @@ func (s *OrgStore) JoinRequestsOf(ctx context.Context, userID uuid.UUID, now tim
 
 // closeJoinRequest ends a pending request as state, at `at` by actor.
 func closeJoinRequest(ctx context.Context, q *queries.Queries, actor uuid.UUID, req orgs.JoinRequest, state orgs.State, at time.Time) error {
-	closed, err := q.CloseJoinRequest(ctx, queries.CloseJoinRequestParams{ID: req.ID, State: string(state), DecidedAt: &at, DecidedBy: &actor})
+	closedCount, err := q.CloseJoinRequest(ctx, queries.CloseJoinRequestParams{ID: req.ID, State: string(state), DecidedAt: &at, DecidedBy: &actor})
 	if err != nil {
 		return fmt.Errorf("closing the request: %w", err)
 	}
-	if closed == 0 {
+	if closedCount == 0 {
 		return orgs.ErrNotFound
 	}
 	return orgEvent(ctx, q, &req.OrgID, actor, "join_request."+string(state), req.ID, map[string]any{"user": req.UserID})
@@ -637,14 +637,14 @@ func (s *OrgStore) Roles(ctx context.Context, orgID uuid.UUID) ([]orgs.Role, err
 	if err != nil {
 		return nil, fmt.Errorf("counting the roles' holders: %w", err)
 	}
-	held := make(map[uuid.UUID]int, len(holders))
+	holderCounts := make(map[uuid.UUID]int, len(holders))
 	for _, h := range holders {
-		held[h.RoleID] = int(h.Holders)
+		holderCounts[h.RoleID] = int(h.Holders)
 	}
 	out := make([]orgs.Role, 0, len(rows))
 	for _, r := range rows {
 		each := role(r)
-		each.HolderCount = held[r.ID]
+		each.HolderCount = holderCounts[r.ID]
 		out = append(out, each)
 	}
 	return out, nil
@@ -663,11 +663,11 @@ func (s *OrgStore) CreateRole(ctx context.Context, actor uuid.UUID, r orgs.Role)
 // UpdateRole rewrites one of its organization's own roles; a built-in or another organization's is not found.
 func (s *OrgStore) UpdateRole(ctx context.Context, actor uuid.UUID, r orgs.Role) error {
 	return s.transact(ctx, s.db.In(r.OrgID), "updating the role", actor, func(ctx context.Context, q *queries.Queries) error {
-		updated, err := q.UpdateRole(ctx, queries.UpdateRoleParams{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Description: r.Description, Permissions: r.Permissions})
+		updatedCount, err := q.UpdateRole(ctx, queries.UpdateRoleParams{ID: r.ID, OrgID: r.OrgID, Name: r.Name, Description: r.Description, Permissions: r.Permissions})
 		if err != nil {
 			return fmt.Errorf("updating the role: %w", err)
 		}
-		if updated == 0 {
+		if updatedCount == 0 {
 			return orgs.ErrNotFound
 		}
 		return orgEvent(ctx, q, &r.OrgID, actor, "role.updated", r.ID, map[string]any{"name": r.Name, "permissions": r.Permissions})
@@ -689,11 +689,11 @@ func (s *OrgStore) DeleteRole(ctx context.Context, actor uuid.UUID, orgID, roleI
 		if inUse {
 			return orgs.ErrRoleInUse
 		}
-		deleted, err := q.DeleteRole(ctx, roleID, orgID)
+		deletedCount, err := q.DeleteRole(ctx, roleID, orgID)
 		if err != nil {
 			return fmt.Errorf("deleting the role: %w", err)
 		}
-		if deleted == 0 {
+		if deletedCount == 0 {
 			return orgs.ErrNotFound
 		}
 		cancelled, err := q.CancelInvitationsOfRole(ctx, queries.CancelInvitationsOfRoleParams{OrgID: orgID, RoleID: roleID, DecidedAt: &at, DecidedBy: &actor})
@@ -719,13 +719,13 @@ func (s *OrgStore) GrantRole(ctx context.Context, actor uuid.UUID, orgID, userID
 		if _, err := q.Role(ctx, roleID); err != nil {
 			return wrapOrg("reading the role", err)
 		}
-		granted, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
 			PrincipalID: userID, RoleID: roleID, Scope: string(auth.ScopeOrganization), ScopeID: &orgID, Source: string(auth.SourceGrant),
 		})
 		if err != nil {
 			return fmt.Errorf("inserting the grant: %w", err)
 		}
-		if granted == 0 {
+		if grantedCount == 0 {
 			return orgs.ErrGranted
 		}
 		return orgEvent(ctx, q, &orgID, actor, "role.granted", userID, map[string]any{"role": roleID})
@@ -744,11 +744,11 @@ func (s *OrgStore) RevokeRole(ctx context.Context, actor uuid.UUID, orgID, userI
 				return err
 			}
 		}
-		revoked, err := q.DeleteOrganizationGrant(ctx, userID, roleID, orgID)
+		revokedCount, err := q.DeleteOrganizationGrant(ctx, userID, roleID, orgID)
 		if err != nil {
 			return fmt.Errorf("deleting the grant: %w", err)
 		}
-		if revoked == 0 {
+		if revokedCount == 0 {
 			return orgs.ErrNotFound
 		}
 		return orgEvent(ctx, q, &orgID, actor, "role.revoked", userID, map[string]any{"role": roleID})

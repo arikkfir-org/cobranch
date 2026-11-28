@@ -202,19 +202,19 @@ func (s *DeliveryStore) Schedule(ctx context.Context, every time.Duration) (int,
 	if err != nil {
 		return 0, fmt.Errorf("listing the environments due: %w", err)
 	}
-	queued := 0
+	queuedCount := 0
 	var errs []error
 	for _, d := range due {
 		err := s.db.Everywhere(controllerQueues).Transact(ctx, "scheduling environment "+d.ID.String(), uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 			ok, err := scheduleEnvironment(ctx, q, d.RepoID, d.ID)
 			if ok {
-				queued++
+				queuedCount++
 			}
 			return err
 		})
 		errs = append(errs, err)
 	}
-	return queued, errors.Join(errs...)
+	return queuedCount, errors.Join(errs...)
 }
 
 // scheduleEnvironment queues one environment's teardown or resync, as Schedule says, its teardown whatever its branch
@@ -487,12 +487,12 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 	}
 	if d.kind == code.DeliverCommit {
 		name := code.DeliveryAnnotation(d.target)
-		taken, err := setJobAnnotation(ctx, q, d.env.OrgID, d.env.TargetID, d.env.RepoID, d.sha, name, deliveryAnnotation(d.state, d.reason))
+		takenBy, err := setJobAnnotation(ctx, q, d.env.OrgID, d.env.TargetID, d.env.RepoID, d.sha, name, deliveryAnnotation(d.state, d.reason))
 		switch {
 		case err != nil:
 			return 0, err
-		case taken != "":
-			d.state, d.reason = code.DeliveryFailed, "another principal, "+taken+", holds annotation "+name+" on this commit"
+		case takenBy != "":
+			d.state, d.reason = code.DeliveryFailed, "another principal, "+takenBy+", holds annotation "+name+" on this commit"
 		}
 	}
 	id, err := uuid.NewV7()

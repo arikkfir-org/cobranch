@@ -81,11 +81,11 @@ func setJobAnnotation(ctx context.Context, q *queries.Queries, orgID, jobID, rep
 	case row.Status == in.Status && row.Summary == in.Summary && row.Link == in.Link:
 		return "", nil
 	}
-	updated, err := q.UpdateAnnotation(ctx, queries.UpdateAnnotationParams{Status: string(in.Status), Summary: in.Summary, Link: in.Link, ID: row.ID})
+	updatedAnnotation, err := q.UpdateAnnotation(ctx, queries.UpdateAnnotationParams{Status: string(in.Status), Summary: in.Summary, Link: in.Link, ID: row.ID})
 	if err != nil {
 		return "", fmt.Errorf("changing annotation %s: %w", name, err)
 	}
-	return "", annotationEvent(ctx, q, orgID, jobID, "set", repoID, annotationOf(updated, &row.Principal.DisplayName))
+	return "", annotationEvent(ctx, q, orgID, jobID, "set", repoID, annotationOf(updatedAnnotation, &row.Principal.DisplayName))
 }
 
 // insertRun records a run of the job its principal names, numbered number, in state for reason.
@@ -365,15 +365,15 @@ func (s *CodeStore) RunJob(ctx context.Context, actor uuid.UUID, repoID uuid.UUI
 		case settings.Jobs[i].On.Manual == nil:
 			return code.ErrNotManual
 		}
-		queued, err := queueRuns(ctx, q, jobs.Event{Kind: jobs.EventManual, RepoID: repoID, SHA: head, Ref: "refs/heads/" + branch,
+		queuedRunNumbers, err := queueRuns(ctx, q, jobs.Event{Kind: jobs.EventManual, RepoID: repoID, SHA: head, Ref: "refs/heads/" + branch,
 			Name: job, ActorID: actor})
 		if err != nil {
 			return err
 		}
-		if len(queued) == 0 {
+		if len(queuedRunNumbers) == 0 {
 			return code.ErrRunActive
 		}
-		number = queued[0]
+		number = queuedRunNumbers[0]
 		return repoEvent(ctx, q, repoID, actor, "job.run", map[string]any{"repo": repoID, "number": number, "job": job, "branch": branch})
 	})
 	if err != nil {
@@ -385,7 +385,7 @@ func (s *CodeStore) RunJob(ctx context.Context, actor uuid.UUID, repoID uuid.UUI
 // PostEvent queues the runs of the default branch's jobs that follow the event, at the head of the branch it names,
 // for actor, in one transaction that acts for actor and appends event event.posted, and answers them (code.Store).
 func (s *CodeStore) PostEvent(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, in code.EventInput) ([]code.Run, error) {
-	var queued []int64
+	var queuedRunNumbers []int64
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "posting the event", actor, func(ctx context.Context, q *queries.Queries) error {
 		head, err := q.BranchSettings(ctx, repoID, in.Branch)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -394,18 +394,18 @@ func (s *CodeStore) PostEvent(ctx context.Context, actor uuid.UUID, repoID uuid.
 		if err != nil {
 			return fmt.Errorf("reading branch %s: %w", in.Branch, err)
 		}
-		queued, err = queueRuns(ctx, q, jobs.Event{Kind: jobs.EventPosted, RepoID: repoID, SHA: head.Head, Ref: "refs/heads/" + in.Branch,
+		queuedRunNumbers, err = queueRuns(ctx, q, jobs.Event{Kind: jobs.EventPosted, RepoID: repoID, SHA: head.Head, Ref: "refs/heads/" + in.Branch,
 			Name: in.Name, ActorID: actor, Data: in.Data})
 		if err != nil {
 			return err
 		}
-		return repoEvent(ctx, q, repoID, actor, "event.posted", map[string]any{"repo": repoID, "name": in.Name, "branch": in.Branch, "runs": queued})
+		return repoEvent(ctx, q, repoID, actor, "event.posted", map[string]any{"repo": repoID, "name": in.Name, "branch": in.Branch, "runs": queuedRunNumbers})
 	})
 	if err != nil {
 		return nil, err
 	}
-	out := make([]code.Run, 0, len(queued))
-	for _, n := range queued {
+	out := make([]code.Run, 0, len(queuedRunNumbers))
+	for _, n := range queuedRunNumbers {
 		r, err := s.Run(ctx, repoID, n)
 		if err != nil {
 			return nil, err

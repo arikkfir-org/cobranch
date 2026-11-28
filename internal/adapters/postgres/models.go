@@ -61,11 +61,11 @@ func (s *AgentStore) SetModelProvider(ctx context.Context, actor, orgID uuid.UUI
 	var created bool
 	err := s.db.In(orgID).Transact(ctx, "setting the model provider", actor, func(ctx context.Context, q *queries.Queries) error {
 		if version == agents.NoVersion {
-			added, err := q.InsertModelProvider(ctx, queries.InsertModelProviderParams{OrgID: orgID, Provider: name, SecretID: &secretID, CreatedBy: &actor})
+			addedCount, err := q.InsertModelProvider(ctx, queries.InsertModelProviderParams{OrgID: orgID, Provider: name, SecretID: &secretID, CreatedBy: &actor})
 			switch {
 			case err != nil:
 				return fmt.Errorf("adding model provider %s: %w", name, err)
-			case added == 0:
+			case addedCount == 0:
 				return agents.ErrChanged
 			}
 			created = true
@@ -170,11 +170,11 @@ func (s *AgentStore) SetModel(ctx context.Context, actor, orgID, id uuid.UUID, v
 
 // SetSecrets names the secrets one of the organization's agents' tasks receive, for actor, at version or at any
 // version for agents.AnyVersion, and answers it; agents.ErrChanged (agents.Store).
-func (s *AgentStore) SetSecrets(ctx context.Context, actor, orgID, id uuid.UUID, version int64, named map[string]uuid.UUID) (agents.Agent, error) {
-	if named == nil {
-		named = map[string]uuid.UUID{}
+func (s *AgentStore) SetSecrets(ctx context.Context, actor, orgID, id uuid.UUID, version int64, secretIDsByEnv map[string]uuid.UUID) (agents.Agent, error) {
+	if secretIDsByEnv == nil {
+		secretIDsByEnv = map[string]uuid.UUID{}
 	}
-	encoded, err := json.Marshal(named)
+	encoded, err := json.Marshal(secretIDsByEnv)
 	if err != nil {
 		return agents.Agent{}, fmt.Errorf("encoding agent %s's secrets: %w", id, err)
 	}
@@ -182,7 +182,7 @@ func (s *AgentStore) SetSecrets(ctx context.Context, actor, orgID, id uuid.UUID,
 		if _, err := q.SetAgentSecrets(ctx, queries.SetAgentSecretsParams{Secrets: encoded, ID: id, OrgID: orgID, Version: version}); err != nil {
 			return changed(err, fmt.Sprintf("naming agent %s's secrets", id))
 		}
-		return orgEvent(ctx, q, &orgID, actor, "agent.secrets_set", id, map[string]any{"secrets": named})
+		return orgEvent(ctx, q, &orgID, actor, "agent.secrets_set", id, map[string]any{"secrets": secretIDsByEnv})
 	})
 }
 

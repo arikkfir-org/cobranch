@@ -274,11 +274,11 @@ func (r *mutationResolver) CreateRole(ctx context.Context, organizationID string
 	if err != nil {
 		return nil, err
 	}
-	created, err := r.Orgs.CreateRole(ctx, v.User, orgID, roleInput(input))
+	createdRole, err := r.Orgs.CreateRole(ctx, v.User, orgID, roleInput(input))
 	if err != nil {
 		return nil, fail(ctx, err, "role", "creating the role")
 	}
-	return role(created), nil
+	return role(createdRole), nil
 }
 
 // UpdateRole is the resolver for the updateRole field.
@@ -295,11 +295,11 @@ func (r *mutationResolver) UpdateRole(ctx context.Context, organizationID string
 	if err != nil {
 		return nil, err
 	}
-	updated, err := r.Orgs.UpdateRole(ctx, v.User, orgID, roleID, roleInput(input))
+	updatedRole, err := r.Orgs.UpdateRole(ctx, v.User, orgID, roleID, roleInput(input))
 	if err != nil {
 		return nil, fail(ctx, err, "role", "updating the role")
 	}
-	return role(updated), nil
+	return role(updatedRole), nil
 }
 
 // DeleteRole is the resolver for the deleteRole field.

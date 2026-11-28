@@ -163,7 +163,7 @@ func compactAndSweep(t *testing.T, s *stack) {
 	}
 
 	s.aGraceLater()
-	if swept, err := domain.Sweep(ctx); swept != (git.SweepResult{SupersededCount: 4, Unlisted: 1}) || err != nil {
+	if swept, err := domain.Sweep(ctx); swept != (git.SweepResult{SupersededCount: 4, UnlistedCount: 1}) || err != nil {
 		t.Errorf("Sweep() = %+v, %v, want the four superseded packs and the stray upload", swept, err)
 	}
 	if got := query[int](t, s.pool, "SELECT count(*) FROM packs WHERE repo_id = $1", website); got != 2 {

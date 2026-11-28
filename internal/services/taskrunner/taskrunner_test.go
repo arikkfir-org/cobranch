@@ -31,7 +31,7 @@ func id(prefix string) uuid.UUID {
 type store struct {
 	queued []taskrunner.Task
 	tasks  map[uuid.UUID]taskrunner.Task
-	active []taskrunner.Active
+	active []taskrunner.ActiveTask
 	states map[uuid.UUID]agents.TaskState
 	tokens map[uuid.UUID]time.Time
 	events []string
@@ -111,7 +111,7 @@ func (s *store) Fail(_ context.Context, _ uuid.UUID, reason string) (bool, error
 	return true, nil
 }
 
-func (s *store) Active(context.Context) ([]taskrunner.Active, error) { return s.active, nil }
+func (s *store) Active(context.Context) ([]taskrunner.ActiveTask, error) { return s.active, nil }
 
 func (s *store) States(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]agents.TaskState, error) {
 	out := map[uuid.UUID]agents.TaskState{}
@@ -194,8 +194,8 @@ func (v vault) Receive(_ context.Context, principalID uuid.UUID, ids []uuid.UUID
 	return out, nil
 }
 
-var settings = taskrunner.Settings{Pods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 24 * time.Hour,
-	Idle: 30 * time.Minute, Vanished: time.Minute, RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com", MaxTurns: 200,
+var settings = taskrunner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 24 * time.Hour,
+	Idle: 30 * time.Minute, VanishGrace: time.Minute, RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com", MaxTurns: 200,
 	ShellTimeout: 10 * time.Minute, MaxTokens: 8192}
 
 func task(change func(*taskrunner.Task)) taskrunner.Task {
@@ -224,7 +224,7 @@ func TestDispatch(t *testing.T) {
 		{name: "nothing queued"},
 		{name: "a task", queued: []taskrunner.Task{task(nil)}, wantOK: true, wantEvents: []string{claimed, "running"},
 			wantCluster: []string{"prepared 0001", "started aaaa/1"}},
-		{name: "an installation that runs no pods", queued: []taskrunner.Task{task(nil)}, settings: func(s *taskrunner.Settings) { s.Pods = false },
+		{name: "an installation that runs no pods", queued: []taskrunner.Task{task(nil)}, settings: func(s *taskrunner.Settings) { s.RunsPods = false },
 			wantOK: true, wantEvents: []string{claimed, "failed: this installation runs no pods"}},
 		{name: "an agent without a model", queued: []taskrunner.Task{task(func(t *taskrunner.Task) { t.Provider, t.Model = "", "" })}, wantOK: true,
 			wantEvents: []string{claimed, "failed: its agent has no model: an admin picks one"}},
@@ -326,7 +326,7 @@ func with(m map[string]string, k, v string) map[string]string {
 // followCase is a pass of Follow over the active tasks and the pods the cluster reports, and what it did.
 type followCase struct {
 	name        string
-	active      []taskrunner.Active
+	active      []taskrunner.ActiveTask
 	pods        map[uuid.UUID]map[uuid.UUID]taskrunner.Pod
 	podsErr     map[uuid.UUID]error
 	startErr    error
@@ -341,8 +341,8 @@ type followCase struct {
 // followCases are TestFollow's, at now.
 func followCases() []followCase {
 	org, other := id("0001"), id("0003")
-	running := func(prefix string, orgID uuid.UUID, pod int, change func(*taskrunner.Active)) taskrunner.Active {
-		a := taskrunner.Active{ID: id(prefix), OrgID: orgID, Number: 7, State: agents.TaskRunning, StartedAt: now.Add(-time.Hour), Pod: pod,
+	running := func(prefix string, orgID uuid.UUID, pod int, change func(*taskrunner.ActiveTask)) taskrunner.ActiveTask {
+		a := taskrunner.ActiveTask{ID: id(prefix), OrgID: orgID, Number: 7, State: agents.TaskRunning, StartedAt: now.Add(-time.Hour), Pod: pod,
 			PodStartedAt: now.Add(-20 * time.Minute), TokenAt: now.Add(-10 * time.Minute), StateAt: now.Add(-5 * time.Minute)}
 		if change != nil {
 			change(&a)
@@ -354,36 +354,36 @@ func followCases() []followCase {
 	}
 	failed := taskrunner.Pod{Number: 1, Pod: runner.Pod{Outcome: runner.Failed, Reason: "container harness exited 1"}}
 	return []followCase{
-		{name: "a pod that runs", active: []taskrunner.Active{running("aaaa", org, 1, nil)},
+		{name: "a pod that runs", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)},
 			pods: pods(org, "aaaa", taskrunner.Pod{Number: 1, Pod: runner.Pod{Outcome: runner.Pending}})},
-		{name: "a waiting task's pod", active: []taskrunner.Active{running("aaaa", org, 1, func(a *taskrunner.Active) { a.State = agents.TaskWaiting })},
+		{name: "a waiting task's pod", active: []taskrunner.ActiveTask{running("aaaa", org, 1, func(a *taskrunner.ActiveTask) { a.State = agents.TaskWaiting })},
 			pods: pods(org, "aaaa", taskrunner.Pod{Number: 1, Pod: runner.Pod{Outcome: runner.Pending}})},
-		{name: "a token to renew", active: []taskrunner.Active{running("aaaa", org, 1, func(a *taskrunner.Active) { a.TokenAt = now.Add(-30 * time.Minute) })},
+		{name: "a token to renew", active: []taskrunner.ActiveTask{running("aaaa", org, 1, func(a *taskrunner.ActiveTask) { a.TokenAt = now.Add(-30 * time.Minute) })},
 			pods:        pods(org, "aaaa", taskrunner.Pod{Number: 1, Pod: runner.Pod{Outcome: runner.Pending}}),
 			wantCluster: []string{"renewed aaaa/1"}},
-		{name: "a task past its timeout", active: []taskrunner.Active{running("aaaa", org, 1, func(a *taskrunner.Active) { a.StartedAt = now.Add(-25 * time.Hour) })},
+		{name: "a task past its timeout", active: []taskrunner.ActiveTask{running("aaaa", org, 1, func(a *taskrunner.ActiveTask) { a.StartedAt = now.Add(-25 * time.Hour) })},
 			pods:       pods(org, "aaaa", taskrunner.Pod{Number: 1, Pod: runner.Pod{Outcome: runner.Pending}}),
 			wantEvents: []string{"failed: timed out after 24h0m0s"}, wantCluster: []string{"removed aaaa"}},
-		{name: "a pod not there yet", active: []taskrunner.Active{running("aaaa", org, 1, func(a *taskrunner.Active) { a.PodStartedAt = now.Add(-10 * time.Second) })}},
+		{name: "a pod not there yet", active: []taskrunner.ActiveTask{running("aaaa", org, 1, func(a *taskrunner.ActiveTask) { a.PodStartedAt = now.Add(-10 * time.Second) })}},
 		{name: "an older pod while the newest isn't there yet",
-			active: []taskrunner.Active{running("aaaa", org, 2, func(a *taskrunner.Active) { a.PodStartedAt = now.Add(-10 * time.Second) })},
+			active: []taskrunner.ActiveTask{running("aaaa", org, 2, func(a *taskrunner.ActiveTask) { a.PodStartedAt = now.Add(-10 * time.Second) })},
 			pods:   pods(org, "aaaa", failed)},
-		{name: "a pod that vanished", active: []taskrunner.Active{running("aaaa", org, 1, nil)},
+		{name: "a pod that vanished", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)},
 			wantEvents: []string{"aaaa's pod 2 started"}, wantCluster: []string{"removed aaaa", "prepared 0001", "started aaaa/2"}},
-		{name: "a pod that failed", active: []taskrunner.Active{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed),
+		{name: "a pod that failed", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed),
 			wantEvents: []string{"aaaa's pod 2 started"}, wantCluster: []string{"removed aaaa", "prepared 0001", "started aaaa/2"}},
-		{name: "a pod whose restart another controller holds", active: []taskrunner.Active{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed),
+		{name: "a pod whose restart another controller holds", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed),
 			restarting: map[uuid.UUID]int{id("aaaa"): 1}},
-		{name: "a harness that exited while its task ran", active: []taskrunner.Active{running("aaaa", org, 1, nil)},
+		{name: "a harness that exited while its task ran", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)},
 			pods:       pods(org, "aaaa", taskrunner.Pod{Number: 1, Pod: runner.Pod{Outcome: runner.Succeeded}}),
 			wantEvents: []string{"aaaa's pod 2 started"}, wantCluster: []string{"removed aaaa", "prepared 0001", "started aaaa/2"}},
-		{name: "the last pod that failed", active: []taskrunner.Active{running("aaaa", org, taskrunner.MaxPods, nil)},
+		{name: "the last pod that failed", active: []taskrunner.ActiveTask{running("aaaa", org, taskrunner.MaxPods, nil)},
 			pods:       pods(org, "aaaa", taskrunner.Pod{Number: taskrunner.MaxPods, Pod: failed.Pod}),
 			wantEvents: []string{"failed: its pod died 4 times; the last time, container harness exited 1"}, wantCluster: []string{"removed aaaa"}},
-		{name: "no room for the next pod", active: []taskrunner.Active{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed),
+		{name: "no room for the next pod", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed),
 			startErr: runner.ErrNoRoom, wantCluster: []string{"removed aaaa", "prepared 0001"}},
-		{name: "a task that ended meanwhile", active: []taskrunner.Active{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed), gone: true},
-		{name: "an organization whose pods can't be listed", active: []taskrunner.Active{running("aaaa", org, 1, nil), running("bbbb", other, 1, nil)},
+		{name: "a task that ended meanwhile", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil)}, pods: pods(org, "aaaa", failed), gone: true},
+		{name: "an organization whose pods can't be listed", active: []taskrunner.ActiveTask{running("aaaa", org, 1, nil), running("bbbb", other, 1, nil)},
 			pods: pods(other, "bbbb", failed), podsErr: map[uuid.UUID]error{org: errors.New("forbidden")},
 			wantEvents: []string{"bbbb's pod 2 started"}, wantCluster: []string{"removed bbbb", "prepared 0003", "started bbbb/2"},
 			wantErr: "listing organization 00010000-0000-7000-8000-000000000000's task pods: forbidden"},
@@ -393,39 +393,39 @@ func followCases() []followCase {
 // idleCases are TestFollow's cases of tasks that wait for an answer, at now.
 func idleCases() []followCase {
 	org := id("0001")
-	waiting := func(pod int, change func(*taskrunner.Active)) []taskrunner.Active {
-		a := taskrunner.Active{ID: id("aaaa"), OrgID: org, Number: 7, State: agents.TaskWaiting, StartedAt: now.Add(-2 * time.Hour), Pod: pod,
+	waiting := func(pod int, change func(*taskrunner.ActiveTask)) []taskrunner.ActiveTask {
+		a := taskrunner.ActiveTask{ID: id("aaaa"), OrgID: org, Number: 7, State: agents.TaskWaiting, StartedAt: now.Add(-2 * time.Hour), Pod: pod,
 			PodStartedAt: now.Add(-time.Hour), TokenAt: now.Add(-10 * time.Minute), StateAt: now.Add(-31 * time.Minute)}
 		if change != nil {
 			change(&a)
 		}
-		return []taskrunner.Active{a}
+		return []taskrunner.ActiveTask{a}
 	}
-	stopped := func(a *taskrunner.Active) { a.Stopped, a.Stops = true, 1 }
+	stopped := func(a *taskrunner.ActiveTask) { a.Stopped, a.Stops = true, 1 }
 	runs := map[uuid.UUID]map[uuid.UUID]taskrunner.Pod{org: {id("aaaa"): {Number: 1, Pod: runner.Pod{Outcome: runner.Pending}}}}
 	woke := []string{"removed aaaa", "prepared 0001", "started aaaa/2"}
 	return []followCase{
 		{name: "a task that waited past agents.idle", active: waiting(1, nil), pods: runs,
 			wantEvents: []string{"aaaa's pod 1 stopped"}, wantCluster: []string{"removed aaaa"}},
-		{name: "a task that waits within agents.idle", active: waiting(1, func(a *taskrunner.Active) { a.StateAt = now.Add(-29 * time.Minute) }), pods: runs},
-		{name: "a task with an answer its harness hasn't read yet", active: waiting(1, func(a *taskrunner.Active) { a.Answered = true }), pods: runs},
+		{name: "a task that waits within agents.idle", active: waiting(1, func(a *taskrunner.ActiveTask) { a.StateAt = now.Add(-29 * time.Minute) }), pods: runs},
+		{name: "a task with an answer its harness hasn't read yet", active: waiting(1, func(a *taskrunner.ActiveTask) { a.Answered = true }), pods: runs},
 		{name: "a task that moves on as its pod stops", active: waiting(1, nil), pods: runs, answered: true},
 		{name: "a stopped task without an answer", active: waiting(1, stopped)},
 		{name: "a stopped task's pod left behind", active: waiting(1, stopped), pods: runs, wantCluster: []string{"removed aaaa"}},
 		{name: "a stopped task whose next pod another controller started", active: waiting(1, stopped),
 			pods: map[uuid.UUID]map[uuid.UUID]taskrunner.Pod{org: {id("aaaa"): {Number: 2, Pod: runner.Pod{Outcome: runner.Pending}}}}},
-		{name: "a stopped task with an answer", active: waiting(1, func(a *taskrunner.Active) { stopped(a); a.Answered = true }),
+		{name: "a stopped task with an answer", active: waiting(1, func(a *taskrunner.ActiveTask) { stopped(a); a.Answered = true }),
 			wantEvents: []string{"aaaa's pod 2 started"}, wantCluster: woke},
-		{name: "a stopped task that runs again", active: waiting(1, func(a *taskrunner.Active) { stopped(a); a.State = agents.TaskRunning }),
+		{name: "a stopped task that runs again", active: waiting(1, func(a *taskrunner.ActiveTask) { stopped(a); a.State = agents.TaskRunning }),
 			wantEvents: []string{"aaaa's pod 2 started"}, wantCluster: woke},
-		{name: "no room to wake a stopped task", active: waiting(1, func(a *taskrunner.Active) { stopped(a); a.Answered = true }),
+		{name: "no room to wake a stopped task", active: waiting(1, func(a *taskrunner.ActiveTask) { stopped(a); a.Answered = true }),
 			startErr: runner.ErrNoRoom, wantCluster: []string{"removed aaaa", "prepared 0001"}},
-		{name: "a stopped task past its timeout", active: waiting(1, func(a *taskrunner.Active) { stopped(a); a.StartedAt = now.Add(-25 * time.Hour) }),
+		{name: "a stopped task past its timeout", active: waiting(1, func(a *taskrunner.ActiveTask) { stopped(a); a.StartedAt = now.Add(-25 * time.Hour) }),
 			wantEvents: []string{"failed: timed out after 24h0m0s"}, wantCluster: []string{"removed aaaa"}},
-		{name: "a pod that failed after a stop", active: waiting(taskrunner.MaxPods, func(a *taskrunner.Active) { a.State, a.Stops = agents.TaskRunning, 1 }),
+		{name: "a pod that failed after a stop", active: waiting(taskrunner.MaxPods, func(a *taskrunner.ActiveTask) { a.State, a.Stops = agents.TaskRunning, 1 }),
 			pods:       map[uuid.UUID]map[uuid.UUID]taskrunner.Pod{org: {id("aaaa"): {Number: taskrunner.MaxPods, Pod: runner.Pod{Outcome: runner.Failed, Reason: "OOMKilled"}}}},
 			wantEvents: []string{"aaaa's pod 5 started"}, wantCluster: []string{"removed aaaa", "prepared 0001", "started aaaa/5"}},
-		{name: "the last pod that failed after a stop", active: waiting(taskrunner.MaxPods+1, func(a *taskrunner.Active) { a.State, a.Stops = agents.TaskRunning, 1 }),
+		{name: "the last pod that failed after a stop", active: waiting(taskrunner.MaxPods+1, func(a *taskrunner.ActiveTask) { a.State, a.Stops = agents.TaskRunning, 1 }),
 			pods:       map[uuid.UUID]map[uuid.UUID]taskrunner.Pod{org: {id("aaaa"): {Number: taskrunner.MaxPods + 1, Pod: runner.Pod{Outcome: runner.Failed, Reason: "OOMKilled"}}}},
 			wantEvents: []string{"failed: its pod died 4 times; the last time, OOMKilled"}, wantCluster: []string{"removed aaaa"}},
 	}
@@ -437,8 +437,8 @@ func TestFollow(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			tasks := map[uuid.UUID]taskrunner.Task{}
 			if !tt.gone {
-				tasks[id("aaaa")] = task(func(t *taskrunner.Task) { t.Pods = 1 })
-				tasks[id("bbbb")] = task(func(t *taskrunner.Task) { t.ID, t.OrgID, t.Pods = id("bbbb"), other, 1 })
+				tasks[id("aaaa")] = task(func(t *taskrunner.Task) { t.PodCount = 1 })
+				tasks[id("bbbb")] = task(func(t *taskrunner.Task) { t.ID, t.OrgID, t.PodCount = id("bbbb"), other, 1 })
 			}
 			s := &store{active: tt.active, tasks: tasks, tokens: map[uuid.UUID]time.Time{}, restarting: tt.restarting, answered: tt.answered}
 			c := &cluster{pods: tt.pods, podsErr: tt.podsErr, startErr: tt.startErr}
@@ -457,9 +457,9 @@ func TestFollowOnTwoControllers(t *testing.T) {
 	// Every controller follows every task: two that saw the same pod fail, from the same list of tasks, start its next
 	// pod once, the second leaving it to the first.
 	org := id("0001")
-	active := []taskrunner.Active{{ID: id("aaaa"), OrgID: org, Number: 7, State: agents.TaskRunning, StartedAt: now.Add(-time.Hour), Pod: 1,
+	active := []taskrunner.ActiveTask{{ID: id("aaaa"), OrgID: org, Number: 7, State: agents.TaskRunning, StartedAt: now.Add(-time.Hour), Pod: 1,
 		PodStartedAt: now.Add(-20 * time.Minute), TokenAt: now.Add(-10 * time.Minute)}}
-	s := &store{active: active, tasks: map[uuid.UUID]taskrunner.Task{id("aaaa"): task(func(t *taskrunner.Task) { t.Pods = 1 })},
+	s := &store{active: active, tasks: map[uuid.UUID]taskrunner.Task{id("aaaa"): task(func(t *taskrunner.Task) { t.PodCount = 1 })},
 		tokens: map[uuid.UUID]time.Time{}}
 	c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]taskrunner.Pod{org: {id("aaaa"): {Number: 1,
 		Pod: runner.Pod{Outcome: runner.Failed, Reason: "container harness exited 1"}}}}}
@@ -494,8 +494,8 @@ func TestSweep(t *testing.T) {
 // pods went off once its pod counts as vanished, and sweeps without a cluster.
 func TestNoPods(t *testing.T) {
 	off := settings
-	off.Pods = false
-	running := taskrunner.Active{ID: id("aaaa"), OrgID: id("0001"), Number: 7, State: agents.TaskRunning, StartedAt: now.Add(-time.Hour), Pod: 1,
+	off.RunsPods = false
+	running := taskrunner.ActiveTask{ID: id("aaaa"), OrgID: id("0001"), Number: 7, State: agents.TaskRunning, StartedAt: now.Add(-time.Hour), Pod: 1,
 		PodStartedAt: now.Add(-20 * time.Minute), TokenAt: now.Add(-10 * time.Minute)}
 	tests := []struct {
 		name       string
@@ -509,8 +509,8 @@ func TestNoPods(t *testing.T) {
 				return err //nolint:wrapcheck // the error under test
 			},
 			wantEvents: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods"}},
-		{name: "a task still running", store: &store{active: []taskrunner.Active{running},
-			tasks: map[uuid.UUID]taskrunner.Task{id("aaaa"): task(func(t *taskrunner.Task) { t.Pods = 1 })}, tokens: map[uuid.UUID]time.Time{}},
+		{name: "a task still running", store: &store{active: []taskrunner.ActiveTask{running},
+			tasks: map[uuid.UUID]taskrunner.Task{id("aaaa"): task(func(t *taskrunner.Task) { t.PodCount = 1 })}, tokens: map[uuid.UUID]time.Time{}},
 			step:       func(svc *taskrunner.Service) error { return svc.Follow(context.Background()) },
 			wantEvents: []string{"failed: this installation runs no pods"}},
 		{name: "a sweep", store: &store{}, step: func(svc *taskrunner.Service) error { return svc.Sweep(context.Background()) }},

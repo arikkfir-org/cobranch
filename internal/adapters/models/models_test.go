@@ -57,7 +57,7 @@ var conversation = harness.Request{System: "Be brief.", Tools: []harness.Spec{{N
 	Messages: []harness.Message{
 		{Role: harness.RoleUser, Text: "# Sweep"},
 		{Role: harness.RoleAssistant, Text: "Looking.", Signature: "sig0", Calls: []harness.Call{{ID: "c1", Name: "echo", Arguments: json.RawMessage(`{"text":"hi"}`), Signature: "sig1"}}},
-		{Role: harness.RoleUser, Text: "Also this.", Results: []harness.Result{{CallID: "c1", Name: "echo", Text: "hi"}, {CallID: "c2", Name: "echo", Text: "boom", Error: true}}},
+		{Role: harness.RoleUser, Text: "Also this.", Results: []harness.Result{{CallID: "c1", Name: "echo", Text: "hi"}, {CallID: "c2", Name: "echo", Text: "boom", Failed: true}}},
 	}}
 
 // providerCase is a provider asked for conversation's next turn: what it is sent, what it answers, and the turn read

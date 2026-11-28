@@ -237,11 +237,11 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 		if id.value == nil {
 			continue
 		}
-		parsed, err := uuid.Parse(*id.value)
+		parsedID, err := uuid.Parse(*id.value)
 		if err != nil {
 			return in, refuse(ctx, badUserInput, id.field+".invalid", "not an ID")
 		}
-		*id.into = parsed
+		*id.into = parsedID
 	}
 	var err error
 	in.LabelIDs, err = ids(ctx, "labelIds", input.LabelIds)

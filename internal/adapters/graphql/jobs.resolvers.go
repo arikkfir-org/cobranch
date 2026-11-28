@@ -34,11 +34,11 @@ func (r *mutationResolver) StartRun(ctx context.Context, repositoryID string, nu
 	if err != nil {
 		return nil, err
 	}
-	started, err := r.Code.StartRun(ctx, v, repoID, int64(number))
+	startedRun, err := r.Code.StartRun(ctx, v, repoID, int64(number))
 	if err != nil {
 		return nil, fail(ctx, err, "run", "starting the run")
 	}
-	return run(started)
+	return run(startedRun)
 }
 
 // RerunRun is the resolver for the rerunRun field.
@@ -60,11 +60,11 @@ func (r *mutationResolver) RunJob(ctx context.Context, repositoryID string, bran
 	if err != nil {
 		return nil, err
 	}
-	started, err := r.Code.RunJob(ctx, v, repoID, branch, job)
+	startedRun, err := r.Code.RunJob(ctx, v, repoID, branch, job)
 	if err != nil {
 		return nil, fail(ctx, err, "job", "running the job")
 	}
-	return run(started)
+	return run(startedRun)
 }
 
 // PostEvent is the resolver for the postEvent field.
@@ -82,12 +82,12 @@ func (r *mutationResolver) PostEvent(ctx context.Context, repositoryID string, n
 		return nil, fail(ctx, err, "repository", "posting the event")
 	}
 	out := make([]*Run, 0, len(runs))
-	for _, queued := range runs {
-		shown, err := run(queued)
+	for _, queuedRun := range runs {
+		apiRun, err := run(queuedRun)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, shown)
+		out = append(out, apiRun)
 	}
 	return out, nil
 }

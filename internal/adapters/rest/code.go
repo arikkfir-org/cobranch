@@ -260,17 +260,17 @@ func (a api) GetBranch(ctx context.Context, req GetBranchRequestObject) (GetBran
 		return shownBranch{b, link}, failIssue(err)
 	}, func(ctx context.Context) (<-chan shownBranch, error) {
 		return a.followBranch(ctx, v, repo, req.BranchName)
-	}, func(shown shownBranch) (GetBranchResponseObject, bool, error) {
-		out := branch(shown.branch)
-		if shown.link != nil {
-			issue := branchIssue(*shown.link)
+	}, func(branchView shownBranch) (GetBranchResponseObject, bool, error) {
+		out := branch(branchView.branch)
+		if branchView.link != nil {
+			issue := branchIssue(*branchView.link)
 			out.Issue = &issue
 		}
 		digest, err := bodyTag("branch", out, nil)
 		if err != nil {
 			return nil, false, err
 		}
-		etag := `"` + shown.branch.Head + "-" + strings.Trim(digest, `"`) + `"`
+		etag := `"` + branchView.branch.Head + "-" + strings.Trim(digest, `"`) + `"`
 		if matches(req.Params.IfNoneMatch, etag) {
 			return GetBranch304Response{Headers: GetBranch304ResponseHeaders{ETag: etag}}, true, nil
 		}
@@ -317,11 +317,11 @@ func (a api) MergeBranch(ctx context.Context, req MergeBranchRequestObject) (Mer
 			in.Method = code.MergeMethod(*req.Body.Method)
 		}
 	}
-	merged, err := a.code.Merge(ctx, v, repo.ID, req.BranchName, in)
+	mergeResult, err := a.code.Merge(ctx, v, repo.ID, req.BranchName, in)
 	if err != nil {
 		return nil, mergeFail(err)
 	}
-	return MergeBranch200JSONResponse(MergeResult{Base: merged.Base, Head: merged.Head, Commit: merged.Commit}), nil
+	return MergeBranch200JSONResponse(MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, Commit: mergeResult.Commit}), nil
 }
 
 // DeleteBranch deletes a branch for the viewer at the head If-Match names.

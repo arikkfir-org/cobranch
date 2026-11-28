@@ -259,16 +259,16 @@ type blobWriter struct {
 var errAborted = errors.New("the write was abandoned")
 
 func (w *blobWriter) Write(p []byte) (int, error) {
-	written := 0
+	writtenBytes := 0
 	for w.err == nil && len(p) > 0 {
 		take := min(blobChunk-len(w.buf), len(p))
 		w.buf = append(w.buf, p[:take]...)
-		p, written = p[take:], written+take
+		p, writtenBytes = p[take:], writtenBytes+take
 		if len(w.buf) == blobChunk {
 			w.err = w.flush()
 		}
 	}
-	return written, w.err
+	return writtenBytes, w.err
 }
 
 // flush hands the buffered chunk to the transaction, which the first chunk starts; it fails only if the transaction

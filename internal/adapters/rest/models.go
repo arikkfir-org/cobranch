@@ -22,7 +22,7 @@ type Models interface {
 	SetModelProvider(ctx context.Context, v agents.Viewer, orgID uuid.UUID, name string, secretID uuid.UUID, version int64) (agents.ModelProvider, bool, error)
 	RemoveModelProvider(ctx context.Context, v agents.Viewer, orgID uuid.UUID, name string, version int64) error
 	SetModel(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, provider, model string, version int64) (agents.Agent, error)
-	SetSecrets(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, named map[string]uuid.UUID, version int64) (agents.Agent, error)
+	SetSecrets(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, secretIDsByEnv map[string]uuid.UUID, version int64) (agents.Agent, error)
 	SetImage(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, image string, version int64) (agents.Agent, error)
 	Models(ctx context.Context, v agents.Viewer, orgID uuid.UUID) ([]agents.Model, error)
 	FollowModels(ctx context.Context, v agents.Viewer, orgID uuid.UUID) (<-chan []agents.Model, error)
@@ -179,11 +179,11 @@ func (a api) SetAgentModel(ctx context.Context, req SetAgentModelRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	changed, err := a.agents.SetModel(ctx, v, orgID, req.AgentID, orEmpty(req.Body.Provider), orEmpty(req.Body.Model), match)
+	updatedAgent, err := a.agents.SetModel(ctx, v, orgID, req.AgentID, orEmpty(req.Body.Provider), orEmpty(req.Body.Model), match)
 	if err != nil {
 		return nil, fail(err, "agent")
 	}
-	body, tag, err := taggedAgent(changed)
+	body, tag, err := taggedAgent(updatedAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -200,11 +200,11 @@ func (a api) SetAgentImage(ctx context.Context, req SetAgentImageRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	changed, err := a.agents.SetImage(ctx, v, orgID, req.AgentID, req.Body.Image, match)
+	updatedAgent, err := a.agents.SetImage(ctx, v, orgID, req.AgentID, req.Body.Image, match)
 	if err != nil {
 		return nil, fail(err, "agent")
 	}
-	body, tag, err := taggedAgent(changed)
+	body, tag, err := taggedAgent(updatedAgent)
 	if err != nil {
 		return nil, err
 	}
@@ -221,11 +221,11 @@ func (a api) SetAgentSecrets(ctx context.Context, req SetAgentSecretsRequestObje
 	if err != nil {
 		return nil, err
 	}
-	changed, err := a.agents.SetSecrets(ctx, v, orgID, req.AgentID, req.Body.Secrets, match)
+	updatedAgent, err := a.agents.SetSecrets(ctx, v, orgID, req.AgentID, req.Body.Secrets, match)
 	if err != nil {
 		return nil, fail(err, "agent")
 	}
-	body, tag, err := taggedAgent(changed)
+	body, tag, err := taggedAgent(updatedAgent)
 	if err != nil {
 		return nil, err
 	}

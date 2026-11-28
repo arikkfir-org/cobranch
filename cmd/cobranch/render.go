@@ -79,7 +79,7 @@ func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return err
 	}
-	up, err := config.LoadRender()
+	renderCfg, err := config.LoadRender()
 	if err != nil {
 		return fmt.Errorf("configuring: %w", err)
 	}
@@ -104,8 +104,8 @@ func renderCheckout(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return fmt.Errorf("rendering: %w", err)
 	}
-	if up.URL != "" {
-		return upload(ctx, up, out, stdout)
+	if renderCfg.URL != "" {
+		return upload(ctx, renderCfg, out, stdout)
 	}
 	if _, err := stdout.Write(out); err != nil {
 		return fmt.Errorf("writing the render: %w", err)
@@ -134,15 +134,15 @@ const uploadTimeout = 2 * time.Minute
 
 // upload posts the render to its delivery, as up says, and says how much it uploaded on stdout. The REST server keeps
 // it once, while the delivery renders: anything but 201 fails, with the server's problem.
-func upload(ctx context.Context, up config.Render, render []byte, stdout io.Writer) error {
+func upload(ctx context.Context, renderCfg config.Render, render []byte, stdout io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, uploadTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, up.URL, bytes.NewReader(render))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, renderCfg.URL, bytes.NewReader(render))
 	if err != nil {
-		return fmt.Errorf("uploading the render to %s: %w", up.URL, err)
+		return fmt.Errorf("uploading the render to %s: %w", renderCfg.URL, err)
 	}
 	req.Header.Set("Content-Type", "application/yaml")
-	req.Header.Set("Authorization", "Bearer "+up.Token)
+	req.Header.Set("Authorization", "Bearer "+renderCfg.Token)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("uploading the render: %w", err)

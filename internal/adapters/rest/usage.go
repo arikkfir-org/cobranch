@@ -18,11 +18,11 @@ func (a api) GetMyUsage(ctx context.Context, req GetMyUsageRequestObject) (GetMy
 	if err != nil {
 		return nil, err
 	}
-	created, err := a.orgs.CreationQuota(ctx, v)
+	creationQuota, err := a.orgs.CreationQuota(ctx, v)
 	if err != nil {
 		return nil, fmt.Errorf("counting the organizations the viewer created: %w", err)
 	}
-	body := ViewerUsage{Organizations: quota(created)}
+	body := ViewerUsage{Organizations: quota(creationQuota)}
 	tag, err := usageTag("viewer", body)
 	if err != nil {
 		return nil, err

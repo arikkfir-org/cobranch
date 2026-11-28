@@ -276,11 +276,11 @@ func (s *DeliveryStore) EndTeardown(ctx context.Context, t deliverer.Teardown, r
 			}
 			return wrapIf(q.MarkOutOfSync(ctx, envID), "marking environment "+envID.String()+" out of sync")
 		}
-		ended, err := q.EndEnvironment(ctx, envID, t.ID)
+		endedCount, err := q.EndEnvironment(ctx, envID, t.ID)
 		switch {
 		case err != nil:
 			return fmt.Errorf("ending environment %s: %w", envID, err)
-		case ended > 0:
+		case endedCount > 0:
 			return nil
 		}
 		if err := setInventory(ctx, q, envID, t.ID, nil); err != nil {
@@ -401,17 +401,17 @@ func objectsOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID)
 	out := make([]deliverer.Object, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Object{Group: r.ApiGroup, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name,
-			UID: r.Uid, Health: code.Health(r.Health), Message: r.Message, Ready: r.Ready, Created: r.CreatedAt})
+			UID: r.Uid, Health: code.Health(r.Health), Message: r.Message, Ready: r.Ready, CreatedAt: r.CreatedAt})
 	}
 	return out, nil
 }
 
 // createdAt is when o's cluster created it, as the inventory's queries take it: RFC 3339, or empty when unknown.
 func createdAt(o deliverer.Object) string {
-	if o.Created == nil {
+	if o.CreatedAt == nil {
 		return ""
 	}
-	return o.Created.UTC().Format(time.RFC3339Nano)
+	return o.CreatedAt.UTC().Format(time.RFC3339Nano)
 }
 
 // setInventory replaces an environment's inventory with objects, as delivery deliveryID left it.

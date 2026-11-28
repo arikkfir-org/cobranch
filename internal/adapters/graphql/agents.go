@@ -31,7 +31,7 @@ type Agents interface {
 	SetModelProvider(ctx context.Context, v agents.Viewer, orgID uuid.UUID, name string, secretID uuid.UUID, version int64) (agents.ModelProvider, bool, error)
 	RemoveModelProvider(ctx context.Context, v agents.Viewer, orgID uuid.UUID, name string, version int64) error
 	SetModel(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, provider, model string, version int64) (agents.Agent, error)
-	SetSecrets(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, named map[string]uuid.UUID, version int64) (agents.Agent, error)
+	SetSecrets(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, secretIDsByEnv map[string]uuid.UUID, version int64) (agents.Agent, error)
 	SetImage(ctx context.Context, v agents.Viewer, orgID, id uuid.UUID, image string, version int64) (agents.Agent, error)
 	Work(ctx context.Context, v agents.Viewer) (agents.Work, error)
 	Transcript(ctx context.Context, v agents.Viewer, orgID uuid.UUID, number int64, after, limit int) ([]agents.Entry, error)
@@ -160,11 +160,11 @@ func inputID(ctx context.Context, id *string, code string) (uuid.UUID, error) {
 	if id == nil {
 		return uuid.Nil, nil
 	}
-	parsed, err := uuid.Parse(*id)
+	parsedID, err := uuid.Parse(*id)
 	if err != nil {
 		return uuid.Nil, refuse(ctx, badUserInput, code, "not an ID")
 	}
-	return parsed, nil
+	return parsedID, nil
 }
 
 // agentVersion is the version expectedVersion names, agents.AnyVersion without it.

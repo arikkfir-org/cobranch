@@ -54,11 +54,11 @@ func (r *mutationResolver) MergeBranch(ctx context.Context, repositoryID string,
 	if err != nil {
 		return nil, err
 	}
-	merged, err := r.Code.Merge(ctx, v, repoID, branch, mergeInput(input))
+	mergeResult, err := r.Code.Merge(ctx, v, repoID, branch, mergeInput(input))
 	if err != nil {
 		return nil, mergeFail(ctx, err)
 	}
-	return &MergeResult{Base: merged.Base, Head: merged.Head, Commit: merged.Commit}, nil
+	return &MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, Commit: mergeResult.Commit}, nil
 }
 
 // DeleteBranch is the resolver for the deleteBranch field.

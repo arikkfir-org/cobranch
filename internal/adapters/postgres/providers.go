@@ -66,19 +66,19 @@ func (s *OrgStore) IdentityProvider(ctx context.Context, id string) (auth.Stored
 func (s *OrgStore) CreateIdentityProvider(ctx context.Context, actor uuid.UUID, p auth.StoredProvider, at time.Time) (auth.StoredProvider, error) {
 	params := queries.CreateIdentityProviderParams{ID: p.ID, Name: p.Name, Issuer: optional(p.Issuer), Preset: optional(p.Preset),
 		ClientID: p.ClientID, ClientSecret: p.SealedSecret, UpdatedAt: at, UpdatedBy: &actor}
-	var written auth.StoredProvider
+	var writtenProvider auth.StoredProvider
 	err := s.transact(ctx, s.db.Everywhere(installation), "adding an identity provider", actor, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.CreateIdentityProvider(ctx, params)
 		if err != nil {
 			return fmt.Errorf("writing it: %w", err)
 		}
-		written = storedProvider(row)
+		writtenProvider = storedProvider(row)
 		return nil
 	})
 	if err != nil {
 		return auth.StoredProvider{}, err
 	}
-	return written, nil
+	return writtenProvider, nil
 }
 
 // ChangeIdentityProvider writes p, acting for actor, unless the row's version is no longer p.Version: then
@@ -86,7 +86,7 @@ func (s *OrgStore) CreateIdentityProvider(ctx context.Context, actor uuid.UUID, 
 func (s *OrgStore) ChangeIdentityProvider(ctx context.Context, actor uuid.UUID, p auth.StoredProvider, at time.Time) (auth.StoredProvider, error) {
 	params := queries.ChangeIdentityProviderParams{ID: p.ID, Name: p.Name, Issuer: optional(p.Issuer), Preset: optional(p.Preset),
 		ClientID: p.ClientID, ClientSecret: p.SealedSecret, UpdatedAt: at, UpdatedBy: &actor, Version: p.Version}
-	var written auth.StoredProvider
+	var writtenProvider auth.StoredProvider
 	err := s.transact(ctx, s.db.Everywhere(installation), "changing an identity provider", actor, func(ctx context.Context, q *queries.Queries) error {
 		row, err := q.ChangeIdentityProvider(ctx, params)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -95,24 +95,24 @@ func (s *OrgStore) ChangeIdentityProvider(ctx context.Context, actor uuid.UUID, 
 		if err != nil {
 			return fmt.Errorf("writing it: %w", err)
 		}
-		written = storedProvider(row)
+		writtenProvider = storedProvider(row)
 		return nil
 	})
 	if err != nil {
 		return auth.StoredProvider{}, err
 	}
-	return written, nil
+	return writtenProvider, nil
 }
 
 // DeleteIdentityProvider removes provider id, acting for actor, unless its version is no longer version: then
 // admin.ErrStale.
 func (s *OrgStore) DeleteIdentityProvider(ctx context.Context, actor uuid.UUID, id string, version int64) error {
 	return s.transact(ctx, s.db.Everywhere(installation), "removing an identity provider", actor, func(ctx context.Context, q *queries.Queries) error {
-		removed, err := q.DeleteIdentityProvider(ctx, id, version)
+		removedCount, err := q.DeleteIdentityProvider(ctx, id, version)
 		if err != nil {
 			return fmt.Errorf("deleting it: %w", err)
 		}
-		if removed == 0 {
+		if removedCount == 0 {
 			return admin.ErrStale
 		}
 		return nil

@@ -41,11 +41,11 @@ func (s *AuthStore) Tokens(ctx context.Context, userID uuid.UUID) ([]auth.Creden
 // RevokeToken revokes personal token id of user userID at now.
 func (s *AuthStore) RevokeToken(ctx context.Context, userID, id uuid.UUID, now time.Time) error {
 	return s.transact(ctx, "revoking the token", userID, func(ctx context.Context, q *queries.Queries) error {
-		revoked, err := q.RevokePersonalToken(ctx, now, id, userID)
+		revokedCount, err := q.RevokePersonalToken(ctx, now, id, userID)
 		if err != nil {
 			return fmt.Errorf("updating the token: %w", err)
 		}
-		if revoked == 0 {
+		if revokedCount == 0 {
 			return auth.ErrNotFound
 		}
 		return event(ctx, q, userID, "personal_token.revoked", id, nil)

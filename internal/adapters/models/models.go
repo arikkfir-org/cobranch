@@ -185,7 +185,7 @@ func object(args json.RawMessage) json.RawMessage {
 
 // outcome is a result's text as the providers without an error flag see it.
 func outcome(r harness.Result) string {
-	if r.Error {
+	if r.Failed {
 		return "Error: " + r.Text
 	}
 	return r.Text

@@ -30,7 +30,7 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 		return fmt.Errorf("listing the scheduled jobs: %w", err)
 	}
 	now := s.now()
-	queued := 0
+	queuedCount := 0
 	var errs []error
 	for _, r := range scheduled {
 		for _, job := range r.Jobs {
@@ -44,10 +44,10 @@ func (s *Service) Schedule(ctx context.Context) (err error) {
 				continue
 			}
 			if ok {
-				queued++
+				queuedCount++
 			}
 		}
 	}
-	span.SetAttributes(attribute.Int("cobranch.repositories.count", len(scheduled)), attribute.Int("cobranch.slots.queued", queued))
+	span.SetAttributes(attribute.Int("cobranch.repositories.count", len(scheduled)), attribute.Int("cobranch.slots.queued", queuedCount))
 	return errors.Join(errs...)
 }

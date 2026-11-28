@@ -20,7 +20,7 @@ func onSpend(t *testing.T, path string) func(*orgFixture) string {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.agentStore.RecordSpend(t.Context(), task.ID, agents.Usage{ID: uuid.New(), Model: "a-model", Input: input}); err != nil {
+			if _, err := f.agentStore.RecordSpend(t.Context(), task.ID, agents.Usage{ID: uuid.New(), Model: "a-model", InputTokens: input}); err != nil {
 				t.Fatal(err)
 			}
 		}

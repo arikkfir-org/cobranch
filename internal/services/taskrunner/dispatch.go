@@ -86,7 +86,7 @@ func (s *Service) startPod(ctx context.Context, t Task, pod int) (bool, error) {
 // no pods, its agent has no model, or its agent may not read its provider's key or its secrets.
 func (s *Service) launch(ctx context.Context, t Task, pod int) (Launch, string, error) {
 	switch {
-	case !s.settings.Pods:
+	case !s.settings.RunsPods:
 		return Launch{}, "this installation runs no pods", nil
 	case t.Provider == "":
 		return Launch{}, "its agent has no model: an admin picks one", nil

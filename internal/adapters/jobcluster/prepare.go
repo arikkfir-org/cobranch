@@ -170,11 +170,11 @@ func DNSEgress(dns []networkingv1.NetworkPolicyPeer) (*networkingv1ac.NetworkPol
 		networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolUDP).WithPort(intstr.FromInt32(53)),
 		networkingv1ac.NetworkPolicyPort().WithProtocol(corev1.ProtocolTCP).WithPort(intstr.FromInt32(53)))
 	for _, peer := range dns {
-		applied, err := PeerOf(peer)
+		peerConfig, err := PeerOf(peer)
 		if err != nil {
 			return nil, err
 		}
-		rule = rule.WithTo(applied)
+		rule = rule.WithTo(peerConfig)
 	}
 	return rule, nil
 }
@@ -276,11 +276,11 @@ func PeerOf(peer networkingv1.NetworkPolicyPeer) (*networkingv1ac.NetworkPolicyP
 	if err != nil {
 		return nil, fmt.Errorf("encoding a NetworkPolicy peer: %w", err)
 	}
-	var applied networkingv1ac.NetworkPolicyPeerApplyConfiguration
-	if err := json.Unmarshal(encoded, &applied); err != nil {
+	var peerConfig networkingv1ac.NetworkPolicyPeerApplyConfiguration
+	if err := json.Unmarshal(encoded, &peerConfig); err != nil {
 		return nil, fmt.Errorf("decoding a NetworkPolicy peer: %w", err)
 	}
-	return &applied, nil
+	return &peerConfig, nil
 }
 
 // untilBound calls write until the controller's new binding lets it.
