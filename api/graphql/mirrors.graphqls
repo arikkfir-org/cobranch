@@ -1,0 +1,138 @@
+# A repository's remote mirrors: the exact, read-only copies it keeps of itself on other Git hosts, which Cobranch alone
+# pushes to (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md).
+
+extend type Repository {
+  "The repository's mirrors, by remote; takes repo.read."
+  mirrors: [Mirror!]!
+  "One of the repository's mirrors, or null when it has none by this ID; takes repo.read."
+  mirror(id: ID!): Mirror
+}
+
+extend type Mutation {
+  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than a repository keeps (CONFLICT, mirror.too_many)."
+  createMirror(organizationID: ID!, repositoryID: ID!, input: NewMirror!): Mirror!
+  "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
+  updateMirror(organizationID: ID!, repositoryID: ID!, id: ID!, input: MirrorChange!, expectedVersion: Int): Mirror!
+  "Deletes a mirror, its principal and the grants it holds, and answers true; takes repo.mirrors.manage on its repository. The remote keeps what it holds. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
+  deleteMirror(organizationID: ID!, repositoryID: ID!, id: ID!, expectedVersion: Int): Boolean!
+}
+
+"The kind of host a mirror's remote is on."
+enum MirrorHost {
+  "Any Git remote, which Cobranch pushes to and can't protect."
+  GIT
+}
+
+"Who reads a mirror's remote."
+enum MirrorVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+"What a mirror does with what others write to its remote."
+enum MirrorOnDrift {
+  "Writes the repository over it."
+  REPAIR
+  "Pauses, and leaves it for a person."
+  PAUSE
+}
+
+"Whether a mirror syncs."
+enum MirrorState {
+  ACTIVE
+  PAUSED
+}
+
+"How a mirror's last sync left it."
+enum MirrorSync {
+  "It has yet to carry the repository's latest refs."
+  PENDING
+  SYNCING
+  IN_SYNC
+  "Its last sync failed, for syncReason."
+  FAILED
+}
+
+"Whether a mirror's host keeps everyone but Cobranch from writing to it."
+enum MirrorProtection {
+  ENFORCED
+  "The host can't say: a plain Git remote."
+  UNVERIFIED
+  "The host lets others write, for protectionReason."
+  BROKEN
+}
+
+"A mirror of a repository: a remote Cobranch keeps equal to it."
+type Mirror {
+  id: ID!
+  organizationID: ID!
+  repositoryID: ID!
+  "Its own principal, which receives its secret."
+  principalID: ID!
+  "The remote, over HTTPS or SSH, without credentials."
+  url: String!
+  host: MirrorHost!
+  "Who it signs in to the remote as."
+  username: String!
+  "The secret that holds its token or private key; null once that secret is deleted."
+  secretID: ID
+  "Whether its principal may read its secret; until it may, the mirror doesn't sync."
+  credentialGranted: Boolean!
+  "The public key its SSH remote must present, as a known_hosts line has it without the host."
+  sshHostKey: String
+  "The PEM certificates its HTTPS remote's own is checked against, besides the system's."
+  caCertificate: String
+  visibility: MirrorVisibility!
+  onDrift: MirrorOnDrift!
+  state: MirrorState!
+  sync: MirrorSync!
+  "Why its last sync failed; null otherwise."
+  syncReason: String
+  "When the remote last held what the repository held; null before the first sync."
+  syncedAt: Time
+  protection: MirrorProtection!
+  "What its host's last inspection found wrong; null otherwise."
+  protectionReason: String
+  "When the remote was last compared with the repository; null before the first."
+  checkedAt: Time
+  "Counts its changes from 1."
+  version: Int!
+  "Who added it; null once they are gone."
+  createdByID: ID
+  createdAt: Time!
+  "Who last changed it; null once they are gone."
+  updatedByID: ID
+  updatedAt: Time!
+}
+
+"What makes a mirror."
+input NewMirror {
+  "The remote: https://host/path, ssh://host/path or user@host:path, without a password."
+  url: String!
+  "Who it signs in as; git when left out, or the user the remote names."
+  username: String
+  "One of the organization's own secrets or the repository's, holding the token or the private key."
+  secretID: ID!
+  "The public key an SSH remote must present; an SSH remote needs one."
+  sshHostKey: String
+  "PEM certificates to check an HTTPS remote's own against, besides the system's."
+  caCertificate: String
+  "PRIVATE when left out."
+  visibility: MirrorVisibility
+  "REPAIR when left out."
+  onDrift: MirrorOnDrift
+}
+
+"What changes a mirror: each field left out keeps what the mirror has."
+input MirrorChange {
+  url: String
+  username: String
+  secretID: ID
+  "An empty string clears it."
+  sshHostKey: String
+  "An empty string clears it."
+  caCertificate: String
+  visibility: MirrorVisibility
+  onDrift: MirrorOnDrift
+  state: MirrorState
+}

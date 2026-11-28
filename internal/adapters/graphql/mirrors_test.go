@@ -1,0 +1,120 @@
+package graphql
+
+import (
+	"testing"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/mirrors"
+)
+
+// The fixture's secret, Acme's own, and the mirror of website that uses it.
+var (
+	mirrorToken = uuid.MustParse("00000000-0000-7000-8000-00000000aa01")
+	originID    = uuid.MustParse("00000000-0000-7000-8000-00000000aa02")
+)
+
+// withMirror adds Acme's secret mirrorToken and website's mirror origin, which may read it, at version 3, to the
+// fixture, and makes Max a Reader of website.
+func (f *orgFixture) withMirror() {
+	f.store.Secrets[mirrorToken] = [2]uuid.UUID{f.acme.ID}
+	origin := mirrors.Mirror{ID: originID, OrgID: f.acme.ID, RepoID: f.website.ID, PrincipalID: uuid.New(), URL: "https://git.example.com/acme/website.git",
+		Host: mirrors.HostGit, Username: "git", SecretID: mirrorToken, Visibility: mirrors.VisibilityPrivate, OnDrift: mirrors.OnDriftRepair,
+		State: mirrors.StateActive, Sync: mirrors.SyncFailed, SyncReason: "the remote refused the token", Protection: mirrors.ProtectionUnverified,
+		Version: 3, CreatedBy: f.olivia.User.ID, CreatedAt: now, UpdatedAt: now, CheckedAt: now}
+	f.mirrorStore.Add(origin)
+	f.store.Grant(origin.PrincipalID, auth.RoleSecretReader, auth.ScopeSecret, mirrorToken)
+	f.store.Grant(f.max.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+}
+
+// mirroring is a mutation of field on the mirrors of the fixture's repository website, with args after its IDs and selection after
+// them.
+func mirroring(field, args, selection string) func(f *orgFixture) string {
+	return func(f *orgFixture) string {
+		f.withMirror()
+		return `mutation { ` + field + `(organizationID: "` + f.acme.ID.String() + `", repositoryID: "` + f.website.ID.String() + `"` + args + `)` + selection + ` }`
+	}
+}
+
+// onOrigin is mirroring, on the fixture's mirror origin.
+func onOrigin(field, args, selection string) func(f *orgFixture) string {
+	return mirroring(field, `, id: "`+originID.String()+`"`+args, selection)
+}
+
+// TestMirrorsAdd adds mirrors to a repository.
+func TestMirrorsAdd(t *testing.T) {
+	secret := `secretID: "` + mirrorToken.String() + `"`
+	overSSH := `, input: {url: "git@code.example.com:acme/website.git", ` + secret +
+		`, sshHostKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl code.example.com", onDrift: PAUSE}`
+	overHTTPS := `, input: {url: "https://code.example.com/w.git", ` + secret + `}`
+	runOrgCases(t, []orgCase{
+		{name: "add one", viewer: olivia, document: mirroring("createMirror", overSSH, ` { url username host credentialGranted secretID visibility onDrift state sync protection version syncedAt }`),
+			want: []string{`"url":"ssh://code.example.com/acme/website.git","username":"git","host":"GIT","credentialGranted":true,"secretID":"` + mirrorToken.String() +
+				`","visibility":"PRIVATE","onDrift":"PAUSE","state":"ACTIVE","sync":"PENDING","protection":"UNVERIFIED","version":1,"syncedAt":null`}},
+		{name: "add one as a Reader", viewer: maxim, document: mirroring("createMirror", overHTTPS, ` { id }`), wantCode: forbidden},
+		{name: "add one from outside", viewer: nia, document: mirroring("createMirror", overHTTPS, ` { id }`), wantCode: notFound, wantReason: "repository.not_found"},
+		{name: "add one signed out", document: mirroring("createMirror", overHTTPS, ` { id }`), wantCode: unauthenticated},
+		{name: "add one with a secret that is no ID", viewer: olivia, document: mirroring("createMirror", `, input: {url: "https://code.example.com/w.git", secretID: "npm"}`, ` { id }`),
+			wantCode: badUserInput, wantReason: "mirror.secret_invalid"},
+		{name: "add one over cleartext HTTP", viewer: olivia, document: mirroring("createMirror", `, input: {url: "http://code.example.com/w.git", `+secret+`}`, ` { id }`),
+			wantCode: badUserInput, wantReason: "mirror.url_invalid"},
+		{name: "add one on a remote the repository mirrors to", viewer: olivia,
+			document: mirroring("createMirror", `, input: {url: "https://git.example.com/acme/website.git", `+secret+`}`, ` { id }`), wantCode: conflict, wantReason: "mirror.url_taken"},
+		{name: "add one more than a repository keeps", viewer: olivia, document: func(f *orgFixture) string {
+			for i := 1; i < mirrors.MaxPerRepository; i++ {
+				f.mirrorStore.Add(mirrors.Mirror{ID: uuid.New(), OrgID: f.acme.ID, RepoID: f.website.ID, URL: "https://git.example.com/" + uuid.NewString()})
+			}
+			return mirroring("createMirror", overHTTPS, ` { id }`)(f)
+		}, wantCode: conflict, wantReason: "mirror.too_many"},
+	})
+}
+
+// TestMirrorsRead lists a repository's mirrors and reads one.
+func TestMirrorsRead(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "list them as a Reader", viewer: maxim, document: func(f *orgFixture) string {
+			f.withMirror()
+			return `{ organization(slug: "acme") { repository(slug: "website") { mirrors { id url credentialGranted sync syncReason syncedAt createdByID } } } }`
+		}, want: []string{`"mirrors":[{"id":"` + originID.String() + `","url":"https://git.example.com/acme/website.git","credentialGranted":true,"sync":"FAILED",` +
+			`"syncReason":"the remote refused the token","syncedAt":null,"createdByID":"`}},
+		{name: "list a repository's without any", viewer: olivia, document: func(*orgFixture) string {
+			return `{ organization(slug: "acme") { repository(slug: "website") { mirrors { id } } } }`
+		}, want: []string{`"mirrors":[]`}},
+		{name: "read one", viewer: maxim, document: func(f *orgFixture) string {
+			f.withMirror()
+			return `{ organization(slug: "acme") { repository(slug: "website") { mirror(id: "` + originID.String() + `") { username version protection } } } }`
+		}, want: []string{`"mirror":{"username":"git","version":3,"protection":"UNVERIFIED"}`}},
+		{name: "read one that isn't there", viewer: olivia, document: func(f *orgFixture) string {
+			f.withMirror()
+			return `{ organization(slug: "acme") { repository(slug: "website") { none: mirror(id: "` + uuid.NewString() + `") { id } noID: mirror(id: "origin") { id } } } }`
+		}, want: []string{`"none":null,"noID":null`}},
+	})
+}
+
+// TestMirrorsChange changes a mirror and deletes it.
+func TestMirrorsChange(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "pause one", viewer: olivia, document: onOrigin("updateMirror", `, input: {state: PAUSED}, expectedVersion: 3`, ` { state url credentialGranted version updatedByID }`),
+			want: []string{`"state":"PAUSED","url":"https://git.example.com/acme/website.git","credentialGranted":true,"version":4,"updatedByID":"`}},
+		{name: "aim one elsewhere", viewer: olivia,
+			document: onOrigin("updateMirror", `, input: {url: "https://elsewhere.example.com/w.git", username: "bot", onDrift: PAUSE}`, ` { url username onDrift sync syncReason credentialGranted }`),
+			want:     []string{`"url":"https://elsewhere.example.com/w.git","username":"bot","onDrift":"PAUSE","sync":"PENDING","syncReason":null,"credentialGranted":true`}},
+		{name: "change one from a version it no longer is", viewer: olivia, document: onOrigin("updateMirror", `, input: {state: PAUSED}, expectedVersion: 2`, ` { id }`),
+			wantCode: conflict, wantReason: "precondition.failed"},
+		{name: "change one with a version that isn't", viewer: olivia, document: onOrigin("updateMirror", `, input: {state: PAUSED}, expectedVersion: 0`, ` { id }`),
+			wantCode: badUserInput, wantReason: "version.invalid"},
+		{name: "change one to a secret that is no ID", viewer: olivia, document: onOrigin("updateMirror", `, input: {secretID: "npm"}`, ` { id }`),
+			wantCode: badUserInput, wantReason: "mirror.secret_required"},
+		{name: "change one as a Reader", viewer: maxim, document: onOrigin("updateMirror", `, input: {state: PAUSED}`, ` { id }`), wantCode: forbidden},
+		{name: "change one that isn't there", viewer: olivia, document: mirroring("updateMirror", `, id: "`+uuid.NewString()+`", input: {state: PAUSED}`, ` { id }`),
+			wantCode: notFound, wantReason: "mirror.not_found"},
+		{name: "delete one", viewer: olivia, document: onOrigin("deleteMirror", `, expectedVersion: 3`, ``), want: []string{`"deleteMirror":true`},
+			check: func(t *testing.T, f *orgFixture, _ string) {
+				if len(f.mirrorStore.Mirrors) != 0 {
+					t.Errorf("after the deletion, the store keeps %+v", f.mirrorStore.Mirrors)
+				}
+			}},
+		{name: "delete one as a Reader", viewer: maxim, document: onOrigin("deleteMirror", ``, ``), wantCode: forbidden},
+	})
+}

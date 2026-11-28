@@ -117,6 +117,8 @@ models:
       deliveryTargets: { resolver: true }
       secrets: { resolver: true }
       jobPrincipals: { resolver: true }
+      mirrors: { resolver: true }
+      mirror: { resolver: true }
       artifacts: { resolver: true }
   Environment:
     fields:
