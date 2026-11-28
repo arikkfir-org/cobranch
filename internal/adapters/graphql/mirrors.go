@@ -3,7 +3,6 @@ package graphql
 import (
 	"context"
 	"errors"
-	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -139,7 +138,11 @@ func mirrorFail(ctx context.Context, err error, kind, what string) error {
 	case errors.Is(err, mirrors.ErrPlanChanged):
 		return refuse(ctx, conflict, "mirror.plan_changed", "the mirror's plan changed since you read it: read it again")
 	case errors.Is(err, mirrors.ErrTooMany):
-		return refuse(ctx, conflict, "mirror.too_many", "a repository keeps at most "+strconv.Itoa(mirrors.MaxPerRepository)+" mirrors")
+		return refuse(ctx, conflict, "mirror.too_many", "the repository keeps as many mirrors as this installation lets it")
+	case errors.Is(err, mirrors.ErrForbidden):
+		return refuse(ctx, forbidden, "mirror.forbidden", "this installation forbids mirrors: its administrator allows them in the Back-office")
+	case errors.Is(err, mirrors.ErrHostRefused):
+		return refuse(ctx, badUserInput, "mirror.host_refused", "this installation doesn't allow mirrors on this host: its administrator lists the hosts it allows")
 	}
 	return fail(ctx, err, kind, what)
 }

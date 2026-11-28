@@ -1,10 +1,17 @@
 package adminapi
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
+	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -137,5 +144,101 @@ func check(t *testing.T, rec *httptest.ResponseRecorder, wantStatus int, wantCod
 		if p := decode[Problem](t, rec.Body.Bytes()); p.Code != wantCode {
 			t.Errorf("problem = %+v, want code %s", p, wantCode)
 		}
+	}
+}
+
+// wantMirrorDefaults fails a test whose settings aren't a new installation's for mirrors.
+func wantMirrorDefaults(t *testing.T, _ *fixture, body []byte) {
+	t.Helper()
+	if got := decode[Settings](t, body); got.Mirrors != MirrorsAllowed || len(got.MirrorHosts) != 0 || got.MirrorsPerRepository != 5 || got.GithubApp != nil {
+		t.Errorf("settings = %+v, want mirrors allowed on any host, 5 a repository, and no App", got)
+	}
+}
+
+// wantMirrorsForbidden fails a test whose settings don't forbid mirrors, admit github.com alone and keep 2 a repository.
+func wantMirrorsForbidden(t *testing.T, _ *fixture, body []byte) {
+	t.Helper()
+	if got := decode[Settings](t, body); got.Mirrors != MirrorsForbidden || !slices.Equal(got.MirrorHosts, []string{"github.com"}) || got.MirrorsPerRepository != 2 {
+		t.Errorf("settings = %+v", got)
+	}
+}
+
+// wantGitHubAppWithoutKey fails a test whose settings don't show App 42, whose store holds no sealed key, or whose answer carries the key.
+func wantGitHubAppWithoutKey(t *testing.T, f *fixture, body []byte) {
+	t.Helper()
+	got := decode[Settings](t, body)
+	stored := f.store.Installation.GitHubApp
+	shown := got.GithubApp != nil && got.GithubApp.Id == 42 && got.GithubApp.Slug == "cobranch-mirrors"
+	sealed := stored != nil && len(stored.SealedKey) != 0
+	if !shown || !sealed || strings.Contains(string(body), "PRIVATE KEY") {
+		t.Errorf("settings = %s, stored %+v, want the App without its key", body, stored)
+	}
+}
+
+// wantNoGitHubApp fails a test whose store still holds a GitHub App.
+func wantNoGitHubApp(t *testing.T, f *fixture, _ []byte) {
+	t.Helper()
+	if f.store.Installation.GitHubApp != nil {
+		t.Errorf("the App is still stored: %+v", f.store.Installation.GitHubApp)
+	}
+}
+
+func TestMirrorSettings(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateKey := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
+	app, err := json.Marshal(map[string]any{"githubApp": map[string]any{"id": 42, "slug": "cobranch-mirrors", "privateKey": privateKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name       string
+		viewer     func(*fixture) *auth.Authentication
+		method     string
+		path       string
+		ifMatch    func(etag string) string
+		body       string
+		wantStatus int
+		wantCode   string
+		check      func(t *testing.T, f *fixture, body []byte)
+	}{
+		{name: "the defaults", viewer: ada, method: "GET", path: "/v1/settings", wantStatus: 200, check: wantMirrorDefaults},
+		{name: "mirrors forbidden, their hosts and their number", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same,
+			body: `{"mirrors":"forbidden","mirrorHosts":["GitHub.com"],"mirrorsPerRepository":2}`, wantStatus: 200, check: wantMirrorsForbidden},
+		{name: "the GitHub App, its key never shown", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: string(app), wantStatus: 200,
+			check: wantGitHubAppWithoutKey},
+		{name: "not a host", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: `{"mirrorHosts":["https://github.com"]}`,
+			wantStatus: 400, wantCode: "mirror_host.invalid"},
+		{name: "an App without its key", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: `{"githubApp":{"id":42,"slug":"cobranch"}}`,
+			wantStatus: 400, wantCode: "github_app.private_key_required"},
+		{name: "the App removed", viewer: ada, method: "DELETE", path: "/v1/settings/github-app", ifMatch: same, wantStatus: 204, check: wantNoGitHubApp},
+		{name: "the App removed with no If-Match", viewer: ada, method: "DELETE", path: "/v1/settings/github-app", wantStatus: 428, wantCode: "precondition.required"},
+		{name: "the App removed from an old ETag", viewer: ada, method: "DELETE", path: "/v1/settings/github-app", ifMatch: func(string) string { return `"0123"` },
+			wantStatus: 412, wantCode: "precondition.failed"},
+		{name: "the App removed without installation.manage", viewer: olivia, method: "DELETE", path: "/v1/settings/github-app", ifMatch: same,
+			wantStatus: 403, wantCode: "auth.forbidden"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixtureWith(t, auth.Settings{})
+			if tt.method == "DELETE" {
+				f.store.Installation.GitHubApp = &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: 42, Slug: "cobranch"}, SealedKey: []byte("sealed")}
+			}
+			header := map[string]string{"Content-Type": "application/merge-patch+json"}
+			if tt.ifMatch != nil {
+				header["If-Match"] = tt.ifMatch(f.read(t))
+			}
+			rec := f.callWith(tt.viewer(f), tt.method, tt.path, tt.body, header)
+			check(t, rec, tt.wantStatus, tt.wantCode)
+			if tt.check == nil {
+				return
+			}
+			tt.check(t, f, rec.Body.Bytes())
+			if rec.Header().Get("ETag") != f.read(t) {
+				t.Errorf("the answer's ETag %s isn't the settings'", rec.Header().Get("ETag"))
+			}
+		})
 	}
 }

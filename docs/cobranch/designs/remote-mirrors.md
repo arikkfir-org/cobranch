@@ -281,8 +281,8 @@ The App is the Cobranch installation’s own: its operator registers it once, an
 - **The installation can forbid mirrors,** or limit them to listed hosts, in the Back-office, beside public access, from
   slice 4, where the Back-office gets its mirrors settings. Allowed by default, since reading a repository already lets
   anyone push it elsewhere; an operator who wants no copies outside forbids them.
-- **Limits:** a repository keeps at most 5 mirrors, each on a remote of its own. An organization limit beside the others
-  ([quotas](quotas.md)) comes with the Back-office's setting, in slice 4.
+- **Limits:** a repository keeps at most 5 mirrors, each on a remote of its own, unless the installation's
+  administrator set another number, 50 at most, in the Back-office's Settings.
 
 ## Publishing through a mirror
 
@@ -341,7 +341,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | `mirror_syncs` | New, a row for each sync that pushed, found drift, failed or left the mirror waiting, none for a check that found the remote as it should be: `id`, `org_id`, `mirror_id`, `trigger`, `generation`, `started_at` and `finished_at`, `created_count`, `moved_count` and `deleted_count`, `drift` (ref, expected, found), `result` (`synced`, `failed`, `waiting`) and `reason`; kept 30 days; policy `organization` |
 | `principals` | Kind `mirror` |
 | `roles` | `repo.mirrors.manage`, in Maintainer |
-| `installation_settings` | `mirrors` (`forbidden`, `allowed`) and its allowed hosts, empty for any; the GitHub App's ID, slug and private key, the key sealed as identity providers' secrets are |
+| `installation_settings` | `mirrors` (`forbidden`, `allowed`), `mirror_hosts`, its allowed hosts, empty for any, and `mirrors_per_repository`, 5 when unset and 50 at most; the GitHub App's `github_app_id`, `github_app_slug` and `github_app_private_key`, the key sealed as identity providers' secrets are and kept out of the audit log. An administrator sets them in the Back-office's Settings ([back-office](back-office.md#installation-settings)). While mirrors are forbidden, none is added, resumed or asked to sync (`mirror.forbidden`) and the mirror worker claims none; a remote on a host that isn't listed is refused when a mirror is added or aimed anew (`mirror.host_refused`), and mirrors already on it keep syncing |
 | `github_installations` | New: the App installation's ID, the GitHub account it is on, the `org_id` that linked it, who linked it and when; policy `organization`, trigger `audit()` |
 | `organization_limits` | `mirrors_per_repository` |
 
