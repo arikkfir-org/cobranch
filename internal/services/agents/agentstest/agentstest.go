@@ -24,11 +24,12 @@ type Repository struct {
 	Slug string
 }
 
-// Branch is a branch of a repository; Deleted once a push deleted it.
+// Branch is a branch of a repository, at Head; Archived once its ref was removed, Head then the head it was archived at.
 type Branch struct {
-	Repo    uuid.UUID
-	Name    string
-	Deleted bool
+	Repo     uuid.UUID
+	Name     string
+	Head     string
+	Archived bool
 }
 
 // Store is an agents.Store in memory. OrgRoles and RepoRoles are the roles the organizations grant at each scope;
@@ -231,11 +232,21 @@ func (s *Store) Branch(_ context.Context, repoID, id uuid.UUID, name string) (uu
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for bid, b := range s.Branches {
-		if b.Repo == repoID && !b.Deleted && (bid == id || (id == uuid.Nil && b.Name == name)) {
+		if b.Repo == repoID && !b.Archived && (bid == id || (id == uuid.Nil && b.Name == name)) {
 			return bid, b.Name, nil
 		}
 	}
 	return uuid.Nil, "", orgs.ErrNotFound
+}
+
+// ArchivedBranch finds one of the repository's archived Branches by its ID, and answers its name and head.
+func (s *Store) ArchivedBranch(_ context.Context, repoID, id uuid.UUID) (string, string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b, ok := s.Branches[id]; ok && b.Repo == repoID && b.Archived {
+		return b.Name, b.Head, nil
+	}
+	return "", "", orgs.ErrNotFound
 }
 
 // ThreadBranch answers the branch of a thread in Threads.

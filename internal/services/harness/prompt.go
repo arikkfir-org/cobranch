@@ -22,6 +22,8 @@ func (r *run) system() string {
 	}
 	prompt += "."
 	switch {
+	case t.Branch != "" && r.work.BranchArchived:
+		prompt += " The task works on archived branch " + t.Branch + " of repository " + t.RepoSlug + "."
 	case t.Branch != "":
 		prompt += " The task works on branch " + t.Branch + " of repository " + t.RepoSlug + "."
 	case t.RepoSlug != "":
@@ -55,6 +57,10 @@ func (r *run) where() string {
 			"create_artifact, rather than in a message or a commit; revise one with update_artifact, after read_artifact."
 	}
 	switch c := r.clone; {
+	case c.Commit != "" && r.work.BranchArchived:
+		out += "\n\nThe workspace holds a clone of repository " + r.work.Task.RepoSlug + " at commit " + c.Commit + ", the head branch " +
+			c.Branch + " was archived at, which the task reads: no ref reaches it any more, and the task pushes nothing. " +
+			"git log and git diff against origin/main show what the branch changed."
 	case c.Commit != "":
 		out += "\n\nThe workspace holds a clone of repository " + r.work.Task.RepoSlug + " at commit " + c.Commit + " of branch " +
 			c.Branch + ", which the task works at: push nothing."
@@ -86,6 +92,8 @@ func (r *run) followers(chat Chat) string {
 	case chat.InConversation:
 		return assigner + " follows the task in a thread of their private conversation about the organization, which no " +
 			"one else reads"
+	case chat.ArchivedBranchID != uuid.Nil:
+		return "People follow the task in a thread of archived branch " + chat.Branch + "'s chat"
 	case chat.Branch != "":
 		return "People follow the task in a thread of branch " + chat.Branch + "'s chat"
 	}

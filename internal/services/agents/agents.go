@@ -258,7 +258,11 @@ type TaskInput struct {
 	RepoID       uuid.UUID
 	BranchID     uuid.UUID
 	// Branch names the branch, without refs/heads/, when BranchID doesn't.
-	Branch   string
+	Branch string
+	// Archived says BranchID names one of the repository's archived branches, which the task reads at the head it was
+	// archived at and pushes nothing to; a live branch otherwise. An archived branch takes its ID, since its name may
+	// be another's.
+	Archived bool
 	ThreadID uuid.UUID
 }
 
@@ -363,6 +367,8 @@ func ValidateTask(in TaskInput) (TaskInput, error) {
 		return in, invalid("branch", "task.branch_invalid", "a branch takes its repository")
 	case in.ThreadID != uuid.Nil && !hasBranch:
 		return in, invalid("threadID", "task.thread_invalid", "a thread takes its branch")
+	case in.Archived && in.BranchID == uuid.Nil:
+		return in, invalid("branch", "task.branch_invalid", "an archived branch takes its ID")
 	}
 	return in, nil
 }

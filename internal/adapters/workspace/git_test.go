@@ -30,20 +30,31 @@ func gitIn(t *testing.T, dir string, args ...string) string {
 }
 
 // server makes the Git server's repository acme/website under a directory, with branches main, and tidy and tasks/7
-// a commit behind, and answers the directory's URL.
-func server(t *testing.T) string {
+// a commit behind, and the commit Retries, which no ref reaches since its branch was archived, as the Git server
+// serves it by its SHA; and answers the directory's URL and Retries' SHA.
+func server(t *testing.T) (string, string) {
 	t.Helper()
 	root, src := t.TempDir(), t.TempDir()
+	commit := func(subject string) {
+		gitIn(t, src, "-c", "user.name=Olivia", "-c", "user.email=olivia@example.com", "commit", "--quiet", "--allow-empty", "-m", subject)
+	}
 	gitIn(t, src, "init", "--quiet", "--initial-branch=main")
-	gitIn(t, src, "-c", "user.name=Olivia", "-c", "user.email=olivia@example.com", "commit", "--quiet", "--allow-empty", "-m", "First")
+	commit("First")
 	gitIn(t, src, "branch", "tidy")
 	gitIn(t, src, "branch", "tasks/7")
-	gitIn(t, src, "-c", "user.name=Olivia", "-c", "user.email=olivia@example.com", "commit", "--quiet", "--allow-empty", "-m", "Second")
+	gitIn(t, src, "switch", "--quiet", "--create", "sso-retries")
+	commit("Retries")
+	retries := gitIn(t, src, "rev-parse", "HEAD")
+	gitIn(t, src, "switch", "--quiet", "main")
+	commit("Second")
 	if err := os.MkdirAll(filepath.Join(root, "acme"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	gitIn(t, root, "clone", "--quiet", "--bare", src, filepath.Join(root, "acme", "website.git"))
-	return "file://" + root
+	bare := filepath.Join(root, "acme", "website.git")
+	gitIn(t, root, "clone", "--quiet", "--bare", src, bare)
+	gitIn(t, bare, "branch", "--delete", "--force", "sso-retries")
+	gitIn(t, bare, "config", "uploadpack.allowAnySHA1InWant", "true")
+	return "file://" + root, retries
 }
 
 // work is a task of agent Scout's, on branch in repository repo of acme.
@@ -77,7 +88,7 @@ func (tc prepareCase) work() agents.Work {
 }
 
 func TestPrepare(t *testing.T) {
-	url := server(t)
+	url, retries := server(t)
 	first := gitIn(t, strings.TrimPrefix(url, "file://")+"/acme/website.git", "rev-parse", "main~1")
 	tt := []prepareCase{
 		{name: "the task's branch", url: url, repo: "website", branch: "tidy", wantClone: harness.Clone{Branch: "tidy", Fresh: true},
@@ -88,6 +99,9 @@ func TestPrepare(t *testing.T) {
 			wantClone: harness.Clone{Branch: "tasks/7", Fresh: true}, wantSubject: "First", wantBranches: "main\ntasks/7"},
 		{name: "a task at a commit, behind its branch's head", url: url, repo: "website", branch: "main", at: first,
 			wantClone: harness.Clone{Branch: "main", Commit: first, Fresh: true}, wantSubject: "First", wantBranches: "(HEAD detached at " + first[:7] + ")\nmain"},
+		{name: "a task at an archived branch's head, which no ref reaches", url: url, repo: "website", branch: "sso-retries", at: retries,
+			wantClone: harness.Clone{Branch: "sso-retries", Commit: retries, Fresh: true}, wantSubject: "Retries",
+			wantBranches: "(HEAD detached at " + retries[:7] + ")\nmain"},
 		{name: "a task without a repository", url: url},
 		{name: "an installation without a Git server", repo: "website"},
 		{name: "a branch the repository lacks", url: url, repo: "website", branch: "gone", wantErr: "cloning repository website"},
@@ -211,7 +225,7 @@ func TestPrepareUnfitImage(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			url := server(t)
+			url, _ := server(t)
 			t.Setenv("PATH", bin)
 			_, err = ws.WithGit(Git{URL: url}).Prepare(context.Background(), work("website", "tidy"))
 			var unfit *harness.UnfitError

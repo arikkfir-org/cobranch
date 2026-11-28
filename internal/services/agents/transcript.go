@@ -140,6 +140,9 @@ type Work struct {
 	// Conversation is the private conversation the task talks in, for a task its assigner asked for there; nil
 	// otherwise.
 	Conversation *Conversation
+	// BranchArchived is whether the branch the task works on is archived: no ref reaches it, so the task reads it at
+	// its SHA, fetched by name, talks in its chat by its ID, and pushes nothing. False for a live branch, and for none.
+	BranchArchived bool
 }
 
 // Conversation names the private conversation a task talks in, its assigner's: about the task's organization, about

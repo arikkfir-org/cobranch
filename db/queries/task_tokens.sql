@@ -9,7 +9,7 @@ WHERE t.id = @task_id AND t.state IN ('queued', 'running', 'waiting');
 -- permissions of that run while it runs, and its agent.
 -- name: TaskToken :one
 SELECT k.task_id, k.created_at, k.expires_at, t.org_id, t.assigned_by, a.suspended AS assigner_suspended, t.private, t.thread_id,
-    (t.kind = 'job')::boolean AS of_job, r.repo_id AS run_repo_id, (r.definition -> 'permissions')::jsonb AS run_permissions, sqlc.embed(p)
+    (t.kind = 'job')::boolean AS of_job, (t.sha IS NOT NULL)::boolean AS at_commit, r.repo_id AS run_repo_id, (r.definition -> 'permissions')::jsonb AS run_permissions, sqlc.embed(p)
 FROM agent_task_tokens k JOIN agent_tasks t ON t.id = k.task_id JOIN principals p ON p.id = t.agent_id
 LEFT JOIN principals a ON a.id = t.assigned_by
 LEFT JOIN job_runs r ON r.id = t.run_id AND r.state = 'running'
