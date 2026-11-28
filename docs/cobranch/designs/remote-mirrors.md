@@ -212,9 +212,12 @@ Nothing in a sync depends on a host adapter: a GitHub URL can be mirrored as pla
   a mirror's sync depends on a host adapter being there.
 - **The host is chosen when the mirror is added,** detected from its URL and confirmed by the person adding it: a GitHub
   URL may still be mirrored as plain Git.
-- **Limits.** An adapter names its host's limits, which a sync respects: GitHub refuses a file over 100 MB, so such a
-  repository fails its first sync naming the file, and a push over 2 GB, so a first sync of a large repository pushes
-  its history in steps.
+- **Limits.** An adapter names its host's limits, which a sync respects: GitHub refuses a file over 100 MiB, so a sync
+  that would send one fails before it sends anything, naming the file, and a push over 2 GiB, so a sync that sends more
+  than half of that (a first sync of a large repository) pushes its history in steps first, along each branch's first
+  parents, each step within half the limit, to `refs/cobranch/mirror-step`, which the sync's last push deletes. A sync
+  that fails partway may leave that ref; the next deletes it, never taking it for drift or for something a first sync
+  overwrites. A commit that alone sends more than the limit can't be mirrored there, and its sync says so.
 
 ## Credentials
 

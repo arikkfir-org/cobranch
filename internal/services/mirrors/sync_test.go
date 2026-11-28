@@ -141,6 +141,9 @@ func syncCases() []syncCase {
 		{name: "a first sync waits again when the remote moved since its plan was confirmed", set: func(f *syncFixture) {
 			f.remote, f.claimed.ConfirmedPlanID = []git.Ref{{Name: "refs/heads/main", SHA: sha("c")}}, mirrors.PlanID(movesMain)
 		}, want: mirrors.Outcome{Checked: true, Waiting: true, Plan: []mirrors.Command{{Ref: "refs/heads/main", Old: sha("c"), New: sha("a")}}, Reason: notEmpty}},
+		{name: "a first sync onto a remote that holds only the step ref a failed sync left deletes it", set: func(f *syncFixture) {
+			f.remote = []git.Ref{{Name: mirrors.StepRef, SHA: sha("e")}}
+		}, want: mirrors.Outcome{Synced: true, Checked: true}, wantPush: true},
 		{name: "a later sync writes over what the remote holds", set: func(f *syncFixture) {
 			f.claimed.SyncedGeneration, f.remote = 3, []git.Ref{{Name: "refs/heads/main", SHA: sha("b")}, {Name: "refs/heads/stray", SHA: sha("c")}}
 		}, want: mirrors.Outcome{Synced: true, Checked: true}, wantPush: true},
@@ -204,7 +207,8 @@ func TestSyncerProcess(t *testing.T) {
 				t.Errorf("the sync ended %+v after pushes %v, want %+v", got, f.pushed, tt.want)
 			}
 			assertRetry(t, tt, before, dueAt)
-			if got.Checked && (f.target.URL != "https://git.example.com/w.git" || string(f.target.Credential) != "token" || f.target.CACertificate != "ca") {
+			if got.Checked && (f.target.URL != "https://git.example.com/w.git" || string(f.target.Credential) != "token" || f.target.CACertificate != "ca" ||
+				f.target.Limits != (mirrors.Limits{})) {
 				t.Errorf("the remote was reached as %+v", f.target)
 			}
 		})
@@ -238,6 +242,8 @@ func TestFindDrift(t *testing.T) {
 			remote: map[string]string{"refs/heads/main": sha("f"), "refs/heads/next": sha("b"), "refs/heads/stray": sha("e")},
 			want: []mirrors.Drift{{Ref: "refs/heads/main", Expected: sha("a"), Found: sha("f")}, {Ref: "refs/heads/stray", Expected: git.ZeroSHA, Found: sha("e")},
 				{Ref: "refs/tags/v1", Expected: sha("c"), Found: git.ZeroSHA}}},
+		{name: "the step ref a failed sync left is the mirror's own", left: left, wanted: left,
+			remote: map[string]string{"refs/heads/main": sha("a"), "refs/heads/next": sha("b"), "refs/tags/v1": sha("c"), mirrors.StepRef: sha("e")}},
 		{name: "a ref already where the repository has it, and one both deleted", left: left,
 			remote: map[string]string{"refs/heads/main": sha("d"), "refs/heads/next": sha("b")},
 			wanted: map[string]string{"refs/heads/main": sha("d"), "refs/heads/next": sha("b")}},
@@ -285,6 +291,9 @@ func driftCases() []driftCase {
 		{name: "a mirror that pauses on drift follows its repository when nobody else wrote", set: func(f *syncFixture) {
 			f.claimed.OnDrift, f.remote, f.claimed.RemoteRefs = mirrors.OnDriftPause, []git.Ref{{Name: main, SHA: sha("b")}}, map[string]string{main: sha("b")}
 		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: []mirrors.Command{{Ref: main, Old: sha("b"), New: sha("a")}}}, wantRemoteRefs: left},
+		{name: "the step ref a failed sync left is deleted, never drift, even by a mirror that pauses on drift", set: func(f *syncFixture) {
+			f.claimed.OnDrift, f.remote = mirrors.OnDriftPause, []git.Ref{{Name: main, SHA: sha("a")}, {Name: mirrors.StepRef, SHA: sha("e")}}
+		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: []mirrors.Command{{Ref: mirrors.StepRef, Old: sha("e"), New: git.ZeroSHA}}}},
 		{name: "a repair the remote refuses keeps the drift, so the next sync doesn't find it again",
 			set:            func(f *syncFixture) { f.pushErr = &mirrors.RemoteError{Message: "The remote refused the push."} },
 			want:           mirrors.Outcome{Checked: true, Reason: "The remote refused the push.", Drift: drift},

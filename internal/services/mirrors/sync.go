@@ -200,6 +200,8 @@ type Target struct {
 	SSHHostKey string
 	// CACertificate is the PEM certificates an HTTPS remote's own is checked against, besides the system's.
 	CACertificate string
+	// Limits are what the remote's host takes, which the push keeps within.
+	Limits Limits
 }
 
 // Remotes reaches the remotes: it lists the refs one holds, and pushes a repository's objects with the commands that
@@ -208,7 +210,8 @@ type Remotes interface {
 	// List lists every ref the remote holds.
 	List(ctx context.Context, t Target) ([]git.Ref, error)
 	// Push runs commands on the remote, all or none where the remote can, from the repository's snapshot: each moves
-	// a ref only if it is still where its command found it.
+	// a ref only if it is still where its command found it. It keeps within the target's limits: a file larger than
+	// the host takes fails it before anything is sent, and more than the host takes in one push goes in steps first.
 	Push(ctx context.Context, t Target, repoID uuid.UUID, snapshot git.Snapshot, commands []Command) error
 }
 
@@ -284,7 +287,7 @@ func FindDrift(left, remote, wanted map[string]string) []Drift {
 	}
 	var drift []Drift
 	for ref, found := range remote {
-		if expected, known := left[ref]; found != wanted[ref] && (!known || expected != found) {
+		if expected, known := left[ref]; ref != StepRef && found != wanted[ref] && (!known || expected != found) {
 			drift = append(drift, Drift{Ref: ref, Expected: cmp.Or(expected, git.ZeroSHA), Found: found})
 		}
 	}
@@ -313,18 +316,19 @@ func taken(before, after map[string]string, attempted []Command) map[string]stri
 	return out
 }
 
-// overwrites reports whether commands change anything a remote already holds: a move or a delete.
+// overwrites reports whether commands change anything a remote already holds: a move or a delete, but of the step
+// ref, which is the mirror's own.
 func overwrites(commands []Command) bool {
-	return slices.ContainsFunc(commands, func(c Command) bool { return c.Old != git.ZeroSHA })
+	return slices.ContainsFunc(commands, func(c Command) bool { return c.Old != git.ZeroSHA && c.Ref != StepRef })
 }
 
-// PlanID names what of a remote commands overwrite: the refs they move or delete, each at what the remote holds. A
-// confirmation of a plan names it, so it stands while the remote holds the same there, whatever the repository gains
-// meanwhile, and falls once the remote, or what the plan would take from it, changes.
+// PlanID names what of a remote commands overwrite: the refs they move or delete, each at what the remote holds, but
+// the step ref. A confirmation of a plan names it, so it stands while the remote holds the same there, whatever the
+// repository gains meanwhile, and falls once the remote, or what the plan would take from it, changes.
 func PlanID(commands []Command) string {
 	hash := sha256.New()
 	for _, c := range commands {
-		if c.Old != git.ZeroSHA {
+		if c.Old != git.ZeroSHA && c.Ref != StepRef {
 			_, _ = fmt.Fprintf(hash, "%s %s\n", c.Ref, c.Old) // a hash's Write never fails
 		}
 	}
@@ -509,7 +513,7 @@ func (s *Syncer) target(ctx context.Context, c Claimed) (Target, string, error) 
 		return Target{}, "", fmt.Errorf("receiving the mirror's secret: %w", err)
 	}
 	return Target{URL: c.URL, Username: c.Username, Credential: received[c.SecretID].Value, SSHHostKey: c.SSHHostKey,
-		CACertificate: c.CACertificate}, "", nil
+		CACertificate: c.CACertificate, Limits: c.Host.Limits()}, "", nil
 }
 
 // gitHubTarget is the GitHub repository c pushes to, with a token of the App's installation for it alone; or the reason
@@ -532,7 +536,7 @@ func (s *Syncer) gitHubTarget(ctx context.Context, c Claimed) (Target, string, e
 	case err != nil:
 		return Target{}, "", fmt.Errorf("minting the GitHub App's token: %w", err)
 	}
-	return Target{URL: c.URL, Username: c.Username, Credential: []byte(token)}, "", nil
+	return Target{URL: c.URL, Username: c.Username, Credential: []byte(token), Limits: c.Host.Limits()}, "", nil
 }
 
 // failed is the outcome of a sync that err ended: the remote's own refusal is the mirror's reason, anything else is
