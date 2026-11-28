@@ -90,24 +90,34 @@ export function checkMenu(anchor, align, choices, save, { keepOne = false, why =
   return el;
 }
 
+// showSaving shows that a change a standalone control made on its own is saving: its button holds content (what the
+// value will be) with a spinning loader-circle (icon/loader-circle) in place of its chevron, busy and not opening,
+// until done settles; a page that draws itself again then replaces it, and one that doesn't gets it back as it was.
+// Every menu that saves its pick by itself shows it, as Menu says; one inside a form that saves as a whole doesn't,
+// as the form's action saves it.
+export function showSaving(button, content, done) {
+  const shown = [...button.childNodes];
+  button.replaceChildren(...[content].flat(), icon("loader-circle", "Saving"));
+  button.ariaBusy = "true";
+  Promise.resolve(done).catch(() => null).finally(() => {
+    if (!button.isConnected) return;
+    button.replaceChildren(...shown);
+    button.ariaBusy = null;
+  });
+}
+
+// saving reports whether button shows a change saving (showSaving), when it doesn't open its menu.
+export const saving = (button) => button.ariaBusy === "true";
+
 // checkButton is a value of several choices (each as checkMenu takes it) shown as a small ghost button, the names of
-// those checked or empty when none is, that opens them as a check menu. Once the menu closes with a change, the button
-// shows the choices now checked with a spinning loader-circle in place of its chevron, busy and not opening, until
-// save(added, removed) settles; a page that draws itself again then replaces it, and one that doesn't gets it back as
-// it was. It is the Console's control for any value that holds several choices: roles, labels.
+// those checked or empty when none is, that opens them as a check menu. Once the menu closes with a change, it shows
+// the choices now checked saving (showSaving) until save(added, removed) settles. It is the Console's control for any
+// value that holds several choices and saves by itself: roles, labels.
 export function checkButton({ choices, save, empty, align = "start", keepOne = false, why = "", ...attrs }) {
   const names = (picked) => picked.map((c) => c.name).join(", ") || empty;
   const button = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu", ...attrs },
     names(choices.filter((c) => c.checked)), icon("chevron-down"));
-  button.addEventListener("click", () => button.ariaBusy !== "true" && checkMenu(button, align, choices, (added, removed, picked) => {
-    const shown = [...button.childNodes];
-    button.replaceChildren(names(picked), icon("loader-circle", "Saving"));
-    button.ariaBusy = "true";
-    Promise.resolve(save(added, removed)).catch(() => null).finally(() => {
-      if (!button.isConnected) return;
-      button.replaceChildren(...shown);
-      button.ariaBusy = null;
-    });
-  }, { keepOne, why }));
+  button.addEventListener("click", () => saving(button) || checkMenu(button, align, choices,
+    (added, removed, picked) => showSaving(button, names(picked), save(added, removed)), { keepOne, why }));
   return button;
 }
