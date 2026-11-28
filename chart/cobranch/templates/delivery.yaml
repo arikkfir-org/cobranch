@@ -3,8 +3,8 @@ environment's namespace, what the controller itself does there, and the policy t
 namespace's guards (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "This
 installation's cluster"). */}}
 {{- if include "cobranch.inCluster" . }}
-{{- $cluster := include "cobranch.cluster" . }}
-{{- $controller := include "cobranch.controller" . }}
+{{- $installation := include "cobranch.installation" . }}
+{{- $controllerAccount := include "cobranch.controllerAccount" . }}
 {{- $account := include "cobranch.deliveryAccount" . }}
 {{- $component := dict "root" . "component" "delivery" }}
 # The delivery account: no pod runs as it. The controller impersonates it to apply, prune and read health, so a render
@@ -42,7 +42,7 @@ roleRef:
   name: {{ $account }}-impersonation
 subjects:
   - kind: ServiceAccount
-    name: {{ $controller }}
+    name: {{ $controllerAccount }}
     namespace: {{ .Release.Namespace }}
 ---
 # What a render may hold, in its environment's namespace, where the controller binds the delivery account to this role:
@@ -51,7 +51,7 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ $cluster }}-delivery
+  name: {{ $installation }}-delivery
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 rules:
@@ -103,7 +103,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ $cluster }}-environments
+  name: {{ $installation }}-environments
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 rules:
@@ -120,7 +120,7 @@ rules:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: {{ $cluster }}-delivery
+  name: {{ $installation }}-delivery
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 spec:
@@ -148,17 +148,17 @@ spec:
   validations:
     - expression: "request.resource.resource == 'rolebindings'"
       message: Only Cobranch fences an environment's namespace.
-    - expression: {{ printf "!(variables.name in ['%s-delivery', '%s-environments'])" $cluster $cluster | quote }}
+    - expression: {{ printf "!(variables.name in ['%s-delivery', '%s-environments'])" $installation $installation | quote }}
       message: The controller's RoleBindings in an environment's namespace are its own.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: {{ $cluster }}-delivery
+  name: {{ $installation }}-delivery
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 spec:
-  policyName: {{ $cluster }}-delivery
+  policyName: {{ $installation }}-delivery
   validationActions: [Deny]
 {{- end }}
 {{- end }}

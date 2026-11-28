@@ -1,6 +1,6 @@
 {{/*
 Pages that Caddy serves, their Deployment, Service and budget: the Console's or the Back-office's. Pass a dict of the
-root context, the component, its values, its image, env: what tells its pages where each workload answers, as
+root context, the component, its values, its image, urls: what tells its pages where each workload answers, as
 COBRANCH_<name>_URL by name, an empty URL left out, and release: true when the pages load their files by release, which
 COBRANCH_RELEASE names as the image's tag.
 */}}
@@ -58,7 +58,7 @@ spec:
             - name: http
               containerPort: 8080
           {{- $urls := dict }}
-          {{- range $var, $url := .env }}
+          {{- range $var, $url := .urls }}
           {{- if $url }}
           {{- $_ := set $urls $var $url }}
           {{- end }}

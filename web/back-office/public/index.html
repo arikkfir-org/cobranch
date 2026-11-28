@@ -375,16 +375,16 @@
         const name = h("input", { required: true, placeholder: "Acme" });
         const slug = h("input", { required: true, placeholder: "acme", pattern: "[a-z0-9]+(-[a-z0-9]+)*", minlength: 2, maxlength: 39 });
         const owner = h("input", { type: "email", required: true, placeholder: "olivia@example.com" });
-        const done = h("p", { class: "notice", hidden: true });
+        const notice = h("p", { class: "notice", hidden: true });
         const error = h("p", { class: "alert", hidden: true });
         sections.push(h("section", { class: "panel" }, h("h3", {}, "Create an organization for a user"),
-          h("p", {}, "Its first Owner is the user who holds the email, verified. You don't join it."), done, error,
+          h("p", {}, "Its first Owner is the user who holds the email, verified. You don't join it."), notice, error,
           h("form", { class: "create", onsubmit: (e) => {
             e.preventDefault();
-            done.hidden = error.hidden = true;
+            notice.hidden = error.hidden = true;
             api("POST", "/orgs", { slug: slug.value, name: name.value, ownerEmail: owner.value }).then(({ data }) => {
-              done.textContent = "Created " + data.name + " for " + owner.value + ".";
-              done.hidden = false;
+              notice.textContent = "Created " + data.name + " for " + owner.value + ".";
+              notice.hidden = false;
               e.target.reset();
               orgs.reload();
             }).catch((err) => { error.textContent = err.message; error.hidden = false; });
@@ -431,37 +431,37 @@
     // showProviders lists the identity providers: the chart's values', which only they change, then those administrators
     // added, which they change and remove here, each from the version it read. A change reaches the next sign-in.
     function showProviders(main) {
-      const done = h("p", { class: "notice", hidden: true });
+      const notice = h("p", { class: "notice", hidden: true });
       const error = h("p", { class: "alert", hidden: true });
       const body = h("tbody");
-      const fail = (shown) => (err) => { shown.textContent = err.message; shown.hidden = false; };
-      const say = (text) => { done.textContent = text; done.hidden = false; error.hidden = true; };
+      const fail = (alertLine) => (err) => { alertLine.textContent = err.message; alertLine.hidden = false; };
+      const say = (text) => { notice.textContent = text; notice.hidden = false; error.hidden = true; };
       const load = () => api("GET", "/providers").then(({ data }) => body.replaceChildren(...(data.items.length ? data.items.map(row)
         : [h("tr", {}, h("td", { colspan: 6 }, h("p", {}, "No identity provider yet: only seeded demo users can sign in.")))]))).catch(fail(error));
       // stale reloads the list after a change someone else made first, which closes the form: the page says so.
-      const stale = (shown) => (err) => err.status === 412
+      const stale = (alertLine) => (err) => err.status === 412
         ? load().then(() => fail(error)(new Error("Someone changed this provider while you had it open. Look again, and make your change again.")))
-        : fail(shown)(err);
+        : fail(alertLine)(err);
       // open reads the provider again, for its ETag, and opens its form under its row: a change, or a removal.
       const open = (tr, p, removing) => {
         if (tr.nextElementSibling?.classList.contains("entering")) return;
         api("GET", "/providers/" + encodeURIComponent(p.id)).then(({ data, etag }) => {
-          const shown = h("p", { class: "alert", hidden: true });
+          const alertLine = h("p", { class: "alert", hidden: true });
           const path = "/providers/" + encodeURIComponent(p.id);
           const cancel = h("button", { class: "button", type: "button", onclick: (e) => e.target.closest("tr").remove() }, "Cancel");
           let form;
           if (removing) {
             form = h("form", { onsubmit: (e) => {
               e.preventDefault();
-              api("DELETE", path, undefined, { "If-Match": etag }).then(() => { say("Removed " + data.name + "."); load(); }).catch(stale(shown));
+              api("DELETE", path, undefined, { "If-Match": etag }).then(() => { say("Removed " + data.name + "."); load(); }).catch(stale(alertLine));
             } }, h("p", {}, "Remove " + data.name + "? Nobody signs in with it from the next sign-in on. Its users keep their accounts, and sign in again once a provider with its issuer is back."),
-              shown, h("div", {}, h("button", { class: "button primary", type: "submit" }, "Remove " + data.name), " ", cancel));
+              alertLine, h("div", {}, h("button", { class: "button primary", type: "submit" }, "Remove " + data.name), " ", cancel));
           } else {
             const fields = providerFields(data);
             form = h("form", { onsubmit: (e) => {
               e.preventDefault();
-              api("PATCH", path, fields.value(), { "If-Match": etag }).then(({ data: changed }) => { say("Saved " + changed.name + ". The next sign-in uses it."); load(); }).catch(stale(shown));
-            } }, fields.labels, shown, h("div", {}, h("button", { class: "button primary", type: "submit" }, "Save"), " ", cancel));
+              api("PATCH", path, fields.value(), { "If-Match": etag }).then(({ data: changed }) => { say("Saved " + changed.name + ". The next sign-in uses it."); load(); }).catch(stale(alertLine));
+            } }, fields.labels, alertLine, h("div", {}, h("button", { class: "button primary", type: "submit" }, "Save"), " ", cancel));
           }
           tr.after(h("tr", { class: "entering" }, h("td", { colspan: 6 }, form)));
         }).catch(fail(error));
@@ -478,20 +478,20 @@
       };
       const fields = providerFields();
       const id = h("input", { required: true, maxlength: 32, pattern: "[a-z0-9]([a-z0-9-]*[a-z0-9])?", placeholder: "okta" });
-      const added = h("p", { class: "alert", hidden: true });
+      const addAlert = h("p", { class: "alert", hidden: true });
       main.append(h("h1", {}, "Identity providers"),
         h("section", { class: "panel" }, h("p", {}, "People sign in with these. The chart's values list theirs, which only they change; the next sign-in uses any change made here."),
-          done, error, h("table", {}, h("thead", {}, h("tr", {}, ["Name", "ID", "Issuer", "Client ID", "From", ""].map((t) => h("th", {}, t)))), body)),
+          notice, error, h("table", {}, h("thead", {}, h("tr", {}, ["Name", "ID", "Issuer", "Client ID", "From", ""].map((t) => h("th", {}, t)))), body)),
         h("section", { class: "panel" }, h("h3", {}, "Add an identity provider"),
-          h("p", {}, "Any OpenID Connect provider. Register a client there whose redirect URI is ", h("code", {}, config.authUrl + "/callback"), "."), added,
+          h("p", {}, "Any OpenID Connect provider. Register a client there whose redirect URI is ", h("code", {}, config.authUrl + "/callback"), "."), addAlert,
           h("form", { onsubmit: (e) => {
             e.preventDefault();
-            added.hidden = true;
+            addAlert.hidden = true;
             api("POST", "/providers", { id: id.value, ...fields.value() }).then(({ data }) => {
               say("Added " + data.name + ". The next sign-in offers it.");
               e.target.reset();
               load();
-            }).catch(fail(added));
+            }).catch(fail(addAlert));
           } }, h("label", {}, "ID", h("span", {}, "Lowercase letters, digits and dashes; it names the provider in sign-in URLs, so keep it."), id), fields.labels,
             h("div", {}, h("button", { class: "button primary", type: "submit" }, "Add")))));
       load();
@@ -500,7 +500,7 @@
     // showSettings shows the installation's settings and changes those the chart's values leave to it, from the ones
     // it read: when someone changed them meanwhile, the Admin API refuses the change (412) and the page reads them again.
     function showSettings(main) {
-      const done = h("p", { class: "notice", hidden: true });
+      const notice = h("p", { class: "notice", hidden: true });
       const error = h("p", { class: "alert", hidden: true });
       const form = h("form");
       const fail = (err) => { error.textContent = err.message; error.hidden = false; };
@@ -539,7 +539,7 @@
           h("div", {}, h("button", { class: "button primary", type: "submit", disabled: s.locked.length === 2 + limits.length }, "Save"))].filter(Boolean));
         form.onsubmit = (e) => {
           e.preventDefault();
-          done.hidden = error.hidden = true;
+          notice.hidden = error.hidden = true;
           const change = {};
           if (!signUpLocked) {
             change.signUp = policy.value;
@@ -550,8 +550,8 @@
           api("PATCH", "/settings", change, { "If-Match": etag }).then((r) => {
             etag = r.etag;
             draw(r.data);
-            done.textContent = "Saved. The next sign-up, creation and push follow them.";
-            done.hidden = false;
+            notice.textContent = "Saved. The next sign-up, creation and push follow them.";
+            notice.hidden = false;
           }).catch((err) => err.status === 412
             ? load().then(() => fail(new Error("Someone changed the settings while you had them open: these are theirs. Make your change again.")))
             : fail(err));
@@ -560,7 +560,7 @@
       const load = () => api("GET", "/settings").then((r) => { etag = r.etag; draw(r.data); }).catch(fail);
       main.append(h("h1", {}, "Settings"), h("section", { class: "panel" },
         h("p", {}, "Who may sign up, whether new users create organizations, and how much each user and organization may take. Until the chart's values or an administrator set them, anyone signs up and creates organizations, up to 5 each, and an organization holds up to 100 repositories and 1 GiB of Git data."),
-        done, error, form));
+        notice, error, form));
       load();
     }
   </script>

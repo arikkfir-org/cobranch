@@ -39,7 +39,7 @@ install)
   helm install cobranch chart/cobranch "$@"
   ;;
 upgrade)
-  before=$(password)
+  password_before=$(password)
   key=$(hostKey)
   now=$(date +%s)
   helm upgrade cobranch chart/cobranch "$@" \
@@ -48,7 +48,7 @@ upgrade)
     --set-string "authServer.podAnnotations.ci/rolled=$now" --set-string "adminServer.podAnnotations.ci/rolled=$now" \
     --set-string "backOffice.podAnnotations.ci/rolled=$now" --set-string "gitServer.podAnnotations.ci/rolled=$now" \
     --set-string "pushWorker.podAnnotations.ci/rolled=$now" --set-string "controller.podAnnotations.ci/rolled=$now"
-  [ "$(password)" = "$before" ] || { echo "The upgrade changed the database's password" >&2; exit 1; }
+  [ "$(password)" = "$password_before" ] || { echo "The upgrade changed the database's password" >&2; exit 1; }
   [ "$(hostKey)" = "$key" ] || { echo "The upgrade changed the Git server's SSH host key" >&2; exit 1; }
   jobs=$(kubectl -n "$ns" get jobs -l app.kubernetes.io/component=migrate -o name)
   # Helm deletes the Job the previous release named, and its new one is the only one left.
