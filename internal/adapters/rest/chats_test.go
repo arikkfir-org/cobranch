@@ -218,7 +218,7 @@ func (s chatStep) change(t *testing.T, f *orgFixture) {
 		f.chatStore.Move(subj.BranchID, shaOf(s.move))
 	}
 	if s.rename != "" {
-		subj.Repo = s.rename
+		subj.RepoSlug = s.rename
 		f.chatStore.SetBranch(subj)
 	}
 }

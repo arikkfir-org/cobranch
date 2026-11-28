@@ -169,7 +169,7 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 		return b, nil
 	}
 	if r.ReviewTask > 0 {
-		b.AIReview = &code.AIReview{Task: r.ReviewTask, State: code.ReviewTaskState(r.ReviewState), Reason: r.ReviewReason}
+		b.AIReview = &code.AIReview{TaskNumber: r.ReviewTask, State: code.ReviewTaskState(r.ReviewState), Reason: r.ReviewReason}
 	}
 	b.Base, b.Status = git.DefaultBranch, code.StatusProcessing
 	if r.Status != nil {
@@ -291,12 +291,12 @@ func (s *CodeStore) Commit(ctx context.Context, repoID uuid.UUID, sha string) (c
 	if !ok {
 		return code.Commit{}, code.Push{}, repos.ErrNotFound
 	}
-	p, err := s.db.Of(Repositories, repoID).PushOf(ctx, repoID, c.FirstPush)
+	p, err := s.db.Of(Repositories, repoID).PushOf(ctx, repoID, c.FirstPushID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return code.Commit{}, code.Push{}, fmt.Errorf("finding push %s, which brought commit %s: none", c.FirstPush, sha)
+		return code.Commit{}, code.Push{}, fmt.Errorf("finding push %s, which brought commit %s: none", c.FirstPushID, sha)
 	}
 	if err != nil {
-		return code.Commit{}, code.Push{}, fmt.Errorf("finding push %s, which brought commit %s: %w", c.FirstPush, sha, err)
+		return code.Commit{}, code.Push{}, fmt.Errorf("finding push %s, which brought commit %s: %w", c.FirstPushID, sha, err)
 	}
 	return c, code.Push{ID: p.ID, Pusher: principalOf(p.PusherID, p.PusherDisplayName), Transport: git.Transport(p.Transport), At: p.CommittedAt,
 		Branches: p.Branches}, nil
@@ -305,7 +305,7 @@ func (s *CodeStore) Commit(ctx context.Context, repoID uuid.UUID, sha string) (c
 // commitOf is the domain's view of a commits row, with the display names of the principals behind its author and
 // committer.
 func commitOf(c queries.Commit, author, committer *string) code.Commit {
-	return code.Commit{SHA: c.Sha, Tree: c.Tree, Parents: c.Parents, Message: c.Message, Signature: c.Signature, FirstPush: c.FirstPush,
+	return code.Commit{SHA: c.Sha, Tree: c.Tree, Parents: c.Parents, Message: c.Message, Signature: c.Signature, FirstPushID: c.FirstPush,
 		Author:    code.Person{Name: c.AuthorName, Email: c.AuthorEmail, At: c.AuthoredAt, Zone: c.AuthorZone, Principal: principalOf(c.AuthorID, author)},
 		Committer: code.Person{Name: c.CommitterName, Email: c.CommitterEmail, At: c.CommittedAt, Zone: c.CommitterZone, Principal: principalOf(c.CommitterID, committer)}}
 }

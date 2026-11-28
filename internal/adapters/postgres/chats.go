@@ -57,8 +57,8 @@ func (s *ChatStore) Subject(ctx context.Context, repoID uuid.UUID, branch string
 
 // chatSubjectOf is the domain's view of a branch as a chat's subject.
 func chatSubjectOf(row queries.ChatSubjectRow) chats.Subject {
-	return chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, Org: row.OrgSlug,
-		Repo: row.RepoSlug}
+	return chats.Subject{OrgID: row.OrgID, RepoID: row.RepoID, BranchID: row.ID, Branch: row.Name, Head: row.Head, OrgSlug: row.OrgSlug,
+		RepoSlug: row.RepoSlug}
 }
 
 // Issue finds one of the organization's issues by number as a chat's subject, or repos.ErrNotFound (chats.Store).
@@ -73,8 +73,8 @@ func (s *ChatStore) Issue(ctx context.Context, orgID uuid.UUID, number int) (cha
 	if err != nil {
 		return chats.Subject{}, fmt.Errorf("finding issue %d: %w", number, err)
 	}
-	return chats.Subject{OrgID: row.OrgID, IssueID: row.ID, Number: int(row.Number), Issue: row.IssueKey + "-" + strconv.Itoa(int(row.Number)),
-		Org: row.OrgSlug}, nil
+	return chats.Subject{OrgID: row.OrgID, IssueID: row.ID, Number: int(row.Number), IssueIdentifier: row.IssueKey + "-" + strconv.Itoa(int(row.Number)),
+		OrgSlug: row.OrgSlug}, nil
 }
 
 // Conversation finds owner's private conversation about the organization, its repository repoID or with its agent
@@ -87,7 +87,7 @@ func (s *ChatStore) Conversation(ctx context.Context, owner, orgID, repoID, agen
 	case repoID != uuid.Nil:
 		var row queries.RepositoryConversationSubjectRow
 		if row, err = s.db.In(orgID).RepositoryConversationSubject(ctx, git.DefaultBranch, orgID, repoID); err == nil {
-			subj.RepoID, subj.Org, subj.Repo, subj.Branch = row.ID, row.OrgSlug, row.RepoSlug, git.DefaultBranch
+			subj.RepoID, subj.OrgSlug, subj.RepoSlug, subj.Branch = row.ID, row.OrgSlug, row.RepoSlug, git.DefaultBranch
 			if row.Head != nil {
 				subj.Head = *row.Head
 			}
@@ -95,12 +95,12 @@ func (s *ChatStore) Conversation(ctx context.Context, owner, orgID, repoID, agen
 	case agentID != uuid.Nil:
 		var row queries.AgentConversationSubjectRow
 		if row, err = s.db.In(orgID).AgentConversationSubject(ctx, orgID, agentID); err == nil {
-			subj.AgentID, subj.Agent, subj.Org = row.PrincipalID, row.Name, row.OrgSlug
+			subj.AgentID, subj.AgentName, subj.OrgSlug = row.PrincipalID, row.Name, row.OrgSlug
 		}
 	default:
 		var row queries.OrganizationConversationSubjectRow
 		if row, err = s.db.In(orgID).OrganizationConversationSubject(ctx, orgID); err == nil {
-			subj.Org = row.Slug
+			subj.OrgSlug = row.Slug
 		}
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -368,7 +368,7 @@ func touchThread(ctx context.Context, q *queries.Queries, id uuid.UUID) error {
 // thread of id that is there and false, and chats.ErrIDTaken when it isn't the subject's. A thread an agent's task
 // starts in its branch's chat, or its issue's, becomes the one the task talks in, when it talks in none yet
 // (chats.Store).
-func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, said chats.Said) (chats.Thread, bool, error) {
+func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, said chats.MessageContent) (chats.Thread, bool, error) {
 	var out chats.Thread
 	created := false
 	err := s.changeChat(ctx, by.ID, subj, "starting the thread", func(ctx context.Context, q *queries.Queries) (chats.UpdateKind, chatEvent, error) {
@@ -383,9 +383,9 @@ func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats
 			}
 			return "", chatEvent{}, err
 		}
-		if by.Task != uuid.Nil {
-			if err := q.SetTaskThread(ctx, by.Task, id); err != nil {
-				return "", chatEvent{}, fmt.Errorf("making thread %s task %s's: %w", id, by.Task, err)
+		if by.TaskID != uuid.Nil {
+			if err := q.SetTaskThread(ctx, by.TaskID, id); err != nil {
+				return "", chatEvent{}, fmt.Errorf("making thread %s task %s's: %w", id, by.TaskID, err)
 			}
 		}
 		created = true
@@ -397,7 +397,7 @@ func (s *ChatStore) StartThread(ctx context.Context, by chats.Poster, subj chats
 
 // insertThread inserts the subject's thread id for by, anchored when anchor is set and a comment of the review
 // reviewID names when it is set, with its first message, and reports whether it did: not when a thread of id is there.
-func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, reviewID *uuid.UUID, said chats.Said) (bool, error) {
+func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, reviewID *uuid.UUID, said chats.MessageContent) (bool, error) {
 	p := queries.InsertChatThreadParams{ID: id, OrgID: subj.OrgID, RepoID: &subj.RepoID, BranchID: &subj.BranchID, CreatedBy: &by.ID, ReviewID: reviewID}
 	switch {
 	case subj.Private():
@@ -415,7 +415,7 @@ func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj
 		return false, fmt.Errorf("inserting thread %s: %w", id, err)
 	}
 	if _, err := q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: messageID, ThreadID: id, OrgID: subj.OrgID, AuthorID: &by.ID,
-		Body: said.Body, TaskID: taskOf(by), AskedTaskID: idOrNil(by.Asks), ArtifactID: idOrNil(said.ArtifactID)}); err != nil {
+		Body: said.Body, TaskID: taskOf(by), AskedTaskID: idOrNil(by.AskedTaskID), ArtifactID: idOrNil(said.ArtifactID)}); err != nil {
 		return false, fmt.Errorf("inserting message %s: %w", messageID, err)
 	}
 	return true, nil
@@ -423,7 +423,7 @@ func insertThread(ctx context.Context, q *queries.Queries, by chats.Poster, subj
 
 // Post posts message id to one of the subject's threads for by, and answers it and true; or answers the message of id
 // that is there and false, and chats.ErrIDTaken when it isn't the thread's (chats.Store).
-func (s *ChatStore) Post(ctx context.Context, by chats.Poster, subj chats.Subject, threadID, id uuid.UUID, said chats.Said) (chats.Message, bool, error) {
+func (s *ChatStore) Post(ctx context.Context, by chats.Poster, subj chats.Subject, threadID, id uuid.UUID, said chats.MessageContent) (chats.Message, bool, error) {
 	var out chats.Message
 	created := false
 	err := s.changeChat(ctx, by.ID, subj, "posting the message", func(ctx context.Context, q *queries.Queries) (chats.UpdateKind, chatEvent, error) {
@@ -435,7 +435,7 @@ func (s *ChatStore) Post(ctx context.Context, by chats.Poster, subj chats.Subjec
 			return "", chatEvent{}, repos.ErrNotFound
 		}
 		_, err = q.InsertChatMessage(ctx, queries.InsertChatMessageParams{ID: id, ThreadID: threadID, OrgID: subj.OrgID, AuthorID: &by.ID, Body: said.Body,
-			TaskID: taskOf(by), AskedTaskID: idOrNil(by.Asks), ArtifactID: idOrNil(said.ArtifactID)})
+			TaskID: taskOf(by), AskedTaskID: idOrNil(by.AskedTaskID), ArtifactID: idOrNil(said.ArtifactID)})
 		if errors.Is(err, pgx.ErrNoRows) { // one of its ID is there
 			out, err = chatMessage(ctx, q, subj, id)
 			if errors.Is(err, repos.ErrNotFound) || err == nil && out.ThreadID != threadID {
@@ -591,7 +591,7 @@ func chatMessageOf(r queries.ChatMessagesByIDRow) chats.Message {
 		out.Task = &chats.TaskRef{ID: *m.TaskID, Number: *r.TaskNumber}
 	}
 	if m.AskedTaskID != nil && r.AskedNumber != nil && r.AskedAgentID != nil {
-		out.Asked = &chats.Asked{TaskRef: chats.TaskRef{ID: *m.AskedTaskID, Number: *r.AskedNumber},
+		out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: *m.AskedTaskID, Number: *r.AskedNumber},
 			Agent: chats.Principal{ID: *r.AskedAgentID, DisplayName: orEmpty(r.AskedAgentName)}}
 	}
 	return out
@@ -619,7 +619,7 @@ func (s *ChatStore) Artifact(ctx context.Context, id uuid.UUID) (chats.ArtifactR
 
 // taskOf is the task by works, for a chat_messages row; nil for none.
 func taskOf(by chats.Poster) *uuid.UUID {
-	return idOrNil(by.Task)
+	return idOrNil(by.TaskID)
 }
 
 // Transact runs fn in one transaction that acts for actor, which the store's changes and the agents' store's join

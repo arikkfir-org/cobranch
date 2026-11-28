@@ -57,9 +57,9 @@ type Review struct {
 	HTML string
 	// Reviewer is who submitted it; nil once they are gone, when it counts no more.
 	Reviewer *Principal
-	// Person reports whether its reviewer is a person: only people's approvals count towards a branch's required
+	// ByPerson reports whether its reviewer is a person: only people's approvals count towards a branch's required
 	// approvals, not agents' or API keys'.
-	Person      bool
+	ByPerson    bool
 	SubmittedAt time.Time
 }
 
@@ -127,8 +127,8 @@ func (s *Service) Reviews(ctx context.Context, v Viewer, repoID uuid.UUID, sha s
 	ctx, span := tracer.Start(ctx, "code.Service.Reviews")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return ReviewPage{}, failed(span, "reading the reviews", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return ReviewPage{}, recordFailure(span, "reading the reviews", err)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
 		return ReviewPage{}, err
@@ -144,7 +144,7 @@ func (s *Service) Reviews(ctx context.Context, v Viewer, repoID uuid.UUID, sha s
 	list, err := s.store.Reviews(ctx, repoID, sha, after, size+1)
 	switch {
 	case err != nil:
-		return ReviewPage{}, failed(span, "reading the reviews", err)
+		return ReviewPage{}, recordFailure(span, "reading the reviews", err)
 	case len(list) == 0 && q.Cursor != "":
 		return ReviewPage{}, invalidReviewCursor()
 	}
@@ -153,7 +153,7 @@ func (s *Service) Reviews(ctx context.Context, v Viewer, repoID uuid.UUID, sha s
 		page.Reviews, page.Next = list[:size], encodeReviewCursor(list[size-1].ID)
 	}
 	if err := s.renderReviews(ctx, repoID, page.Reviews); err != nil {
-		return ReviewPage{}, failed(span, "reading the reviews", err)
+		return ReviewPage{}, recordFailure(span, "reading the reviews", err)
 	}
 	return page, nil
 }
@@ -190,15 +190,15 @@ func (s *Service) Review(ctx context.Context, v Viewer, repoID, id uuid.UUID) (R
 	ctx, span := tracer.Start(ctx, "code.Service.Review")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.review.id", id.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Review{}, failed(span, "reading the review", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Review{}, recordFailure(span, "reading the review", err)
 	}
 	r, err := s.store.Review(ctx, repoID, id)
 	if err == nil {
 		r, err = s.renderReview(ctx, repoID, r)
 	}
 	if err != nil {
-		return Review{}, failed(span, "reading the review", err)
+		return Review{}, recordFailure(span, "reading the review", err)
 	}
 	return r, nil
 }
@@ -213,12 +213,12 @@ func (s *Service) SubmitReview(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha),
 		attribute.String("cobranch.review.state", string(in.State)))
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
-		return Review{}, failed(span, "submitting the review", err)
+		return Review{}, recordFailure(span, "submitting the review", err)
 	}
 	for _, perm := range permsToReview(in) {
-		if !slices.Contains(held, perm) {
+		if !slices.Contains(permissions, perm) {
 			return Review{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, perm)
 		}
 	}
@@ -229,18 +229,18 @@ func (s *Service) SubmitReview(ctx context.Context, v Viewer, repoID uuid.UUID, 
 		return Review{}, err
 	}
 	if err := s.checkComments(ctx, repoID, in); err != nil {
-		return Review{}, failed(span, "submitting the review", err)
+		return Review{}, recordFailure(span, "submitting the review", err)
 	}
 	// Rendered first, so a failure to render leaves nothing submitted, as every failure does.
-	rendered, err := s.renderReview(ctx, repoID, Review{SHA: sha, Body: in.Body})
+	review, err := s.renderReview(ctx, repoID, Review{SHA: sha, Body: in.Body})
 	if err != nil {
-		return Review{}, failed(span, "submitting the review", err)
+		return Review{}, recordFailure(span, "submitting the review", err)
 	}
 	r, err := s.store.SubmitReview(ctx, v.ID, repoID, sha, in)
 	if err != nil {
-		return Review{}, failed(span, "submitting the review", err)
+		return Review{}, recordFailure(span, "submitting the review", err)
 	}
-	r.HTML = rendered.HTML
+	r.HTML = review.HTML
 	return r, nil
 }
 

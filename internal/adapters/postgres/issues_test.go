@@ -250,7 +250,7 @@ func TestIssueStoreAssigneeAndRepository(t *testing.T) {
 	t.Parallel()
 	f := newIssueFixture(t)
 	ctx := context.Background()
-	if p, err := f.is.Assignee(ctx, f.acme.ID, f.max); err != nil || p.ID != f.max || p.DisplayName == "" || p.Agent {
+	if p, err := f.is.Assignee(ctx, f.acme.ID, f.max); err != nil || p.ID != f.max || p.DisplayName == "" || p.IsAgent {
 		t.Errorf("Assignee(Max) = %+v, %v", p, err)
 	}
 	if _, err := f.is.Assignee(ctx, f.acme.ID, f.nia); !errors.Is(err, issues.ErrNotFound) {
@@ -305,7 +305,7 @@ func TestIssueStoreActivityTasks(t *testing.T) {
 		if e.Task != nil {
 			word += fmt.Sprintf(" #%d %s %v", e.Task.Number, e.Task.Branch, e.Task.RepoID == f.website.ID)
 		}
-		if e.Actor != nil && e.Actor.Agent {
+		if e.Actor != nil && e.Actor.IsAgent {
 			word += " by " + e.Actor.DisplayName
 		}
 		got = append(got, word)

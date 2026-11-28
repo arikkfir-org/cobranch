@@ -288,13 +288,13 @@ func (r MergeRequest) Domain() code.MergeRequest {
 }
 
 // MergedOf is m as the internal call carries it.
-func MergedOf(m code.Merged) Merged {
+func MergedOf(m code.MergeResult) Merged {
 	return Merged{Base: m.Base, Head: m.Head, Commit: m.Commit}
 }
 
 // Domain is the domain's merge.
-func (m Merged) Domain() code.Merged {
-	return code.Merged{Base: m.Base, Head: m.Head, Commit: m.Commit}
+func (m Merged) Domain() code.MergeResult {
+	return code.MergeResult{Base: m.Base, Head: m.Head, Commit: m.Commit}
 }
 
 // DeleteRequest is a branch deletion the internal call asks the Git server to record: code.DeleteRequest.

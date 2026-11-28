@@ -26,7 +26,7 @@ func withEnvironments(next func(*orgFixture) *auth.Authentication) func(*orgFixt
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: productionID, Target: code.Principal{ID: uuid.New(), DisplayName: "production"},
 			Branch: "main", Namespace: "shop", Revision: shaOf("b"), SyncedAt: &at, Sync: code.OutOfSync, Health: code.Healthy, CreatedAt: at})
 		f.codeStore.AddEnvironment(f.website.ID, code.Environment{ID: previewID, Target: code.Principal{ID: uuid.New(), DisplayName: "previews"},
-			Branch: "feature/login", Cluster: &cluster, Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
+			Branch: "feature/login", ClusterSecretID: &cluster, Namespace: "shop-feature-login", Sync: code.OutOfSync, Health: code.Unknown, CreatedAt: at})
 		for _, d := range []code.Delivery{
 			{EnvironmentID: productionID, SHA: shaOf("b"), State: code.DeliverySucceeded, EndedAt: &at},
 			{EnvironmentID: productionID, SHA: shaOf("c"), State: code.DeliveryQueued},
@@ -122,12 +122,12 @@ func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *a
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][1]
 		e.URL, e.Renders = "https://feature-login.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}, {Kind: "kustomize", Path: "deploy/previews"}}
-		f.codeStore.Clusters = []code.ClusterSecret{{ID: *e.Cluster, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "previews-gke"}}
+		f.codeStore.Clusters = []code.ClusterSecret{{ID: *e.ClusterSecretID, OrgID: f.acme.ID, RepoID: &f.website.ID, Name: "previews-gke"}}
 		f.codeStore.Objects[productionID] = []code.EnvironmentObject{
 			{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "shop", Name: "api", Health: code.Progressing, Message: "Ready: 1/2",
-				Ready: "1/2", CreatedAt: &created, Delivery: 1},
+				Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1},
 			{Version: "v1", Kind: "Service", Namespace: "shop", Name: "api", Health: code.Healthy}}
-		f.codeStore.Targets[f.website.ID] = []code.Target{{Name: "previews", Branches: []string{"feature/**"}, Cluster: e.Cluster,
+		f.codeStore.Targets[f.website.ID] = []code.Target{{Name: "previews", Branches: []string{"feature/**"}, ClusterSecretID: e.ClusterSecretID,
 			Namespace: "shop-${branch.slug}", URL: "https://${branch.slug}.example.com"}}
 		f.codeStore.AddDelivery(f.website.ID, code.Delivery{EnvironmentID: productionID, Kind: code.Resync, SHA: shaOf("b"),
 			Trigger: code.TriggeredBySchedule, State: code.DeliverySucceeded})

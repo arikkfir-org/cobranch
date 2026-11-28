@@ -24,7 +24,7 @@ type Labels interface {
 
 // labelOf is l as the API shows it.
 func labelOf(l issues.Label) Label {
-	return Label{Id: l.ID, Name: l.Name, Color: LabelColor(l.Color), Description: l.Description, Issues: l.Issues, CreatedAt: l.CreatedAt.UTC(),
+	return Label{Id: l.ID, Name: l.Name, Color: LabelColor(l.Color), Description: l.Description, Issues: l.IssueCount, CreatedAt: l.CreatedAt.UTC(),
 		UpdatedAt: l.UpdatedAt.UTC(), Version: l.Version}
 }
 
@@ -36,7 +36,7 @@ func issueLabel(l issues.IssueLabel) IssueLabel {
 // labelTag is a label's ETag: its version and how many issues carry it, quoted, since labelling an issue changes the
 // label's count but not its version.
 func labelTag(l issues.Label) string {
-	return `"` + strconv.FormatInt(l.Version, 10) + "-" + strconv.FormatInt(int64(l.Issues), 10) + `"`
+	return `"` + strconv.FormatInt(l.Version, 10) + "-" + strconv.FormatInt(int64(l.IssueCount), 10) + `"`
 }
 
 // labelMatch is the version of a label that If-Match names, by the version its ETag starts with: 428 without one,

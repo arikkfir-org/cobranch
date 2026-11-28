@@ -33,7 +33,7 @@ func (s *GitStore) Compact(ctx context.Context, repoID uuid.UUID, pack git.Pack,
 		if err != nil {
 			return fmt.Errorf("locking the repository: %w", err)
 		}
-		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: repoID, Name: pack.Name, OrgID: orgID, Upload: pack.Upload,
+		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: repoID, Name: pack.Name, OrgID: orgID, Upload: pack.UploadID,
 			Size: pack.Size, Objects: pack.Objects}); err != nil {
 			return fmt.Errorf("listing the pack: %w", err)
 		}
@@ -48,22 +48,22 @@ func (s *GitStore) Compact(ctx context.Context, repoID uuid.UUID, pack git.Pack,
 	})
 }
 
-// Superseded lists the packs superseded before the time (git.PackStore).
-func (s *GitStore) Superseded(ctx context.Context, before time.Time) ([]git.Superseded, error) {
+// SupersededPacks lists the packs superseded before the time (git.PackStore).
+func (s *GitStore) SupersededPacks(ctx context.Context, before time.Time) ([]git.SupersededPack, error) {
 	rows, err := s.db.Everywhere(maintenance).SupersededPacks(ctx, before)
 	if err != nil {
 		return nil, fmt.Errorf("listing packs superseded before %s: %w", before, err)
 	}
-	packs := make([]git.Superseded, 0, len(rows))
+	packs := make([]git.SupersededPack, 0, len(rows))
 	for _, r := range rows {
-		packs = append(packs, git.Superseded{RepoID: r.RepoID, Pack: git.Pack{Name: r.Name, Upload: r.Upload}})
+		packs = append(packs, git.SupersededPack{RepoID: r.RepoID, Pack: git.Pack{Name: r.Name, UploadID: r.Upload}})
 	}
 	return packs, nil
 }
 
 // Forget deletes a superseded pack's row, unless a push made it active again (git.PackStore).
-func (s *GitStore) Forget(ctx context.Context, p git.Superseded) error {
-	if err := s.db.Everywhere(maintenance).ForgetPack(ctx, p.RepoID, p.Pack.Name, p.Pack.Upload); err != nil {
+func (s *GitStore) Forget(ctx context.Context, p git.SupersededPack) error {
+	if err := s.db.Everywhere(maintenance).ForgetPack(ctx, p.RepoID, p.Pack.Name, p.Pack.UploadID); err != nil {
 		return fmt.Errorf("forgetting pack %s of repository %s: %w", p.Pack.Name, p.RepoID, err)
 	}
 	return nil

@@ -136,7 +136,7 @@ func TestSubmitReviewComments(t *testing.T) {
 // checkSubmitted checks that got is v's review in of commit at, by a person when wantPerson, and that a Reader finds it.
 func checkSubmitted(t *testing.T, f *annotators, v code.Viewer, at string, in code.ReviewInput, wantPerson bool, got code.Review) {
 	t.Helper()
-	if got.State != in.State || got.Body != in.Body || got.SHA != at || got.Reviewer == nil || got.Reviewer.ID != v.ID || got.Person != wantPerson {
+	if got.State != in.State || got.Body != in.Body || got.SHA != at || got.Reviewer == nil || got.Reviewer.ID != v.ID || got.ByPerson != wantPerson {
 		t.Errorf("SubmitReview() = %+v", got)
 	}
 	page, err := f.service.Reviews(t.Context(), f.rae, f.repo, at, code.ReviewQuery{})

@@ -148,7 +148,7 @@ func TestCodeStoreRequestReview(t *testing.T) {
 	giveReviewerModel(t, f, f.acme.ID)
 	f.push(t, refs(repo, f.nia, []git.RefUpdate{{Name: "refs/heads/outside", Old: git.ZeroSHA, New: shaB}}, commit(shaB, olivia, shaA)))
 	got, err := f.c.RequestReview(ctx, f.max, repo, "outside")
-	if err != nil || got != (code.AIReview{Task: 2, State: code.ReviewQueued}) {
+	if err != nil || got != (code.AIReview{TaskNumber: 2, State: code.ReviewQueued}) {
 		t.Fatalf("RequestReview() = %+v, %v, want task 2, queued", got, err)
 	}
 	want := []string{"#1 outside@b cancelled: Another review was asked for.", "#2 outside@b queued"}

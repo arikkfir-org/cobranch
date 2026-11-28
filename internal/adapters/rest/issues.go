@@ -137,7 +137,7 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 	}, func(page issues.Page) (ListIssuesResponseObject, bool, error) {
 		out := ListIssues200JSONResponse{}
 		out.Body.Issues = mapAll(page.Issues, issueOf)
-		out.Body.Counts = IssueCounts{Open: page.Open, Closed: page.Closed}
+		out.Body.Counts = IssueCounts{Open: page.OpenCount, Closed: page.ClosedCount}
 		if page.Next != "" {
 			link := `<?` + nextIssues(req.Params, page.Next).Encode() + `>; rel="next"`
 			out.Headers.Link = &link
@@ -396,7 +396,7 @@ func issueEvent(e issues.Event) IssueEvent {
 	if b := e.Branch; b != nil {
 		out.Branch = &IssueEventBranch{LinkedBy: LinkedBy(b.LinkedBy)}
 		if b.Name != "" {
-			out.Branch.Repository, out.Branch.Name = &b.Repository, &b.Name
+			out.Branch.Repository, out.Branch.Name = &b.RepositorySlug, &b.Name
 		}
 	}
 	if t := e.Task; t != nil {

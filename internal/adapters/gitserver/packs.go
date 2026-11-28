@@ -57,7 +57,7 @@ func (p *Packs) Repack(ctx context.Context, repoID uuid.UUID, snapshot git.Snaps
 	packDir := filepath.Join(dir, "objects", "pack")
 	for _, pack := range snapshot.Packs {
 		for _, suffix := range packFiles {
-			if _, err := fetch(ctx, p.bucket, packKey(repoID, pack.Upload, pack.Name+suffix), filepath.Join(packDir, pack.Name+suffix)); err != nil {
+			if _, err := fetch(ctx, p.bucket, packKey(repoID, pack.UploadID, pack.Name+suffix), filepath.Join(packDir, pack.Name+suffix)); err != nil {
 				return git.Pack{}, err
 			}
 		}
@@ -96,13 +96,13 @@ func (p *Packs) Uploads(ctx context.Context) ([]git.Upload, error) {
 			continue
 		}
 		if i, ok := seen[upload]; ok {
-			if obj.ModTime.After(uploads[i].Written) {
-				uploads[i].Written = obj.ModTime
+			if obj.ModTime.After(uploads[i].WrittenAt) {
+				uploads[i].WrittenAt = obj.ModTime
 			}
 			continue
 		}
 		seen[upload] = len(uploads)
-		uploads = append(uploads, git.Upload{RepoID: repoID, ID: upload, Written: obj.ModTime})
+		uploads = append(uploads, git.Upload{RepoID: repoID, ID: upload, WrittenAt: obj.ModTime})
 	}
 }
 

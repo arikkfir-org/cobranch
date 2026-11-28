@@ -146,11 +146,11 @@ func (s *Service) Record(ctx context.Context, push Push) (Answer, error) {
 		return Answer{}, fmt.Errorf("reading the limits of push %s: %w", push.ID, err)
 	}
 	err := s.record(ctx, push)
-	var stale *StaleError
+	var staleErr *StaleError
 	var refused *RefusedError
 	switch {
-	case errors.As(err, &stale):
-		return Answer{Message: stale.Error(), Stale: true}, nil
+	case errors.As(err, &staleErr):
+		return Answer{Message: staleErr.Error(), Stale: true}, nil
 	case errors.As(err, &refused):
 		return Answer{Message: refused.Message}, nil
 	case err != nil:
@@ -200,9 +200,9 @@ func (s *Service) record(ctx context.Context, push Push) error {
 		if err == nil {
 			return nil
 		}
-		var stale *StaleError
+		var staleErr *StaleError
 		var refused *RefusedError
-		if errors.As(err, &stale) || errors.As(err, &refused) || errors.Is(err, ErrNotFound) {
+		if errors.As(err, &staleErr) || errors.As(err, &refused) || errors.Is(err, ErrNotFound) {
 			return fmt.Errorf("the store refused it: %w", err)
 		}
 	}

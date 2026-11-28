@@ -19,7 +19,7 @@ var testUpload = uuid.MustParse("01a19711-0000-7000-8000-000000000001")
 
 // testPack is the test pack of that name.
 func testPack(name string) git.Pack {
-	return git.Pack{Name: name, Upload: testUpload}
+	return git.Pack{Name: name, UploadID: testUpload}
 }
 
 // newTestCache is a cache of limit bytes over a file:// bucket that holds packs, each of its repositories' packs

@@ -122,7 +122,7 @@ func (tt mergeCase) fixture() *mergeFixture {
 }
 
 // check checks the merge the Git server was asked for, none when tt expects an error, and what the merge answered.
-func (tt mergeCase) check(t *testing.T, f *mergeFixture, merged code.Merged) {
+func (tt mergeCase) check(t *testing.T, f *mergeFixture, merged code.MergeResult) {
 	t.Helper()
 	if tt.want == nil {
 		if len(f.objects.Merges) != 0 {

@@ -57,9 +57,9 @@ func (s ReviewTaskState) Open() bool {
 // AIReview is the AI reviewer's latest task for a branch's head: its number among its organization's tasks, its
 // state and why it is there, for one that waits or ended without a review.
 type AIReview struct {
-	Task   int64
-	State  ReviewTaskState
-	Reason string
+	TaskNumber int64
+	State      ReviewTaskState
+	Reason     string
 }
 
 // ReviewInstructions is what a review task asks of the AI reviewer, beside its built-in instructions and the
@@ -87,11 +87,11 @@ func (s *Service) RequestReview(ctx context.Context, v Viewer, repoID uuid.UUID,
 	ctx, span := tracer.Start(ctx, "code.Service.RequestReview")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
-		return AIReview{}, failed(span, "requesting a review", err)
+		return AIReview{}, recordFailure(span, "requesting a review", err)
 	}
-	if !slices.Contains(held, repos.PermPush) {
+	if !slices.Contains(permissions, repos.PermPush) {
 		return AIReview{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermPush)
 	}
 	if branch == git.DefaultBranch {
@@ -99,7 +99,7 @@ func (s *Service) RequestReview(ctx context.Context, v Viewer, repoID uuid.UUID,
 	}
 	r, err := s.store.RequestReview(ctx, v.ID, repoID, branch)
 	if err != nil {
-		return AIReview{}, failed(span, "requesting a review", err)
+		return AIReview{}, recordFailure(span, "requesting a review", err)
 	}
 	return r, nil
 }

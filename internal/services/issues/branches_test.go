@@ -42,7 +42,7 @@ func TestNamed(t *testing.T) {
 		{"acme-42٣", "ACME", 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := issues.Named(tc.name, tc.key)
+			got, ok := issues.IssueNumberIn(tc.name, tc.key)
 			if got != tc.want || ok != tc.ok {
 				t.Fatalf("Named(%q, %q) = %d, %v, want %d, %v", tc.name, tc.key, got, ok, tc.want, tc.ok)
 			}

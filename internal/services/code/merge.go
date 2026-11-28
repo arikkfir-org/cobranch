@@ -52,9 +52,9 @@ type Merger struct {
 	Email string
 }
 
-// Merged is a merge the Git server recorded: the branch it merged into, the head it merged, and the commit the base
+// MergeResult is a merge the Git server recorded: the branch it merged into, the head it merged, and the commit the base
 // is at now, the merge commit or, for a fast-forward, the head.
-type Merged struct {
+type MergeResult struct {
 	Base   string
 	Head   string
 	Commit string
@@ -92,43 +92,43 @@ const (
 // asking Cobranch"). It takes repo.merge, and repo.bypass for a branch that isn't Ready, which it also passes the
 // requirements of main's /cobranch.yaml. A head the branch has moved from, or a branch or a main that moved while the
 // Git server built the merge, is ErrBranchMoved; a merge Cobranch won't make is a *MergeError.
-func (s *Service) Merge(ctx context.Context, v Viewer, repoID uuid.UUID, name string, in MergeInput) (Merged, error) {
+func (s *Service) Merge(ctx context.Context, v Viewer, repoID uuid.UUID, name string, in MergeInput) (MergeResult, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Merge")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name),
 		attribute.String("cobranch.merge.method", string(in.Method)))
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
-		return Merged{}, failed(span, "merging the branch", err)
+		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
-	if !slices.Contains(held, repos.PermMerge) {
-		return Merged{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermMerge)
+	if !slices.Contains(permissions, repos.PermMerge) {
+		return MergeResult{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermMerge)
 	}
 	if err := validateMerge(in); err != nil {
-		return Merged{}, err
+		return MergeResult{}, err
 	}
 	b, err := s.store.Branch(ctx, repoID, name)
 	if err != nil {
-		return Merged{}, failed(span, "merging the branch", err)
+		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
 	linear, err := s.linearHistory(ctx, repoID, b)
 	if err != nil {
-		return Merged{}, failed(span, "merging the branch", err)
+		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
-	req, err := mergeRequest(b, in, linear, slices.Contains(held, repos.PermBypass))
+	req, err := mergeRequest(b, in, linear, slices.Contains(permissions, repos.PermBypass))
 	if err != nil {
-		return Merged{}, err
+		return MergeResult{}, err
 	}
 	req.By = merger(v)
-	merged, err := s.objects.Merge(ctx, repoID, req)
+	mergeResult, err := s.objects.Merge(ctx, repoID, req)
 	var refused *MergeError
 	if errors.As(err, &refused) || errors.Is(err, ErrBranchMoved) {
-		return Merged{}, fmt.Errorf("merging %s: %w", name, err)
+		return MergeResult{}, fmt.Errorf("merging %s: %w", name, err)
 	}
 	if err != nil {
-		return Merged{}, failed(span, "merging the branch", err)
+		return MergeResult{}, recordFailure(span, "merging the branch", err)
 	}
-	return merged, nil
+	return mergeResult, nil
 }
 
 // validateMerge checks what a merge's input says: a head that names an object, and a method there is.

@@ -30,7 +30,7 @@ func (s *Service) Blame(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pa
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
 	if err := s.check(ctx, v, repoID, ref, path); err != nil {
-		return FileBlame{}, failed(span, "reading the file's blame", err)
+		return FileBlame{}, recordFailure(span, "reading the file's blame", err)
 	}
 	if path == "" {
 		return FileBlame{}, ErrNotBlob
@@ -38,7 +38,7 @@ func (s *Service) Blame(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pa
 	// The file's first bytes tell whether it has text to blame; its commit pins the blame to the same file.
 	blob, err := s.objects.Blob(ctx, repoID, ref, path, binaryProbe)
 	if err != nil {
-		return FileBlame{}, failed(span, "reading the file's blame", err)
+		return FileBlame{}, recordFailure(span, "reading the file's blame", err)
 	}
 	if blob.Kind != KindBlob || blob.Size > MaxText || Binary(blob.Content, blob.Truncated) {
 		return FileBlame{}, &orgs.ValidationError{Field: "path", Code: "path.text",
@@ -46,14 +46,14 @@ func (s *Service) Blame(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pa
 	}
 	blame, err := s.objects.Blame(ctx, repoID, blob.Commit, path)
 	if err != nil {
-		return FileBlame{}, failed(span, "reading the file's blame", err)
+		return FileBlame{}, recordFailure(span, "reading the file's blame", err)
 	}
 	out, err := s.recordedBlame(ctx, repoID, blame)
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, out.Commits)
 	}
 	if err != nil {
-		return FileBlame{}, failed(span, "reading the file's blame", err)
+		return FileBlame{}, recordFailure(span, "reading the file's blame", err)
 	}
 	return out, nil
 }

@@ -102,13 +102,13 @@ func TestClusterNames(t *testing.T) {
 			org := f.orgs.Repos[f.repo]
 			f.store.Clusters = []code.ClusterSecret{{ID: repoSecret, OrgID: org, RepoID: &f.repo, Name: "prod-gke"},
 				{ID: orgSecret, OrgID: org, Name: "staging-gke"}}
-			f.store.Targets[f.repo] = []code.Target{{Name: "production", Branches: []string{"main"}, Cluster: &repoSecret, Namespace: "shop"},
-				{Name: "staging", Branches: []string{"main"}, Cluster: &orgSecret, Namespace: "shop-staging"},
+			f.store.Targets[f.repo] = []code.Target{{Name: "production", Branches: []string{"main"}, ClusterSecretID: &repoSecret, Namespace: "shop"},
+				{Name: "staging", Branches: []string{"main"}, ClusterSecretID: &orgSecret, Namespace: "shop-staging"},
 				{Name: "preview", Branches: []string{"feature/**"}, Namespace: "shop-${branch.slug}"}}
 			f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "production"}, Branch: "main",
-				Cluster: &repoSecret, Namespace: "shop"})
+				ClusterSecretID: &repoSecret, Namespace: "shop"})
 			f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "staging"}, Branch: "main",
-				Cluster: &orgSecret, Namespace: "shop-staging"})
+				ClusterSecretID: &orgSecret, Namespace: "shop-staging"})
 			targets, err := f.service.DeliveryTargets(context.Background(), f.max, f.repo)
 			if err != nil {
 				t.Fatal(err)
@@ -223,9 +223,9 @@ func TestEnvironmentObjects(t *testing.T) {
 			env := f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "preview"},
 				Branch: "feature/x", Namespace: "website-feature-x"})
 			f.store.Objects[env.ID] = []code.EnvironmentObject{
-				{Version: "v1", Kind: "Service", Namespace: "website-feature-x", Name: "api", Health: code.Healthy, CreatedAt: &created, Delivery: 1},
+				{Version: "v1", Kind: "Service", Namespace: "website-feature-x", Name: "api", Health: code.Healthy, CreatedAt: &created, DeliveryNumber: 1},
 				{Group: "apps", Version: "v1", Kind: "Deployment", Namespace: "website-feature-x", Name: "api", Health: code.Progressing,
-					Message: "Ready: 1/2", Ready: "1/2", CreatedAt: &created, Delivery: 1}}
+					Message: "Ready: 1/2", Ready: "1/2", CreatedAt: &created, DeliveryNumber: 1}}
 			id := env.ID
 			if tt.other {
 				id = uuid.New()

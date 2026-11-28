@@ -80,8 +80,8 @@ func ParsePriority(name string) (Priority, error) {
 type Principal struct {
 	ID          uuid.UUID
 	DisplayName string
-	// Agent is whether it is one of the organization's agents, whom assigning the issue hands it as a task.
-	Agent bool
+	// IsAgent is whether it is one of the organization's agents, whom assigning the issue hands it as a task.
+	IsAgent bool
 }
 
 // Task is the task an issue's agent assignee works on it in: the newest its assignment gave the agent.
@@ -201,8 +201,8 @@ const (
 type Page struct {
 	Issues []Issue
 	Next   string
-	// Open and Closed count the issues the filter matches in every state, open and closed: those its tabs offer.
-	Open, Closed int
+	// OpenCount and ClosedCount count the issues the filter matches in every state, open and closed: those its tabs offer.
+	OpenCount, ClosedCount int
 }
 
 // Query is a Filter as the store runs it: its states and text resolved, and its cursor decoded into the number the

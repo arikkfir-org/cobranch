@@ -61,8 +61,8 @@ func (s *Service) History(ctx context.Context, v Viewer, repoID uuid.UUID, q His
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", q.Branch),
 		attribute.String("cobranch.ref", q.Ref), attribute.String("cobranch.path", q.Path), attribute.String("cobranch.parents", string(q.Parents)),
 		attribute.Bool("cobranch.history.query", q.Query != ""))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Page{}, failed(span, "reading the history", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Page{}, recordFailure(span, "reading the history", err)
 	}
 	size, err := pageSize(q.Limit)
 	if err != nil {
@@ -90,7 +90,7 @@ func (s *Service) History(ctx context.Context, v Viewer, repoID uuid.UUID, q His
 		err = s.renderCommits(ctx, repoID, page.Commits)
 	}
 	if err != nil {
-		return Page{}, failed(span, "reading the history", err)
+		return Page{}, recordFailure(span, "reading the history", err)
 	}
 	return page, nil
 }

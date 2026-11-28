@@ -50,7 +50,7 @@ func person(name, email string) git.Person {
 func pushOf(repo uuid.UUID, pusher uuid.UUID, pack string, updates []git.RefUpdate, commits ...git.Commit) git.Push {
 	p := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo, PusherID: pusher, Transport: git.TransportHTTPS, Updates: updates, Commits: commits, ReceivedAt: now}
 	if pack != "" {
-		p.Pack = &git.Pack{Name: pack, Upload: uuid.Must(uuid.NewV7()), Size: 100, Objects: int64(len(commits)) * 3}
+		p.Pack = &git.Pack{Name: pack, UploadID: uuid.Must(uuid.NewV7()), Size: 100, Objects: int64(len(commits)) * 3}
 	}
 	return p
 }
@@ -93,7 +93,7 @@ func TestGitStoreRecord(t *testing.T) {
 		t.Errorf("the push worker processed %d pushes, want 1", n)
 	}
 	snapshot, err := f.g.Snapshot(ctx, f.website.ID)
-	if err != nil || len(snapshot.Refs) != 1 || snapshot.Refs[0] != (git.Ref{Name: "refs/heads/main", SHA: shaA}) || len(snapshot.Packs) != 1 || snapshot.Packs[0] != (git.Pack{Name: "pack-1", Upload: first.Pack.Upload}) {
+	if err != nil || len(snapshot.Refs) != 1 || snapshot.Refs[0] != (git.Ref{Name: "refs/heads/main", SHA: shaA}) || len(snapshot.Packs) != 1 || snapshot.Packs[0] != (git.Pack{Name: "pack-1", UploadID: first.Pack.UploadID}) {
 		t.Errorf("Snapshot() = %+v, %v", snapshot, err)
 	}
 	for query, want := range map[string]int{
@@ -173,15 +173,15 @@ func TestGitStorePackAgain(t *testing.T) {
 		supersede  bool
 		wantUpload uuid.UUID
 	}{
-		{name: "a first push", push: first, wantUpload: first.Pack.Upload},
+		{name: "a first push", push: first, wantUpload: first.Pack.UploadID},
 		{name: "deleting the branch", push: pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/feature", Old: shaA, New: git.ZeroSHA}}),
-			wantUpload: first.Pack.Upload},
+			wantUpload: first.Pack.UploadID},
 		// The active pack keeps the upload it lists, whose files fetches may be reading; the new upload's go unlisted.
 		{name: "pushing it again", push: pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/feature", Old: git.ZeroSHA, New: shaA}}),
-			wantUpload: first.Pack.Upload},
+			wantUpload: first.Pack.UploadID},
 		// A pack compaction superseded turns active again with the new upload: maintenance may be deleting the old one's
 		// files.
-		{name: "pushing a superseded pack", push: again, supersede: true, wantUpload: again.Pack.Upload},
+		{name: "pushing a superseded pack", push: again, supersede: true, wantUpload: again.Pack.UploadID},
 	}
 	for _, step := range steps {
 		if step.supersede {
@@ -193,7 +193,7 @@ func TestGitStorePackAgain(t *testing.T) {
 			t.Fatalf("%s: Record() = %v", step.name, err)
 		}
 		snapshot, err := f.g.Snapshot(ctx, f.website.ID)
-		if err != nil || len(snapshot.Packs) != 1 || snapshot.Packs[0] != (git.Pack{Name: "pack-1", Upload: step.wantUpload}) {
+		if err != nil || len(snapshot.Packs) != 1 || snapshot.Packs[0] != (git.Pack{Name: "pack-1", UploadID: step.wantUpload}) {
 			t.Errorf("%s: Snapshot() = %+v, %v, want pack-1 active in upload %s", step.name, snapshot, err, step.wantUpload)
 		}
 	}

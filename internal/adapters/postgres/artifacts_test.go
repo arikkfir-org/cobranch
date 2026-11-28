@@ -38,9 +38,9 @@ func (f *artifactFixture) create(t *testing.T, actor uuid.UUID, title string, re
 	if task != uuid.Nil {
 		a.Agent.ID = actor
 	}
-	got, err := f.store.Create(context.Background(), actor, artifacts.New{Artifact: a,
+	got, err := f.store.Create(context.Background(), actor, artifacts.NewArtifact{Artifact: a,
 		First:  artifacts.VersionInput{ID: id, MediaType: artifacts.MediaMarkdown, Body: "# " + title + "\n", Note: "first"},
-		Owners: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}})
+		Grants: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func (f *artifactFixture) checkCreated(t *testing.T, plan artifacts.Artifact) {
 		plan.Owner.DisplayName == "" || plan.Agent.ID != uuid.Nil || plan.Branch != "" {
 		t.Errorf("Create() = %+v", plan)
 	}
-	dup := artifacts.New{Artifact: plan, First: artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaMarkdown, Body: "x"}}
+	dup := artifacts.NewArtifact{Artifact: plan, First: artifacts.VersionInput{ID: v7(), MediaType: artifacts.MediaMarkdown, Body: "x"}}
 	if _, err := f.store.Create(ctx, f.olivia, dup); !errors.Is(err, artifacts.ErrExists) {
 		t.Errorf("Create() of a taken ID = %v, want %v", err, artifacts.ErrExists)
 	}
@@ -220,11 +220,11 @@ func TestArtifactPermissions(t *testing.T) {
 	f.holds(t, "a Member, when Acme's readers view it", f.max, plan.ID, "artifacts.read")
 	f.holds(t, "Scout, when website's readers edit it", f.scout.ID, plan.ID, "artifacts.read", "artifacts.write")
 	for permission, want := range map[string][]uuid.UUID{"artifacts.read": {plan.ID}, "artifacts.write": nil} {
-		if got, err := f.store.With(ctx, f.max, f.acme.ID, f.website.ID, permission); err != nil || !slices.Equal(got, want) {
+		if got, err := f.store.IDsWith(ctx, f.max, f.acme.ID, f.website.ID, permission); err != nil || !slices.Equal(got, want) {
 			t.Errorf("With(Max, %s) = %v, %v, want %v", permission, got, err, want)
 		}
 	}
-	if got, err := f.store.With(ctx, f.scout.ID, f.acme.ID, f.website.ID, "artifacts.write"); err != nil || !slices.Equal(got, []uuid.UUID{plan.ID}) {
+	if got, err := f.store.IDsWith(ctx, f.scout.ID, f.acme.ID, f.website.ID, "artifacts.write"); err != nil || !slices.Equal(got, []uuid.UUID{plan.ID}) {
 		t.Errorf("With(Scout, artifacts.write) = %v, %v", got, err)
 	}
 	f.audiences(t, plan, artifacts.ReachNone, artifacts.ReachNone)
@@ -282,9 +282,9 @@ func (f *artifactFixture) unattached(t *testing.T, actor uuid.UUID, title string
 	id := v7()
 	a := artifacts.Artifact{ID: id, OrgID: f.acme.ID, Owner: artifacts.Principal{ID: actor}, Title: title, Kind: artifacts.KindDocument,
 		RepositoryAccess: artifacts.ReachNone, OrganizationAccess: artifacts.ReachNone}
-	got, err := f.store.Create(context.Background(), actor, artifacts.New{Artifact: a,
+	got, err := f.store.Create(context.Background(), actor, artifacts.NewArtifact{Artifact: a,
 		First:  artifacts.VersionInput{ID: id, MediaType: artifacts.MediaMarkdown, Body: "# " + title + "\n"},
-		Owners: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}})
+		Grants: []artifacts.NewGrant{{PrincipalID: actor, RoleID: auth.RoleArtifactOwner}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func (f *artifactFixture) unattached(t *testing.T, actor uuid.UUID, title string
 // with fails t, naming what, unless the organization's artifacts where principal holds permission are want.
 func (f *artifactFixture) with(t *testing.T, what string, principal uuid.UUID, permission string, want ...uuid.UUID) {
 	t.Helper()
-	got, err := f.store.With(context.Background(), principal, f.acme.ID, uuid.Nil, permission)
+	got, err := f.store.IDsWith(context.Background(), principal, f.acme.ID, uuid.Nil, permission)
 	slices.SortFunc(want, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("%s: With(%s) = %v (%v), want %v", what, permission, got, err, want)
@@ -316,7 +316,7 @@ func TestArtifactsOfNoRepository(t *testing.T) {
 	f.with(t, "its owner", f.max, "artifacts.list", notes.ID)
 	f.with(t, "the organization's Owner", f.olivia, "artifacts.list", plan.ID)
 	f.with(t, "the organization's Owner", f.olivia, "artifacts.read", plan.ID)
-	if got, err := f.store.With(ctx, f.olivia, f.acme.ID, f.secret.ID, "artifacts.read"); err != nil || len(got) != 0 {
+	if got, err := f.store.IDsWith(ctx, f.olivia, f.acme.ID, f.secret.ID, "artifacts.read"); err != nil || len(got) != 0 {
 		t.Errorf("With(another repository) = %v, %v", got, err)
 	}
 

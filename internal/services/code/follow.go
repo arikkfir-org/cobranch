@@ -28,7 +28,7 @@ func (s *Service) FollowAttention(ctx context.Context, v Viewer, orgID uuid.UUID
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
 	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Attention, error) { return s.Attention(ctx, v, orgID) }, orgID)
-	return list, failed(span, "following the branches that need the viewer", err)
+	return list, recordFailure(span, "following the branches that need the viewer", err)
 }
 
 // FollowActivity sends the page of what happened in the organization that Activity lists before the cursor at once,
@@ -41,7 +41,7 @@ func (s *Service) FollowActivity(ctx context.Context, v Viewer, orgID uuid.UUID,
 	page, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (ActivityPage, error) {
 		return s.Activity(ctx, v, orgID, before, limit)
 	}, orgID)
-	return page, failed(span, "following the activity", err)
+	return page, recordFailure(span, "following the activity", err)
 }
 
 // FollowBranches sends the repository's live branches, as Branches lists them, at once, then again each time they
@@ -55,7 +55,7 @@ func (s *Service) FollowBranches(ctx context.Context, v Viewer, repoID uuid.UUID
 		branches, err := s.Branches(ctx, v, repoID)
 		return branches, gone(err)
 	}, repoID)
-	return list, failed(span, "following the branches", err)
+	return list, recordFailure(span, "following the branches", err)
 }
 
 // FollowBranch sends one of the repository's live branches, as Branch answers it, at once, then again each time it
@@ -69,7 +69,7 @@ func (s *Service) FollowBranch(ctx context.Context, v Viewer, repoID uuid.UUID, 
 		b, err := s.Branch(ctx, v, repoID, name)
 		return b, gone(err)
 	}, repoID)
-	return b, failed(span, "following the branch", err)
+	return b, recordFailure(span, "following the branch", err)
 }
 
 // FollowHistory sends the page of history q asks for, as History answers it, at once, then again each time it changes
@@ -83,7 +83,7 @@ func (s *Service) FollowHistory(ctx context.Context, v Viewer, repoID uuid.UUID,
 		page, err := s.History(ctx, v, repoID, q)
 		return page, gone(err)
 	}, repoID)
-	return page, failed(span, "following the history", err)
+	return page, recordFailure(span, "following the history", err)
 }
 
 // FollowRuns sends the page of the repository's runs q asks for, as Runs lists them, at once, then again each time it
@@ -97,7 +97,7 @@ func (s *Service) FollowRuns(ctx context.Context, v Viewer, repoID uuid.UUID, q 
 		page, err := s.Runs(ctx, v, repoID, q)
 		return page, gone(err)
 	}, repoID)
-	return page, failed(span, "following the runs", err)
+	return page, recordFailure(span, "following the runs", err)
 }
 
 // FollowAnnotations sends the annotations on one of the repository's commits, as Annotations lists them, at once, then
@@ -111,7 +111,7 @@ func (s *Service) FollowAnnotations(ctx context.Context, v Viewer, repoID uuid.U
 		list, err := s.Annotations(ctx, v, repoID, sha)
 		return list, gone(err)
 	}, repoID)
-	return list, failed(span, "following the annotations", err)
+	return list, recordFailure(span, "following the annotations", err)
 }
 
 // FollowReviews sends the page of the reviews on one of the repository's commits that q asks for, as Reviews lists
@@ -125,7 +125,7 @@ func (s *Service) FollowReviews(ctx context.Context, v Viewer, repoID uuid.UUID,
 		page, err := s.Reviews(ctx, v, repoID, sha, q)
 		return page, gone(err)
 	}, repoID)
-	return page, failed(span, "following the reviews", err)
+	return page, recordFailure(span, "following the reviews", err)
 }
 
 // FollowEnvironments sends the repository's live environments, those of branch alone when it is given, as
@@ -140,7 +140,7 @@ func (s *Service) FollowEnvironments(ctx context.Context, v Viewer, repoID uuid.
 		list, err := s.Environments(ctx, v, repoID, branch)
 		return list, gone(err)
 	}, repoID)
-	return list, failed(span, "following the environments", err)
+	return list, recordFailure(span, "following the environments", err)
 }
 
 // FollowEnvironment sends one of the repository's live environments, as Environment answers it, at once, then again
@@ -154,7 +154,7 @@ func (s *Service) FollowEnvironment(ctx context.Context, v Viewer, repoID, id uu
 		e, err := s.Environment(ctx, v, repoID, id)
 		return e, gone(err)
 	}, repoID)
-	return e, failed(span, "following the environment", err)
+	return e, recordFailure(span, "following the environment", err)
 }
 
 // FollowEnvironmentObjects sends what one of the repository's environments holds, as EnvironmentObjects lists it, at
@@ -168,7 +168,7 @@ func (s *Service) FollowEnvironmentObjects(ctx context.Context, v Viewer, repoID
 		list, err := s.EnvironmentObjects(ctx, v, repoID, environmentID)
 		return list, gone(err)
 	}, repoID)
-	return list, failed(span, "following the environment's objects", err)
+	return list, recordFailure(span, "following the environment's objects", err)
 }
 
 // FollowDeliveryTargets sends the targets the repository's default branch declares, as DeliveryTargets lists them, at
@@ -182,7 +182,7 @@ func (s *Service) FollowDeliveryTargets(ctx context.Context, v Viewer, repoID uu
 		list, err := s.DeliveryTargets(ctx, v, repoID)
 		return list, gone(err)
 	}, repoID)
-	return list, failed(span, "following the targets", err)
+	return list, recordFailure(span, "following the targets", err)
 }
 
 // FollowDeliveries sends the page of one of the repository's environments' deliveries that Deliveries lists for kinds,
@@ -197,7 +197,7 @@ func (s *Service) FollowDeliveries(ctx context.Context, v Viewer, repoID, enviro
 		page, err := s.Deliveries(ctx, v, repoID, environmentID, kinds, before, limit)
 		return page, gone(err)
 	}, repoID)
-	return page, failed(span, "following the deliveries", err)
+	return page, recordFailure(span, "following the deliveries", err)
 }
 
 // gone marks err live.ErrGone when it says that what a follower reads is gone or no longer the viewer's to read (a

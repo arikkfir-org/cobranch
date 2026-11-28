@@ -108,7 +108,7 @@ func (s *CodeStore) EnvironmentObjects(ctx context.Context, repoID, environmentI
 		o := code.EnvironmentObject{Group: r.ApiGroup, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name,
 			Health: code.Health(r.Health), Message: r.Message, Ready: r.Ready, CreatedAt: r.CreatedAt}
 		if r.Delivery != nil {
-			o.Delivery = *r.Delivery
+			o.DeliveryNumber = *r.Delivery
 		}
 		out = append(out, o)
 	}
@@ -358,7 +358,7 @@ func environmentForUpdate(ctx context.Context, q *queries.Queries, repoID, id uu
 // environmentView is the domain's view of an environments row, its target named target.
 func environmentView(e queries.Environment, target string) code.Environment {
 	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: e.Branch,
-		Cluster: e.Cluster, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: code.Sync(e.Sync), Health: code.Health(e.Health),
+		ClusterSecretID: e.Cluster, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: code.Sync(e.Sync), Health: code.Health(e.Health),
 		Paused: e.Paused, CreatedAt: e.CreatedAt, Version: e.Version}
 	if e.Revision != nil {
 		out.Revision = *e.Revision

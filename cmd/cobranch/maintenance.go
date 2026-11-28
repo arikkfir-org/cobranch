@@ -125,7 +125,7 @@ func compactPacks(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Poo
 	store := postgres.NewGitStore(pool)
 	service := git.NewService(store).WithPacks(store, packs)
 	swept, sweepErr := service.Sweep(ctx)
-	slog.InfoContext(ctx, "Deleted the packs nobody lists", "superseded", swept.Superseded, "unlisted", swept.Unlisted)
+	slog.InfoContext(ctx, "Deleted the packs nobody lists", "superseded", swept.SupersededCount, "unlisted", swept.Unlisted)
 	compacted, compactErr := service.Compact(ctx, cfg.CompactAt)
 	slog.InfoContext(ctx, "Compacted the repositories' packs", "repositories", compacted, "compactAt", cfg.CompactAt)
 	return errors.Join(sweepErr, compactErr)

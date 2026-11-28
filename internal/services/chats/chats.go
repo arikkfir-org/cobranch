@@ -73,20 +73,20 @@ type Subject struct {
 	// IssueID is the issue's; uuid.Nil for any other chat.
 	IssueID uuid.UUID
 	// Number is the issue's number in its organization, and Issue its identifier, such as ACME-42.
-	Number int
-	Issue  string
+	Number          int
+	IssueIdentifier string
 	// ConversationID is a private conversation's (ConversationID); uuid.Nil for a branch's chat or an issue's.
 	ConversationID uuid.UUID
 	// OwnerID is the principal whose private conversation it is, who alone reads it; uuid.Nil for a shared chat.
 	OwnerID uuid.UUID
 	// AgentID and Agent name the agent a conversation is with, by its principal and its name; uuid.Nil and empty
 	// otherwise.
-	AgentID uuid.UUID
-	Agent   string
-	// Org and Repo are the slugs of the subject's organization and of the branch's repository, or the repository's a
+	AgentID   uuid.UUID
+	AgentName string
+	// OrgSlug and Repo are the slugs of the subject's organization and of the branch's repository, or the repository's a
 	// conversation is about, where messages' relative links lead.
-	Org  string
-	Repo string
+	OrgSlug  string
+	RepoSlug string
 }
 
 // ID is the subject's own ID, its branch's, its issue's or its conversation's, which its chat's events name.
@@ -125,8 +125,8 @@ func (s Subject) Private() bool {
 	return s.ConversationID != uuid.Nil
 }
 
-// conversations is the namespace of the conversations' IDs.
-var conversations = uuid.MustParse("6b9a3f5e-2c4d-4e1a-9f0b-8d7c6e5a4b3c")
+// conversationNamespace is the namespace of the conversations' IDs.
+var conversationNamespace = uuid.MustParse("6b9a3f5e-2c4d-4e1a-9f0b-8d7c6e5a4b3c")
 
 // ConversationID is the ID of owner's private conversation about the organization orgID, about its repository repoID,
 // or with its agent agentID; repoID and agentID are uuid.Nil but for the conversation that names one. It comes from
@@ -136,7 +136,7 @@ func ConversationID(owner, orgID, repoID, agentID uuid.UUID) uuid.UUID {
 	for _, id := range []uuid.UUID{owner, orgID, repoID, agentID} {
 		name = append(name, id[:]...)
 	}
-	return uuid.NewSHA1(conversations, name)
+	return uuid.NewSHA1(conversationNamespace, name)
 }
 
 // Anchor points a thread at lines StartLine to EndLine, from 1, of the file at Path of commit SHA. It stays there when
@@ -189,7 +189,7 @@ type Message struct {
 	// Task is the task of the agent that posted it; nil for a person's message, and once the task is deleted.
 	Task *TaskRef
 	// Asked is the task it asked an agent for; nil for a message that asked nobody, and once the task is deleted.
-	Asked *Asked
+	Asked *AskedTask
 	// Artifact is the artifact of the organization it names, which the conversation draws as a card that opens it; nil
 	// for none, and once the artifact is deleted.
 	Artifact *ArtifactRef
@@ -206,8 +206,8 @@ type ArtifactRef struct {
 	Kind  string
 }
 
-// Said is what a new message says: its Markdown, and the artifact it names, uuid.Nil for none.
-type Said struct {
+// MessageContent is what a new message says: its Markdown, and the artifact it names, uuid.Nil for none.
+type MessageContent struct {
 	Body       string
 	ArtifactID uuid.UUID
 }
@@ -218,8 +218,8 @@ type TaskRef struct {
 	Number int64
 }
 
-// Asked is the task a message asked an agent for, and that agent.
-type Asked struct {
+// AskedTask is the task a message asked an agent for, and that agent.
+type AskedTask struct {
 	TaskRef
 	Agent Principal
 }
@@ -227,7 +227,7 @@ type Asked struct {
 // Poster is who starts a thread or posts a message: a principal, and, for an agent, the task it works, which its
 // messages link; and, for a message that asks an agent, the task it asks for, which it links. uuid.Nil for none.
 type Poster struct {
-	ID, Task, Asks uuid.UUID
+	ID, TaskID, AskedTaskID uuid.UUID
 }
 
 // Page is a page of a chat's threads, newest first, each with its messages.

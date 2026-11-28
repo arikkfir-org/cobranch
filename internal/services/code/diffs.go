@@ -120,10 +120,10 @@ type DiffCounts struct {
 // or, when MergeBase, from the merge base of that commit and Head's; to the commit Head names. CountsOnly asks for
 // its counts alone: it lists no files, and counts every one in FilesLeftOut.
 type DiffRequest struct {
-	Base       string
-	Head       string
-	MergeBase  bool
-	CountsOnly bool
+	Base          string
+	Head          string
+	FromMergeBase bool
+	CountsOnly    bool
 }
 
 // BranchDiff is a branch's change: from the merge base of its base's tip and its head to its head, so what its base
@@ -135,11 +135,11 @@ func (s *Service) BranchDiff(ctx context.Context, v Viewer, repoID uuid.UUID, br
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
 	req, err := s.branchDiffRequest(ctx, v, repoID, branch)
 	if err != nil {
-		return Diff{}, failed(span, "reading the branch's diff", err)
+		return Diff{}, recordFailure(span, "reading the branch's diff", err)
 	}
 	d, err := s.objects.Diff(ctx, repoID, req)
 	if err != nil {
-		return Diff{}, failed(span, "reading the branch's diff", err)
+		return Diff{}, recordFailure(span, "reading the branch's diff", err)
 	}
 	return d, nil
 }
@@ -152,12 +152,12 @@ func (s *Service) BranchDiffCounts(ctx context.Context, v Viewer, repoID uuid.UU
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
 	req, err := s.branchDiffRequest(ctx, v, repoID, branch)
 	if err != nil {
-		return DiffCounts{}, failed(span, "counting the branch's diff", err)
+		return DiffCounts{}, recordFailure(span, "counting the branch's diff", err)
 	}
 	req.CountsOnly = true
 	d, err := s.objects.Diff(ctx, repoID, req)
 	if err != nil {
-		return DiffCounts{}, failed(span, "counting the branch's diff", err)
+		return DiffCounts{}, recordFailure(span, "counting the branch's diff", err)
 	}
 	return DiffCounts{Base: d.Base, BaseTip: d.BaseTip, Head: d.Head, Files: len(d.Files) + d.FilesLeftOut, Additions: d.Additions,
 		Deletions: d.Deletions}, nil
@@ -167,7 +167,7 @@ func (s *Service) BranchDiffCounts(ctx context.Context, v Viewer, repoID uuid.UU
 // head. A branch that is Merged compares with the tip its merge was made onto instead, as its base's tip now holds its
 // head and would show no change. The default branch has no base, and answers branch.default.
 func (s *Service) branchDiffRequest(ctx context.Context, v Viewer, repoID uuid.UUID, branch string) (DiffRequest, error) {
-	if err := s.read(ctx, v, repoID); err != nil {
+	if err := s.requireRead(ctx, v, repoID); err != nil {
 		return DiffRequest{}, err
 	}
 	b, err := s.store.Branch(ctx, repoID, branch)
@@ -182,7 +182,7 @@ func (s *Service) branchDiffRequest(ctx context.Context, v Viewer, repoID uuid.U
 	if b.Merge != nil && b.Merge.Head == b.Head && b.Merge.Base != "" {
 		base = b.Merge.Base
 	}
-	return DiffRequest{Base: base, Head: b.Head, MergeBase: true}, nil
+	return DiffRequest{Base: base, Head: b.Head, FromMergeBase: true}, nil
 }
 
 // CommitDiff is a commit's change against its first parent, or against the empty tree when it has none; it takes
@@ -191,15 +191,15 @@ func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sh
 	ctx, span := tracer.Start(ctx, "code.Service.CommitDiff")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return Diff{}, failed(span, "reading the commit's diff", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
 		return Diff{}, err
 	}
 	c, _, err := s.store.Commit(ctx, repoID, sha)
 	if err != nil {
-		return Diff{}, failed(span, "reading the commit's diff", err)
+		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}
 	base := ""
 	if len(c.Parents) > 0 {
@@ -207,7 +207,7 @@ func (s *Service) CommitDiff(ctx context.Context, v Viewer, repoID uuid.UUID, sh
 	}
 	d, err := s.objects.Diff(ctx, repoID, DiffRequest{Base: base, Head: c.SHA})
 	if err != nil {
-		return Diff{}, failed(span, "reading the commit's diff", err)
+		return Diff{}, recordFailure(span, "reading the commit's diff", err)
 	}
 	return d, nil
 }

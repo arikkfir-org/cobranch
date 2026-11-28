@@ -67,11 +67,11 @@ func (s *Service) DeleteBranch(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	ctx, span := tracer.Start(ctx, "code.Service.DeleteBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
-		return failed(span, "deleting the branch", err)
+		return recordFailure(span, "deleting the branch", err)
 	}
-	if !slices.Contains(held, repos.PermPush) {
+	if !slices.Contains(permissions, repos.PermPush) {
 		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermPush)
 	}
 	if head != "" {
@@ -79,7 +79,7 @@ func (s *Service) DeleteBranch(ctx context.Context, v Viewer, repoID uuid.UUID, 
 			return err
 		}
 	}
-	bypass := slices.Contains(held, repos.PermBypass)
+	bypass := slices.Contains(permissions, repos.PermBypass)
 	err = s.deleteAt(ctx, v.ID, repoID, name, head, bypass)
 	for attempt := 1; head == "" && attempt < deleteAttempts && errors.Is(err, ErrBranchMoved); attempt++ {
 		err = s.deleteAt(ctx, v.ID, repoID, name, head, bypass)
@@ -88,7 +88,7 @@ func (s *Service) DeleteBranch(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	if errors.As(err, &refused) || errors.Is(err, ErrBranchMoved) {
 		return fmt.Errorf("deleting %s: %w", name, err)
 	}
-	return failed(span, "deleting the branch", err)
+	return recordFailure(span, "deleting the branch", err)
 }
 
 // deleteAttempts is how many times DeleteBranch asks the Git server to delete a branch wherever it is, each time at the
@@ -133,12 +133,12 @@ func (s *Service) DeletedBranch(ctx context.Context, v Viewer, repoID uuid.UUID,
 	ctx, span := tracer.Start(ctx, "code.Service.DeletedBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return DeletedBranch{}, failed(span, "reading the deleted branch", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return DeletedBranch{}, recordFailure(span, "reading the deleted branch", err)
 	}
 	b, err := s.store.DeletedBranch(ctx, repoID, name)
 	if err != nil {
-		return DeletedBranch{}, failed(span, "reading the deleted branch", err)
+		return DeletedBranch{}, recordFailure(span, "reading the deleted branch", err)
 	}
 	return b, nil
 }

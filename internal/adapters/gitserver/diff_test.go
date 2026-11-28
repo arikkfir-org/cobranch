@@ -135,16 +135,16 @@ func TestInternalDiff(t *testing.T) {
 	}{
 		{name: "a commit, against its parent", req: code.DiffRequest{Base: "prepared", Head: "changes"}, wantBase: "prepared",
 			want: changed, wantAdditions: 5, wantDeletions: 3},
-		{name: "a branch, from its merge base with its base's tip", req: code.DiffRequest{Base: "main", Head: "changes", MergeBase: true},
+		{name: "a branch, from its merge base with its base's tip", req: code.DiffRequest{Base: "main", Head: "changes", FromMergeBase: true},
 			wantBase: "prepared", wantBaseTip: "later", want: changed, wantAdditions: 5, wantDeletions: 3},
 		{name: "a root commit, against the empty tree", req: code.DiffRequest{Head: "first"},
 			want: []string{"added README.md >100644 +1-0 hunks 1", "added big.txt >100644 +1-0 truncated hunks 0", "added bin/tool >100755 +1-0 hunks 1",
 				"added docs/*.md >100644 +1-0 hunks 1", "added docs/guide.md >100644 +1-0 hunks 1", "added docs/with space ü.md >100644 +1-0 hunks 1",
 				"added link >120000 +1-0 hunks 1", "added logo.png >100644 +0-0 binary hunks 0", "added vendor/lib >160000 +1-0 hunks 1"},
 			wantAdditions: 8},
-		{name: "a branch merged into its base shows nothing", req: code.DiffRequest{Base: "main", Head: "feature", MergeBase: true},
+		{name: "a branch merged into its base shows nothing", req: code.DiffRequest{Base: "main", Head: "feature", FromMergeBase: true},
 			wantBase: "feature", wantBaseTip: "later"},
-		{name: "a branch that shares no history, against the empty tree", req: code.DiffRequest{Base: "main", Head: "unrelated", MergeBase: true},
+		{name: "a branch that shares no history, against the empty tree", req: code.DiffRequest{Base: "main", Head: "unrelated", FromMergeBase: true},
 			wantBaseTip: "later", want: []string{"added only.txt >100644 +1-0 hunks 1"}, wantAdditions: 1},
 		{name: "hunks past the limits", req: code.DiffRequest{Base: "merge", Head: "limits"}, wantBase: "merge",
 			want: []string{"added 0long.txt >100644 +5001-0 truncated hunks 0", "added a1.txt >100644 +4500-0 hunks 1", "added a2.txt >100644 +4500-0 hunks 1",
@@ -189,7 +189,7 @@ func TestInternalDiffCounts(t *testing.T) {
 		want    code.Diff
 		wantErr error
 	}{
-		{name: "a branch's, its files left out", req: code.DiffRequest{Base: "main", Head: "changes", MergeBase: true},
+		{name: "a branch's, its files left out", req: code.DiffRequest{Base: "main", Head: "changes", FromMergeBase: true},
 			want: code.Diff{Base: "prepared", BaseTip: "later", Head: "changes", FilesLeftOut: 8, Additions: 5, Deletions: 3}},
 		{name: "past the files' limit", req: code.DiffRequest{Base: "merge", Head: "many"},
 			want: code.Diff{Base: "merge", Head: "many", FilesLeftOut: code.MaxDiffFiles + 1, Additions: code.MaxDiffFiles + 1}},

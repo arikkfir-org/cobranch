@@ -58,8 +58,8 @@ func run(r code.Run) (*Run, error) {
 		first := int(r.RerunOf)
 		out.RerunOf = &first
 	}
-	if r.Task != 0 {
-		task := int(r.Task)
+	if r.TaskNumber != 0 {
+		task := int(r.TaskNumber)
 		out.Task = &task
 	}
 	return out, nil

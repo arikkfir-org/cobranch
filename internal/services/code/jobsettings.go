@@ -162,9 +162,9 @@ func parseWork(job *jobs.Job, node *yaml.Node) error {
 
 // parseJobAgent reads the agent a job's runs are tasks of: its name, 1 to 100 characters, and what each run asks of
 // it, at most 20000. The job itself, node, may name no secrets and no checkout.
-func parseJobAgent(node, job *yaml.Node) (*jobs.Agent, error) {
+func parseJobAgent(node, jobNode *yaml.Node) (*jobs.Agent, error) {
 	for _, key := range []string{"secrets", "checkout"} {
-		if n := valueOf(job, key); n != nil {
+		if n := valueOf(jobNode, key); n != nil {
 			return nil, &SettingsError{Line: n.Line, Message: key + " goes with pod or script: an agent has its own"}
 		}
 	}

@@ -96,7 +96,7 @@ func TestAttention(t *testing.T) {
 			setup: func(f *attentionFixture) {
 				head := f.branch(f.website, "feature/reviewed", f.ann, code.StatusBlocked, 1, unapproved)
 				f.store.ReviewList[f.website] = append(f.store.ReviewList[f.website],
-					code.Review{ID: uuid.New(), SHA: head, State: code.ReviewChangesRequested, Reviewer: &code.Principal{ID: f.max.ID}, Person: true})
+					code.Review{ID: uuid.New(), SHA: head, State: code.ReviewChangesRequested, Reviewer: &code.Principal{ID: f.max.ID}, ByPerson: true})
 				f.branch(f.website, "feature/mine", f.max.ID, code.StatusProcessing, 2, unapproved)
 			},
 			want: []string{"watch website feature/mine"}},

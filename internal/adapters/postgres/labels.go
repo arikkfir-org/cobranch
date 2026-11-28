@@ -88,7 +88,7 @@ func (s *IssueStore) UpdateLabel(ctx context.Context, actor uuid.UUID, label iss
 		if err != nil {
 			return fmt.Errorf("writing the label: %w", err)
 		}
-		out.Version, out.UpdatedAt, out.Issues = row.Version, row.UpdatedAt, int(cur.Issues)
+		out.Version, out.UpdatedAt, out.IssueCount = row.Version, row.UpdatedAt, int(cur.Issues)
 		if cur.Label.Name != label.Name || cur.Label.Color != string(label.Color) {
 			if err := q.RenewLabelledIssues(ctx, label.ID); err != nil {
 				return fmt.Errorf("renewing the label's issues: %w", err)
@@ -156,7 +156,7 @@ func relabel(ctx context.Context, q *queries.Queries, issueID uuid.UUID, labels 
 
 // labelOf is the domain's view of a labels row, which count issues carry.
 func labelOf(l queries.Label, count int64) issues.Label {
-	return issues.Label{ID: l.ID, OrgID: l.OrgID, Name: l.Name, Color: issues.Color(l.Color), Description: l.Description, Issues: int(count),
+	return issues.Label{ID: l.ID, OrgID: l.OrgID, Name: l.Name, Color: issues.Color(l.Color), Description: l.Description, IssueCount: int(count),
 		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt, Version: l.Version}
 }
 

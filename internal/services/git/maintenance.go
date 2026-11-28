@@ -21,13 +21,13 @@ var ErrPacksChanged = errors.New("the repository's packs changed")
 
 // Upload is one upload of a pack's files in the bucket, and when its last file was written.
 type Upload struct {
-	RepoID  uuid.UUID
-	ID      uuid.UUID
-	Written time.Time
+	RepoID    uuid.UUID
+	ID        uuid.UUID
+	WrittenAt time.Time
 }
 
-// Superseded is a pack compaction replaced, with the upload its row lists.
-type Superseded struct {
+// SupersededPack is a pack compaction replaced, with the upload its row lists.
+type SupersededPack struct {
 	RepoID uuid.UUID
 	Pack   Pack
 }
@@ -39,11 +39,11 @@ type PackStore interface {
 	// Compact lists pack as active and marks superseded the active packs named, in one transaction that locks the
 	// repository; ErrPacksChanged when one of them is no longer active, and then it changes nothing. A pack the
 	// repository lists already keeps its upload while active, as a push's would.
-	Compact(ctx context.Context, repoID uuid.UUID, pack Pack, superseded []string) error
-	// Superseded lists the packs superseded before the time.
-	Superseded(ctx context.Context, before time.Time) ([]Superseded, error)
+	Compact(ctx context.Context, repoID uuid.UUID, pack Pack, supersededPackNames []string) error
+	// SupersededPacks lists the packs superseded before the time.
+	SupersededPacks(ctx context.Context, before time.Time) ([]SupersededPack, error)
 	// Forget deletes a superseded pack's row, unless a push made it active again, with another upload.
-	Forget(ctx context.Context, s Superseded) error
+	Forget(ctx context.Context, s SupersededPack) error
 	// Uploads lists every upload a pack's row names, whatever its state.
 	Uploads(ctx context.Context) ([]uuid.UUID, error)
 }
@@ -76,13 +76,13 @@ func (s *Service) Compact(ctx context.Context, threshold int) (int, error) {
 	if s.packs == nil || threshold < 2 {
 		return 0, fmt.Errorf("compacting at %d packs: %w", threshold, errNoPacks)
 	}
-	crowded, err := s.packStore.Crowded(ctx, threshold)
+	crowdedRepoIDs, err := s.packStore.Crowded(ctx, threshold)
 	if err != nil {
-		return 0, failed(span, fmt.Errorf("finding the repositories to compact: %w", err))
+		return 0, recordFailure(span, fmt.Errorf("finding the repositories to compact: %w", err))
 	}
 	compacted := 0
 	var errs []error
-	for _, repoID := range crowded {
+	for _, repoID := range crowdedRepoIDs {
 		done, err := s.compact(ctx, repoID, threshold)
 		if err != nil {
 			errs = append(errs, err)
@@ -93,7 +93,7 @@ func (s *Service) Compact(ctx context.Context, threshold int) (int, error) {
 	}
 	span.SetAttributes(attribute.Int("cobranch.git.compacted", compacted), attribute.Int("cobranch.git.failed", len(errs)))
 	if len(errs) > 0 {
-		return compacted, failed(span, errors.Join(errs...))
+		return compacted, recordFailure(span, errors.Join(errs...))
 	}
 	return compacted, nil
 }
@@ -108,36 +108,36 @@ func (s *Service) compact(ctx context.Context, repoID uuid.UUID, threshold int) 
 	defer span.End()
 	snapshot, err := s.store.Snapshot(ctx, repoID)
 	if err != nil {
-		return false, failed(span, fmt.Errorf("reading the snapshot of repository %s: %w", repoID, err))
+		return false, recordFailure(span, fmt.Errorf("reading the snapshot of repository %s: %w", repoID, err))
 	}
 	if len(snapshot.Packs) < threshold {
 		return false, nil
 	}
 	pack, err := s.packs.Repack(ctx, repoID, snapshot)
 	if err != nil {
-		return false, failed(span, fmt.Errorf("repacking repository %s: %w", repoID, err))
+		return false, recordFailure(span, fmt.Errorf("repacking repository %s: %w", repoID, err))
 	}
-	var superseded []string
+	var supersededPackNames []string
 	for _, p := range snapshot.Packs {
 		if p.Name != pack.Name {
-			superseded = append(superseded, p.Name)
+			supersededPackNames = append(supersededPackNames, p.Name)
 		}
 	}
 	span.SetAttributes(attribute.Int("cobranch.git.packs", len(snapshot.Packs)), attribute.String("cobranch.git.pack", pack.Name))
-	err = s.packStore.Compact(ctx, repoID, pack, superseded)
+	err = s.packStore.Compact(ctx, repoID, pack, supersededPackNames)
 	if errors.Is(err, ErrPacksChanged) {
 		return false, nil
 	}
 	if err != nil {
-		return false, failed(span, fmt.Errorf("listing repository %s's compacted pack: %w", repoID, err))
+		return false, recordFailure(span, fmt.Errorf("listing repository %s's compacted pack: %w", repoID, err))
 	}
 	return true, nil
 }
 
-// Swept counts what Sweep deleted.
-type Swept struct {
-	// Superseded is how many superseded packs' files and rows it deleted.
-	Superseded int
+// SweepResult counts what Sweep deleted.
+type SweepResult struct {
+	// SupersededCount is how many superseded packs' files and rows it deleted.
+	SupersededCount int
 	// Unlisted is how many uploads no pack lists it deleted: failed pushes', compactions that lost a race, and pushes
 	// that brought a pack the repository listed already.
 	Unlisted int
@@ -145,22 +145,22 @@ type Swept struct {
 
 // Sweep deletes the files no fetch can list any more, Grace after they stopped being listed: superseded packs', then
 // their rows, and uploads no row names. It goes on past a pack or an upload it fails, returning every failure joined.
-func (s *Service) Sweep(ctx context.Context) (Swept, error) {
+func (s *Service) Sweep(ctx context.Context) (SweepResult, error) {
 	ctx, span := tracer.Start(ctx, "git.Service.Sweep")
 	defer span.End()
 	if s.packs == nil {
-		return Swept{}, fmt.Errorf("sweeping: %w", errNoPacks)
+		return SweepResult{}, fmt.Errorf("sweeping: %w", errNoPacks)
 	}
-	var swept Swept
+	var sweepResult SweepResult
 	var errs []error
 	before := time.Now().Add(-Grace)
-	superseded, err := s.packStore.Superseded(ctx, before)
+	supersededPacks, err := s.packStore.SupersededPacks(ctx, before)
 	if err != nil {
-		return swept, failed(span, fmt.Errorf("listing superseded packs: %w", err))
+		return sweepResult, recordFailure(span, fmt.Errorf("listing superseded packs: %w", err))
 	}
-	for _, p := range superseded {
+	for _, p := range supersededPacks {
 		// The files first: a row left behind is deleted on the next sweep, a file left behind never would be.
-		if err := s.packs.Delete(ctx, p.RepoID, p.Pack.Upload); err != nil {
+		if err := s.packs.Delete(ctx, p.RepoID, p.Pack.UploadID); err != nil {
 			errs = append(errs, fmt.Errorf("deleting pack %s of repository %s: %w", p.Pack.Name, p.RepoID, err))
 			continue
 		}
@@ -168,18 +168,18 @@ func (s *Service) Sweep(ctx context.Context) (Swept, error) {
 			errs = append(errs, fmt.Errorf("forgetting pack %s of repository %s: %w", p.Pack.Name, p.RepoID, err))
 			continue
 		}
-		swept.Superseded++
+		sweepResult.SupersededCount++
 	}
 	unlisted, err := s.sweepUnlisted(ctx, before)
-	swept.Unlisted = unlisted
+	sweepResult.Unlisted = unlisted
 	if err != nil {
 		errs = append(errs, err)
 	}
-	span.SetAttributes(attribute.Int("cobranch.git.superseded", swept.Superseded), attribute.Int("cobranch.git.unlisted", swept.Unlisted))
+	span.SetAttributes(attribute.Int("cobranch.git.superseded", sweepResult.SupersededCount), attribute.Int("cobranch.git.unlisted", sweepResult.Unlisted))
 	if len(errs) > 0 {
-		return swept, failed(span, errors.Join(errs...))
+		return sweepResult, recordFailure(span, errors.Join(errs...))
 	}
-	return swept, nil
+	return sweepResult, nil
 }
 
 // sweepUnlisted deletes the uploads written before the time that no row names, and returns how many. It lists the
@@ -197,23 +197,23 @@ func (s *Service) sweepUnlisted(ctx context.Context, before time.Time) (int, err
 	for _, id := range ids {
 		listed[id] = true
 	}
-	deleted := 0
+	deletedCount := 0
 	var errs []error
 	for _, u := range uploads {
-		if listed[u.ID] || !u.Written.Before(before) {
+		if listed[u.ID] || !u.WrittenAt.Before(before) {
 			continue
 		}
 		if err := s.packs.Delete(ctx, u.RepoID, u.ID); err != nil {
 			errs = append(errs, fmt.Errorf("deleting upload %s of repository %s: %w", u.ID, u.RepoID, err))
 			continue
 		}
-		deleted++
+		deletedCount++
 	}
-	return deleted, errors.Join(errs...)
+	return deletedCount, errors.Join(errs...)
 }
 
-// failed records err on span and returns it.
-func failed(span trace.Span, err error) error {
+// recordFailure records err on span and returns it.
+func recordFailure(span trace.Span, err error) error {
 	span.RecordError(err)
 	span.SetStatus(codes.Error, err.Error())
 	return err

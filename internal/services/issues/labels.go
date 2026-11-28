@@ -38,10 +38,10 @@ type Label struct {
 	Name        string
 	Color       Color
 	Description string
-	// Issues is how many issues carry it.
-	Issues    int
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// IssueCount is how many issues carry it.
+	IssueCount int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 	// Version counts its changes from 1: it is its ETag.
 	Version int64
 }
@@ -137,11 +137,11 @@ func (s *Service) Labels(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Labe
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
 	if err := s.require(ctx, v, orgID, PermRead); err != nil {
-		return nil, failed(span, "listing the labels", err)
+		return nil, recordFailure(span, "listing the labels", err)
 	}
 	labels, err := s.labels.Labels(ctx, orgID)
 	if err != nil {
-		return nil, failed(span, "listing the labels", err)
+		return nil, recordFailure(span, "listing the labels", err)
 	}
 	return labels, nil
 }
@@ -152,11 +152,11 @@ func (s *Service) Label(ctx context.Context, v Viewer, orgID, labelID uuid.UUID)
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.label.id", labelID.String()))
 	if err := s.require(ctx, v, orgID, PermRead); err != nil {
-		return Label{}, failed(span, "reading the label", err)
+		return Label{}, recordFailure(span, "reading the label", err)
 	}
 	label, err := s.labels.Label(ctx, orgID, labelID)
 	if err != nil {
-		return Label{}, failed(span, "reading the label", err)
+		return Label{}, recordFailure(span, "reading the label", err)
 	}
 	return label, nil
 }
@@ -167,7 +167,7 @@ func (s *Service) CreateLabel(ctx context.Context, v Viewer, orgID uuid.UUID, in
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
-		return Label{}, failed(span, "creating the label", err)
+		return Label{}, recordFailure(span, "creating the label", err)
 	}
 	if in.Color == "" {
 		in.Color = ColorGray
@@ -182,11 +182,11 @@ func (s *Service) CreateLabel(ctx context.Context, v Viewer, orgID uuid.UUID, in
 	}
 	now := s.now()
 	label := Label{ID: id, OrgID: orgID, Name: name, Color: in.Color, Description: in.Description, CreatedAt: now, UpdatedAt: now, Version: 1}
-	created, err := s.labels.CreateLabel(ctx, v.ID, label)
+	storedLabel, err := s.labels.CreateLabel(ctx, v.ID, label)
 	if err != nil {
-		return Label{}, failed(span, "creating the label", err)
+		return Label{}, recordFailure(span, "creating the label", err)
 	}
-	return created, nil
+	return storedLabel, nil
 }
 
 // UpdateLabel changes the fields p names of one of the organization's labels; it takes issues.manage. A change that
@@ -196,11 +196,11 @@ func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.label.id", labelID.String()))
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
-		return Label{}, failed(span, "changing the label", err)
+		return Label{}, recordFailure(span, "changing the label", err)
 	}
 	cur, err := s.labels.Label(ctx, orgID, labelID)
 	if err != nil {
-		return Label{}, failed(span, "changing the label", err)
+		return Label{}, recordFailure(span, "changing the label", err)
 	}
 	if p.Version < 0 || Stale(p.Version, cur.Version) {
 		return Label{}, ErrLabelChanged
@@ -212,11 +212,11 @@ func (s *Service) UpdateLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	if next == cur {
 		return cur, nil
 	}
-	updated, err := s.labels.UpdateLabel(ctx, v.ID, next, cur.Version)
+	label, err := s.labels.UpdateLabel(ctx, v.ID, next, cur.Version)
 	if err != nil {
-		return Label{}, failed(span, "changing the label", err)
+		return Label{}, recordFailure(span, "changing the label", err)
 	}
-	return updated, nil
+	return label, nil
 }
 
 // patchLabel is cur with p's fields, validated.
@@ -246,17 +246,17 @@ func (s *Service) DeleteLabel(ctx context.Context, v Viewer, orgID, labelID uuid
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.String("cobranch.label.id", labelID.String()))
 	if err := s.require(ctx, v, orgID, PermManage); err != nil {
-		return failed(span, "deleting the label", err)
+		return recordFailure(span, "deleting the label", err)
 	}
 	label, err := s.labels.Label(ctx, orgID, labelID)
 	if err != nil {
-		return failed(span, "deleting the label", err)
+		return recordFailure(span, "deleting the label", err)
 	}
 	if version < 0 || Stale(version, label.Version) {
 		return ErrLabelChanged
 	}
 	if err := s.labels.DeleteLabel(ctx, v.ID, label, label.Version); err != nil {
-		return failed(span, "deleting the label", err)
+		return recordFailure(span, "deleting the label", err)
 	}
 	return nil
 }

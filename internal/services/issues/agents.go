@@ -49,7 +49,7 @@ func (s *Service) WithAgents(a Agents, t Tasks) *Service {
 // commit with the issue, or neither does.
 func (s *Service) save(ctx context.Context, v Viewer, cur, next Issue, write func(ctx context.Context) (Issue, error)) (Issue, error) {
 	moved := idOf(cur.Assignee) != idOf(next.Assignee)
-	handover := moved && next.Assignee != nil && next.Assignee.Agent && s.agents != nil
+	handover := moved && next.Assignee != nil && next.Assignee.IsAgent && s.agents != nil
 	withdraw := moved && cur.Task != nil && cur.Task.State.Active() && s.tasks != nil
 	if !handover && !withdraw {
 		return write(ctx)
@@ -62,14 +62,14 @@ func (s *Service) save(ctx context.Context, v Viewer, cur, next Issue, write fun
 		}
 		task = &t
 	}
-	var withdrawn *Task
+	var cancelledTask *Task
 	if withdraw {
-		withdrawn = cur.Task
+		cancelledTask = cur.Task
 	}
 	var out Issue
 	err := s.store.Transact(ctx, v.ID, func(ctx context.Context) error {
 		var err error
-		out, err = s.record(ctx, v, cur.OrgID, write, withdrawn, task)
+		out, err = s.record(ctx, v, cur.OrgID, write, cancelledTask, task)
 		return err
 	})
 	if err != nil {
@@ -93,15 +93,15 @@ func (s *Service) handOver(ctx context.Context, v Viewer, next Issue) (agents.Ta
 // record writes the issue through write, then cancels withdrawn, the task of the agent it was assigned to, unless it
 // has ended, and records task, the task of the agent it is assigned to now, each when there is one, all with ctx's
 // transaction.
-func (s *Service) record(ctx context.Context, v Viewer, orgID uuid.UUID, write func(ctx context.Context) (Issue, error), withdrawn *Task, task *agents.Task) (Issue, error) {
+func (s *Service) record(ctx context.Context, v Viewer, orgID uuid.UUID, write func(ctx context.Context) (Issue, error), cancelledTask *Task, task *agents.Task) (Issue, error) {
 	out, err := write(ctx)
 	if err != nil {
 		return Issue{}, err
 	}
-	if withdrawn != nil {
-		_, err := s.tasks.Cancel(ctx, v.ID, orgID, withdrawn.Number, agents.AnyVersion)
+	if cancelledTask != nil {
+		_, err := s.tasks.Cancel(ctx, v.ID, orgID, cancelledTask.Number, agents.AnyVersion)
 		if err != nil && !errors.Is(err, agents.ErrEnded) {
-			return Issue{}, fmt.Errorf("cancelling task %d: %w", withdrawn.Number, err)
+			return Issue{}, fmt.Errorf("cancelling task %d: %w", cancelledTask.Number, err)
 		}
 		out.Task = nil
 	}
@@ -122,11 +122,11 @@ func (s *Service) readsFor(ctx context.Context, v Viewer, issue Issue) error {
 	if issue.Repository == nil {
 		return nil
 	}
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, issue.Repository.ID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, issue.Repository.ID)
 	if err != nil {
 		return fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 	}
-	if !slices.Contains(held, repos.PermRead) {
+	if !slices.Contains(permissions, repos.PermRead) {
 		return &orgs.ValidationError{Field: "assigneeId", Code: "assignee.invalid",
 			Message: "an agent works in the issue's repository, within your permissions, and you don't read it"}
 	}

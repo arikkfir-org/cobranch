@@ -47,7 +47,7 @@ type Code interface {
 	Blame(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.FileBlame, error)
 	File(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.File, error)
 	Raw(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.Raw, error)
-	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.Merged, error)
+	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
 	BranchDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.Diff, error)
 	BranchDiffCounts(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.DiffCounts, error)
 	CommitDiff(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string) (code.Diff, error)
@@ -117,7 +117,7 @@ func commit(c code.Commit) Commit {
 }
 
 func review(r code.Review) Review {
-	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer), Person: r.Person,
+	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer), Person: r.ByPerson,
 		SubmittedAt: r.SubmittedAt.UTC()}
 }
 
@@ -656,13 +656,13 @@ func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) 
 	if err != nil {
 		return nil, fail(err, "branch")
 	}
-	location := "/v1/orgs/" + url.PathEscape(req.Org) + "/tasks/" + strconv.FormatInt(r.Task, 10)
+	location := "/v1/orgs/" + url.PathEscape(req.Org) + "/tasks/" + strconv.FormatInt(r.TaskNumber, 10)
 	return RequestReview202JSONResponse{Body: aiReview(r), Headers: RequestReview202ResponseHeaders{Location: location}}, nil
 }
 
 // aiReview is the AI reviewer's task for a branch's head as the API shows it.
 func aiReview(r code.AIReview) AIReview {
-	out := AIReview{Task: r.Task, State: AIReviewState(r.State)}
+	out := AIReview{Task: r.TaskNumber, State: AIReviewState(r.State)}
 	if r.Reason != "" {
 		out.Reason = &r.Reason
 	}

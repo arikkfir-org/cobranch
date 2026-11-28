@@ -122,7 +122,7 @@ func TestDiffAPIMoves(t *testing.T) {
 	if rec := f.serve(&f.olivia, req); rec.Code != 200 || rec.Header().Get("ETag") == tag {
 		t.Errorf("after main moved: status %d, ETag %q", rec.Code, rec.Header().Get("ETag"))
 	}
-	if want := (code.DiffRequest{Base: "main", Head: shaOf("d"), MergeBase: true}); f.objects.Diffs[0] != want {
+	if want := (code.DiffRequest{Base: "main", Head: shaOf("d"), FromMergeBase: true}); f.objects.Diffs[0] != want {
 		t.Errorf("asked for %+v, want %+v", f.objects.Diffs[0], want)
 	}
 	f.objects.Fail = code.ErrUnavailable

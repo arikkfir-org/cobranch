@@ -30,10 +30,10 @@ type Store struct {
 	Agents map[uuid.UUID]uuid.UUID
 	TaskOf func(issueID, agentID uuid.UUID) *issues.Task
 	last   map[uuid.UUID]int
-	// linked orders the live branches' links, by branch ID, the higher the newer, up to links.
-	linked map[uuid.UUID]int
-	links  int
-	Fail   error
+	// linkOrder orders the live branches' links, by branch ID, the higher the newer, up to links.
+	linkOrder map[uuid.UUID]int
+	links     int
+	Fail      error
 }
 
 var _ issues.Store = (*Store)(nil)
@@ -41,14 +41,14 @@ var _ issues.Store = (*Store)(nil)
 // NewStore returns an empty Store over o.
 func NewStore(o *orgstest.Store) *Store {
 	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{},
-		Live: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{}, linked: map[uuid.UUID]int{}}
+		Live: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{}, linkOrder: map[uuid.UUID]int{}}
 }
 
 // TasksOf is a TaskOf over the tasks kept answers, oldest first, as an agents' fake keeps them: the newest task the
 // agent works on the issue in.
-func TasksOf(kept func() []agents.Task) func(issueID, agentID uuid.UUID) *issues.Task {
+func TasksOf(listTasks func() []agents.Task) func(issueID, agentID uuid.UUID) *issues.Task {
 	return func(issueID, agentID uuid.UUID) *issues.Task {
-		for _, t := range slices.Backward(kept()) {
+		for _, t := range slices.Backward(listTasks()) {
 			if t.IssueID == issueID && t.Agent.ID == agentID {
 				return &issues.Task{Number: t.Number, State: t.State, RepoID: t.RepoID}
 			}
@@ -87,11 +87,11 @@ func (s *Store) filled(issue issues.Issue) issues.Issue {
 	issue.OrgSlug, issue.Key = org.Slug, org.IssueKey
 	for _, p := range []**issues.Principal{&issue.Assignee, &issue.CreatedBy} {
 		if *p != nil {
-			*p = &issues.Principal{ID: (*p).ID, DisplayName: s.Orgs.Names[(*p).ID], Agent: s.Agents[(*p).ID] != uuid.Nil}
+			*p = &issues.Principal{ID: (*p).ID, DisplayName: s.Orgs.Names[(*p).ID], IsAgent: s.Agents[(*p).ID] != uuid.Nil}
 		}
 	}
 	issue.Task = nil
-	if a := issue.Assignee; a != nil && a.Agent && s.TaskOf != nil {
+	if a := issue.Assignee; a != nil && a.IsAgent && s.TaskOf != nil {
 		issue.Task = s.TaskOf(issue.ID, a.ID)
 	}
 	if issue.Repository != nil {
@@ -101,8 +101,8 @@ func (s *Store) filled(issue issues.Issue) issues.Issue {
 	issue.Branch = s.lastBranch(issue.ID)
 	var labels []issues.IssueLabel
 	for _, l := range issue.Labels {
-		if kept, ok := s.Kept[l.ID]; ok {
-			labels = append(labels, issues.IssueLabel{ID: kept.ID, Name: kept.Name, Color: kept.Color})
+		if label, ok := s.Kept[l.ID]; ok {
+			labels = append(labels, issues.IssueLabel{ID: label.ID, Name: label.Name, Color: label.Color})
 		}
 	}
 	slices.SortFunc(labels, func(a, b issues.IssueLabel) int {
@@ -120,7 +120,7 @@ func (s *Store) event(actor, issueID uuid.UUID, kind string, changes []issues.Ch
 func (s *Store) linkEvent(actor, issueID uuid.UUID, kind string, b issues.Branch, by issues.LinkedBy) {
 	s.Events[issueID] = append(s.Events[issueID], issues.Event{ID: uuid.New(), Kind: kind,
 		Actor:  &issues.Principal{ID: actor, DisplayName: s.Orgs.Names[actor]},
-		Branch: &issues.EventBranch{RepositoryID: b.Repository.ID, Repository: b.Repository.Slug, Name: b.Name, LinkedBy: by}})
+		Branch: &issues.EventBranch{RepositoryID: b.Repository.ID, RepositorySlug: b.Repository.Slug, Name: b.Name, LinkedBy: by}})
 }
 
 // Create numbers and records the issue, and links the branches that name it.
@@ -134,7 +134,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, issue issues.Issue) (
 	s.event(actor, issue.ID, "issue.created", nil)
 	// As the database does, the organization's live branches with no link whose names name the issue link to it.
 	for _, b := range s.Live {
-		if n, ok := issues.Named(b.Name, s.Orgs.Orgs[issue.OrgID].IssueKey); ok && n == issue.Number && b.IssueID == uuid.Nil {
+		if n, ok := issues.IssueNumberIn(b.Name, s.Orgs.Orgs[issue.OrgID].IssueKey); ok && n == issue.Number && b.IssueID == uuid.Nil {
 			if err := s.link(actor, b, &issue.ID, issues.LinkedByName); err != nil {
 				return issues.Issue{}, err
 			}
@@ -174,17 +174,17 @@ func (s *Store) List(_ context.Context, orgID uuid.UUID, q issues.Query) ([]issu
 // Counts counts the organization's issues that q matches in any state and on any page: open, then closed.
 func (s *Store) Counts(_ context.Context, orgID uuid.UUID, q issues.Query) (int, int, error) {
 	q.States, q.Below = issues.States, 0
-	var open, closed int
+	var openCount, closedCount int
 	for _, i := range s.Issues {
 		switch {
 		case i.OrgID != orgID || !matches(i, q):
 		case slices.Contains(issues.OpenStates, i.State):
-			open++
+			openCount++
 		default:
-			closed++
+			closedCount++
 		}
 	}
-	return open, closed, nil
+	return openCount, closedCount, nil
 }
 
 func matches(i issues.Issue, q issues.Query) bool {
@@ -266,14 +266,14 @@ func (s *Store) Assignee(_ context.Context, orgID, principalID uuid.UUID) (issue
 	if !agent && !slices.Contains(s.Orgs.Memberships[orgID], principalID) {
 		return issues.Principal{}, issues.ErrNotFound
 	}
-	return issues.Principal{ID: principalID, DisplayName: s.Orgs.Names[principalID], Agent: agent}, nil
+	return issues.Principal{ID: principalID, DisplayName: s.Orgs.Names[principalID], IsAgent: agent}, nil
 }
 
 // Transact runs fn, and puts the issues back as they were when it fails.
 func (s *Store) Transact(ctx context.Context, _ uuid.UUID, fn func(ctx context.Context) error) error {
-	kept := slices.Clone(s.Issues)
+	issues := slices.Clone(s.Issues)
 	if err := fn(ctx); err != nil {
-		s.Issues = kept
+		s.Issues = issues
 		return err
 	}
 	return nil
@@ -315,7 +315,7 @@ func (s *Store) Branches(_ context.Context, issueID uuid.UUID) ([]issues.LinkedB
 func (s *Store) lastBranch(issueID uuid.UUID) *issues.LiveBranch {
 	var last *issues.Branch
 	for _, b := range s.Live {
-		if b.IssueID == issueID && (last == nil || s.linked[b.ID] > s.linked[last.ID] || s.linked[b.ID] == s.linked[last.ID] && b.Name < last.Name) {
+		if b.IssueID == issueID && (last == nil || s.linkOrder[b.ID] > s.linkOrder[last.ID] || s.linkOrder[b.ID] == s.linkOrder[last.ID] && b.Name < last.Name) {
 			last = &b
 		}
 	}
@@ -361,7 +361,7 @@ func (s *Store) link(actor uuid.UUID, branch issues.Branch, issueID *uuid.UUID, 
 	s.Live[branch.ID] = cur
 	if was != to {
 		s.links++
-		s.linked[branch.ID] = s.links
+		s.linkOrder[branch.ID] = s.links
 	}
 	if to == uuid.Nil || was == to {
 		return nil
@@ -390,10 +390,10 @@ func (s *Store) Labels(_ context.Context, orgID uuid.UUID) ([]issues.Label, erro
 
 // counted is l with how many issues carry it.
 func (s *Store) counted(l issues.Label) issues.Label {
-	l.Issues = 0
+	l.IssueCount = 0
 	for _, i := range s.Issues {
 		if slices.ContainsFunc(i.Labels, func(c issues.IssueLabel) bool { return c.ID == l.ID }) {
-			l.Issues++
+			l.IssueCount++
 		}
 	}
 	return l

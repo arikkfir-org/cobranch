@@ -33,7 +33,7 @@ type Store interface {
 	List(ctx context.Context, orgID uuid.UUID, q Query) ([]Issue, bool, error)
 	// Counts counts the organization's issues that q matches in any state and on any page: those in OpenStates, then
 	// the rest.
-	Counts(ctx context.Context, orgID uuid.UUID, q Query) (open, closed int, err error)
+	Counts(ctx context.Context, orgID uuid.UUID, q Query) (openCount, closedCount int, err error)
 	// Update writes issue's fields over the one at version, records event issue.changed with its changes, and answers
 	// it as kept, or ErrChanged when it is at another version now, or ErrNotFound when it is gone.
 	Update(ctx context.Context, actor uuid.UUID, issue Issue, version int64, changes []Change) (Issue, error)
@@ -107,14 +107,14 @@ type Viewer = auth.User
 // require checks that v holds permission at the organization: orgs.ErrNotFound without org.read, so nobody learns
 // that an organization they can't see exists, and auth.ErrForbidden without the permission.
 func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permission string) error {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
 		return fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
 	switch {
-	case !slices.Contains(held, orgs.PermRead):
+	case !slices.Contains(permissions, orgs.PermRead):
 		return orgs.ErrNotFound
-	case !slices.Contains(held, permission):
+	case !slices.Contains(permissions, permission):
 		return fmt.Errorf("%w: %s at the organization", auth.ErrForbidden, permission)
 	}
 	return nil
@@ -151,7 +151,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
 	if err := s.require(ctx, v, orgID, PermRead); err != nil {
-		return Page{}, failed(span, "listing the issues", err)
+		return Page{}, recordFailure(span, "listing the issues", err)
 	}
 	q, err := query(f)
 	if err != nil {
@@ -159,18 +159,18 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return Page{}, failed(span, "listing the issues", err)
+		return Page{}, recordFailure(span, "listing the issues", err)
 	}
 	if q.RepositoryID != nil && *q.RepositoryID != uuid.Nil && !slices.Contains(readable, *q.RepositoryID) {
 		return Page{}, nil
 	}
 	list, more, err := s.store.List(ctx, orgID, q)
 	if err != nil {
-		return Page{}, failed(span, "listing the issues", err)
+		return Page{}, recordFailure(span, "listing the issues", err)
 	}
 	page := Page{Issues: make([]Issue, 0, len(list))}
-	if page.Open, page.Closed, err = s.store.Counts(ctx, orgID, q); err != nil {
-		return Page{}, failed(span, "counting the issues", err)
+	if page.OpenCount, page.ClosedCount, err = s.store.Counts(ctx, orgID, q); err != nil {
+		return Page{}, recordFailure(span, "counting the issues", err)
 	}
 	for _, i := range list {
 		page.Issues = append(page.Issues, shown(i, readable))
@@ -223,7 +223,7 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID uuid.UUID, number int
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
 	issue, err := s.get(ctx, v, orgID, number, PermRead)
 	if err != nil {
-		return Issue{}, failed(span, "reading the issue", err)
+		return Issue{}, recordFailure(span, "reading the issue", err)
 	}
 	return s.rendered(ctx, issue)
 }
@@ -271,7 +271,7 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
 	if err := s.require(ctx, v, orgID, PermWrite); err != nil {
-		return Issue{}, failed(span, "creating the issue", err)
+		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
 	in, err := Validate(in)
 	if err != nil {
@@ -288,25 +288,25 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 		issue.ClosedAt = &now
 	}
 	if issue.Assignee, err = s.assignee(ctx, orgID, in.AssigneeID); err != nil {
-		return Issue{}, failed(span, "creating the issue", err)
+		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
 	if issue.Repository, err = s.repository(ctx, v, orgID, in.RepositoryID); err != nil {
-		return Issue{}, failed(span, "creating the issue", err)
+		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
 	if issue.Labels, err = s.issueLabels(ctx, orgID, in.LabelIDs); err != nil {
-		return Issue{}, failed(span, "creating the issue", err)
+		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
-	created, err := s.save(ctx, v, Issue{}, issue, func(ctx context.Context) (Issue, error) { return s.store.Create(ctx, v.ID, issue) })
+	storedIssue, err := s.save(ctx, v, Issue{}, issue, func(ctx context.Context) (Issue, error) { return s.store.Create(ctx, v.ID, issue) })
 	if err != nil {
-		return Issue{}, failed(span, "creating the issue", err)
+		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
-	span.SetAttributes(attribute.Int("cobranch.issue.number", created.Number))
+	span.SetAttributes(attribute.Int("cobranch.issue.number", storedIssue.Number))
 	// Creating it links branches named after it in any of the organization's repositories, readable or not.
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return Issue{}, failed(span, "creating the issue", err)
+		return Issue{}, recordFailure(span, "creating the issue", err)
 	}
-	return s.rendered(ctx, shown(created, readable))
+	return s.rendered(ctx, shown(storedIssue, readable))
 }
 
 // assignee is the member or the agent of the organization id names, or nil for uuid.Nil; anyone else is a
@@ -339,18 +339,18 @@ func (s *Service) repository(ctx context.Context, v Viewer, orgID, id uuid.UUID)
 	if err != nil {
 		return nil, fmt.Errorf("finding the repository: %w", err)
 	}
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, id)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, id)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 	}
-	if !slices.Contains(held, repos.PermRead) {
+	if !slices.Contains(permissions, repos.PermRead) {
 		return nil, invalid
 	}
 	return &r, nil
 }
 
-// failed records err on span unless it is an answer the domain gives, and wraps it with what failed.
-func failed(span trace.Span, what string, err error) error {
+// recordFailure records err on span unless it is an answer the domain gives, and wraps it with what failed.
+func recordFailure(span trace.Span, what string, err error) error {
 	var verr *orgs.ValidationError
 	switch {
 	case err == nil:

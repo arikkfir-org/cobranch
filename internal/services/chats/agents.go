@@ -90,14 +90,14 @@ func (s *Service) asking(ctx context.Context, v Viewer, subj Subject, agentID uu
 // doesn't read the chat, and ask.readonly when it reads but doesn't post.
 func (s *Service) agentTalks(ctx context.Context, agentID uuid.UUID, subj Subject) error {
 	r, scopeID := rulesOf(subj)
-	held, err := s.authz.Holds(ctx, agentID, r.scope, scopeID)
+	permissions, err := s.authz.Holds(ctx, agentID, r.scope, scopeID)
 	if err != nil {
 		return fmt.Errorf("reading the agent's permissions: %w", err)
 	}
-	if !slices.Contains(held, r.view) || !slices.Contains(held, r.read) {
+	if !slices.Contains(permissions, r.view) || !slices.Contains(permissions, r.read) {
 		return &orgs.ValidationError{Field: "ask", Code: "ask.unreadable", Message: "the agent can't read this chat, where its task would talk: " + needs(r, r.read)}
 	}
-	if !slices.Contains(held, r.post) {
+	if !slices.Contains(permissions, r.post) {
 		return &orgs.ValidationError{Field: "ask", Code: "ask.readonly", Message: "the agent reads this chat but can't post there, so its task couldn't answer: " + needs(r, r.post)}
 	}
 	return nil
@@ -150,7 +150,7 @@ func (s *Service) record(ctx context.Context, v Viewer, task *agents.Task, write
 func asker(ctx context.Context, v Viewer, task *agents.Task) Poster {
 	by := poster(ctx, v)
 	if task != nil {
-		by.Asks = task.ID
+		by.AskedTaskID = task.ID
 	}
 	return by
 }
@@ -164,12 +164,12 @@ func (s *Service) holdsForTask(ctx context.Context, v Viewer, subj Subject) (acc
 		return access{}, repos.ErrNotFound
 	}
 	r, scopeID := rulesOf(subj)
-	can, err := s.holdsBy(ctx, v, r, scopeID)
+	viewerAccess, err := s.holdsBy(ctx, v, r, scopeID)
 	if err != nil {
 		return access{}, err
 	}
-	can.moderate, can.thread = false, g.ThreadID
-	return can, nil
+	viewerAccess.moderate, viewerAccess.thread = false, g.ThreadID
+	return viewerAccess, nil
 }
 
 // taskTitle is the title of the task a message asks for: its first line that holds anything, without Markdown's

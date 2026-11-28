@@ -74,11 +74,11 @@ func (s *Service) Viewed(ctx context.Context, v Viewer, repoID uuid.UUID, branch
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
 	if err := s.readViewed(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the Viewed marks", err)
+		return nil, recordFailure(span, "reading the Viewed marks", err)
 	}
 	marks, err := s.store.ViewedFiles(ctx, v.ID, repoID, branch)
 	if err != nil {
-		return nil, failed(span, "reading the Viewed marks", err)
+		return nil, recordFailure(span, "reading the Viewed marks", err)
 	}
 	return marks, nil
 }
@@ -92,7 +92,7 @@ func (s *Service) UpdateViewed(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch),
 		attribute.Int("cobranch.viewed.changes", len(changes)))
 	if err := s.readViewed(ctx, v, repoID); err != nil {
-		return nil, failed(span, "changing the Viewed marks", err)
+		return nil, recordFailure(span, "changing the Viewed marks", err)
 	}
 	if err := validateViewed(changes); err != nil {
 		return nil, err
@@ -105,14 +105,14 @@ func (s *Service) UpdateViewed(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	}
 	marks, err := s.store.UpdateViewed(ctx, v.ID, repoID, branch, check, changes, time.Now().UTC())
 	if err != nil {
-		return nil, failed(span, "changing the Viewed marks", err)
+		return nil, recordFailure(span, "changing the Viewed marks", err)
 	}
 	return marks, nil
 }
 
 // readViewed checks that v reads the repository and is someone whose marks Cobranch keeps: not Anonymous.
 func (s *Service) readViewed(ctx context.Context, v Viewer, repoID uuid.UUID) error {
-	if err := s.read(ctx, v, repoID); err != nil {
+	if err := s.requireRead(ctx, v, repoID); err != nil {
 		return err
 	}
 	if v.ID == auth.AnonymousID {

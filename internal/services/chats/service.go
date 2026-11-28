@@ -52,10 +52,10 @@ type Store interface {
 	// or, when a thread of id is there, answers it and false, and ErrIDTaken when it isn't the subject's. A thread an
 	// agent's task starts in its branch's chat, or its issue's, becomes the one the task talks in, when it talks in
 	// none yet.
-	StartThread(ctx context.Context, by Poster, subj Subject, id, messageID uuid.UUID, anchor *Anchor, said Said) (Thread, bool, error)
+	StartThread(ctx context.Context, by Poster, subj Subject, id, messageID uuid.UUID, anchor *Anchor, content MessageContent) (Thread, bool, error)
 	// Post posts message id to one of the subject's threads for by, and answers it and true; or, when a message of id
 	// is there, answers it and false, and ErrIDTaken when it isn't the thread's.
-	Post(ctx context.Context, by Poster, subj Subject, threadID, id uuid.UUID, said Said) (Message, bool, error)
+	Post(ctx context.Context, by Poster, subj Subject, threadID, id uuid.UUID, content MessageContent) (Message, bool, error)
 	// Artifact finds an artifact as a card names it, or repos.ErrNotFound.
 	Artifact(ctx context.Context, id uuid.UUID) (ArtifactRef, error)
 	// Edit changes the body of a live message of the subject's, at version or at any version for AnyVersion, or
@@ -182,34 +182,34 @@ func rulesOf(subj Subject) (rules, uuid.UUID) {
 
 // holdsBy returns what v may do in a chat of r's rules whose scope is scopeID, as holds does.
 func (s *Service) holdsBy(ctx context.Context, v Viewer, r rules, scopeID uuid.UUID) (access, error) {
-	held, err := s.authz.Holds(ctx, v.ID, r.scope, scopeID)
+	permissions, err := s.authz.Holds(ctx, v.ID, r.scope, scopeID)
 	if err != nil {
 		return access{}, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	can := access{post: slices.Contains(held, r.post), moderate: slices.Contains(held, r.moderate), rules: r}
+	viewerAccess := access{post: slices.Contains(permissions, r.post), moderate: slices.Contains(permissions, r.moderate), rules: r}
 	switch {
-	case !slices.Contains(held, r.view):
+	case !slices.Contains(permissions, r.view):
 		return access{}, repos.ErrNotFound
-	case !slices.Contains(held, r.read):
-		return access{}, can.forbidden(r.read, "")
+	case !slices.Contains(permissions, r.read):
+		return access{}, viewerAccess.forbidden(r.read, "")
 	}
-	return can, nil
+	return viewerAccess, nil
 }
 
 // poster checks that v posts in the subject's chat, and returns what v may do there.
 func (s *Service) poster(ctx context.Context, v Viewer, subj Subject) (access, error) {
-	can, err := s.holds(ctx, v, subj)
+	viewerAccess, err := s.holds(ctx, v, subj)
 	if err != nil {
 		return access{}, err
 	}
-	if !can.post {
-		return access{}, can.forbidden(can.rules.post, "")
+	if !viewerAccess.post {
+		return access{}, viewerAccess.forbidden(viewerAccess.rules.post, "")
 	}
-	return can, nil
+	return viewerAccess, nil
 }
 
-// on is the attributes of a span that acts on the subject's chat.
-func on(subj Subject) []attribute.KeyValue {
+// subjectAttributes is the attributes of a span that acts on the subject's chat.
+func subjectAttributes(subj Subject) []attribute.KeyValue {
 	switch {
 	case subj.Private():
 		return []attribute.KeyValue{attribute.String("cobranch.organization.id", subj.OrgID.String()),
@@ -228,10 +228,10 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
 	if _, err := s.holdsBy(ctx, v, branchRules, repoID); err != nil {
-		return Subject{}, failed(span, "finding the chat", err)
+		return Subject{}, recordFailure(span, "finding the chat", err)
 	}
 	subj, err := s.store.Subject(ctx, repoID, name)
-	return subj, failed(span, "finding the chat", err)
+	return subj, recordFailure(span, "finding the chat", err)
 }
 
 // Issue finds the chat of one of the organization's issues by number, its comments; it takes issues.read. A number no
@@ -242,10 +242,10 @@ func (s *Service) Issue(ctx context.Context, v Viewer, orgID uuid.UUID, number i
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
 	if _, err := s.holdsBy(ctx, v, issueRules, orgID); err != nil {
-		return Subject{}, failed(span, "finding the chat", err)
+		return Subject{}, recordFailure(span, "finding the chat", err)
 	}
 	subj, err := s.store.Issue(ctx, orgID, number)
-	return subj, failed(span, "finding the chat", err)
+	return subj, recordFailure(span, "finding the chat", err)
 }
 
 // Organization finds the viewer's own conversation about the organization, which only they read; it takes org.read.
@@ -280,31 +280,31 @@ func (s *Service) Agent(ctx context.Context, v Viewer, orgID, agentID uuid.UUID)
 // conversation, the conversation of the task's assigner, where the task talks.
 func (s *Service) conversation(ctx context.Context, span trace.Span, v Viewer, r rules, scopeID, orgID, repoID, agentID uuid.UUID) (Subject, error) {
 	if _, err := s.holdsBy(ctx, v, r, scopeID); err != nil {
-		return Subject{}, failed(span, "finding the conversation", err)
+		return Subject{}, recordFailure(span, "finding the conversation", err)
 	}
 	subj, err := s.store.Conversation(ctx, auth.PrivateFor(ctx, v.ID), orgID, repoID, agentID)
-	return subj, failed(span, "finding the conversation", err)
+	return subj, recordFailure(span, "finding the conversation", err)
 }
 
 // Threads lists a page of at most limit of the chat's threads, 1 to MaxPage, newest first, from the one before before
 // names or from the newest when it is uuid.Nil, each with its messages; it takes repo.read, or issues.read for an
 // issue's.
 func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uuid.UUID, limit int) (Page, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Threads", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Threads", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	if limit < 1 || limit > MaxPage {
 		return Page{}, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: fmt.Sprintf("a page holds 1 to %d threads", MaxPage)}
 	}
-	can, err := s.holds(ctx, v, subj)
+	viewerAccess, err := s.holds(ctx, v, subj)
 	if err != nil {
-		return Page{}, failed(span, "listing the threads", err)
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
-	if can.thread != uuid.Nil {
-		return s.threadPage(ctx, span, subj, can.thread)
+	if viewerAccess.thread != uuid.Nil {
+		return s.threadPage(ctx, span, subj, viewerAccess.thread)
 	}
 	threads, after, err := s.store.Threads(ctx, subj, before, limit+1)
 	if err != nil {
-		return Page{}, failed(span, "listing the threads", err)
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	page := Page{Threads: threads, After: after}
 	if len(threads) > limit {
@@ -313,7 +313,7 @@ func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uu
 	}
 	for i := range page.Threads {
 		if err := s.present(ctx, subj, &page.Threads[i]); err != nil {
-			return Page{}, failed(span, "listing the threads", err)
+			return Page{}, recordFailure(span, "listing the threads", err)
 		}
 	}
 	return page, nil
@@ -324,7 +324,7 @@ func (s *Service) Threads(ctx context.Context, v Viewer, subj Subject, before uu
 func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject, id uuid.UUID) (Page, error) {
 	_, after, err := s.store.Threads(ctx, subj, uuid.Nil, 1)
 	if err != nil {
-		return Page{}, failed(span, "listing the threads", err)
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	page := Page{After: after}
 	t, err := s.store.Thread(ctx, subj, id)
@@ -332,10 +332,10 @@ func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject,
 	case errors.Is(err, repos.ErrNotFound):
 		return page, nil
 	case err != nil:
-		return Page{}, failed(span, "listing the threads", err)
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	if err := s.present(ctx, subj, &t); err != nil {
-		return Page{}, failed(span, "listing the threads", err)
+		return Page{}, recordFailure(span, "listing the threads", err)
 	}
 	page.Threads = []Thread{t}
 	return page, nil
@@ -344,33 +344,33 @@ func (s *Service) threadPage(ctx context.Context, span trace.Span, subj Subject,
 // Thread finds one of the chat's threads with its messages; it takes repo.read, or issues.read for an issue's. One that
 // isn't there is repos.ErrNotFound.
 func (s *Service) Thread(ctx context.Context, v Viewer, subj Subject, id uuid.UUID) (Thread, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Thread", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Thread", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.chat.thread.id", id.String()))
 	if err := s.reach(ctx, v, subj, id); err != nil {
-		return Thread{}, failed(span, "reading the thread", err)
+		return Thread{}, recordFailure(span, "reading the thread", err)
 	}
 	t, err := s.store.Thread(ctx, subj, id)
 	if err == nil {
 		err = s.present(ctx, subj, &t)
 	}
-	return t, failed(span, "reading the thread", err)
+	return t, recordFailure(span, "reading the thread", err)
 }
 
 // Message finds a message of one of the chat's threads; it takes repo.read, or issues.read for an issue's. One that
 // isn't there is repos.ErrNotFound.
 func (s *Service) Message(ctx context.Context, v Viewer, subj Subject, threadID, id uuid.UUID) (Message, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Message", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Message", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.chat.message.id", id.String()))
 	if err := s.reach(ctx, v, subj, threadID); err != nil {
-		return Message{}, failed(span, "reading the message", err)
+		return Message{}, recordFailure(span, "reading the message", err)
 	}
 	m, err := s.message(ctx, subj, threadID, id)
 	if err == nil {
 		err = s.render(ctx, subj, &m)
 	}
-	return m, failed(span, "reading the message", err)
+	return m, recordFailure(span, "reading the message", err)
 }
 
 // StartThread starts a thread on the chat for the viewer with its first message, perhaps anchored to lines of a file at
@@ -380,42 +380,42 @@ func (s *Service) Message(ctx context.Context, v Viewer, subj Subject, threadID,
 // the organization's artifacts the viewer reads as its card. Starting the viewer's thread again by its ID answers it
 // as it is; an ID of another thread is ErrIDTaken.
 func (s *Service) StartThread(ctx context.Context, v Viewer, subj Subject, in ThreadInput) (Thread, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.StartThread", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.StartThread", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
-	can, err := s.poster(ctx, v, subj)
+	viewerAccess, err := s.poster(ctx, v, subj)
 	if err != nil {
-		return Thread{}, failed(span, "starting the thread", err)
+		return Thread{}, recordFailure(span, "starting the thread", err)
 	}
-	if can.thread != uuid.Nil {
-		return Thread{}, failed(span, "starting the thread", fmt.Errorf("%w: a task talks in its own thread of another's conversation alone", auth.ErrForbidden))
+	if viewerAccess.thread != uuid.Nil {
+		return Thread{}, recordFailure(span, "starting the thread", fmt.Errorf("%w: a task talks in its own thread of another's conversation alone", auth.ErrForbidden))
 	}
 	if err := s.validateThread(ctx, subj, in); err != nil {
-		return Thread{}, failed(span, "starting the thread", err)
+		return Thread{}, recordFailure(span, "starting the thread", err)
 	}
 	if in.Ask == uuid.Nil && subj.Kind() == KindAgent && s.agents != nil {
 		in.Ask = subj.AgentID
 	}
 	task, err := s.asking(ctx, v, subj, in.Ask, in.Body)
 	if err != nil {
-		return Thread{}, failed(span, "starting the thread", err)
+		return Thread{}, recordFailure(span, "starting the thread", err)
 	}
 	if err := s.card(ctx, v, subj, in.ArtifactID); err != nil {
-		return Thread{}, failed(span, "starting the thread", err)
+		return Thread{}, recordFailure(span, "starting the thread", err)
 	}
 	id, err := orNew(in.ID)
 	if err != nil {
-		return Thread{}, failed(span, "starting the thread", err)
+		return Thread{}, recordFailure(span, "starting the thread", err)
 	}
 	messageID, err := uuid.NewV7()
 	if err != nil {
-		return Thread{}, failed(span, "starting the thread", fmt.Errorf("naming the message: %w", err))
+		return Thread{}, recordFailure(span, "starting the thread", fmt.Errorf("naming the message: %w", err))
 	}
 	span.SetAttributes(attribute.String("cobranch.chat.thread.id", id.String()))
 	var t Thread
 	err = s.record(ctx, v, task, func(ctx context.Context) (uuid.UUID, bool, error) {
 		var created bool
 		var err error
-		t, created, err = s.store.StartThread(ctx, asker(ctx, v, task), subj, id, messageID, in.Anchor, Said{Body: in.Body, ArtifactID: in.ArtifactID})
+		t, created, err = s.store.StartThread(ctx, asker(ctx, v, task), subj, id, messageID, in.Anchor, MessageContent{Body: in.Body, ArtifactID: in.ArtifactID})
 		if err == nil && !created && (t.StartedBy == nil || t.StartedBy.ID != v.ID) {
 			err = ErrIDTaken
 		}
@@ -427,7 +427,7 @@ func (s *Service) StartThread(ctx context.Context, v Viewer, subj Subject, in Th
 	if err == nil {
 		err = s.present(ctx, subj, &t)
 	}
-	return t, failed(span, "starting the thread", err)
+	return t, recordFailure(span, "starting the thread", err)
 }
 
 // validateThread reports whether in starts a thread: a UUIDv7 or no ID, a message, and an anchor, if any, at lines
@@ -493,38 +493,38 @@ func (s *Service) card(ctx context.Context, v Viewer, subj Subject, id uuid.UUID
 // Posting the viewer's message to the thread again by its ID answers it as it is; an ID of another message is
 // ErrIDTaken.
 func (s *Service) Post(ctx context.Context, v Viewer, subj Subject, threadID uuid.UUID, in MessageInput) (Message, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Post", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Post", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.chat.thread.id", threadID.String()))
-	can, err := s.poster(ctx, v, subj)
+	viewerAccess, err := s.poster(ctx, v, subj)
 	if err == nil {
-		err = can.reaches(threadID)
+		err = viewerAccess.reaches(threadID)
 	}
 	if err != nil {
-		return Message{}, failed(span, "posting the message", err)
+		return Message{}, recordFailure(span, "posting the message", err)
 	}
 	if err := validateID(in.ID); err != nil {
-		return Message{}, failed(span, "posting the message", err)
+		return Message{}, recordFailure(span, "posting the message", err)
 	}
 	if err := ValidateBody(in.Body); err != nil {
-		return Message{}, failed(span, "posting the message", err)
+		return Message{}, recordFailure(span, "posting the message", err)
 	}
 	task, err := s.asking(ctx, v, subj, in.Ask, in.Body)
 	if err != nil {
-		return Message{}, failed(span, "posting the message", err)
+		return Message{}, recordFailure(span, "posting the message", err)
 	}
 	if err := s.card(ctx, v, subj, in.ArtifactID); err != nil {
-		return Message{}, failed(span, "posting the message", err)
+		return Message{}, recordFailure(span, "posting the message", err)
 	}
 	id, err := orNew(in.ID)
 	if err != nil {
-		return Message{}, failed(span, "posting the message", err)
+		return Message{}, recordFailure(span, "posting the message", err)
 	}
 	var m Message
 	err = s.record(ctx, v, task, func(ctx context.Context) (uuid.UUID, bool, error) {
 		var created bool
 		var err error
-		m, created, err = s.store.Post(ctx, asker(ctx, v, task), subj, threadID, id, Said{Body: in.Body, ArtifactID: in.ArtifactID})
+		m, created, err = s.store.Post(ctx, asker(ctx, v, task), subj, threadID, id, MessageContent{Body: in.Body, ArtifactID: in.ArtifactID})
 		if err == nil && !created && (m.Author == nil || m.Author.ID != v.ID) {
 			err = ErrIDTaken
 		}
@@ -536,25 +536,25 @@ func (s *Service) Post(ctx context.Context, v Viewer, subj Subject, threadID uui
 	if err == nil {
 		err = s.render(ctx, subj, &m)
 	}
-	return m, failed(span, "posting the message", err)
+	return m, recordFailure(span, "posting the message", err)
 }
 
 // Edit changes the body of one of the viewer's messages in one of the chat's threads, at version or at any version
 // for AnyVersion; it takes messages.post, or issues.write for an issue's, and only a message's author edits it. A message at another version is
 // ErrChanged, and a deleted one ErrDeleted. An edit that changes nothing answers the message as it is.
 func (s *Service) Edit(ctx context.Context, v Viewer, subj Subject, threadID, id uuid.UUID, body string, version int64) (Message, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Edit", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Edit", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.chat.message.id", id.String()))
-	can, err := s.poster(ctx, v, subj)
+	viewerAccess, err := s.poster(ctx, v, subj)
 	if err == nil {
-		err = can.reaches(threadID)
+		err = viewerAccess.reaches(threadID)
 	}
 	if err != nil {
-		return Message{}, failed(span, "editing the message", err)
+		return Message{}, recordFailure(span, "editing the message", err)
 	}
 	if err := ValidateBody(body); err != nil {
-		return Message{}, failed(span, "editing the message", err)
+		return Message{}, recordFailure(span, "editing the message", err)
 	}
 	m, err := s.message(ctx, subj, threadID, id)
 	switch {
@@ -571,66 +571,66 @@ func (s *Service) Edit(ctx context.Context, v Viewer, subj Subject, threadID, id
 	if err == nil {
 		err = s.render(ctx, subj, &m)
 	}
-	return m, failed(span, "editing the message", err)
+	return m, recordFailure(span, "editing the message", err)
 }
 
 // Delete deletes a message of one of the chat's threads, at version or at any version for AnyVersion, which empties it
 // and keeps its place, marked with who deleted it; it takes messages.post for the viewer's own and messages.moderate
 // for another's, or issues.write and issues.manage for an issue's. A message at another version is ErrChanged; deleting a deleted one again changes nothing.
 func (s *Service) Delete(ctx context.Context, v Viewer, subj Subject, threadID, id uuid.UUID, version int64) error {
-	ctx, span := tracer.Start(ctx, "chats.Service.Delete", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Delete", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.chat.message.id", id.String()))
-	can, err := s.holds(ctx, v, subj)
+	viewerAccess, err := s.holds(ctx, v, subj)
 	if err == nil {
-		err = can.reaches(threadID)
+		err = viewerAccess.reaches(threadID)
 	}
 	if err != nil {
-		return failed(span, "deleting the message", err)
+		return recordFailure(span, "deleting the message", err)
 	}
 	m, err := s.message(ctx, subj, threadID, id)
 	if err != nil {
-		return failed(span, "deleting the message", err)
+		return recordFailure(span, "deleting the message", err)
 	}
 	own := m.Author != nil && m.Author.ID == v.ID
 	switch {
-	case own && !can.post && !can.moderate:
-		err = can.forbidden(can.rules.post, "")
-	case !own && !can.moderate:
-		err = can.forbidden(can.rules.moderate, ", for another's message")
+	case own && !viewerAccess.post && !viewerAccess.moderate:
+		err = viewerAccess.forbidden(viewerAccess.rules.post, "")
+	case !own && !viewerAccess.moderate:
+		err = viewerAccess.forbidden(viewerAccess.rules.moderate, ", for another's message")
 	case m.DeletedAt != nil:
 	case stale(version, m.Version):
 		err = ErrChanged
 	default:
 		err = s.store.Delete(ctx, v.ID, subj, id, version)
 	}
-	return failed(span, "deleting the message", err)
+	return recordFailure(span, "deleting the message", err)
 }
 
 // Resolve resolves one of the chat's threads, or opens it again when resolved is false, at version or at any version
 // for AnyVersion, and answers it with its messages; it takes messages.post for a thread the viewer started and
 // messages.moderate for another's, or issues.write and issues.manage for an issue's. A thread at another version is ErrChanged; one already so is answered as it is.
 func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.UUID, resolved bool, version int64) (Thread, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Resolve", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Resolve", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.chat.thread.id", id.String()), attribute.Bool("cobranch.chat.resolved", resolved))
-	can, err := s.holds(ctx, v, subj)
+	viewerAccess, err := s.holds(ctx, v, subj)
 	if err == nil {
-		err = can.reaches(id)
+		err = viewerAccess.reaches(id)
 	}
 	if err != nil {
-		return Thread{}, failed(span, "resolving the thread", err)
+		return Thread{}, recordFailure(span, "resolving the thread", err)
 	}
 	t, err := s.store.Thread(ctx, subj, id)
 	if err != nil {
-		return Thread{}, failed(span, "resolving the thread", err)
+		return Thread{}, recordFailure(span, "resolving the thread", err)
 	}
 	own := t.StartedBy != nil && t.StartedBy.ID == v.ID
 	switch {
-	case own && !can.post && !can.moderate:
-		err = can.forbidden(can.rules.post, "")
-	case !own && !can.moderate:
-		err = can.forbidden(can.rules.moderate, ", for another's thread")
+	case own && !viewerAccess.post && !viewerAccess.moderate:
+		err = viewerAccess.forbidden(viewerAccess.rules.post, "")
+	case !own && !viewerAccess.moderate:
+		err = viewerAccess.forbidden(viewerAccess.rules.moderate, ", for another's thread")
 	case (t.ResolvedAt != nil) == resolved:
 	case stale(version, t.Version):
 		err = ErrChanged
@@ -640,16 +640,16 @@ func (s *Service) Resolve(ctx context.Context, v Viewer, subj Subject, id uuid.U
 	if err == nil {
 		err = s.present(ctx, subj, &t)
 	}
-	return t, failed(span, "resolving the thread", err)
+	return t, recordFailure(span, "resolving the thread", err)
 }
 
 // reach checks that v reads the subject's chat and reaches its thread threadID.
 func (s *Service) reach(ctx context.Context, v Viewer, subj Subject, threadID uuid.UUID) error {
-	can, err := s.holds(ctx, v, subj)
+	viewerAccess, err := s.holds(ctx, v, subj)
 	if err != nil {
 		return err
 	}
-	return can.reaches(threadID)
+	return viewerAccess.reaches(threadID)
 }
 
 // message finds a message of the chat's thread, or repos.ErrNotFound.
@@ -664,7 +664,7 @@ func (s *Service) message(ctx context.Context, subj Subject, threadID, id uuid.U
 // Updates lists at most MaxUpdates of the chat's updates after cursor after, in order; it takes repo.read, or
 // issues.read for an issue's, checked at every read. With none yet, it waits up to wait for one, reading again whenever the chat may have changed.
 func (s *Service) Updates(ctx context.Context, v Viewer, subj Subject, after int64, wait time.Duration) ([]Update, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Updates", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Updates", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	span.SetAttributes(attribute.Int64("cobranch.chat.after", after))
 	wake, stop := s.watch(subj)
@@ -676,11 +676,11 @@ func (s *Service) Updates(ctx context.Context, v Viewer, subj Subject, after int
 	for {
 		list, err := s.read(ctx, v, subj, after)
 		if err != nil || len(list) > 0 || wait <= 0 {
-			return list, failed(span, "reading the updates", err)
+			return list, recordFailure(span, "reading the updates", err)
 		}
 		select {
 		case <-ctx.Done():
-			return nil, failed(span, "reading the updates", ctx.Err())
+			return nil, recordFailure(span, "reading the updates", ctx.Err())
 		case <-timeout.C:
 			return nil, nil
 		case <-wake:
@@ -694,10 +694,10 @@ func (s *Service) Updates(ctx context.Context, v Viewer, subj Subject, after int
 // every read. It reads whenever the chat may have
 // changed, and once a minute for a change it missed.
 func (s *Service) Follow(ctx context.Context, v Viewer, subj Subject, after int64) (<-chan Update, error) {
-	ctx, span := tracer.Start(ctx, "chats.Service.Follow", trace.WithAttributes(on(subj)...))
+	ctx, span := tracer.Start(ctx, "chats.Service.Follow", trace.WithAttributes(subjectAttributes(subj)...))
 	defer span.End()
 	if _, err := s.holds(ctx, v, subj); err != nil {
-		return nil, failed(span, "following the chat", err)
+		return nil, recordFailure(span, "following the chat", err)
 	}
 	out := make(chan Update)
 	go s.follow(ctx, v, subj, after, out)
@@ -752,15 +752,15 @@ func (s *Service) watch(subj Subject) (<-chan struct{}, func()) {
 // branch's head now, by an issue's identifier now, or by a conversation's subject now: repos.ErrNotFound once the
 // issue, or the repository or agent a conversation is about, is gone.
 func (s *Service) read(ctx context.Context, v Viewer, subj Subject, after int64) ([]Update, error) {
-	can, err := s.holds(ctx, v, subj)
+	viewerAccess, err := s.holds(ctx, v, subj)
 	if err != nil {
 		return nil, err
 	}
-	subj, err = s.now(ctx, subj)
+	subj, err = s.current(ctx, subj)
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.updates(ctx, subj, can, after)
+	list, err := s.updates(ctx, subj, viewerAccess, after)
 	if err != nil {
 		return nil, err
 	}
@@ -779,26 +779,26 @@ func (s *Service) read(ctx context.Context, v Viewer, subj Subject, after int64)
 
 // updates lists at most MaxUpdates of the chat's updates after cursor after, in order, of the thread can reaches
 // alone when it reaches one: past as many updates of other threads as come before the first of it.
-func (s *Service) updates(ctx context.Context, subj Subject, can access, after int64) ([]Update, error) {
+func (s *Service) updates(ctx context.Context, subj Subject, viewerAccess access, after int64) ([]Update, error) {
 	for {
 		list, err := s.store.Updates(ctx, subj, after, MaxUpdates)
 		if err != nil {
 			return nil, fmt.Errorf("listing the chat's updates: %w", err)
 		}
-		if can.thread == uuid.Nil {
+		if viewerAccess.thread == uuid.Nil {
 			return list, nil
 		}
-		kept := slices.DeleteFunc(slices.Clone(list), func(u Update) bool { return u.Thread.ID != can.thread })
-		if len(kept) > 0 || len(list) < MaxUpdates {
-			return kept, nil
+		updates := slices.DeleteFunc(slices.Clone(list), func(u Update) bool { return u.Thread.ID != viewerAccess.thread })
+		if len(updates) > 0 || len(list) < MaxUpdates {
+			return updates, nil
 		}
 		after = list[len(list)-1].Cursor
 	}
 }
 
-// now is the subject as it is now: a branch at its head now, an issue by its identifier now and a conversation by its
+// current is the subject as it is now: a branch at its head now, an issue by its identifier now and a conversation by its
 // subject's slugs and names now; repos.ErrNotFound once the issue, or what a conversation is about, is gone.
-func (s *Service) now(ctx context.Context, subj Subject) (Subject, error) {
+func (s *Service) current(ctx context.Context, subj Subject) (Subject, error) {
 	switch subj.Kind() {
 	case KindBranch:
 		head, err := s.store.Head(ctx, subj.BranchID)
@@ -808,20 +808,20 @@ func (s *Service) now(ctx context.Context, subj Subject) (Subject, error) {
 		subj.Head = head
 		return subj, nil
 	case KindIssue:
-		now, err := s.store.Issue(ctx, subj.OrgID, subj.Number)
-		if err == nil && now.IssueID != subj.IssueID {
+		issueSubject, err := s.store.Issue(ctx, subj.OrgID, subj.Number)
+		if err == nil && issueSubject.IssueID != subj.IssueID {
 			err = repos.ErrNotFound
 		}
 		if err != nil {
 			return Subject{}, fmt.Errorf("reading the issue: %w", err)
 		}
-		return now, nil
+		return issueSubject, nil
 	}
-	now, err := s.store.Conversation(ctx, subj.OwnerID, subj.OrgID, repoOf(subj), subj.AgentID)
+	current, err := s.store.Conversation(ctx, subj.OwnerID, subj.OrgID, repoOf(subj), subj.AgentID)
 	if err != nil {
 		return Subject{}, fmt.Errorf("reading the conversation's subject: %w", err)
 	}
-	return now, nil
+	return current, nil
 }
 
 // repoOf is the repository a repository's conversation is about; uuid.Nil for any other conversation.
@@ -852,14 +852,14 @@ func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
 	if s.markdown == nil || m.Body == "" {
 		return nil
 	}
-	doc := code.Document{Org: subj.Org, Repo: subj.Repo, Ref: subj.Branch, Commit: subj.Head}
+	doc := code.Document{Org: subj.OrgSlug, Repo: subj.RepoSlug, Ref: subj.Branch, Commit: subj.Head}
 	switch subj.Kind() {
 	case KindIssue:
-		doc = code.Document{Org: subj.Org, Path: "issues/" + subj.Issue}
+		doc = code.Document{Org: subj.OrgSlug, Path: "issues/" + subj.IssueIdentifier}
 	case KindOrganization:
-		doc = code.Document{Org: subj.Org}
+		doc = code.Document{Org: subj.OrgSlug}
 	case KindAgent:
-		doc = code.Document{Org: subj.Org, Path: "agents/" + subj.AgentID.String()}
+		doc = code.Document{Org: subj.OrgSlug, Path: "agents/" + subj.AgentID.String()}
 	}
 	html, err := s.markdown.Render(ctx, []byte(m.Body), doc)
 	if err != nil {
@@ -872,7 +872,7 @@ func (s *Service) render(ctx context.Context, subj Subject, m *Message) error {
 // poster is the viewer as the poster of a message: an agent's messages link the task its token works.
 func poster(ctx context.Context, v Viewer) Poster {
 	task, _ := auth.WorkingTask(ctx, v.ID)
-	return Poster{ID: v.ID, Task: task}
+	return Poster{ID: v.ID, TaskID: task}
 }
 
 // orNew is id, or a new UUIDv7 for uuid.Nil.
@@ -892,8 +892,8 @@ func stale(want, got int64) bool {
 	return want > 0 && want != got
 }
 
-// failed records err on span, unless it is the viewer's to fix, and wraps it with what the service was doing.
-func failed(span trace.Span, what string, err error) error {
+// recordFailure records err on span, unless it is the viewer's to fix, and wraps it with what the service was doing.
+func recordFailure(span trace.Span, what string, err error) error {
 	var verr *orgs.ValidationError
 	switch {
 	case err == nil:

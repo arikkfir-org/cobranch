@@ -34,8 +34,8 @@ func (s *Service) FollowUsage(ctx context.Context, v Viewer, orgID uuid.UUID) (<
 
 // View is a repository as Get answers it: the repository, and what the viewer holds there.
 type View struct {
-	Repository Repository
-	Held       []string
+	Repository  Repository
+	Permissions []string
 }
 
 // FollowRepository sends the organization's repository slug names, with what v holds there, as Get answers them, at
@@ -45,7 +45,7 @@ type View struct {
 func (s *Service) FollowRepository(ctx context.Context, v Viewer, orgID uuid.UUID, slug string) (<-chan View, error) {
 	views, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (View, error) {
 		repo, permissions, err := s.Get(ctx, v, orgID, slug)
-		return View{Repository: repo, Held: permissions}, gone(err)
+		return View{Repository: repo, Permissions: permissions}, gone(err)
 	}, orgID)
 	return views, wrap("following the repository", err)
 }

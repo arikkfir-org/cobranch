@@ -32,7 +32,7 @@ type Objects interface {
 	Paths(ctx context.Context, repoID uuid.UUID, ref string) (Paths, error)
 	// Merge builds the merge req asks for and records it as a push of its base, answering once it is committed:
 	// ErrBranchMoved when the branch or its base moved, and a *MergeError for a merge Cobranch won't make.
-	Merge(ctx context.Context, repoID uuid.UUID, req MergeRequest) (Merged, error)
+	Merge(ctx context.Context, repoID uuid.UUID, req MergeRequest) (MergeResult, error)
 	// Diff reads the change req asks for, up to the limits of a diff.
 	Diff(ctx context.Context, repoID uuid.UUID, req DiffRequest) (Diff, error)
 	// DeleteBranch records the deletion req asks for as a push that deletes its branch's ref, answering once it is
@@ -71,8 +71,8 @@ func (unavailable) Paths(context.Context, uuid.UUID, string) (Paths, error) {
 	return Paths{}, ErrUnavailable
 }
 
-func (unavailable) Merge(context.Context, uuid.UUID, MergeRequest) (Merged, error) {
-	return Merged{}, ErrUnavailable
+func (unavailable) Merge(context.Context, uuid.UUID, MergeRequest) (MergeResult, error) {
+	return MergeResult{}, ErrUnavailable
 }
 
 func (unavailable) Diff(context.Context, uuid.UUID, DiffRequest) (Diff, error) {
@@ -88,12 +88,12 @@ func (s *Service) Tags(ctx context.Context, v Viewer, repoID uuid.UUID) ([]Tag, 
 	ctx, span := tracer.Start(ctx, "code.Service.Tags")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the tags", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "reading the tags", err)
 	}
 	tags, err := s.store.Tags(ctx, repoID)
 	if err != nil {
-		return nil, failed(span, "reading the tags", err)
+		return nil, recordFailure(span, "reading the tags", err)
 	}
 	return tags, nil
 }
@@ -105,15 +105,15 @@ func (s *Service) Tree(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pat
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
 	if err := s.check(ctx, v, repoID, ref, path); err != nil {
-		return Tree{}, failed(span, "reading the tree", err)
+		return Tree{}, recordFailure(span, "reading the tree", err)
 	}
 	tree, err := s.objects.Tree(ctx, repoID, ref, path)
 	if err != nil {
-		return Tree{}, failed(span, "reading the tree", err)
+		return Tree{}, recordFailure(span, "reading the tree", err)
 	}
 	sortEntries(tree.Entries)
 	if tree, err = s.withREADME(ctx, repoID, ref, tree); err != nil {
-		return Tree{}, failed(span, "reading the tree", err)
+		return Tree{}, recordFailure(span, "reading the tree", err)
 	}
 	return tree, nil
 }
@@ -126,11 +126,11 @@ func (s *Service) Paths(ctx context.Context, v Viewer, repoID uuid.UUID, ref str
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref))
 	if err := s.check(ctx, v, repoID, ref, ""); err != nil {
-		return Paths{}, failed(span, "reading the tree's paths", err)
+		return Paths{}, recordFailure(span, "reading the tree's paths", err)
 	}
 	paths, err := s.objects.Paths(ctx, repoID, ref)
 	if err != nil {
-		return Paths{}, failed(span, "reading the tree's paths", err)
+		return Paths{}, recordFailure(span, "reading the tree's paths", err)
 	}
 	if paths.Paths == nil {
 		paths.Paths = []string{}
@@ -145,18 +145,18 @@ func (s *Service) File(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pat
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
 	if err := s.check(ctx, v, repoID, ref, path); err != nil {
-		return File{}, failed(span, "reading the file", err)
+		return File{}, recordFailure(span, "reading the file", err)
 	}
 	if path == "" {
 		return File{}, ErrNotBlob
 	}
 	blob, err := s.objects.Blob(ctx, repoID, ref, path, MaxText)
 	if err != nil {
-		return File{}, failed(span, "reading the file", err)
+		return File{}, recordFailure(span, "reading the file", err)
 	}
 	f, err := s.render(ctx, repoID, ref, file(blob))
 	if err != nil {
-		return File{}, failed(span, "reading the file", err)
+		return File{}, recordFailure(span, "reading the file", err)
 	}
 	return f, nil
 }
@@ -183,21 +183,21 @@ func (s *Service) Raw(ctx context.Context, v Viewer, repoID uuid.UUID, ref, path
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
 	if err := s.check(ctx, v, repoID, ref, path); err != nil {
-		return Raw{}, failed(span, "reading the file's bytes", err)
+		return Raw{}, recordFailure(span, "reading the file's bytes", err)
 	}
 	if path == "" {
 		return Raw{}, ErrNotBlob
 	}
 	raw, err := s.objects.Raw(ctx, repoID, ref, path)
 	if err != nil {
-		return Raw{}, failed(span, "reading the file's bytes", err)
+		return Raw{}, recordFailure(span, "reading the file's bytes", err)
 	}
 	return raw, nil
 }
 
 // check checks that v reads the repository, then that ref and path are ones the Git server takes.
 func (s *Service) check(ctx context.Context, v Viewer, repoID uuid.UUID, ref, path string) error {
-	if err := s.read(ctx, v, repoID); err != nil {
+	if err := s.requireRead(ctx, v, repoID); err != nil {
 		return err
 	}
 	if err := ValidateRef(ref); err != nil {

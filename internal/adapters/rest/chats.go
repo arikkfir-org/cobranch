@@ -119,7 +119,7 @@ func taggedMessage(m chats.Message) (ChatMessage, string, error) {
 
 // chatPath is the path of the subject's chat from the API's base, by the current slugs, with the parts that follow.
 func chatPath(subj chats.Subject, parts ...string) string {
-	org := BaseURL + "/orgs/" + url.PathEscape(subj.Org)
+	org := BaseURL + "/orgs/" + url.PathEscape(subj.OrgSlug)
 	var p string
 	switch subj.Kind() {
 	case chats.KindIssue:
@@ -127,11 +127,11 @@ func chatPath(subj chats.Subject, parts ...string) string {
 	case chats.KindOrganization:
 		p = org + "/conversation"
 	case chats.KindRepository:
-		p = org + "/repos/" + url.PathEscape(subj.Repo) + "/conversation"
+		p = org + "/repos/" + url.PathEscape(subj.RepoSlug) + "/conversation"
 	case chats.KindAgent:
 		p = org + "/agents/" + subj.AgentID.String() + "/conversation"
 	default:
-		p = org + "/repos/" + url.PathEscape(subj.Repo) + "/branches/" + url.PathEscape(subj.Branch) + "/chat"
+		p = org + "/repos/" + url.PathEscape(subj.RepoSlug) + "/branches/" + url.PathEscape(subj.Branch) + "/chat"
 	}
 	for _, part := range parts {
 		p += "/" + url.PathEscape(part)

@@ -37,7 +37,7 @@ func TestLabelStore(t *testing.T) {
 	}
 	f.create(t, f.newIssue("Write docs"))
 	labels, err := f.is.Labels(ctx, f.acme.ID)
-	if err != nil || len(labels) != 2 || labels[0].ID != bug.ID || labels[0].Issues != 1 || labels[1].ID != ui.ID {
+	if err != nil || len(labels) != 2 || labels[0].ID != bug.ID || labels[0].IssueCount != 1 || labels[1].ID != ui.ID {
 		t.Fatalf("Labels() = %+v, %v; want Bug and ui, on one issue each", labels, err)
 	}
 	of, err := f.is.LabelsOf(ctx, f.acme.ID, []uuid.UUID{ui.ID, uuid.New()})

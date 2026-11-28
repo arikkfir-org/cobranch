@@ -139,7 +139,7 @@ func (s *Store) SetRepository(orgID, repoID uuid.UUID, slug, head string) {
 	if s.repos[orgID] == nil {
 		s.repos[orgID] = map[uuid.UUID]chats.Subject{}
 	}
-	s.repos[orgID][repoID] = chats.Subject{RepoID: repoID, Repo: slug, Branch: "main", Head: head}
+	s.repos[orgID][repoID] = chats.Subject{RepoID: repoID, RepoSlug: slug, Branch: "main", Head: head}
 }
 
 // DeleteRepository deletes one of an organization's repositories, as a conversation's subject.
@@ -226,20 +226,20 @@ func (s *Store) Conversation(_ context.Context, owner, orgID, repoID, agentID uu
 	if !ok {
 		return chats.Subject{}, repos.ErrNotFound
 	}
-	subj := chats.Subject{OrgID: orgID, Org: slug, OwnerID: owner, ConversationID: chats.ConversationID(owner, orgID, repoID, agentID)}
+	subj := chats.Subject{OrgID: orgID, OrgSlug: slug, OwnerID: owner, ConversationID: chats.ConversationID(owner, orgID, repoID, agentID)}
 	switch {
 	case repoID != uuid.Nil:
 		repo, ok := s.repos[orgID][repoID]
 		if !ok {
 			return chats.Subject{}, repos.ErrNotFound
 		}
-		subj.RepoID, subj.Repo, subj.Branch, subj.Head = repo.RepoID, repo.Repo, repo.Branch, repo.Head
+		subj.RepoID, subj.RepoSlug, subj.Branch, subj.Head = repo.RepoID, repo.RepoSlug, repo.Branch, repo.Head
 	case agentID != uuid.Nil:
 		name, ok := s.agents[orgID][agentID]
 		if !ok {
 			return chats.Subject{}, repos.ErrNotFound
 		}
-		subj.AgentID, subj.Agent = agentID, name
+		subj.AgentID, subj.AgentName = agentID, name
 	}
 	return subj, nil
 }
@@ -331,7 +331,7 @@ func (s *Store) view(m *chats.Message) chats.Message {
 	out := *m
 	if task, ok := s.asks[m.ID]; ok {
 		if number, ok := s.Tasks[task]; ok {
-			out.Asked = &chats.Asked{TaskRef: chats.TaskRef{ID: task, Number: number}, Agent: s.TaskAgents[task]}
+			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: task, Number: number}, Agent: s.TaskAgents[task]}
 		}
 	}
 	return out
@@ -378,7 +378,7 @@ func (s *Store) record(subj chats.Subject, kind chats.UpdateKind, threadID uuid.
 
 // StartThread starts the subject's thread id with its first message for by, or answers the thread of id that is
 // there.
-func (s *Store) StartThread(_ context.Context, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, said chats.Said) (chats.Thread, bool, error) {
+func (s *Store) StartThread(_ context.Context, by chats.Poster, subj chats.Subject, id, messageID uuid.UUID, anchor *chats.Anchor, content chats.MessageContent) (chats.Thread, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t, ok := s.threads[id]; ok {
@@ -388,8 +388,8 @@ func (s *Store) StartThread(_ context.Context, by chats.Poster, subj chats.Subje
 		return s.withMessages(t.Thread), false, nil
 	}
 	s.threads[id] = &thread{subject: subj.ID(), Thread: chats.Thread{ID: id, Anchor: anchor, StartedBy: s.principal(by.ID), CreatedAt: s.Now, Version: 1}}
-	s.messages[messageID] = &chats.Message{ID: messageID, ThreadID: id, Body: said.Body, Author: s.principal(by.ID), Task: s.task(by.Task),
-		Artifact: s.card(said.ArtifactID), CreatedAt: s.Now, Version: 1}
+	s.messages[messageID] = &chats.Message{ID: messageID, ThreadID: id, Body: content.Body, Author: s.principal(by.ID), Task: s.task(by.TaskID),
+		Artifact: s.card(content.ArtifactID), CreatedAt: s.Now, Version: 1}
 	s.ask(messageID, by)
 	s.record(subj, chats.ThreadStarted, id, &messageID)
 	return s.withMessages(s.threads[id].Thread), true, nil
@@ -416,7 +416,7 @@ func (s *Store) Artifact(_ context.Context, id uuid.UUID) (chats.ArtifactRef, er
 }
 
 // Post posts message id to one of the subject's threads for by, or answers the message of id that is there.
-func (s *Store) Post(_ context.Context, by chats.Poster, subj chats.Subject, threadID, id uuid.UUID, said chats.Said) (chats.Message, bool, error) {
+func (s *Store) Post(_ context.Context, by chats.Poster, subj chats.Subject, threadID, id uuid.UUID, content chats.MessageContent) (chats.Message, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if t, ok := s.threads[threadID]; !ok || t.subject != subj.ID() {
@@ -428,8 +428,8 @@ func (s *Store) Post(_ context.Context, by chats.Poster, subj chats.Subject, thr
 		}
 		return s.view(m), false, nil
 	}
-	s.messages[id] = &chats.Message{ID: id, ThreadID: threadID, Body: said.Body, Author: s.principal(by.ID), Task: s.task(by.Task),
-		Artifact: s.card(said.ArtifactID), CreatedAt: s.Now, Version: 1}
+	s.messages[id] = &chats.Message{ID: id, ThreadID: threadID, Body: content.Body, Author: s.principal(by.ID), Task: s.task(by.TaskID),
+		Artifact: s.card(content.ArtifactID), CreatedAt: s.Now, Version: 1}
 	s.ask(id, by)
 	s.threads[threadID].Version++
 	s.record(subj, chats.MessagePosted, threadID, &id)
@@ -438,8 +438,8 @@ func (s *Store) Post(_ context.Context, by chats.Poster, subj chats.Subject, thr
 
 // ask records the task the message by posts asks for, if any.
 func (s *Store) ask(messageID uuid.UUID, by chats.Poster) {
-	if by.Asks != uuid.Nil {
-		s.asks[messageID] = by.Asks
+	if by.AskedTaskID != uuid.Nil {
+		s.asks[messageID] = by.AskedTaskID
 	}
 }
 

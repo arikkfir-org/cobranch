@@ -205,12 +205,12 @@ func annotationNames(node *yaml.Node) ([]string, error) {
 }
 
 // onlyKeys checks that node is a mapping of no other keys than allowed, each once; what names it in the message.
-func onlyKeys(node *yaml.Node, what string, allowed ...string) error {
+func onlyKeys(node *yaml.Node, what string, allowedKeys ...string) error {
 	if node.Kind != yaml.MappingNode {
 		return &SettingsError{Line: node.Line, Message: what + " must be a mapping"}
 	}
 	for i := 0; i < len(node.Content); i += 2 {
-		if key := node.Content[i]; !slices.Contains(allowed, key.Value) {
+		if key := node.Content[i]; !slices.Contains(allowedKeys, key.Value) {
 			return &SettingsError{Line: key.Line, Message: fmt.Sprintf("%s takes no %q", what, key.Value)}
 		}
 	}

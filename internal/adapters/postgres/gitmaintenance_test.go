@@ -82,7 +82,7 @@ func TestGitStoreCompact(t *testing.T) {
 	f := newGitFixture(t)
 	ctx := context.Background()
 	f.pushPacks(t, f.website.ID, "pack-1", "pack-2", "pack-3")
-	merged := git.Pack{Name: "pack-merged", Upload: uuid.Must(uuid.NewV7()), Size: 300, Objects: 3}
+	merged := git.Pack{Name: "pack-merged", UploadID: uuid.Must(uuid.NewV7()), Size: 300, Objects: 3}
 	steps := []struct {
 		name       string
 		repo       uuid.UUID
@@ -93,21 +93,21 @@ func TestGitStoreCompact(t *testing.T) {
 		wantUpload uuid.UUID
 	}{
 		{name: "compacting", repo: f.website.ID, pack: merged, superseded: []string{"pack-1", "pack-2", "pack-3"},
-			want: []string{"pack-merged"}, wantUpload: merged.Upload},
+			want: []string{"pack-merged"}, wantUpload: merged.UploadID},
 		// Another compaction superseded pack-1 first: nothing changes, the new pack included.
-		{name: "losing a race", repo: f.website.ID, pack: git.Pack{Name: "pack-other", Upload: uuid.Must(uuid.NewV7())}, superseded: []string{"pack-1"},
-			wantErr: git.ErrPacksChanged, want: []string{"pack-merged"}, wantUpload: merged.Upload},
+		{name: "losing a race", repo: f.website.ID, pack: git.Pack{Name: "pack-other", UploadID: uuid.Must(uuid.NewV7())}, superseded: []string{"pack-1"},
+			wantErr: git.ErrPacksChanged, want: []string{"pack-merged"}, wantUpload: merged.UploadID},
 		// The repack gave a pack the repository lists already: it keeps the upload fetches may be reading.
-		{name: "a pack listed already", repo: f.website.ID, pack: git.Pack{Name: "pack-merged", Upload: uuid.Must(uuid.NewV7())},
-			want: []string{"pack-merged"}, wantUpload: merged.Upload},
-		{name: "a repository that's gone", repo: uuid.New(), pack: merged, wantErr: git.ErrNotFound, want: []string{"pack-merged"}, wantUpload: merged.Upload},
+		{name: "a pack listed already", repo: f.website.ID, pack: git.Pack{Name: "pack-merged", UploadID: uuid.Must(uuid.NewV7())},
+			want: []string{"pack-merged"}, wantUpload: merged.UploadID},
+		{name: "a repository that's gone", repo: uuid.New(), pack: merged, wantErr: git.ErrNotFound, want: []string{"pack-merged"}, wantUpload: merged.UploadID},
 	}
 	for _, step := range steps {
 		if err := f.g.Compact(ctx, step.repo, step.pack, step.superseded); !errors.Is(err, step.wantErr) {
 			t.Errorf("%s: Compact() = %v, want %v", step.name, err, step.wantErr)
 		}
 		snapshot, err := f.g.Snapshot(ctx, f.website.ID)
-		if err != nil || len(snapshot.Packs) != 1 || snapshot.Packs[0] != (git.Pack{Name: step.want[0], Upload: step.wantUpload}) {
+		if err != nil || len(snapshot.Packs) != 1 || snapshot.Packs[0] != (git.Pack{Name: step.want[0], UploadID: step.wantUpload}) {
 			t.Errorf("%s: Snapshot() = %+v, %v, want %v in upload %s", step.name, snapshot.Packs, err, step.want, step.wantUpload)
 		}
 	}
@@ -121,16 +121,16 @@ func TestGitStoreSupersededAndForget(t *testing.T) {
 	f := newGitFixture(t)
 	ctx := context.Background()
 	pushed := f.pushPacks(t, f.website.ID, "pack-1", "pack-2")
-	if err := f.g.Compact(ctx, f.website.ID, git.Pack{Name: "pack-merged", Upload: uuid.Must(uuid.NewV7())}, []string{"pack-1", "pack-2"}); err != nil {
+	if err := f.g.Compact(ctx, f.website.ID, git.Pack{Name: "pack-merged", UploadID: uuid.Must(uuid.NewV7())}, []string{"pack-1", "pack-2"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := f.g.Superseded(ctx, time.Now().Add(-time.Hour)); err != nil || len(got) != 0 {
+	if got, err := f.g.SupersededPacks(ctx, time.Now().Add(-time.Hour)); err != nil || len(got) != 0 {
 		t.Errorf("Superseded() before the compaction = %+v, %v, want none", got, err)
 	}
-	got, err := f.g.Superseded(ctx, time.Now().Add(time.Second))
-	want := []git.Superseded{{RepoID: f.website.ID, Pack: git.Pack{Name: "pack-1", Upload: pushed[0].Upload}},
-		{RepoID: f.website.ID, Pack: git.Pack{Name: "pack-2", Upload: pushed[1].Upload}}}
-	slices.SortFunc(got, func(a, b git.Superseded) int { return strings.Compare(a.Pack.Name, b.Pack.Name) })
+	got, err := f.g.SupersededPacks(ctx, time.Now().Add(time.Second))
+	want := []git.SupersededPack{{RepoID: f.website.ID, Pack: git.Pack{Name: "pack-1", UploadID: pushed[0].UploadID}},
+		{RepoID: f.website.ID, Pack: git.Pack{Name: "pack-2", UploadID: pushed[1].UploadID}}}
+	slices.SortFunc(got, func(a, b git.SupersededPack) int { return strings.Compare(a.Pack.Name, b.Pack.Name) })
 	if err != nil || !slices.Equal(got, want) {
 		t.Errorf("Superseded() = %+v, %v, want %+v", got, err, want)
 	}
@@ -141,10 +141,10 @@ func TestGitStoreSupersededAndForget(t *testing.T) {
 	}
 	steps := []struct {
 		name string
-		pack git.Superseded
+		pack git.SupersededPack
 		want int
 	}{
-		{name: "a pack listed in another upload", pack: git.Superseded{RepoID: f.website.ID, Pack: git.Pack{Name: "pack-1", Upload: uuid.New()}}, want: 3},
+		{name: "a pack listed in another upload", pack: git.SupersededPack{RepoID: f.website.ID, Pack: git.Pack{Name: "pack-1", UploadID: uuid.New()}}, want: 3},
 		{name: "a superseded pack", pack: want[0], want: 2},
 		{name: "a pack a push made active again", pack: want[1], want: 2},
 	}
@@ -159,7 +159,7 @@ func TestGitStoreSupersededAndForget(t *testing.T) {
 	uploads, err := f.g.Uploads(ctx)
 	slices.SortFunc(uploads, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 	merged := f.activePacks(t, f.website.ID)
-	if err != nil || len(uploads) != 2 || !slices.Contains(uploads, again.Pack.Upload) || !slices.Equal(merged, []string{"pack-2", "pack-merged"}) {
-		t.Errorf("Uploads() = %v, %v, want pack-merged's and %s, with %v active", uploads, err, again.Pack.Upload, merged)
+	if err != nil || len(uploads) != 2 || !slices.Contains(uploads, again.Pack.UploadID) || !slices.Equal(merged, []string{"pack-2", "pack-merged"}) {
+		t.Errorf("Uploads() = %v, %v, want pack-merged's and %s, with %v active", uploads, err, again.Pack.UploadID, merged)
 	}
 }

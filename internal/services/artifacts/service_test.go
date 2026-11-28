@@ -70,11 +70,11 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) seed(t *testing.T, owner uuid.UUID, title string, reach artifacts.Reach) artifacts.Artifact {
 	t.Helper()
 	id := uuid.New()
-	a, err := f.store.Create(t.Context(), owner, artifacts.New{
+	a, err := f.store.Create(t.Context(), owner, artifacts.NewArtifact{
 		Artifact: artifacts.Artifact{ID: id, OrgID: f.acme, RepoID: f.website, Owner: artifacts.Principal{ID: owner}, Title: title,
 			Kind: artifacts.KindDocument, RepositoryAccess: reach, OrganizationAccess: artifacts.ReachNone},
 		First:  artifacts.VersionInput{ID: id, MediaType: artifacts.MediaMarkdown, Body: "# " + title + "\n"},
-		Owners: []artifacts.NewGrant{{PrincipalID: owner, RoleID: auth.RoleArtifactOwner}},
+		Grants: []artifacts.NewGrant{{PrincipalID: owner, RoleID: auth.RoleArtifactOwner}},
 	})
 	if err != nil {
 		t.Fatal(err)

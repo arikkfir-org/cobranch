@@ -73,7 +73,7 @@ func (s *Service) RunLogs(ctx context.Context, v Viewer, repoID uuid.UUID, numbe
 	}
 	logs, live, err := s.readLogs(ctx, repoID, r)
 	if err != nil {
-		return nil, failed(span, "reading the run's logs", err)
+		return nil, recordFailure(span, "reading the run's logs", err)
 	}
 	out := make([]RunLog, 0, len(logs))
 	for container, log := range logs {
@@ -180,7 +180,7 @@ func (s *Service) RunSteps(ctx context.Context, v Viewer, repoID uuid.UUID, numb
 		steps, err = s.store.RunSteps(ctx, r.ID)
 	}
 	if err != nil {
-		return nil, failed(span, "reading the run's steps", err)
+		return nil, recordFailure(span, "reading the run's steps", err)
 	}
 	return steps, nil
 }

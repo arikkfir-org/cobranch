@@ -134,7 +134,7 @@ func TestBranchLinksByName(t *testing.T) {
 	}
 	events := f.events(t, f.first.ID)
 	if len(events) != 3 || events[1].Kind != "issue.branch_linked" || events[1].Actor == nil || events[1].Actor.ID != f.max ||
-		events[1].Branch == nil || *events[1].Branch != (issues.EventBranch{RepositoryID: f.website.ID, Repository: "website", Name: "acme-1-login",
+		events[1].Branch == nil || *events[1].Branch != (issues.EventBranch{RepositoryID: f.website.ID, RepositorySlug: "website", Name: "acme-1-login",
 		LinkedBy: issues.LinkedByName}) || events[2].Kind != "issue.changed" || events[2].Changes[0] != (issues.Change{Field: "state", From: "backlog",
 		To: "in_progress"}) {
 		t.Fatalf("ACME-1's activity = %+v", events)

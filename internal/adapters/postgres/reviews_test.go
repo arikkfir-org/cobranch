@@ -21,7 +21,7 @@ func TestCodeStoreSubmitReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if changes.Reviewer == nil || changes.Reviewer.ID != f.max || changes.Reviewer.DisplayName == "" || !changes.Person || changes.SHA != f.shaD ||
+	if changes.Reviewer == nil || changes.Reviewer.ID != f.max || changes.Reviewer.DisplayName == "" || !changes.ByPerson || changes.SHA != f.shaD ||
 		changes.State != code.ReviewChangesRequested || changes.Body != "Rename the handler" || changes.SubmittedAt.IsZero() {
 		t.Fatalf("SubmitReview() = %+v", changes)
 	}

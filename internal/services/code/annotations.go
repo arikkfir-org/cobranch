@@ -167,15 +167,15 @@ func (s *Service) Annotations(ctx context.Context, v Viewer, repoID uuid.UUID, s
 	ctx, span := tracer.Start(ctx, "code.Service.Annotations")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.read(ctx, v, repoID); err != nil {
-		return nil, failed(span, "reading the annotations", err)
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return nil, recordFailure(span, "reading the annotations", err)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
 		return nil, err
 	}
 	list, err := s.store.Annotations(ctx, repoID, sha)
 	if err != nil {
-		return nil, failed(span, "reading the annotations", err)
+		return nil, recordFailure(span, "reading the annotations", err)
 	}
 	return list, nil
 }
@@ -189,11 +189,11 @@ func (s *Service) SetAnnotation(ctx context.Context, v Viewer, repoID uuid.UUID,
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha),
 		attribute.String("cobranch.annotation.name", in.Name), attribute.String("cobranch.annotation.status", string(in.Status)))
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
-		return Annotation{}, failed(span, "setting the annotation", err)
+		return Annotation{}, recordFailure(span, "setting the annotation", err)
 	}
-	if !slices.Contains(held, PermAnnotate) {
+	if !slices.Contains(permissions, PermAnnotate) {
 		return Annotation{}, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, PermAnnotate)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
@@ -204,7 +204,7 @@ func (s *Service) SetAnnotation(ctx context.Context, v Viewer, repoID uuid.UUID,
 	}
 	a, err := s.store.SetAnnotation(ctx, v.ID, repoID, sha, in)
 	if err != nil {
-		return Annotation{}, failed(span, "setting the annotation", err)
+		return Annotation{}, recordFailure(span, "setting the annotation", err)
 	}
 	return a, nil
 }
@@ -217,12 +217,12 @@ func (s *Service) DeleteAnnotation(ctx context.Context, v Viewer, repoID uuid.UU
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha),
 		attribute.String("cobranch.annotation.name", name))
-	held, err := s.holds(ctx, v, repoID)
+	permissions, err := s.holds(ctx, v, repoID)
 	if err != nil {
-		return failed(span, "deleting the annotation", err)
+		return recordFailure(span, "deleting the annotation", err)
 	}
-	anyone := slices.Contains(held, PermDeleteAnyAnnotation)
-	if !anyone && !slices.Contains(held, PermAnnotate) {
+	anyone := slices.Contains(permissions, PermDeleteAnyAnnotation)
+	if !anyone && !slices.Contains(permissions, PermAnnotate) {
 		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, PermAnnotate)
 	}
 	if err := ValidateSHA("sha", sha); err != nil {
@@ -238,5 +238,5 @@ func (s *Service) DeleteAnnotation(ctx context.Context, v Viewer, repoID uuid.UU
 	if errors.Is(err, ErrAnnotationTaken) {
 		return fmt.Errorf("%w: %s on the repository, to delete another principal's annotation", auth.ErrForbidden, PermDeleteAnyAnnotation)
 	}
-	return failed(span, "deleting the annotation", err)
+	return recordFailure(span, "deleting the annotation", err)
 }

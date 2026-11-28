@@ -186,8 +186,8 @@ func (f *orgFixture) addChats() {
 	for _, letter := range []string{"a", "b", "c", "d"} {
 		f.chatStore.AddCommit(f.website.ID, shaOf(letter))
 	}
-	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), Org: "acme", Repo: "website"})
-	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 1, Issue: "ACME-1", Org: "acme"})
+	f.chatStore.SetBranch(chats.Subject{OrgID: f.acme.ID, RepoID: f.website.ID, Branch: "feature/login", Head: shaOf("c"), OrgSlug: "acme", RepoSlug: "website"})
+	f.chatStore.SetIssue(chats.Subject{OrgID: f.acme.ID, Number: 1, IssueIdentifier: "ACME-1", OrgSlug: "acme"})
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store))
 }
 
