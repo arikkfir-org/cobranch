@@ -9,7 +9,7 @@ export const allowed = (can, orgCan) => orgCan("issues.read");
 export const accepts = (rest) => !rest.length;
 export const crumbs = ({ root }) => [{ label: "Issues", href: root + "/issues" }];
 export const count = ({ org, repo }) => api("GET", "/orgs/" + org.slug + "/issues?" + new URLSearchParams({ limit: "1", repository: repo.id }))
-  .then((d) => d.counts.open);
+  .then((d) => d.counts.openCount);
 
 // The organization's issues about the repository (Figma "Repository · Issues") under the tabs Open, Closed and All:
 // the organization's list (lib/issues.js) without its Repository filter and column. An issue opens on the

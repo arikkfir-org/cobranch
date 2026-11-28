@@ -19,7 +19,7 @@ type Overview interface {
 // zone, this month so far in UTC by default, or 304 while the caller holds that answer, after waiting for it to change
 // as wait asks.
 func (a api) GetOrganizationOverview(ctx context.Context, req GetOrganizationOverviewRequestObject) (GetOrganizationOverviewResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -49,16 +49,16 @@ func (a api) GetOrganizationOverview(ctx context.Context, req GetOrganizationOve
 func organizationOverview(o overview.Overview) OrganizationOverview {
 	out := OrganizationOverview{From: day(o.Period.From), To: day(o.Period.To), Zone: o.Period.Zone, Members: o.MemberCount, Repositories: o.RepositoryCount,
 		Agents: o.AgentCount, ReadyBranches: o.ReadyBranches, BlockedBranches: o.BlockedBranches, WorkingAgents: o.WorkingAgents, QueuedTasks: o.QueuedTasks,
-		Totals: OverviewFigures{Tasks: o.Totals.TaskCount, Spent: usd(o.Totals.Spend), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
+		Totals: OverviewFigures{Tasks: o.Totals.TaskCount, SpentUSD: usd(o.Totals.Spend), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
 		Days: mapAll(o.Days, func(d overview.Day) OverviewDay {
-			return OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, Spent: usd(d.Spend), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
+			return OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, SpentUSD: usd(d.Spend), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
 		}),
 		ByRepository: mapAll(o.ByRepository, func(r overview.RepositoryFigures) OverviewRepository {
-			return OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, Spent: usd(r.Spend),
+			return OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, SpentUSD: usd(r.Spend),
 				JobMinutes: r.JobMinutes, Jobs: r.JobRunCount}
 		})}
 	if o.Issues != nil {
-		out.Issues = &OverviewIssues{Open: o.Issues.OpenCount, Opened: o.Issues.OpenedCount}
+		out.Issues = &OverviewIssues{OpenCount: o.Issues.OpenCount, OpenedCount: o.Issues.OpenedCount}
 	}
 	return out
 }

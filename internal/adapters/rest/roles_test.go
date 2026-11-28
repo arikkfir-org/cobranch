@@ -14,7 +14,7 @@ func TestRoleListing(t *testing.T) {
 		{name: "roles", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/roles"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[struct{ Roles []Role }](t, body); len(got.Roles) != 4 || got.Roles[0].Name != "Owner" || got.Roles[0].OrgId != nil ||
-					got.Roles[0].Holders == nil || *got.Roles[0].Holders != 1 {
+					got.Roles[0].HolderCount == nil || *got.Roles[0].HolderCount != 1 {
 					t.Errorf("roles = %s, want Owner first, held by one", body)
 				}
 			}},

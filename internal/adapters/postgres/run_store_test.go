@@ -199,7 +199,7 @@ func TestRunStoreDropsTokens(t *testing.T) {
 const hookFile = `jobs:
   deploy:
     on: {push: }
-    webhook: {url: "https://deploy.example.com/hook", signingSecret: 0b9e5a3c-7d1f-4e2a-9c8b-5f6d7e8a9b0c}
+    webhook: {url: "https://deploy.example.com/hook", signingSecretID: 0b9e5a3c-7d1f-4e2a-9c8b-5f6d7e8a9b0c}
 `
 
 func TestRunStoreEndsWebhookRunsTheirReceiversReport(t *testing.T) {

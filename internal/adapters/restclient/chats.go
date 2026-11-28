@@ -191,16 +191,16 @@ const chatWait = 15
 // generated client decodes them for every chat.
 type (
 	threadsJSON = struct {
-		After   string       `json:"after"`
-		Threads []ChatThread `json:"threads"`
+		Threads       []ChatThread `json:"threads"`
+		UpdatesCursor string       `json:"updatesCursor"`
 	}
 	updatesJSON = struct {
-		After   string       `json:"after"`
-		Updates []ChatUpdate `json:"updates"`
+		Updates       []ChatUpdate `json:"updates"`
+		UpdatesCursor string       `json:"updatesCursor"`
 	}
 )
 
-// ChatCursor answers where the updates of one of the organization's chats stand now: the after of a page of its
+// ChatCursor answers where the updates of one of the organization's chats stand now: the updatesCursor of a page of its
 // threads (harness.Cobranch).
 func (c *API) ChatCursor(ctx context.Context, org string, chat harness.Chat) (string, error) {
 	r, err := c.threads(ctx, org, chat, ListChatThreadsParams{Limit: new(1)})
@@ -210,7 +210,7 @@ func (c *API) ChatCursor(ctx context.Context, org string, chat harness.Chat) (st
 	if r.value == nil {
 		return "", refused("reading the chat", r.status, r.body)
 	}
-	return r.value.After, nil
+	return r.value.UpdatesCursor, nil
 }
 
 // threads reads a page of the chat's threads.
@@ -255,7 +255,7 @@ func (c *API) threads(ctx context.Context, org string, chat harness.Chat, p List
 // ChatUpdates waits up to chatWait seconds for updates of one of the organization's chats after the cursor, and
 // answers the threads they changed, in order and each once, and the cursor after them (harness.Cobranch).
 func (c *API) ChatUpdates(ctx context.Context, org string, chat harness.Chat, after string) ([]uuid.UUID, string, error) {
-	r, err := c.updates(ctx, org, chat, ListChatUpdatesParams{After: after, Wait: new(chatWait)})
+	r, err := c.updates(ctx, org, chat, ListChatUpdatesParams{UpdatesCursor: after, WaitSeconds: new(chatWait)})
 	if err != nil {
 		return nil, "", fmt.Errorf("waiting for the chat's updates: %w", err)
 	}
@@ -268,7 +268,7 @@ func (c *API) ChatUpdates(ctx context.Context, org string, chat harness.Chat, af
 			changedIDs = append(changedIDs, u.Thread.Id)
 		}
 	}
-	return changedIDs, r.value.After, nil
+	return changedIDs, r.value.UpdatesCursor, nil
 }
 
 // updates waits for the chat's updates.

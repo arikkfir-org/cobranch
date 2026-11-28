@@ -60,13 +60,13 @@ func TestListEnvironmentsAPI(t *testing.T) {
 					t.Fatalf("environments = %s", body)
 				}
 				e := got.Environments[1]
-				if e.Target.DisplayName != "production" || e.Branch != "main" || e.Namespace != "shop" || e.Cluster != nil ||
+				if e.Target.DisplayName != "production" || e.Branch != "main" || e.Namespace != "shop" || e.ClusterSecretID != nil ||
 					e.Revision == nil || *e.Revision != shaOf("b") || e.Sync != "out_of_sync" || e.Health != "healthy" ||
-					e.SyncedAt == nil || e.SyncedAt.Location() != time.UTC || e.Latest == nil || e.Latest.Number != 2 ||
-					e.Latest.State != "queued" || e.Version != 1 {
+					e.SyncedAt == nil || e.SyncedAt.Location() != time.UTC || e.LatestDelivery == nil || e.LatestDelivery.Number != 2 ||
+					e.LatestDelivery.State != "queued" || e.Version != 1 {
 					t.Errorf("production = %+v", e)
 				}
-				if p := got.Environments[0]; p.Revision != nil || p.SyncedAt != nil || p.Latest == nil || p.Latest.Reason != "waits for a member to start it" {
+				if p := got.Environments[0]; p.Revision != nil || p.SyncedAt != nil || p.LatestDelivery == nil || p.LatestDelivery.Reason != "waits for a member to start it" {
 					t.Errorf("preview = %+v", p)
 				}
 			}},
@@ -91,7 +91,7 @@ func TestEnvironmentAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one by ID", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(productionPath), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if e := decode[Environment](t, body); e.Id != productionID || e.Latest == nil || e.Latest.Number != 2 {
+				if e := decode[Environment](t, body); e.Id != productionID || e.LatestDelivery == nil || e.LatestDelivery.Number != 2 {
 					t.Errorf("environment = %s", body)
 				}
 			}},
@@ -100,7 +100,7 @@ func TestEnvironmentAPI(t *testing.T) {
 		{name: "one whose newest delivery changed since", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(previewPath),
 			headerFor: heldThenStarted(maxReading, fixed(previewPath)), wantStatus: 200, wantTag: `"1-`,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if e := decode[Environment](t, body); e.Latest == nil || e.Latest.State != "queued" {
+				if e := decode[Environment](t, body); e.LatestDelivery == nil || e.LatestDelivery.State != "queued" {
 					t.Errorf("environment = %s, want its newest delivery queued", body)
 				}
 			}},
@@ -114,7 +114,7 @@ func TestEnvironmentAPI(t *testing.T) {
 					t.Fatalf("deliveries = %s", body)
 				}
 				d := got.Deliveries[1]
-				if d.Environment != productionID || d.Target != "production" || d.Branch != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
+				if d.EnvironmentID != productionID || d.Target != "production" || d.Branch != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
 					d.Sha == nil || *d.Sha != shaOf("b") || d.State != "succeeded" || d.EndedAt == nil || d.QueuedAt.Location() != time.UTC {
 					t.Errorf("delivery = %+v", d)
 				}
@@ -154,7 +154,7 @@ func TestEnvironmentActionsAPI(t *testing.T) {
 		{name: "a Reader may not redeliver", viewer: withEnvironments(maxReading), method: http.MethodPost, path: fixed(productionPath + "/redeliver"), wantStatus: 403},
 		{name: "a Developer pauses one", viewer: withEnvironments(maxDeveloping), method: http.MethodPost, path: fixed(productionPath + "/pause"), wantStatus: 200,
 			wantTag: `"2-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if e := decode[Environment](t, body); !e.Paused || e.Latest == nil || e.Latest.State != "cancelled" || e.Latest.Reason != "paused by Max" {
+				if e := decode[Environment](t, body); !e.Paused || e.LatestDelivery == nil || e.LatestDelivery.State != "cancelled" || e.LatestDelivery.Reason != "paused by Max" {
 					t.Errorf("environment = %s", body)
 				}
 			}},
@@ -164,7 +164,7 @@ func TestEnvironmentActionsAPI(t *testing.T) {
 			wantStatus: 409, wantCode: "environment.paused"},
 		{name: "a Developer resumes one", viewer: withEnvironments(paused(maxDeveloping)), method: http.MethodPost, path: fixed(productionPath + "/resume"), wantStatus: 200,
 			wantTag: `"2-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if e := decode[Environment](t, body); e.Paused || e.Latest == nil || e.Latest.Number != 4 || e.Latest.Trigger != "resume" {
+				if e := decode[Environment](t, body); e.Paused || e.LatestDelivery == nil || e.LatestDelivery.Number != 4 || e.LatestDelivery.Trigger != "resume" {
 					t.Errorf("environment = %s", body)
 				}
 			}},
@@ -201,7 +201,7 @@ func TestDeliveryAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one by number", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.Environment != previewID || d.Branch != "feature/login" {
+				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || d.Branch != "feature/login" {
 					t.Errorf("delivery = %s", body)
 				}
 			}},
@@ -299,13 +299,13 @@ func TestEnvironmentPlansAPI(t *testing.T) {
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				e := decode[Environment](t, body)
 				if e.Url == nil || *e.Url != "https://shop.example.com" || len(e.Renders) != 1 || e.Renders[0] != (Render{Kind: "helm", Path: "deploy/chart"}) ||
-					e.Cluster == nil || *e.Cluster != clusterID || e.ClusterName == nil || *e.ClusterName != "prod-gke" {
+					e.ClusterSecretID == nil || *e.ClusterSecretID != clusterID || e.ClusterName == nil || *e.ClusterName != "prod-gke" {
 					t.Errorf("environment = %s", body)
 				}
 			}},
 		{name: "a Reader sees no cluster's name", viewer: withPlans(maxReading), method: http.MethodGet, path: fixed(productionPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if e := decode[Environment](t, body); e.ClusterName != nil || e.Cluster == nil || e.Url == nil {
+				if e := decode[Environment](t, body); e.ClusterName != nil || e.ClusterSecretID == nil || e.Url == nil {
 					t.Errorf("environment = %s, want its cluster unnamed", body)
 				}
 			}},
@@ -323,11 +323,11 @@ func TestEnvironmentObjectsAPI(t *testing.T) {
 		{name: "its objects", viewer: withPlans(maxReading), method: http.MethodGet, path: fixed(productionPath + "/objects"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct{ Objects []EnvironmentObject }](t, body).Objects
-				if len(got) != 2 || got[0].Group == nil || *got[0].Group != "apps" || got[0].Ready == nil || *got[0].Ready != "2/2" ||
+				if len(got) != 2 || got[0].Group == nil || *got[0].Group != "apps" || got[0].Readiness == nil || *got[0].Readiness != "2/2" ||
 					got[0].CreatedAt == nil || got[0].CreatedAt.Location() != time.UTC || got[0].Delivery == nil || *got[0].Delivery != 1 {
 					t.Fatalf("objects = %s", body)
 				}
-				if s := got[1]; s.Group != nil || s.Ready != nil || s.CreatedAt != nil || s.Delivery != nil || s.Health != "missing" || s.Message != "it is gone" {
+				if s := got[1]; s.Group != nil || s.Readiness != nil || s.CreatedAt != nil || s.Delivery != nil || s.Health != "missing" || s.Message != "it is gone" {
 					t.Errorf("the Service = %+v", s)
 				}
 			}},
@@ -361,7 +361,7 @@ func TestTargetsAPI(t *testing.T) {
 		{name: "the targets", viewer: withPlans(olivia), method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/targets"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct{ Targets []DeliveryTarget }](t, body).Targets
-				if len(got) != 2 || got[0].ClusterName == nil || *got[0].ClusterName != "prod-gke" || got[0].Url == nil || got[1].Cluster != nil ||
+				if len(got) != 2 || got[0].ClusterName == nil || *got[0].ClusterName != "prod-gke" || got[0].Url == nil || got[1].ClusterSecretID != nil ||
 					got[1].Url != nil || got[1].Namespace != "shop-${branch.slug}" || len(got[1].Branches) != 1 {
 					t.Errorf("targets = %s", body)
 				}

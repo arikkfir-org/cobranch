@@ -378,7 +378,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Organization"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -770,7 +770,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/OrganizationUsage"
         "304":
-          description: The usage is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The usage is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -823,7 +823,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/OrganizationOverview"
         "304":
-          description: The figures are still the ones If-None-Match names, after waiting wait seconds for a change.
+          description: The figures are still the ones If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -866,7 +866,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/AttentionBranch"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -925,7 +925,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Activity"
         "304":
-          description: The page is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -979,7 +979,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Member"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -1090,7 +1090,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Role"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -1208,7 +1208,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/ApiKey"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -1391,7 +1391,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SecretList"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -1561,7 +1561,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Grantee"
         "304":
-          description: Who holds Secret reader on it is still what If-None-Match names, after waiting wait seconds for a change.
+          description: Who holds Secret reader on it is still what If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -1667,7 +1667,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ArtifactList"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -2087,7 +2087,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Invitation"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -2182,7 +2182,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/JoinRequest"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -2302,7 +2302,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ModelProviderList"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -2445,7 +2445,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ModelList"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -2638,7 +2638,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Agent"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -2920,7 +2920,7 @@ paths:
       operationId: listOrganizationConversationThreads
       summary: >-
         A page of the viewer's own conversation about the organization, which only they read: its threads newest first,
-        each with its messages in the order they were posted; takes org.read. Its after is where the conversation's
+        each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's
         updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page
         may lack.
       parameters:
@@ -2950,13 +2950,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [threads, after]
+                required: [threads, updatesCursor]
                 properties:
                   threads:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatThread"
-                  after:
+                  updatesCursor:
                     type: string
                     description: Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
         "400":
@@ -3230,17 +3230,17 @@ paths:
       summary: >-
         The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread
         and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds
-        for one, so a client follows the conversation by asking again after the answer's after. Applying them in order,
+        for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order,
         replacing threads and messages by ID, holds the conversation as it is.
       parameters:
         - $ref: "#/components/parameters/org"
-        - name: after
+        - name: updatesCursor
           in: query
           required: true
-          description: Where the updates start, as listOrganizationConversationThreads' after or a previous answer's names it. Opaque.
+          description: Where the updates start, as listOrganizationConversationThreads' updatesCursor or a previous answer's names it. Opaque.
           schema:
             type: string
-        - name: wait
+        - name: waitSeconds
           in: query
           description: How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
           schema:
@@ -3255,15 +3255,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [updates, after]
+                required: [updates, updatesCursor]
                 properties:
                   updates:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatUpdate"
-                  after:
+                  updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -3279,7 +3279,7 @@ paths:
       operationId: listAgentConversationThreads
       summary: >-
         A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each
-        with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates
+        with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates
         stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -3309,13 +3309,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [threads, after]
+                required: [threads, updatesCursor]
                 properties:
                   threads:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatThread"
-                  after:
+                  updatesCursor:
                     type: string
                     description: Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
         "400":
@@ -3594,18 +3594,18 @@ paths:
       summary: >-
         The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and
         message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for
-        one, so a client follows the conversation by asking again after the answer's after. Applying them in order,
+        one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order,
         replacing threads and messages by ID, holds the conversation as it is.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/agent"
-        - name: after
+        - name: updatesCursor
           in: query
           required: true
-          description: Where the updates start, as listAgentConversationThreads' after or a previous answer's names it. Opaque.
+          description: Where the updates start, as listAgentConversationThreads' updatesCursor or a previous answer's names it. Opaque.
           schema:
             type: string
-        - name: wait
+        - name: waitSeconds
           in: query
           description: How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
           schema:
@@ -3620,15 +3620,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [updates, after]
+                required: [updates, updatesCursor]
                 properties:
                   updates:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatUpdate"
-                  after:
+                  updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -3708,7 +3708,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Task"
         "304":
-          description: The page is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4036,7 +4036,7 @@ paths:
                   counts:
                     $ref: "#/components/schemas/IssueCounts"
         "304":
-          description: The page is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4106,7 +4106,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Issue"
         "304":
-          description: The issue is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The issue is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4207,7 +4207,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/IssueBranch"
         "304":
-          description: The branches are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The branches are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4245,7 +4245,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/IssueEvent"
         "304":
-          description: The activity is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The activity is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4262,7 +4262,7 @@ paths:
       operationId: listIssueChatThreads
       summary: >-
         A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they
-        were posted; takes issues.read. Its after is where the chat's updates stood when the page was read:
+        were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read:
         listIssueChatUpdates after it answers every change the page may lack.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4292,13 +4292,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [threads, after]
+                required: [threads, updatesCursor]
                 properties:
                   threads:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatThread"
-                  after:
+                  updatesCursor:
                     type: string
                     description: Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
         "400":
@@ -4573,18 +4573,18 @@ paths:
       summary: >-
         The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now;
         takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
-        the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID,
+        the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID,
         holds the chat as it is.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
-        - name: after
+        - name: updatesCursor
           in: query
           required: true
-          description: Where the updates start, as listIssueChatThreads' after or a previous answer's names it. Opaque.
+          description: Where the updates start, as listIssueChatThreads' updatesCursor or a previous answer's names it. Opaque.
           schema:
             type: string
-        - name: wait
+        - name: waitSeconds
           in: query
           description: How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
           schema:
@@ -4599,15 +4599,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [updates, after]
+                required: [updates, updatesCursor]
                 properties:
                   updates:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatUpdate"
-                  after:
+                  updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -4800,7 +4800,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Repository"
         "304":
-          description: The list is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4862,7 +4862,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Repository"
         "304":
-          description: The repository is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The repository is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -4957,7 +4957,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/RepositoryAccess"
         "304":
-          description: Who holds roles on the repository is still what If-None-Match names, after waiting wait seconds for a change.
+          description: Who holds roles on the repository is still what If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -5045,7 +5045,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SecretList"
         "304":
-          description: The secrets are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The secrets are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -5123,7 +5123,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ArtifactList"
         "304":
-          description: The artifacts are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The artifacts are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -5239,7 +5239,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Branch"
         "304":
-          description: The branches are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The branches are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -5272,7 +5272,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Branch"
         "304":
-          description: The branch is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The branch is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -5632,7 +5632,7 @@ paths:
       operationId: listChatThreads
       summary: >-
         A page of the branch's chat, its threads newest first, each with its messages in the order they were posted;
-        takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it
+        takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it
         answers every change the page may lack.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5663,13 +5663,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [threads, after]
+                required: [threads, updatesCursor]
                 properties:
                   threads:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatThread"
-                  after:
+                  updatesCursor:
                     type: string
                     description: Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
         "400":
@@ -5945,19 +5945,19 @@ paths:
       summary: >-
         The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now;
         takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
-        the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID,
+        the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID,
         holds the chat as it is.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
-        - name: after
+        - name: updatesCursor
           in: query
           required: true
-          description: Where the updates start, as listChatThreads' after or a previous answer's names it. Opaque.
+          description: Where the updates start, as listChatThreads' updatesCursor or a previous answer's names it. Opaque.
           schema:
             type: string
-        - name: wait
+        - name: waitSeconds
           in: query
           description: How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
           schema:
@@ -5972,15 +5972,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [updates, after]
+                required: [updates, updatesCursor]
                 properties:
                   updates:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatUpdate"
-                  after:
+                  updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -5994,7 +5994,7 @@ paths:
       operationId: listRepositoryConversationThreads
       summary: >-
         A page of the viewer's own conversation about the repository, which only they read: its threads newest first,
-        each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's
+        each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's
         updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page
         may lack.
       parameters:
@@ -6025,13 +6025,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [threads, after]
+                required: [threads, updatesCursor]
                 properties:
                   threads:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatThread"
-                  after:
+                  updatesCursor:
                     type: string
                     description: Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
         "400":
@@ -6312,18 +6312,18 @@ paths:
       summary: >-
         The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and
         message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for
-        one, so a client follows the conversation by asking again after the answer's after. Applying them in order,
+        one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order,
         replacing threads and messages by ID, holds the conversation as it is.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - name: after
+        - name: updatesCursor
           in: query
           required: true
-          description: Where the updates start, as listRepositoryConversationThreads' after or a previous answer's names it. Opaque.
+          description: Where the updates start, as listRepositoryConversationThreads' updatesCursor or a previous answer's names it. Opaque.
           schema:
             type: string
-        - name: wait
+        - name: waitSeconds
           in: query
           description: How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
           schema:
@@ -6338,15 +6338,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [updates, after]
+                required: [updates, updatesCursor]
                 properties:
                   updates:
                     type: array
                     items:
                       $ref: "#/components/schemas/ChatUpdate"
-                  after:
+                  updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -6852,7 +6852,7 @@ paths:
                     type: integer
                     description: How many runs the filters keep, on every page; on the first page alone.
         "304":
-          description: The page is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -6986,7 +6986,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Environment"
         "304":
-          description: The environments are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The environments are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -7005,7 +7005,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"
       responses:
@@ -7019,7 +7019,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Environment"
         "304":
-          description: The environment is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The environment is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -7038,7 +7038,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"
       responses:
@@ -7058,7 +7058,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/EnvironmentObject"
         "304":
-          description: The objects are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The objects are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -7096,7 +7096,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/DeliveryTarget"
         "304":
-          description: The targets are still those If-None-Match names, after waiting wait seconds for a change.
+          description: The targets are still those If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -7115,7 +7115,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
         - name: kind
           in: query
           description: Only the deliveries of these kinds, as kind=deliver&kind=teardown; every kind when left out.
@@ -7161,7 +7161,7 @@ paths:
                     items:
                       $ref: "#/components/schemas/Delivery"
         "304":
-          description: The page is still the one If-None-Match names, after waiting wait seconds for a change.
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
@@ -7180,7 +7180,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
       responses:
         "202":
           description: The delivery, queued; Location names it, where it reports how it goes.
@@ -7213,7 +7213,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
       responses:
         "200":
           description: The environment, paused.
@@ -7241,7 +7241,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
       responses:
         "200":
           description: The environment, resumed, with the delivery it queued as its newest.
@@ -7859,7 +7859,7 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
-    environmentId:
+    environmentID:
       name: environment
       in: path
       required: true
@@ -8115,7 +8115,7 @@ components:
       schema:
         type: string
     waitForChange:
-      name: wait
+      name: waitSeconds
       in: query
       description: How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
       schema:
@@ -8420,7 +8420,7 @@ components:
           type: string
           format: uuid
           description: The organization a custom role belongs to; absent on a built-in role.
-        holders:
+        holderCount:
           type: integer
           description: How many principals (members, API keys, agents) hold it at the organization; only on the organization's list of roles.
     Repository:
@@ -8449,7 +8449,7 @@ components:
           type: string
           enum: [private, internal]
           description: Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
-        createdBy:
+        createdByID:
           type: string
           format: uuid
           description: Who created it; absent once they are gone.
@@ -8466,7 +8466,7 @@ components:
     RepositorySummary:
       type: object
       description: A repository summed up for its organization's list, which alone answers it.
-      required: [openBranches, readyBranches, main]
+      required: [openBranches, readyBranches, mainStatus]
       properties:
         openBranches:
           type: integer
@@ -8478,16 +8478,16 @@ components:
           type: string
           format: date-time
           description: When its last push was recorded; absent before its first.
-        main:
+        mainStatus:
           type: string
           enum: [none, running, failing, passing]
           description: How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
     Usage:
       type: object
       description: What a user or an organization takes of what one limit caps, against the limit that applies.
-      required: [used, limit]
+      required: [amount, limit]
       properties:
-        used:
+        amount:
           type: integer
           format: int64
           description: How many it holds, or the bytes it stores.
@@ -8522,7 +8522,7 @@ components:
     RepositoryUsage:
       type: object
       description: One repository's share of its organization's Git data.
-      required: [id, slug, name, gitData]
+      required: [id, slug, name, gitDataBytes]
       properties:
         id:
           type: string
@@ -8531,7 +8531,7 @@ components:
           type: string
         name:
           type: string
-        gitData:
+        gitDataBytes:
           type: integer
           format: int64
           description: The bytes of its active packs.
@@ -8657,12 +8657,12 @@ components:
     OverviewIssues:
       type: object
       description: The organization's open issues, and those opened in the period; absent for a viewer who may not read its issues.
-      required: [open, opened]
+      required: [openCount, openedCount]
       properties:
-        open:
+        openCount:
           type: integer
           format: int64
-        opened:
+        openedCount:
           type: integer
           format: int64
     OverviewFigures:
@@ -8670,12 +8670,12 @@ components:
       description: >-
         What an organization, or one of its repositories, did over a span: the tasks queued, what its tasks' calls of
         their models cost, and its job runs that ended, with the minutes they ran, each rounded up to a minute.
-      required: [tasks, spent, jobMinutes, jobs]
+      required: [tasks, spentUSD, jobMinutes, jobs]
       properties:
         tasks:
           type: integer
           format: int64
-        spent:
+        spentUSD:
           type: string
           description: In US dollars, such as 1.92.
         jobMinutes:
@@ -8758,7 +8758,7 @@ components:
         commits:
           type: integer
           description: How many commits a push brought.
-        merged:
+        mergedHeads:
           type: array
           description: The branches a merge brought into main, each at the head it brought.
           items:
@@ -8766,7 +8766,7 @@ components:
         sha:
           type: string
           description: The commit a review is of, or a delivery delivered; none for a teardown.
-        review:
+        reviewState:
           $ref: "#/components/schemas/ReviewState"
         branch:
           type: string
@@ -8788,14 +8788,14 @@ components:
           description: The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
     RefUpdate:
       type: object
-      required: [name, old, new]
+      required: [name, oldSHA, newSHA]
       properties:
         name:
           type: string
           description: The ref, such as refs/heads/main.
-        old:
+        oldSHA:
           type: string
-        new:
+        newSHA:
           type: string
     MergedHead:
       type: object
@@ -8808,7 +8808,7 @@ components:
     ActivityDelivery:
       type: object
       description: A delivery that ended, by its number, what it did, the branch of its environment and how it ended, succeeded or failed.
-      required: [number, kind, environment, state]
+      required: [number, kind, environmentBranch, state]
       properties:
         number:
           type: integer
@@ -8816,7 +8816,7 @@ components:
         kind:
           type: string
           description: What it did, deliver or teardown, as a Delivery's kind says.
-        environment:
+        environmentBranch:
           type: string
           description: The branch of the environment it delivered to.
         state:
@@ -8884,9 +8884,9 @@ components:
       description: >-
         The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has
         none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
-      required: [task, state]
+      required: [taskNumber, state]
       properties:
-        task:
+        taskNumber:
           type: integer
           format: int64
           description: The task's number among its organization's tasks.
@@ -9014,7 +9014,7 @@ components:
     MergeResult:
       type: object
       description: A merge Cobranch recorded as a push of its base.
-      required: [base, head, commit]
+      required: [base, head, commitSHA]
       properties:
         base:
           type: string
@@ -9022,7 +9022,7 @@ components:
         head:
           type: string
           description: The head merged.
-        commit:
+        commitSHA:
           type: string
           description: The commit the base is at now, the merge commit or, for a fast-forward, the head.
     BranchStatus:
@@ -9057,7 +9057,7 @@ components:
         required:
           type: integer
           description: For approvals, how many the base requires.
-        ai:
+        aiState:
           $ref: "#/components/schemas/AICheckState"
         reason:
           type: string
@@ -9094,14 +9094,14 @@ components:
       description: >-
         The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review
         requesting changes, at least approvals people's latest reviews approving it, besides its author's and its
-        pusher's, and, when ai is true, the AI reviewer's latest review approving it.
-      required: [approvals, ai]
+        pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+      required: [approvals, requiresAIReview]
       properties:
         approvals:
           type: integer
           minimum: 0
           maximum: 10
-        ai:
+        requiresAIReview:
           type: boolean
     Commit:
       type: object
@@ -9258,11 +9258,11 @@ components:
     IssueCounts:
       type: object
       description: How many of the organization's issues a list's filters match in any state, open and closed, whichever states it shows.
-      required: [open, closed]
+      required: [openCount, closedCount]
       properties:
-        open:
+        openCount:
           type: integer
-        closed:
+        closedCount:
           type: integer
     IssueInput:
       type: object
@@ -9549,12 +9549,12 @@ components:
     ChatMessage:
       type: object
       description: One of a thread's messages, in Markdown.
-      required: [id, threadId, body, html, createdAt, version]
+      required: [id, threadID, body, html, createdAt, version]
       properties:
         id:
           type: string
           format: uuid
-        threadId:
+        threadID:
           type: string
           format: uuid
         body:
@@ -9628,7 +9628,7 @@ components:
         body:
           type: string
           description: Its first message's Markdown, at most 20,000 characters.
-        ask:
+        askedAgentID:
           type: string
           format: uuid
           description: >-
@@ -9659,7 +9659,7 @@ components:
         body:
           type: string
           description: Its Markdown, at most 20,000 characters.
-        ask:
+        askedAgentID:
           type: string
           format: uuid
           description: >-
@@ -9827,7 +9827,7 @@ components:
           description: The number of the run its attempts started from; absent for a first attempt.
         definition:
           $ref: "#/components/schemas/Job"
-        task:
+        taskNumber:
           type: integer
           format: int64
           description: >-
@@ -9906,7 +9906,7 @@ components:
         state:
           type: string
           description: The annotation's status, or the review's state.
-        actor:
+        actorID:
           type: string
           format: uuid
           description: Who caused it.
@@ -9975,11 +9975,11 @@ components:
           type: string
     JobWebhook:
       type: object
-      required: [url, signingSecret]
+      required: [url, signingSecretID]
       properties:
         url:
           type: string
-        signingSecret:
+        signingSecretID:
           type: string
           format: uuid
     JobTriggers:
@@ -10061,7 +10061,7 @@ components:
         branch:
           type: string
           description: The branch's short name.
-        cluster:
+        clusterSecretID:
           type: string
           format: uuid
           description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
@@ -10092,7 +10092,7 @@ components:
         paused:
           type: boolean
           description: A paused environment takes no delivery until resumed.
-        latest:
+        latestDelivery:
           $ref: "#/components/schemas/Delivery"
         createdAt:
           type: string
@@ -10135,7 +10135,7 @@ components:
         message:
           type: string
           description: Why it has its health, as kstatus words it; may be empty.
-        ready:
+        readiness:
           type: string
           description: How many of its replicas, pods or completions are ready, as 2/2; absent for a kind that counts none.
         createdAt:
@@ -10158,7 +10158,7 @@ components:
           description: The branch patterns it delivers.
           items:
             type: string
-        cluster:
+        clusterSecretID:
           type: string
           format: uuid
           description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
@@ -10185,7 +10185,7 @@ components:
     Delivery:
       type: object
       description: One delivery of an environment, numbered in its repository. Its target's annotation on its commit, delivery/<target>, says how it goes.
-      required: [id, number, environment, target, branch, kind, subject, trigger, state, reason, queuedAt, version]
+      required: [id, number, environmentID, target, branch, kind, subject, trigger, state, reason, queuedAt, version]
       properties:
         id:
           type: string
@@ -10194,7 +10194,7 @@ components:
           type: integer
           format: int64
           description: Counts the repository's deliveries from 1.
-        environment:
+        environmentID:
           type: string
           format: uuid
           description: Its environment's ID.
@@ -10251,7 +10251,7 @@ components:
     Review:
       type: object
       description: A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
-      required: [id, sha, state, body, html, person, submittedAt]
+      required: [id, sha, state, body, html, byPerson, submittedAt]
       properties:
         id:
           type: string
@@ -10271,7 +10271,7 @@ components:
             files of the commit it reviewed; empty when it has no body, or where the installation renders no Markdown.
         reviewer:
           $ref: "#/components/schemas/Principal"
-        person:
+        byPerson:
           type: boolean
           description: Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
         submittedAt:
@@ -10434,7 +10434,7 @@ components:
           format: uuid
         name:
           type: string
-        createdBy:
+        createdByID:
           type: string
           format: uuid
           description: Who made the key; absent once they are gone.
@@ -10597,7 +10597,7 @@ components:
           type: integer
           format: int64
           description: Its version, which every change bumps and its ETag carries.
-        createdBy:
+        createdByID:
           type: string
           format: uuid
           description: Who added it; absent once they are gone.
@@ -10968,9 +10968,9 @@ components:
     Tree:
       type: object
       description: A directory at a commit.
-      required: [commit, path, sha, entries]
+      required: [commitSHA, path, sha, entries]
       properties:
-        commit:
+        commitSHA:
           type: string
           description: The commit the ref resolved to, which every link to the directory's files may pin.
         path:
@@ -10994,9 +10994,9 @@ components:
       description: >-
         What last changed a directory at a commit. A commit no push recorded is left out, and so is an entry nobody
         changed in the 10,000 commits the walk reads from the newest.
-      required: [commit, path, count, entries, commits]
+      required: [commitSHA, path, count, entries, commits]
       properties:
-        commit:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         path:
@@ -11005,7 +11005,7 @@ components:
         count:
           type: integer
           description: How many commits reachable from the commit changed the directory, every commit for the root.
-        latest:
+        latestSHA:
           type: string
           description: The latest commit that changed the directory, one of commits.
         entries:
@@ -11021,9 +11021,9 @@ components:
     Paths:
       type: object
       description: The path of every file and symlink in a commit's tree, without its submodules'.
-      required: [commit, paths, truncated]
+      required: [commitSHA, paths, truncated]
       properties:
-        commit:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         paths:
@@ -11039,9 +11039,9 @@ components:
       description: >-
         Which commit last changed each line of a file at a commit. A run whose commit no push recorded keeps its name,
         with no commit of commits to show.
-      required: [commit, path, ranges, commits]
+      required: [commitSHA, path, ranges, commits]
       properties:
-        commit:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         path:
@@ -11170,7 +11170,7 @@ components:
     DiffCounts:
       type: object
       description: How much a diff changes, without its files, counted in full whatever the limits of a diff.
-      required: [head, files, additions, deletions]
+      required: [head, fileCount, additions, deletions]
       properties:
         base:
           type: string
@@ -11185,7 +11185,7 @@ components:
         head:
           type: string
           description: The commit it runs to.
-        files:
+        fileCount:
           type: integer
           description: The files it changes.
         additions:
@@ -11267,10 +11267,10 @@ components:
         kind:
           type: string
           enum: [context, added, removed]
-        old:
+        oldLine:
           type: integer
           description: Its number in the old file; absent for an added line.
-        new:
+        newLine:
           type: integer
           description: Its number in the new file; absent for a removed line.
         text:
@@ -11281,9 +11281,9 @@ components:
     File:
       type: object
       description: A file or a symlink at a commit, and its text when it isn't binary.
-      required: [commit, path, name, kind, mode, sha, size, binary, truncated]
+      required: [commitSHA, path, name, kind, mode, sha, size, binary, truncated]
       properties:
-        commit:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         path:
@@ -11513,14 +11513,14 @@ components:
           description: Counts its changes from 1. Its ETag is this number and a digest of how it reads, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
     ModelProviderList:
       type: object
-      required: [modelProviders, available]
+      required: [modelProviders, availableProviders]
       properties:
         modelProviders:
           type: array
           description: The providers the organization added, by name.
           items:
             $ref: "#/components/schemas/ModelProvider"
-        available:
+        availableProviders:
           type: array
           description: The providers the installation knows, by name, which the organization may add.
           items:
@@ -11636,7 +11636,7 @@ components:
     Task:
       type: object
       description: A task of one of the organization's agents, which the organization numbers.
-      required: [id, number, agent, kind, title, instructions, state, reason, summary, spent, inputTokens, outputTokens, createdAt, version]
+      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUSD, inputTokens, outputTokens, createdAt, version]
       properties:
         id:
           type: string
@@ -11677,7 +11677,7 @@ components:
           description: The branch of that repository it works on; absent for none.
         branch:
           type: string
-        threadId:
+        threadID:
           type: string
           format: uuid
           description: The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
@@ -11707,7 +11707,7 @@ components:
         endedAt:
           type: string
           format: date-time
-        spent:
+        spentUSD:
           type: string
           description: What it spent so far, at its organization's prices, in US dollars such as 0.42.
         inputTokens:
@@ -11731,9 +11731,9 @@ components:
         The task a task token works, the slug of its organization, which the harness's calls name, its agent's standing
         instructions, which the task starts from, and email, which its commits carry, and the issue or the private
         conversation whose chat it talks in.
-      required: [organization, task, agentInstructions, agentEmail]
+      required: [organizationSlug, task, agentInstructions, agentEmail]
       properties:
-        organization:
+        organizationSlug:
           type: string
         task:
           $ref: "#/components/schemas/Task"
@@ -11788,9 +11788,9 @@ components:
     TaskSpend:
       type: object
       description: What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
-      required: [spent, inputTokens, outputTokens, ended]
+      required: [spentUSD, inputTokens, outputTokens, ended]
       properties:
-        spent:
+        spentUSD:
           type: string
           description: In US dollars, at its organization's prices, such as 0.42.
         inputTokens:
@@ -11837,7 +11837,7 @@ components:
     AgentSpend:
       type: object
       description: What one of an organization's agents spent in a month, with the model it runs on and the cap it puts on each task now.
-      required: [agent, tasks, failedOnCap, active, spent]
+      required: [agent, tasks, failedOnCap, active, spentUSD]
       properties:
         agent:
           $ref: "#/components/schemas/Principal"
@@ -11862,28 +11862,28 @@ components:
           type: integer
           format: int64
           description: Those of them still queued, running or waiting.
-        spent:
+        spentUSD:
           type: string
           description: What its calls in the month cost.
-        costliest:
+        costliestTask:
           $ref: "#/components/schemas/TaskCost"
     TaskCost:
       type: object
       description: The task of an agent's queued in the month that spent most in all, of those the viewer sees.
-      required: [number, title, spent]
+      required: [number, title, spentUSD]
       properties:
         number:
           type: integer
           format: int64
         title:
           type: string
-        spent:
+        spentUSD:
           type: string
           description: What it spent in all.
     ModelSpend:
       type: object
       description: What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
-      required: [provider, model, tasks, inputTokens, outputTokens, spent]
+      required: [provider, model, tasks, inputTokens, outputTokens, spentUSD]
       properties:
         provider:
           type: string
@@ -11898,7 +11898,7 @@ components:
         outputTokens:
           type: integer
           format: int64
-        spent:
+        spentUSD:
           type: string
     TranscriptEntryKind:
       type: string
@@ -11965,6 +11965,6 @@ components:
         branch:
           type: string
           description: The branch's name, without refs/heads/, when branchId doesn't name it.
-        threadId:
+        threadID:
           type: string
           format: uuid

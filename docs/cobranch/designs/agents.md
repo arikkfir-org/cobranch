@@ -93,8 +93,8 @@ whose pages call REST, follow a chat without WebSocket.
 - **One listener per server.** Each GraphQL server holds one `LISTEN` connection; a notification names the branch, and
   wakes only that branch's subscribers, who read the events after their cursor and send them. A missed notification
   costs nothing: a subscriber also reads on every reconnect, and once a minute.
-- **The REST server waits too.** `GET …/chat/updates?after=<cursor>&wait=15` answers at once when there are updates, or
-  after the first notification within `wait` seconds, at most 15, under a server's 20-second shutdown, so the SDKs, the
+- **The REST server waits too.** `GET …/chat/updates?updatesCursor=<cursor>&waitSeconds=15` answers at once when there are updates, or
+  after the first notification within `waitSeconds` seconds, at most 15, under a server's 20-second shutdown, so the SDKs, the
   agent harness and the Console, whose pages call REST, follow a chat without WebSocket.
 - **A WebSocket opens only from the Console's origin,** or from a client that sends no `Origin`, so another site's page
   can't follow a chat with its viewer's cookie, and closes after an hour, when its client connects again and its
@@ -173,7 +173,7 @@ sequenceDiagram
     participant PG as PostgreSQL
     Tab->>REST: GET /orgs/{org}/model-providers and /models
     REST-->>Tab: 200, each list and its ETag
-    Tab->>REST: each again, ?wait=15, If-None-Match: its ETag
+    Tab->>REST: each again, ?waitSeconds=15, If-None-Match: its ETag
     REST->>PG: LISTEN cobranch_changes (one connection per server)
     Note over PG: elsewhere: a provider connected or removed, a model added, repriced or removed, an agent put on a model, a secret renamed or deleted
     PG-->>REST: NOTIFY naming the organization
@@ -195,7 +195,7 @@ another tab, by another member or through the API stayed missing until a reload
   ([live organization lists](sign-in-and-organizations.md#live-organization-lists)), and wakes the requests that follow
   the organization; a follower also reads once a minute, for a notification lost while the listener reconnected.
 - **REST waits on each list's ETag.** `GET /orgs/{org}/model-providers` and `GET /orgs/{org}/models` carry a strong
-  ETag of what they answer; with `If-None-Match` and `wait` (at most 15 seconds) they answer once the list differs, or
+  ETag of what they answer; with `If-None-Match` and `waitSeconds` (at most 15 seconds) they answer once the list differs, or
   304. Each read checks `org.read` again, so a viewer who loses it stops following.
 - **The Console follows while the page shows**, and draws the page again once either list changes; a tab out of sight
   stops asking until it shows again.
@@ -354,7 +354,7 @@ adapters stay the same.
   `post_message` names its message, or the thread it starts, by its call's key; `read_thread` shows the newest messages
   that fit in a result, the agent's own marked.
 - **Asking.** `ask` posts its question as `post_message` does, named by its call's key, moves the task to Waiting, and
-  follows the chat's updates (`GET …/chat/updates?wait=15`) until someone else posts in the thread; then it moves the
+  follows the chat's updates (`GET …/chat/updates?waitSeconds=15`) until someone else posts in the thread; then it moves the
   task back to Running and answers what they posted after the question. The call has no result until then, so a pod that
   starts again runs it again: the question is there already, and by then so is the answer, which is what started the
   pod.

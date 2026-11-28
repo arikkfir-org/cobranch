@@ -20,11 +20,11 @@ func TestRepositoryQueries(t *testing.T) {
 			f.repoStore.RepoSummaries[f.website.ID] = repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: time.Date(2026, 11, 5, 1, 2, 3, 0, time.UTC), Main: repos.MainFailing}
 			return &f.olivia
 		},
-			document: fixed(`{ organization(slug: "acme") { repositories { slug summary { openBranches readyBranches lastPushAt main } } } }`),
-			want:     []string{`"summary":{"openBranches":4,"readyBranches":2,"lastPushAt":"2026-11-05T01:02:03Z","main":"FAILING"}`}},
-		{name: "one never pushed", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repositories { summary { lastPushAt main } } } }`),
-			want: []string{`"summary":{"lastPushAt":null,"main":"NONE"}`}},
-		{name: "one alone carries no summary", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { summary { main } } } }`),
+			document: fixed(`{ organization(slug: "acme") { repositories { slug summary { openBranches readyBranches lastPushAt mainStatus } } } }`),
+			want:     []string{`"summary":{"openBranches":4,"readyBranches":2,"lastPushAt":"2026-11-05T01:02:03Z","mainStatus":"FAILING"}`}},
+		{name: "one never pushed", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repositories { summary { lastPushAt mainStatus } } } }`),
+			want: []string{`"summary":{"lastPushAt":null,"mainStatus":"NONE"}`}},
+		{name: "one alone carries no summary", viewer: olivia, document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { summary { mainStatus } } } }`),
 			want: []string{`"repository":{"summary":null}`}},
 		{name: "a Member reads none", viewer: maxim, document: fixed(`{ organization(slug: "acme") { repositories { slug } } }`),
 			want: []string{`"repositories":[]`}},

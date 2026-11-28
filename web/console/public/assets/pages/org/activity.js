@@ -88,7 +88,7 @@ function blocker(c) {
   case "approvals": return "needs " + plural(Math.max(c.required - c.count, 1), "more approval");
   case "linear_history": return plural(c.count, "merge commit") + " to take out";
   case "up_to_date": return plural(c.count, "commit") + " behind main";
-  case "ai": return aiBlocker[c.ai] || "waiting for the AI review";
+  case "ai": return aiBlocker[c.aiState] || "waiting for the AI review";
   default: return "blocked";
   }
 }
@@ -168,12 +168,12 @@ function happened(x) {
   case "pushed": {
     const refs = x.refs || [];
     const target = refs.length === 1 ? refName(refs[0].name) : refs.length + " refs";
-    if (refs.length === 1 && zero.test(refs[0].new)) return "deleted " + target;
+    if (refs.length === 1 && zero.test(refs[0].newSHA)) return "deleted " + target;
     return x.commits ? "pushed " + plural(x.commits, "commit") + " to " + target : "pushed to " + target;
   }
-  case "merged": return "merged " + ((x.merged || []).map((m) => m.branch).join(", ") || "a branch") + " into main";
+  case "merged": return "merged " + ((x.mergedHeads || []).map((m) => m.branch).join(", ") || "a branch") + " into main";
   case "reviewed": return { approved: "approved " + shortSha(x.sha) + (x.branch ? " on " + x.branch : ""),
-    changes_requested: "requested changes on " + (x.branch || shortSha(x.sha)), neutral: "commented on " + (x.branch || shortSha(x.sha)) }[x.review];
+    changes_requested: "requested changes on " + (x.branch || shortSha(x.sha)), neutral: "commented on " + (x.branch || shortSha(x.sha)) }[x.reviewState];
   case "delivered": return deliveryPhrase(x.delivery, x.sha);
   default: return "created " + x.repository;
   }
@@ -182,6 +182,6 @@ function happened(x) {
 // deliveryPhrase says what a delivery that ended did to its environment.
 function deliveryPhrase(d, sha) {
   const failed = d.state !== "succeeded";
-  if (d.kind === "teardown") return (failed ? "failed to tear down" : "tore down") + " environment " + d.environment;
-  return (failed ? "failed to sync" : "synced") + " environment " + d.environment + (sha ? " to " + shortSha(sha) : "");
+  if (d.kind === "teardown") return (failed ? "failed to tear down" : "tore down") + " environment " + d.environmentBranch;
+  return (failed ? "failed to sync" : "synced") + " environment " + d.environmentBranch + (sha ? " to " + shortSha(sha) : "");
 }

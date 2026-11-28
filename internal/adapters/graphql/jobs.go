@@ -17,25 +17,25 @@ import (
 // Run is one run of a repository's job as the schema shows it, with the repository it is of, from which its logs
 // resolve.
 type Run struct {
-	ID         string           `json:"id"`
-	Number     int              `json:"number"`
-	Job        *CommitPrincipal `json:"job"`
-	Sha        string           `json:"sha"`
-	Ref        string           `json:"ref"`
-	Trigger    *RunTrigger      `json:"trigger"`
-	CauseRun   *int             `json:"causeRun,omitempty"`
-	Attempt    int              `json:"attempt"`
-	RerunOf    *int             `json:"rerunOf,omitempty"`
-	Definition *Job             `json:"definition"`
-	Task       *int             `json:"task,omitempty"`
-	State      RunState         `json:"state"`
-	Reason     string           `json:"reason"`
-	StartedBy  *CommitPrincipal `json:"startedBy,omitempty"`
-	CausedBy   *Actor           `json:"causedBy,omitempty"`
-	QueuedAt   time.Time        `json:"queuedAt"`
-	StartedAt  *time.Time       `json:"startedAt,omitempty"`
-	EndedAt    *time.Time       `json:"endedAt,omitempty"`
-	Version    int              `json:"version"`
+	ID         string        `json:"id"`
+	Number     int           `json:"number"`
+	Job        *PrincipalRef `json:"job"`
+	Sha        string        `json:"sha"`
+	Ref        string        `json:"ref"`
+	Trigger    *RunTrigger   `json:"trigger"`
+	CauseRun   *int          `json:"causeRun,omitempty"`
+	Attempt    int           `json:"attempt"`
+	RerunOf    *int          `json:"rerunOf,omitempty"`
+	Definition *Job          `json:"definition"`
+	TaskNumber *int          `json:"taskNumber,omitempty"`
+	State      RunState      `json:"state"`
+	Reason     string        `json:"reason"`
+	StartedBy  *PrincipalRef `json:"startedBy,omitempty"`
+	CausedBy   *Actor        `json:"causedBy,omitempty"`
+	QueuedAt   time.Time     `json:"queuedAt"`
+	StartedAt  *time.Time    `json:"startedAt,omitempty"`
+	EndedAt    *time.Time    `json:"endedAt,omitempty"`
+	Version    int           `json:"version"`
 	repoID     uuid.UUID
 }
 
@@ -60,14 +60,14 @@ func run(r code.Run) (*Run, error) {
 	}
 	if r.TaskNumber != 0 {
 		task := int(r.TaskNumber)
-		out.Task = &task
+		out.TaskNumber = &task
 	}
 	return out, nil
 }
 
 // trigger is e as the API shows it.
 func trigger(e jobs.Event) *RunTrigger {
-	out := &RunTrigger{Kind: string(e.Kind), Sha: e.SHA, Ref: e.Ref, Name: e.Name, State: e.State, Actor: idOf(e.ActorID),
+	out := &RunTrigger{Kind: string(e.Kind), Sha: e.SHA, Ref: e.Ref, Name: e.Name, State: e.State, ActorID: idOf(e.ActorID),
 		Push: idOf(e.PushID)}
 	if len(e.Data) > 0 {
 		var data any

@@ -82,7 +82,7 @@ func (a api) ListModelProviders(ctx context.Context, req ListModelProvidersReque
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,7 @@ func (a api) ListModelProviders(ctx context.Context, req ListModelProvidersReque
 
 // modelProviders is list as ListModelProviders answers it: 304 while it is the one tag names, which it says.
 func (a api) modelProviders(list []agents.ModelProvider, tag *IfNoneMatch) (ListModelProvidersResponseObject, bool, error) {
-	body := ModelProviderList{ModelProviders: mapAll(list, modelProvider), Available: nonNil(a.agents.ProviderNames())}
+	body := ModelProviderList{ModelProviders: mapAll(list, modelProvider), AvailableProviders: nonNil(a.agents.ProviderNames())}
 	return listAnswer("model_providers", body, tag,
 		func(etag string) ListModelProvidersResponseObject {
 			return ListModelProviders200JSONResponse{Body: body, Headers: ListModelProviders200ResponseHeaders{ETag: etag}}

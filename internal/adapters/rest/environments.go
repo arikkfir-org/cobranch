@@ -13,7 +13,7 @@ import (
 // environment is e as the API shows it.
 func environment(e code.Environment) Environment {
 	out := Environment{Id: e.ID, Target: Principal{Id: e.Target.ID, DisplayName: e.Target.DisplayName}, Branch: e.Branch,
-		Cluster: e.ClusterSecretID, ClusterName: optional(e.ClusterName), Namespace: e.Namespace, Url: optional(e.URL),
+		ClusterSecretID: e.ClusterSecretID, ClusterName: optional(e.ClusterName), Namespace: e.Namespace, Url: optional(e.URL),
 		Renders: make([]Render, 0, len(e.Renders)), SyncedAt: utc(e.SyncedAt), Sync: EnvironmentSync(e.Sync),
 		Health: EnvironmentHealth(e.Health), Paused: e.Paused, CreatedAt: e.CreatedAt.UTC(), Version: e.Version}
 	for _, r := range e.Renders {
@@ -24,14 +24,14 @@ func environment(e code.Environment) Environment {
 	}
 	if e.Latest != nil {
 		latest := delivery(*e.Latest)
-		out.Latest = &latest
+		out.LatestDelivery = &latest
 	}
 	return out
 }
 
 // delivery is d as the API shows it.
 func delivery(d code.Delivery) Delivery {
-	out := Delivery{Id: d.ID, Number: d.Number, Environment: d.EnvironmentID, Target: d.Target, Branch: d.Branch,
+	out := Delivery{Id: d.ID, Number: d.Number, EnvironmentID: d.EnvironmentID, Target: d.Target, Branch: d.Branch,
 		Kind: DeliveryKind(d.Kind), Subject: d.Subject, Trigger: DeliveryTrigger(d.Trigger), Push: d.PushID, State: DeliveryState(d.State),
 		Reason: d.Reason, StartedBy: principal(d.StartedBy), QueuedAt: d.QueuedAt.UTC(), StartedAt: utc(d.StartedAt),
 		EndedAt: utc(d.EndedAt), Version: d.Version}
@@ -44,7 +44,7 @@ func delivery(d code.Delivery) Delivery {
 // environmentObject is o as the API shows it.
 func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 	out := EnvironmentObject{Group: optional(o.Group), Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
-		Health: EnvironmentHealth(o.Health), Message: o.Message, Ready: optional(o.Ready), CreatedAt: utc(o.CreatedAt)}
+		Health: EnvironmentHealth(o.Health), Message: o.Message, Readiness: optional(o.Ready), CreatedAt: utc(o.CreatedAt)}
 	if o.DeliveryNumber != 0 {
 		out.Delivery = &o.DeliveryNumber
 	}
@@ -53,7 +53,7 @@ func environmentObject(o code.EnvironmentObject) EnvironmentObject {
 
 // deliveryTarget is t as the API shows it.
 func deliveryTarget(t code.DeliveryTarget) DeliveryTarget {
-	return DeliveryTarget{Name: t.Name, Branches: t.Branches, Cluster: t.ClusterSecretID, ClusterName: optional(t.ClusterName),
+	return DeliveryTarget{Name: t.Name, Branches: t.Branches, ClusterSecretID: t.ClusterSecretID, ClusterName: optional(t.ClusterName),
 		Namespace: t.Namespace, Url: optional(t.URL)}
 }
 
@@ -81,7 +81,7 @@ func deliveryLocation(org, repo string, number int64) string {
 // ListEnvironments lists the repository's environments, of one branch when the query names it, or 304 while the caller
 // holds them, after waiting for them to change as wait asks.
 func (a api) ListEnvironments(ctx context.Context, req ListEnvironmentsRequestObject) (ListEnvironmentsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (a api) ListEnvironments(ctx context.Context, req ListEnvironmentsRequestOb
 // GetEnvironment answers one of the repository's environments, or 304 while the caller holds how it reads, after
 // waiting for it to change as wait asks.
 func (a api) GetEnvironment(ctx context.Context, req GetEnvironmentRequestObject) (GetEnvironmentResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +131,7 @@ func (a api) GetEnvironment(ctx context.Context, req GetEnvironmentRequestObject
 // ListEnvironmentObjects lists what one of the repository's environments holds, in order, or 304 while the caller
 // holds it, after waiting for it to change as wait asks.
 func (a api) ListEnvironmentObjects(ctx context.Context, req ListEnvironmentObjectsRequestObject) (ListEnvironmentObjectsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (a api) ListEnvironmentObjects(ctx context.Context, req ListEnvironmentObje
 // ListDeliveryTargets lists the targets the repository's default branch declares, or 304 while the caller holds them,
 // after waiting for them to change as wait asks.
 func (a api) ListDeliveryTargets(ctx context.Context, req ListDeliveryTargetsRequestObject) (ListDeliveryTargetsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +179,7 @@ func (a api) ListDeliveryTargets(ctx context.Context, req ListDeliveryTargetsReq
 // ListDeliveries lists a page of one of the repository's environments' deliveries, of the kinds the query names, and
 // links the next, or answers 304 while the caller holds the page, after waiting for it to change as wait asks.
 func (a api) ListDeliveries(ctx context.Context, req ListDeliveriesRequestObject) (ListDeliveriesResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

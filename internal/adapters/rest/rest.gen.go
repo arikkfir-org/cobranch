@@ -1049,24 +1049,24 @@ func (e RepositoryGrantThrough) Valid() bool {
 	}
 }
 
-// Defines values for RepositorySummaryMain.
+// Defines values for RepositorySummaryMainStatus.
 const (
-	RepositorySummaryMainFailing RepositorySummaryMain = "failing"
-	RepositorySummaryMainNone    RepositorySummaryMain = "none"
-	RepositorySummaryMainPassing RepositorySummaryMain = "passing"
-	RepositorySummaryMainRunning RepositorySummaryMain = "running"
+	RepositorySummaryMainStatusFailing RepositorySummaryMainStatus = "failing"
+	RepositorySummaryMainStatusNone    RepositorySummaryMainStatus = "none"
+	RepositorySummaryMainStatusPassing RepositorySummaryMainStatus = "passing"
+	RepositorySummaryMainStatusRunning RepositorySummaryMainStatus = "running"
 )
 
-// Valid indicates whether the value is a known member of the RepositorySummaryMain enum.
-func (e RepositorySummaryMain) Valid() bool {
+// Valid indicates whether the value is a known member of the RepositorySummaryMainStatus enum.
+func (e RepositorySummaryMainStatus) Valid() bool {
 	switch e {
-	case RepositorySummaryMainFailing:
+	case RepositorySummaryMainStatusFailing:
 		return true
-	case RepositorySummaryMainNone:
+	case RepositorySummaryMainStatusNone:
 		return true
-	case RepositorySummaryMainPassing:
+	case RepositorySummaryMainStatusPassing:
 		return true
-	case RepositorySummaryMainRunning:
+	case RepositorySummaryMainStatusRunning:
 		return true
 	default:
 		return false
@@ -1339,8 +1339,8 @@ type AIReview struct {
 	// State waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
 	State AIReviewState `json:"state"`
 
-	// Task The task's number among its organization's tasks.
-	Task int64 `json:"task"`
+	// TaskNumber The task's number among its organization's tasks.
+	TaskNumber int64 `json:"taskNumber"`
 }
 
 // AIReviewState waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
@@ -1363,8 +1363,8 @@ type Activity struct {
 	Id       openapi_types.UUID `json:"id"`
 	Kind     ActivityKind       `json:"kind"`
 
-	// Merged The branches a merge brought into main, each at the head it brought.
-	Merged *[]MergedHead `json:"merged,omitempty"`
+	// MergedHeads The branches a merge brought into main, each at the head it brought.
+	MergedHeads *[]MergedHead `json:"mergedHeads,omitempty"`
 
 	// Refs A push's refs, each with the object it was at and the one it is at; all zeros for none.
 	Refs *[]RefUpdate `json:"refs,omitempty"`
@@ -1372,8 +1372,8 @@ type Activity struct {
 	// Repository The repository's slug.
 	Repository string `json:"repository"`
 
-	// Review A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
-	Review *ReviewState `json:"review,omitempty"`
+	// ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
+	ReviewState *ReviewState `json:"reviewState,omitempty"`
 
 	// Sha The commit a review is of, or a delivery delivered; none for a teardown.
 	Sha *string `json:"sha,omitempty"`
@@ -1384,8 +1384,8 @@ type ActivityKind string
 
 // ActivityDelivery A delivery that ended, by its number, what it did, the branch of its environment and how it ended, succeeded or failed.
 type ActivityDelivery struct {
-	// Environment The branch of the environment it delivered to.
-	Environment string `json:"environment"`
+	// EnvironmentBranch The branch of the environment it delivered to.
+	EnvironmentBranch string `json:"environmentBranch"`
 
 	// Kind What it did, deliver or teardown, as a Delivery's kind says.
 	Kind   string `json:"kind"`
@@ -1528,8 +1528,8 @@ type AgentSpend struct {
 	// Cap The most a task of it may spend; absent for none.
 	Cap *string `json:"cap,omitempty"`
 
-	// Costliest The task of an agent's queued in the month that spent most in all, of those the viewer sees.
-	Costliest *TaskCost `json:"costliest,omitempty"`
+	// CostliestTask The task of an agent's queued in the month that spent most in all, of those the viewer sees.
+	CostliestTask *TaskCost `json:"costliestTask,omitempty"`
 
 	// FailedOnCap Those of them that failed having spent its cap.
 	FailedOnCap int64 `json:"failedOnCap"`
@@ -1540,8 +1540,8 @@ type AgentSpend struct {
 	// Provider The model provider it runs on; absent while it runs on none.
 	Provider *string `json:"provider,omitempty"`
 
-	// Spent What its calls in the month cost.
-	Spent string `json:"spent"`
+	// SpentUSD What its calls in the month cost.
+	SpentUSD string `json:"spentUSD"`
 
 	// Tasks Its tasks queued in the month.
 	Tasks int64 `json:"tasks"`
@@ -1592,12 +1592,12 @@ type AnnotationStatus string
 type ApiKey struct {
 	CreatedAt time.Time `json:"createdAt"`
 
-	// CreatedBy Who made the key; absent once they are gone.
-	CreatedBy *openapi_types.UUID `json:"createdBy,omitempty"`
-	Id        openapi_types.UUID  `json:"id"`
-	Name      string              `json:"name"`
-	OrgId     openapi_types.UUID  `json:"orgId"`
-	Roles     []Role              `json:"roles"`
+	// CreatedByID Who made the key; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
+	Name        string              `json:"name"`
+	OrgId       openapi_types.UUID  `json:"orgId"`
+	Roles       []Role              `json:"roles"`
 
 	// Secrets The key's secrets, oldest first, revoked and expired ones included.
 	Secrets []ApiKeySecret `json:"secrets"`
@@ -1808,8 +1808,8 @@ type AttentionBranchNeed string
 
 // Blame Which commit last changed each line of a file at a commit. A run whose commit no push recorded keeps its name, with no commit of commits to show.
 type Blame struct {
-	// Commit The commit the ref resolved to.
-	Commit string `json:"commit"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Commits Every commit a push recorded of those ranges name, once, the most recently committed first.
 	Commits []Commit `json:"commits"`
@@ -1884,8 +1884,8 @@ type Branch struct {
 
 // BranchCheck One of a branch's merge requirements and how it stands.
 type BranchCheck struct {
-	// Ai For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization without its reviewer.
-	Ai *AICheckState `json:"ai,omitempty"`
+	// AiState For ai, how the AI reviewer's approval of the head stands: waiting, queued or running, its review task for the head, which keeps the branch Processing; approved, the one that meets it; changes_requested or not_approved, its latest review of the head; unreviewed, neither a task nor a review of the head; failed or cancelled, its task for the head, with the reason; no_model, suspended or off, the reviewer reviewing none of the branch's pushes, for want of a model, suspended, or left out by main's /cobranch-review.yaml; missing, an organization without its reviewer.
+	AiState *AICheckState `json:"aiState,omitempty"`
 
 	// Count For linear_history, the merges among its commits to merge; for approvals, the approvals that count; for up_to_date, the commits of its base it lacks.
 	Count *int `json:"count,omitempty"`
@@ -2003,7 +2003,7 @@ type ChatMessage struct {
 
 	// TaskNumber That task's number in its organization.
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
-	ThreadId   openapi_types.UUID `json:"threadId"`
+	ThreadID   openapi_types.UUID `json:"threadID"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
 	Version int64 `json:"version"`
@@ -2014,8 +2014,8 @@ type ChatMessageInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// Ask One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
-	Ask *openapi_types.UUID `json:"ask,omitempty"`
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
+	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -2067,8 +2067,8 @@ type ChatThreadInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// Ask One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
-	Ask *openapi_types.UUID `json:"ask,omitempty"`
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
+	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its first message's Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -2152,9 +2152,9 @@ type Delivery struct {
 	Branch  string     `json:"branch"`
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 
-	// Environment Its environment's ID.
-	Environment openapi_types.UUID `json:"environment"`
-	Id          openapi_types.UUID `json:"id"`
+	// EnvironmentID Its environment's ID.
+	EnvironmentID openapi_types.UUID `json:"environmentID"`
+	Id            openapi_types.UUID `json:"id"`
 
 	// Kind What a delivery does. deliver renders a commit and applies it; resync applies the last render again; teardown deletes what the environment holds.
 	Kind DeliveryKind `json:"kind"`
@@ -2206,13 +2206,13 @@ type DeliveryTarget struct {
 	// Branches The branch patterns it delivers.
 	Branches []string `json:"branches"`
 
-	// Cluster The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
-	Cluster *openapi_types.UUID `json:"cluster,omitempty"`
-
 	// ClusterName The name of that secret, for a viewer who holds secrets.manage where it lives; absent otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
-	Name        string  `json:"name"`
-	Namespace   string  `json:"namespace"`
+
+	// ClusterSecretID The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
+	ClusterSecretID *openapi_types.UUID `json:"clusterSecretID,omitempty"`
+	Name            string              `json:"name"`
+	Namespace       string              `json:"namespace"`
 
 	// Url Where its environments answer; absent without one.
 	Url *string `json:"url,omitempty"`
@@ -2256,8 +2256,8 @@ type DiffCounts struct {
 	// Deletions The lines it removes.
 	Deletions int `json:"deletions"`
 
-	// Files The files it changes.
-	Files int `json:"files"`
+	// FileCount The files it changes.
+	FileCount int `json:"fileCount"`
 
 	// Head The commit it runs to.
 	Head string `json:"head"`
@@ -2267,15 +2267,15 @@ type DiffCounts struct {
 type DiffLine struct {
 	Kind DiffLineKind `json:"kind"`
 
-	// New Its number in the new file; absent for a removed line.
-	New *int `json:"new,omitempty"`
+	// NewLine Its number in the new file; absent for a removed line.
+	NewLine *int `json:"newLine,omitempty"`
 
 	// NoNewline Present and true when the file ends on it without a newline.
 	NoNewline *bool `json:"noNewline,omitempty"`
 
-	// Old Its number in the old file; absent for an added line.
-	Old  *int   `json:"old,omitempty"`
-	Text string `json:"text"`
+	// OldLine Its number in the old file; absent for an added line.
+	OldLine *int   `json:"oldLine,omitempty"`
+	Text    string `json:"text"`
 }
 
 // DiffLineKind defines model for DiffLine.Kind.
@@ -2292,20 +2292,20 @@ type Environment struct {
 	// Branch The branch's short name.
 	Branch string `json:"branch"`
 
-	// Cluster The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
-	Cluster *openapi_types.UUID `json:"cluster,omitempty"`
-
 	// ClusterName The name of that secret, for a viewer who holds secrets.manage where it lives; absent otherwise.
-	ClusterName *string   `json:"clusterName,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ClusterName *string `json:"clusterName,omitempty"`
+
+	// ClusterSecretID The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
+	ClusterSecretID *openapi_types.UUID `json:"clusterSecretID,omitempty"`
+	CreatedAt       time.Time           `json:"createdAt"`
 
 	// Health The worst of the environment's objects' health; unknown until a delivery reads it.
 	Health EnvironmentHealth  `json:"health"`
 	Id     openapi_types.UUID `json:"id"`
 
-	// Latest One delivery of an environment, numbered in its repository. Its target's annotation on its commit, delivery/<target>, says how it goes.
-	Latest    *Delivery `json:"latest,omitempty"`
-	Namespace string    `json:"namespace"`
+	// LatestDelivery One delivery of an environment, numbered in its repository. Its target's annotation on its commit, delivery/<target>, says how it goes.
+	LatestDelivery *Delivery `json:"latestDelivery,omitempty"`
+	Namespace      string    `json:"namespace"`
 
 	// Paused A paused environment takes no delivery until resumed.
 	Paused bool `json:"paused"`
@@ -2357,9 +2357,9 @@ type EnvironmentObject struct {
 	// Namespace Its namespace; empty for an object of the whole cluster.
 	Namespace string `json:"namespace"`
 
-	// Ready How many of its replicas, pods or completions are ready, as 2/2; absent for a kind that counts none.
-	Ready   *string `json:"ready,omitempty"`
-	Version string  `json:"version"`
+	// Readiness How many of its replicas, pods or completions are ready, as 2/2; absent for a kind that counts none.
+	Readiness *string `json:"readiness,omitempty"`
+	Version   string  `json:"version"`
 }
 
 // EnvironmentSync Whether the environment's cluster holds its branch's newest commit.
@@ -2382,8 +2382,8 @@ type File struct {
 	// Binary Whether it is binary, as Git judges a file (a NUL in its first 8000 bytes), or not UTF-8.
 	Binary bool `json:"binary"`
 
-	// Commit The commit the ref resolved to.
-	Commit string `json:"commit"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Html A Markdown file's text rendered as GitHub-flavoured Markdown, sanitized: no scripts, styles, frames, forms or event handlers. Its relative links open the Console's pages at the same ref, its relative images load this API's raw bytes at the commit, images from elsewhere stay at their URLs for the browser to load, and its ids start with user-content-.
 	Html *string  `json:"html,omitempty"`
@@ -2570,8 +2570,8 @@ type IssueChangeField string
 
 // IssueCounts How many of the organization's issues a list's filters match in any state, open and closed, whichever states it shows.
 type IssueCounts struct {
-	Closed int `json:"closed"`
-	Open   int `json:"open"`
+	ClosedCount int `json:"closedCount"`
+	OpenCount   int `json:"openCount"`
 }
 
 // IssueEvent Something that happened to an issue.
@@ -2765,8 +2765,8 @@ type JobTriggers struct {
 
 // JobWebhook defines model for JobWebhook.
 type JobWebhook struct {
-	SigningSecret openapi_types.UUID `json:"signingSecret"`
-	Url           string             `json:"url"`
+	SigningSecretID openapi_types.UUID `json:"signingSecretID"`
+	Url             string             `json:"url"`
 }
 
 // JoinRequest A user's request to join an organization, waiting for a member manager.
@@ -2862,7 +2862,7 @@ type MergeRequirements struct {
 	// LinearHistory Whether no merge commit may come in.
 	LinearHistory bool `json:"linearHistory"`
 
-	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when ai is true, the AI reviewer's latest review approving it.
+	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 }
 
@@ -2871,8 +2871,8 @@ type MergeResult struct {
 	// Base The branch merged into, main.
 	Base string `json:"base"`
 
-	// Commit The commit the base is at now, the merge commit or, for a fast-forward, the head.
-	Commit string `json:"commit"`
+	// CommitSHA The commit the base is at now, the merge commit or, for a fast-forward, the head.
+	CommitSHA string `json:"commitSHA"`
 
 	// Head The head merged.
 	Head string `json:"head"`
@@ -2960,8 +2960,8 @@ type ModelProviderInput struct {
 
 // ModelProviderList defines model for ModelProviderList.
 type ModelProviderList struct {
-	// Available The providers the installation knows, by name, which the organization may add.
-	Available []string `json:"available"`
+	// AvailableProviders The providers the installation knows, by name, which the organization may add.
+	AvailableProviders []string `json:"availableProviders"`
 
 	// ModelProviders The providers the organization added, by name.
 	ModelProviders []ModelProvider `json:"modelProviders"`
@@ -2973,7 +2973,7 @@ type ModelSpend struct {
 	Model        string `json:"model"`
 	OutputTokens int64  `json:"outputTokens"`
 	Provider     string `json:"provider"`
-	Spent        string `json:"spent"`
+	SpentUSD     string `json:"spentUSD"`
 	Tasks        int64  `json:"tasks"`
 }
 
@@ -2992,8 +2992,8 @@ type MyTask struct {
 	IssueKey *string `json:"issueKey,omitempty"`
 
 	// IssueNumber The number of the issue the task works on, whose chat it talks in; absent for none.
-	IssueNumber  *int64 `json:"issueNumber,omitempty"`
-	Organization string `json:"organization"`
+	IssueNumber      *int64 `json:"issueNumber,omitempty"`
+	OrganizationSlug string `json:"organizationSlug"`
 
 	// Task A task of one of the organization's agents, which the organization numbers.
 	Task Task `json:"task"`
@@ -3183,9 +3183,9 @@ type OverviewDay struct {
 	JobMinutes int64  `json:"jobMinutes"`
 	Jobs       int64  `json:"jobs"`
 
-	// Spent In US dollars, such as 1.92.
-	Spent string `json:"spent"`
-	Tasks int64  `json:"tasks"`
+	// SpentUSD In US dollars, such as 1.92.
+	SpentUSD string `json:"spentUSD"`
+	Tasks    int64  `json:"tasks"`
 }
 
 // OverviewFigures What an organization, or one of its repositories, did over a span: the tasks queued, what its tasks' calls of their models cost, and its job runs that ended, with the minutes they ran, each rounded up to a minute.
@@ -3193,15 +3193,15 @@ type OverviewFigures struct {
 	JobMinutes int64 `json:"jobMinutes"`
 	Jobs       int64 `json:"jobs"`
 
-	// Spent In US dollars, such as 1.92.
-	Spent string `json:"spent"`
-	Tasks int64  `json:"tasks"`
+	// SpentUSD In US dollars, such as 1.92.
+	SpentUSD string `json:"spentUSD"`
+	Tasks    int64  `json:"tasks"`
 }
 
 // OverviewIssues The organization's open issues, and those opened in the period; absent for a viewer who may not read its issues.
 type OverviewIssues struct {
-	Open   int64 `json:"open"`
-	Opened int64 `json:"opened"`
+	OpenCount   int64 `json:"openCount"`
+	OpenedCount int64 `json:"openedCount"`
 }
 
 // OverviewRepository One repository's share of the period's figures, with the commits first pushed to it and the branches merged into its main.
@@ -3214,9 +3214,9 @@ type OverviewRepository struct {
 	// Repository The repository's slug.
 	Repository string `json:"repository"`
 
-	// Spent In US dollars, such as 1.92.
-	Spent string `json:"spent"`
-	Tasks int64  `json:"tasks"`
+	// SpentUSD In US dollars, such as 1.92.
+	SpentUSD string `json:"spentUSD"`
+	Tasks    int64  `json:"tasks"`
 }
 
 // PageView One view of a Console page, from the wait's start to the page drawn.
@@ -3247,8 +3247,8 @@ type PageViews struct {
 
 // Paths The path of every file and symlink in a commit's tree, without its submodules'.
 type Paths struct {
-	// Commit The commit the ref resolved to.
-	Commit string `json:"commit"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Paths The paths from the repository's root, in the order Git keeps them, up to 50,000 of them.
 	Paths []string `json:"paths"`
@@ -3393,9 +3393,9 @@ type RefPatterns struct {
 // RefUpdate defines model for RefUpdate.
 type RefUpdate struct {
 	// Name The ref, such as refs/heads/main.
-	Name string `json:"name"`
-	New  string `json:"new"`
-	Old  string `json:"old"`
+	Name   string `json:"name"`
+	NewSHA string `json:"newSHA"`
+	OldSHA string `json:"oldSHA"`
 }
 
 // Render A root a delivery renders.
@@ -3414,8 +3414,8 @@ type RenderKind string
 type Repository struct {
 	CreatedAt time.Time `json:"createdAt"`
 
-	// CreatedBy Who created it; absent once they are gone.
-	CreatedBy   *openapi_types.UUID `json:"createdBy,omitempty"`
+	// CreatedByID Who created it; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
 	Description string              `json:"description"`
 	Id          openapi_types.UUID  `json:"id"`
 	Name        string              `json:"name"`
@@ -3497,8 +3497,8 @@ type RepositorySummary struct {
 	// LastPushAt When its last push was recorded; absent before its first.
 	LastPushAt *time.Time `json:"lastPushAt,omitempty"`
 
-	// Main How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
-	Main RepositorySummaryMain `json:"main"`
+	// MainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+	MainStatus RepositorySummaryMainStatus `json:"mainStatus"`
 
 	// OpenBranches Its live branches but main and those merged already.
 	OpenBranches int `json:"openBranches"`
@@ -3507,16 +3507,16 @@ type RepositorySummary struct {
 	ReadyBranches int `json:"readyBranches"`
 }
 
-// RepositorySummaryMain How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
-type RepositorySummaryMain string
+// RepositorySummaryMainStatus How main stands by the annotations on its head. Failing when one failed, running when one is pending or in progress, passing when every one succeeded, none without any or without main.
+type RepositorySummaryMainStatus string
 
 // RepositoryUsage One repository's share of its organization's Git data.
 type RepositoryUsage struct {
-	// GitData The bytes of its active packs.
-	GitData int64              `json:"gitData"`
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
-	Slug    string             `json:"slug"`
+	// GitDataBytes The bytes of its active packs.
+	GitDataBytes int64              `json:"gitDataBytes"`
+	Id           openapi_types.UUID `json:"id"`
+	Name         string             `json:"name"`
+	Slug         string             `json:"slug"`
 }
 
 // Review A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
@@ -3524,12 +3524,12 @@ type Review struct {
 	// Body Its Markdown.
 	Body string `json:"body"`
 
+	// ByPerson Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
+	ByPerson bool `json:"byPerson"`
+
 	// Html Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the files of the commit it reviewed; empty when it has no body, or where the installation renders no Markdown.
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
-
-	// Person Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
-	Person bool `json:"person"`
 
 	// Reviewer Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Reviewer *Principal `json:"reviewer,omitempty"`
@@ -3566,10 +3566,10 @@ type ReviewInput struct {
 	State ReviewState `json:"state"`
 }
 
-// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when ai is true, the AI reviewer's latest review approving it.
+// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
 type ReviewRequirements struct {
-	Ai        bool `json:"ai"`
-	Approvals int  `json:"approvals"`
+	Approvals        int  `json:"approvals"`
+	RequiresAIReview bool `json:"requiresAIReview"`
 }
 
 // ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
@@ -3580,10 +3580,10 @@ type Role struct {
 	BuiltIn     bool   `json:"builtIn"`
 	Description string `json:"description"`
 
-	// Holders How many principals (members, API keys, agents) hold it at the organization; only on the organization's list of roles.
-	Holders *int               `json:"holders,omitempty"`
-	Id      openapi_types.UUID `json:"id"`
-	Name    string             `json:"name"`
+	// HolderCount How many principals (members, API keys, agents) hold it at the organization; only on the organization's list of roles.
+	HolderCount *int               `json:"holderCount,omitempty"`
+	Id          openapi_types.UUID `json:"id"`
+	Name        string             `json:"name"`
 
 	// OrgId The organization a custom role belongs to; absent on a built-in role.
 	OrgId       *openapi_types.UUID `json:"orgId,omitempty"`
@@ -3646,8 +3646,8 @@ type Run struct {
 	// State Where a run stands. Waiting runs wait for a member to start them; queued ones for the controller.
 	State RunState `json:"state"`
 
-	// Task The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; absent for any other run, and until its task is assigned.
-	Task *int64 `json:"task,omitempty"`
+	// TaskNumber The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; absent for any other run, and until its task is assigned.
+	TaskNumber *int64 `json:"taskNumber,omitempty"`
 
 	// Trigger The event that queued a run.
 	Trigger RunTrigger `json:"trigger"`
@@ -3706,8 +3706,8 @@ type RunSteps struct {
 
 // RunTrigger The event that queued a run.
 type RunTrigger struct {
-	// Actor Who caused it.
-	Actor *openapi_types.UUID `json:"actor,omitempty"`
+	// ActorID Who caused it.
+	ActorID *openapi_types.UUID `json:"actorID,omitempty"`
 
 	// Data What a posted event carries, any JSON; a run reads it in event.json.
 	Data interface{}    `json:"data,omitempty"`
@@ -3758,9 +3758,9 @@ type SSHKeyInput struct {
 type Secret struct {
 	CreatedAt time.Time `json:"createdAt"`
 
-	// CreatedBy Who added it; absent once they are gone.
-	CreatedBy *openapi_types.UUID `json:"createdBy,omitempty"`
-	Id        openapi_types.UUID  `json:"id"`
+	// CreatedByID Who added it; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
 
 	// Name The name it is listed under; jobs name it by its ID.
 	Name  string             `json:"name"`
@@ -3871,8 +3871,8 @@ type Task struct {
 	// Sha The commit it works at, such as the head a review task reviews; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
-	// Spent What it spent so far, at its organization's prices, in US dollars such as 0.42.
-	Spent     string     `json:"spent"`
+	// SpentUSD What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	SpentUSD  string     `json:"spentUSD"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -3881,8 +3881,8 @@ type Task struct {
 	// Summary What the agent said it did, once it ended.
 	Summary string `json:"summary"`
 
-	// ThreadId The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
-	ThreadId *openapi_types.UUID `json:"threadId,omitempty"`
+	// ThreadID The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
+	ThreadID *openapi_types.UUID `json:"threadID,omitempty"`
 	Title    string              `json:"title"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which its people's, its agent's and its repository's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
@@ -3893,9 +3893,9 @@ type Task struct {
 type TaskCost struct {
 	Number int64 `json:"number"`
 
-	// Spent What it spent in all.
-	Spent string `json:"spent"`
-	Title string `json:"title"`
+	// SpentUSD What it spent in all.
+	SpentUSD string `json:"spentUSD"`
+	Title    string `json:"title"`
 }
 
 // TaskInput A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a thread of that branch's chat.
@@ -3909,7 +3909,7 @@ type TaskInput struct {
 	// Instructions At most 20000 characters of Markdown.
 	Instructions *string             `json:"instructions,omitempty"`
 	RepositoryId *openapi_types.UUID `json:"repositoryId,omitempty"`
-	ThreadId     *openapi_types.UUID `json:"threadId,omitempty"`
+	ThreadID     *openapi_types.UUID `json:"threadID,omitempty"`
 
 	// Title 1 to 200 characters.
 	Title string `json:"title"`
@@ -3925,8 +3925,8 @@ type TaskSpend struct {
 	InputTokens  int64 `json:"inputTokens"`
 	OutputTokens int64 `json:"outputTokens"`
 
-	// Spent In US dollars, at its organization's prices, such as 0.42.
-	Spent string `json:"spent"`
+	// SpentUSD In US dollars, at its organization's prices, such as 0.42.
+	SpentUSD string `json:"spentUSD"`
 }
 
 // TaskState Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -3975,8 +3975,8 @@ type TranscriptEntryKind string
 
 // Tree A directory at a commit.
 type Tree struct {
-	// Commit The commit the ref resolved to, which every link to the directory's files may pin.
-	Commit string `json:"commit"`
+	// CommitSHA The commit the ref resolved to, which every link to the directory's files may pin.
+	CommitSHA string `json:"commitSHA"`
 
 	// Entries Its directories and submodules first, then its files and symlinks, each by name.
 	Entries []TreeEntry `json:"entries"`
@@ -3993,8 +3993,8 @@ type Tree struct {
 
 // TreeCommits What last changed a directory at a commit. A commit no push recorded is left out, and so is an entry nobody changed in the 10,000 commits the walk reads from the newest.
 type TreeCommits struct {
-	// Commit The commit the ref resolved to.
-	Commit string `json:"commit"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Commits Every commit latest and entries name, once, the most recently committed first.
 	Commits []Commit `json:"commits"`
@@ -4005,8 +4005,8 @@ type TreeCommits struct {
 	// Entries The latest commit that changed each of the directory's entries, by the entry's name, each one of commits.
 	Entries map[string]string `json:"entries"`
 
-	// Latest The latest commit that changed the directory, one of commits.
-	Latest *string `json:"latest,omitempty"`
+	// LatestSHA The latest commit that changed the directory, one of commits.
+	LatestSHA *string `json:"latestSHA,omitempty"`
 
 	// Path The directory's path from the repository's root; empty for the root.
 	Path string `json:"path"`
@@ -4036,11 +4036,11 @@ type TreeEntryKind string
 
 // Usage What a user or an organization takes of what one limit caps, against the limit that applies.
 type Usage struct {
+	// Amount How many it holds, or the bytes it stores.
+	Amount int64 `json:"amount"`
+
 	// Limit The most it may hold or store; 0 caps nothing.
 	Limit int64 `json:"limit"`
-
-	// Used How many it holds, or the bytes it stores.
-	Used int64 `json:"used"`
 }
 
 // User A person, a principal of kind user.
@@ -4105,8 +4105,8 @@ type BranchName = string
 // DeliveryNumber defines model for deliveryNumber.
 type DeliveryNumber = int64
 
-// EnvironmentId defines model for environmentId.
-type EnvironmentId = openapi_types.UUID
+// EnvironmentID defines model for environmentID.
+type EnvironmentID = openapi_types.UUID
 
 // Id defines model for id.
 type Id = openapi_types.UUID
@@ -4227,8 +4227,8 @@ type WaitForChange = int
 
 // ListMyOrganizationsParams defines parameters for ListMyOrganizations.
 type ListMyOrganizationsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4286,8 +4286,8 @@ type ListOrganizationActivityParams struct {
 	// Limit How many entries the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4295,8 +4295,8 @@ type ListOrganizationActivityParams struct {
 
 // ListAgentsParams defines parameters for ListAgents.
 type ListAgentsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4361,11 +4361,11 @@ type EditAgentConversationMessageParams struct {
 
 // ListAgentConversationUpdatesParams defines parameters for ListAgentConversationUpdates.
 type ListAgentConversationUpdatesParams struct {
-	// After Where the updates start, as listAgentConversationThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listAgentConversationThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // SetAgentImageParams defines parameters for SetAgentImage.
@@ -4388,8 +4388,8 @@ type SetAgentSecretsParams struct {
 
 // ListAPIKeysParams defines parameters for ListAPIKeys.
 type ListAPIKeysParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4411,8 +4411,8 @@ type ListOrganizationArtifactsParams struct {
 	// Mine Only the caller's own artifacts.
 	Mine *bool `form:"mine,omitempty" json:"mine,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4459,8 +4459,8 @@ type GetArtifactVersionRawParams struct {
 
 // ListOrganizationAttentionParams defines parameters for ListOrganizationAttention.
 type ListOrganizationAttentionParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4507,17 +4507,17 @@ type EditOrganizationConversationMessageParams struct {
 
 // ListOrganizationConversationUpdatesParams defines parameters for ListOrganizationConversationUpdates.
 type ListOrganizationConversationUpdatesParams struct {
-	// After Where the updates start, as listOrganizationConversationThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listOrganizationConversationThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // ListInvitationsParams defines parameters for ListInvitations.
 type ListInvitationsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4554,8 +4554,8 @@ type ListIssuesParams struct {
 	// Limit How many issues the page holds, 1 to 100.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4569,8 +4569,8 @@ type DeleteIssueParams struct {
 
 // GetIssueParams defines parameters for GetIssue.
 type GetIssueParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4584,8 +4584,8 @@ type UpdateIssueParams struct {
 
 // ListIssueActivityParams defines parameters for ListIssueActivity.
 type ListIssueActivityParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4593,8 +4593,8 @@ type ListIssueActivityParams struct {
 
 // ListIssueBranchesParams defines parameters for ListIssueBranches.
 type ListIssueBranchesParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4641,17 +4641,17 @@ type EditIssueChatMessageParams struct {
 
 // ListIssueChatUpdatesParams defines parameters for ListIssueChatUpdates.
 type ListIssueChatUpdatesParams struct {
-	// After Where the updates start, as listIssueChatThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listIssueChatThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // ListJoinRequestsParams defines parameters for ListJoinRequests.
 type ListJoinRequestsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4689,8 +4689,8 @@ type UpdateLabelParams struct {
 
 // ListMembersParams defines parameters for ListMembers.
 type ListMembersParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4703,8 +4703,8 @@ type GrantRoleJSONBody struct {
 
 // ListModelProvidersParams defines parameters for ListModelProviders.
 type ListModelProvidersParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4733,8 +4733,8 @@ type SetModelProviderParams struct {
 
 // ListModelsParams defines parameters for ListModels.
 type ListModelsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4772,8 +4772,8 @@ type GetOrganizationOverviewParams struct {
 	// Zone The IANA time zone the days begin and end in, such as Asia/Jerusalem; UTC when absent.
 	Zone *string `form:"zone,omitempty" json:"zone,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4781,8 +4781,8 @@ type GetOrganizationOverviewParams struct {
 
 // ListRepositoriesParams defines parameters for ListRepositories.
 type ListRepositoriesParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4790,8 +4790,8 @@ type ListRepositoriesParams struct {
 
 // GetRepositoryParams defines parameters for GetRepository.
 type GetRepositoryParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4799,8 +4799,8 @@ type GetRepositoryParams struct {
 
 // ListRepositoryAccessParams defines parameters for ListRepositoryAccess.
 type ListRepositoryAccessParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4816,8 +4816,8 @@ type ListArtifactsParams struct {
 	// Kind Only the artifacts of this kind.
 	Kind *ArtifactKind `form:"kind,omitempty" json:"kind,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4849,8 +4849,8 @@ type GetBlobParams struct {
 
 // ListBranchesParams defines parameters for ListBranches.
 type ListBranchesParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4864,8 +4864,8 @@ type DeleteBranchParams struct {
 
 // GetBranchParams defines parameters for GetBranch.
 type GetBranchParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4912,11 +4912,11 @@ type EditChatMessageParams struct {
 
 // ListChatUpdatesParams defines parameters for ListChatUpdates.
 type ListChatUpdatesParams struct {
-	// After Where the updates start, as listChatThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listChatThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // GetBranchDiffParams defines parameters for GetBranchDiff.
@@ -4966,8 +4966,8 @@ type ListCommitsParams struct {
 	// Limit How many commits the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -4978,8 +4978,8 @@ type ListCommitsParamsParents string
 
 // ListAnnotationsParams defines parameters for ListAnnotations.
 type ListAnnotationsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5014,8 +5014,8 @@ type ListReviewsParams struct {
 	// Limit How many reviews the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5062,11 +5062,11 @@ type EditRepositoryConversationMessageParams struct {
 
 // ListRepositoryConversationUpdatesParams defines parameters for ListRepositoryConversationUpdates.
 type ListRepositoryConversationUpdatesParams struct {
-	// After Where the updates start, as listRepositoryConversationThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listRepositoryConversationThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // GetDeliveryParams defines parameters for GetDelivery.
@@ -5080,8 +5080,8 @@ type ListEnvironmentsParams struct {
 	// Branch Only the environments of this branch, by its short name.
 	Branch *string `form:"branch,omitempty" json:"branch,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5089,8 +5089,8 @@ type ListEnvironmentsParams struct {
 
 // GetEnvironmentParams defines parameters for GetEnvironment.
 type GetEnvironmentParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5107,8 +5107,8 @@ type ListDeliveriesParams struct {
 	// Limit How many deliveries the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5116,8 +5116,8 @@ type ListDeliveriesParams struct {
 
 // ListEnvironmentObjectsParams defines parameters for ListEnvironmentObjects.
 type ListEnvironmentObjectsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5176,8 +5176,8 @@ type ListRunsParams struct {
 	// Limit How many runs the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5191,8 +5191,8 @@ type GetRunParams struct {
 
 // ListRepositorySecretsParams defines parameters for ListRepositorySecrets.
 type ListRepositorySecretsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5200,8 +5200,8 @@ type ListRepositorySecretsParams struct {
 
 // ListDeliveryTargetsParams defines parameters for ListDeliveryTargets.
 type ListDeliveryTargetsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5233,8 +5233,8 @@ type GetTreeCommitsParams struct {
 
 // ListRolesParams defines parameters for ListRoles.
 type ListRolesParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5242,8 +5242,8 @@ type ListRolesParams struct {
 
 // ListSecretsParams defines parameters for ListSecrets.
 type ListSecretsParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5269,8 +5269,8 @@ type ReplaceSecretParams struct {
 
 // ListSecretAccessParams defines parameters for ListSecretAccess.
 type ListSecretAccessParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5310,8 +5310,8 @@ type ListTasksParams struct {
 	// Limit How many tasks the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5346,8 +5346,8 @@ type GetTranscriptEntryParams struct {
 
 // GetOrganizationUsageParams defines parameters for GetOrganizationUsage.
 type GetOrganizationUsageParams struct {
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -5671,7 +5671,7 @@ type ServerInterface interface {
 	// UpdateAgent Changes an agent's name, description, standing instructions or cap; takes being its creator, or org.principals.manage, and changing its cap takes a person holding org.principals.manage (403 otherwise). A repository's agent changes only in its main /cobranch.yaml: 409 agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/agents/{agent})
 	UpdateAgent(w http.ResponseWriter, r *http.Request, org Org, agentID AgentID, params UpdateAgentParams)
-	// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
+	// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/agents/{agent}/conversation)
 	ListAgentConversationThreads(w http.ResponseWriter, r *http.Request, org Org, agentID AgentID, params ListAgentConversationThreadsParams)
 	// StartAgentConversationThread Starts a thread on the viewer's conversation with the agent, with its first message, and the conversation with its first thread; takes org.read. A conversation's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -5695,7 +5695,7 @@ type ServerInterface interface {
 	// EditAgentConversationMessage Changes the body of one of the viewer's messages in their conversation with the agent; takes org.read, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/agents/{agent}/conversation/threads/{thread}/messages/{message})
 	EditAgentConversationMessage(w http.ResponseWriter, r *http.Request, org Org, agentID AgentID, threadID ThreadID, messageID MessageID, params EditAgentConversationMessageParams)
-	// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	// (GET /orgs/{org}/agents/{agent}/conversation/updates)
 	ListAgentConversationUpdates(w http.ResponseWriter, r *http.Request, org Org, agentID AgentID, params ListAgentConversationUpdatesParams)
 	// SetAgentImage Names the container image an agent's tasks run in, or the installation's with an empty one; takes org.principals.manage, and a person. An image that isn't a reference answers 400 agent.image_invalid, and a repository's agent, which names its image in its main /cobranch.yaml, 409 agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
@@ -5767,7 +5767,7 @@ type ServerInterface interface {
 	// ListOrganizationAttention The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (fix), waiting for an approval they may give of a head they neither wrote nor reviewed (review), Ready and theirs to merge (merge), or Processing with a head they wrote (watch); by need in that order, then the latest moved first. Takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/attention)
 	ListOrganizationAttention(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationAttentionParams)
-	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
+	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/conversation)
 	ListOrganizationConversationThreads(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationConversationThreadsParams)
 	// StartOrganizationConversationThread Starts a thread on the viewer's conversation about the organization, with its first message, and the conversation with its first thread; takes org.read. A conversation's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -5791,7 +5791,7 @@ type ServerInterface interface {
 	// EditOrganizationConversationMessage Changes the body of one of the viewer's messages in their conversation about the organization; takes org.read, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/conversation/threads/{thread}/messages/{message})
 	EditOrganizationConversationMessage(w http.ResponseWriter, r *http.Request, org Org, threadID ThreadID, messageID MessageID, params EditOrganizationConversationMessageParams)
-	// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	// (GET /orgs/{org}/conversation/updates)
 	ListOrganizationConversationUpdates(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationConversationUpdatesParams)
 	// ListInvitations The organization's invitations that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -5824,7 +5824,7 @@ type ServerInterface interface {
 	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueBranchesParams)
-	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its after is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/issues/{number}/chat)
 	ListIssueChatThreads(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatThreadsParams)
 	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -5848,7 +5848,7 @@ type ServerInterface interface {
 	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	EditIssueChatMessage(w http.ResponseWriter, r *http.Request, org Org, number Number, threadID ThreadID, messageID MessageID, params EditIssueChatMessageParams)
-	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueChatUpdatesParams)
 	// ListJoinRequests The requests to join the organization that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -5962,7 +5962,7 @@ type ServerInterface interface {
 	// GetBranch One of the repository's live branches, with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. Its ETag starts with its head, so a deletion may name it in If-Match. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch})
 	GetBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params GetBranchParams)
-	// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
+	// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/chat)
 	ListChatThreads(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ListChatThreadsParams)
 	// StartChatThread Starts a thread on the branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -5986,7 +5986,7 @@ type ServerInterface interface {
 	// EditChatMessage Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}/messages/{message})
 	EditChatMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, threadID ThreadID, messageID MessageID, params EditChatMessageParams)
-	// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates)
 	ListChatUpdates(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ListChatUpdatesParams)
 	// GetBranchDiff The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
@@ -6040,7 +6040,7 @@ type ServerInterface interface {
 	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.deleted.
 	// (POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews)
 	SubmitReview(w http.ResponseWriter, r *http.Request, org Org, repo Repo, sha SHA)
-	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
+	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/repos/{repo}/conversation)
 	ListRepositoryConversationThreads(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListRepositoryConversationThreadsParams)
 	// StartRepositoryConversationThread Starts a thread on the viewer's conversation about the repository, with its first message, and the conversation with its first thread; takes repo.read. A conversation's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -6064,7 +6064,7 @@ type ServerInterface interface {
 	// EditRepositoryConversationMessage Changes the body of one of the viewer's messages in their conversation about the repository; takes repo.read, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/repos/{repo}/conversation/threads/{thread}/messages/{message})
 	EditRepositoryConversationMessage(w http.ResponseWriter, r *http.Request, org Org, repo Repo, threadID ThreadID, messageID MessageID, params EditRepositoryConversationMessageParams)
-	// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	// (GET /orgs/{org}/repos/{repo}/conversation/updates)
 	ListRepositoryConversationUpdates(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListRepositoryConversationUpdatesParams)
 	// GetDeletedBranch The latest deletion of the repository's branch of a name, which no live branch has, with who deleted it and when, the head it was at and its last merge; takes repo.read. A name no deleted branch had, or a live branch has, answers 404.
@@ -6084,22 +6084,22 @@ type ServerInterface interface {
 	ListEnvironments(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListEnvironmentsParams)
 	// GetEnvironment One of the repository's environments, with its newest delivery; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the environment to change before it answers 304, so a client follows the environment by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/environments/{environment})
-	GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params GetEnvironmentParams)
+	GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params GetEnvironmentParams)
 	// ListDeliveries A page of one of the repository's environments' deliveries, newest first; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/environments/{environment}/deliveries)
-	ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListDeliveriesParams)
+	ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListDeliveriesParams)
 	// ListEnvironmentObjects What one of the repository's environments holds, in the order its last apply applied it, each with its health as last read; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/environments/{environment}/objects)
-	ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListEnvironmentObjectsParams)
+	ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListEnvironmentObjectsParams)
 	// PauseEnvironment Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying; takes delivery.run. A paused environment answers 409 environment.paused.
 	// (POST /orgs/{org}/repos/{repo}/environments/{environment}/pause)
-	PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId)
+	PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID)
 	// Redeliver Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying; takes delivery.run. A paused environment answers 409 environment.paused.
 	// (POST /orgs/{org}/repos/{repo}/environments/{environment}/redeliver)
-	Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId)
+	Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID)
 	// ResumeEnvironment Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head; takes delivery.run. One that isn't paused answers 409 environment.not_paused.
 	// (POST /orgs/{org}/repos/{repo}/environments/{environment}/resume)
-	ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId)
+	ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID)
 	// PostEvent Posts an event to the repository for the viewer, which runs the default branch's jobs that follow its name at the head of the branch it names, the default branch when it names none; takes jobs.run. An outside system posts them with an API key holding jobs.run.
 	// (POST /orgs/{org}/repos/{repo}/events)
 	PostEvent(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
@@ -6405,15 +6405,15 @@ func (siw *ServerInterfaceWrapper) ListMyOrganizations(w http.ResponseWriter, r 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListMyOrganizationsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -6957,15 +6957,15 @@ func (siw *ServerInterfaceWrapper) ListOrganizationActivity(w http.ResponseWrite
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -7020,15 +7020,15 @@ func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Req
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAgentsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -7805,28 +7805,28 @@ func (siw *ServerInterfaceWrapper) ListAgentConversationUpdates(w http.ResponseW
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAgentConversationUpdatesParams
 
-	// ------------- Required query parameter "after" -------------
+	// ------------- Required query parameter "updatesCursor" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "updatesCursor", r.URL.Query(), &params.UpdatesCursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatesCursor"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatesCursor", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -8037,15 +8037,15 @@ func (siw *ServerInterfaceWrapper) ListAPIKeys(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAPIKeysParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -8358,15 +8358,15 @@ func (siw *ServerInterfaceWrapper) ListOrganizationArtifacts(w http.ResponseWrit
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -8981,15 +8981,15 @@ func (siw *ServerInterfaceWrapper) ListOrganizationAttention(w http.ResponseWrit
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListOrganizationAttentionParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -9482,28 +9482,28 @@ func (siw *ServerInterfaceWrapper) ListOrganizationConversationUpdates(w http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListOrganizationConversationUpdatesParams
 
-	// ------------- Required query parameter "after" -------------
+	// ------------- Required query parameter "updatesCursor" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "updatesCursor", r.URL.Query(), &params.UpdatesCursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatesCursor"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatesCursor", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -9537,15 +9537,15 @@ func (siw *ServerInterfaceWrapper) ListInvitations(w http.ResponseWriter, r *htt
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListInvitationsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -9752,15 +9752,15 @@ func (siw *ServerInterfaceWrapper) ListIssues(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -9909,15 +9909,15 @@ func (siw *ServerInterfaceWrapper) GetIssue(w http.ResponseWriter, r *http.Reque
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetIssueParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -10040,15 +10040,15 @@ func (siw *ServerInterfaceWrapper) ListIssueActivity(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssueActivityParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -10112,15 +10112,15 @@ func (siw *ServerInterfaceWrapper) ListIssueBranches(w http.ResponseWriter, r *h
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssueBranchesParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -10694,28 +10694,28 @@ func (siw *ServerInterfaceWrapper) ListIssueChatUpdates(w http.ResponseWriter, r
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListIssueChatUpdatesParams
 
-	// ------------- Required query parameter "after" -------------
+	// ------------- Required query parameter "updatesCursor" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "updatesCursor", r.URL.Query(), &params.UpdatesCursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatesCursor"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatesCursor", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -10749,15 +10749,15 @@ func (siw *ServerInterfaceWrapper) ListJoinRequests(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListJoinRequestsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -11163,15 +11163,15 @@ func (siw *ServerInterfaceWrapper) ListMembers(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListMembersParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -11340,15 +11340,15 @@ func (siw *ServerInterfaceWrapper) ListModelProviders(w http.ResponseWriter, r *
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListModelProvidersParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -11599,15 +11599,15 @@ func (siw *ServerInterfaceWrapper) ListModels(w http.ResponseWriter, r *http.Req
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListModelsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -11924,15 +11924,15 @@ func (siw *ServerInterfaceWrapper) GetOrganizationOverview(w http.ResponseWriter
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -11987,15 +11987,15 @@ func (siw *ServerInterfaceWrapper) ListRepositories(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRepositoriesParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -12085,15 +12085,15 @@ func (siw *ServerInterfaceWrapper) GetRepository(w http.ResponseWriter, r *http.
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetRepositoryParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -12192,15 +12192,15 @@ func (siw *ServerInterfaceWrapper) ListRepositoryAccess(w http.ResponseWriter, r
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRepositoryAccessParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -12374,15 +12374,15 @@ func (siw *ServerInterfaceWrapper) ListArtifacts(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -12651,15 +12651,15 @@ func (siw *ServerInterfaceWrapper) ListBranches(w http.ResponseWriter, r *http.R
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBranchesParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -12800,15 +12800,15 @@ func (siw *ServerInterfaceWrapper) GetBranch(w http.ResponseWriter, r *http.Requ
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetBranchParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -13463,28 +13463,28 @@ func (siw *ServerInterfaceWrapper) ListChatUpdates(w http.ResponseWriter, r *htt
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListChatUpdatesParams
 
-	// ------------- Required query parameter "after" -------------
+	// ------------- Required query parameter "updatesCursor" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "updatesCursor", r.URL.Query(), &params.UpdatesCursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatesCursor"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatesCursor", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -14119,15 +14119,15 @@ func (siw *ServerInterfaceWrapper) ListCommits(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -14244,15 +14244,15 @@ func (siw *ServerInterfaceWrapper) ListAnnotations(w http.ResponseWriter, r *htt
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListAnnotationsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -14592,15 +14592,15 @@ func (siw *ServerInterfaceWrapper) ListReviews(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -15218,28 +15218,28 @@ func (siw *ServerInterfaceWrapper) ListRepositoryConversationUpdates(w http.Resp
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRepositoryConversationUpdatesParams
 
-	// ------------- Required query parameter "after" -------------
+	// ------------- Required query parameter "updatesCursor" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, true, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "updatesCursor", r.URL.Query(), &params.UpdatesCursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "updatesCursor"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "updatesCursor", Err: err})
 		}
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -15495,15 +15495,15 @@ func (siw *ServerInterfaceWrapper) ListEnvironments(w http.ResponseWriter, r *ht
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -15565,7 +15565,7 @@ func (siw *ServerInterfaceWrapper) GetEnvironment(w http.ResponseWriter, r *http
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15576,15 +15576,15 @@ func (siw *ServerInterfaceWrapper) GetEnvironment(w http.ResponseWriter, r *http
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetEnvironmentParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -15646,7 +15646,7 @@ func (siw *ServerInterfaceWrapper) ListDeliveries(w http.ResponseWriter, r *http
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15696,15 +15696,15 @@ func (siw *ServerInterfaceWrapper) ListDeliveries(w http.ResponseWriter, r *http
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -15766,7 +15766,7 @@ func (siw *ServerInterfaceWrapper) ListEnvironmentObjects(w http.ResponseWriter,
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15777,15 +15777,15 @@ func (siw *ServerInterfaceWrapper) ListEnvironmentObjects(w http.ResponseWriter,
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListEnvironmentObjectsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -15847,7 +15847,7 @@ func (siw *ServerInterfaceWrapper) PauseEnvironment(w http.ResponseWriter, r *ht
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15891,7 +15891,7 @@ func (siw *ServerInterfaceWrapper) Redeliver(w http.ResponseWriter, r *http.Requ
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15935,7 +15935,7 @@ func (siw *ServerInterfaceWrapper) ResumeEnvironment(w http.ResponseWriter, r *h
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -16415,15 +16415,15 @@ func (siw *ServerInterfaceWrapper) ListRuns(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -16828,15 +16828,15 @@ func (siw *ServerInterfaceWrapper) ListRepositorySecrets(w http.ResponseWriter, 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRepositorySecretsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -16970,15 +16970,15 @@ func (siw *ServerInterfaceWrapper) ListDeliveryTargets(w http.ResponseWriter, r 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListDeliveryTargetsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -17203,15 +17203,15 @@ func (siw *ServerInterfaceWrapper) ListRoles(w http.ResponseWriter, r *http.Requ
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListRolesParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -17362,15 +17362,15 @@ func (siw *ServerInterfaceWrapper) ListSecrets(w http.ResponseWriter, r *http.Re
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListSecretsParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -17637,15 +17637,15 @@ func (siw *ServerInterfaceWrapper) ListSecretAccess(w http.ResponseWriter, r *ht
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListSecretAccessParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -17920,15 +17920,15 @@ func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -18294,15 +18294,15 @@ func (siw *ServerInterfaceWrapper) GetOrganizationUsage(w http.ResponseWriter, r
 	// Parameter object where we will unmarshal all parameters from the context
 	var params GetOrganizationUsageParams
 
-	// ------------- Optional query parameter "wait" -------------
+	// ------------- Optional query parameter "waitSeconds" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
 		}
 		return
 	}
@@ -21550,9 +21550,10 @@ type ListAgentConversationThreads200ResponseHeaders struct {
 
 type ListAgentConversationThreads200JSONResponse struct {
 	Body struct {
-		// After Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	Headers ListAgentConversationThreads200ResponseHeaders
 }
@@ -22520,9 +22521,10 @@ type ListAgentConversationUpdatesResponseObject interface {
 }
 
 type ListAgentConversationUpdates200JSONResponse struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 }
 
 func (response ListAgentConversationUpdates200JSONResponse) VisitListAgentConversationUpdatesResponse(w http.ResponseWriter) error {
@@ -25116,9 +25118,10 @@ type ListOrganizationConversationThreads200ResponseHeaders struct {
 
 type ListOrganizationConversationThreads200JSONResponse struct {
 	Body struct {
-		// After Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	Headers ListOrganizationConversationThreads200ResponseHeaders
 }
@@ -26078,9 +26081,10 @@ type ListOrganizationConversationUpdatesResponseObject interface {
 }
 
 type ListOrganizationConversationUpdates200JSONResponse struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 }
 
 func (response ListOrganizationConversationUpdates200JSONResponse) VisitListOrganizationConversationUpdatesResponse(w http.ResponseWriter) error {
@@ -27302,9 +27306,10 @@ type ListIssueChatThreads200ResponseHeaders struct {
 
 type ListIssueChatThreads200JSONResponse struct {
 	Body struct {
-		// After Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	Headers ListIssueChatThreads200ResponseHeaders
 }
@@ -28272,9 +28277,10 @@ type ListIssueChatUpdatesResponseObject interface {
 }
 
 type ListIssueChatUpdates200JSONResponse struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 }
 
 func (response ListIssueChatUpdates200JSONResponse) VisitListIssueChatUpdatesResponse(w http.ResponseWriter) error {
@@ -32517,9 +32523,10 @@ type ListChatThreads200ResponseHeaders struct {
 
 type ListChatThreads200JSONResponse struct {
 	Body struct {
-		// After Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	Headers ListChatThreads200ResponseHeaders
 }
@@ -33453,9 +33460,10 @@ type ListChatUpdatesResponseObject interface {
 }
 
 type ListChatUpdates200JSONResponse struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 }
 
 func (response ListChatUpdates200JSONResponse) VisitListChatUpdatesResponse(w http.ResponseWriter) error {
@@ -35520,9 +35528,10 @@ type ListRepositoryConversationThreads200ResponseHeaders struct {
 
 type ListRepositoryConversationThreads200JSONResponse struct {
 	Body struct {
-		// After Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	Headers ListRepositoryConversationThreads200ResponseHeaders
 }
@@ -36490,9 +36499,10 @@ type ListRepositoryConversationUpdatesResponseObject interface {
 }
 
 type ListRepositoryConversationUpdates200JSONResponse struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 }
 
 func (response ListRepositoryConversationUpdates200JSONResponse) VisitListRepositoryConversationUpdatesResponse(w http.ResponseWriter) error {
@@ -37082,7 +37092,7 @@ func (response ListEnvironmentsdefaultApplicationProblemPlusJSONResponse) VisitL
 type GetEnvironmentRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 	Params      GetEnvironmentParams
 }
 
@@ -37190,7 +37200,7 @@ func (response GetEnvironmentdefaultApplicationProblemPlusJSONResponse) VisitGet
 type ListDeliveriesRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 	Params      ListDeliveriesParams
 }
 
@@ -37304,7 +37314,7 @@ func (response ListDeliveriesdefaultApplicationProblemPlusJSONResponse) VisitLis
 type ListEnvironmentObjectsRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 	Params      ListEnvironmentObjectsParams
 }
 
@@ -37414,7 +37424,7 @@ func (response ListEnvironmentObjectsdefaultApplicationProblemPlusJSONResponse) 
 type PauseEnvironmentRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 }
 
 type PauseEnvironmentResponseObject interface {
@@ -37521,7 +37531,7 @@ func (response PauseEnvironmentdefaultApplicationProblemPlusJSONResponse) VisitP
 type RedeliverRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 }
 
 type RedeliverResponseObject interface {
@@ -37630,7 +37640,7 @@ func (response RedeliverdefaultApplicationProblemPlusJSONResponse) VisitRedelive
 type ResumeEnvironmentRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 }
 
 type ResumeEnvironmentResponseObject interface {
@@ -42447,7 +42457,7 @@ type StrictServerInterface interface {
 	// UpdateAgent Changes an agent's name, description, standing instructions or cap; takes being its creator, or org.principals.manage, and changing its cap takes a person holding org.principals.manage (403 otherwise). A repository's agent changes only in its main /cobranch.yaml: 409 agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/agents/{agent})
 	UpdateAgent(ctx context.Context, request UpdateAgentRequestObject) (UpdateAgentResponseObject, error)
-	// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
+	// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/agents/{agent}/conversation)
 	ListAgentConversationThreads(ctx context.Context, request ListAgentConversationThreadsRequestObject) (ListAgentConversationThreadsResponseObject, error)
 	// StartAgentConversationThread Starts a thread on the viewer's conversation with the agent, with its first message, and the conversation with its first thread; takes org.read. A conversation's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -42471,7 +42481,7 @@ type StrictServerInterface interface {
 	// EditAgentConversationMessage Changes the body of one of the viewer's messages in their conversation with the agent; takes org.read, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/agents/{agent}/conversation/threads/{thread}/messages/{message})
 	EditAgentConversationMessage(ctx context.Context, request EditAgentConversationMessageRequestObject) (EditAgentConversationMessageResponseObject, error)
-	// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	// (GET /orgs/{org}/agents/{agent}/conversation/updates)
 	ListAgentConversationUpdates(ctx context.Context, request ListAgentConversationUpdatesRequestObject) (ListAgentConversationUpdatesResponseObject, error)
 	// SetAgentImage Names the container image an agent's tasks run in, or the installation's with an empty one; takes org.principals.manage, and a person. An image that isn't a reference answers 400 agent.image_invalid, and a repository's agent, which names its image in its main /cobranch.yaml, 409 agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
@@ -42543,7 +42553,7 @@ type StrictServerInterface interface {
 	// ListOrganizationAttention The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (fix), waiting for an approval they may give of a head they neither wrote nor reviewed (review), Ready and theirs to merge (merge), or Processing with a head they wrote (watch); by need in that order, then the latest moved first. Takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/attention)
 	ListOrganizationAttention(ctx context.Context, request ListOrganizationAttentionRequestObject) (ListOrganizationAttentionResponseObject, error)
-	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
+	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/conversation)
 	ListOrganizationConversationThreads(ctx context.Context, request ListOrganizationConversationThreadsRequestObject) (ListOrganizationConversationThreadsResponseObject, error)
 	// StartOrganizationConversationThread Starts a thread on the viewer's conversation about the organization, with its first message, and the conversation with its first thread; takes org.read. A conversation's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -42567,7 +42577,7 @@ type StrictServerInterface interface {
 	// EditOrganizationConversationMessage Changes the body of one of the viewer's messages in their conversation about the organization; takes org.read, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/conversation/threads/{thread}/messages/{message})
 	EditOrganizationConversationMessage(ctx context.Context, request EditOrganizationConversationMessageRequestObject) (EditOrganizationConversationMessageResponseObject, error)
-	// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	// (GET /orgs/{org}/conversation/updates)
 	ListOrganizationConversationUpdates(ctx context.Context, request ListOrganizationConversationUpdatesRequestObject) (ListOrganizationConversationUpdatesResponseObject, error)
 	// ListInvitations The organization's invitations that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -42600,7 +42610,7 @@ type StrictServerInterface interface {
 	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(ctx context.Context, request ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error)
-	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its after is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/issues/{number}/chat)
 	ListIssueChatThreads(ctx context.Context, request ListIssueChatThreadsRequestObject) (ListIssueChatThreadsResponseObject, error)
 	// StartIssueChatThread Starts a thread on the issue's chat for the viewer, with its first message; takes issues.write. An issue's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -42624,7 +42634,7 @@ type StrictServerInterface interface {
 	// EditIssueChatMessage Changes the body of one of the viewer's messages; takes issues.write, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message})
 	EditIssueChatMessage(ctx context.Context, request EditIssueChatMessageRequestObject) (EditIssueChatMessageResponseObject, error)
-	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/issues/{number}/chat/updates)
 	ListIssueChatUpdates(ctx context.Context, request ListIssueChatUpdatesRequestObject) (ListIssueChatUpdatesResponseObject, error)
 	// ListJoinRequests The requests to join the organization that wait, oldest first; takes org.members.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
@@ -42738,7 +42748,7 @@ type StrictServerInterface interface {
 	// GetBranch One of the repository's live branches, with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. Its ETag starts with its head, so a deletion may name it in If-Match. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch})
 	GetBranch(ctx context.Context, request GetBranchRequestObject) (GetBranchResponseObject, error)
-	// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
+	// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/chat)
 	ListChatThreads(ctx context.Context, request ListChatThreadsRequestObject) (ListChatThreadsResponseObject, error)
 	// StartChatThread Starts a thread on the branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -42762,7 +42772,7 @@ type StrictServerInterface interface {
 	// EditChatMessage Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}/messages/{message})
 	EditChatMessage(ctx context.Context, request EditChatMessageRequestObject) (EditChatMessageResponseObject, error)
-	// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	// (GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates)
 	ListChatUpdates(ctx context.Context, request ListChatUpdatesRequestObject) (ListChatUpdatesResponseObject, error)
 	// GetBranchDiff The branch's change as a request to merge into its base: from the merge base of its base's tip and its head to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before its merge, so it still shows what it merged; takes repo.read. Main merges into nothing and answers 400 branch.default. It reads the Git server: an installation without one answers 503.
@@ -42816,7 +42826,7 @@ type StrictServerInterface interface {
 	// SubmitReview Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, and opens its comments as threads of the chat of the branch it names; takes reviews.submit, and messages.post with comments. A review is never changed; its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is 409 branch.deleted.
 	// (POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews)
 	SubmitReview(ctx context.Context, request SubmitReviewRequestObject) (SubmitReviewResponseObject, error)
-	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
+	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
 	// (GET /orgs/{org}/repos/{repo}/conversation)
 	ListRepositoryConversationThreads(ctx context.Context, request ListRepositoryConversationThreadsRequestObject) (ListRepositoryConversationThreadsResponseObject, error)
 	// StartRepositoryConversationThread Starts a thread on the viewer's conversation about the repository, with its first message, and the conversation with its first thread; takes repo.read. A conversation's threads point at no file, so an anchor answers 400. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
@@ -42840,7 +42850,7 @@ type StrictServerInterface interface {
 	// EditRepositoryConversationMessage Changes the body of one of the viewer's messages in their conversation about the repository; takes repo.read, and only a message's author edits it. The edit names the message's ETag in If-Match; without it, the answer is 428. A deleted message answers 409.
 	// (PATCH /orgs/{org}/repos/{repo}/conversation/threads/{thread}/messages/{message})
 	EditRepositoryConversationMessage(ctx context.Context, request EditRepositoryConversationMessageRequestObject) (EditRepositoryConversationMessageResponseObject, error)
-	// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	// (GET /orgs/{org}/repos/{repo}/conversation/updates)
 	ListRepositoryConversationUpdates(ctx context.Context, request ListRepositoryConversationUpdatesRequestObject) (ListRepositoryConversationUpdatesResponseObject, error)
 	// GetDeletedBranch The latest deletion of the repository's branch of a name, which no live branch has, with who deleted it and when, the head it was at and its last merge; takes repo.read. A name no deleted branch had, or a live branch has, answers 404.
@@ -48139,7 +48149,7 @@ func (sh *strictHandler) ListEnvironments(w http.ResponseWriter, r *http.Request
 }
 
 // GetEnvironment operation middleware
-func (sh *strictHandler) GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params GetEnvironmentParams) {
+func (sh *strictHandler) GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params GetEnvironmentParams) {
 	var request GetEnvironmentRequestObject
 
 	request.Org = org
@@ -48168,7 +48178,7 @@ func (sh *strictHandler) GetEnvironment(w http.ResponseWriter, r *http.Request, 
 }
 
 // ListDeliveries operation middleware
-func (sh *strictHandler) ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListDeliveriesParams) {
+func (sh *strictHandler) ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListDeliveriesParams) {
 	var request ListDeliveriesRequestObject
 
 	request.Org = org
@@ -48197,7 +48207,7 @@ func (sh *strictHandler) ListDeliveries(w http.ResponseWriter, r *http.Request, 
 }
 
 // ListEnvironmentObjects operation middleware
-func (sh *strictHandler) ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListEnvironmentObjectsParams) {
+func (sh *strictHandler) ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListEnvironmentObjectsParams) {
 	var request ListEnvironmentObjectsRequestObject
 
 	request.Org = org
@@ -48226,7 +48236,7 @@ func (sh *strictHandler) ListEnvironmentObjects(w http.ResponseWriter, r *http.R
 }
 
 // PauseEnvironment operation middleware
-func (sh *strictHandler) PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId) {
+func (sh *strictHandler) PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID) {
 	var request PauseEnvironmentRequestObject
 
 	request.Org = org
@@ -48254,7 +48264,7 @@ func (sh *strictHandler) PauseEnvironment(w http.ResponseWriter, r *http.Request
 }
 
 // Redeliver operation middleware
-func (sh *strictHandler) Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId) {
+func (sh *strictHandler) Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID) {
 	var request RedeliverRequestObject
 
 	request.Org = org
@@ -48282,7 +48292,7 @@ func (sh *strictHandler) Redeliver(w http.ResponseWriter, r *http.Request, org O
 }
 
 // ResumeEnvironment operation middleware
-func (sh *strictHandler) ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId) {
+func (sh *strictHandler) ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID) {
 	var request ResumeEnvironmentRequestObject
 
 	request.Org = org

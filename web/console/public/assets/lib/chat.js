@@ -218,7 +218,7 @@ export async function conversation(s, signal) {
     return { tag, ask, agent: () => picked, clear: () => pick(null) };
   };
   // asking is what a message's input adds for the agent it asks, if any.
-  const asking = (picker) => (picker && picker.agent() ? { ask: picker.agent().id } : {});
+  const asking = (picker) => (picker && picker.agent() ? { askedAgentID: picker.agent().id } : {});
 
   // message draws one of a thread's messages, or draws it again as it is now, unless its author is editing it.
   const message = (v, m) => {
@@ -521,7 +521,7 @@ export async function conversation(s, signal) {
   }
   const el = h("div", { class: "app-pane-conversation" }, error, gone && threadViews.size ? goneBanner(s) : null, gone ? null : live, messages, composer);
   el.reveal = reveal;
-  if (!gone) followChat(chat, page.data.after, apply, live, signal);
+  if (!gone) followChat(chat, page.data.updatesCursor, apply, live, signal);
   // The newest messages show first, or the thread a link names.
   setTimeout(() => {
     messages.scrollTop = messages.scrollHeight;
@@ -551,9 +551,9 @@ async function followChat(chat, after, apply, live, signal) {
   let delay = 1000;
   while (!signal.aborted) {
     try {
-      const d = await api("GET", chat + "/updates?" + new URLSearchParams({ after, wait: 15 }), undefined, {}, signal);
+      const d = await api("GET", chat + "/updates?" + new URLSearchParams({ updatesCursor: after, waitSeconds: 15 }), undefined, {}, signal);
       d.updates.forEach(apply);
-      after = d.after;
+      after = d.updatesCursor;
       delay = 1000;
       live.hidden = true;
     } catch (err) {

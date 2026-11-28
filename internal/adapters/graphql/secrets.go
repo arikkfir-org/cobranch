@@ -24,7 +24,7 @@ type Secrets interface {
 // secret is s as the API shows it, never with its value; who receives it resolves on its own.
 func secret(s secrets.Secret) *Secret {
 	return &Secret{ID: s.ID.String(), OrganizationID: s.OrgID.String(), RepositoryID: idOrNil(s.RepoID), Name: s.Name, Version: int(s.Version),
-		CreatedBy: idOrNil(s.CreatedBy), CreatedAt: s.CreatedAt.UTC(), UpdatedBy: idOrNil(s.UpdatedBy), UpdatedAt: s.UpdatedAt.UTC()}
+		CreatedByID: idOrNil(s.CreatedBy), CreatedAt: s.CreatedAt.UTC(), UpdatedBy: idOrNil(s.UpdatedBy), UpdatedAt: s.UpdatedAt.UTC()}
 }
 
 func grantee(p secrets.Principal) *Grantee {

@@ -50,15 +50,15 @@ func TestConversations(t *testing.T) {
 					wantStatus: 201, want: []string{`"author":{"displayName":"Max"`}, wantTag: `"1-`,
 					wantHeader: map[string]string{"Location": chat + "/threads/{thread}/messages/{message}"}},
 				{name: "Max reads his conversation", viewer: tt.max, method: "GET", path: "", wantStatus: 200,
-					want: []string{`"after":"2"`, `"id":"{thread}"`, `"body":"In cmd/cobranch?"`}},
+					want: []string{`"updatesCursor":"2"`, `"id":"{thread}"`, `"body":"In cmd/cobranch?"`}},
 				{name: "the Owner's own conversation holds none of it", viewer: olivia, method: "GET", path: "", wantStatus: 200,
-					want: []string{`"threads":[]`, `"after":"0"`}},
+					want: []string{`"threads":[]`, `"updatesCursor":"0"`}},
 				{name: "the Owner finds no thread of Max's", viewer: olivia, method: "GET", path: "/threads/{thread}", wantStatus: 404, wantCode: "thread.not_found"},
 				{name: "the Owner may not post to Max's thread", viewer: olivia, method: "POST", path: "/threads/{thread}/messages", body: `{"body":"Hi"}`,
 					wantStatus: 404, wantCode: "thread.not_found"},
 				{name: "the Owner may not delete Max's message", viewer: olivia, method: "DELETE", path: "/threads/{thread}/messages/{message}", ifMatch: "*",
 					wantStatus: 404},
-				{name: "the Owner follows none of Max's updates", viewer: olivia, method: "GET", path: "/updates?after=0", wantStatus: 200,
+				{name: "the Owner follows none of Max's updates", viewer: olivia, method: "GET", path: "/updates?updatesCursor=0", wantStatus: 200,
 					want: []string{`"updates":[]`}},
 				{name: "Max edits his message", viewer: tt.max, method: "PATCH", path: "/threads/{thread}/messages/{message}", body: `{"body":"In cmd/cobranch."}`,
 					ifMatch: "{tag}", wantStatus: 200, want: []string{`"editedAt":`}, wantTag: `"2-`},
@@ -66,8 +66,8 @@ func TestConversations(t *testing.T) {
 					wantStatus: 304, wantTag: `"2-`},
 				{name: "Max resolves his thread", viewer: tt.max, method: "PATCH", path: "/threads/{thread}", body: `{"resolved":true}`, ifMatch: "*",
 					wantStatus: 200, want: []string{`"resolvedBy":{"displayName":"Max"`}, wantTag: `"4-`},
-				{name: "the updates, in order", viewer: tt.max, method: "GET", path: "/updates?after=0", wantStatus: 200,
-					want: []string{`"after":"4"`, `"kind":"thread.started"`, `"kind":"message.posted"`, `"kind":"message.edited"`, `"kind":"thread.resolved"`}},
+				{name: "the updates, in order", viewer: tt.max, method: "GET", path: "/updates?updatesCursor=0", wantStatus: 200,
+					want: []string{`"updatesCursor":"4"`, `"kind":"thread.started"`, `"kind":"message.posted"`, `"kind":"message.edited"`, `"kind":"thread.resolved"`}},
 				{name: "Max deletes his message", viewer: tt.max, method: "DELETE", path: "/threads/{thread}/messages/{message}", ifMatch: "*", wantStatus: 204},
 				{name: "no such thread", viewer: tt.max, method: "GET", path: "/threads/" + uuid.NewString(), wantStatus: 404, wantCode: "thread.not_found"},
 				{name: "an outsider finds none", viewer: tt.outsider, method: "GET", path: "", wantStatus: 404, wantCode: tt.gone},
@@ -91,7 +91,7 @@ func TestConversationsNotFound(t *testing.T) {
 		"/v1/orgs/nowhere/conversation":                                    "organization.not_found",
 	}
 	for path, code := range tests {
-		for _, p := range []string{path, path + "/updates?after=0"} {
+		for _, p := range []string{path, path + "/updates?updatesCursor=0"} {
 			if rec := f.call(&f.olivia, "GET", p, ""); rec.Code != 404 {
 				t.Errorf("GET %s = %d, want 404: %s", p, rec.Code, rec.Body)
 			} else {

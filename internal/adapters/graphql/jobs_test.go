@@ -56,11 +56,11 @@ func TestAgentRunQueries(t *testing.T) {
 	}
 	runOrgCases(t, []orgCase{
 		{name: "an agent's run names its task and its agent", viewer: withAgentRun(maxHolding(auth.RoleReader)),
-			document: repo(`run(number: 1) { task definition { kind agent agentInstructions script webhookUrl } logs { container } steps { name } }`),
-			want: []string{`"task":12`, `"definition":{"kind":"agent","agent":"checker","agentInstructions":"Check the links.","script":null,"webhookUrl":null}`,
+			document: repo(`run(number: 1) { taskNumber definition { kind agent agentInstructions script webhookUrl } logs { container } steps { name } }`),
+			want: []string{`"taskNumber":12`, `"definition":{"kind":"agent","agent":"checker","agentInstructions":"Check the links.","script":null,"webhookUrl":null}`,
 				`"logs":[]`, `"steps":[]`}},
-		{name: "a script's run names no task", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { task definition { agent } }`),
-			want: []string{`"task":null`, `"definition":{"agent":null}`}},
+		{name: "a script's run names no task", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { taskNumber definition { agent } }`),
+			want: []string{`"taskNumber":null`, `"definition":{"agent":null}`}},
 	})
 }
 

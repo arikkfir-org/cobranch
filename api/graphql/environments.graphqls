@@ -20,11 +20,11 @@ extend type Branch {
 
 extend type Mutation {
   "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
-  redeliver(repositoryId: ID!, environmentId: ID!): Delivery!
+  redeliver(repositoryId: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
-  pauseEnvironment(repositoryId: ID!, environmentId: ID!): Environment!
+  pauseEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
   "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
-  resumeEnvironment(repositoryId: ID!, environmentId: ID!): Environment!
+  resumeEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
   startDelivery(repositoryId: ID!, number: Int!): Delivery!
 }
@@ -33,11 +33,11 @@ extend type Mutation {
 type Environment {
   id: ID!
   "The target's principal, named as the target."
-  target: CommitPrincipal!
+  target: PrincipalRef!
   "The branch's short name."
   branch: String!
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
-  cluster: ID
+  clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
   namespace: String!
@@ -56,7 +56,7 @@ type Environment {
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
   "Its newest delivery; null before one."
-  latest: Delivery
+  latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
   deliveries(first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage!
   createdAt: Time!
@@ -94,7 +94,7 @@ type EnvironmentObject {
   "Why it has its health, as kstatus words it; may be empty."
   message: String!
   "How many of its replicas, pods or completions are ready, as 2/2; null for a kind that counts none."
-  ready: String
+  readiness: String
   "When its cluster created it; null before a health read found it."
   createdAt: Time
   "The number of the delivery whose apply recorded it; null once that delivery is gone."
@@ -107,7 +107,7 @@ type DeliveryTarget {
   "The branch patterns it delivers."
   branches: [String!]!
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
-  cluster: ID
+  clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
   namespace: String!
@@ -146,7 +146,7 @@ type Delivery {
   "Counts the repository's deliveries from 1."
   number: Int!
   "Its environment's ID."
-  environmentId: ID!
+  environmentID: ID!
   "Its environment's target's name."
   target: String!
   "Its environment's branch."
@@ -163,7 +163,7 @@ type Delivery {
   "Why it waits, failed or was cancelled; empty otherwise."
   reason: String!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
-  startedBy: CommitPrincipal
+  startedBy: PrincipalRef
   queuedAt: Time!
   startedAt: Time
   endedAt: Time

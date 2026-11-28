@@ -21,7 +21,7 @@ func TestRequestReviewAPI(t *testing.T) {
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/review"
 	queued := func(t *testing.T, f *orgFixture, body []byte) {
 		r := decode[AIReview](t, body)
-		if r.Task != 1 || r.State != AIReviewStateQueued || r.Reason != nil {
+		if r.TaskNumber != 1 || r.State != AIReviewStateQueued || r.Reason != nil {
 			t.Errorf("review = %s", body)
 		}
 		if b := f.codeStore.BranchList[f.website.ID]; b[1].Name != "feature" || b[1].AIReview == nil || b[1].AIReview.TaskNumber != 1 {
@@ -58,7 +58,7 @@ func TestBranchAIReviewAPI(t *testing.T) {
 		{name: "a branch shows its AI review", viewer: failed, method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/branches/feature"),
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				b := decode[Branch](t, body)
-				if r := b.AiReview; r == nil || r.Task != 7 || r.State != AIReviewStateFailed || r.Reason == nil ||
+				if r := b.AiReview; r == nil || r.TaskNumber != 7 || r.State != AIReviewStateFailed || r.Reason == nil ||
 					*r.Reason != "The model's provider refused the credentials." {
 					t.Errorf("branch = %s", body)
 				}
@@ -87,15 +87,15 @@ func TestBranchAICheckAPI(t *testing.T) {
 		{name: "the AI reviewer's check and why it failed", viewer: failed, method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				c := decode[Branch](t, body).Checks
-				if len(c) != 2 || c[0].Kind != BranchCheckKindAi || c[0].Ai == nil || *c[0].Ai != AICheckStateFailed ||
+				if len(c) != 2 || c[0].Kind != BranchCheckKindAi || c[0].AiState == nil || *c[0].AiState != AICheckStateFailed ||
 					c[0].Reason == nil || *c[0].Reason != "The model's provider refused the credentials." || c[0].Count != nil ||
-					c[1].Ai != nil || c[1].Reason != nil {
+					c[1].AiState != nil || c[1].Reason != nil {
 					t.Errorf("checks = %s", body)
 				}
 			}},
 		{name: "main requires the AI reviewer's approval", viewer: failed, method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/repos/website/branches/main"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if r := decode[Branch](t, body).Requirements; r == nil || r.Reviews == nil || !r.Reviews.Ai || r.Reviews.Approvals != 1 {
+				if r := decode[Branch](t, body).Requirements; r == nil || r.Reviews == nil || !r.Reviews.RequiresAIReview || r.Reviews.Approvals != 1 {
 					t.Errorf("requirements = %s", body)
 				}
 			}},

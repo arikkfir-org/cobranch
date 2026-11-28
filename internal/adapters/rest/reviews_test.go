@@ -37,7 +37,7 @@ func TestSubmitReviewAPI(t *testing.T) {
 			wantStatus: 201, check: func(t *testing.T, f *orgFixture, body []byte) {
 				r := decode[Review](t, body)
 				if r.State != "approved" || r.Body != "Looks good" || r.Html != "<p>Looks good</p>\n" || r.Sha != shaOf("c") || r.Reviewer == nil ||
-					r.Reviewer.Id != f.max.User.ID || r.Reviewer.DisplayName != "Max" || !r.Person {
+					r.Reviewer.Id != f.max.User.ID || r.Reviewer.DisplayName != "Max" || !r.ByPerson {
 					t.Errorf("review = %s", body)
 				}
 			}},

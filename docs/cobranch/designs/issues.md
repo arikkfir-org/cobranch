@@ -195,7 +195,7 @@ serves both, so what a branch chat does, a comment does too.
 ![A comment is a message in the issue’s chat, which its followers read live](issues/comments.svg)
 
 The same chat as a branch’s, with the issue as its subject and the issues’ permissions; GraphQL’s `issueChatUpdates` and
-REST’s `…/chat/updates?wait=15` follow it alike.
+REST’s `…/chat/updates?waitSeconds=15` follow it alike.
 
 - **Threads, not a flat list.** A comment starts a thread, and its answers stay under it, so a question and its answer
   read together and resolve together. An issue's threads point at no file: the issue may be about no repository, or
@@ -206,7 +206,7 @@ REST’s `…/chat/updates?wait=15` follow it alike.
   Guest, who can, is refused, as for the issue itself.
 - **Live, as a branch chat is.** Each change appends its event, `chat.thread.started` to `chat.thread.reopened`, naming
   the issue as its subject, under a lock on the issue's chat, so followers read them in order; GraphQL's
-  `issueChatUpdates` and REST's `…/chat/updates?wait=15` follow them. Each read checks the viewer's permissions again,
+  `issueChatUpdates` and REST's `…/chat/updates?waitSeconds=15` follow them. Each read checks the viewer's permissions again,
   and reads the issue again: a deleted issue ends its followers.
 - **Messages render as the description does,** in the Markdown the Console renders a repository's in, with no repository
   of their own to link into.
@@ -266,7 +266,7 @@ change, merge patches, and lists paged by an opaque cursor with `Link: rel="next
 | Its comments, newest thread first, with their messages | `GET /issues/{number}/chat` | `Issue.chat` | `issues.read` |
 | Comment: start a thread, or answer one | `POST /issues/{number}/chat/threads`, `POST …/threads/{thread}/messages` | `startIssueChatThread`, `postIssueChatMessage` | `issues.write` |
 | Edit or delete a message, resolve or reopen a thread | `PATCH` or `DELETE …/messages/{message}`, `PATCH …/threads/{thread}`, `If-Match` | `editIssueChatMessage`, `deleteIssueChatMessage`, `resolveIssueChatThread` | `issues.write` for the viewer's own, `issues.manage` for anyone's |
-| Follow them live | `GET /issues/{number}/chat/updates?after=&wait=` | `issueChatUpdates` | `issues.read` |
+| Follow them live | `GET /issues/{number}/chat/updates?updatesCursor=&waitSeconds=` | `issueChatUpdates` | `issues.read` |
 | The key | the organization's `issueKey` | `Organization.issueKey`, `updateOrganization` | `org.manage` to change |
 | List labels, by name, with their issues' count | `GET /labels` | `Organization.labels` | `issues.read` |
 | Create a label | `POST /labels`, 201 with `Location`, 409 for a name taken | `createLabel` | `issues.manage` |

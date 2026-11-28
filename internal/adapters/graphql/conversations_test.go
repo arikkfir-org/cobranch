@@ -22,7 +22,7 @@ func (f *orgFixture) addConversations() {
 
 func TestConversations(t *testing.T) {
 	t.Parallel()
-	const page = `conversation { after nextCursor threads { id anchor { path } resolvedBy { displayName } messages { body deletedBy { displayName } } } }`
+	const page = `conversation { updatesCursor nextCursor threads { id anchor { path } resolvedBy { displayName } messages { body deletedBy { displayName } } } }`
 	tests := []struct {
 		name string
 		// subject names the conversation in a change, and read reads it, of the agent's ID.
@@ -30,11 +30,11 @@ func TestConversations(t *testing.T) {
 		max           func(f *orgFixture) *auth.Authentication
 		gone          string
 	}{
-		{name: "organization", subject: `subject: {organizationId: "{org}"}`, read: `{ organization(slug: "acme") { ` + page + ` } }`, max: maxim,
+		{name: "organization", subject: `scope: {organizationId: "{org}"}`, read: `{ organization(slug: "acme") { ` + page + ` } }`, max: maxim,
 			gone: "organization.not_found"},
-		{name: "repository", subject: `subject: {organizationId: "{org}", repositoryId: "{repo}"}`,
+		{name: "repository", subject: `scope: {organizationId: "{org}", repositoryId: "{repo}"}`,
 			read: `{ organization(slug: "acme") { repository(slug: "website") { ` + page + ` } } }`, max: maxAs(auth.RoleReader), gone: "repository.not_found"},
-		{name: "agent", subject: `subject: {organizationId: "{org}", agentId: "{agent}"}`,
+		{name: "agent", subject: `scope: {organizationId: "{org}", agentId: "{agent}"}`,
 			read: `{ organization(slug: "acme") { agent(id: "{agent}") { ` + page + ` } } }`, max: maxim, gone: "agent.not_found"},
 	}
 	for _, tt := range tests {
@@ -52,22 +52,22 @@ func TestConversations(t *testing.T) {
 					document: `mutation { startConversationThread(` + target + `, input: {body: "Here", anchor: {sha: "` + shaOf("c") + `", path: "a", startLine: 1, endLine: 1}}) { id } }`,
 					wantCode: badUserInput, wantReason: "anchor.not_allowed"},
 				{name: "Max follows up", viewer: tt.max,
-					document: `mutation { postConversationMessage(` + target + `, thread: "{thread}", input: {body: "In cmd/cobranch?"}) { id threadId author { displayName } } }`,
-					want:     []string{`"threadId":"{thread}","author":{"displayName":"Max"}`}},
+					document: `mutation { postConversationMessage(` + target + `, threadID: "{thread}", input: {body: "In cmd/cobranch?"}) { id threadID author { displayName } } }`,
+					want:     []string{`"threadID":"{thread}","author":{"displayName":"Max"}`}},
 				{name: "Max reads his conversation", viewer: tt.max, document: read,
-					want: []string{`"after":"2","nextCursor":null`, `"id":"{thread}","anchor":null`, `{"body":"In cmd/cobranch?","deletedBy":null}`}},
-				{name: "the Owner's own conversation holds none of it", viewer: olivia, document: read, want: []string{`"after":"0","nextCursor":null,"threads":[]`}},
+					want: []string{`"updatesCursor":"2","nextCursor":null`, `"id":"{thread}","anchor":null`, `{"body":"In cmd/cobranch?","deletedBy":null}`}},
+				{name: "the Owner's own conversation holds none of it", viewer: olivia, document: read, want: []string{`"updatesCursor":"0","nextCursor":null,"threads":[]`}},
 				{name: "the Owner may not post to Max's thread", viewer: olivia,
-					document: `mutation { postConversationMessage(` + target + `, thread: "{thread}", input: {body: "Hi"}) { id } }`,
+					document: `mutation { postConversationMessage(` + target + `, threadID: "{thread}", input: {body: "Hi"}) { id } }`,
 					wantCode: notFound, wantReason: "thread.not_found"},
 				{name: "Max edits his message", viewer: tt.max,
-					document: `mutation { editConversationMessage(` + target + `, thread: "{thread}", message: "{message}", body: "In cmd/cobranch.", expectedVersion: 1) { body version } }`,
+					document: `mutation { editConversationMessage(` + target + `, threadID: "{thread}", messageID: "{message}", body: "In cmd/cobranch.", expectedVersion: 1) { body version } }`,
 					want:     []string{`"body":"In cmd/cobranch.","version":2`}},
 				{name: "Max resolves his thread", viewer: tt.max,
-					document: `mutation { resolveConversationThread(` + target + `, thread: "{thread}", resolved: true) { resolvedBy { displayName } } }`,
+					document: `mutation { resolveConversationThread(` + target + `, threadID: "{thread}", resolved: true) { resolvedBy { displayName } } }`,
 					want:     []string{`"resolvedBy":{"displayName":"Max"}`}},
 				{name: "Max deletes his message", viewer: tt.max,
-					document: `mutation { deleteConversationMessage(` + target + `, thread: "{thread}", message: "{message}") }`,
+					document: `mutation { deleteConversationMessage(` + target + `, threadID: "{thread}", messageID: "{message}") }`,
 					want:     []string{`{"data":{"deleteConversationMessage":true}}`}},
 				{name: "an outsider finds none", viewer: nia,
 					document: `mutation { startConversationThread(` + target + `, input: {body: "Hi"}) { id } }`, wantCode: notFound, wantReason: tt.gone},
@@ -99,7 +99,7 @@ func TestConversationSubjects(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			subject := strings.NewReplacer("{agent}", f.scout.ID.String()).Replace(tt.subject)
-			s := chatStep{name: tt.name, viewer: olivia, document: `mutation { startConversationThread(subject: ` + subject + `, input: {body: "Hi"}) { id } }`,
+			s := chatStep{name: tt.name, viewer: olivia, document: `mutation { startConversationThread(scope: ` + subject + `, input: {body: "Hi"}) { id } }`,
 				wantCode: tt.wantCode, wantReason: tt.wantReason}
 			s.run(t, f, &chatIDs{})
 		})
@@ -120,8 +120,8 @@ func TestConversationUpdatesSubscription(t *testing.T) {
 	}
 	defer func() { _ = conn.CloseNow() }() // the test is done with it
 	c := &wsClient{t: t, ctx: ctx, conn: conn}
-	subject := `subject: {organizationId: "` + f.acme.ID.String() + `", agentId: "` + f.scout.ID.String() + `"}`
-	c.subscribe(`subscription { conversationUpdates(` + subject + `, after: "0") { cursor kind message { body } } }`)
+	subject := `scope: {organizationId: "` + f.acme.ID.String() + `", agentId: "` + f.scout.ID.String() + `"}`
+	c.subscribe(`subscription { conversationUpdates(` + subject + `, updatesCursor: "0") { cursor kind message { body } } }`)
 	if body := f.query(&f.olivia, `mutation { startConversationThread(`+subject+`, input: {body: "Hello"}) { id } }`); strings.Contains(body, `"errors"`) {
 		t.Fatal(body)
 	}

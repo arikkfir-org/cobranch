@@ -35,23 +35,23 @@ func TestAsk(t *testing.T) {
 	f.addAsking(t)
 	scout := f.scout.ID.String()
 	const branch = `repositoryId: "{repo}", branch: "feature/login"`
-	conversation := `subject: {organizationId: "{org}", agentId: "` + scout + `"}`
+	conversation := `scope: {organizationId: "{org}", agentId: "` + scout + `"}`
 	asked := `askedTaskId askedTaskNumber askedAgent { displayName }`
 	steps := []chatStep{
 		{name: "Max asks Scout in a new thread", viewer: maxAs(auth.RoleDeveloper),
-			document: `mutation { startChatThread(` + branch + `, input: {body: "Have a look at the login", ask: "` + scout + `"}) { id messages { ` + asked + ` } } }`,
+			document: `mutation { startChatThread(` + branch + `, input: {body: "Have a look at the login", askedAgentID: "` + scout + `"}) { id messages { ` + asked + ` } } }`,
 			want:     []string{`"askedTaskNumber":4,"askedAgent":{"displayName":"Scout"}`}},
 		{name: "the thread's task still runs", viewer: maxAs(auth.RoleDeveloper),
-			document: `mutation { postChatMessage(` + branch + `, thread: "{thread}", input: {body: "And the signup", ask: "` + scout + `"}) { id } }`,
+			document: `mutation { postChatMessage(` + branch + `, threadID: "{thread}", input: {body: "And the signup", askedAgentID: "` + scout + `"}) { id } }`,
 			wantCode: badUserInput, wantReason: "ask.busy"},
 		{name: "no such agent", viewer: maxAs(auth.RoleDeveloper),
-			document: `mutation { startChatThread(` + branch + `, input: {body: "Anyone?", ask: "` + uuid.NewString() + `"}) { id } }`,
+			document: `mutation { startChatThread(` + branch + `, input: {body: "Anyone?", askedAgentID: "` + uuid.NewString() + `"}) { id } }`,
 			wantCode: badUserInput, wantReason: "ask.invalid"},
 		{name: "not an ID", viewer: maxAs(auth.RoleDeveloper),
-			document: `mutation { startChatThread(` + branch + `, input: {body: "Anyone?", ask: "scout"}) { id } }`,
+			document: `mutation { startChatThread(` + branch + `, input: {body: "Anyone?", askedAgentID: "scout"}) { id } }`,
 			wantCode: badUserInput, wantReason: "ask.invalid"},
 		{name: "a reply that asks nobody", viewer: maxAs(auth.RoleDeveloper),
-			document: `mutation { postChatMessage(` + branch + `, thread: "{thread}", input: {body: "Thanks"}) { id ` + asked + ` } }`,
+			document: `mutation { postChatMessage(` + branch + `, threadID: "{thread}", input: {body: "Thanks"}) { id ` + asked + ` } }`,
 			want:     []string{`"askedTaskId":null,"askedTaskNumber":null,"askedAgent":null`}},
 		{name: "Max talks with Scout", viewer: maxim,
 			document: `mutation { startConversationThread(` + conversation + `, input: {body: "Which tasks are waiting?"}) { id messages { ` + asked + ` } } }`,

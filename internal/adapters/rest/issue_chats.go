@@ -31,7 +31,7 @@ func (a api) ListIssueChatThreads(ctx context.Context, req ListIssueChatThreadsR
 		return nil, err
 	}
 	out := ListIssueChatThreads200JSONResponse{}
-	out.Body.Threads, out.Body.After, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
+	out.Body.Threads, out.Body.UpdatesCursor, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -140,9 +140,9 @@ func (a api) ListIssueChatUpdates(ctx context.Context, req ListIssueChatUpdatesR
 	if err != nil {
 		return nil, err
 	}
-	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.After, req.Params.Wait)
+	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.UpdatesCursor, req.Params.WaitSeconds)
 	if err != nil {
 		return nil, err
 	}
-	return ListIssueChatUpdates200JSONResponse{Updates: updates, After: after}, nil
+	return ListIssueChatUpdates200JSONResponse{Updates: updates, UpdatesCursor: after}, nil
 }

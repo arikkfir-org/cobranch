@@ -35,11 +35,11 @@ func TestMyOrganizationsTagged(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "tagged", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations"), wantStatus: 200, wantTag: `"`},
 		{name: "still the list the caller holds", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations"), headerFor: current, wantStatus: 304, wantTag: `"`},
-		{name: "another list", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?wait=15"), header: stale, wantStatus: 200, wantTag: `"`},
-		{name: "a wait that sees no change", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?wait=1"), headerFor: current, wantStatus: 304, wantTag: `"`},
-		{name: "a wait without a tag answers at once", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?wait=15"), wantStatus: 200},
-		{name: "a wait past 15 seconds", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?wait=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
-		{name: "a negative wait", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?wait=-1"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
+		{name: "another list", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?waitSeconds=15"), header: stale, wantStatus: 200, wantTag: `"`},
+		{name: "a wait that sees no change", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?waitSeconds=1"), headerFor: current, wantStatus: 304, wantTag: `"`},
+		{name: "a wait without a tag answers at once", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?waitSeconds=15"), wantStatus: 200},
+		{name: "a wait past 15 seconds", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?waitSeconds=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
+		{name: "a negative wait", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations?waitSeconds=-1"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
 		{name: "a member who may no longer read it", viewer: maxim, method: "GET", path: fixed("/v1/me/organizations"), wantStatus: 200,
 			before: func(f *orgFixture) { f.store.Grants = nil },
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -112,7 +112,7 @@ func TestMyOrganizationsWaitForAChange(t *testing.T) {
 			tag := tagOf(t, f, &f.max)
 			answered := make(chan *httptest.ResponseRecorder, 1)
 			go func() {
-				answered <- f.callWith(&f.max, "GET", "/v1/me/organizations?wait=15", "", http.Header{"If-None-Match": {tag}})
+				answered <- f.callWith(&f.max, "GET", "/v1/me/organizations?waitSeconds=15", "", http.Header{"If-None-Match": {tag}})
 			}()
 			for notifier.Watching(f.acme.ID) == 0 {
 				time.Sleep(10 * time.Millisecond)

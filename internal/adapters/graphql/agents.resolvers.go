@@ -251,7 +251,7 @@ func (r *mutationResolver) RecordTaskSpend(ctx context.Context, input TaskUsageI
 	if err != nil {
 		return nil, fail(ctx, err, "task", "recording the task's spend")
 	}
-	return &TaskSpend{Spent: spend.Spent.String(), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
+	return &TaskSpend{SpentUsd: spend.Spent.String(), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }
 
@@ -434,7 +434,7 @@ func (r *queryResolver) MyTask(ctx context.Context) (*MyTask, error) {
 	if err != nil {
 		return nil, fail(ctx, err, "task", "finding the task")
 	}
-	my := &MyTask{Organization: w.OrgSlug, Task: task(w.Task), AgentInstructions: w.AgentInstructions, AgentEmail: w.AgentEmail}
+	my := &MyTask{OrganizationSlug: w.OrgSlug, Task: task(w.Task), AgentInstructions: w.AgentInstructions, AgentEmail: w.AgentEmail}
 	if w.IssueNumber != 0 {
 		number := int(w.IssueNumber)
 		my.IssueNumber, my.IssueKey = &number, &w.IssueKey

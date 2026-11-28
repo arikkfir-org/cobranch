@@ -37,7 +37,7 @@ func (a api) GetMyUsage(ctx context.Context, req GetMyUsageRequestObject) (GetMy
 // repositories the viewer reads, or 304 while the caller holds that answer, after waiting for it to change as wait
 // asks.
 func (a api) GetOrganizationUsage(ctx context.Context, req GetOrganizationUsageRequestObject) (GetOrganizationUsageResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -62,14 +62,14 @@ func (a api) GetOrganizationUsage(ctx context.Context, req GetOrganizationUsageR
 
 // quota is q as the API shows it.
 func quota(q limits.Quota) Usage {
-	return Usage{Used: q.Used, Limit: q.Limit}
+	return Usage{Amount: q.Used, Limit: q.Limit}
 }
 
 // organizationUsage is u as the API shows it.
 func organizationUsage(u repos.Usage) OrganizationUsage {
 	return OrganizationUsage{Repositories: quota(u.Repositories), GitData: quota(u.GitData),
 		ByRepository: mapAll(u.ByRepository, func(r repos.RepositoryUsage) RepositoryUsage {
-			return RepositoryUsage{Id: r.Repository.ID, Slug: r.Repository.Slug, Name: r.Repository.Name, GitData: r.GitData}
+			return RepositoryUsage{Id: r.Repository.ID, Slug: r.Repository.Slug, Name: r.Repository.Name, GitDataBytes: r.GitData}
 		})}
 }
 

@@ -19,7 +19,7 @@ func listing(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
 		for _, e := range tree.Entries {
 			got = append(got, e.Name+":"+string(e.Kind))
 		}
-		if !slices.Equal(got, want) || tree.Commit != shaOf("c") {
+		if !slices.Equal(got, want) || tree.CommitSHA != shaOf("c") {
 			t.Errorf("tree = %s, want entries %v at commit c", body, want)
 		}
 	}
@@ -64,7 +64,7 @@ func TestTreeAPI(t *testing.T) {
 			wantStatus: 200, check: listing("notes.txt:blob")},
 		{name: "at a tag", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/tree?ref=v1.0.0"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if tree := decode[Tree](t, body); tree.Commit != shaOf("b") || len(tree.Entries) != 1 {
+				if tree := decode[Tree](t, body); tree.CommitSHA != shaOf("b") || len(tree.Entries) != 1 {
 					t.Errorf("tree = %s, want commit b's", body)
 				}
 			}},
@@ -101,7 +101,7 @@ func TestTreeCommitsAPI(t *testing.T) {
 				for _, c := range got.Commits {
 					commits = append(commits, c.Sha)
 				}
-				if got.Commit != shaOf("c") || got.Path != "docs" || got.Count != 2 || got.Latest == nil || *got.Latest != shaOf("c") ||
+				if got.CommitSHA != shaOf("c") || got.Path != "docs" || got.Count != 2 || got.LatestSHA == nil || *got.LatestSHA != shaOf("c") ||
 					len(got.Entries) != 2 || got.Entries["guide.md"] != shaOf("b") || got.Entries["deep"] != shaOf("c") ||
 					len(commits) != 2 || !slices.Contains(commits, shaOf("b")) || !slices.Contains(commits, shaOf("c")) {
 					t.Errorf("tree commits = %s, want docs' count, latest c, guide.md at b, deep at c, without what no push recorded", body)
@@ -109,7 +109,7 @@ func TestTreeCommitsAPI(t *testing.T) {
 			}},
 		{name: "nothing changed it in the walk", viewer: olivia, method: "GET", path: fixed(at), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[TreeCommits](t, body); got.Latest != nil || len(got.Entries) != 0 || len(got.Commits) != 0 || got.Commit != shaOf("c") {
+				if got := decode[TreeCommits](t, body); got.LatestSHA != nil || len(got.Entries) != 0 || len(got.Commits) != 0 || got.CommitSHA != shaOf("c") {
 					t.Errorf("tree commits = %s, want none", body)
 				}
 			}},
@@ -135,7 +135,7 @@ func TestBlobAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a text file", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/blob?path=docs/guide.md"), wantStatus: 200,
 			check: file(func(t *testing.T, f File) {
-				if f.Name != "guide.md" || f.Kind != FileKindBlob || f.Binary || f.Text == nil || *f.Text != "Read me.\n" || f.Size != 9 || f.Commit != shaOf("c") ||
+				if f.Name != "guide.md" || f.Kind != FileKindBlob || f.Binary || f.Text == nil || *f.Text != "Read me.\n" || f.Size != 9 || f.CommitSHA != shaOf("c") ||
 					f.Html == nil || *f.Html != "<p>Read me.</p>\n" {
 					t.Errorf("file = %+v", f)
 				}
@@ -289,13 +289,13 @@ func TestPathsAPI(t *testing.T) {
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[Paths](t, body)
 				want := []string{"README.md", "docs/deep/notes.txt", "docs/guide.md", "latest" + codetest.Symlink, "logo.png"}
-				if got.Commit != shaOf("c") || got.Truncated || !slices.Equal(got.Paths, want) {
+				if got.CommitSHA != shaOf("c") || got.Truncated || !slices.Equal(got.Paths, want) {
 					t.Errorf("paths = %s, want %q at c", body, want)
 				}
 			}},
 		{name: "at a tag", viewer: olivia, method: "GET", path: fixed(at + "?ref=v1.0.0"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[Paths](t, body); got.Commit != shaOf("b") || !slices.Equal(got.Paths, []string{"README.md"}) {
+				if got := decode[Paths](t, body); got.CommitSHA != shaOf("b") || !slices.Equal(got.Paths, []string{"README.md"}) {
 					t.Errorf("paths = %s, want b's README.md", body)
 				}
 			}},
@@ -328,7 +328,7 @@ func TestBlameAPI(t *testing.T) {
 					commits = append(commits, c.Sha)
 				}
 				want := []BlameRange{{Sha: shaOf("b"), Start: 1, Lines: 2}, {Sha: shaOf("z"), Start: 3, Lines: 1}, {Sha: shaOf("c"), Start: 4, Lines: 1}}
-				if got.Commit != shaOf("c") || got.Path != "docs/guide.md" || !slices.Equal(got.Ranges, want) ||
+				if got.CommitSHA != shaOf("c") || got.Path != "docs/guide.md" || !slices.Equal(got.Ranges, want) ||
 					len(commits) != 2 || !slices.Contains(commits, shaOf("b")) || !slices.Contains(commits, shaOf("c")) {
 					t.Errorf("blame = %s, want three runs, and b and c without what no push recorded", body)
 				}

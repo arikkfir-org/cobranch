@@ -85,7 +85,7 @@ func TestGetMyUsage(t *testing.T) {
 		wantCode   string
 	}{
 		{name: "those Nia created herself, against the limit", viewer: nia, wantStatus: 200,
-			want: ViewerUsage{Organizations: Usage{Used: 2, Limit: 5}}},
+			want: ViewerUsage{Organizations: Usage{Amount: 2, Limit: 5}}},
 		{name: "none for one who created none", viewer: olivia, wantStatus: 200, want: ViewerUsage{Organizations: Usage{Limit: 5}}},
 		{name: "anonymous", wantStatus: 401, wantCode: "auth.unauthenticated"},
 	}
@@ -117,11 +117,11 @@ func TestGetOrganizationUsage(t *testing.T) {
 		wantCode   string
 	}{
 		{name: "an Owner sees every repository's Git data", viewer: olivia, path: "/v1/orgs/acme/usage", wantStatus: 200,
-			want: []RepositoryUsage{{Slug: "secret", Name: "Secret", GitData: 2000}, {Slug: "website", Name: "Website", GitData: 1000}}},
+			want: []RepositoryUsage{{Slug: "secret", Name: "Secret", GitDataBytes: 2000}, {Slug: "website", Name: "Website", GitDataBytes: 1000}}},
 		{name: "a member sees the totals, and only the repositories they read", viewer: maxim, path: "/v1/orgs/acme/usage", wantStatus: 200,
-			want: []RepositoryUsage{{Slug: "website", Name: "Website", GitData: 1000}}},
+			want: []RepositoryUsage{{Slug: "website", Name: "Website", GitDataBytes: 1000}}},
 		{name: "by an old slug", viewer: maxim, path: "/v1/orgs/acme-corp/usage", wantStatus: 200,
-			want: []RepositoryUsage{{Slug: "website", Name: "Website", GitData: 1000}}},
+			want: []RepositoryUsage{{Slug: "website", Name: "Website", GitDataBytes: 1000}}},
 		{name: "outsiders don't learn the organization exists", viewer: nia, path: "/v1/orgs/acme/usage", wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "anonymous", path: "/v1/orgs/acme/usage", wantStatus: 401, wantCode: "auth.unauthenticated"},
 	}
@@ -138,7 +138,7 @@ func TestGetOrganizationUsage(t *testing.T) {
 				return
 			}
 			got := decode[OrganizationUsage](t, rec.Body.Bytes())
-			if got.Repositories != (Usage{Used: 2, Limit: 10}) || got.GitData != (Usage{Used: 3000, Limit: 1 << 30}) {
+			if got.Repositories != (Usage{Amount: 2, Limit: 10}) || got.GitData != (Usage{Amount: 3000, Limit: 1 << 30}) {
 				t.Errorf("usage = %+v, want 2 of 10 repositories and 3000 bytes of 1 GiB", got)
 			}
 			for i := range got.ByRepository {

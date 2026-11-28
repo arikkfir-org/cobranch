@@ -58,16 +58,16 @@ func TestRecordSpend(t *testing.T) {
 		wantErr error
 		wantAny bool
 	}{
-		{name: "under its cap", body: TaskSpend{Spent: "0.45", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00")},
+		{name: "under its cap", body: TaskSpend{SpentUSD: "0.45", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00")},
 			want: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000}},
-		{name: "with no cap", body: TaskSpend{Spent: "0.45", InputTokens: 100_000, OutputTokens: 10_000},
+		{name: "with no cap", body: TaskSpend{SpentUSD: "0.45", InputTokens: 100_000, OutputTokens: 10_000},
 			want: agents.Spend{Spent: 450_000, InputTokens: 100_000, OutputTokens: 10_000}},
-		{name: "the call that ends it", body: TaskSpend{Spent: "1.01", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00"), Ended: true},
+		{name: "the call that ends it", body: TaskSpend{SpentUSD: "1.01", InputTokens: 100_000, OutputTokens: 10_000, Cap: ptr("1.00"), Ended: true},
 			want: agents.Spend{Spent: 1_010_000, InputTokens: 100_000, OutputTokens: 10_000, Cap: 1_000_000, Ended: true}},
 		{name: "once it ended", status: http.StatusConflict, wantErr: agents.ErrEnded},
 		{name: "a token that acts no more", token: "cba_spent", wantErr: harness.ErrRefused},
 		{name: "a failure", status: http.StatusBadRequest, wantAny: true},
-		{name: "an amount it can't read", body: TaskSpend{Spent: "lots"}, wantAny: true},
+		{name: "an amount it can't read", body: TaskSpend{SpentUSD: "lots"}, wantAny: true},
 	}
 	for _, tc := range tt {
 		t.Run(tc.name, func(t *testing.T) {

@@ -80,6 +80,12 @@
   a service asks `Can` or `Holds`, never reads `grants` itself, and answers `ErrNotFound` where `org.read` fails, so an
   organization the viewer may not see looks like none. The Console's own paths are `orgs.ReservedSlugs`; a new
   Console route goes there first.
+- A name says what the thing holds, never how it is used (https://docs.dev.kfirs.com/CONTRIBUTING.md, "Name what it
+  holds"). An acronym inside a mixed-case name keeps its capitals, as Go writes them (`actorID`, `commitSHA`, `baseURL`,
+  never `actorId`); alone, or leading a name that starts in lower case, it is lower-case (`id`, `urlPath`), and an
+  exported Go name keeps its capitals there too (`ID`, `URLPath`). This goes for Go, JavaScript and every name a
+  client sees, the REST and GraphQL APIs' fields and parameters, `cobranch.yaml`'s keys and the chart's values. Generated
+  code takes its names from its origin (a column, a schema), so a generator's own casing there stays.
 - `golangci-lint` runs the house rules' linters (`.golangci.yml`); fix what it reports rather than silence it.
 
 ## Tests

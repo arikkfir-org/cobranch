@@ -41,16 +41,16 @@ func websiteActivity(f *orgFixture) []code.Activity {
 }
 
 func TestOrganizationActivity(t *testing.T) {
-	fields := `activity(first: 4) { activity { kind actor { displayName kind } repository refs { name } commits merged { branch } sha review branch ` +
-		`delivery { number kind environment state } } nextCursor }`
+	fields := `activity(first: 4) { activity { kind actor { displayName kind } repository refs { name } commits mergedHeads { branch } sha reviewState branch ` +
+		`delivery { number kind environmentBranch state } } nextCursor }`
 	runOrgCases(t, []orgCase{
 		{name: "activity, newest first, with what each kind names", viewer: olivia, document: ofAcme(fields), want: []string{
-			`{"kind":"REVIEWED","actor":{"displayName":"Max","kind":"user"},"repository":"website","refs":null,"commits":null,"merged":null,"sha":"` +
-				shaOf("d") + `","review":"APPROVED","branch":"feature","delivery":null}`,
-			`{"kind":"DELIVERED","actor":{"displayName":"production","kind":"target"},"repository":"website","refs":null,"commits":null,"merged":null,"sha":"` +
-				shaOf("c") + `","review":null,"branch":null,"delivery":{"number":4,"kind":"DELIVER","environment":"main","state":"SUCCEEDED"}}`,
-			`{"kind":"MERGED","actor":{"displayName":"Olivia","kind":"user"},"repository":"website","refs":[{"name":"refs/heads/main"}],"commits":0,"merged":[{"branch":"feature/login"}]`,
-			`{"kind":"PUSHED","actor":{"displayName":"Olivia","kind":"user"},"repository":"website","refs":[{"name":"refs/heads/feature/login"}],"commits":2,"merged":null`,
+			`{"kind":"REVIEWED","actor":{"displayName":"Max","kind":"user"},"repository":"website","refs":null,"commits":null,"mergedHeads":null,"sha":"` +
+				shaOf("d") + `","reviewState":"APPROVED","branch":"feature","delivery":null}`,
+			`{"kind":"DELIVERED","actor":{"displayName":"production","kind":"target"},"repository":"website","refs":null,"commits":null,"mergedHeads":null,"sha":"` +
+				shaOf("c") + `","reviewState":null,"branch":null,"delivery":{"number":4,"kind":"DELIVER","environmentBranch":"main","state":"SUCCEEDED"}}`,
+			`{"kind":"MERGED","actor":{"displayName":"Olivia","kind":"user"},"repository":"website","refs":[{"name":"refs/heads/main"}],"commits":0,"mergedHeads":[{"branch":"feature/login"}]`,
+			`{"kind":"PUSHED","actor":{"displayName":"Olivia","kind":"user"},"repository":"website","refs":[{"name":"refs/heads/feature/login"}],"commits":2,"mergedHeads":null`,
 			`"nextCursor":null`}},
 		{name: "a page", viewer: olivia, document: ofAcme(`activity(first: 2) { activity { kind } nextCursor }`),
 			want: []string{`"activity":[{"kind":"REVIEWED"},{"kind":"DELIVERED"}],"nextCursor":"` + activityCursorOf(3) + `"`}},

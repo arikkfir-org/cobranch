@@ -47,12 +47,12 @@ func TestDeliveryListsTagged(t *testing.T) {
 				{name: "tagged", viewer: viewer, method: "GET", path: list, wantStatus: 200, wantTag: `"`},
 				{name: "still the list the caller holds", viewer: viewer, method: "GET", path: list, wantStatus: 304, wantTag: `"`,
 					headerFor: held(olivia, list)},
-				{name: "a wait that sees no change", viewer: viewer, method: "GET", path: at("wait=1"), wantStatus: 304, wantTag: `"`,
+				{name: "a wait that sees no change", viewer: viewer, method: "GET", path: at("waitSeconds=1"), wantStatus: 304, wantTag: `"`,
 					headerFor: held(olivia, list)},
-				{name: "another list", viewer: viewer, method: "GET", path: at("wait=15"), header: stale, wantStatus: 200, wantTag: `"`},
-				{name: "a wait without a tag answers at once", viewer: viewer, method: "GET", path: at("wait=15"), wantStatus: 200},
-				{name: "a wait past 15 seconds", viewer: viewer, method: "GET", path: at("wait=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
-				{name: "a wait as an outsider", viewer: withEnvironments(nia), method: "GET", path: at("wait=1"), header: stale, wantStatus: 404},
+				{name: "another list", viewer: viewer, method: "GET", path: at("waitSeconds=15"), header: stale, wantStatus: 200, wantTag: `"`},
+				{name: "a wait without a tag answers at once", viewer: viewer, method: "GET", path: at("waitSeconds=15"), wantStatus: 200},
+				{name: "a wait past 15 seconds", viewer: viewer, method: "GET", path: at("waitSeconds=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
+				{name: "a wait as an outsider", viewer: withEnvironments(nia), method: "GET", path: at("waitSeconds=1"), header: stale, wantStatus: 404},
 			})
 		})
 	}
@@ -60,7 +60,7 @@ func TestDeliveryListsTagged(t *testing.T) {
 
 func TestDeliveryWaitGone(t *testing.T) {
 	runOrgCases(t, []orgCase{
-		{name: "an environment torn down", viewer: olivia, method: "GET", path: fixed(productionPath + "?wait=1"),
+		{name: "an environment torn down", viewer: olivia, method: "GET", path: fixed(productionPath + "?waitSeconds=1"),
 			header: http.Header{"If-None-Match": {`"1-x"`}}, wantStatus: 404, wantCode: "environment.not_found"},
 	})
 }

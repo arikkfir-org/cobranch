@@ -69,7 +69,7 @@ func (a api) ListOrganizationConversationThreads(ctx context.Context, req ListOr
 		return nil, err
 	}
 	out := ListOrganizationConversationThreads200JSONResponse{}
-	out.Body.Threads, out.Body.After, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
+	out.Body.Threads, out.Body.UpdatesCursor, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -178,11 +178,11 @@ func (a api) ListOrganizationConversationUpdates(ctx context.Context, req ListOr
 	if err != nil {
 		return nil, err
 	}
-	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.After, req.Params.Wait)
+	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.UpdatesCursor, req.Params.WaitSeconds)
 	if err != nil {
 		return nil, err
 	}
-	return ListOrganizationConversationUpdates200JSONResponse{Updates: updates, After: after}, nil
+	return ListOrganizationConversationUpdates200JSONResponse{Updates: updates, UpdatesCursor: after}, nil
 }
 
 // ListRepositoryConversationThreads lists a page of the viewer's conversation about a repository, and links the next.
@@ -192,7 +192,7 @@ func (a api) ListRepositoryConversationThreads(ctx context.Context, req ListRepo
 		return nil, err
 	}
 	out := ListRepositoryConversationThreads200JSONResponse{}
-	out.Body.Threads, out.Body.After, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
+	out.Body.Threads, out.Body.UpdatesCursor, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -301,11 +301,11 @@ func (a api) ListRepositoryConversationUpdates(ctx context.Context, req ListRepo
 	if err != nil {
 		return nil, err
 	}
-	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.After, req.Params.Wait)
+	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.UpdatesCursor, req.Params.WaitSeconds)
 	if err != nil {
 		return nil, err
 	}
-	return ListRepositoryConversationUpdates200JSONResponse{Updates: updates, After: after}, nil
+	return ListRepositoryConversationUpdates200JSONResponse{Updates: updates, UpdatesCursor: after}, nil
 }
 
 // ListAgentConversationThreads lists a page of the viewer's conversation with an agent, and links the next.
@@ -315,7 +315,7 @@ func (a api) ListAgentConversationThreads(ctx context.Context, req ListAgentConv
 		return nil, err
 	}
 	out := ListAgentConversationThreads200JSONResponse{}
-	out.Body.Threads, out.Body.After, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
+	out.Body.Threads, out.Body.UpdatesCursor, out.Headers.Link, err = a.chatPage(ctx, v, subj, req.Params.Cursor, req.Params.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -424,9 +424,9 @@ func (a api) ListAgentConversationUpdates(ctx context.Context, req ListAgentConv
 	if err != nil {
 		return nil, err
 	}
-	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.After, req.Params.Wait)
+	updates, after, err := a.chatUpdates(ctx, v, subj, req.Params.UpdatesCursor, req.Params.WaitSeconds)
 	if err != nil {
 		return nil, err
 	}
-	return ListAgentConversationUpdates200JSONResponse{Updates: updates, After: after}, nil
+	return ListAgentConversationUpdates200JSONResponse{Updates: updates, UpdatesCursor: after}, nil
 }

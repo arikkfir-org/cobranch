@@ -26,10 +26,10 @@ const meterAria = (label, share) => ({ role: "meter", "aria-label": label, "aria
 
 // gauge is one limit's row: a Meter of what is used against the limit; a limit of 0 caps nothing, and draws no track.
 function gauge(label, usage, format) {
-  const share = usage.limit ? usage.used / usage.limit : 0;
+  const share = usage.limit ? usage.amount / usage.limit : 0;
   return h("div", { class: "card-row" }, h("div", { class: "meter" + tone(share) },
     h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, label),
-      h("span", { class: "meter-value" }, usage.limit ? format(usage.used) + " of " + format(usage.limit) : format(usage.used) + " · no limit")),
+      h("span", { class: "meter-value" }, usage.limit ? format(usage.amount) + " of " + format(usage.limit) : format(usage.amount) + " · no limit")),
     usage.limit ? h("div", { class: "meter-track", ...meterAria(label, share) }, bar(share)) : null));
 }
 
@@ -38,14 +38,14 @@ function gauge(label, usage, format) {
 async function showUsage(org, main) {
   const path = "/orgs/" + org.slug + "/usage";
   const { data: usage, tag } = await readTagged(path);
-  const list = [...usage.byRepository].sort((a, b) => b.gitData - a.gitData || a.slug.localeCompare(b.slug));
-  const unread = usage.repositories.used - list.length;
-  const whole = usage.gitData.used;
+  const list = [...usage.byRepository].sort((a, b) => b.gitDataBytes - a.gitDataBytes || a.slug.localeCompare(b.slug));
+  const unread = usage.repositories.amount - list.length;
+  const whole = usage.gitData.amount;
   const row = (r) => {
-    const share = whole ? r.gitData / whole : 0;
+    const share = whole ? r.gitDataBytes / whole : 0;
     return h("tr", {},
       h("td", {}, h("a", { class: "cell-person cell-mono", href: base + org.slug + "/" + r.slug, "data-nav": "" }, icon("folder-git-2"), r.slug)),
-      h("td", { class: "cell-number" }, bytes(r.gitData)),
+      h("td", { class: "cell-number" }, bytes(r.gitDataBytes)),
       h("td", {}, h("div", { class: "share" }, h("div", { class: "meter-share", ...meterAria("Share of " + r.slug, share) }, bar(share)),
         h("span", { class: "cell-muted" }, Math.round(share * 100) + "%"))));
   };

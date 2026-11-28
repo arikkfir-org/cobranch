@@ -39,7 +39,7 @@ type Repository {
   objectFormat: String!
   visibility: RepositoryVisibility!
   "Who created it; null once they are gone."
-  createdBy: ID
+  createdByID: ID
   createdAt: Time!
   "The permissions the viewer holds on the repository."
   viewerPermissions: [String!]!
@@ -59,7 +59,7 @@ type RepositorySummary {
   readyBranches: Int!
   "When its last push was recorded; null before its first."
   lastPushAt: Time
-  main: MainStatus!
+  mainStatus: MainStatus!
 }
 
 "How a repository's main stands by the annotations on its head."

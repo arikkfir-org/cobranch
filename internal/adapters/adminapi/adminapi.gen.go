@@ -182,8 +182,8 @@ type Organization struct {
 
 // OrganizationLimit One of an organization's limits, 0 capping nothing; Git data's in bytes.
 type OrganizationLimit struct {
-	// Applies The limit that applies, its own else the installation's.
-	Applies int64 `json:"applies"`
+	// Effective The limit that applies, its own else the installation's.
+	Effective int64 `json:"effective"`
 
 	// Installation The installation's limit.
 	Installation int64 `json:"installation"`
@@ -344,11 +344,11 @@ type SignUpPolicy string
 
 // Usage What an organization takes of what a limit caps, against the limit that applies.
 type Usage struct {
+	// Amount How many it holds, or the bytes it stores.
+	Amount int64 `json:"amount"`
+
 	// Limit The limit that applies, its own else the installation's; 0 caps nothing.
 	Limit int64 `json:"limit"`
-
-	// Used How many it holds, or the bytes it stores.
-	Used int64 `json:"used"`
 }
 
 // User A user as an administrator sees them.
@@ -1819,7 +1819,7 @@ type ListProvidersResponseObject interface {
 }
 
 type ListProviders200JSONResponse struct {
-	Items []Provider `json:"items"`
+	Providers []Provider `json:"providers"`
 }
 
 func (response ListProviders200JSONResponse) VisitListProvidersResponse(w http.ResponseWriter) error {

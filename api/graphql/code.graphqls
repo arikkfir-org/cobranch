@@ -45,8 +45,8 @@ extend type Repository {
 
 "A person's Viewed marks on a branch's files."
 type ViewedFiles {
-  "Names the marks as they are, for updateViewedFiles' expectedTag; the REST API's ETag quotes it."
-  tag: String!
+  "Names the marks as they are, for updateViewedFiles' expectedETag; the REST API's ETag quotes it."
+  etag: String!
   "The marks, by path."
   files: [ViewedFile!]!
 }
@@ -81,7 +81,7 @@ type Tag {
 "A directory at a commit."
 type Tree {
   "The commit the ref resolved to, which every link to the directory's files may pin."
-  commit: String!
+  commitSHA: String!
   "Its path from the repository's root; empty for the root."
   path: String!
   "Its tree's object."
@@ -95,7 +95,7 @@ type Tree {
 "The path of every file and symlink in a commit's tree, without its submodules'."
 type Paths {
   "The commit the ref resolved to."
-  commit: String!
+  commitSHA: String!
   "The paths from the repository's root, in the order Git keeps them, up to 50,000 of them."
   paths: [String!]!
   "Whether the tree holds more paths than paths lists."
@@ -105,7 +105,7 @@ type Paths {
 "Which commit last changed each line of a file at a commit."
 type Blame {
   "The commit the ref resolved to."
-  commit: String!
+  commitSHA: String!
   "The file's path from the repository's root."
   path: String!
   "The file's lines in runs, in order, each the lines one commit last changed."
@@ -127,13 +127,13 @@ type BlameRange {
 "What last changed a directory at a commit."
 type TreeCommits {
   "The commit the ref resolved to."
-  commit: String!
+  commitSHA: String!
   "The directory's path from the repository's root; empty for the root."
   path: String!
   "How many commits reachable from the commit changed the directory, every commit for the root."
   count: Int!
   "The latest commit that changed the directory."
-  latest: Commit
+  latestCommit: Commit
   "The latest commit that changed each of the directory's entries, by the entry's name."
   entries: [EntryCommit!]!
 }
@@ -178,7 +178,7 @@ type TreeEntry {
 "A file or a symlink at a commit, and its text when it isn't binary."
 type File {
   "The commit the ref resolved to."
-  commit: String!
+  commitSHA: String!
   "Its path from the repository's root."
   path: String!
   name: String!
@@ -209,7 +209,7 @@ type DiffCounts {
   "The commit it runs to."
   head: String!
   "The files it changes."
-  files: Int!
+  fileCount: Int!
   "The lines it adds."
   additions: Int!
   "The lines it removes."
@@ -292,9 +292,9 @@ enum LineKind {
 type DiffLine {
   kind: LineKind!
   "Its number in the old file; null for an added line."
-  old: Int
+  oldLine: Int
   "Its number in the new file; null for a removed line."
-  new: Int
+  newLine: Int
   text: String!
   "Whether the file ends on it without a newline."
   noNewline: Boolean!
@@ -313,8 +313,8 @@ extend type Mutation {
   submitReview(repositoryId: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
   requestReview(repositoryId: ID!, branch: String!): AIReview!
-  "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedTag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
-  updateViewedFiles(repositoryId: ID!, branch: String!, files: [ViewedFileInput!]!, expectedTag: String): ViewedFiles!
+  "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
+  updateViewedFiles(repositoryId: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
 }
 
 "The review a principal submits."
@@ -356,9 +356,9 @@ type Review {
   "Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the files of the commit it reviewed; empty when it has no body, or where the installation renders no Markdown."
   html: String!
   "Who submitted it; null once they are gone, when it counts no more."
-  reviewer: CommitPrincipal
+  reviewer: PrincipalRef
   "Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't."
-  person: Boolean!
+  byPerson: Boolean!
   submittedAt: Time!
 }
 
@@ -385,7 +385,7 @@ type MergeResult {
   "The head merged."
   head: String!
   "The commit the base is at now, the merge commit or, for a fast-forward, the head."
-  commit: String!
+  commitSHA: String!
 }
 
 "One of a repository's live branches and the commit it is at."
@@ -424,7 +424,7 @@ type Branch {
 "The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's."
 type AIReview {
   "The task's number among its organization's tasks."
-  task: Int!
+  taskNumber: Int!
   state: AIReviewState!
   "Why it waits, failed or was cancelled; null otherwise."
   reason: String
@@ -449,7 +449,7 @@ type BranchMerge {
   "The head it brought into the base."
   head: String!
   "Who pushed it; null once they are gone."
-  by: CommitPrincipal
+  by: PrincipalRef
   "When Cobranch recorded the push."
   at: Time!
 }
@@ -465,7 +465,7 @@ type DeletedBranch {
   createdAt: Time!
   deletedAt: Time!
   "Who deleted it; null when no one was recorded, or once they are gone."
-  deletedBy: CommitPrincipal
+  deletedBy: PrincipalRef
   "The last merge recorded of it into its base; null when none was."
   merge: BranchMerge
 }
@@ -542,7 +542,7 @@ type BranchCheck {
   "For APPROVALS, how many the base requires; null otherwise."
   required: Int
   "For AI, how the AI reviewer's approval stands; null otherwise."
-  ai: AICheckState
+  aiState: AICheckState
   "For AI, why its review task for the head failed or was cancelled; null otherwise."
   reason: String
   met: Boolean!
@@ -558,12 +558,12 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when ai is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
   "Whether the AI reviewer's approval is required."
-  ai: Boolean!
+  requiresAIReview: Boolean!
 }
 
 "A page of history, nearest first."
@@ -604,7 +604,7 @@ type Annotation {
   "Where its details are; empty without one."
   link: String!
   "Who set it; null once they are gone."
-  principal: CommitPrincipal
+  principal: PrincipalRef
   createdAt: Time!
   updatedAt: Time!
   "When its run started: when it was set, or when it last went back from FAILED or SUCCESSFUL to PENDING or IN_PROGRESS."
@@ -640,11 +640,11 @@ type Person {
   "The zone the commit wrote its time in, such as +0200."
   zone: String!
   "Who is behind them; null until the push worker maps their email."
-  principal: CommitPrincipal
+  principal: PrincipalRef
 }
 
 "Who is behind a commit's author or committer, a push, an annotation or a merge: a user, perhaps one with no login whom a push made for an unknown email, or an API key."
-type CommitPrincipal {
+type PrincipalRef {
   id: ID!
   displayName: String!
 }
@@ -653,7 +653,7 @@ type CommitPrincipal {
 type Push {
   id: ID!
   "Who pushed; null once they are gone."
-  pusher: CommitPrincipal
+  pusher: PrincipalRef
   "https or ssh, or api for a merge or a deletion asked of Cobranch."
   transport: String!
   "When Cobranch recorded it."
@@ -711,10 +711,10 @@ type Activity {
   "How many commits a push brought."
   commits: Int
   "The branches a merge brought into main, each at the head it brought."
-  merged: [MergedHead!]
+  mergedHeads: [MergedHead!]
   "The commit a review is of, or a delivery delivered; none for a teardown."
   sha: String
-  review: ReviewState
+  reviewState: ReviewState
   "The live branch whose head a review is of, if any."
   branch: String
   delivery: ActivityDelivery
@@ -745,8 +745,8 @@ type Actor {
 "A ref a push moved: the object it was at and the one it is at, all zeros for none."
 type RefUpdate {
   name: String!
-  old: String!
-  new: String!
+  oldSHA: String!
+  newSHA: String!
 }
 
 "A branch a merge brought into main, at the head it brought."
@@ -759,6 +759,6 @@ type MergedHead {
 type ActivityDelivery {
   number: Int!
   kind: DeliveryKind!
-  environment: String!
+  environmentBranch: String!
   state: DeliveryState!
 }

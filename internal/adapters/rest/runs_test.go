@@ -49,6 +49,20 @@ func withAgentRun(viewer func(*orgFixture) *auth.Authentication) func(*orgFixtur
 	})
 }
 
+// withWebhookRun adds, after withRuns' runs, #4 of notify, a webhook's run that a principal's push caused.
+func withWebhookRun(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
+		def := jobs.Job{Name: "notify", Permissions: jobs.DefaultPermissions,
+			Webhook: &jobs.Webhook{URL: "https://hooks.example.com/notify", SigningSecretID: webhookSecretID}}
+		f.codeStore.AddRun(f.website.ID, code.Run{SHA: shaOf("c"), Ref: "refs/heads/main", Definition: def, State: jobs.StateQueued,
+			Job: code.Principal{ID: uuid.New(), DisplayName: def.Name}, QueuedAt: time.Now(),
+			Trigger: jobs.Event{Kind: jobs.EventPush, SHA: shaOf("c"), Ref: "refs/heads/main", ActorID: webhookActorID}})
+		return viewer(f)
+	})
+}
+
+var webhookSecretID, webhookActorID = uuid.New(), uuid.New()
+
 const runsPath = "/v1/orgs/acme/repos/website/runs"
 
 func TestListRunsAPI(t *testing.T) {
@@ -132,14 +146,22 @@ func TestRunAPI(t *testing.T) {
 		{name: "an agent's run, with its task", viewer: withAgentRun(maxReading), method: http.MethodGet, path: fixed(runsPath + "/4"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				r := decode[Run](t, body)
-				if r.Task == nil || *r.Task != 12 || r.Definition.Kind != "agent" || r.Definition.Agent == nil || r.Definition.Agent.Name != "checker" ||
+				if r.TaskNumber == nil || *r.TaskNumber != 12 || r.Definition.Kind != "agent" || r.Definition.Agent == nil || r.Definition.Agent.Name != "checker" ||
 					r.Definition.Agent.Instructions == nil || *r.Definition.Agent.Instructions != "Check the links." {
 					t.Errorf("run = %s, want ai/check's, task 12", body)
 				}
 			}},
+		{name: "a webhook's run, with its signing secret and who caused it", viewer: withWebhookRun(maxReading), method: http.MethodGet,
+			path: fixed(runsPath + "/4"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				r := decode[Run](t, body)
+				if w := r.Definition.Webhook; r.Definition.Kind != "webhook" || w == nil || w.Url != "https://hooks.example.com/notify" ||
+					w.SigningSecretID != webhookSecretID || r.Trigger.ActorID == nil || *r.Trigger.ActorID != webhookActorID {
+					t.Errorf("run = %s, want notify's webhook, signed with %s, caused by %s", body, webhookSecretID, webhookActorID)
+				}
+			}},
 		{name: "a script's run names no task", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if r := decode[Run](t, body); r.Task != nil || r.Definition.Agent != nil {
+				if r := decode[Run](t, body); r.TaskNumber != nil || r.Definition.Agent != nil {
 					t.Errorf("run = %s, want no task and no agent", body)
 				}
 			}},

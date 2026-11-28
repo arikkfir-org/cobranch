@@ -17,7 +17,7 @@ import (
 // ListOrganizationAttention lists the branches of the organization that need the viewer, and why, or, with
 // If-None-Match and wait, once they change.
 func (a api) ListOrganizationAttention(ctx context.Context, req ListOrganizationAttentionRequestObject) (ListOrganizationAttentionResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +43,7 @@ func (a api) ListOrganizationAttention(ctx context.Context, req ListOrganization
 // ListOrganizationActivity lists a page of what happened in the organization's repositories the viewer reads, and
 // links the next; with If-None-Match and wait, once the page changes.
 func (a api) ListOrganizationActivity(ctx context.Context, req ListOrganizationActivityRequestObject) (ListOrganizationActivityResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -107,15 +107,15 @@ func activity(x code.Activity) Activity {
 		Actor: Actor{Id: x.Actor.ID, DisplayName: x.Actor.DisplayName, Kind: x.Actor.Kind}}
 	switch x.Kind {
 	case code.ActivityPushed, code.ActivityMerged:
-		refs := mapAll(x.Refs, func(u git.RefUpdate) RefUpdate { return RefUpdate{Name: u.Name, Old: u.Old, New: u.New} })
+		refs := mapAll(x.Refs, func(u git.RefUpdate) RefUpdate { return RefUpdate{Name: u.Name, OldSHA: u.Old, NewSHA: u.New} })
 		out.Refs, out.Commits = &refs, &x.CommitCount
 		if x.Kind == code.ActivityMerged {
 			mergedHeads := mapAll(x.MergedHeads, func(h git.Head) MergedHead { return MergedHead{Branch: h.Branch, Sha: h.SHA} })
-			out.Merged = &mergedHeads
+			out.MergedHeads = &mergedHeads
 		}
 	case code.ActivityReviewed:
 		state := ReviewState(x.Review)
-		out.Sha, out.Review = &x.SHA, &state
+		out.Sha, out.ReviewState = &x.SHA, &state
 		if x.Branch != "" {
 			out.Branch = &x.Branch
 		}
@@ -124,7 +124,7 @@ func activity(x code.Activity) Activity {
 			out.Sha = &x.SHA
 		}
 		d := x.Delivery
-		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), Environment: d.Environment,
+		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), EnvironmentBranch: d.Environment,
 			State: DeliveryState(d.State)}
 	case code.ActivityCreated:
 	}

@@ -43,16 +43,16 @@ export function checkShort(b, c) {
   if (c.kind === "linear_history") return "merge commits in its history";
   if (c.kind === "approvals") return c.count + " of " + plural(c.required, "approval");
   if (c.kind === "changes_requested") return "changes requested";
-  if (c.kind === "ai") return "AI review " + (aiCheckStates[c.ai] || aiCheckStates.unreviewed).word.toLowerCase();
+  if (c.kind === "ai") return "AI review " + (aiCheckStates[c.aiState] || aiCheckStates.unreviewed).word.toLowerCase();
   return plural(c.count, "commit") + " behind " + b.base;
 }
 
 // processingWhat names what keeps b Processing, in a few words.
 export function processingWhat(b) {
   const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
-  const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.ai] && aiCheckStates[c.ai].pending);
+  const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
   if (running) return running.name + " " + annotationStatuses[running.status].word.toLowerCase();
-  return reviewing ? "AI review " + aiCheckStates[reviewing.ai].word.toLowerCase() : "processing its last push";
+  return reviewing ? "AI review " + aiCheckStates[reviewing.aiState].word.toLowerCase() : "processing its last push";
 }
 
 // mayDelete reports whether the viewer may delete b: with repo.push, and repo.bypass too for a branch main's

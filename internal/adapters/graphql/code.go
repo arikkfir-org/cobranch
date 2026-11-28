@@ -97,7 +97,7 @@ func treeCommits(last code.TreeCommits) *TreeCommits {
 	for _, c := range last.Commits {
 		commits[c.SHA] = commit(c)
 	}
-	out := &TreeCommits{Commit: last.Commit, Path: last.Path, Count: last.Count, Latest: commits[last.Latest], Entries: []*EntryCommit{}}
+	out := &TreeCommits{CommitSha: last.Commit, Path: last.Path, Count: last.Count, LatestCommit: commits[last.Latest], Entries: []*EntryCommit{}}
 	for _, name := range slices.Sorted(maps.Keys(last.Entries)) {
 		out.Entries = append(out.Entries, &EntryCommit{Name: name, Commit: commits[last.Entries[name]]})
 	}
@@ -110,7 +110,7 @@ func blameOf(blame code.FileBlame) *Blame {
 	for _, c := range blame.Commits {
 		commits[c.SHA] = commit(c)
 	}
-	out := &Blame{Commit: blame.Commit, Path: blame.Path, Ranges: make([]*BlameRange, 0, len(blame.Ranges))}
+	out := &Blame{CommitSha: blame.Commit, Path: blame.Path, Ranges: make([]*BlameRange, 0, len(blame.Ranges))}
 	for _, r := range blame.Ranges {
 		out.Ranges = append(out.Ranges, &BlameRange{Start: r.Start, Lines: r.Lines, Sha: r.SHA, Commit: commits[r.SHA]})
 	}
@@ -135,7 +135,7 @@ func entry(e code.Entry) *TreeEntry {
 }
 
 func file(f code.File) *File {
-	out := &File{Commit: f.Commit, Path: f.Path, Name: f.Name, Kind: entryKinds[f.Kind], Mode: f.Mode, Sha: f.SHA, Size: int(f.Size),
+	out := &File{CommitSha: f.Commit, Path: f.Path, Name: f.Name, Kind: entryKinds[f.Kind], Mode: f.Mode, Sha: f.SHA, Size: int(f.Size),
 		Binary: f.Binary, Truncated: f.Truncated}
 	if !f.Binary {
 		out.Text = &f.Text
@@ -175,10 +175,10 @@ func hunk(h code.Hunk) *Hunk {
 func diffLine(l code.DiffLine) *DiffLine {
 	out := &DiffLine{Kind: lineKinds[l.Kind], Text: l.Text, NoNewline: l.NoNewline}
 	if l.Kind != code.LineAdded {
-		out.Old = &l.Old
+		out.OldLine = &l.Old
 	}
 	if l.Kind != code.LineRemoved {
-		out.New = &l.New
+		out.NewLine = &l.New
 	}
 	return out
 }
@@ -191,11 +191,11 @@ func optional(s string) *string {
 	return &s
 }
 
-func commitPrincipal(p *code.Principal) *CommitPrincipal {
+func commitPrincipal(p *code.Principal) *PrincipalRef {
 	if p == nil {
 		return nil
 	}
-	return &CommitPrincipal{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName}
 }
 
 // actor is who did something, with their kind, as the API shows them; nil for nobody.
@@ -249,7 +249,7 @@ func reviewStateOf(state ReviewState) code.ReviewState {
 
 func review(r code.Review) *Review {
 	return &Review{ID: r.ID.String(), Sha: r.SHA, State: reviewStates[r.State], Body: r.Body, HTML: r.HTML, Reviewer: commitPrincipal(r.Reviewer),
-		Person: r.ByPerson, SubmittedAt: r.SubmittedAt.UTC()}
+		ByPerson: r.ByPerson, SubmittedAt: r.SubmittedAt.UTC()}
 }
 
 // annotationStatuses maps the domain's annotation statuses to the schema's, and back.
@@ -357,7 +357,7 @@ func branch(b code.Branch) *Branch {
 		}
 		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Ai: r.Reviews.AI}
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -375,7 +375,7 @@ func branch(b code.Branch) *Branch {
 
 // aiReview is the AI reviewer's task for a branch's head as the API shows it.
 func aiReview(r code.AIReview) *AIReview {
-	out := &AIReview{Task: int(r.TaskNumber), State: AIReviewState(strings.ToUpper(string(r.State)))}
+	out := &AIReview{TaskNumber: int(r.TaskNumber), State: AIReviewState(strings.ToUpper(string(r.State)))}
 	if r.Reason != "" {
 		out.Reason = &r.Reason
 	}
@@ -422,7 +422,7 @@ func check(c code.Check) *BranchCheck {
 		out.Count, out.Required = &c.Count, &c.Required
 	case code.CheckAI:
 		state := AICheckState(strings.ToUpper(string(c.AI)))
-		out.Ai = &state
+		out.AiState = &state
 		if c.Reason != "" {
 			out.Reason = &c.Reason
 		}

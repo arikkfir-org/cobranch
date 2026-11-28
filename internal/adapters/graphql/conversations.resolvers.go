@@ -25,8 +25,8 @@ func (r *agentResolver) Conversation(ctx context.Context, obj *Agent, first int,
 }
 
 // StartConversationThread is the resolver for the startConversationThread field.
-func (r *mutationResolver) StartConversationThread(ctx context.Context, subject ConversationSubject, input ChatThreadInput) (*ChatThread, error) {
-	v, subj, err := r.conversationOf(ctx, subject)
+func (r *mutationResolver) StartConversationThread(ctx context.Context, scope ConversationScope, input ChatThreadInput) (*ChatThread, error) {
+	v, subj, err := r.conversationOf(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -34,39 +34,39 @@ func (r *mutationResolver) StartConversationThread(ctx context.Context, subject 
 }
 
 // PostConversationMessage is the resolver for the postConversationMessage field.
-func (r *mutationResolver) PostConversationMessage(ctx context.Context, subject ConversationSubject, thread string, input ChatMessageInput) (*ChatMessage, error) {
-	v, subj, err := r.conversationOf(ctx, subject)
+func (r *mutationResolver) PostConversationMessage(ctx context.Context, scope ConversationScope, threadID string, input ChatMessageInput) (*ChatMessage, error) {
+	v, subj, err := r.conversationOf(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
-	return r.postMessage(ctx, v, subj, thread, input)
+	return r.postMessage(ctx, v, subj, threadID, input)
 }
 
 // EditConversationMessage is the resolver for the editConversationMessage field.
-func (r *mutationResolver) EditConversationMessage(ctx context.Context, subject ConversationSubject, thread string, message string, body string, expectedVersion *int) (*ChatMessage, error) {
-	v, subj, err := r.conversationOf(ctx, subject)
+func (r *mutationResolver) EditConversationMessage(ctx context.Context, scope ConversationScope, threadID string, messageID string, body string, expectedVersion *int) (*ChatMessage, error) {
+	v, subj, err := r.conversationOf(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
-	return r.editMessage(ctx, v, subj, thread, message, body, expectedVersion)
+	return r.editMessage(ctx, v, subj, threadID, messageID, body, expectedVersion)
 }
 
 // DeleteConversationMessage is the resolver for the deleteConversationMessage field.
-func (r *mutationResolver) DeleteConversationMessage(ctx context.Context, subject ConversationSubject, thread string, message string, expectedVersion *int) (bool, error) {
-	v, subj, err := r.conversationOf(ctx, subject)
+func (r *mutationResolver) DeleteConversationMessage(ctx context.Context, scope ConversationScope, threadID string, messageID string, expectedVersion *int) (bool, error) {
+	v, subj, err := r.conversationOf(ctx, scope)
 	if err != nil {
 		return false, err
 	}
-	return r.deleteMessage(ctx, v, subj, thread, message, expectedVersion)
+	return r.deleteMessage(ctx, v, subj, threadID, messageID, expectedVersion)
 }
 
 // ResolveConversationThread is the resolver for the resolveConversationThread field.
-func (r *mutationResolver) ResolveConversationThread(ctx context.Context, subject ConversationSubject, thread string, resolved bool, expectedVersion *int) (*ChatThread, error) {
-	v, subj, err := r.conversationOf(ctx, subject)
+func (r *mutationResolver) ResolveConversationThread(ctx context.Context, scope ConversationScope, threadID string, resolved bool, expectedVersion *int) (*ChatThread, error) {
+	v, subj, err := r.conversationOf(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
-	return r.resolveThread(ctx, v, subj, thread, resolved, expectedVersion)
+	return r.resolveThread(ctx, v, subj, threadID, resolved, expectedVersion)
 }
 
 // Conversation is the resolver for the conversation field.
@@ -92,10 +92,10 @@ func (r *repositoryResolver) Conversation(ctx context.Context, obj *Repository, 
 }
 
 // ConversationUpdates is the resolver for the conversationUpdates field.
-func (r *subscriptionResolver) ConversationUpdates(ctx context.Context, subject ConversationSubject, after string) (<-chan *ChatUpdate, error) {
-	v, subj, err := r.conversationOf(ctx, subject)
+func (r *subscriptionResolver) ConversationUpdates(ctx context.Context, scope ConversationScope, updatesCursor string) (<-chan *ChatUpdate, error) {
+	v, subj, err := r.conversationOf(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
-	return r.followChat(ctx, v, subj, after)
+	return r.followChat(ctx, v, subj, updatesCursor)
 }

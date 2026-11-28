@@ -197,7 +197,7 @@ const lineText = (l) => h("span", { class: "diff-text" }, l.text, l.noNewline ? 
 function unifiedLines(hunks, drafter, below) {
   const rows = hunks.flatMap((hk) => [h("div", { class: "diff-line diff-hunk" }, h("span", { class: "diff-text" }, hunkHead(hk))),
     hk.lines.flatMap((l) => [h("div", { class: "diff-line diff-" + l.kind }, drafter ? drafter.button(l) : null,
-      h("span", { class: "diff-num" }, l.old || ""), h("span", { class: "diff-num" }, l.new || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l)),
+      h("span", { class: "diff-num" }, l.oldLine || ""), h("span", { class: "diff-num" }, l.newLine || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l)),
     below(l)])]);
   return h("div", { class: "diff-lines" }, h("div", { class: "diff-rows" }, rows));
 }
@@ -208,7 +208,7 @@ function unifiedLines(hunks, drafter, below) {
 // the new.
 function splitLines(hunks, drafter, below) {
   const half = (l, side) => l ? h("div", { class: "diff-half diff-" + l.kind }, drafter && (side === "old") === (l.kind === "removed") ? drafter.button(l) : null,
-    h("span", { class: "diff-num" }, (side === "old" ? l.old : l.new) || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l))
+    h("span", { class: "diff-num" }, (side === "old" ? l.oldLine : l.newLine) || ""), h("span", { class: "diff-sign" }, signs[l.kind]), lineText(l))
     : h("div", { class: "diff-half diff-filler" });
   const row = (old, now) => [h("div", { class: "diff-split-row" }, half(old, "old"), half(now, "new")),
     old && old.kind === "removed" ? below(old) : [], now ? below(now) : []];
@@ -232,8 +232,8 @@ function splitLines(hunks, drafter, below) {
 
 // anchorOf is where line l of file f of diff d is: an added or unchanged line at its number in d's head, a removed one
 // at its number in d's base, where a reviewer saw it.
-const anchorOf = (f, d, l) => l.kind === "removed" ? { sha: d.base, path: f.oldPath || f.path, startLine: l.old, endLine: l.old }
-  : { sha: d.head, path: f.path, startLine: l.new, endLine: l.new };
+const anchorOf = (f, d, l) => l.kind === "removed" ? { sha: d.base, path: f.oldPath || f.path, startLine: l.oldLine, endLine: l.oldLine }
+  : { sha: d.head, path: f.path, startLine: l.newLine, endLine: l.newLine };
 
 // lineDrafter drafts comments on the lines of file f of diff d into drafting's, each anchored where its line is.
 function lineDrafter(f, d, drafting) {

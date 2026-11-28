@@ -117,7 +117,7 @@ func TestSecretAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "get one", viewer: olivia, method: "GET", path: npmPath(""), wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"1"`}},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
-				if got := decode[Secret](t, body); got.Name != "npm" || got.CreatedBy == nil || *got.CreatedBy != f.olivia.User.ID {
+				if got := decode[Secret](t, body); got.Name != "npm" || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID {
 					t.Errorf("got %s", body)
 				}
 			}},

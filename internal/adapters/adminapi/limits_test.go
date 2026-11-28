@@ -63,8 +63,8 @@ func TestOrganizationsUsage(t *testing.T) {
 	check(t, rec, 200, "")
 	for _, o := range decode[struct{ Organizations []Organization }](t, rec.Body.Bytes()).Organizations {
 		want := map[string][2]Usage{
-			"acme":   {{Used: 1, Limit: 0}, {Used: 3 << 20, Limit: 1 << 30}},
-			"globex": {{Used: 0, Limit: 100}, {Used: 0, Limit: 1 << 30}},
+			"acme":   {{Amount: 1, Limit: 0}, {Amount: 3 << 20, Limit: 1 << 30}},
+			"globex": {{Amount: 0, Limit: 100}, {Amount: 0, Limit: 1 << 30}},
 		}[o.Slug]
 		if o.Repositories != want[0] || o.GitData != want[1] {
 			t.Errorf("%s: repositories %+v and Git data %+v, want %+v and %+v", o.Slug, o.Repositories, o.GitData, want[0], want[1])
@@ -84,9 +84,9 @@ func TestGetOrganizationLimits(t *testing.T) {
 		want       [2]OrganizationLimit
 	}{
 		{name: "the installation's", viewer: ada, wantStatus: 200,
-			want: [2]OrganizationLimit{{Installation: 100, Applies: 100}, {Installation: 1 << 30, Applies: 1 << 30}}},
+			want: [2]OrganizationLimit{{Installation: 100, Effective: 100}, {Installation: 1 << 30, Effective: 1 << 30}}},
 		{name: "its own", own: admin.OwnLimits{Overrides: limits.Overrides{GitData: of(0)}, Version: 1, UpdatedAt: now}, viewer: ada, wantStatus: 200,
-			want: [2]OrganizationLimit{{Installation: 100, Applies: 100}, {Own: of(0), Installation: 1 << 30, Applies: 0}}},
+			want: [2]OrganizationLimit{{Installation: 100, Effective: 100}, {Own: of(0), Installation: 1 << 30, Effective: 0}}},
 		{name: "unchanged since the caller's ETag", viewer: ada, noneMatch: true, wantStatus: 304},
 		{name: "an organization that isn't there", viewer: ada, path: "/v1/orgs/initech/limits", wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "not without installation.manage", viewer: olivia, wantStatus: 403, wantCode: "auth.forbidden"},
@@ -118,7 +118,7 @@ func TestGetOrganizationLimits(t *testing.T) {
 
 // sameLimit reports whether a and b say the same.
 func sameLimit(a, b OrganizationLimit) bool {
-	return a.Installation == b.Installation && a.Applies == b.Applies && (a.Own == nil) == (b.Own == nil) && (a.Own == nil || *a.Own == *b.Own)
+	return a.Installation == b.Installation && a.Effective == b.Effective && (a.Own == nil) == (b.Own == nil) && (a.Own == nil || *a.Own == *b.Own)
 }
 
 func TestChangeOrganizationLimits(t *testing.T) {
@@ -172,8 +172,8 @@ func TestChangeOrganizationLimits(t *testing.T) {
 func checkChangedLimits(t *testing.T, f *fixture, rec *httptest.ResponseRecorder, version int64, want limits.Overrides) {
 	t.Helper()
 	got, stored := decode[OrganizationLimits](t, rec.Body.Bytes()), f.store.Limits[f.acme.ID]
-	if !sameLimit(got.Repositories, OrganizationLimit{Own: want.Repositories, Installation: 100, Applies: applies(want.Repositories, 100)}) ||
-		!sameLimit(got.GitData, OrganizationLimit{Own: want.GitData, Installation: 1 << 30, Applies: applies(want.GitData, 1<<30)}) ||
+	if !sameLimit(got.Repositories, OrganizationLimit{Own: want.Repositories, Installation: 100, Effective: applies(want.Repositories, 100)}) ||
+		!sameLimit(got.GitData, OrganizationLimit{Own: want.GitData, Installation: 1 << 30, Effective: applies(want.GitData, 1<<30)}) ||
 		got.UpdatedBy == nil || *got.UpdatedBy != f.ada.User.ID || stored.Version != version {
 		t.Errorf("limits = %+v, stored %+v; want its own %+v", got, stored, want)
 	}

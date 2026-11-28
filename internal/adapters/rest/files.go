@@ -117,7 +117,7 @@ func (a api) GetTree(ctx context.Context, req GetTreeRequestObject) (GetTreeResp
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetTree304Response{Headers: GetTree304ResponseHeaders{ETag: tag}}, nil
 	}
-	body := Tree{Commit: tree.Commit, Path: tree.Path, Sha: tree.SHA, Entries: mapAll(tree.Entries, entry)}
+	body := Tree{CommitSHA: tree.Commit, Path: tree.Path, Sha: tree.SHA, Entries: mapAll(tree.Entries, entry)}
 	if tree.README != nil {
 		readme := fileOf(*tree.README)
 		body.Readme = &readme
@@ -140,9 +140,9 @@ func (a api) GetTreeCommits(ctx context.Context, req GetTreeCommitsRequestObject
 	if err != nil {
 		return nil, codeFail(err)
 	}
-	body := TreeCommits{Commit: last.Commit, Path: last.Path, Count: last.Count, Entries: last.Entries, Commits: mapAll(last.Commits, commit)}
+	body := TreeCommits{CommitSHA: last.Commit, Path: last.Path, Count: last.Count, Entries: last.Entries, Commits: mapAll(last.Commits, commit)}
 	if last.Latest != "" {
-		body.Latest = &last.Latest
+		body.LatestSHA = &last.Latest
 	}
 	tag, err := bodyTag("tree-commits", body, nil)
 	if err != nil {
@@ -168,7 +168,7 @@ func (a api) GetPaths(ctx context.Context, req GetPathsRequestObject) (GetPathsR
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetPaths304Response{Headers: GetPaths304ResponseHeaders{ETag: tag}}, nil
 	}
-	body := Paths{Commit: paths.Commit, Paths: paths.Paths, Truncated: paths.Truncated}
+	body := Paths{CommitSHA: paths.Commit, Paths: paths.Paths, Truncated: paths.Truncated}
 	return GetPaths200JSONResponse{Body: body, Headers: GetPaths200ResponseHeaders{ETag: tag}}, nil
 }
 
@@ -183,7 +183,7 @@ func (a api) GetBlame(ctx context.Context, req GetBlameRequestObject) (GetBlameR
 	if err != nil {
 		return nil, codeFail(err)
 	}
-	body := Blame{Commit: blame.Commit, Path: blame.Path, Commits: mapAll(blame.Commits, commit),
+	body := Blame{CommitSHA: blame.Commit, Path: blame.Path, Commits: mapAll(blame.Commits, commit),
 		Ranges: mapAll(blame.Ranges, func(r code.BlameRange) BlameRange { return BlameRange{Sha: r.SHA, Start: r.Start, Lines: r.Lines} })}
 	tag, err := bodyTag("blame", body, nil)
 	if err != nil {
@@ -223,7 +223,7 @@ func (a api) GetBlob(ctx context.Context, req GetBlobRequestObject) (GetBlobResp
 
 // fileOf is f on the wire: its text unless it is binary, and its HTML when it rendered.
 func fileOf(f code.File) File {
-	out := File{Commit: f.Commit, Path: f.Path, Name: f.Name, Kind: FileKind(f.Kind), Mode: f.Mode, Sha: f.SHA, Size: f.Size,
+	out := File{CommitSHA: f.Commit, Path: f.Path, Name: f.Name, Kind: FileKind(f.Kind), Mode: f.Mode, Sha: f.SHA, Size: f.Size,
 		Binary: f.Binary, Truncated: f.Truncated}
 	if !f.Binary {
 		out.Text = &f.Text

@@ -21,7 +21,7 @@ import { base, me } from "../../lib/state.js";
 // viewer opened last, and follows them.
 const sidebarPath = (org) => "/orgs/" + org.slug + "/issues?limit=5";
 export const nav = { label: "Issues", order: 10, icon: "circle-dot",
-  items: ({ org }) => readTagged(sidebarPath(org)).then(({ data: d, tag }) => ({ count: d.counts.open, items: d.issues.map((i) => issueItem(org, i)),
+  items: ({ org }) => readTagged(sidebarPath(org)).then(({ data: d, tag }) => ({ count: d.counts.openCount, items: d.issues.map((i) => issueItem(org, i)),
     follow: [[sidebarPath(org), tag]] })) };
 export const allowed = (can) => can("issues.read");
 export const crumbs = ({ org, sub }) => sub === "labels" ? [{ label: "Labels" }] : [{ label: "Issues", href: base + org.slug + "/issues" },

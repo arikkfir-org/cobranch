@@ -212,7 +212,7 @@ func parsePod(node *yaml.Node) (json.RawMessage, error) {
 
 // parseWebhook reads where a webhook job posts its runs: an https URL, and the ID of the secret that signs them.
 func parseWebhook(node *yaml.Node) (*jobs.Webhook, error) {
-	if err := onlyKeys(node, "webhook", "url", "signingSecret"); err != nil {
+	if err := onlyKeys(node, "webhook", "url", "signingSecretID"); err != nil {
 		return nil, err
 	}
 	n := valueOf(node, "url")
@@ -226,11 +226,11 @@ func parseWebhook(node *yaml.Node) (*jobs.Webhook, error) {
 	if u, err := url.Parse(raw); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
 		return nil, &SettingsError{Line: n.Line, Message: "url must be an https URL"}
 	}
-	secret := valueOf(node, "signingSecret")
+	secret := valueOf(node, "signingSecretID")
 	if secret == nil {
-		return nil, &SettingsError{Line: node.Line, Message: "webhook needs a signingSecret, a secret's ID"}
+		return nil, &SettingsError{Line: node.Line, Message: "webhook needs a signingSecretID, a secret's ID"}
 	}
-	id, err := uuidOf(secret, "signingSecret must be a secret's ID")
+	id, err := uuidOf(secret, "signingSecretID must be a secret's ID")
 	if err != nil {
 		return nil, err
 	}

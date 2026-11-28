@@ -117,7 +117,7 @@ func commit(c code.Commit) Commit {
 }
 
 func review(r code.Review) Review {
-	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer), Person: r.ByPerson,
+	return Review{Id: r.ID, Sha: r.SHA, State: ReviewState(r.State), Body: r.Body, Html: r.HTML, Reviewer: principal(r.Reviewer), ByPerson: r.ByPerson,
 		SubmittedAt: r.SubmittedAt.UTC()}
 }
 
@@ -149,7 +149,7 @@ func branch(b code.Branch) Branch {
 	if r := b.Requirements; r != nil {
 		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, Ai: r.Reviews.AI}
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -184,7 +184,7 @@ func check(c code.Check) BranchCheck {
 		out.Count, out.Required = &c.Count, &c.Required
 	case code.CheckAI:
 		state := AICheckState(c.AI)
-		out.Ai = &state
+		out.AiState = &state
 		if c.Reason != "" {
 			out.Reason = &c.Reason
 		}
@@ -223,7 +223,7 @@ func (a api) codeList(ctx context.Context, orgSlug, slug string, wait *WaitForCh
 // ListBranches lists the repository's live branches, or 304 while the caller holds them, after waiting for them to
 // change as wait asks.
 func (a api) ListBranches(ctx context.Context, req ListBranchesRequestObject) (ListBranchesResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -247,7 +247,7 @@ func (a api) ListBranches(ctx context.Context, req ListBranchesRequestObject) (L
 // GetBranch finds one of the repository's live branches, with the issue it works on, or 304 while the caller holds
 // it, after waiting for it to change as wait asks. Its ETag starts with its head, which a deletion's If-Match names.
 func (a api) GetBranch(ctx context.Context, req GetBranchRequestObject) (GetBranchResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -321,7 +321,7 @@ func (a api) MergeBranch(ctx context.Context, req MergeBranchRequestObject) (Mer
 	if err != nil {
 		return nil, mergeFail(err)
 	}
-	return MergeBranch200JSONResponse(MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, Commit: mergeResult.Commit}), nil
+	return MergeBranch200JSONResponse(MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, CommitSHA: mergeResult.Commit}), nil
 }
 
 // DeleteBranch deletes a branch for the viewer at the head If-Match names.
@@ -427,7 +427,7 @@ func mergeFail(err error) error {
 // ListCommits lists a page of history, links the next, and answers 304 while the caller holds the page, after waiting
 // for it to change as wait asks.
 func (a api) ListCommits(ctx context.Context, req ListCommitsRequestObject) (ListCommitsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -553,7 +553,7 @@ func (a api) GetCommit(ctx context.Context, req GetCommitRequestObject) (GetComm
 
 // ListAnnotations lists the annotations on one of the repository's commits.
 func (a api) ListAnnotations(ctx context.Context, req ListAnnotationsRequestObject) (ListAnnotationsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +577,7 @@ func (a api) ListAnnotations(ctx context.Context, req ListAnnotationsRequestObje
 // ListReviews lists a page of the reviews submitted of one of the repository's commits, links the next, and answers
 // 304 while the caller holds the page, after waiting for it to change as wait asks.
 func (a api) ListReviews(ctx context.Context, req ListReviewsRequestObject) (ListReviewsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -662,7 +662,7 @@ func (a api) RequestReview(ctx context.Context, req RequestReviewRequestObject) 
 
 // aiReview is the AI reviewer's task for a branch's head as the API shows it.
 func aiReview(r code.AIReview) AIReview {
-	out := AIReview{Task: r.TaskNumber, State: AIReviewState(r.State)}
+	out := AIReview{TaskNumber: r.TaskNumber, State: AIReviewState(r.State)}
 	if r.Reason != "" {
 		out.Reason = &r.Reason
 	}

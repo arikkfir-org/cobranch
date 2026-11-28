@@ -94,7 +94,7 @@ spec:
           # They read the installation's settings, with their ETag.
           wget -qO- --server-response --header "Cookie: $cookie" "$admin/v1/settings" 2>&1 | tee /dev/stderr | grep -qi 'etag: "'
           # They list the identity providers.
-          wget -qO- --header "Cookie: $cookie" "$admin/v1/providers" | tee /dev/stderr | grep -q '"items":\['
+          wget -qO- --header "Cookie: $cookie" "$admin/v1/providers" | tee /dev/stderr | grep -q '"providers":\['
           {{- end }}
           {{- end }}
           {{- if .Values.urls.git }}
@@ -121,7 +121,7 @@ spec:
           # renders it, and its bytes are the commit's.
           tree="$(wget -qO- --header "Cookie: $cookie" "$rest/v1/orgs/acme/repos/website/tree")"
           echo "$tree" >&2
-          echo "$tree" | grep -q "\"commit\":\"$(git -C website rev-parse HEAD)\""
+          echo "$tree" | grep -q "\"commitSHA\":\"$(git -C website rev-parse HEAD)\""
           echo "$tree" | grep -qF '"html":"\u003cp\u003ePushed by helm test'
           wget -qO- --header "Cookie: $cookie" "$rest/v1/orgs/acme/repos/website/raw?path=README.md" | grep -q 'Pushed by helm test'
           # Its history through every parent, which the Git server walks, holds the commit.

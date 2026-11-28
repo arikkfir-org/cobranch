@@ -58,7 +58,7 @@ func (r *mutationResolver) MergeBranch(ctx context.Context, repositoryID string,
 	if err != nil {
 		return nil, mergeFail(ctx, err)
 	}
-	return &MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, Commit: mergeResult.Commit}, nil
+	return &MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, CommitSha: mergeResult.Commit}, nil
 }
 
 // DeleteBranch is the resolver for the deleteBranch field.
@@ -104,14 +104,14 @@ func (r *mutationResolver) RequestReview(ctx context.Context, repositoryID strin
 }
 
 // UpdateViewedFiles is the resolver for the updateViewedFiles field.
-func (r *mutationResolver) UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedTag *string) (*ViewedFiles, error) {
+func (r *mutationResolver) UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
 		return nil, err
 	}
 	tag := code.AnyViewed
-	if expectedTag != nil {
-		tag = *expectedTag
+	if expectedETag != nil {
+		tag = *expectedETag
 	}
 	marks, err := r.Code.UpdateViewed(ctx, v, repoID, branch, tag, viewedChanges(files))
 	if err != nil {
@@ -285,7 +285,7 @@ func (r *repositoryResolver) Tree(ctx context.Context, obj *Repository, ref stri
 	if err != nil {
 		return nil, codeFail(ctx, err, "reading the tree")
 	}
-	out := &Tree{Commit: t.Commit, Path: t.Path, Sha: t.SHA, Entries: mapAll(t.Entries, entry)}
+	out := &Tree{CommitSha: t.Commit, Path: t.Path, Sha: t.SHA, Entries: mapAll(t.Entries, entry)}
 	if t.README != nil {
 		out.Readme = file(*t.README)
 	}
@@ -315,7 +315,7 @@ func (r *repositoryResolver) Paths(ctx context.Context, obj *Repository, ref str
 	if err != nil {
 		return nil, codeFail(ctx, err, "reading the tree's paths")
 	}
-	return &Paths{Commit: paths.Commit, Paths: paths.Paths, Truncated: paths.Truncated}, nil
+	return &Paths{CommitSha: paths.Commit, Paths: paths.Paths, Truncated: paths.Truncated}, nil
 }
 
 // Blob is the resolver for the blob field.
@@ -373,7 +373,7 @@ func (r *repositoryResolver) BranchDiffCounts(ctx context.Context, obj *Reposito
 	case err != nil:
 		return nil, codeFail(ctx, err, "counting the branch's diff")
 	}
-	return &DiffCounts{Base: optional(c.Base), BaseTip: optional(c.BaseTip), Head: c.Head, Files: c.Files, Additions: c.Additions,
+	return &DiffCounts{Base: optional(c.Base), BaseTip: optional(c.BaseTip), Head: c.Head, FileCount: c.Files, Additions: c.Additions,
 		Deletions: c.Deletions}, nil
 }
 

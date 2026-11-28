@@ -362,7 +362,7 @@ func ValidateTask(in TaskInput) (TaskInput, error) {
 	case hasBranch && in.RepoID == uuid.Nil:
 		return in, invalid("branch", "task.branch_invalid", "a branch takes its repository")
 	case in.ThreadID != uuid.Nil && !hasBranch:
-		return in, invalid("threadId", "task.thread_invalid", "a thread takes its branch")
+		return in, invalid("threadID", "task.thread_invalid", "a thread takes its branch")
 	}
 	return in, nil
 }

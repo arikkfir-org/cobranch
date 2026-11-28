@@ -254,7 +254,7 @@ sequenceDiagram
     participant PG as PostgreSQL
     Tab->>REST: GET /me/organizations
     REST-->>Tab: 200, the list and its ETag
-    Tab->>REST: GET /me/organizations?wait=15, If-None-Match: the ETag
+    Tab->>REST: GET /me/organizations?waitSeconds=15, If-None-Match: the ETag
     REST->>PG: LISTEN cobranch_organizations (one connection per server)
     Note over PG: elsewhere: an organization created, joined, left, renamed or deleted, a role granted or revoked
     PG-->>REST: NOTIFY naming the principal or the organization
@@ -275,7 +275,7 @@ tab, through the API or by accepting an invitation stayed out of the organizatio
   the viewer or one of the viewer's organizations. A follower also reads once a minute, for a notification lost while
   the listener reconnected.
 - **REST waits on the list's ETag.** `GET /me/organizations` carries a strong ETag of what it answers, the viewer's
-  permissions at each organization included; with `If-None-Match` and `wait` (at most 15 seconds, as the chats' updates)
+  permissions at each organization included; with `If-None-Match` and `waitSeconds` (at most 15 seconds, as the chats' updates)
   it answers once the list differs, or 304. GraphQL's subscription `organizations` sends the list, then each change.
 - **The Console follows while it shows.** A tab out of sight stops asking, and its first ask on showing again answers at
   once with what changed meanwhile. A page that changes the list itself (creating, renaming, deleting) reads it again at

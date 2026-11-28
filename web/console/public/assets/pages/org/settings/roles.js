@@ -16,7 +16,7 @@ const sectionHeader = (title, description, action) => h("header", { class: "sect
   h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, title), h("p", { class: "section-header-description" }, description)), action || null);
 
 // holdersLabel is how many hold a role at the organization, as its row says it.
-const holdersLabel = (r) => r.holders ? plural(r.holders, "holder") : "Nobody yet";
+const holdersLabel = (r) => r.holderCount ? plural(r.holderCount, "holder") : "Nobody yet";
 
 // byWeight orders the built-in roles first, those that hold most first, then the organization's own by name.
 const byWeight = (a, b) => b.builtIn - a.builtIn || (a.builtIn ? b.permissions.length - a.permissions.length : 0) || a.name.localeCompare(b.name);
@@ -38,9 +38,9 @@ async function showRoles(org, main, can, actions, open = null) {
     onclick: () => defineRole(org, labels, (newRole) => redraw(newRole.id)) }, icon("plus"), "New role") : "");
 
   const row = (r) => {
-    const mayDelete = !r.holders && r.id !== org.membershipRoleId;
+    const mayDelete = !r.holderCount && r.id !== org.membershipRoleId;
     const reason = r.id === org.membershipRoleId ? "Everyone who joins gets it: pick another membership role first."
-      : r.holders ? "Revoke it from everyone who holds it first." : "Delete " + r.name;
+      : r.holderCount ? "Revoke it from everyone who holds it first." : "Delete " + r.name;
     const ghost = (label, onclick, glyph, attrs = {}) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick, ...attrs }, glyph ? icon(glyph) : null, label);
     return h("div", { class: "card-row", "aria-selected": String(r.id === open) },
       icon("users"),
