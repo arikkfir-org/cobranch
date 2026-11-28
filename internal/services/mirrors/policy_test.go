@@ -45,8 +45,8 @@ func TestPolicy(t *testing.T) {
 }
 
 // TestMirrorsUnderPolicy checks that the installation's policy holds a repository's mirrors: none is added, synced or
-// resumed while it forbids them, none is added on, or aimed at, a host it doesn't list, and a repository keeps only as
-// many as it says.
+// resumed while it forbids them, none is added on, or aimed at, a host it doesn't list, while one already there syncs
+// and is resumed, and a repository keeps only as many as it says.
 func TestMirrorsUnderPolicy(t *testing.T) {
 	t.Parallel()
 	elsewhere := "https://code.example.com/w.git"
@@ -69,6 +69,9 @@ func TestMirrorsUnderPolicy(t *testing.T) {
 		{name: "one is added on a listed host", policy: mirrors.Policy{Hosts: []string{"code.example.com"}}, do: add},
 		{name: "none is aimed at a host that isn't listed", policy: mirrors.Policy{Hosts: []string{"git.example.com"}}, do: change,
 			patch: mirrors.Patch{URL: &elsewhere}, want: mirrors.ErrHostRefused},
+		{name: "one on a host no longer listed syncs now", policy: mirrors.Policy{Hosts: []string{"code.example.com"}}, do: sync},
+		{name: "one on a host no longer listed is resumed", policy: mirrors.Policy{Hosts: []string{"code.example.com"}}, do: change, from: paused,
+			patch: mirrors.Patch{State: &active}},
 		{name: "a repository keeps as many as the policy says", policy: mirrors.Policy{MaxPerRepository: 1}, do: add, want: mirrors.ErrTooMany},
 	}
 	for _, tt := range tests {
