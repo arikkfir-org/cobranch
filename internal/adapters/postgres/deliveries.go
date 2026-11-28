@@ -411,7 +411,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 		return env, "", fmt.Errorf("making an ID: %w", err)
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
-		TargetID: targetID, Branch: d.branch, Cluster: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels})
+		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
 }
 

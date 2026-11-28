@@ -13,7 +13,7 @@ import (
 
 const headAuthors = `-- name: HeadAuthors :many
 SELECT c.sha, c.author_id, p.pusher_id
-FROM commits c JOIN pushes p ON p.id = c.first_push
+FROM commits c JOIN pushes p ON p.id = c.first_push_id
 WHERE c.repo_id = $1 AND c.sha = ANY ($2::text[])
 `
 

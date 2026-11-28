@@ -170,7 +170,7 @@ func pageChanges() []settingsChange {
 			return []uuid.UUID{f.acme.ID}
 		}},
 		{name: "a repository's Git data grown", change: func(ctx context.Context, t *testing.T, f *settingsFixture) []uuid.UUID {
-			_, err := f.pool.Exec(ctx, "INSERT INTO packs (repo_id, org_id, name, upload, size, objects) VALUES ($1, $2, 'pack-1', $3, 10, 1)",
+			_, err := f.pool.Exec(ctx, "INSERT INTO packs (repo_id, org_id, name, upload_id, size, object_count) VALUES ($1, $2, 'pack-1', $3, 10, 1)",
 				f.website.ID, f.acme.ID, uuid.New())
 			must(t, err)
 			return []uuid.UUID{f.acme.ID, f.website.ID}
@@ -235,7 +235,7 @@ func TestBranchIssuesNotify(t *testing.T) {
 		name string
 		sql  string
 	}{
-		{"a branch linked", "INSERT INTO branch_issues (branch_id, org_id, linked_by) VALUES ($1, $2, 'hand')"},
+		{"a branch linked", "INSERT INTO branch_issues (branch_id, org_id, link_method) VALUES ($1, $2, 'hand')"},
 		{"a branch unlinked", "DELETE FROM branch_issues WHERE branch_id = $1 AND org_id = $2"},
 	} {
 		t.Run(step.name, func(t *testing.T) {
@@ -264,7 +264,7 @@ func TestEnvironmentObjectsNotify(t *testing.T) {
 		_, err := f.pool.Exec(context.Background(), q.sql, q.args...)
 		must(t, err)
 	}
-	hearNotified(t, f, "UPDATE environment_objects SET health = 'healthy', ready = '1/1' WHERE environment_id = $1", []any{env}, f.acme.ID, f.website.ID)
+	hearNotified(t, f, "UPDATE environment_objects SET health = 'healthy', readiness = '1/1' WHERE environment_id = $1", []any{env}, f.acme.ID, f.website.ID)
 }
 
 // hearNotified listens on channel cobranch_changes, runs the change sql makes with args, and checks that the channel then

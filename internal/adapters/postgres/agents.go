@@ -81,7 +81,7 @@ func agent(a queries.Agent, creator, repoSlug *string) (agents.Agent, error) {
 		BuiltIn: a.BuiltIn, Purpose: orEmpty(a.Purpose), CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt, Version: a.Version,
 		Image: a.Image, Secrets: map[string]uuid.UUID{}, Cap: usd(a.Cap), RetiredAt: a.RetiredAt}
 	if a.RepoID != nil {
-		out.RepoID, out.RepoSlug, out.Permissions, out.Line = *a.RepoID, orEmpty(repoSlug), a.Permissions, int(a.Line)
+		out.RepoID, out.RepoSlug, out.Permissions, out.Line = *a.RepoID, orEmpty(repoSlug), a.Permissions, int(a.DeclarationLine)
 	}
 	if a.CreatedBy != nil && creator != nil {
 		out.CreatedBy = &agents.Principal{ID: *a.CreatedBy, DisplayName: *creator}
@@ -345,9 +345,9 @@ func zero(at *time.Time) time.Time {
 // Tasks lists a page of at most limit of the organization's tasks, newest first, that match the filter, either name
 // no repository or one of readable, and are of none of the kinds in hidden (agents.Store).
 func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFilter, readable []uuid.UUID, hidden []string, limit int) ([]agents.Task, error) {
-	p := queries.TasksParams{OrgID: orgID, States: make([]string, 0, len(f.States)), ReadableRepoIds: readable, HiddenKinds: hidden, Lim: int32(min(limit, agents.MaxPage+1))} //nolint:gosec // a page is small
-	if p.ReadableRepoIds == nil {
-		p.ReadableRepoIds = []uuid.UUID{}
+	p := queries.TasksParams{OrgID: orgID, States: make([]string, 0, len(f.States)), ReadableRepoIDs: readable, HiddenKinds: hidden, Lim: int32(min(limit, agents.MaxPage+1))} //nolint:gosec // a page is small
+	if p.ReadableRepoIDs == nil {
+		p.ReadableRepoIDs = []uuid.UUID{}
 	}
 	if p.HiddenKinds == nil {
 		p.HiddenKinds = []string{}

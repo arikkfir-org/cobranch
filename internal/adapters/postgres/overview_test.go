@@ -42,8 +42,8 @@ func seedOverview(t *testing.T, f *agentFixture) {
 	exec(ctx, t, f.pool, `INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, definition, state, started_at, ended_at)
 		VALUES ($1, $2, $3, 1, $4, $5, 'refs/heads/main', '{}', '{}', 'succeeded', $6, $7)`,
 		uuid.New(), f.acme.ID, f.website.ID, job, shaA, at(12), at(12).Add(90*time.Second))
-	exec(ctx, t, f.pool, "UPDATE pushes SET committed_at = $2, merged = '[]' WHERE repo_id = $1", f.website.ID, at(9))
-	exec(ctx, t, f.pool, `UPDATE pushes SET merged = '[{"branch": "feature"}]' WHERE id = $1`, f.second.ID)
+	exec(ctx, t, f.pool, "UPDATE pushes SET committed_at = $2, merged_heads = '[]' WHERE repo_id = $1", f.website.ID, at(9))
+	exec(ctx, t, f.pool, `UPDATE pushes SET merged_heads = '[{"branch": "feature"}]' WHERE id = $1`, f.second.ID)
 	for name, status := range map[string]string{"feature": "ready", "stray": "blocked"} {
 		exec(ctx, t, f.pool, "UPDATE branches SET status = $1 WHERE repo_id = $2 AND name = $3 AND deleted_at IS NULL", status, f.website.ID, name)
 	}

@@ -179,7 +179,7 @@ func (s *TaskPodStore) Active(ctx context.Context) ([]taskrunner.ActiveTask, err
 	out := make([]taskrunner.ActiveTask, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, taskrunner.ActiveTask{ID: r.ID, OrgID: r.OrgID, Number: r.Number, State: agents.TaskState(r.State), StartedAt: r.StartedAt,
-			Pod: int(r.Attempt), PodStartedAt: r.PodStartedAt, TokenAt: r.TokenAt, StateAt: r.StateAt, Stopped: r.Stopped, Stops: int(r.Stops),
+			Pod: int(r.Attempt), PodStartedAt: r.PodStartedAt, TokenAt: r.TokenAt, StateAt: r.StateAt, Stopped: r.Stopped, Stops: int(r.StopCount),
 			Answered: r.Answered})
 	}
 	return out, nil

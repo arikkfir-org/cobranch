@@ -7,7 +7,7 @@
 SELECT sqlc.embed(o), (SELECT count(*) FROM memberships m WHERE m.org_id = o.id) AS members,
     (SELECT count(*) FROM repositories r WHERE r.org_id = o.id) AS repositories,
     (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = o.id AND p.state = 'active')::bigint AS git_data,
-    l.repositories AS own_repositories, l.git_data AS own_git_data
+    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data
 FROM organizations o
 LEFT JOIN organization_limits l ON l.org_id = o.id
 WHERE o.deleting_at IS NULL AND (sqlc.narg(after)::uuid IS NULL OR o.id < sqlc.narg(after)::uuid)

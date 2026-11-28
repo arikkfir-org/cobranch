@@ -86,8 +86,8 @@ INSERT INTO issue_labels (issue_id, label_id) SELECT $1, unnest($2::uuid[]) ON C
 `
 
 // LabelIssue puts the labels on an issue; those it carries already stay.
-func (q *Queries) LabelIssue(ctx context.Context, issueID uuid.UUID, labelIds []uuid.UUID) error {
-	_, err := q.db.Exec(ctx, labelIssue, issueID, labelIds)
+func (q *Queries) LabelIssue(ctx context.Context, issueID uuid.UUID, labelIDs []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, labelIssue, issueID, labelIDs)
 	return err
 }
 
@@ -181,8 +181,8 @@ DELETE FROM issue_labels WHERE issue_id = $1 AND NOT (label_id = ANY ($2::uuid[]
 `
 
 // UnlabelIssue takes every label but those named off an issue.
-func (q *Queries) UnlabelIssue(ctx context.Context, issueID uuid.UUID, labelIds []uuid.UUID) error {
-	_, err := q.db.Exec(ctx, unlabelIssue, issueID, labelIds)
+func (q *Queries) UnlabelIssue(ctx context.Context, issueID uuid.UUID, labelIDs []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unlabelIssue, issueID, labelIDs)
 	return err
 }
 

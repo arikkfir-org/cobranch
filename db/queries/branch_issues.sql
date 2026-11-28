@@ -19,7 +19,7 @@ WHERE i.id = $1;
 -- IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
 -- repositories, their status as requests to merge and how they were linked.
 -- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.deleted_at, l.linked_by, l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.deleted_at, l.link_method, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
@@ -29,7 +29,7 @@ ORDER BY b.deleted_at IS NOT NULL, r.slug, b.name, b.created_at DESC;
 -- LinkedLiveBranch finds a live branch of an organization's repository by name, with its repository and its link, if
 -- any.
 -- name: LinkedLiveBranch :one
-SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.linked_by
+SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
 FROM branches b
     JOIN repositories r ON r.id = b.repo_id
     LEFT JOIN branch_issues l ON l.branch_id = b.id
@@ -44,12 +44,12 @@ FOR UPDATE OF b;
 
 -- SetBranchIssue links a branch to an issue, or unlinks it for none, in place of any link it had.
 -- name: SetBranchIssue :exec
-INSERT INTO branch_issues (branch_id, org_id, issue_id, linked_by) VALUES (@branch_id, @org_id, sqlc.narg(issue_id), @linked_by)
-ON CONFLICT (branch_id) DO UPDATE SET issue_id = excluded.issue_id, linked_by = excluded.linked_by, linked_at = now();
+INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES (@branch_id, @org_id, sqlc.narg(issue_id), @link_method)
+ON CONFLICT (branch_id) DO UPDATE SET issue_id = excluded.issue_id, link_method = excluded.link_method, linked_at = now();
 
 -- LinkBranchByName links a branch that has no link to an issue its name names: no row when it has one meanwhile.
 -- name: LinkBranchByName :execrows
-INSERT INTO branch_issues (branch_id, org_id, issue_id, linked_by) VALUES ($1, $2, $3, 'name') ON CONFLICT (branch_id) DO NOTHING;
+INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES ($1, $2, $3, 'name') ON CONFLICT (branch_id) DO NOTHING;
 
 -- UnlinkedPushBranches lists the live branches of a push's repository that have no link and that the push created,
 -- moved or merged, with their repositories and their organization's issue key.
@@ -59,7 +59,7 @@ WITH pushed AS (
     FROM pushes p, jsonb_array_elements(p.ref_updates) u
     WHERE p.id = @push_id AND starts_with(u ->> 'name', 'refs/heads/')
     UNION
-    SELECT m ->> 'branch' FROM pushes p, jsonb_array_elements(p.merged) m WHERE p.id = @push_id
+    SELECT m ->> 'branch' FROM pushes p, jsonb_array_elements(p.merged_heads) m WHERE p.id = @push_id
 )
 SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, o.issue_key
 FROM branches b

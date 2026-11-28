@@ -143,9 +143,9 @@ SELECT r.id, r.slug, x.commits, x.merged, x.tasks, x.spent, x.job_minutes, x.job
 FROM repositories r
 CROSS JOIN LATERAL (
     SELECT
-        (SELECT count(*) FROM pushes p JOIN commits c ON c.first_push = p.id
+        (SELECT count(*) FROM pushes p JOIN commits c ON c.first_push_id = p.id
          WHERE p.repo_id = r.id AND p.committed_at >= $1 AND p.committed_at < $2)::bigint AS commits,
-        (SELECT coalesce(sum(jsonb_array_length(p.merged)), 0) FROM pushes p
+        (SELECT coalesce(sum(jsonb_array_length(p.merged_heads)), 0) FROM pushes p
          WHERE p.repo_id = r.id AND p.committed_at >= $1 AND p.committed_at < $2)::bigint AS merged,
         (SELECT count(*) FROM agent_tasks t
          WHERE t.org_id = $3 AND t.repo_id = r.id AND t.created_at >= $1 AND t.created_at < $2)::bigint AS tasks,

@@ -251,7 +251,7 @@ func (s *RunStore) QueueSlot(ctx context.Context, repoID uuid.UUID, job string, 
 		if err != nil {
 			return fmt.Errorf("reading the repository: %w", err)
 		}
-		_, err = q.InsertScheduleSlot(ctx, queries.InsertScheduleSlotParams{RepoID: repoID, Job: job, Slot: slot, OrgID: repo.OrgID})
+		_, err = q.InsertScheduleSlot(ctx, queries.InsertScheduleSlotParams{RepoID: repoID, JobName: job, Slot: slot, OrgID: repo.OrgID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}

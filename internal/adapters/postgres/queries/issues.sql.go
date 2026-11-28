@@ -181,7 +181,7 @@ type IssueCountsParams struct {
 	OrgID      uuid.UUID
 	AssigneeID *uuid.UUID
 	RepoID     *uuid.UUID
-	LabelIds   []uuid.UUID
+	LabelIDs   []uuid.UUID
 	Pattern    string
 	Number     int32
 }
@@ -199,7 +199,7 @@ func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (Issue
 		arg.OrgID,
 		arg.AssigneeID,
 		arg.RepoID,
-		arg.LabelIds,
+		arg.LabelIDs,
 		arg.Pattern,
 		arg.Number,
 	)
@@ -334,7 +334,7 @@ type ListIssuesParams struct {
 	States     []string
 	AssigneeID *uuid.UUID
 	RepoID     *uuid.UUID
-	LabelIds   []uuid.UUID
+	LabelIDs   []uuid.UUID
 	Pattern    string
 	Number     int32
 	Below      int32
@@ -365,7 +365,7 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 		arg.States,
 		arg.AssigneeID,
 		arg.RepoID,
-		arg.LabelIds,
+		arg.LabelIDs,
 		arg.Pattern,
 		arg.Number,
 		arg.Below,

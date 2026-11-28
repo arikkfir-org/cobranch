@@ -6,20 +6,20 @@
 SELECT lo_from_bytea(0, @data::bytea)::oid AS content;
 
 -- name: AppendLargeObject :exec
-SELECT lo_put(@content::oid, @offset_at::bigint, @data::bytea);
+SELECT lo_put(@content_oid::oid, @offset_at::bigint, @data::bytea);
 
 -- ReadLargeObject reads up to length bytes of a large object from offset; fewer at its end.
 -- name: ReadLargeObject :one
-SELECT lo_get(@content::oid, @offset_at::bigint, @length::int)::bytea AS data;
+SELECT lo_get(@content_oid::oid, @offset_at::bigint, @length::int)::bytea AS data;
 
 -- PutBlob names a large object by key, replacing the object the key named, whose large object trigger blobs_unlink
 -- then deletes.
 -- name: PutBlob :exec
-INSERT INTO blobs (key, content, size, md5, content_type, cache_control, content_disposition, content_encoding,
+INSERT INTO blobs (key, content_oid, size, md5, content_type, cache_control, content_disposition, content_encoding,
     content_language, metadata)
-VALUES (@key, @content, @size, @md5, @content_type, @cache_control, @content_disposition, @content_encoding,
+VALUES (@key, @content_oid, @size, @md5, @content_type, @cache_control, @content_disposition, @content_encoding,
     @content_language, @metadata)
-ON CONFLICT (key) DO UPDATE SET content = EXCLUDED.content, size = EXCLUDED.size, md5 = EXCLUDED.md5,
+ON CONFLICT (key) DO UPDATE SET content_oid = EXCLUDED.content_oid, size = EXCLUDED.size, md5 = EXCLUDED.md5,
     content_type = EXCLUDED.content_type, cache_control = EXCLUDED.cache_control,
     content_disposition = EXCLUDED.content_disposition, content_encoding = EXCLUDED.content_encoding,
     content_language = EXCLUDED.content_language, metadata = EXCLUDED.metadata, written_at = now();
@@ -27,9 +27,9 @@ ON CONFLICT (key) DO UPDATE SET content = EXCLUDED.content, size = EXCLUDED.size
 -- AddBlob names a large object by key unless the key names one already, and reports whether it did.
 -- name: AddBlob :one
 WITH added AS (
-    INSERT INTO blobs (key, content, size, md5, content_type, cache_control, content_disposition, content_encoding,
+    INSERT INTO blobs (key, content_oid, size, md5, content_type, cache_control, content_disposition, content_encoding,
         content_language, metadata)
-    VALUES (@key, @content, @size, @md5, @content_type, @cache_control, @content_disposition, @content_encoding,
+    VALUES (@key, @content_oid, @size, @md5, @content_type, @cache_control, @content_disposition, @content_encoding,
         @content_language, @metadata)
     ON CONFLICT (key) DO NOTHING
     RETURNING 1

@@ -212,7 +212,7 @@ func TestAIRequirementMigration(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
 	ctx := context.Background()
-	_, err := f.pool.Exec(ctx, `INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, ai)
+	_, err := f.pool.Exec(ctx, `INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, requires_ai_review)
 		VALUES ($1, 'main', $2, '{}', false, true)`, f.website.ID, f.acme.ID)
 	if err == nil || !strings.Contains(err.Error(), "merge_requirements_ai_reviews") {
 		t.Errorf("requiring the AI reviewer's approval without reviews = %v, want the check to refuse it", err)

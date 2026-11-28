@@ -13,7 +13,7 @@ SELECT organizations_per_user, repositories_per_organization, git_data_per_organ
 -- OrganizationLimits reads the organization's own limits, NULL where it takes the installation's; no row for an
 -- organization without any.
 -- name: OrganizationLimits :one
-SELECT repositories, git_data FROM organization_limits WHERE org_id = $1;
+SELECT max_repositories, max_git_data_bytes FROM organization_limits WHERE org_id = $1;
 
 -- CountRepositories counts the organization's repositories.
 -- name: CountRepositories :one
@@ -33,8 +33,8 @@ SELECT * FROM organization_limits WHERE org_id = $1;
 
 -- InsertOwnLimits writes an organization's first own limits, by who; no row when another change wrote them first.
 -- name: InsertOwnLimits :one
-INSERT INTO organization_limits (org_id, repositories, git_data, updated_at, updated_by)
-VALUES (@org_id, sqlc.narg(repositories), sqlc.narg(git_data), @updated_at, @updated_by)
+INSERT INTO organization_limits (org_id, max_repositories, max_git_data_bytes, updated_at, updated_by)
+VALUES (@org_id, sqlc.narg(max_repositories), sqlc.narg(max_git_data_bytes), @updated_at, @updated_by)
 ON CONFLICT (org_id) DO NOTHING
 RETURNING *;
 
@@ -42,7 +42,7 @@ RETURNING *;
 -- read: then it changes no row.
 -- name: ChangeOwnLimits :one
 UPDATE organization_limits
-SET repositories = sqlc.narg(repositories), git_data = sqlc.narg(git_data), updated_at = @updated_at, updated_by = @updated_by
+SET max_repositories = sqlc.narg(max_repositories), max_git_data_bytes = sqlc.narg(max_git_data_bytes), updated_at = @updated_at, updated_by = @updated_by
 WHERE org_id = @org_id AND version = @version
 RETURNING *;
 

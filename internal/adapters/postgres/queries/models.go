@@ -12,26 +12,26 @@ import (
 )
 
 type Agent struct {
-	PrincipalID  uuid.UUID
-	OrgID        uuid.UUID
-	Name         string
-	Description  string
-	Instructions string
-	BuiltIn      bool
-	CreatedBy    *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	Version      int64
-	Provider     *string
-	Model        *string
-	Secrets      []byte
-	Purpose      *string
-	Cap          *int64
-	Image        string
-	RepoID       *uuid.UUID
-	Permissions  []string
-	Line         int32
-	RetiredAt    *time.Time
+	PrincipalID     uuid.UUID
+	OrgID           uuid.UUID
+	Name            string
+	Description     string
+	Instructions    string
+	BuiltIn         bool
+	CreatedBy       *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Version         int64
+	Provider        *string
+	Model           *string
+	Secrets         []byte
+	Purpose         *string
+	Cap             *int64
+	Image           string
+	RepoID          *uuid.UUID
+	Permissions     []string
+	DeclarationLine int32
+	RetiredAt       *time.Time
 }
 
 type AgentTask struct {
@@ -88,7 +88,7 @@ type Annotation struct {
 
 type Blob struct {
 	Key                []byte
-	Content            pgtype.Uint32
+	ContentOID         pgtype.Uint32
 	Size               int64
 	Md5                []byte
 	ContentType        string
@@ -153,7 +153,7 @@ type Commit struct {
 	CommittedAt    time.Time
 	CommitterZone  string
 	Signature      string
-	FirstPush      uuid.UUID
+	FirstPushID    uuid.UUID
 }
 
 type Credential struct {
@@ -200,11 +200,11 @@ type Environment struct {
 	RepoID          uuid.UUID
 	TargetID        uuid.UUID
 	Branch          string
-	Cluster         *uuid.UUID
+	ClusterSecretID *uuid.UUID
 	Namespace       string
 	Revision        *string
 	SyncedAt        *time.Time
-	Sync            string
+	SyncStatus      string
 	Health          string
 	Paused          bool
 	CreatedAt       time.Time
@@ -225,7 +225,7 @@ type EnvironmentObject struct {
 	DeliveryID    *uuid.UUID
 	Health        string
 	Message       string
-	Ready         string
+	Readiness     string
 	CreatedAt     *time.Time
 }
 
@@ -398,12 +398,12 @@ type Organization struct {
 }
 
 type OrganizationLimit struct {
-	OrgID        uuid.UUID
-	Repositories *int64
-	GitData      *int64
-	Version      int64
-	UpdatedAt    time.Time
-	UpdatedBy    *uuid.UUID
+	OrgID           uuid.UUID
+	MaxRepositories *int64
+	MaxGitDataBytes *int64
+	Version         int64
+	UpdatedAt       time.Time
+	UpdatedBy       *uuid.UUID
 }
 
 type Preference struct {

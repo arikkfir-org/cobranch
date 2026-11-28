@@ -13,7 +13,7 @@ import (
 )
 
 const commitsAt = `-- name: CommitsAt :many
-SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push, a.display_name AS author_display_name, m.display_name AS committer_display_name
+SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, a.display_name AS author_display_name, m.display_name AS committer_display_name
 FROM commits c
 LEFT JOIN principals a ON a.id = c.author_id
 LEFT JOIN principals m ON m.id = c.committer_id
@@ -55,7 +55,7 @@ func (q *Queries) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []string
 			&i.Commit.CommittedAt,
 			&i.Commit.CommitterZone,
 			&i.Commit.Signature,
-			&i.Commit.FirstPush,
+			&i.Commit.FirstPushID,
 			&i.AuthorDisplayName,
 			&i.CommitterDisplayName,
 		); err != nil {
@@ -149,7 +149,7 @@ WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower($2::text)) > 0 AS matched) m
     WHERE line.found < $4::int
 )
-SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push, a.display_name AS author_display_name, m.display_name AS committer_display_name
+SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, a.display_name AS author_display_name, m.display_name AS committer_display_name
 FROM line
 JOIN commits c ON c.repo_id = $1 AND c.sha = line.sha
 LEFT JOIN principals a ON a.id = c.author_id
@@ -207,7 +207,7 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 			&i.Commit.CommittedAt,
 			&i.Commit.CommitterZone,
 			&i.Commit.Signature,
-			&i.Commit.FirstPush,
+			&i.Commit.FirstPushID,
 			&i.AuthorDisplayName,
 			&i.CommitterDisplayName,
 		); err != nil {
@@ -223,7 +223,7 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 
 const liveBranch = `-- name: LiveBranch :one
 SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.ai AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
@@ -298,7 +298,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 
 const liveBranches = `-- name: LiveBranches :many
 SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.ai AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
@@ -391,7 +391,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 
 const openBranchesIn = `-- name: OpenBranchesIn :many
 SELECT b.repo_id, rp.slug AS repo_slug, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
-    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.ai AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
+    r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,

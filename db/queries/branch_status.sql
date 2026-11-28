@@ -8,34 +8,34 @@ SELECT id FROM branches WHERE repo_id = $1 AND deleted_at IS NULL ORDER BY id FO
 DELETE FROM merge_requirements WHERE repo_id = $1;
 
 -- name: InsertMergeRequirements :batchexec
-INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, ai)
-VALUES (@repo_id, @branch, @org_id, @annotations, @linear_history, sqlc.narg(approvals), @ai);
+INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, requires_ai_review)
+VALUES (@repo_id, @branch, @org_id, @annotations, @linear_history, sqlc.narg(approvals), @requires_ai_review);
 
 -- MergeRequirementsOf finds what a merge into a repository's branch needs: none when /cobranch.yaml names no such
 -- branch.
 -- name: MergeRequirementsOf :one
-SELECT annotations, linear_history, approvals, ai FROM merge_requirements WHERE repo_id = $1 AND branch = $2;
+SELECT annotations, linear_history, approvals, requires_ai_review FROM merge_requirements WHERE repo_id = $1 AND branch = $2;
 
 -- SetBranchFacts stores what a push's objects say of a live branch against its base, and has it wait for the push,
 -- when the push moved it or its base (force), or the facts changed, or none were stored before.
 -- name: SetBranchFacts :batchexec
 UPDATE branches SET base = @base::text, ahead = @ahead::integer, behind = @behind::integer, merges = sqlc.narg(merges)::integer,
-    status = 'processing', waits_for = @push_id::uuid
+    status = 'processing', pending_push_id = @push_id::uuid
 WHERE repo_id = @repo_id AND name = @name AND deleted_at IS NULL
   AND (@force::boolean OR status IS NULL OR ahead IS DISTINCT FROM @ahead::integer OR behind IS DISTINCT FROM @behind::integer
        OR merges IS DISTINCT FROM sqlc.narg(merges)::integer);
 
 -- BranchesWaitingFor lists the live branches that wait for a push, by ID, locked until the transaction ends.
 -- name: BranchesWaitingFor :many
-SELECT id, repo_id, name, head, base, ahead, behind, merges, waits_for, merged_head FROM branches
-WHERE waits_for = $1 AND deleted_at IS NULL
+SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
+WHERE pending_push_id = $1 AND deleted_at IS NULL
 ORDER BY id
 FOR UPDATE;
 
 -- BranchesAt lists a repository's live branches whose head is a commit and that have a base, by ID, locked until the
 -- transaction ends.
 -- name: BranchesAt :many
-SELECT id, repo_id, name, head, base, ahead, behind, merges, waits_for, merged_head FROM branches
+SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
 WHERE repo_id = $1 AND head = $2 AND deleted_at IS NULL AND base IS NOT NULL
 ORDER BY id
 FOR UPDATE;
@@ -43,14 +43,14 @@ FOR UPDATE;
 -- BranchesRequiringAI lists an organization's live branches whose base requires the AI reviewer's approval, but those
 -- that wait for the push worker, by ID, locked until the transaction ends.
 -- name: BranchesRequiringAI :many
-SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.waits_for, b.merged_head FROM branches b
-JOIN merge_requirements m ON m.repo_id = b.repo_id AND m.branch = b.base AND m.ai
-WHERE m.org_id = $1 AND b.deleted_at IS NULL AND b.waits_for IS NULL
+SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head FROM branches b
+JOIN merge_requirements m ON m.repo_id = b.repo_id AND m.branch = b.base AND m.requires_ai_review
+WHERE m.org_id = $1 AND b.deleted_at IS NULL AND b.pending_push_id IS NULL
 ORDER BY b.id
 FOR UPDATE OF b;
 
 -- name: SetBranchStatus :exec
-UPDATE branches SET status = @status::text, checks = @checks, waits_for = NULL WHERE id = @id;
+UPDATE branches SET status = @status::text, checks = @checks, pending_push_id = NULL WHERE id = @id;
 
 -- RecordMerge records a merge of a branch into its base, at the head merged, onto the base's tip before the push,
 -- for the pusher, at when Cobranch recorded the push: the branch the push's transaction found by its ID, deleted since

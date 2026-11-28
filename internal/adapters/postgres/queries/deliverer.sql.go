@@ -25,24 +25,24 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug
 `
 
 type ClaimDeliveryRow struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	RepoID        uuid.UUID
-	Number        int64
-	EnvironmentID uuid.UUID
-	Kind          string
-	Sha           string
-	TargetID      uuid.UUID
-	Branch        string
-	Cluster       *uuid.UUID
-	Namespace     string
-	TargetName    string
-	RepoSlug      string
-	OrgSlug       string
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	RepoID          uuid.UUID
+	Number          int64
+	EnvironmentID   uuid.UUID
+	Kind            string
+	Sha             string
+	TargetID        uuid.UUID
+	Branch          string
+	ClusterSecretID *uuid.UUID
+	Namespace       string
+	TargetName      string
+	RepoSlug        string
+	OrgSlug         string
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
@@ -61,7 +61,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.Sha,
 		&i.TargetID,
 		&i.Branch,
-		&i.Cluster,
+		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.TargetName,
 		&i.RepoSlug,
@@ -286,7 +286,7 @@ func (q *Queries) DueEnvironments(ctx context.Context, intervalSeconds float64, 
 }
 
 const emptyEnvironment = `-- name: EmptyEnvironment :exec
-UPDATE environments SET revision = NULL, synced_at = NULL, sync = 'out_of_sync', health = 'unknown' WHERE id = $1
+UPDATE environments SET revision = NULL, synced_at = NULL, sync_status = 'out_of_sync', health = 'unknown' WHERE id = $1
 `
 
 // EmptyEnvironment records that an environment holds nothing, its teardown done while its branch came back: no revision
@@ -297,7 +297,7 @@ func (q *Queries) EmptyEnvironment(ctx context.Context, id uuid.UUID) error {
 }
 
 const endEnvironment = `-- name: EndEnvironment :execrows
-UPDATE environments e SET deleted_at = now(), sync = 'out_of_sync', health = 'missing'
+UPDATE environments e SET deleted_at = now(), sync_status = 'out_of_sync', health = 'missing'
 WHERE e.id = $1 AND e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
     AND d.id <> $2 AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
 `
@@ -313,7 +313,7 @@ func (q *Queries) EndEnvironment(ctx context.Context, iD uuid.UUID, teardownID u
 }
 
 const environmentObjects = `-- name: EnvironmentObjects :many
-SELECT environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message, ready, created_at FROM environment_objects WHERE environment_id = $1 ORDER BY position
+SELECT environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message, readiness, created_at FROM environment_objects WHERE environment_id = $1 ORDER BY position
 `
 
 func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUID) ([]EnvironmentObject, error) {
@@ -337,7 +337,7 @@ func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUI
 			&i.DeliveryID,
 			&i.Health,
 			&i.Message,
-			&i.Ready,
+			&i.Readiness,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -429,7 +429,7 @@ func (q *Queries) InsertDeliveryToken(ctx context.Context, arg InsertDeliveryTok
 
 const insertEnvironmentObjects = `-- name: InsertEnvironmentObjects :exec
 INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message,
-    ready, created_at)
+    readiness, created_at)
 SELECT $1::uuid, unnest($2::int[]), unnest($3::text[]), unnest($4::text[]),
     unnest($5::text[]), unnest($6::text[]), unnest($7::text[]), unnest($8::text[]),
     unnest($9::uuid[]), unnest($10::text[]), unnest($11::text[]),
@@ -448,7 +448,7 @@ type InsertEnvironmentObjectsParams struct {
 	DeliveryIds   []uuid.UUID
 	Healths       []string
 	Messages      []string
-	Readies       []string
+	Readinesses   []string
 	CreatedAts    []string
 }
 
@@ -467,7 +467,7 @@ func (q *Queries) InsertEnvironmentObjects(ctx context.Context, arg InsertEnviro
 		arg.DeliveryIds,
 		arg.Healths,
 		arg.Messages,
-		arg.Readies,
+		arg.Readinesses,
 		arg.CreatedAts,
 	)
 	return err
@@ -543,20 +543,20 @@ func (q *Queries) MarkDeliveryRendering(ctx context.Context, id uuid.UUID) (Mark
 }
 
 const progressingEnvironments = `-- name: ProgressingEnvironments :many
-SELECT e.id, e.org_id, e.repo_id, e.cluster, e.namespace, e.target_id, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NULL
 ORDER BY e.id
 `
 
 type ProgressingEnvironmentsRow struct {
-	ID         uuid.UUID
-	OrgID      uuid.UUID
-	RepoID     uuid.UUID
-	Cluster    *uuid.UUID
-	Namespace  string
-	TargetID   uuid.UUID
-	TargetName string
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	RepoID          uuid.UUID
+	ClusterSecretID *uuid.UUID
+	Namespace       string
+	TargetID        uuid.UUID
+	TargetName      string
 }
 
 // ProgressingEnvironments lists the live environments whose health is Progressing, with their clusters, namespaces and
@@ -574,7 +574,7 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 			&i.ID,
 			&i.OrgID,
 			&i.RepoID,
-			&i.Cluster,
+			&i.ClusterSecretID,
 			&i.Namespace,
 			&i.TargetID,
 			&i.TargetName,
@@ -591,7 +591,7 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 
 const setEnvironmentDelivered = `-- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::text,
-    sync = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.deleted_at IS NULL
+    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.deleted_at IS NULL
             AND b.head = $1::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $3
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
@@ -649,9 +649,9 @@ func (q *Queries) SetEnvironmentHealth(ctx context.Context, health string, iD uu
 }
 
 const setObjectHealths = `-- name: SetObjectHealths :exec
-UPDATE environment_objects o SET health = h.health, message = h.message, ready = h.ready, created_at = h.created_at
+UPDATE environment_objects o SET health = h.health, message = h.message, readiness = h.readiness, created_at = h.created_at
 FROM (SELECT unnest($2::int[]) AS position, unnest($3::text[]) AS health, unnest($4::text[]) AS message,
-    unnest($5::text[]) AS ready, nullif(unnest($6::text[]), '')::timestamptz AS created_at) h
+    unnest($5::text[]) AS readiness, nullif(unnest($6::text[]), '')::timestamptz AS created_at) h
 WHERE o.environment_id = $1 AND o.position = h.position
 `
 
@@ -660,7 +660,7 @@ type SetObjectHealthsParams struct {
 	Positions     []int32
 	Healths       []string
 	Messages      []string
-	Readies       []string
+	Readinesses   []string
 	CreatedAts    []string
 }
 
@@ -672,7 +672,7 @@ func (q *Queries) SetObjectHealths(ctx context.Context, arg SetObjectHealthsPara
 		arg.Positions,
 		arg.Healths,
 		arg.Messages,
-		arg.Readies,
+		arg.Readinesses,
 		arg.CreatedAts,
 	)
 	return err
@@ -686,7 +686,7 @@ WHERE d.id = $2 AND e.id = d.environment_id AND t.principal_id = e.target_id
   AND ((d.state = 'rendering' AND EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id))
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
-RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster,
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
     e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name
 `
 
@@ -698,7 +698,7 @@ type TakeDeliveryApplyRow struct {
 	EnvironmentID     uuid.UUID
 	Kind              string
 	Sha               string
-	Cluster           *uuid.UUID
+	ClusterSecretID   *uuid.UUID
 	Namespace         string
 	NamespaceLabels   []byte
 	Revision          *string
@@ -721,7 +721,7 @@ func (q *Queries) TakeDeliveryApply(ctx context.Context, leaseUntil time.Time, i
 		&i.EnvironmentID,
 		&i.Kind,
 		&i.Sha,
-		&i.Cluster,
+		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.NamespaceLabels,
 		&i.Revision,
@@ -738,20 +738,20 @@ FROM environments e, delivery_targets t
 WHERE d.id = $2 AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster, e.namespace, e.target_id, t.name AS target_name
+    e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
 `
 
 type TakeTeardownRow struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	RepoID        uuid.UUID
-	Number        int64
-	EnvironmentID uuid.UUID
-	StartedAt     time.Time
-	Cluster       *uuid.UUID
-	Namespace     string
-	TargetID      uuid.UUID
-	TargetName    string
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	RepoID          uuid.UUID
+	Number          int64
+	EnvironmentID   uuid.UUID
+	StartedAt       time.Time
+	ClusterSecretID *uuid.UUID
+	Namespace       string
+	TargetID        uuid.UUID
+	TargetName      string
 }
 
 // TakeTeardown holds a teardown that deletes for a controller until lease_until, once no controller holds it, and
@@ -766,7 +766,7 @@ func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uui
 		&i.Number,
 		&i.EnvironmentID,
 		&i.StartedAt,
-		&i.Cluster,
+		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.TargetID,
 		&i.TargetName,

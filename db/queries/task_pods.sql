@@ -53,7 +53,7 @@ WHERE task_id = @task_id;
 -- StopTaskPod records that the controller stops a waiting task's pod numbered attempt, and answers whether it does: no
 -- row when the task no longer waits, its pod stopped already, or a newer pod took attempt's place.
 -- name: StopTaskPod :one
-UPDATE agent_task_pods p SET stopped_at = now(), stops = p.stops + 1
+UPDATE agent_task_pods p SET stopped_at = now(), stop_count = p.stop_count + 1
 FROM agent_tasks t
 WHERE p.task_id = @task_id AND p.attempt = @attempt AND t.id = p.task_id AND t.state = 'waiting' AND p.stopped_at IS NULL
 RETURNING p.task_id;
@@ -72,7 +72,7 @@ RETURNING org_id, number, agent_id, kind, repo_id, sha;
 SELECT t.id, t.org_id, t.number, t.state, coalesce(t.started_at, t.created_at)::timestamptz AS started_at, p.attempt,
     coalesce(p.pod_started_at, t.created_at)::timestamptz AS pod_started_at,
     coalesce((SELECT max(k.created_at) FROM agent_task_tokens k WHERE k.task_id = t.id), 'epoch')::timestamptz AS token_at,
-    s.state_at, (p.stopped_at IS NOT NULL)::boolean AS stopped, p.stops,
+    s.state_at, (p.stopped_at IS NOT NULL)::boolean AS stopped, p.stop_count,
     EXISTS (
         SELECT 1 FROM chat_messages m
         WHERE m.thread_id = t.thread_id AND m.created_at > s.state_at AND m.deleted_at IS NULL

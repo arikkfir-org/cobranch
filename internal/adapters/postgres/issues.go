@@ -99,7 +99,7 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
-	rows, err := s.db.In(orgID).ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, States: states, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, LabelIds: labels,
+	rows, err := s.db.In(orgID).ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, States: states, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number), Below: narrow(q.Below), Lim: int32(q.Limit + 1)})
 	if err != nil {
 		return nil, false, fmt.Errorf("listing the issues: %w", err)
@@ -125,7 +125,7 @@ func (s *IssueStore) Counts(ctx context.Context, orgID uuid.UUID, q issues.Query
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
-	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStates: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, LabelIds: labels,
+	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStates: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number)})
 	if err != nil {
 		return 0, 0, fmt.Errorf("counting the issues: %w", err)

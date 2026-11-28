@@ -152,7 +152,7 @@ timeout is the task’s.
 
 | Table | Change |
 | --- | --- |
-| `agents` | `image text NOT NULL DEFAULT ''` (slice 1); `repo_id uuid` referencing `repositories`, the `permissions text[]` it declares, the `line` of its name in main's file, `retired_at timestamptz`, and a unique name per repository beside the one per organization (slice 2, migration 00075) |
+| `agents` | `image text NOT NULL DEFAULT ''` (slice 1); `repo_id uuid` referencing `repositories`, the `permissions text[]` it declares, the `declaration_line` of its name in main's file, `retired_at timestamptz`, and a unique name per repository beside the one per organization (slice 2, migration 00075) |
 | `task_kinds` | Kind `job` (slice 3, migration 00077) |
 | `agent_tasks` | `run_id uuid` referencing `job_runs`, one task a run at most, and a job's task always at a commit (slice 3, migration 00077) |
 | `job_runs` | Nothing: an agent job's run has no pod, and keeps its task through `agent_tasks.run_id` |

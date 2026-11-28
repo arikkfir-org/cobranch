@@ -33,8 +33,8 @@ func (s *GitStore) Compact(ctx context.Context, repoID uuid.UUID, pack git.Pack,
 		if err != nil {
 			return fmt.Errorf("locking the repository: %w", err)
 		}
-		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: repoID, Name: pack.Name, OrgID: orgID, Upload: pack.UploadID,
-			Size: pack.Size, Objects: pack.Objects}); err != nil {
+		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: repoID, Name: pack.Name, OrgID: orgID, UploadID: pack.UploadID,
+			Size: pack.Size, ObjectCount: pack.Objects}); err != nil {
 			return fmt.Errorf("listing the pack: %w", err)
 		}
 		n, err := q.SupersedePacks(ctx, repoID, supersededNames)
@@ -56,7 +56,7 @@ func (s *GitStore) SupersededPacks(ctx context.Context, before time.Time) ([]git
 	}
 	packs := make([]git.SupersededPack, 0, len(rows))
 	for _, r := range rows {
-		packs = append(packs, git.SupersededPack{RepoID: r.RepoID, Pack: git.Pack{Name: r.Name, UploadID: r.Upload}})
+		packs = append(packs, git.SupersededPack{RepoID: r.RepoID, Pack: git.Pack{Name: r.Name, UploadID: r.UploadID}})
 	}
 	return packs, nil
 }

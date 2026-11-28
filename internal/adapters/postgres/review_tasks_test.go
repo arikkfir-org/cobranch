@@ -168,7 +168,7 @@ func TestCodeStoreRequestReview(t *testing.T) {
 	if _, err := f.c.RequestReview(ctx, f.max, repo, "gone"); !errors.Is(err, repos.ErrNotFound) {
 		t.Errorf("RequestReview() of a branch that isn't = %v, want %v", err, repos.ErrNotFound)
 	}
-	exec(ctx, t, f.pool, `INSERT INTO review_settings (repo_id, org_id, enabled, branches, ignore, instructions, include, max_diff_lines)
+	exec(ctx, t, f.pool, `INSERT INTO review_settings (repo_id, org_id, enabled, branches, ignored_paths, instructions, instruction_paths, max_diff_lines)
 		VALUES ($1, $2, false, '{"**"}', '{}', '', '{}', 5000)`, repo, f.acme.ID)
 	if _, err := f.c.RequestReview(ctx, f.max, repo, "outside"); !errors.Is(err, code.ErrReviewOff) {
 		t.Errorf("RequestReview() while the settings turn the reviewer off = %v, want %v", err, code.ErrReviewOff)

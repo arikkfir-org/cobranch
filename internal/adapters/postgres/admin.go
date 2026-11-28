@@ -119,7 +119,7 @@ func (s *OrgStore) Enter(ctx context.Context, actor, orgID uuid.UUID, reason str
 
 // ownLimits is the Back-office's view of an organization_limits row.
 func ownLimits(row queries.OrganizationLimit) admin.OwnLimits {
-	out := admin.OwnLimits{Overrides: limits.Overrides{Repositories: row.Repositories, GitData: row.GitData}, Version: row.Version,
+	out := admin.OwnLimits{Overrides: limits.Overrides{Repositories: row.MaxRepositories, GitData: row.MaxGitDataBytes}, Version: row.Version,
 		UpdatedAt: row.UpdatedAt}
 	if row.UpdatedBy != nil {
 		out.UpdatedBy = *row.UpdatedBy
@@ -151,10 +151,10 @@ func (s *OrgStore) ChangeOwnLimits(ctx context.Context, actor, orgID uuid.UUID, 
 		var row queries.OrganizationLimit
 		var err error
 		if own.Version == 0 {
-			row, err = q.InsertOwnLimits(ctx, queries.InsertOwnLimitsParams{OrgID: orgID, Repositories: own.Repositories, GitData: own.GitData,
+			row, err = q.InsertOwnLimits(ctx, queries.InsertOwnLimitsParams{OrgID: orgID, MaxRepositories: own.Repositories, MaxGitDataBytes: own.GitData,
 				UpdatedAt: at, UpdatedBy: &actor})
 		} else {
-			row, err = q.ChangeOwnLimits(ctx, queries.ChangeOwnLimitsParams{Repositories: own.Repositories, GitData: own.GitData,
+			row, err = q.ChangeOwnLimits(ctx, queries.ChangeOwnLimitsParams{MaxRepositories: own.Repositories, MaxGitDataBytes: own.GitData,
 				UpdatedAt: at, UpdatedBy: &actor, OrgID: orgID, Version: own.Version})
 		}
 		if errors.Is(err, pgx.ErrNoRows) {

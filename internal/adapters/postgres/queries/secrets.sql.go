@@ -50,19 +50,19 @@ func (q *Queries) DeleteSecretGrantsAt(ctx context.Context, principalID uuid.UUI
 }
 
 const insertSecret = `-- name: InsertSecret :one
-INSERT INTO secrets (id, org_id, repo_id, name, value, created_by, updated_by)
+INSERT INTO secrets (id, org_id, repo_id, name, sealed_value, created_by, updated_by)
 SELECT $1, $2, $3::uuid, $4, $5, $6::uuid, $6::uuid
 WHERE $3::uuid IS NULL OR EXISTS (SELECT 1 FROM repositories WHERE id = $3::uuid AND org_id = $2)
 RETURNING id, org_id, repo_id, name, version, created_by, created_at, updated_by, updated_at
 `
 
 type InsertSecretParams struct {
-	ID      uuid.UUID
-	OrgID   uuid.UUID
-	RepoID  *uuid.UUID
-	Name    string
-	Value   []byte
-	ActorID uuid.UUID
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	RepoID      *uuid.UUID
+	Name        string
+	SealedValue []byte
+	ActorID     uuid.UUID
 }
 
 type InsertSecretRow struct {
@@ -85,7 +85,7 @@ func (q *Queries) InsertSecret(ctx context.Context, arg InsertSecretParams) (Ins
 		arg.OrgID,
 		arg.RepoID,
 		arg.Name,
-		arg.Value,
+		arg.SealedValue,
 		arg.ActorID,
 	)
 	var i InsertSecretRow
@@ -104,16 +104,16 @@ func (q *Queries) InsertSecret(ctx context.Context, arg InsertSecretParams) (Ins
 }
 
 const replaceSecret = `-- name: ReplaceSecret :one
-UPDATE secrets SET name = $1, value = coalesce($2::bytea, value), updated_by = $3::uuid, updated_at = now()
+UPDATE secrets SET name = $1, sealed_value = coalesce($2::bytea, sealed_value), updated_by = $3::uuid, updated_at = now()
 WHERE id = $4
 RETURNING id, org_id, repo_id, name, version, created_by, created_at, updated_by, updated_at
 `
 
 type ReplaceSecretParams struct {
-	Name    string
-	Value   []byte
-	ActorID uuid.UUID
-	ID      uuid.UUID
+	Name        string
+	SealedValue []byte
+	ActorID     uuid.UUID
+	ID          uuid.UUID
 }
 
 type ReplaceSecretRow struct {
@@ -132,7 +132,7 @@ type ReplaceSecretRow struct {
 func (q *Queries) ReplaceSecret(ctx context.Context, arg ReplaceSecretParams) (ReplaceSecretRow, error) {
 	row := q.db.QueryRow(ctx, replaceSecret,
 		arg.Name,
-		arg.Value,
+		arg.SealedValue,
 		arg.ActorID,
 		arg.ID,
 	)
@@ -182,15 +182,15 @@ func (q *Queries) RepositoryJobs(ctx context.Context, orgID uuid.UUID, repoID uu
 }
 
 const sealedSecrets = `-- name: SealedSecrets :many
-SELECT s.id, s.name, s.value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
+SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
 WHERE s.id = ANY ($1::uuid[])
 `
 
 type SealedSecretsRow struct {
-	ID       uuid.UUID
-	Name     string
-	Value    []byte
-	RepoSlug *string
+	ID          uuid.UUID
+	Name        string
+	SealedValue []byte
+	RepoSlug    *string
 }
 
 // SealedSecrets reads secrets' sealed values, with their names and their repositories' slugs, which failures name them by.
@@ -206,7 +206,7 @@ func (q *Queries) SealedSecrets(ctx context.Context, ids []uuid.UUID) ([]SealedS
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
-			&i.Value,
+			&i.SealedValue,
 			&i.RepoSlug,
 		); err != nil {
 			return nil, err

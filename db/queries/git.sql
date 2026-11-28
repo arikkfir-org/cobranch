@@ -5,7 +5,7 @@ SELECT
     coalesce((SELECT array_agg(f.name ORDER BY f.name) FROM refs f WHERE f.repo_id = $1), '{}')::text[] AS ref_names,
     coalesce((SELECT array_agg(f.sha ORDER BY f.name) FROM refs f WHERE f.repo_id = $1), '{}')::text[] AS ref_shas,
     coalesce((SELECT array_agg(p.name ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::text[] AS packs,
-    coalesce((SELECT array_agg(p.upload ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::uuid[] AS pack_uploads;
+    coalesce((SELECT array_agg(p.upload_id ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::uuid[] AS pack_uploads;
 
 -- LockRepository locks a repository's row for a push, so pushes into one repository apply one at a time.
 -- name: LockRepository :one
@@ -25,21 +25,21 @@ SELECT sha FROM refs WHERE repo_id = @repo_id AND name = @name;
 -- active; one compaction superseded turns active again, with this upload's files, as maintenance may be deleting the
 -- old upload's.
 -- name: InsertPack :exec
-INSERT INTO packs (repo_id, name, org_id, upload, size, objects) VALUES (@repo_id, @name, @org_id, @upload, @size, @objects)
-ON CONFLICT (repo_id, name) DO UPDATE SET upload = EXCLUDED.upload, state = 'active', superseded_at = NULL
+INSERT INTO packs (repo_id, name, org_id, upload_id, size, object_count) VALUES (@repo_id, @name, @org_id, @upload_id, @size, @object_count)
+ON CONFLICT (repo_id, name) DO UPDATE SET upload_id = EXCLUDED.upload_id, state = 'active', superseded_at = NULL
 WHERE packs.state <> 'active';
 
 -- name: InsertPush :exec
-INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged, peeled)
-VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged, @peeled);
+INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
+VALUES (@id, @org_id, @repo_id, @pusher_id, @transport, @ref_updates, @pack, @received_at, @traceparent, @merged_heads, @peeled);
 
 -- InsertCommit records a commit a push brought, unless another push brought it first; the push worker fills in its
 -- author's and committer's principals.
 -- name: InsertCommit :batchexec
 INSERT INTO commits (repo_id, sha, org_id, tree, parents, message, author_name, author_email, authored_at, author_zone,
-    committer_name, committer_email, committed_at, committer_zone, signature, first_push)
+    committer_name, committer_email, committed_at, committer_zone, signature, first_push_id)
 VALUES (@repo_id, @sha, @org_id, @tree, @parents, @message, @author_name, @author_email, @authored_at, @author_zone,
-    @committer_name, @committer_email, @committed_at, @committer_zone, @signature, @first_push)
+    @committer_name, @committer_email, @committed_at, @committer_zone, @signature, @first_push_id)
 ON CONFLICT (repo_id, sha) DO NOTHING;
 
 -- EmailPrincipal finds who holds an email, whether verified, and whether they sign in: a principal with no identity is
@@ -78,14 +78,14 @@ LISTEN cobranch_pushes;
 -- ClaimPush locks the push that has waited longest for the push worker and may be tried now, skipping those another
 -- push worker holds.
 -- name: ClaimPush :one
-SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged, ref_updates, peeled FROM pushes
+SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
 ORDER BY retry_at, committed_at
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
 
 -- name: PushCommits :many
-SELECT sha, author_name, author_email, committer_name, committer_email FROM commits WHERE first_push = $1;
+SELECT sha, author_name, author_email, committer_name, committer_email FROM commits WHERE first_push_id = $1;
 
 -- name: SetCommitPrincipals :batchexec
 UPDATE commits SET author_id = @author_id, committer_id = @committer_id WHERE repo_id = @repo_id AND sha = @sha;
@@ -111,12 +111,12 @@ WHERE repo_id = @repo_id AND state = 'active' AND name = ANY(@names::text[]);
 
 -- SupersededPacks lists the packs superseded before the time, whose files maintenance deletes.
 -- name: SupersededPacks :many
-SELECT repo_id, name, upload FROM packs WHERE state = 'superseded' AND superseded_at < @before::timestamptz ORDER BY superseded_at;
+SELECT repo_id, name, upload_id FROM packs WHERE state = 'superseded' AND superseded_at < @before::timestamptz ORDER BY superseded_at;
 
 -- ForgetPack deletes a superseded pack's row, once its files are gone, unless a push made it active again.
 -- name: ForgetPack :exec
-DELETE FROM packs WHERE repo_id = @repo_id AND name = @name AND upload = @upload AND state = 'superseded';
+DELETE FROM packs WHERE repo_id = @repo_id AND name = @name AND upload_id = @upload_id AND state = 'superseded';
 
 -- PackUploads lists every upload a pack's row names, whatever its state.
 -- name: PackUploads :many
-SELECT upload FROM packs;
+SELECT upload_id FROM packs;

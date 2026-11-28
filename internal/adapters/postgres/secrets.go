@@ -91,7 +91,7 @@ func (s *SecretStore) Create(ctx context.Context, actor uuid.UUID, secret secret
 	var out secrets.Secret
 	err := s.transact(ctx, s.db.In(secret.OrgID), "creating the secret", actor, func(ctx context.Context, q *queries.Queries) error {
 		r, err := q.InsertSecret(ctx, queries.InsertSecretParams{ID: secret.ID, OrgID: secret.OrgID, RepoID: nullable(secret.RepoID),
-			Name: secret.Name, Value: sealed, ActorID: actor})
+			Name: secret.Name, SealedValue: sealed, ActorID: actor})
 		if err != nil {
 			return wrapSecret("inserting the secret", err)
 		}
@@ -121,7 +121,7 @@ func (s *SecretStore) Replace(ctx context.Context, actor uuid.UUID, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		r, err := q.ReplaceSecret(ctx, queries.ReplaceSecretParams{ID: id, Name: name, Value: sealed, ActorID: actor})
+		r, err := q.ReplaceSecret(ctx, queries.ReplaceSecretParams{ID: id, Name: name, SealedValue: sealed, ActorID: actor})
 		if err != nil {
 			return wrapSecret("updating the secret", err)
 		}
@@ -153,7 +153,7 @@ func (s *SecretStore) Sealed(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 	}
 	out := make(map[uuid.UUID]secrets.Received, len(rows))
 	for _, r := range rows {
-		out[r.ID] = secrets.Received{Label: secrets.Label{ID: r.ID, Name: r.Name, Repo: derefString(r.RepoSlug)}, Value: r.Value}
+		out[r.ID] = secrets.Received{Label: secrets.Label{ID: r.ID, Name: r.Name, Repo: derefString(r.RepoSlug)}, Value: r.SealedValue}
 	}
 	return out, nil
 }

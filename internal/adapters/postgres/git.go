@@ -213,8 +213,8 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 		if err := weighPack(ctx, q, orgID, push); err != nil {
 			return err
 		}
-		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: push.RepoID, Name: pack, OrgID: orgID, Upload: push.Pack.UploadID,
-			Size: push.Pack.Size, Objects: push.Pack.Objects}); err != nil {
+		if err := q.InsertPack(ctx, queries.InsertPackParams{RepoID: push.RepoID, Name: pack, OrgID: orgID, UploadID: push.Pack.UploadID,
+			Size: push.Pack.Size, ObjectCount: push.Pack.Objects}); err != nil {
 			return fmt.Errorf("listing the pack: %w", err)
 		}
 	}
@@ -232,7 +232,7 @@ func (s *GitStore) insertPush(ctx context.Context, q *queries.Queries, orgID uui
 	}
 	if err := q.InsertPush(ctx, queries.InsertPushParams{
 		ID: push.ID, OrgID: orgID, RepoID: push.RepoID, PusherID: &push.PusherID, Transport: string(push.Transport),
-		RefUpdates: updates, Pack: pack, ReceivedAt: push.ReceivedAt, Traceparent: traceparent(ctx), Merged: mergedHeadsJSON,
+		RefUpdates: updates, Pack: pack, ReceivedAt: push.ReceivedAt, Traceparent: traceparent(ctx), MergedHeads: mergedHeadsJSON,
 		Peeled: peeled,
 	}); err != nil {
 		return fmt.Errorf("recording the push: %w", err)
@@ -281,7 +281,7 @@ func insertCommits(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 			RepoID: push.RepoID, Sha: c.SHA, OrgID: orgID, Tree: c.Tree, Parents: nonNil(c.Parents), Message: c.Message,
 			AuthorName: c.Author.Name, AuthorEmail: c.Author.Email, AuthoredAt: c.Author.At, AuthorZone: c.Author.Zone,
 			CommitterName: c.Committer.Name, CommitterEmail: c.Committer.Email, CommittedAt: c.Committer.At,
-			CommitterZone: c.Committer.Zone, Signature: c.Signature, FirstPush: push.ID,
+			CommitterZone: c.Committer.Zone, Signature: c.Signature, FirstPushID: push.ID,
 		})
 	}
 	var firstErr error

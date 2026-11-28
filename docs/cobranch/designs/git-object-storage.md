@@ -77,7 +77,7 @@ A pack’s files are `git/<repo>/<upload>/<pack>.pack` and `.idx`, the keys a bu
 adapter keeps keys as bytes, so any key Go Cloud accepts fits.
 
 - **A table and large objects.** Table `blobs` names each object by its key, as bytes, with its size, MD5, content
-  headers, metadata and when it was written; column `content` names the large object that holds its bytes. A large
+  headers, metadata and when it was written; column `content_oid` names the large object that holds its bytes. A large
   object reaches 4 TB and reads by range, where a `bytea` value tops out at 1 GB and reads whole.
 - **Keys as bytes.** The key is the string a bucket names the object by, `git/<repo>/<upload>/<pack>.pack`, kept as
   `bytea` so any key Go Cloud accepts fits, NUL included; listing walks them in byte order, by prefix and an optional

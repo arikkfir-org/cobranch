@@ -41,7 +41,7 @@ func (s *IssueStore) Branches(ctx context.Context, issueID uuid.UUID) ([]issues.
 	out := make([]issues.LinkedBranch, 0, len(rows))
 	for _, r := range rows {
 		b := issues.LinkedBranch{Repository: issues.Repository{ID: r.RepoID, Slug: r.RepoSlug, Name: r.RepoName}, Name: r.Name, Head: r.Head,
-			Deleted: r.DeletedAt != nil, LinkedBy: issues.LinkedBy(r.LinkedBy), LinkedAt: r.LinkedAt}
+			Deleted: r.DeletedAt != nil, LinkedBy: issues.LinkedBy(r.LinkMethod), LinkedAt: r.LinkedAt}
 		if r.Status != nil {
 			b.Status = *r.Status
 		}
@@ -65,8 +65,8 @@ func (s *IssueStore) Branch(ctx context.Context, orgID, repoID uuid.UUID, name s
 	if row.IssueID != nil {
 		b.IssueID = *row.IssueID
 	}
-	if row.LinkedBy != nil {
-		b.LinkedBy = issues.LinkedBy(*row.LinkedBy)
+	if row.LinkMethod != nil {
+		b.LinkedBy = issues.LinkedBy(*row.LinkMethod)
 	}
 	return b, nil
 }
@@ -83,7 +83,7 @@ func (s *IssueStore) Link(ctx context.Context, actor uuid.UUID, branch issues.Br
 			return fmt.Errorf("locking the branch: %w", err)
 		}
 		if err := q.SetBranchIssue(ctx, queries.SetBranchIssueParams{BranchID: branch.ID, OrgID: branch.OrgID, IssueID: issueID,
-			LinkedBy: string(issues.LinkedByHand)}); err != nil {
+			LinkMethod: string(issues.LinkedByHand)}); err != nil {
 			return fmt.Errorf("writing the branch's link: %w", err)
 		}
 		ref := branchRef{orgID: branch.OrgID, repoID: branch.Repository.ID, repo: branch.Repository.Slug, name: branch.Name}
@@ -206,7 +206,7 @@ func linkPushed(ctx context.Context, q *queries.Queries, push queries.ClaimPushR
 // moves none, since an event names its actor.
 func finishMerged(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var heads []headJSON
-	if err := json.Unmarshal(push.Merged, &heads); err != nil {
+	if err := json.Unmarshal(push.MergedHeads, &heads); err != nil {
 		return fmt.Errorf("reading the push's merges: %w", err)
 	}
 	if len(heads) == 0 || push.PusherID == nil {

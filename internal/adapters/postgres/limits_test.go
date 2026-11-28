@@ -171,7 +171,7 @@ func TestLimitStore(t *testing.T) {
 	if got, err := s.OrganizationLimits(ctx, f.acme.ID); err != nil || got != (limits.Overrides{}) {
 		t.Errorf("OrganizationLimits() = %+v, %v, want none of its own", got, err)
 	}
-	if _, err := f.pool.Exec(ctx, "INSERT INTO organization_limits (org_id, git_data) VALUES ($1, 5368709120)", f.acme.ID); err != nil {
+	if _, err := f.pool.Exec(ctx, "INSERT INTO organization_limits (org_id, max_git_data_bytes) VALUES ($1, 5368709120)", f.acme.ID); err != nil {
 		t.Fatal(err)
 	}
 	own, err := s.OrganizationLimits(ctx, f.acme.ID)

@@ -175,7 +175,7 @@ func recordBypasses(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pu
 // pusher and when the push was recorded.
 func recordMerges(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var heads []headJSON
-	if err := json.Unmarshal(push.Merged, &heads); err != nil {
+	if err := json.Unmarshal(push.MergedHeads, &heads); err != nil {
 		return fmt.Errorf("reading the push's merges: %w", err)
 	}
 	if len(heads) == 0 {

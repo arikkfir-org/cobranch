@@ -118,7 +118,7 @@ func TestCodeStoreViewedLimit(t *testing.T) {
 	f := newCodeFixture(t)
 	ctx := context.Background()
 	id := f.liveBranchID(t, "feature")
-	if _, err := f.pool.Exec(ctx, "INSERT INTO viewed_files (org_id, principal_id, branch_id, path, object, viewed_at) "+
+	if _, err := f.pool.Exec(ctx, "INSERT INTO viewed_files (org_id, principal_id, branch_id, path, object_sha, viewed_at) "+
 		"SELECT $1, $2, $3, 'f/' || i, '', $4 FROM generate_series(2, $5) i", f.acme.ID, f.olivia, id, now, code.MaxViewedFiles); err != nil {
 		t.Fatal(err)
 	}

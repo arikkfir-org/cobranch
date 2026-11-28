@@ -15,11 +15,11 @@ ORDER BY a.id;
 
 -- name: Artifact :one
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head,
+       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
-JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head
+JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
 LEFT JOIN agent_tasks t ON t.id = a.task_id
@@ -30,11 +30,11 @@ WHERE a.id = $1;
 -- Artifacts reads the artifacts ids names, newest change first.
 -- name: Artifacts :many
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head,
+       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
-JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head
+JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
 LEFT JOIN agent_tasks t ON t.id = a.task_id
@@ -61,7 +61,7 @@ VALUES (@artifact_id, @number, @id, @media_type, @body, @author_id::uuid, sqlc.n
 
 -- ArtifactForUpdate locks an artifact to the end of the transaction.
 -- name: ArtifactForUpdate :one
-SELECT id, org_id, repo_id, title, head, version, created_by FROM artifacts WHERE id = $1 FOR UPDATE;
+SELECT id, org_id, repo_id, title, head_version, version, created_by FROM artifacts WHERE id = $1 FOR UPDATE;
 
 -- name: UpdateArtifact :exec
 UPDATE artifacts SET title = @title, summary = @summary, repository_access = @repository_access,
@@ -70,7 +70,7 @@ WHERE id = @id;
 
 -- AdvanceArtifact makes number the artifact's newest version.
 -- name: AdvanceArtifact :exec
-UPDATE artifacts SET head = @number, updated_by = @actor_id::uuid, updated_at = now() WHERE id = @id;
+UPDATE artifacts SET head_version = @number, updated_by = @actor_id::uuid, updated_at = now() WHERE id = @id;
 
 -- DeleteArtifact deletes an artifact and its versions; trigger delete_grants takes the grants on it.
 -- name: DeleteArtifact :exec

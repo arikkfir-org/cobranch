@@ -25,7 +25,7 @@ func (q *Queries) ActiveThreadTask(ctx context.Context, threadID *uuid.UUID) (in
 }
 
 const agent = `-- name: Agent :one
-SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
+SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
 FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.principal_id = $1 AND a.org_id = $2
 `
@@ -59,7 +59,7 @@ func (q *Queries) Agent(ctx context.Context, iD uuid.UUID, orgID uuid.UUID) (Age
 		&i.Agent.Image,
 		&i.Agent.RepoID,
 		&i.Agent.Permissions,
-		&i.Agent.Line,
+		&i.Agent.DeclarationLine,
 		&i.Agent.RetiredAt,
 		&i.CreatorName,
 		&i.RepoSlug,
@@ -111,7 +111,7 @@ func (q *Queries) AgentGrants(ctx context.Context, ids []uuid.UUID) ([]AgentGran
 }
 
 const agents = `-- name: Agents :many
-SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
+SELECT a.principal_id, a.org_id, a.name, a.description, a.instructions, a.built_in, a.created_by, a.created_at, a.updated_at, a.version, a.provider, a.model, a.secrets, a.purpose, a.cap, a.image, a.repo_id, a.permissions, a.declaration_line, a.retired_at, c.display_name AS creator_name, rp.slug AS repo_slug
 FROM agents a LEFT JOIN principals c ON c.id = a.created_by LEFT JOIN repositories rp ON rp.id = a.repo_id
 WHERE a.org_id = $1 ORDER BY lower(a.name), a.repo_id NULLS FIRST, a.principal_id
 `
@@ -152,7 +152,7 @@ func (q *Queries) Agents(ctx context.Context, orgID uuid.UUID) ([]AgentsRow, err
 			&i.Agent.Image,
 			&i.Agent.RepoID,
 			&i.Agent.Permissions,
-			&i.Agent.Line,
+			&i.Agent.DeclarationLine,
 			&i.Agent.RetiredAt,
 			&i.CreatorName,
 			&i.RepoSlug,
@@ -351,25 +351,25 @@ func (q *Queries) InsertAgentPrincipal(ctx context.Context, arg InsertAgentPrinc
 
 const insertRepositoryAgent = `-- name: InsertRepositoryAgent :exec
 INSERT INTO agents (principal_id, org_id, repo_id, name, description, instructions, image, provider, model, permissions, secrets,
-    line, created_by)
+    declaration_line, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
     $10::text[], $11, $12, $13)
 `
 
 type InsertRepositoryAgentParams struct {
-	ID           uuid.UUID
-	OrgID        uuid.UUID
-	RepoID       *uuid.UUID
-	Name         string
-	Description  string
-	Instructions string
-	Image        string
-	Provider     *string
-	Model        *string
-	Permissions  []string
-	Secrets      []byte
-	Line         int32
-	CreatedBy    *uuid.UUID
+	ID              uuid.UUID
+	OrgID           uuid.UUID
+	RepoID          *uuid.UUID
+	Name            string
+	Description     string
+	Instructions    string
+	Image           string
+	Provider        *string
+	Model           *string
+	Permissions     []string
+	Secrets         []byte
+	DeclarationLine int32
+	CreatedBy       *uuid.UUID
 }
 
 // InsertRepositoryAgent records an agent a repository's main /cobranch.yaml declares, on a model or on none.
@@ -386,7 +386,7 @@ func (q *Queries) InsertRepositoryAgent(ctx context.Context, arg InsertRepositor
 		arg.Model,
 		arg.Permissions,
 		arg.Secrets,
-		arg.Line,
+		arg.DeclarationLine,
 		arg.CreatedBy,
 	)
 	return err
@@ -667,7 +667,7 @@ type TasksParams struct {
 	AgentID         *uuid.UUID
 	States          []string
 	RepoID          *uuid.UUID
-	ReadableRepoIds []uuid.UUID
+	ReadableRepoIDs []uuid.UUID
 	HiddenKinds     []string
 	Before          *int64
 	Lim             int32
@@ -697,7 +697,7 @@ func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error
 		arg.AgentID,
 		arg.States,
 		arg.RepoID,
-		arg.ReadableRepoIds,
+		arg.ReadableRepoIDs,
 		arg.HiddenKinds,
 		arg.Before,
 		arg.Lim,
@@ -772,7 +772,7 @@ UPDATE agents SET name = coalesce($1, name), description = coalesce($2, descript
     instructions = coalesce($3, instructions),
     cap = CASE WHEN $4::boolean THEN $5::bigint ELSE cap END, updated_at = now()
 WHERE principal_id = $6 AND org_id = $7 AND ($8::bigint < 0 OR version = $8::bigint)
-RETURNING principal_id, org_id, name, description, instructions, built_in, created_by, created_at, updated_at, version, provider, model, secrets, purpose, cap, image, repo_id, permissions, line, retired_at
+RETURNING principal_id, org_id, name, description, instructions, built_in, created_by, created_at, updated_at, version, provider, model, secrets, purpose, cap, image, repo_id, permissions, declaration_line, retired_at
 `
 
 type UpdateAgentParams struct {
@@ -819,7 +819,7 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 		&i.Image,
 		&i.RepoID,
 		&i.Permissions,
-		&i.Line,
+		&i.DeclarationLine,
 		&i.RetiredAt,
 	)
 	return i, err
@@ -827,23 +827,23 @@ func (q *Queries) UpdateAgent(ctx context.Context, arg UpdateAgentParams) (Agent
 
 const updateRepositoryAgent = `-- name: UpdateRepositoryAgent :execrows
 UPDATE agents SET description = $1, instructions = $2, image = $3, provider = $4,
-    model = $5, permissions = $6::text[], secrets = $7, line = $8, retired_at = NULL, updated_at = now()
+    model = $5, permissions = $6::text[], secrets = $7, declaration_line = $8, retired_at = NULL, updated_at = now()
 WHERE principal_id = $9 AND repo_id = $10
-    AND (description, instructions, image, provider, model, permissions, secrets, line, retired_at IS NULL)
+    AND (description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
         IS DISTINCT FROM ($1, $2, $3, $4, $5, $6::text[], $7, $8, true)
 `
 
 type UpdateRepositoryAgentParams struct {
-	Description  string
-	Instructions string
-	Image        string
-	Provider     *string
-	Model        *string
-	Permissions  []string
-	Secrets      []byte
-	Line         int32
-	ID           uuid.UUID
-	RepoID       *uuid.UUID
+	Description     string
+	Instructions    string
+	Image           string
+	Provider        *string
+	Model           *string
+	Permissions     []string
+	Secrets         []byte
+	DeclarationLine int32
+	ID              uuid.UUID
+	RepoID          *uuid.UUID
 }
 
 // UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, bringing it back
@@ -857,7 +857,7 @@ func (q *Queries) UpdateRepositoryAgent(ctx context.Context, arg UpdateRepositor
 		arg.Model,
 		arg.Permissions,
 		arg.Secrets,
-		arg.Line,
+		arg.DeclarationLine,
 		arg.ID,
 		arg.RepoID,
 	)

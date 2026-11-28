@@ -62,7 +62,7 @@ func artifactOf(r queries.ArtifactRow) artifacts.Artifact {
 	a := artifacts.Artifact{ID: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, Owner: artifactPrincipal(r.OwnerID, r.OwnerName), Title: r.Title,
 		Summary: r.Summary, Kind: artifacts.Kind(r.Kind), RepositoryAccess: artifacts.Reach(r.RepositoryAccess),
 		OrganizationAccess: artifacts.Reach(r.OrganizationAccess), Agent: artifactPrincipal(r.AgentID, r.AgentName), Branch: r.Branch,
-		Head: r.Head, MediaType: r.MediaType, Version: r.Version, CreatedBy: artifactPrincipal(r.CreatedBy, r.CreatedByName),
+		Head: r.HeadVersion, MediaType: r.MediaType, Version: r.Version, CreatedBy: artifactPrincipal(r.CreatedBy, r.CreatedByName),
 		CreatedAt: r.CreatedAt, UpdatedBy: artifactPrincipal(r.UpdatedBy, r.UpdatedByName), UpdatedAt: r.UpdatedAt}
 	if r.RepoID != nil && r.RepoSlug != nil {
 		a.RepoID, a.RepoSlug = *r.RepoID, *r.RepoSlug
@@ -215,7 +215,7 @@ func (s *ArtifactStore) AddVersion(ctx context.Context, actor uuid.UUID, id uuid
 		if err != nil {
 			return err
 		}
-		number := before.Head + 1
+		number := before.HeadVersion + 1
 		if err := q.InsertArtifactVersion(ctx, queries.InsertArtifactVersionParams{ArtifactID: id, Number: number, ID: in.ID,
 			MediaType: in.MediaType, Body: in.Body, AuthorID: actor, TaskID: nullable(taskID), Note: in.Note}); err != nil {
 			return fmt.Errorf("inserting the version: %w", err)

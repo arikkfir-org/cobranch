@@ -19,7 +19,7 @@ func reviewSettings(t *testing.T, s *stack) git.ReviewSettings {
 	var r git.ReviewSettings
 	var lines int32
 	if err := s.pool.QueryRow(context.Background(),
-		"SELECT enabled, branches, ignore, instructions, include, max_diff_lines FROM review_settings WHERE repo_id = $1", website).
+		"SELECT enabled, branches, ignored_paths, instructions, instruction_paths, max_diff_lines FROM review_settings WHERE repo_id = $1", website).
 		Scan(&r.Enabled, &r.Branches, &r.Ignore, &r.Instructions, &r.Include, &lines); err != nil {
 		t.Fatalf("reading the review settings: %v", err)
 	}

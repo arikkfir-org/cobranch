@@ -510,7 +510,7 @@ func TestCodeStorePlansEnvironments(t *testing.T) {
 	f := newJobsFixture(t)
 	ctx := context.Background()
 	repo, secret := f.website.ID, uuid.New()
-	if _, err := f.pool.Exec(ctx, "INSERT INTO secrets (id, org_id, repo_id, name, value) VALUES ($1, $2, $3, 'previews-gke', '\\x00')",
+	if _, err := f.pool.Exec(ctx, "INSERT INTO secrets (id, org_id, repo_id, name, sealed_value) VALUES ($1, $2, $3, 'previews-gke', '\\x00')",
 		secret, f.acme.ID, repo); err != nil {
 		t.Fatal(err)
 	}

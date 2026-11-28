@@ -36,10 +36,10 @@ func (q *Queries) LockViewed(ctx context.Context, key string) error {
 }
 
 const markViewed = `-- name: MarkViewed :exec
-INSERT INTO viewed_files (org_id, principal_id, branch_id, path, object, viewed_at)
+INSERT INTO viewed_files (org_id, principal_id, branch_id, path, object_sha, viewed_at)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (principal_id, branch_id, path) DO UPDATE SET object = excluded.object, viewed_at = excluded.viewed_at
-WHERE viewed_files.object <> excluded.object
+ON CONFLICT (principal_id, branch_id, path) DO UPDATE SET object_sha = excluded.object_sha, viewed_at = excluded.viewed_at
+WHERE viewed_files.object_sha <> excluded.object_sha
 `
 
 type MarkViewedParams struct {
@@ -47,7 +47,7 @@ type MarkViewedParams struct {
 	PrincipalID uuid.UUID
 	BranchID    uuid.UUID
 	Path        string
-	Object      string
+	ObjectSha   string
 	ViewedAt    time.Time
 }
 
@@ -59,7 +59,7 @@ func (q *Queries) MarkViewed(ctx context.Context, arg MarkViewedParams) error {
 		arg.PrincipalID,
 		arg.BranchID,
 		arg.Path,
-		arg.Object,
+		arg.ObjectSha,
 		arg.ViewedAt,
 	)
 	return err
@@ -93,13 +93,13 @@ func (q *Queries) ViewedBranch(ctx context.Context, repoID uuid.UUID, name strin
 }
 
 const viewedFiles = `-- name: ViewedFiles :many
-SELECT path, object, viewed_at FROM viewed_files WHERE principal_id = $1 AND branch_id = $2 ORDER BY path
+SELECT path, object_sha, viewed_at FROM viewed_files WHERE principal_id = $1 AND branch_id = $2 ORDER BY path
 `
 
 type ViewedFilesRow struct {
-	Path     string
-	Object   string
-	ViewedAt time.Time
+	Path      string
+	ObjectSha string
+	ViewedAt  time.Time
 }
 
 // ViewedFiles lists a principal's Viewed marks on a branch, by path.
@@ -112,7 +112,7 @@ func (q *Queries) ViewedFiles(ctx context.Context, principalID uuid.UUID, branch
 	var items []ViewedFilesRow
 	for rows.Next() {
 		var i ViewedFilesRow
-		if err := rows.Scan(&i.Path, &i.Object, &i.ViewedAt); err != nil {
+		if err := rows.Scan(&i.Path, &i.ObjectSha, &i.ViewedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

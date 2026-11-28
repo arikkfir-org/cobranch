@@ -245,7 +245,7 @@ func (q *Queries) EndDelivery(ctx context.Context, state string, reason string, 
 }
 
 const environmentByID = `-- name: EnvironmentByID :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster, e.namespace, e.revision, e.synced_at, e.sync, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 `
@@ -264,11 +264,11 @@ func (q *Queries) EnvironmentByID(ctx context.Context, repoID uuid.UUID, iD uuid
 		&i.Environment.RepoID,
 		&i.Environment.TargetID,
 		&i.Environment.Branch,
-		&i.Environment.Cluster,
+		&i.Environment.ClusterSecretID,
 		&i.Environment.Namespace,
 		&i.Environment.Revision,
 		&i.Environment.SyncedAt,
-		&i.Environment.Sync,
+		&i.Environment.SyncStatus,
 		&i.Environment.Health,
 		&i.Environment.Paused,
 		&i.Environment.CreatedAt,
@@ -281,7 +281,7 @@ func (q *Queries) EnvironmentByID(ctx context.Context, repoID uuid.UUID, iD uuid
 }
 
 const environmentForUpdate = `-- name: EnvironmentForUpdate :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster, e.namespace, e.revision, e.synced_at, e.sync, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 FOR UPDATE OF e
@@ -302,11 +302,11 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 		&i.Environment.RepoID,
 		&i.Environment.TargetID,
 		&i.Environment.Branch,
-		&i.Environment.Cluster,
+		&i.Environment.ClusterSecretID,
 		&i.Environment.Namespace,
 		&i.Environment.Revision,
 		&i.Environment.SyncedAt,
-		&i.Environment.Sync,
+		&i.Environment.SyncStatus,
 		&i.Environment.Health,
 		&i.Environment.Paused,
 		&i.Environment.CreatedAt,
@@ -319,7 +319,7 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 }
 
 const environmentsOf = `-- name: EnvironmentsOf :many
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster, e.namespace, e.revision, e.synced_at, e.sync, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND ($2::text = '' OR e.branch = $2::text)
 ORDER BY t.name, e.branch
@@ -347,11 +347,11 @@ func (q *Queries) EnvironmentsOf(ctx context.Context, repoID uuid.UUID, branch s
 			&i.Environment.RepoID,
 			&i.Environment.TargetID,
 			&i.Environment.Branch,
-			&i.Environment.Cluster,
+			&i.Environment.ClusterSecretID,
 			&i.Environment.Namespace,
 			&i.Environment.Revision,
 			&i.Environment.SyncedAt,
-			&i.Environment.Sync,
+			&i.Environment.SyncStatus,
 			&i.Environment.Health,
 			&i.Environment.Paused,
 			&i.Environment.CreatedAt,
@@ -448,9 +448,9 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 }
 
 const insertEnvironment = `-- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster, namespace, namespace_labels)
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, org_id, repo_id, target_id, branch, cluster, namespace, revision, synced_at, sync, health, paused, created_at, deleted_at, version, namespace_labels
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels
 `
 
 type InsertEnvironmentParams struct {
@@ -459,7 +459,7 @@ type InsertEnvironmentParams struct {
 	RepoID          uuid.UUID
 	TargetID        uuid.UUID
 	Branch          string
-	Cluster         *uuid.UUID
+	ClusterSecretID *uuid.UUID
 	Namespace       string
 	NamespaceLabels []byte
 }
@@ -471,7 +471,7 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		arg.RepoID,
 		arg.TargetID,
 		arg.Branch,
-		arg.Cluster,
+		arg.ClusterSecretID,
 		arg.Namespace,
 		arg.NamespaceLabels,
 	)
@@ -482,11 +482,11 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		&i.RepoID,
 		&i.TargetID,
 		&i.Branch,
-		&i.Cluster,
+		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.Revision,
 		&i.SyncedAt,
-		&i.Sync,
+		&i.SyncStatus,
 		&i.Health,
 		&i.Paused,
 		&i.CreatedAt,
@@ -523,7 +523,7 @@ func (q *Queries) InsertTarget(ctx context.Context, arg InsertTargetParams) erro
 }
 
 const inventoryOf = `-- name: InventoryOf :many
-SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.ready, o.created_at, d.number AS delivery_number
+SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.readiness, o.created_at, d.number AS delivery_number
 FROM environment_objects o LEFT JOIN deliveries d ON d.id = o.delivery_id
 WHERE o.environment_id = $1
 ORDER BY o.position
@@ -537,7 +537,7 @@ type InventoryOfRow struct {
 	Name           string
 	Health         string
 	Message        string
-	Ready          string
+	Readiness      string
 	CreatedAt      *time.Time
 	DeliveryNumber *int64
 }
@@ -561,7 +561,7 @@ func (q *Queries) InventoryOf(ctx context.Context, environmentID uuid.UUID) ([]I
 			&i.Name,
 			&i.Health,
 			&i.Message,
-			&i.Ready,
+			&i.Readiness,
 			&i.CreatedAt,
 			&i.DeliveryNumber,
 		); err != nil {
@@ -667,7 +667,7 @@ func (q *Queries) LiveBranchHeads(ctx context.Context, repoID uuid.UUID) ([]Live
 }
 
 const liveEnvironment = `-- name: LiveEnvironment :one
-SELECT id, org_id, repo_id, target_id, branch, cluster, namespace, revision, synced_at, sync, health, paused, created_at, deleted_at, version, namespace_labels FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
+SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
 `
 
 // LiveEnvironment finds a target's live environment of a branch.
@@ -680,11 +680,11 @@ func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branc
 		&i.RepoID,
 		&i.TargetID,
 		&i.Branch,
-		&i.Cluster,
+		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.Revision,
 		&i.SyncedAt,
-		&i.Sync,
+		&i.SyncStatus,
 		&i.Health,
 		&i.Paused,
 		&i.CreatedAt,
@@ -709,7 +709,7 @@ func (q *Queries) LockDeliveryQueue(ctx context.Context, repoID uuid.UUID) error
 }
 
 const markOutOfSync = `-- name: MarkOutOfSync :exec
-UPDATE environments SET sync = 'out_of_sync' WHERE id = $1 AND sync <> 'out_of_sync'
+UPDATE environments SET sync_status = 'out_of_sync' WHERE id = $1 AND sync_status <> 'out_of_sync'
 `
 
 // MarkOutOfSync turns an environment Out of sync while a newer commit waits.
@@ -721,7 +721,7 @@ func (q *Queries) MarkOutOfSync(ctx context.Context, id uuid.UUID) error {
 const namespaceHolder = `-- name: NamespaceHolder :one
 SELECT e.id, e.repo_id, e.branch, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
-WHERE e.cluster IS NOT DISTINCT FROM $1::uuid AND e.namespace = $2 AND e.deleted_at IS NULL
+WHERE e.cluster_secret_id IS NOT DISTINCT FROM $1::uuid AND e.namespace = $2 AND e.deleted_at IS NULL
 `
 
 type NamespaceHolderRow struct {
@@ -733,8 +733,8 @@ type NamespaceHolderRow struct {
 
 // NamespaceHolder finds the live environment, of any organization, in a cluster's namespace: the installation's own
 // cluster with a null cluster.
-func (q *Queries) NamespaceHolder(ctx context.Context, cluster *uuid.UUID, namespace string) (NamespaceHolderRow, error) {
-	row := q.db.QueryRow(ctx, namespaceHolder, cluster, namespace)
+func (q *Queries) NamespaceHolder(ctx context.Context, clusterSecretID *uuid.UUID, namespace string) (NamespaceHolderRow, error) {
+	row := q.db.QueryRow(ctx, namespaceHolder, clusterSecretID, namespace)
 	var i NamespaceHolderRow
 	err := row.Scan(
 		&i.ID,

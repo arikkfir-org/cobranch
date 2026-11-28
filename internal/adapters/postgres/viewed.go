@@ -66,7 +66,7 @@ func applyViewed(ctx context.Context, q *queries.Queries, b queries.ViewedBranch
 		if c.Unmark {
 			err = q.UnmarkViewed(ctx, actor, b.ID, c.Path)
 		} else {
-			err = q.MarkViewed(ctx, queries.MarkViewedParams{OrgID: b.OrgID, PrincipalID: actor, BranchID: b.ID, Path: c.Path, Object: c.Object, ViewedAt: at})
+			err = q.MarkViewed(ctx, queries.MarkViewedParams{OrgID: b.OrgID, PrincipalID: actor, BranchID: b.ID, Path: c.Path, ObjectSha: c.Object, ViewedAt: at})
 		}
 		if err != nil {
 			return fmt.Errorf("writing the mark on %q: %w", c.Path, err)
@@ -103,7 +103,7 @@ func viewedFiles(ctx context.Context, q *queries.Queries, actor, branchID uuid.U
 	}
 	marks := make([]code.ViewedFile, 0, len(rows))
 	for _, r := range rows {
-		marks = append(marks, code.ViewedFile{Path: r.Path, Object: r.Object, ViewedAt: r.ViewedAt})
+		marks = append(marks, code.ViewedFile{Path: r.Path, Object: r.ObjectSha, ViewedAt: r.ViewedAt})
 	}
 	return marks, nil
 }

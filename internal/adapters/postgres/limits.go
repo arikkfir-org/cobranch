@@ -46,7 +46,7 @@ func (s *LimitStore) OrganizationLimits(ctx context.Context, orgID uuid.UUID) (l
 	if err != nil {
 		return limits.Overrides{}, fmt.Errorf("reading the organization's limits: %w", err)
 	}
-	return limits.Overrides{Repositories: row.Repositories, GitData: row.GitData}, nil
+	return limits.Overrides{Repositories: row.MaxRepositories, GitData: row.MaxGitDataBytes}, nil
 }
 
 // GitData sums the bytes of the organization's repositories' active packs.

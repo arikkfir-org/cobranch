@@ -66,12 +66,12 @@ WHERE r.repo_id = $1
 `
 
 type CountRunsParams struct {
-	RepoID uuid.UUID
-	Sha    string
-	Job    string
-	Ref    string
-	States []string
-	Query  string
+	RepoID  uuid.UUID
+	Sha     string
+	JobName string
+	Ref     string
+	States  []string
+	Query   string
 }
 
 // CountRuns counts a repository's runs that RunsOf's filters keep.
@@ -79,7 +79,7 @@ func (q *Queries) CountRuns(ctx context.Context, arg CountRunsParams) (int64, er
 	row := q.db.QueryRow(ctx, countRuns,
 		arg.RepoID,
 		arg.Sha,
-		arg.Job,
+		arg.JobName,
 		arg.Ref,
 		arg.States,
 		arg.Query,
@@ -200,16 +200,16 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 }
 
 const insertScheduleSlot = `-- name: InsertScheduleSlot :one
-INSERT INTO schedule_slots (repo_id, job, slot, org_id) VALUES ($1, $2, $3, $4)
+INSERT INTO schedule_slots (repo_id, job_name, slot, org_id) VALUES ($1, $2, $3, $4)
 ON CONFLICT DO NOTHING
 RETURNING slot
 `
 
 type InsertScheduleSlotParams struct {
-	RepoID uuid.UUID
-	Job    string
-	Slot   time.Time
-	OrgID  uuid.UUID
+	RepoID  uuid.UUID
+	JobName string
+	Slot    time.Time
+	OrgID   uuid.UUID
 }
 
 // InsertScheduleSlot records that a job's schedule fired for a slot, unless a controller recorded it first: no row
@@ -217,7 +217,7 @@ type InsertScheduleSlotParams struct {
 func (q *Queries) InsertScheduleSlot(ctx context.Context, arg InsertScheduleSlotParams) (time.Time, error) {
 	row := q.db.QueryRow(ctx, insertScheduleSlot,
 		arg.RepoID,
-		arg.Job,
+		arg.JobName,
 		arg.Slot,
 		arg.OrgID,
 	)
@@ -547,14 +547,14 @@ LIMIT $8
 `
 
 type RunsOfParams struct {
-	RepoID uuid.UUID
-	Before int64
-	Sha    string
-	Job    string
-	Ref    string
-	States []string
-	Query  string
-	Lim    int32
+	RepoID  uuid.UUID
+	Before  int64
+	Sha     string
+	JobName string
+	Ref     string
+	States  []string
+	Query   string
+	Lim     int32
 }
 
 type RunsOfRow struct {
@@ -576,7 +576,7 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 		arg.RepoID,
 		arg.Before,
 		arg.Sha,
-		arg.Job,
+		arg.JobName,
 		arg.Ref,
 		arg.States,
 		arg.Query,
