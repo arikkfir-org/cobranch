@@ -7,10 +7,21 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/git"
 )
+
+// insertRefPush writes a push of repo, recorded at when over transport, that made update alone.
+func insertRefPush(ctx context.Context, t *testing.T, pool *pgxpool.Pool, org, repo uuid.UUID, when time.Time, transport string, update git.RefUpdate) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `INSERT INTO pushes (id, org_id, repo_id, transport, ref_updates, received_at, committed_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $6)`, uuid.New(), org, repo, transport,
+		`[{"name": "`+update.Name+`", "old": "`+update.Old+`", "new": "`+update.New+`"}]`, when); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // TestBranchArchivingMigrationBackfills checks that migration 00082 gives each branch deleted before it the cause of
 // its archiving, from the transport of the push that removed its ref at its head, and the default branch's tip from
@@ -31,11 +42,7 @@ func TestBranchArchivingMigrationBackfills(t *testing.T) {
 	at := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
 	push := func(when time.Time, transport, ref, oldSHA, newSHA string) {
 		t.Helper()
-		if _, err := pool.Exec(ctx, `INSERT INTO pushes (id, org_id, repo_id, transport, ref_updates, received_at, committed_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $6)`, uuid.New(), org, repo, transport,
-			`[{"name": "refs/heads/`+ref+`", "old": "`+oldSHA+`", "new": "`+newSHA+`"}]`, when); err != nil {
-			t.Fatal(err)
-		}
+		insertRefPush(ctx, t, pool, org, repo, when, transport, git.RefUpdate{Name: "refs/heads/" + ref, Old: oldSHA, New: newSHA})
 	}
 	// The default branch moves twice: to a before any deletion, and to b two hours in.
 	push(at.Add(-time.Hour), "https", "main", git.ZeroSHA, sha("a"))
