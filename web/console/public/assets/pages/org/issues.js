@@ -12,7 +12,7 @@ import { branchHref, issueChoices, issueList, issuePath, issueStates, item, labe
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { rendered } from "../../lib/markdown.js";
-import { closeMenu, popover } from "../../lib/menu.js";
+import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
@@ -271,39 +271,40 @@ const taskAtWork = { queued: { word: "Queued", tone: "neutral" }, running: { wor
 // issueFacts are an issue's properties as Fact rows: its state, priority, assignee, the task its agent works on it
 // in, labels, repository, and when and by whom it was created and closed. For a viewer with issues.write each of the
 // first is a Small Ghost button that opens a Menu of its choices, checked as the issue stands, and saves a pick at
-// once.
+// once, showing it saving (showSaving); its labels open a check menu (checkButton), which saves them all once it
+// closes.
 function issueFacts({ org, issue, can, choices, save }) {
   const write = can("issues.write");
   const fact = (label, ...value) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label), h("div", { class: "fact-value" }, value));
-  // menu is a fact's value as a ghost button opening the items build(close) returns, or the value alone for a reader.
+  // menu is a fact's value as a ghost button opening the items build(choose) returns, or the value alone for a reader;
+  // choose(word, patch) closes it and saves patch, the button showing word saving meanwhile.
   const menu = (label, value, build) => {
     if (!write) return fact(label, value);
     const button = h("button", { class: "btn btn-ghost btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": label + ": change it" }, value, icon("chevron-down"));
-    button.addEventListener("click", () => popover(button, "start", build));
+    button.addEventListener("click", () => saving(button) || popover(button, "start", (close) => build((word, patch) => { close(); showSaving(button, word, save(patch)); })));
     return fact(label, button);
   };
   const { members, agents, repositories, labels } = choices;
   const held = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
-    menu("Status", issueStates[issue.state].word, (close) => Object.entries(issueStates).map(([s, st]) =>
-      item(st.word, s === issue.state, () => { close(); save({ state: s }); }, icon(st.icon)))),
-    menu("Priority", issuePriorities[issue.priority].word, (close) => Object.entries(issuePriorities).map(([p, pr]) =>
-      item(pr.word, p === issue.priority, () => { close(); save({ priority: p }); }, icon(pr.icon)))),
-    menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (close) => [item("Nobody", !issue.assignee, () => { close(); save({ assigneeId: null }); }),
-      members.map((m) => item(m.displayName + (m.userId === me.id ? " (you)" : ""), m.userId === issue.assignee?.id, () => { close(); save({ assigneeId: m.userId }); }, avatar(m.displayName))),
-      offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => { close(); save({ assigneeId: a.id }); }, avatar(a.name, true)))]),
+    menu("Status", issueStates[issue.state].word, (choose) => Object.entries(issueStates).map(([s, st]) =>
+      item(st.word, s === issue.state, () => choose(st.word, { state: s }), icon(st.icon)))),
+    menu("Priority", issuePriorities[issue.priority].word, (choose) => Object.entries(issuePriorities).map(([p, pr]) =>
+      item(pr.word, p === issue.priority, () => choose(pr.word, { priority: p }), icon(pr.icon)))),
+    menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (choose) => [item("Nobody", !issue.assignee, () => choose("Nobody yet", { assigneeId: null })),
+      members.map((m) => item(m.displayName + (m.userId === me.id ? " (you)" : ""), m.userId === issue.assignee?.id, () => choose(m.displayName, { assigneeId: m.userId }), avatar(m.displayName))),
+      offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeId: a.id }), avatar(a.name, true)))]),
     issue.task && taskAtWork[issue.task.state] ? fact("Task", h("a", { class: "issue-task", href: taskPage(org, issue.task, issue.assignee.id), "data-nav": "" }, "#" + issue.task.number),
       h("span", { class: "badge-quiet tone-" + taskAtWork[issue.task.state].tone }, taskAtWork[issue.task.state].word)) : null,
-    menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", (close) => labels.length
-      ? labels.map((l) => item(l.name, held.includes(l.id), () => {
-        close();
-        save({ labelIds: held.includes(l.id) ? held.filter((id) => id !== l.id) : [...held, l.id] });
-      }, labelTag(l), "menuitemcheckbox"))
-      : [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
-    menu("Repository", issue.repository ? issue.repository.slug : "No repository", (close) => [
-      item("No repository", !issue.repository, () => { close(); save({ repositoryId: null }); }),
-      repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => { close(); save({ repositoryId: r.id }); }, icon("folder-git-2")))]),
+    write && labels.length ? fact("Labels", checkButton({ choices: labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: held.includes(l.id) })),
+      save: (added, removed) => save({ labelIds: [...held.filter((id) => !removed.some((l) => l.id === id)), ...added.map((l) => l.id)] }),
+      empty: "None", "aria-label": "Labels: change them" }))
+      : menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", () =>
+        [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
+    menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
+      item("No repository", !issue.repository, () => choose("No repository", { repositoryId: null })),
+      repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryId: r.id }), icon("folder-git-2")))]),
     fact("Created", h("span", { title: whenExactly(issue.createdAt) }, created(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
@@ -313,11 +314,11 @@ function issueFacts({ org, issue, can, choices, save }) {
 const created = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);
 
 // assignToAgent is Assign to an agent, which opens a Menu of the organization's agents and assigns the issue to the
-// one picked, which takes it as a task.
+// one picked, which takes it as a task, showing it saving (showSaving) meanwhile.
 function assignToAgent({ issue, choices, save }) {
   const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, icon("sparkles"), "Assign to an agent");
-  button.addEventListener("click", () => popover(button, "start", (close) => choices.agents.filter((a) => worksIn(a, issue.repository?.id)).map((a) =>
-    item(a.name, a.id === issue.assignee?.id, () => { close(); save({ assigneeId: a.id }); }, avatar(a.name, true)))));
+  button.addEventListener("click", () => saving(button) || popover(button, "start", (close) => choices.agents.filter((a) => worksIn(a, issue.repository?.id)).map((a) =>
+    item(a.name, a.id === issue.assignee?.id, () => { close(); showSaving(button, [icon("sparkles"), "Assigning to " + a.name], save({ assigneeId: a.id })); }, avatar(a.name, true)))));
   return button;
 }
 
