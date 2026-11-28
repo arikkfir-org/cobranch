@@ -78,7 +78,7 @@ func reviewSteps(t *testing.T, f *jobsFixture) []reviewStep {
 	queued := []string{"#1 feature@c queued"}
 	moved := []string{"#1 feature@c cancelled: A newer push to the branch superseded it.", "#2 feature@d queued"}
 	outside := append(slices.Clone(moved), "#3 outside@e waiting: "+outsideReason)
-	deleted := []string{moved[0], "#2 feature@d cancelled: The branch was deleted.", outside[2]}
+	deleted := []string{moved[0], "#2 feature@d cancelled: The branch was archived.", outside[2]}
 	again := append(slices.Clone(deleted), "#4 again@d queued")
 	docs := append(slices.Clone(again), "#5 docs/new@f queued")
 	onlyDocs := git.DefaultReviewSettings()

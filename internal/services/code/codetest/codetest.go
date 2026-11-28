@@ -60,6 +60,14 @@ type Store struct {
 	Tasks       int64
 	// Viewed holds each principal's Viewed marks on a repository's branch, by path.
 	Viewed map[string][]code.ViewedFile
+	// AtWork holds the agent tasks at work on each live branch, by its ID.
+	AtWork map[uuid.UUID][]TaskAtWork
+}
+
+// TaskAtWork is an agent task at work on a branch, and its agent's ID.
+type TaskAtWork struct {
+	AgentID uuid.UUID
+	Task    code.TaskAtWork
 }
 
 // NewStore returns an empty Store.
@@ -185,6 +193,20 @@ func (s *Store) ArchivedBranchCount(_ context.Context, repoID uuid.UUID) (int, e
 		return 0, s.Fail
 	}
 	return len(s.Archived[repoID]), nil
+}
+
+// TasksAtWork lists the agent tasks at work on the branch of branchID, but agentID's own.
+func (s *Store) TasksAtWork(_ context.Context, branchID, agentID uuid.UUID) ([]code.TaskAtWork, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	var out []code.TaskAtWork
+	for _, t := range s.AtWork[branchID] {
+		if t.AgentID != agentID {
+			out = append(out, t.Task)
+		}
+	}
+	return out, nil
 }
 
 // archivedOrder orders archived branches latest archived first, and by ID, descending, among those of one time.

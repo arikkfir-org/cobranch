@@ -29,7 +29,7 @@ func (a api) ArchiveBranch(ctx context.Context, req ArchiveBranchRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	id, err := a.code.ArchiveBranch(ctx, v, repo.ID, req.BranchName, head)
+	id, err := a.code.ArchiveBranch(ctx, v, repo.ID, req.BranchName, head, req.Params.CancelTasks != nil && *req.Params.CancelTasks)
 	if err != nil {
 		return nil, archiveFail(err)
 	}
@@ -78,8 +78,8 @@ func archivedBranchPath(orgSlug, repoSlug string, id uuid.UUID) string {
 	return BaseURL + "/orgs/" + url.PathEscape(orgSlug) + "/repos/" + url.PathEscape(repoSlug) + "/archived-branches/" + id.String()
 }
 
-// archiveFail is fail for archivings: 412 for a branch that moved, 409 for an archiving Cobranch won't make, and 503
-// without a Git server.
+// archiveFail is fail for archivings: 412 for a branch that moved, 409 for an archiving Cobranch won't make, tasks at
+// work among them, and 503 without a Git server.
 func archiveFail(err error) error {
 	var refused *code.ArchiveError
 	switch {

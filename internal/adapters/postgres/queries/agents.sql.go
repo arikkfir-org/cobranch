@@ -673,10 +673,11 @@ WHERE t.org_id = $1
     AND ($2::uuid IS NULL OR t.agent_id = $2::uuid)
     AND (cardinality($3::text[]) = 0 OR t.state = ANY ($3::text[]))
     AND ($4::uuid IS NULL OR t.repo_id = $4::uuid)
-    AND (t.repo_id IS NULL OR t.repo_id = ANY ($5::uuid[]))
-    AND NOT (t.kind = ANY ($6::text[]))
-    AND ($7::bigint IS NULL OR t.number < $7::bigint)
-ORDER BY t.number DESC LIMIT $8
+    AND ($5::uuid IS NULL OR t.branch_id = $5::uuid)
+    AND (t.repo_id IS NULL OR t.repo_id = ANY ($6::uuid[]))
+    AND NOT (t.kind = ANY ($7::text[]))
+    AND ($8::bigint IS NULL OR t.number < $8::bigint)
+ORDER BY t.number DESC LIMIT $9
 `
 
 type TasksParams struct {
@@ -684,6 +685,7 @@ type TasksParams struct {
 	AgentID         *uuid.UUID
 	States          []string
 	RepoID          *uuid.UUID
+	BranchID        *uuid.UUID
 	ReadableRepoIDs []uuid.UUID
 	HiddenKinds     []string
 	Before          *int64
@@ -714,6 +716,7 @@ func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error
 		arg.AgentID,
 		arg.States,
 		arg.RepoID,
+		arg.BranchID,
 		arg.ReadableRepoIDs,
 		arg.HiddenKinds,
 		arg.Before,

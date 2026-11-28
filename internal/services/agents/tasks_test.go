@@ -250,8 +250,8 @@ func findsOnly(t *testing.T, f *fixture, v agents.Viewer, last int64, want []int
 }
 
 // TestPrivateTasks has Mel ask Scout for two private tasks, one on website: Mel finds them whole, Olive, who owns acme,
-// lists them redacted, holding their places in Scout's queue, and finds neither; a listing of website's tasks leaves
-// out the one there, which would tell where it works. Bot, an agent, under the token of a private task of Mel's,
+// lists them redacted, holding their places in Scout's queue, and finds neither; a listing of website's tasks, or of
+// its branch feature's, leaves out the one there, which would tell where it works. Bot, an agent, under the token of a private task of Mel's,
 // works for Mel and finds both; under a token of a task that isn't private, it works for itself and finds neither.
 func TestPrivateTasks(t *testing.T) {
 	t.Parallel()
@@ -259,9 +259,10 @@ func TestPrivateTasks(t *testing.T) {
 	f.grants.Grant(f.bot.ID, auth.RoleReader, auth.ScopeRepository, f.website)
 	scout := f.agent(t, f.olive, "Scout")
 	f.assign(t, f.mel, scout, "Public", uuid.Nil)
-	for _, repo := range []uuid.UUID{uuid.Nil, f.website} {
+	feature := uuid.New()
+	for _, where := range []struct{ repo, branch uuid.UUID }{{}, {f.website, feature}} {
 		task := agents.Task{OrgID: f.org, Agent: agents.Principal{ID: scout.ID, DisplayName: "Scout"}, Kind: "chat", AssignedBy: &agents.Principal{ID: f.mel.ID},
-			Title: "Mel's own question", Instructions: "Only Mel reads this", Summary: "", RepoID: repo, Private: true, State: agents.TaskQueued}
+			Title: "Mel's own question", Instructions: "Only Mel reads this", Summary: "", RepoID: where.repo, BranchID: where.branch, Private: true, State: agents.TaskQueued}
 		if _, err := f.store.Assign(context.Background(), f.mel.ID, task); err != nil {
 			t.Fatal(err)
 		}
@@ -281,6 +282,7 @@ func TestPrivateTasks(t *testing.T) {
 		{name: "the assigner", ctx: context.Background(), viewer: f.mel, whole: []int64{3, 2, 1}, listed: []int64{3, 2, 1}},
 		{name: "an owner", ctx: context.Background(), viewer: f.olive, whole: []int64{1}, listed: []int64{3, 2, 1}},
 		{name: "an owner listing the repository's", ctx: context.Background(), viewer: f.olive, whole: []int64{1}, filter: agents.TaskFilter{RepoID: f.website}},
+		{name: "an owner listing the branch's", ctx: context.Background(), viewer: f.olive, whole: []int64{1}, filter: agents.TaskFilter{BranchID: feature}},
 		{name: "a private task's token", ctx: token(true), viewer: f.bot, whole: []int64{3, 2, 1}, listed: []int64{3, 2, 1}},
 		{name: "another task's token", ctx: token(false), viewer: f.bot, whole: []int64{1}, listed: []int64{3, 2, 1}},
 	}

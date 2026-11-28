@@ -368,6 +368,9 @@ func (s *AgentStore) Tasks(ctx context.Context, orgID uuid.UUID, f agents.TaskFi
 	if f.RepoID != uuid.Nil {
 		p.RepoID = &f.RepoID
 	}
+	if f.BranchID != uuid.Nil {
+		p.BranchID = &f.BranchID
+	}
 	for _, state := range f.States {
 		p.States = append(p.States, string(state))
 	}

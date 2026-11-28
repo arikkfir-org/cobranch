@@ -52,7 +52,7 @@ func (q *Queries) CancelBranchReviews(ctx context.Context, cancelledBy *uuid.UUI
 
 const cancelStaleReviews = `-- name: CancelStaleReviews :many
 UPDATE agent_tasks t SET state = 'cancelled', ended_at = now(),
-    reason = CASE WHEN b.archived_at IS NOT NULL THEN 'The branch was deleted.' ELSE 'A newer push to the branch superseded it.' END
+    reason = CASE WHEN b.archived_at IS NOT NULL THEN 'The branch was archived.' ELSE 'A newer push to the branch superseded it.' END
 FROM branches b
 WHERE b.id = t.branch_id AND t.repo_id = $1 AND t.kind = 'review' AND t.state IN ('queued', 'running', 'waiting')
     AND (b.archived_at IS NOT NULL OR b.head <> t.sha)
@@ -66,7 +66,7 @@ type CancelStaleReviewsRow struct {
 	AgentID uuid.UUID
 }
 
-// CancelStaleReviews cancels a repository's open review tasks whose branch was deleted or moved on from their head,
+// CancelStaleReviews cancels a repository's open review tasks whose branch was archived or moved on from their head,
 // saying which, and answers them.
 func (q *Queries) CancelStaleReviews(ctx context.Context, repoID *uuid.UUID) ([]CancelStaleReviewsRow, error) {
 	rows, err := q.db.Query(ctx, cancelStaleReviews, repoID)

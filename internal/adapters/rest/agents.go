@@ -268,7 +268,7 @@ func (a api) DeleteAgent(ctx context.Context, req DeleteAgentRequestObject) (Del
 
 // taskFilter reads a list's filter, page start and limit from its query.
 func taskFilter(p ListTasksParams) (agents.TaskFilter, int, error) {
-	f := agents.TaskFilter{AgentID: deref(p.AgentID), RepoID: deref(p.RepositoryID)}
+	f := agents.TaskFilter{AgentID: deref(p.AgentID), RepoID: deref(p.RepositoryID), BranchID: deref(p.BranchID)}
 	if p.State != nil {
 		for _, s := range *p.State {
 			f.States = append(f.States, agents.TaskState(s))
@@ -328,7 +328,7 @@ func taskLink(p ListTasksParams, f agents.TaskFilter, limit int, next int64) *st
 		return nil
 	}
 	query := url.Values{"cursor": {strconv.FormatInt(next, 10)}}
-	for name, id := range map[string]uuid.UUID{"agent": f.AgentID, "repositoryID": f.RepoID} {
+	for name, id := range map[string]uuid.UUID{"agent": f.AgentID, "repositoryID": f.RepoID, "branchID": f.BranchID} {
 		if id != uuid.Nil {
 			query.Set(name, id.String())
 		}

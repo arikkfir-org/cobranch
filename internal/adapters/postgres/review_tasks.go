@@ -82,7 +82,7 @@ func reviewsNothing(err error) bool {
 	return false
 }
 
-// cancelStaleReviews cancels the repository's open review tasks whose branch was deleted or moved on from their head,
+// cancelStaleReviews cancels the repository's open review tasks whose branch was archived or moved on from their head,
 // each recorded as its agent's own doing, as Cobranch's changes to its tasks are.
 func cancelStaleReviews(ctx context.Context, q *queries.Queries, repoID uuid.UUID) error {
 	rows, err := q.CancelStaleReviews(ctx, &repoID)

@@ -39,6 +39,9 @@ type Store interface {
 	ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter ArchivedFilter, before ArchivedCursor, limit int) ([]ArchivedBranch, error)
 	// ArchivedBranchCount counts the repository's archived branches.
 	ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (int, error)
+	// TasksAtWork lists the agent tasks that haven't ended on the live branch of branchID, by number, but agentID's
+	// own.
+	TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID) ([]TaskAtWork, error)
 	// FirstParents lists at most limit of the repository's commits, from sha along each one's first parent, nearest
 	// first, only those whose message holds grep, ignoring case, when it is set: none when the repository recorded no
 	// commit sha.

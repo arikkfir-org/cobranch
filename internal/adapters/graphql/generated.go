@@ -864,7 +864,7 @@ type ComplexityRoot struct {
 		AddSSHKey                 func(childComplexity int, input SSHKeyInput) int
 		AppendTranscriptEntry     func(childComplexity int, organizationID string, number int, input TranscriptEntryInput) int
 		ApproveJoinRequest        func(childComplexity int, organizationID string, id string, roleID string) int
-		ArchiveBranch             func(childComplexity int, repositoryID string, branch string, expectedHead *string) int
+		ArchiveBranch             func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
 		AssignTask                func(childComplexity int, organizationID string, input TaskInput) int
 		CancelInvitation          func(childComplexity int, organizationID string, id string) int
 		CancelRun                 func(childComplexity int, repositoryID string, number int) int
@@ -886,7 +886,7 @@ type ComplexityRoot struct {
 		DeleteAgent               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteAnnotation          func(childComplexity int, repositoryID string, sha string, name string, expectedVersion *int) int
 		DeleteArtifact            func(childComplexity int, organizationID string, id string, expectedVersion *int) int
-		DeleteBranch              func(childComplexity int, repositoryID string, branch string, expectedHead *string) int
+		DeleteBranch              func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
 		DeleteChatMessage         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) int
 		DeleteConversationMessage func(childComplexity int, scope ConversationScope, threadID string, messageID string, expectedVersion *int) int
 		DeleteIssue               func(childComplexity int, organizationID string, number int, expectedVersion *int) int
@@ -1014,7 +1014,7 @@ type ComplexityRoot struct {
 		Slug                    func(childComplexity int) int
 		Spend                   func(childComplexity int, month *string, zone *string) int
 		Task                    func(childComplexity int, number int) int
-		Tasks                   func(childComplexity int, agent *string, states []TaskState, repositoryID *string, first int, after *string) int
+		Tasks                   func(childComplexity int, agent *string, states []TaskState, repositoryID *string, branchID *string, first int, after *string) int
 		Usage                   func(childComplexity int) int
 		Version                 func(childComplexity int) int
 		ViewerPermissions       func(childComplexity int) int
@@ -1548,9 +1548,9 @@ type MutationResolver interface {
 	SetAnnotation(ctx context.Context, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) (*Annotation, error)
 	DeleteAnnotation(ctx context.Context, repositoryID string, sha string, name string, expectedVersion *int) (bool, error)
 	MergeBranch(ctx context.Context, repositoryID string, branch string, input *MergeInput) (*MergeResult, error)
-	ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (string, error)
+	ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (string, error)
 	RestoreBranch(ctx context.Context, repositoryID string, id string, name *string) (string, error)
-	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error)
+	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (bool, error)
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
 	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
 	UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error)
@@ -1622,7 +1622,7 @@ type OrganizationResolver interface {
 	APIKeys(ctx context.Context, obj *Organization) ([]*APIKey, error)
 	Agents(ctx context.Context, obj *Organization) ([]*Agent, error)
 	Agent(ctx context.Context, obj *Organization, id string) (*Agent, error)
-	Tasks(ctx context.Context, obj *Organization, agent *string, states []TaskState, repositoryID *string, first int, after *string) (*TaskPage, error)
+	Tasks(ctx context.Context, obj *Organization, agent *string, states []TaskState, repositoryID *string, branchID *string, first int, after *string) (*TaskPage, error)
 	Task(ctx context.Context, obj *Organization, number int) (*Task, error)
 	ModelProviders(ctx context.Context, obj *Organization) ([]*ModelProvider, error)
 	AvailableModelProviders(ctx context.Context, obj *Organization) ([]string, error)
@@ -5249,7 +5249,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ArchiveBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["expectedHead"].(*string)), true
+		return e.ComplexityRoot.Mutation.ArchiveBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["expectedHead"].(*string), args["cancelTasks"].(*bool)), true
 	case "Mutation.assignTask":
 		if e.ComplexityRoot.Mutation.AssignTask == nil {
 			break
@@ -5491,7 +5491,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["expectedHead"].(*string)), true
+		return e.ComplexityRoot.Mutation.DeleteBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["expectedHead"].(*string), args["cancelTasks"].(*bool)), true
 	case "Mutation.deleteChatMessage":
 		if e.ComplexityRoot.Mutation.DeleteChatMessage == nil {
 			break
@@ -6653,7 +6653,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.Tasks(childComplexity, args["agent"].(*string), args["states"].([]TaskState), args["repositoryID"].(*string), args["first"].(int), args["after"].(*string)), true
+		return e.ComplexityRoot.Organization.Tasks(childComplexity, args["agent"].(*string), args["states"].([]TaskState), args["repositoryID"].(*string), args["branchID"].(*string), args["first"].(int), args["after"].(*string)), true
 	case "Organization.usage":
 		if e.ComplexityRoot.Organization.Usage == nil {
 			break
@@ -8892,8 +8892,8 @@ extend type Organization {
   agents: [Agent!]!
   "One of the organization's agents by ID: null unless it is there; takes org.read."
   agent(id: ID!): Agent
-  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryID when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
-  tasks(agent: ID, states: [TaskState!], repositoryID: ID, first: Int! = 30, after: String): TaskPage!
+  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states, those in repositoryID and those on branchID, live or archived, when they are given (repositoryID and branchID leave out the private tasks of others), from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  tasks(agent: ID, states: [TaskState!], repositoryID: ID, branchID: ID, first: Int! = 30, after: String): TaskPage!
   "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read; takes org.read."
   task(number: Int!): Task
   "The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization."
@@ -10010,12 +10010,12 @@ extend type Mutation {
   deleteAnnotation(repositoryID: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
   "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
-  "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). It records the push on the Git server: an installation without one answers UNAVAILABLE."
-  archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String): ID!
+  "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). A branch agent tasks other than the viewer's own are working on is refused (CONFLICT, branch.tasks_at_work), naming them, unless cancelTasks confirms that archiving it cancels them; its runs that haven't ended are cancelled either way. It records the push on the Git server: an installation without one answers UNAVAILABLE."
+  archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): ID!
   "Restores one of the repository's archived branches for the viewer as the same branch, live again, and answers the name it lives under once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has is refused (CONFLICT, branch.name_taken). Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of is refused (CONFLICT, branch.refused). An ID no archived branch has, one restored already included, is refused (NOT_FOUND, branch.not_found). It records the push on the Git server: an installation without one answers UNAVAILABLE."
   restoreBranch(repositoryID: ID!, id: ID!, name: String): String!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
-  deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
+  deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
   submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
@@ -15197,6 +15197,14 @@ func (ec *executionContext) field_Mutation_archiveBranch_args(ctx context.Contex
 		return nil, err
 	}
 	args["expectedHead"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "cancelTasks",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["cancelTasks"] = arg3
 	return args, nil
 }
 
@@ -15737,6 +15745,14 @@ func (ec *executionContext) field_Mutation_deleteBranch_args(ctx context.Context
 		return nil, err
 	}
 	args["expectedHead"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "cancelTasks",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["cancelTasks"] = arg3
 	return args, nil
 }
 
@@ -18471,22 +18487,30 @@ func (ec *executionContext) field_Organization_tasks_args(ctx context.Context, r
 		return nil, err
 	}
 	args["repositoryID"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "branchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "first",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+	args["first"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg4
+	args["after"] = arg5
 	return args, nil
 }
 
@@ -34951,7 +34975,7 @@ func (ec *executionContext) _Mutation_archiveBranch(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ArchiveBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["expectedHead"].(*string))
+			return ec.Resolvers.Mutation().ArchiveBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["expectedHead"].(*string), fc.Args["cancelTasks"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -35039,7 +35063,7 @@ func (ec *executionContext) _Mutation_deleteBranch(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["expectedHead"].(*string))
+			return ec.Resolvers.Mutation().DeleteBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["expectedHead"].(*string), fc.Args["cancelTasks"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -38441,7 +38465,7 @@ func (ec *executionContext) _Organization_tasks(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().Tasks(ctx, obj, fc.Args["agent"].(*string), fc.Args["states"].([]TaskState), fc.Args["repositoryID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
+			return ec.Resolvers.Organization().Tasks(ctx, obj, fc.Args["agent"].(*string), fc.Args["states"].([]TaskState), fc.Args["repositoryID"].(*string), fc.Args["branchID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *TaskPage) graphql.Marshaler {
