@@ -84,7 +84,7 @@ func mirrorFail(err error, kind string) error {
 	case errors.Is(err, mirrors.ErrForbidden):
 		return refuse(http.StatusForbidden, "mirror.forbidden", "This installation forbids mirrors: its administrator allows them in the Back-office.")
 	case errors.Is(err, mirrors.ErrHostRefused):
-		return refuse(http.StatusUnprocessableEntity, "mirror.host_refused", "This installation doesn't allow mirrors on this host: its administrator lists the hosts it allows.")
+		return refuse(http.StatusBadRequest, "mirror.host_refused", "This installation doesn't allow mirrors on this host: its administrator lists the hosts it allows.")
 	}
 	return fail(err, kind)
 }
