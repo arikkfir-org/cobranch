@@ -85,6 +85,9 @@ export async function archivedList({ org, root, path, at, fail, follow }, active
   // show overtakes it: what it reads after one started draws nothing.
   async function show() {
     const generation = ++loadCount;
+    // The list it replaces has no next page any more: Older branches waits for this one's.
+    next = null;
+    more.hidden = true;
     const params = new URLSearchParams(location.search);
     const first = path + "/archived-branches?" + apiQuery(params);
     let page;
@@ -108,6 +111,7 @@ export async function archivedList({ org, root, path, at, fail, follow }, active
     narrowing.hidden = total === 0;
   }
   more.addEventListener("click", async () => {
+    if (!next) return;
     follows(null);
     more.disabled = true;
     // A show that started meanwhile drew another list: this page isn't its next.
