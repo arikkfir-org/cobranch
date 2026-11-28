@@ -109,7 +109,7 @@ func mergeCases() []mergeCase {
 			push: func(t *testing.T, _ *stack, dir string) (string, error) {
 				return gitCmd(t, dir, "push", "origin", ":main")
 			},
-			refusal: "main requires repo.bypass to delete it"},
+			refusal: "main is the branch every other merges into: it is never deleted"},
 		{name: "repo.bypass merges a Blocked branch", settings: requireAnnotation,
 			push: func(t *testing.T, s *stack, dir string) (string, error) {
 				return gitCmd(t, dir, "push", s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git"), "feature:main")

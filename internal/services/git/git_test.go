@@ -26,6 +26,11 @@ func TestRefusal(t *testing.T) {
 	}{
 		{name: "a branch and a tag", updates: []git.RefUpdate{{Name: "refs/heads/main", Old: a, New: b}, {Name: "refs/tags/v1", Old: git.ZeroSHA, New: a}}},
 		{name: "a branch's deletion", updates: []git.RefUpdate{{Name: "refs/heads/old", Old: a, New: git.ZeroSHA}}},
+		{name: "main's deletion", updates: []git.RefUpdate{{Name: "refs/heads/main", Old: a, New: git.ZeroSHA}},
+			want: "main is the branch every other merges into: it is never deleted"},
+		{name: "main's deletion among other updates", updates: []git.RefUpdate{{Name: "refs/heads/old", Old: a, New: git.ZeroSHA},
+			{Name: "refs/heads/main", Old: b, New: git.ZeroSHA}}, want: "main is the branch every other merges into: it is never deleted"},
+		{name: "a tag named main, deleted", updates: []git.RefUpdate{{Name: "refs/tags/main", Old: a, New: git.ZeroSHA}}},
 		{name: "nothing", updates: nil},
 		{name: "a note", updates: []git.RefUpdate{{Name: "refs/notes/commits", Old: git.ZeroSHA, New: a}},
 			want: "Cobranch keeps branches and tags only: refs/notes/commits refused"},

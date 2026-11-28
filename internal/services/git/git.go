@@ -290,6 +290,8 @@ const (
 	MessageNotRecorded = "Cobranch could not record the push; nothing changed, so try again"
 	// messageReserved is a ref under cobranch/.
 	messageReserved = "Cobranch writes refs under cobranch/ itself"
+	// messageDefaultKept is a deletion of the default branch.
+	messageDefaultKept = DefaultBranch + " is the branch every other merges into: it is never deleted"
 )
 
 // StaleError is a push whose old value of Ref is no longer the ref's: another push moved it first. With During, Ref
@@ -311,7 +313,8 @@ func (e *StaleError) Error() string {
 var ErrNotFound = errors.New("not found")
 
 // Refusal returns why Cobranch refuses updates, or "" when it accepts them: only branches and tags, none under
-// cobranch/, which only Cobranch writes, and each ref once. One refused ref refuses the whole push.
+// cobranch/, which only Cobranch writes, each ref once, and never the default branch's deletion, which would archive
+// the branch every other merges into. One refused ref refuses the whole push.
 func Refusal(updates []RefUpdate) string {
 	seen := map[string]bool{}
 	for _, u := range updates {
@@ -324,6 +327,8 @@ func Refusal(updates []RefUpdate) string {
 			return u.Name + " is updated twice"
 		case !validSHA(u.Old) || !validSHA(u.New) || u.Old == u.New:
 			return u.Name + ": not an update Git sends"
+		case u.Name == "refs/heads/"+DefaultBranch && u.New == ZeroSHA:
+			return messageDefaultKept
 		}
 		seen[u.Name] = true
 	}

@@ -64,7 +64,7 @@ again.
   deletion.
 - **Its status is frozen.** An archived branch shows Archived and whether it Merged; one that never merged also keeps
   how many commits `main` lacked when it was archived.
-- **`main` is never archived.**
+- **`main` is never archived.** A push that deletes it is refused, whoever pushes it.
 
 ## Archiving replaces deleting
 
