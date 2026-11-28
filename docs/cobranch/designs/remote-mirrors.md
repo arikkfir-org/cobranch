@@ -319,7 +319,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
 | Events | `mirror.synced`, `mirror.drifted`, `mirror.failed`, in the activity view and the audit trail |
 | Metrics | Lag behind the repository, syncs by result, drift found; an alert for a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
-| Chart | Workload `mirror-worker`, its scratch cache's size, replicas and autoscaling as the push worker's; `mirrors.reconcileInterval`; `mirrors.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in |
+| Chart | Workload `mirror-worker`, with `urls.git`: `mirrorWorker.replicas` (two, or null for an autoscaler), `mirrorWorker.cache.size` and `mirrorWorker.storage.sizeLimit`, its packs' cache and disk, as the Git server's; `mirrorWorker.pushTimeout`; `mirrorWorker.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in; `mirrors.reconcileInterval` with the reconciler |
 | Console | Settings · Mirrors: each mirror's remote, host, state, protection, last sync and lag, its drift and history; Add mirror (URL, detected host, credential, visibility, the publication check for a public one); Sync now, Pause, Delete. A "Mirrored to" link in the repository's header. Each screen is in Figma first |
 
 ## Data model

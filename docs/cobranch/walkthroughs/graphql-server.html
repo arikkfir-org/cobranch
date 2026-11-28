@@ -79,7 +79,7 @@ flow("d1",[[["c","act","API client"]],
 seq("d2",[["Writer (any server)","adp"],["PostgreSQL","store","postgresql"],["ChatHub","adp"],["chats.Service","svc"],["Subscriber","act"]],[
  [4,3,"subscribe chatUpdates(after: cursor)"],[3,2,"Watch(subject)"],[0,1,"insert a message; pg_notify('cobranch_chats', subject)"],[1,2,"notification on the hub's own connection"],
  [2,3,"wake the subject's watchers"],[3,1,"read updates after the cursor"],[3,4,"ChatUpdate, with the next cursor",1]]);
-const R=[["code",764],["agents",386],["schema (viewer, orgs, tokens)",337],["issues",312],["artifacts",211],["environments",208],["chats",193],["jobs",180],["mirrors",138],["usage",122],["repositories",105],["secrets",69],["conversations",45]];
+const R=[["code",764],["agents",402],["schema (viewer, orgs, tokens)",350],["issues",312],["artifacts",211],["environments",208],["chats",193],["jobs",186],["mirrors",138],["usage",122],["repositories",105],["secrets",69],["conversations",45]];
 const hb=document.getElementById("hb");
 for(const [n,c] of R){const a=document.createElement("div");a.textContent=n;const b=document.createElement("div"),s=document.createElement("span");s.style.width=(c/764*70)+"%";const e=document.createElement("em");e.textContent=c;e.style.left=(c/764*70)+"%";b.append(s,e);hb.append(a,b)}
 </script>

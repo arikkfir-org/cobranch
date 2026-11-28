@@ -598,7 +598,7 @@
             "sizeLimit": {
               "type": "string",
               "minLength": 1,
-              "description": "The pod's emptyDir, which holds the cache and the requests in flight, as a Kubernetes quantity: above cache.size by a few maxPushSize."
+              "description": "The pod's emptyDir, which holds the cache and the repositories of the syncs in flight, as a Kubernetes quantity: above cache.size by a few of your largest repositories."
             }
           }
         },
