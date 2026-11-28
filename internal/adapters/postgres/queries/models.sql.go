@@ -11,6 +11,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const countProviderAgents = `-- name: CountProviderAgents :one
+SELECT count(*) FROM agents WHERE org_id = $1 AND provider = $2
+`
+
+// CountProviderAgents counts an organization's agents that run on a provider.
+func (q *Queries) CountProviderAgents(ctx context.Context, orgID uuid.UUID, provider *string) (int64, error) {
+	row := q.db.QueryRow(ctx, countProviderAgents, orgID, provider)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteModel = `-- name: DeleteModel :exec
 DELETE FROM models WHERE org_id = $1 AND provider = $2 AND model = $3
 `
@@ -310,18 +322,6 @@ func (q *Queries) Models(ctx context.Context, orgID uuid.UUID) ([]ModelsRow, err
 		return nil, err
 	}
 	return items, nil
-}
-
-const providerAgents = `-- name: ProviderAgents :one
-SELECT count(*) FROM agents WHERE org_id = $1 AND provider = $2
-`
-
-// ProviderAgents counts an organization's agents that run on a provider.
-func (q *Queries) ProviderAgents(ctx context.Context, orgID uuid.UUID, provider *string) (int64, error) {
-	row := q.db.QueryRow(ctx, providerAgents, orgID, provider)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
 }
 
 const secretRepository = `-- name: SecretRepository :one

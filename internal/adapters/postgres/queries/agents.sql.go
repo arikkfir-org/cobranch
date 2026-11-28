@@ -527,8 +527,8 @@ RETURNING principal_id
 // RetireRepositoryAgents retires those of a repository's agents its main /cobranch.yaml no longer declares, and
 // answers their IDs. A retired agent runs on no model, so it holds none of the organization's models or providers in
 // use; declaring it again puts it back on the file's.
-func (q *Queries) RetireRepositoryAgents(ctx context.Context, repoID *uuid.UUID, declared []string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, retireRepositoryAgents, repoID, declared)
+func (q *Queries) RetireRepositoryAgents(ctx context.Context, repoID *uuid.UUID, declaredNames []string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, retireRepositoryAgents, repoID, declaredNames)
 	if err != nil {
 		return nil, err
 	}
@@ -663,14 +663,14 @@ ORDER BY t.number DESC LIMIT $8
 `
 
 type TasksParams struct {
-	OrgID    uuid.UUID
-	AgentID  *uuid.UUID
-	States   []string
-	RepoID   *uuid.UUID
-	Readable []uuid.UUID
-	Hidden   []string
-	Before   *int64
-	Lim      int32
+	OrgID           uuid.UUID
+	AgentID         *uuid.UUID
+	States          []string
+	RepoID          *uuid.UUID
+	ReadableRepoIds []uuid.UUID
+	HiddenKinds     []string
+	Before          *int64
+	Lim             int32
 }
 
 type TasksRow struct {
@@ -688,8 +688,8 @@ type TasksRow struct {
 }
 
 // Tasks lists at most lim of an organization's tasks, newest first, numbered below before when it isn't null, of the
-// agent, the states and the repository when they're given, naming no repository or one of readable, and of none of
-// the kinds in hidden, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
+// agent, the states and the repository when they're given, naming no repository or one of readable_repo_ids, and of none of
+// the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
 // numbers, what each spent and the most it may spend: its agent's cap, or 0 for none.
 func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error) {
 	rows, err := q.db.Query(ctx, tasks,
@@ -697,8 +697,8 @@ func (q *Queries) Tasks(ctx context.Context, arg TasksParams) ([]TasksRow, error
 		arg.AgentID,
 		arg.States,
 		arg.RepoID,
-		arg.Readable,
-		arg.Hidden,
+		arg.ReadableRepoIds,
+		arg.HiddenKinds,
 		arg.Before,
 		arg.Lim,
 	)

@@ -105,7 +105,7 @@ func (s *AgentStore) RemoveModelProvider(ctx context.Context, actor, orgID uuid.
 		case version >= 0 && version != at:
 			return agents.ErrChanged
 		}
-		using, err := q.ProviderAgents(ctx, orgID, &name)
+		using, err := q.CountProviderAgents(ctx, orgID, &name)
 		switch {
 		case err != nil:
 			return fmt.Errorf("counting the agents on model provider %s: %w", name, err)

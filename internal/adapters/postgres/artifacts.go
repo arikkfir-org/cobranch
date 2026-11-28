@@ -134,7 +134,7 @@ func (s *ArtifactStore) Create(ctx context.Context, actor uuid.UUID, n artifacts
 		inserted, err := q.InsertArtifact(ctx, queries.InsertArtifactParams{ID: a.ID, OrgID: a.OrgID, RepoID: nullable(a.RepoID),
 			OwnerID: nullable(a.Owner.ID), Title: a.Title,
 			Summary: a.Summary, Kind: string(a.Kind), RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess),
-			AgentID: nullable(a.Agent.ID), TaskID: nullable(a.TaskID), Branch: a.Branch, Actor: actor})
+			AgentID: nullable(a.Agent.ID), TaskID: nullable(a.TaskID), Branch: a.Branch, ActorID: actor})
 		if err != nil {
 			return fmt.Errorf("inserting the artifact: %w", err)
 		}
@@ -181,7 +181,7 @@ func (s *ArtifactStore) Update(ctx context.Context, actor uuid.UUID, id uuid.UUI
 			return err
 		}
 		if err := q.UpdateArtifact(ctx, queries.UpdateArtifactParams{Title: c.Title, Summary: c.Summary, RepositoryAccess: string(c.RepositoryAccess),
-			OrganizationAccess: string(c.OrganizationAccess), Actor: actor, ID: id}); err != nil {
+			OrganizationAccess: string(c.OrganizationAccess), ActorID: actor, ID: id}); err != nil {
 			return fmt.Errorf("updating the artifact: %w", err)
 		}
 		if out, err = get(ctx, q, id); err != nil {

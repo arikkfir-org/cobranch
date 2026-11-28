@@ -95,7 +95,7 @@ func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
 		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredAi: r.RequiredAi, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
 		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs,
-		ReviewTask: r.ReviewTask, ReviewState: r.ReviewState, ReviewReason: r.ReviewReason}
+		ReviewTaskNumber: r.ReviewTaskNumber, ReviewState: r.ReviewState, ReviewReason: r.ReviewReason}
 }
 
 // Branch finds one of the repository's live branches, with its head commit, its status and what a merge into it
@@ -168,8 +168,8 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	if r.Name == git.DefaultBranch {
 		return b, nil
 	}
-	if r.ReviewTask > 0 {
-		b.AIReview = &code.AIReview{TaskNumber: r.ReviewTask, State: code.ReviewTaskState(r.ReviewState), Reason: r.ReviewReason}
+	if r.ReviewTaskNumber > 0 {
+		b.AIReview = &code.AIReview{TaskNumber: r.ReviewTaskNumber, State: code.ReviewTaskState(r.ReviewState), Reason: r.ReviewReason}
 	}
 	b.Base, b.Status = git.DefaultBranch, code.StatusProcessing
 	if r.Status != nil {
@@ -212,7 +212,7 @@ func (s *CodeStore) Slugs(ctx context.Context, repoID uuid.UUID) (org, repo stri
 	if err != nil {
 		return "", "", fmt.Errorf("reading the repository's slugs: %w", err)
 	}
-	return row.Org, row.Repo, nil
+	return row.OrgSlug, row.RepoSlug, nil
 }
 
 // CommitsAt finds those of the repository's commits that shas name, with their annotations, by name, and their reviews
@@ -245,7 +245,7 @@ func (s *CodeStore) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []stri
 // FirstParents lists at most limit of the repository's commits from sha along first parents whose message holds grep,
 // nearest first, with their annotations and reviews (code.Store).
 func (s *CodeStore) FirstParents(ctx context.Context, repoID uuid.UUID, sha, grep string, limit int) ([]code.Commit, error) {
-	rows, err := s.db.Of(Repositories, repoID).FirstParents(ctx, queries.FirstParentsParams{RepoID: repoID, Sha: sha, Grep: grep, Max: int32(min(limit, code.MaxPageSize+1))})
+	rows, err := s.db.Of(Repositories, repoID).FirstParents(ctx, queries.FirstParentsParams{RepoID: repoID, Sha: sha, MessageQuery: grep, Max: int32(min(limit, code.MaxPageSize+1))})
 	if err != nil {
 		return nil, fmt.Errorf("walking the first parents of %s: %w", sha, err)
 	}

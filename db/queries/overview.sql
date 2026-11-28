@@ -3,16 +3,16 @@
 -- with a task running, and the tasks queued.
 -- name: OverviewCounts :one
 SELECT
-    (SELECT count(*) FROM memberships m WHERE m.org_id = @org_id)::bigint AS members,
-    (SELECT count(*) FROM agents a WHERE a.org_id = @org_id)::bigint AS agents,
-    (SELECT count(*) FROM issues i WHERE i.org_id = @org_id AND i.closed_at IS NULL)::bigint AS open_issues,
-    (SELECT count(*) FROM issues i WHERE i.org_id = @org_id AND i.created_at >= @since AND i.created_at < @until)::bigint AS opened_issues,
+    (SELECT count(*) FROM memberships m WHERE m.org_id = @org_id)::bigint AS member_count,
+    (SELECT count(*) FROM agents a WHERE a.org_id = @org_id)::bigint AS agent_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = @org_id AND i.closed_at IS NULL)::bigint AS open_issue_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = @org_id AND i.created_at >= @since AND i.created_at < @until)::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready,
+     WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked,
-    (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = @org_id AND t.state = 'running')::bigint AS working,
-    (SELECT count(*) FROM agent_tasks t WHERE t.org_id = @org_id AND t.state = 'queued')::bigint AS queued;
+     WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked_branch_count,
+    (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = @org_id AND t.state = 'running')::bigint AS working_agent_count,
+    (SELECT count(*) FROM agent_tasks t WHERE t.org_id = @org_id AND t.state = 'queued')::bigint AS queued_task_count;
 
 -- OverviewDays sums up, by day in the IANA time zone zone, what the organization did from since until until: the tasks
 -- queued, what its tasks' calls cost, and its job runs that ended, with the minutes each ran, rounded up. Days without

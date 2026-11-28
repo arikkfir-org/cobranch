@@ -32,22 +32,22 @@ var _ taskrunner.Store = (*TaskPodStore)(nil)
 
 // startRow is a task to start a pod for, as ClaimTask and TaskToStart answer it.
 type startRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Number   int64
-	AgentID  uuid.UUID
-	OrgSlug  string
-	Provider *string
-	Model    *string
-	Image    string
-	Secrets  []byte
-	KeyID    *uuid.UUID
-	Attempt  int32
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	Number      int64
+	AgentID     uuid.UUID
+	OrgSlug     string
+	Provider    *string
+	Model       *string
+	Image       string
+	Secrets     []byte
+	KeySecretID *uuid.UUID
+	Attempt     int32
 }
 
 // taskToStart is the domain's view of a startRow.
 func taskToStart(r startRow) (taskrunner.Task, error) {
-	t := taskrunner.Task{ID: r.ID, OrgID: r.OrgID, AgentID: r.AgentID, Number: r.Number, OrgSlug: r.OrgSlug, KeyID: orNil(r.KeyID),
+	t := taskrunner.Task{ID: r.ID, OrgID: r.OrgID, AgentID: r.AgentID, Number: r.Number, OrgSlug: r.OrgSlug, KeyID: orNil(r.KeySecretID),
 		Image: r.Image, PodCount: int(r.Attempt)}
 	if r.Provider != nil && r.Model != nil {
 		t.Provider, t.Model = *r.Provider, *r.Model

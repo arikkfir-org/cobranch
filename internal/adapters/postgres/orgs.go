@@ -141,7 +141,7 @@ func (s *OrgStore) Create(ctx context.Context, actor uuid.UUID, org orgs.Organiz
 			if err := lockLimit(ctx, q, limits.KindOrganizations, actor); err != nil {
 				return err
 			}
-			createdCount, err := q.CreatedOrganizations(ctx, actor)
+			createdCount, err := q.CountCreatedOrganizations(ctx, actor)
 			if err != nil {
 				return fmt.Errorf("counting the creator's organizations: %w", err)
 			}
@@ -294,7 +294,7 @@ func (s *OrgStore) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]org
 
 // CreatedCount counts the organizations the user created for themselves that still exist.
 func (s *OrgStore) CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error) {
-	createdCount, err := s.db.Everywhere(personal).CreatedOrganizations(ctx, userID)
+	createdCount, err := s.db.Everywhere(personal).CountCreatedOrganizations(ctx, userID)
 	if err != nil {
 		return 0, fmt.Errorf("counting the organizations the user created: %w", err)
 	}

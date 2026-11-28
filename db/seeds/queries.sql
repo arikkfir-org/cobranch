@@ -12,7 +12,7 @@ VALUES (@issuer, @subject, @principal_id, @email, true, @name);
 INSERT INTO grants (principal_id, role_id, scope, scope_id, source) VALUES (@principal_id, @role_id, @scope, @scope_id, 'grant');
 
 -- name: InsertSeedOrganization :exec
-INSERT INTO organizations (id, slug, name, membership_role_id) VALUES (@id, @slug, @slug_name, @membership_role_id);
+INSERT INTO organizations (id, slug, name, membership_role_id) VALUES (@id, @slug, @name, @membership_role_id);
 
 -- name: InsertSeedSlug :exec
 INSERT INTO organization_slugs (slug, org_id) VALUES ($1, $2);

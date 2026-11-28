@@ -71,7 +71,7 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		a.SHA, a.Review, a.Branch = r.Sha, code.ReviewState(r.ReviewState), r.ReviewBranch
 	case code.ActivityDelivered:
 		a.SHA = r.Sha
-		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.Environment,
+		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.EnvironmentBranch,
 			State: code.DeliveryState(r.DeliveryState)}
 	}
 	return a, nil

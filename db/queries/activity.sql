@@ -10,7 +10,7 @@ SELECT a.id, a.at::timestamptz AS at, a.kind::text AS kind, a.actor_id, coalesce
     coalesce(pu.ref_updates, '[]'::jsonb) AS ref_updates, coalesce(pu.merged, '[]'::jsonb) AS merged, a.commits::int AS commits,
     coalesce(a.sha, '')::text AS sha, a.review_state::text AS review_state, coalesce(rb.name, '')::text AS review_branch,
     a.delivery_number::bigint AS delivery_number, a.delivery_kind::text AS delivery_kind,
-    a.delivery_state::text AS delivery_state, coalesce(env.branch, '')::text AS environment
+    a.delivery_state::text AS delivery_state, coalesce(env.branch, '')::text AS environment_branch
 FROM (
     SELECT e.id, e.at, e.kind, e.actor_id,
         CASE WHEN e.kind = 'review.submitted' THEN (e.details ->> 'repo')::uuid ELSE e.subject_id END AS repo_id,

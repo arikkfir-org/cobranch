@@ -70,7 +70,7 @@ func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch s
 	}
 	for _, t := range targets {
 		plan, planErr := delivery.PlanFor(tip.roots, t, delivery.Context{Branch: branch, Commit: e.SHA,
-			Repository: slugs.Repo, Organization: slugs.Org})
+			Repository: slugs.RepoSlug, Organization: slugs.OrgSlug})
 		if tip.broken != "" {
 			planErr = errors.New(tip.broken)
 		}
@@ -100,11 +100,11 @@ func retarget(ctx context.Context, q *queries.Queries, e jobs.Event, main code.S
 	}
 	held := make(map[string]bool, len(envs))
 	for _, env := range envs {
-		held[env.Target+"\x00"+env.Environment.Branch] = true
-		if wanted(main, env.Target, env.Environment.Branch, live[env.Environment.Branch]) {
+		held[env.TargetName+"\x00"+env.Environment.Branch] = true
+		if wanted(main, env.TargetName, env.Environment.Branch, live[env.Environment.Branch]) {
 			continue
 		}
-		if err := queueTeardown(ctx, q, env.Environment, env.Target, code.TriggeredByPush, &e.PushID); err != nil {
+		if err := queueTeardown(ctx, q, env.Environment, env.TargetName, code.TriggeredByPush, &e.PushID); err != nil {
 			return err
 		}
 	}
@@ -169,7 +169,7 @@ func tearDownBranch(ctx context.Context, q *queries.Queries, repoID uuid.UUID, b
 		return fmt.Errorf("listing branch %s's environments: %w", branch, err)
 	}
 	for _, env := range envs {
-		if err := queueTeardown(ctx, q, env.Environment, env.Target, code.TriggeredByPush, &pushID); err != nil {
+		if err := queueTeardown(ctx, q, env.Environment, env.TargetName, code.TriggeredByPush, &pushID); err != nil {
 			return err
 		}
 	}
@@ -242,7 +242,7 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	}
 	env := row.Environment
 	if !live {
-		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.Target, kind: code.Teardown, trigger: code.TriggeredBySchedule,
+		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
 			state: code.DeliveryQueued})
 		return err == nil, err
 	}
@@ -254,15 +254,15 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	if err != nil {
 		return false, err
 	}
-	if !wanted(main, row.Target, env.Branch, tip.head != "") {
-		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.Target, kind: code.Teardown, trigger: code.TriggeredBySchedule,
+	if !wanted(main, row.TargetName, env.Branch, tip.head != "") {
+		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
 			state: code.DeliveryQueued})
 		return err == nil, err
 	}
 	if env.Paused || env.Revision == nil {
 		return false, nil
 	}
-	_, err = enqueue(ctx, q, queuedDelivery{env: env, target: row.Target, kind: code.Resync, sha: *env.Revision,
+	_, err = enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: *env.Revision,
 		trigger: code.TriggeredBySchedule, state: code.DeliveryQueued})
 	return err == nil, err
 }
@@ -400,7 +400,7 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	holder, err := q.NamespaceHolder(ctx, d.target.ClusterSecretID, d.namespace)
 	switch {
 	case err == nil && holder.RepoID == d.event.RepoID:
-		return env, fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.Target, holder.Branch), nil
+		return env, fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.TargetName, holder.Branch), nil
 	case err == nil:
 		return env, fmt.Sprintf("Namespace %s is another repository's environment's", d.namespace), nil
 	case !errors.Is(err, pgx.ErrNoRows):

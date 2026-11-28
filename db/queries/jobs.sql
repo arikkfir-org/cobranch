@@ -102,7 +102,7 @@ LIMIT 1;
 
 -- NextAttempt counts on the attempts of the runs that started from a first run: the run named and its re-runs.
 -- name: NextAttempt :one
-SELECT (max(attempt) + 1)::integer FROM job_runs WHERE id = @first OR rerun_of = @first;
+SELECT (max(attempt) + 1)::integer FROM job_runs WHERE id = @first_run_id OR rerun_of = @first_run_id;
 
 -- ScheduledSettings lists the repositories of live organizations whose default branch's /cobranch.yaml declares a job
 -- with a schedule, with that branch's head and what the file says.
@@ -128,7 +128,7 @@ DELETE FROM schedule_slots WHERE slot < @before;
 -- number. Each filter left empty keeps every run: the commit, the job's name, the ref, the states, and a query that the
 -- job's name or the branch or tag holds, ignoring case, or that the commit starts with.
 -- name: RunsOf :many
-SELECT sqlc.embed(r), j.name AS job, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
+SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
   t.number AS task_number
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
@@ -160,7 +160,7 @@ WHERE r.repo_id = @repo_id
 -- RunByNumber finds one of a repository's runs by number, as RunsOf lists it, with the number of its task: an agent's
 -- job's run has one.
 -- name: RunByNumber :one
-SELECT sqlc.embed(r), j.name AS job, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
+SELECT sqlc.embed(r), j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
   t.number AS task_number
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
@@ -173,7 +173,7 @@ SELECT * FROM job_run_steps WHERE run_id = $1 ORDER BY position;
 
 -- RunForUpdate finds a run by number with its job's name, and locks it until the transaction ends.
 -- name: RunForUpdate :one
-SELECT sqlc.embed(r), j.name AS job
+SELECT sqlc.embed(r), j.name AS job_name
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = @repo_id AND r.number = @number
 FOR UPDATE OF r;

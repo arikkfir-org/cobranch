@@ -59,7 +59,7 @@ func organizations(ctx context.Context, tx *sql.Tx) error {
 
 // seedOrganization seeds o with its members, each holding their role there.
 func seedOrganization(ctx context.Context, q *queries.Queries, o demoOrganization, users map[string]uuid.UUID) error {
-	if err := q.InsertSeedOrganization(ctx, queries.InsertSeedOrganizationParams{ID: o.id, Slug: o.slug, SlugName: o.name, MembershipRoleID: auth.RoleMember}); err != nil {
+	if err := q.InsertSeedOrganization(ctx, queries.InsertSeedOrganizationParams{ID: o.id, Slug: o.slug, Name: o.name, MembershipRoleID: auth.RoleMember}); err != nil {
 		return fmt.Errorf("seeding organization %s: %w", o.slug, err)
 	}
 	if err := q.InsertSeedSlug(ctx, o.slug, o.id); err != nil {

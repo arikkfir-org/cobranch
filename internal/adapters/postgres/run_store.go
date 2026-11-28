@@ -35,7 +35,7 @@ var _ runner.Store = (*RunStore)(nil)
 // ranRun is a run whose state just changed: what its job's annotation needs.
 type ranRun struct {
 	ID, OrgID, RepoID, JobID uuid.UUID
-	Sha, Job                 string
+	Sha, JobName             string
 }
 
 // Claim claims the queued run that waited longest and that no controller holds, until leaseUntil
@@ -56,7 +56,7 @@ func (s *RunStore) Claim(ctx context.Context, leaseUntil time.Time) (runner.Run,
 		}
 		return runner.Run{}, false, fmt.Errorf("decoding run %s's definition: %w", row.ID, err)
 	}
-	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, JobName: row.Job,
+	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, JobName: row.JobName,
 		OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, SHA: row.Sha, Ref: row.Ref, Event: row.Trigger, Definition: job, QueuedAt: row.QueuedAt}, true, nil
 }
 
@@ -132,14 +132,14 @@ func (s *RunStore) Finish(ctx context.Context, runID uuid.UUID, state jobs.State
 // ended, works out the status of the branches there again and queues the runs the annotation triggers, the run their
 // cause. Another principal holding the annotation changes nothing: the run failed as it was queued then.
 func annotateRun(ctx context.Context, q *queries.Queries, r ranRun, in code.AnnotationInput, moved bool) error {
-	takenBy, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, r.RepoID, r.Sha, r.Job, in)
+	takenBy, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, r.RepoID, r.Sha, r.JobName, in)
 	if err != nil || !moved {
 		return err
 	}
 	if err := restatusAt(ctx, q, r.RepoID, r.Sha); err != nil || takenBy != "" {
 		return err
 	}
-	e := jobs.Event{Kind: jobs.EventAnnotation, RepoID: r.RepoID, SHA: r.Sha, Name: r.Job, State: string(in.Status), ActorID: r.JobID,
+	e := jobs.Event{Kind: jobs.EventAnnotation, RepoID: r.RepoID, SHA: r.Sha, Name: r.JobName, State: string(in.Status), ActorID: r.JobID,
 		CauseRunID: r.ID}
 	return queueBranchRuns(ctx, q, e)
 }

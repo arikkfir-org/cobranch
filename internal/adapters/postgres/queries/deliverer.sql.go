@@ -25,7 +25,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster, e.namespace, t.name AS target, repo.slug AS repo_slug, o.slug AS org_slug
+    e.cluster, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug
 `
 
 type ClaimDeliveryRow struct {
@@ -40,7 +40,7 @@ type ClaimDeliveryRow struct {
 	Branch        string
 	Cluster       *uuid.UUID
 	Namespace     string
-	Target        string
+	TargetName    string
 	RepoSlug      string
 	OrgSlug       string
 }
@@ -63,7 +63,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.Branch,
 		&i.Cluster,
 		&i.Namespace,
-		&i.Target,
+		&i.TargetName,
 		&i.RepoSlug,
 		&i.OrgSlug,
 	)
@@ -74,15 +74,15 @@ const deferDelivery = `-- name: DeferDelivery :one
 UPDATE deliveries d SET lease_until = $1::timestamptz, reason = $2
 FROM environments e, delivery_targets t
 WHERE d.id = $3 AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target
+RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
 `
 
 type DeferDeliveryRow struct {
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Sha      string
-	TargetID uuid.UUID
-	Target   string
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Sha        string
+	TargetID   uuid.UUID
+	TargetName string
 }
 
 // DeferDelivery puts a queued delivery off until a time, with why: it waits for room. It answers its commit and its
@@ -95,7 +95,7 @@ func (q *Queries) DeferDelivery(ctx context.Context, until time.Time, reason str
 		&i.RepoID,
 		&i.Sha,
 		&i.TargetID,
-		&i.Target,
+		&i.TargetName,
 	)
 	return i, err
 }
@@ -136,10 +136,10 @@ func (q *Queries) DeleteEnvironmentObjects(ctx context.Context, environmentID uu
 const deleteOldRenders = `-- name: DeleteOldRenders :execrows
 DELETE FROM delivery_renders r
 USING (
-    SELECT d.id, d.environment_id, d.state, row_number() OVER (PARTITION BY d.environment_id ORDER BY d.number DESC) AS newest
+    SELECT d.id, d.environment_id, d.state, row_number() OVER (PARTITION BY d.environment_id ORDER BY d.number DESC) AS recency_rank
     FROM deliveries d JOIN delivery_renders kept ON kept.delivery_id = d.id
 ) old
-WHERE r.delivery_id = old.id AND old.newest > $1::int AND old.state IN ('succeeded', 'failed', 'cancelled')
+WHERE r.delivery_id = old.id AND old.recency_rank > $1::int AND old.state IN ('succeeded', 'failed', 'cancelled')
   AND old.id IS DISTINCT FROM (SELECT s.id FROM deliveries s WHERE s.environment_id = old.environment_id
       AND s.kind = 'deliver' AND s.state = 'succeeded' ORDER BY s.number DESC LIMIT 1)
 `
@@ -263,10 +263,10 @@ type DueEnvironmentsRow struct {
 
 // DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 // deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
-// down at once, and the others whose last delivery ended @every ago or longer, that hold a revision to resync and
+// down at once, and the others whose last delivery ended @interval_seconds ago or longer, that hold a revision to resync and
 // aren't paused, or whose branch is gone, which tears them down.
-func (q *Queries) DueEnvironments(ctx context.Context, every float64, lim int32) ([]DueEnvironmentsRow, error) {
-	rows, err := q.db.Query(ctx, dueEnvironments, every, lim)
+func (q *Queries) DueEnvironments(ctx context.Context, intervalSeconds float64, lim int32) ([]DueEnvironmentsRow, error) {
+	rows, err := q.db.Query(ctx, dueEnvironments, intervalSeconds, lim)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ UPDATE deliveries d SET state = $1::text, reason = $2, ended_at = now(), lease_u
 FROM environments e, delivery_targets t
 WHERE d.id = $3 AND d.state IN ('queued', 'rendering', 'applying', 'deleting') AND e.id = d.environment_id
   AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target
+RETURNING d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
 `
 
 type FinishDeliveryRow struct {
@@ -366,7 +366,7 @@ type FinishDeliveryRow struct {
 	Kind          string
 	Sha           string
 	TargetID      uuid.UUID
-	Target        string
+	TargetName    string
 }
 
 // FinishDelivery ends a delivery that hasn't ended, as it ended, and answers its environment, its commit and its
@@ -382,7 +382,7 @@ func (q *Queries) FinishDelivery(ctx context.Context, state string, reason strin
 		&i.Kind,
 		&i.Sha,
 		&i.TargetID,
-		&i.Target,
+		&i.TargetName,
 	)
 	return i, err
 }
@@ -516,15 +516,15 @@ const markDeliveryRendering = `-- name: MarkDeliveryRendering :one
 UPDATE deliveries d SET state = 'rendering', reason = '', started_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = $1 AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target
+RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name
 `
 
 type MarkDeliveryRenderingRow struct {
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Sha      string
-	TargetID uuid.UUID
-	Target   string
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Sha        string
+	TargetID   uuid.UUID
+	TargetName string
 }
 
 // MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
@@ -537,26 +537,26 @@ func (q *Queries) MarkDeliveryRendering(ctx context.Context, id uuid.UUID) (Mark
 		&i.RepoID,
 		&i.Sha,
 		&i.TargetID,
-		&i.Target,
+		&i.TargetName,
 	)
 	return i, err
 }
 
 const progressingEnvironments = `-- name: ProgressingEnvironments :many
-SELECT e.id, e.org_id, e.repo_id, e.cluster, e.namespace, e.target_id, t.name AS target
+SELECT e.id, e.org_id, e.repo_id, e.cluster, e.namespace, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NULL
 ORDER BY e.id
 `
 
 type ProgressingEnvironmentsRow struct {
-	ID        uuid.UUID
-	OrgID     uuid.UUID
-	RepoID    uuid.UUID
-	Cluster   *uuid.UUID
-	Namespace string
-	TargetID  uuid.UUID
-	Target    string
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Cluster    *uuid.UUID
+	Namespace  string
+	TargetID   uuid.UUID
+	TargetName string
 }
 
 // ProgressingEnvironments lists the live environments whose health is Progressing, with their clusters, namespaces and
@@ -577,7 +577,7 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 			&i.Cluster,
 			&i.Namespace,
 			&i.TargetID,
-			&i.Target,
+			&i.TargetName,
 		); err != nil {
 			return nil, err
 		}
@@ -622,15 +622,15 @@ const setEnvironmentHealth = `-- name: SetEnvironmentHealth :one
 UPDATE environments e SET health = $1::text
 FROM delivery_targets t
 WHERE e.id = $2 AND e.health <> $1::text AND t.principal_id = e.target_id
-RETURNING e.org_id, e.repo_id, e.revision, e.target_id, t.name AS target
+RETURNING e.org_id, e.repo_id, e.revision, e.target_id, t.name AS target_name
 `
 
 type SetEnvironmentHealthRow struct {
-	OrgID    uuid.UUID
-	RepoID   uuid.UUID
-	Revision *string
-	TargetID uuid.UUID
-	Target   string
+	OrgID      uuid.UUID
+	RepoID     uuid.UUID
+	Revision   *string
+	TargetID   uuid.UUID
+	TargetName string
 }
 
 // SetEnvironmentHealth records an environment's health when it changed, and answers its revision and its target; no
@@ -643,7 +643,7 @@ func (q *Queries) SetEnvironmentHealth(ctx context.Context, health string, iD uu
 		&i.RepoID,
 		&i.Revision,
 		&i.TargetID,
-		&i.Target,
+		&i.TargetName,
 	)
 	return i, err
 }
@@ -687,7 +687,7 @@ WHERE d.id = $2 AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target
+    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name
 `
 
 type TakeDeliveryApplyRow struct {
@@ -704,7 +704,7 @@ type TakeDeliveryApplyRow struct {
 	Revision          *string
 	EnvironmentHealth string
 	TargetID          uuid.UUID
-	Target            string
+	TargetName        string
 }
 
 // TakeDeliveryApply marks a delivery applying for a controller until lease_until: one that rendered, a queued resync,
@@ -727,7 +727,7 @@ func (q *Queries) TakeDeliveryApply(ctx context.Context, leaseUntil time.Time, i
 		&i.Revision,
 		&i.EnvironmentHealth,
 		&i.TargetID,
-		&i.Target,
+		&i.TargetName,
 	)
 	return i, err
 }
@@ -738,7 +738,7 @@ FROM environments e, delivery_targets t
 WHERE d.id = $2 AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster, e.namespace, e.target_id, t.name AS target
+    e.cluster, e.namespace, e.target_id, t.name AS target_name
 `
 
 type TakeTeardownRow struct {
@@ -751,7 +751,7 @@ type TakeTeardownRow struct {
 	Cluster       *uuid.UUID
 	Namespace     string
 	TargetID      uuid.UUID
-	Target        string
+	TargetName    string
 }
 
 // TakeTeardown holds a teardown that deletes for a controller until lease_until, once no controller holds it, and
@@ -769,7 +769,7 @@ func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uui
 		&i.Cluster,
 		&i.Namespace,
 		&i.TargetID,
-		&i.Target,
+		&i.TargetName,
 	)
 	return i, err
 }

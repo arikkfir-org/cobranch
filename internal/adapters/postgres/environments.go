@@ -23,7 +23,7 @@ func (s *CodeStore) Environments(ctx context.Context, repoID uuid.UUID, branch s
 	}
 	out := make([]code.Environment, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, environmentView(r.Environment, r.Target))
+		out = append(out, environmentView(r.Environment, r.TargetName))
 	}
 	if err := s.withLatest(ctx, out); err != nil {
 		return nil, err
@@ -41,7 +41,7 @@ func (s *CodeStore) Environment(ctx context.Context, repoID, id uuid.UUID) (code
 	if err != nil {
 		return code.Environment{}, fmt.Errorf("finding environment %s: %w", id, err)
 	}
-	out := []code.Environment{environmentView(row.Environment, row.Target)}
+	out := []code.Environment{environmentView(row.Environment, row.TargetName)}
 	if err := s.withLatest(ctx, out); err != nil {
 		return code.Environment{}, err
 	}
@@ -80,7 +80,7 @@ func (s *CodeStore) withPlans(ctx context.Context, repoID uuid.UUID, envs []code
 			}
 			tips[e.Branch] = tip
 		}
-		c := delivery.Context{Branch: e.Branch, Commit: tip.head, Repository: slugs.Repo, Organization: slugs.Org}
+		c := delivery.Context{Branch: e.Branch, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
 		envs[i].URL, _ = delivery.URLFor(target, c, e.Namespace) // a URL that doesn't expand opens nothing
 		target.Namespace = e.Namespace
 		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.broken == "" {
@@ -107,8 +107,8 @@ func (s *CodeStore) EnvironmentObjects(ctx context.Context, repoID, environmentI
 	for _, r := range rows {
 		o := code.EnvironmentObject{Group: r.ApiGroup, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name,
 			Health: code.Health(r.Health), Message: r.Message, Ready: r.Ready, CreatedAt: r.CreatedAt}
-		if r.Delivery != nil {
-			o.DeliveryNumber = *r.Delivery
+		if r.DeliveryNumber != nil {
+			o.DeliveryNumber = *r.DeliveryNumber
 		}
 		out = append(out, o)
 	}
@@ -152,7 +152,7 @@ func (s *CodeStore) withLatest(ctx context.Context, envs []code.Environment) err
 	}
 	latest := make(map[uuid.UUID]code.Delivery, len(rows))
 	for _, r := range rows {
-		latest[r.Delivery.EnvironmentID] = deliveryView(r.Delivery, r.Target, r.Branch, r.StartedByName, r.Subject)
+		latest[r.Delivery.EnvironmentID] = deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject)
 	}
 	for i := range envs {
 		if d, ok := latest[envs[i].ID]; ok {
@@ -181,7 +181,7 @@ func (s *CodeStore) Deliveries(ctx context.Context, repoID, environmentID uuid.U
 	}
 	out := make([]code.Delivery, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, deliveryView(r.Delivery, r.Target, r.Branch, r.StartedByName, r.Subject))
+		out = append(out, deliveryView(r.Delivery, r.TargetName, r.Branch, r.StartedByName, r.Subject))
 	}
 	return out, nil
 }
@@ -195,7 +195,7 @@ func (s *CodeStore) Delivery(ctx context.Context, repoID uuid.UUID, number int64
 	if err != nil {
 		return code.Delivery{}, fmt.Errorf("finding delivery #%d: %w", number, err)
 	}
-	return deliveryView(row.Delivery, row.Target, row.Branch, row.StartedByName, row.Subject), nil
+	return deliveryView(row.Delivery, row.TargetName, row.Branch, row.StartedByName, row.Subject), nil
 }
 
 // Redeliver queues, for actor, a delivery of the head of a live environment's branch, superseding its deliveries
@@ -243,7 +243,7 @@ func (s *CodeStore) PauseEnvironment(ctx context.Context, actor uuid.UUID, repoI
 			return fmt.Errorf("naming who pauses: %w", err)
 		}
 		// A teardown still runs: pausing holds back what the branch delivers, and the branch is gone.
-		if err := cancelDeliveries(ctx, q, env, row.Target, "paused by "+name, "", false); err != nil {
+		if err := cancelDeliveries(ctx, q, env, row.TargetName, "paused by "+name, "", false); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &env.OrgID, actor, "environment.paused", env.ID, map[string]any{"repo": repoID})
@@ -300,7 +300,7 @@ func (s *CodeStore) StartDelivery(ctx context.Context, actor uuid.UUID, repoID u
 			return fmt.Errorf("starting delivery #%d: %w", number, err)
 		}
 		in := deliveryAnnotation(code.DeliveryQueued, "")
-		if _, err := setJobAnnotation(ctx, q, d.OrgID, row.TargetID, repoID, *d.Sha, code.DeliveryAnnotation(row.Target), in); err != nil {
+		if _, err := setJobAnnotation(ctx, q, d.OrgID, row.TargetID, repoID, *d.Sha, code.DeliveryAnnotation(row.TargetName), in); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &d.OrgID, actor, "delivery.started", d.ID, map[string]any{"repo": repoID, "number": number})
@@ -329,7 +329,7 @@ func deliverHead(ctx context.Context, q *queries.Queries, row queries.Environmen
 	if head.broken != "" {
 		state, reason = code.DeliveryFailed, head.broken
 	}
-	number, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.Target, kind: code.DeliverCommit, sha: head.head, trigger: trigger,
+	number, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.DeliverCommit, sha: head.head, trigger: trigger,
 		startedBy: &actor, state: state, reason: reason})
 	if err != nil {
 		return 0, err

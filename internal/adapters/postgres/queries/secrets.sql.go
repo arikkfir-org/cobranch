@@ -57,12 +57,12 @@ RETURNING id, org_id, repo_id, name, version, created_by, created_at, updated_by
 `
 
 type InsertSecretParams struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	RepoID *uuid.UUID
-	Name   string
-	Value  []byte
-	Actor  uuid.UUID
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  *uuid.UUID
+	Name    string
+	Value   []byte
+	ActorID uuid.UUID
 }
 
 type InsertSecretRow struct {
@@ -86,7 +86,7 @@ func (q *Queries) InsertSecret(ctx context.Context, arg InsertSecretParams) (Ins
 		arg.RepoID,
 		arg.Name,
 		arg.Value,
-		arg.Actor,
+		arg.ActorID,
 	)
 	var i InsertSecretRow
 	err := row.Scan(
@@ -110,10 +110,10 @@ RETURNING id, org_id, repo_id, name, version, created_by, created_at, updated_by
 `
 
 type ReplaceSecretParams struct {
-	Name  string
-	Value []byte
-	Actor uuid.UUID
-	ID    uuid.UUID
+	Name    string
+	Value   []byte
+	ActorID uuid.UUID
+	ID      uuid.UUID
 }
 
 type ReplaceSecretRow struct {
@@ -133,7 +133,7 @@ func (q *Queries) ReplaceSecret(ctx context.Context, arg ReplaceSecretParams) (R
 	row := q.db.QueryRow(ctx, replaceSecret,
 		arg.Name,
 		arg.Value,
-		arg.Actor,
+		arg.ActorID,
 		arg.ID,
 	)
 	var i ReplaceSecretRow
