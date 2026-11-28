@@ -162,7 +162,11 @@ VALUES (@org_id, @mirror_id, @trigger, @generation, @started_at, @created_count,
 -- name: DeleteOldMirrorSyncs :exec
 DELETE FROM mirror_syncs WHERE mirror_id = @mirror_id AND finished_at < @before;
 
--- MirrorSyncs lists a mirror's history, the newest sync first.
+-- MirrorSyncs lists a mirror's history, the newest sync first, from before the sync that before_at and before_id name,
+-- or from the newest without one.
 -- name: MirrorSyncs :many
 SELECT id, trigger, generation, started_at, finished_at, created_count, moved_count, deleted_count, drift, result, reason
-FROM mirror_syncs WHERE mirror_id = @mirror_id ORDER BY finished_at DESC, id DESC LIMIT @row_limit;
+FROM mirror_syncs
+WHERE mirror_id = @mirror_id
+  AND (sqlc.narg(before_at)::timestamptz IS NULL OR (finished_at, id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))
+ORDER BY finished_at DESC, id DESC LIMIT @row_limit;

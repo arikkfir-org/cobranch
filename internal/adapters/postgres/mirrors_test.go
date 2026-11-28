@@ -522,7 +522,7 @@ func (f *mirrorFixture) history(t *testing.T, id uuid.UUID) history {
 	ctx := context.Background()
 	var h history
 	var err error
-	if h.syncs, err = f.store.Syncs(ctx, id, 10); err != nil {
+	if h.syncs, err = f.store.Syncs(ctx, id, mirrors.SyncCursor{}, 10); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := f.pool.Query(ctx, "SELECT kind FROM events WHERE subject_id = $1 AND kind IN ('mirror.synced', 'mirror.drifted', 'mirror.failed') ORDER BY seq", id)

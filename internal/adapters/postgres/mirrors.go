@@ -359,9 +359,13 @@ func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mi
 	return nil
 }
 
-// Syncs lists the newest syncs of the mirror's history, at most limit.
-func (s *MirrorStore) Syncs(ctx context.Context, id uuid.UUID, limit int) ([]mirrors.PastSync, error) {
-	rows, err := s.db.Of(Mirrors, id).MirrorSyncs(ctx, id, int32(limit)) //nolint:gosec // a page's size
+// Syncs lists the mirror's history, the newest sync first, from before, at most limit.
+func (s *MirrorStore) Syncs(ctx context.Context, id uuid.UUID, before mirrors.SyncCursor, limit int) ([]mirrors.PastSync, error) {
+	params := queries.MirrorSyncsParams{MirrorID: id, BeforeID: before.ID, RowLimit: int32(limit)} //nolint:gosec // a page's size
+	if !before.FinishedAt.IsZero() {
+		params.BeforeAt = &before.FinishedAt
+	}
+	rows, err := s.db.Of(Mirrors, id).MirrorSyncs(ctx, params)
 	if err != nil {
 		return nil, fmt.Errorf("listing the syncs of mirror %s: %w", id, err)
 	}

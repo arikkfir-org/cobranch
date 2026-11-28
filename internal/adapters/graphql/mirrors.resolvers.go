@@ -13,6 +13,23 @@ import (
 	"github.com/google/uuid"
 )
 
+// Syncs is the resolver for the syncs field.
+func (r *mirrorResolver) Syncs(ctx context.Context, obj *Mirror, first int, after *string) (*MirrorSyncPage, error) {
+	target, err := mirrorOf(ctx, obj.OrganizationID, obj.RepositoryID, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	finishedAt, id, err := pageCursor(ctx, after)
+	if err != nil {
+		return nil, err
+	}
+	page, err := r.Mirrors.Syncs(ctx, target.viewer, target.orgID, target.repoID, target.mirrorID, mirrors.SyncCursor{FinishedAt: finishedAt, ID: id}, first)
+	if err != nil {
+		return nil, mirrorFail(ctx, err, "mirror", "listing the mirror's syncs")
+	}
+	return mirrorSyncPage(page), nil
+}
+
 // Plan is the resolver for the plan field.
 func (r *mirrorResolver) Plan(ctx context.Context, obj *Mirror) (*MirrorPlan, error) {
 	target, err := mirrorOf(ctx, obj.OrganizationID, obj.RepositoryID, obj.ID)

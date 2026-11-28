@@ -753,12 +753,32 @@ type ComplexityRoot struct {
 		Sync              func(childComplexity int) int
 		SyncReason        func(childComplexity int) int
 		SyncedAt          func(childComplexity int) int
+		Syncs             func(childComplexity int, first int, after *string) int
 		URL               func(childComplexity int) int
 		UpdatedAt         func(childComplexity int) int
 		UpdatedByID       func(childComplexity int) int
 		Username          func(childComplexity int) int
 		Version           func(childComplexity int) int
 		Visibility        func(childComplexity int) int
+	}
+
+	MirrorDrift struct {
+		ExpectedSha func(childComplexity int) int
+		FoundSha    func(childComplexity int) int
+		Ref         func(childComplexity int) int
+	}
+
+	MirrorPastSync struct {
+		CreatedCount func(childComplexity int) int
+		DeletedCount func(childComplexity int) int
+		Drift        func(childComplexity int) int
+		FinishedAt   func(childComplexity int) int
+		ID           func(childComplexity int) int
+		MovedCount   func(childComplexity int) int
+		Reason       func(childComplexity int) int
+		Result       func(childComplexity int) int
+		StartedAt    func(childComplexity int) int
+		Trigger      func(childComplexity int) int
 	}
 
 	MirrorPlan struct {
@@ -772,6 +792,11 @@ type ComplexityRoot struct {
 		FromSha func(childComplexity int) int
 		Ref     func(childComplexity int) int
 		ToSha   func(childComplexity int) int
+	}
+
+	MirrorSyncPage struct {
+		NextCursor func(childComplexity int) int
+		Syncs      func(childComplexity int) int
 	}
 
 	Model struct {
@@ -1444,6 +1469,7 @@ type IssueResolver interface {
 	Chat(ctx context.Context, obj *Issue, first int, after *string) (*ChatPage, error)
 }
 type MirrorResolver interface {
+	Syncs(ctx context.Context, obj *Mirror, first int, after *string) (*MirrorSyncPage, error)
 	Plan(ctx context.Context, obj *Mirror) (*MirrorPlan, error)
 }
 type MutationResolver interface {
@@ -4688,6 +4714,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mirror.SyncedAt(childComplexity), true
+	case "Mirror.syncs":
+		if e.ComplexityRoot.Mirror.Syncs == nil {
+			break
+		}
+
+		args, err := ec.field_Mirror_syncs_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mirror.Syncs(childComplexity, args["first"].(int), args["after"].(*string)), true
 	case "Mirror.url":
 		if e.ComplexityRoot.Mirror.URL == nil {
 			break
@@ -4724,6 +4761,86 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mirror.Visibility(childComplexity), true
+
+	case "MirrorDrift.expectedSHA":
+		if e.ComplexityRoot.MirrorDrift.ExpectedSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorDrift.ExpectedSha(childComplexity), true
+	case "MirrorDrift.foundSHA":
+		if e.ComplexityRoot.MirrorDrift.FoundSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorDrift.FoundSha(childComplexity), true
+	case "MirrorDrift.ref":
+		if e.ComplexityRoot.MirrorDrift.Ref == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorDrift.Ref(childComplexity), true
+
+	case "MirrorPastSync.createdCount":
+		if e.ComplexityRoot.MirrorPastSync.CreatedCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.CreatedCount(childComplexity), true
+	case "MirrorPastSync.deletedCount":
+		if e.ComplexityRoot.MirrorPastSync.DeletedCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.DeletedCount(childComplexity), true
+	case "MirrorPastSync.drift":
+		if e.ComplexityRoot.MirrorPastSync.Drift == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.Drift(childComplexity), true
+	case "MirrorPastSync.finishedAt":
+		if e.ComplexityRoot.MirrorPastSync.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.FinishedAt(childComplexity), true
+	case "MirrorPastSync.id":
+		if e.ComplexityRoot.MirrorPastSync.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.ID(childComplexity), true
+	case "MirrorPastSync.movedCount":
+		if e.ComplexityRoot.MirrorPastSync.MovedCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.MovedCount(childComplexity), true
+	case "MirrorPastSync.reason":
+		if e.ComplexityRoot.MirrorPastSync.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.Reason(childComplexity), true
+	case "MirrorPastSync.result":
+		if e.ComplexityRoot.MirrorPastSync.Result == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.Result(childComplexity), true
+	case "MirrorPastSync.startedAt":
+		if e.ComplexityRoot.MirrorPastSync.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.StartedAt(childComplexity), true
+	case "MirrorPastSync.trigger":
+		if e.ComplexityRoot.MirrorPastSync.Trigger == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorPastSync.Trigger(childComplexity), true
 
 	case "MirrorPlan.changes":
 		if e.ComplexityRoot.MirrorPlan.Changes == nil {
@@ -4768,6 +4885,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.MirrorPlanChange.ToSha(childComplexity), true
+
+	case "MirrorSyncPage.nextCursor":
+		if e.ComplexityRoot.MirrorSyncPage.NextCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorSyncPage.NextCursor(childComplexity), true
+	case "MirrorSyncPage.syncs":
+		if e.ComplexityRoot.MirrorSyncPage.Syncs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorSyncPage.Syncs(childComplexity), true
 
 	case "Model.agents":
 		if e.ComplexityRoot.Model.Agents == nil {
@@ -11037,8 +11167,67 @@ enum MirrorPlanAction {
   DELETE
 }
 
+"A page of a mirror's history."
+type MirrorSyncPage {
+  syncs: [MirrorPastSync!]!
+  "Where the next page starts, as syncs' after; null after the last page."
+  nextCursor: String
+}
+
+"A sync in a mirror's history."
+type MirrorPastSync {
+  id: ID!
+  trigger: MirrorSyncTrigger!
+  startedAt: Time!
+  finishedAt: Time!
+  result: MirrorSyncResult!
+  "Why it failed or waits; null for one that synced."
+  reason: String
+  "How many refs it created on the remote."
+  createdCount: Int!
+  "How many refs of the remote it moved."
+  movedCount: Int!
+  "How many refs of the remote it deleted."
+  deletedCount: Int!
+  "What it found that someone else wrote to the remote since the sync before it. A sync that synced put each back; one that waits or failed didn't."
+  drift: [MirrorDrift!]!
+}
+
+"What made a mirror due a sync."
+enum MirrorSyncTrigger {
+  "A change to the repository's refs."
+  PUSH
+  "The scheduled check of the remote."
+  RECONCILE
+  "Someone's Sync now."
+  REQUEST
+  "A change to the mirror itself, its creation included."
+  CHANGE
+}
+
+"How a sync of a mirror ended."
+enum MirrorSyncResult {
+  "The remote holds what the repository held."
+  SYNCED
+  FAILED
+  "The mirror waits for someone to confirm its plan."
+  WAITING
+}
+
+"A ref of a mirror's remote that someone else wrote."
+type MirrorDrift {
+  "The ref's full name, such as refs/heads/main."
+  ref: String!
+  "The commit the mirror had left the ref at; null for a ref someone else created."
+  expectedSHA: String
+  "The commit the sync found the ref at; null for a ref someone else deleted."
+  foundSHA: String
+}
+
 "A mirror of a repository: a remote Cobranch keeps equal to it."
 type Mirror {
+  "A page of its history, newest first, for the last 30 days: the syncs that pushed to the remote, found what someone else wrote there, failed, or left it waiting; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. first is 1 to 100."
+  syncs(first: Int! = 30, after: String): MirrorSyncPage!
   "What its sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read."
   plan: MirrorPlan!
   id: ID!
@@ -13139,6 +13328,8 @@ func (ec *executionContext) childFields_MergedHead(ctx context.Context, field gr
 
 func (ec *executionContext) childFields_Mirror(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
+	case "syncs":
+		return ec.fieldContext_Mirror_syncs(ctx, field)
 	case "plan":
 		return ec.fieldContext_Mirror_plan(ctx, field)
 	case "id":
@@ -13195,6 +13386,44 @@ func (ec *executionContext) childFields_Mirror(ctx context.Context, field graphq
 	return nil, fmt.Errorf("no field named %q was found under type Mirror", field.Name)
 }
 
+func (ec *executionContext) childFields_MirrorDrift(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "ref":
+		return ec.fieldContext_MirrorDrift_ref(ctx, field)
+	case "expectedSHA":
+		return ec.fieldContext_MirrorDrift_expectedSHA(ctx, field)
+	case "foundSHA":
+		return ec.fieldContext_MirrorDrift_foundSHA(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MirrorDrift", field.Name)
+}
+
+func (ec *executionContext) childFields_MirrorPastSync(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_MirrorPastSync_id(ctx, field)
+	case "trigger":
+		return ec.fieldContext_MirrorPastSync_trigger(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_MirrorPastSync_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_MirrorPastSync_finishedAt(ctx, field)
+	case "result":
+		return ec.fieldContext_MirrorPastSync_result(ctx, field)
+	case "reason":
+		return ec.fieldContext_MirrorPastSync_reason(ctx, field)
+	case "createdCount":
+		return ec.fieldContext_MirrorPastSync_createdCount(ctx, field)
+	case "movedCount":
+		return ec.fieldContext_MirrorPastSync_movedCount(ctx, field)
+	case "deletedCount":
+		return ec.fieldContext_MirrorPastSync_deletedCount(ctx, field)
+	case "drift":
+		return ec.fieldContext_MirrorPastSync_drift(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MirrorPastSync", field.Name)
+}
+
 func (ec *executionContext) childFields_MirrorPlan(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -13219,6 +13448,16 @@ func (ec *executionContext) childFields_MirrorPlanChange(ctx context.Context, fi
 		return ec.fieldContext_MirrorPlanChange_toSHA(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MirrorPlanChange", field.Name)
+}
+
+func (ec *executionContext) childFields_MirrorSyncPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "syncs":
+		return ec.fieldContext_MirrorSyncPage_syncs(ctx, field)
+	case "nextCursor":
+		return ec.fieldContext_MirrorSyncPage_nextCursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MirrorSyncPage", field.Name)
 }
 
 func (ec *executionContext) childFields_Model(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -14442,6 +14681,28 @@ func (ec *executionContext) field_Environment_deliveries_args(ctx context.Contex
 }
 
 func (ec *executionContext) field_Issue_chat_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mirror_syncs_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
 	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
@@ -30272,6 +30533,50 @@ func (ec *executionContext) fieldContext_MergedHead_sha(_ context.Context, field
 	return graphql.NewScalarFieldContext("MergedHead", field, false, false, "String")
 }
 
+func (ec *executionContext) _Mirror_syncs(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_syncs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mirror().Syncs(ctx, obj, fc.Args["first"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MirrorSyncPage) graphql.Marshaler {
+			return ec.marshalNMirrorSyncPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_syncs(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mirror",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MirrorSyncPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mirror_syncs_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mirror_plan(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -30879,6 +31184,314 @@ func (ec *executionContext) fieldContext_Mirror_updatedAt(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Time")
 }
 
+func (ec *executionContext) _MirrorDrift_ref(ctx context.Context, field graphql.CollectedField, obj *MirrorDrift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorDrift_ref(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Ref, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorDrift_ref(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorDrift", field, false, false, "String")
+}
+
+func (ec *executionContext) _MirrorDrift_expectedSHA(ctx context.Context, field graphql.CollectedField, obj *MirrorDrift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorDrift_expectedSHA(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpectedSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorDrift_expectedSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorDrift", field, false, false, "String")
+}
+
+func (ec *executionContext) _MirrorDrift_foundSHA(ctx context.Context, field graphql.CollectedField, obj *MirrorDrift) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorDrift_foundSHA(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FoundSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorDrift_foundSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorDrift", field, false, false, "String")
+}
+
+func (ec *executionContext) _MirrorPastSync_id(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "ID")
+}
+
+func (ec *executionContext) _MirrorPastSync_trigger(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_trigger(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Trigger, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorSyncTrigger) graphql.Marshaler {
+			return ec.marshalNMirrorSyncTrigger2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncTrigger(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_trigger(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "MirrorSyncTrigger")
+}
+
+func (ec *executionContext) _MirrorPastSync_startedAt(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MirrorPastSync_finishedAt(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "Time")
+}
+
+func (ec *executionContext) _MirrorPastSync_result(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_result(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Result, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorSyncResult) graphql.Marshaler {
+			return ec.marshalNMirrorSyncResult2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_result(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "MirrorSyncResult")
+}
+
+func (ec *executionContext) _MirrorPastSync_reason(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "String")
+}
+
+func (ec *executionContext) _MirrorPastSync_createdCount(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_createdCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_createdCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MirrorPastSync_movedCount(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_movedCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MovedCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_movedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MirrorPastSync_deletedCount(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_deletedCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeletedCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_deletedCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorPastSync", field, false, false, "Int")
+}
+
+func (ec *executionContext) _MirrorPastSync_drift(ctx context.Context, field graphql.CollectedField, obj *MirrorPastSync) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorPastSync_drift(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Drift, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*MirrorDrift) graphql.Marshaler {
+			return ec.marshalNMirrorDrift2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorDriftᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorPastSync_drift(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MirrorPastSync",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MirrorDrift(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _MirrorPlan_id(ctx context.Context, field graphql.CollectedField, obj *MirrorPlan) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -31047,6 +31660,61 @@ func (ec *executionContext) _MirrorPlanChange_toSHA(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_MirrorPlanChange_toSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MirrorPlanChange", field, false, false, "String")
+}
+
+func (ec *executionContext) _MirrorSyncPage_syncs(ctx context.Context, field graphql.CollectedField, obj *MirrorSyncPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorSyncPage_syncs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Syncs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*MirrorPastSync) graphql.Marshaler {
+			return ec.marshalNMirrorPastSync2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorPastSyncᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorSyncPage_syncs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "MirrorSyncPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MirrorPastSync(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _MirrorSyncPage_nextCursor(ctx context.Context, field graphql.CollectedField, obj *MirrorSyncPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorSyncPage_nextCursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NextCursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorSyncPage_nextCursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorSyncPage", field, false, false, "String")
 }
 
 func (ec *executionContext) _Model_provider(ctx context.Context, field graphql.CollectedField, obj *Model) (ret graphql.Marshaler) {
@@ -53664,6 +54332,12 @@ func (ec *executionContext) _Mirror(ctx context.Context, sel ast.SelectionSet, o
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Mirror")
+		case "syncs":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Mirror_syncs(ctx, field, obj)
+				})
 		case "plan":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -53812,6 +54486,127 @@ func (ec *executionContext) _Mirror(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var mirrorDriftImplementors = []string{"MirrorDrift"}
+
+func (ec *executionContext) _MirrorDrift(ctx context.Context, sel ast.SelectionSet, obj *MirrorDrift) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mirrorDriftImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MirrorDrift")
+		case "ref":
+			out.Values[i] = ec._MirrorDrift_ref(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expectedSHA":
+			out.Values[i] = ec._MirrorDrift_expectedSHA(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "foundSHA":
+			out.Values[i] = ec._MirrorDrift_foundSHA(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mirrorPastSyncImplementors = []string{"MirrorPastSync"}
+
+func (ec *executionContext) _MirrorPastSync(ctx context.Context, sel ast.SelectionSet, obj *MirrorPastSync) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mirrorPastSyncImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MirrorPastSync")
+		case "id":
+			out.Values[i] = ec._MirrorPastSync_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "trigger":
+			out.Values[i] = ec._MirrorPastSync_trigger(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._MirrorPastSync_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "finishedAt":
+			out.Values[i] = ec._MirrorPastSync_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "result":
+			out.Values[i] = ec._MirrorPastSync_result(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._MirrorPastSync_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdCount":
+			out.Values[i] = ec._MirrorPastSync_createdCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "movedCount":
+			out.Values[i] = ec._MirrorPastSync_movedCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deletedCount":
+			out.Values[i] = ec._MirrorPastSync_deletedCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "drift":
+			out.Values[i] = ec._MirrorPastSync_drift(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mirrorPlanImplementors = []string{"MirrorPlan"}
 
 func (ec *executionContext) _MirrorPlan(ctx context.Context, sel ast.SelectionSet, obj *MirrorPlan) graphql.Marshaler {
@@ -53883,6 +54678,44 @@ func (ec *executionContext) _MirrorPlanChange(ctx context.Context, sel ast.Selec
 			}
 		case "toSHA":
 			out.Values[i] = ec._MirrorPlanChange_toSHA(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var mirrorSyncPageImplementors = []string{"MirrorSyncPage"}
+
+func (ec *executionContext) _MirrorSyncPage(ctx context.Context, sel ast.SelectionSet, obj *MirrorSyncPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mirrorSyncPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MirrorSyncPage")
+		case "syncs":
+			out.Values[i] = ec._MirrorSyncPage_syncs(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nextCursor":
+			out.Values[i] = ec._MirrorSyncPage_nextCursor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -59976,6 +60809,30 @@ func (ec *executionContext) unmarshalNMirrorChange2cobranchᚗdevᚋinternalᚋa
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNMirrorDrift2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorDriftᚄ(ctx context.Context, sel ast.SelectionSet, v []*MirrorDrift) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMirrorDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorDrift(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMirrorDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorDrift(ctx context.Context, sel ast.SelectionSet, v *MirrorDrift) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MirrorDrift!")
+		return graphql.Null
+	}
+	return ec._MirrorDrift(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNMirrorHost2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx context.Context, v any) (MirrorHost, error) {
 	var res MirrorHost
 	err := res.UnmarshalGQL(v)
@@ -59994,6 +60851,30 @@ func (ec *executionContext) unmarshalNMirrorOnDrift2cobranchᚗdevᚋinternalᚋ
 
 func (ec *executionContext) marshalNMirrorOnDrift2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx context.Context, sel ast.SelectionSet, v MirrorOnDrift) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNMirrorPastSync2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorPastSyncᚄ(ctx context.Context, sel ast.SelectionSet, v []*MirrorPastSync) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMirrorPastSync2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorPastSync(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMirrorPastSync2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorPastSync(ctx context.Context, sel ast.SelectionSet, v *MirrorPastSync) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MirrorPastSync!")
+		return graphql.Null
+	}
+	return ec._MirrorPastSync(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNMirrorPlan2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorPlan(ctx context.Context, sel ast.SelectionSet, v *MirrorPlan) graphql.Marshaler {
@@ -60065,6 +60946,34 @@ func (ec *executionContext) unmarshalNMirrorSync2cobranchᚗdevᚋinternalᚋada
 }
 
 func (ec *executionContext) marshalNMirrorSync2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSync(ctx context.Context, sel ast.SelectionSet, v MirrorSync) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNMirrorSyncPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncPage(ctx context.Context, sel ast.SelectionSet, v *MirrorSyncPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MirrorSyncPage!")
+		return graphql.Null
+	}
+	return ec._MirrorSyncPage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNMirrorSyncResult2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncResult(ctx context.Context, v any) (MirrorSyncResult, error) {
+	var res MirrorSyncResult
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorSyncResult2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncResult(ctx context.Context, sel ast.SelectionSet, v MirrorSyncResult) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNMirrorSyncTrigger2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncTrigger(ctx context.Context, v any) (MirrorSyncTrigger, error) {
+	var res MirrorSyncTrigger
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNMirrorSyncTrigger2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncTrigger(ctx context.Context, sel ast.SelectionSet, v MirrorSyncTrigger) graphql.Marshaler {
 	return v
 }
 

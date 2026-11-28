@@ -1196,6 +1196,8 @@ type MergedHead struct {
 
 // A mirror of a repository: a remote Cobranch keeps equal to it.
 type Mirror struct {
+	// A page of its history, newest first, for the last 30 days: the syncs that pushed to the remote, found what someone else wrote there, failed, or left it waiting; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.read. first is 1 to 100.
+	Syncs *MirrorSyncPage `json:"syncs"`
 	// What its sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read.
 	Plan           *MirrorPlan `json:"plan"`
 	ID             string      `json:"id"`
@@ -1253,6 +1255,35 @@ type MirrorChange struct {
 	State         *MirrorState      `json:"state,omitempty"`
 }
 
+// A ref of a mirror's remote that someone else wrote.
+type MirrorDrift struct {
+	// The ref's full name, such as refs/heads/main.
+	Ref string `json:"ref"`
+	// The commit the mirror had left the ref at; null for a ref someone else created.
+	ExpectedSha *string `json:"expectedSHA,omitempty"`
+	// The commit the sync found the ref at; null for a ref someone else deleted.
+	FoundSha *string `json:"foundSHA,omitempty"`
+}
+
+// A sync in a mirror's history.
+type MirrorPastSync struct {
+	ID         string            `json:"id"`
+	Trigger    MirrorSyncTrigger `json:"trigger"`
+	StartedAt  time.Time         `json:"startedAt"`
+	FinishedAt time.Time         `json:"finishedAt"`
+	Result     MirrorSyncResult  `json:"result"`
+	// Why it failed or waits; null for one that synced.
+	Reason *string `json:"reason,omitempty"`
+	// How many refs it created on the remote.
+	CreatedCount int `json:"createdCount"`
+	// How many refs of the remote it moved.
+	MovedCount int `json:"movedCount"`
+	// How many refs of the remote it deleted.
+	DeletedCount int `json:"deletedCount"`
+	// What it found that someone else wrote to the remote since the sync before it. A sync that synced put each back; one that waits or failed didn't.
+	Drift []*MirrorDrift `json:"drift"`
+}
+
 // What a waiting mirror's sync would do on its remote, as Cobranch last found it: its first sync, or the repair of a mirror that pauses on drift.
 type MirrorPlan struct {
 	// Names what of the remote the plan overwrites, which a confirmation names; null for a mirror that waits for none.
@@ -1272,6 +1303,13 @@ type MirrorPlanChange struct {
 	FromSha *string `json:"fromSHA,omitempty"`
 	// The commit the repository holds at the ref; null for a delete.
 	ToSha *string `json:"toSHA,omitempty"`
+}
+
+// A page of a mirror's history.
+type MirrorSyncPage struct {
+	Syncs []*MirrorPastSync `json:"syncs"`
+	// Where the next page starts, as syncs' after; null after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
 // One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
@@ -4384,6 +4422,130 @@ func (e *MirrorSync) UnmarshalJSON(b []byte) error {
 }
 
 func (e MirrorSync) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a sync of a mirror ended.
+type MirrorSyncResult string
+
+const (
+	// The remote holds what the repository held.
+	MirrorSyncResultSynced MirrorSyncResult = "SYNCED"
+	MirrorSyncResultFailed MirrorSyncResult = "FAILED"
+	// The mirror waits for someone to confirm its plan.
+	MirrorSyncResultWaiting MirrorSyncResult = "WAITING"
+)
+
+var AllMirrorSyncResult = []MirrorSyncResult{
+	MirrorSyncResultSynced,
+	MirrorSyncResultFailed,
+	MirrorSyncResultWaiting,
+}
+
+func (e MirrorSyncResult) IsValid() bool {
+	switch e {
+	case MirrorSyncResultSynced, MirrorSyncResultFailed, MirrorSyncResultWaiting:
+		return true
+	}
+	return false
+}
+
+func (e MirrorSyncResult) String() string {
+	return string(e)
+}
+
+func (e *MirrorSyncResult) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorSyncResult(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorSyncResult", str)
+	}
+	return nil
+}
+
+func (e MirrorSyncResult) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorSyncResult) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorSyncResult) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What made a mirror due a sync.
+type MirrorSyncTrigger string
+
+const (
+	// A change to the repository's refs.
+	MirrorSyncTriggerPush MirrorSyncTrigger = "PUSH"
+	// The scheduled check of the remote.
+	MirrorSyncTriggerReconcile MirrorSyncTrigger = "RECONCILE"
+	// Someone's Sync now.
+	MirrorSyncTriggerRequest MirrorSyncTrigger = "REQUEST"
+	// A change to the mirror itself, its creation included.
+	MirrorSyncTriggerChange MirrorSyncTrigger = "CHANGE"
+)
+
+var AllMirrorSyncTrigger = []MirrorSyncTrigger{
+	MirrorSyncTriggerPush,
+	MirrorSyncTriggerReconcile,
+	MirrorSyncTriggerRequest,
+	MirrorSyncTriggerChange,
+}
+
+func (e MirrorSyncTrigger) IsValid() bool {
+	switch e {
+	case MirrorSyncTriggerPush, MirrorSyncTriggerReconcile, MirrorSyncTriggerRequest, MirrorSyncTriggerChange:
+		return true
+	}
+	return false
+}
+
+func (e MirrorSyncTrigger) String() string {
+	return string(e)
+}
+
+func (e *MirrorSyncTrigger) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorSyncTrigger(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorSyncTrigger", str)
+	}
+	return nil
+}
+
+func (e MirrorSyncTrigger) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorSyncTrigger) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorSyncTrigger) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

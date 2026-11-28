@@ -25,6 +25,7 @@ type Mirrors interface {
 	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
 	Plan(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.AwaitedPlan, error)
 	Sync(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, planID string) (mirrors.Mirror, error)
+	Syncs(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, before mirrors.SyncCursor, limit int) (mirrors.SyncPage, error)
 }
 
 // mirror is m as the API shows it.
@@ -286,4 +287,66 @@ func (a api) SyncMirror(ctx context.Context, req SyncMirrorRequestObject) (SyncM
 		return nil, mirrorFail(err, "mirror")
 	}
 	return SyncMirror202JSONResponse{Body: mirror(m), Headers: SyncMirror202ResponseHeaders{ETag: mirrorTag(m), Location: mirrorLocation(req.Org, req.Repo, m)}}, nil
+}
+
+// mirrorPastSync is p as the API shows it.
+func mirrorPastSync(p mirrors.PastSync) MirrorPastSync {
+	out := MirrorPastSync{Id: p.ID, Trigger: MirrorPastSyncTrigger(p.Trigger), StartedAt: p.StartedAt.UTC(), FinishedAt: p.FinishedAt.UTC(),
+		Result: MirrorPastSyncResult(p.Result), CreatedCount: p.CreatedCount, MovedCount: p.MovedCount, DeletedCount: p.DeletedCount}
+	if p.Reason != "" {
+		out.Reason = &p.Reason
+	}
+	out.Drift = mapAll(p.Drift, func(d mirrors.Drift) MirrorDrift {
+		drift := MirrorDrift{Ref: d.Ref}
+		if d.Expected != git.ZeroSHA {
+			drift.ExpectedSHA = &d.Expected
+		}
+		if d.Found != git.ZeroSHA {
+			drift.FoundSHA = &d.Found
+		}
+		return drift
+	})
+	return out
+}
+
+// ListMirrorSyncs lists a page of a mirror's history, and links the next; 304 while the caller holds it.
+func (a api) ListMirrorSyncs(ctx context.Context, req ListMirrorSyncsRequestObject) (ListMirrorSyncsResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	var before mirrors.SyncCursor
+	if req.Params.Cursor != nil {
+		if before.FinishedAt, before.ID, err = pageCursor(*req.Params.Cursor); err != nil {
+			return nil, err
+		}
+	}
+	limit := 0
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	page, err := a.mirrors.Syncs(ctx, v, repo.OrgID, repo.ID, req.Id, before, limit)
+	if err != nil {
+		return nil, mirrorFail(err, "mirror")
+	}
+	out := ListMirrorSyncs200JSONResponse{}
+	out.Body.Syncs = mapAll(page.Syncs, mirrorPastSync)
+	if page.Next != (mirrors.SyncCursor{}) {
+		next := url.Values{"cursor": {strconv.FormatInt(page.Next.FinishedAt.UnixMicro(), 10) + "." + page.Next.ID.String()}}
+		if req.Params.Limit != nil {
+			next.Set("limit", strconv.Itoa(*req.Params.Limit))
+		}
+		link := `<?` + next.Encode() + `>; rel="next"`
+		out.Headers.Link = &link
+	}
+	answer, _, err := listAnswer("mirror-syncs", out.Body, req.Params.IfNoneMatch,
+		func(etag string) ListMirrorSyncsResponseObject { out.Headers.ETag = etag; return out },
+		func(etag string) ListMirrorSyncsResponseObject {
+			return ListMirrorSyncs304Response{Headers: ListMirrorSyncs304ResponseHeaders{ETag: etag}}
+		})
+	return answer, err
 }

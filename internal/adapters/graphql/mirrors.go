@@ -21,6 +21,37 @@ type Mirrors interface {
 	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
 	Plan(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.AwaitedPlan, error)
 	Sync(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, planID string) (mirrors.Mirror, error)
+	Syncs(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, before mirrors.SyncCursor, limit int) (mirrors.SyncPage, error)
+}
+
+// mirrorSyncPage is page as the API shows it.
+func mirrorSyncPage(page mirrors.SyncPage) *MirrorSyncPage {
+	out := &MirrorSyncPage{Syncs: mapAll(page.Syncs, mirrorPastSync)}
+	if page.Next != (mirrors.SyncCursor{}) {
+		out.NextCursor = nextCursor(page.Next.FinishedAt, page.Next.ID)
+	}
+	return out
+}
+
+// mirrorPastSync is p as the API shows it.
+func mirrorPastSync(p mirrors.PastSync) *MirrorPastSync {
+	out := &MirrorPastSync{ID: p.ID.String(), Trigger: MirrorSyncTrigger(strings.ToUpper(string(p.Trigger))), StartedAt: p.StartedAt.UTC(),
+		FinishedAt: p.FinishedAt.UTC(), Result: MirrorSyncResult(strings.ToUpper(string(p.Result))), CreatedCount: p.CreatedCount,
+		MovedCount: p.MovedCount, DeletedCount: p.DeletedCount}
+	if p.Reason != "" {
+		out.Reason = &p.Reason
+	}
+	out.Drift = mapAll(p.Drift, func(d mirrors.Drift) *MirrorDrift {
+		drift := &MirrorDrift{Ref: d.Ref}
+		if d.Expected != git.ZeroSHA {
+			drift.ExpectedSha = &d.Expected
+		}
+		if d.Found != git.ZeroSHA {
+			drift.FoundSha = &d.Found
+		}
+		return drift
+	})
+	return out
 }
 
 // mirrorPlan is plan as the API shows it.

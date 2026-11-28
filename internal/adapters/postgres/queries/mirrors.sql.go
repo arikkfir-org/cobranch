@@ -647,8 +647,18 @@ func (q *Queries) MirrorPlan(ctx context.Context, id uuid.UUID) (MirrorPlanRow, 
 
 const mirrorSyncs = `-- name: MirrorSyncs :many
 SELECT id, trigger, generation, started_at, finished_at, created_count, moved_count, deleted_count, drift, result, reason
-FROM mirror_syncs WHERE mirror_id = $1 ORDER BY finished_at DESC, id DESC LIMIT $2
+FROM mirror_syncs
+WHERE mirror_id = $1
+  AND ($2::timestamptz IS NULL OR (finished_at, id) < ($2::timestamptz, $3::uuid))
+ORDER BY finished_at DESC, id DESC LIMIT $4
 `
+
+type MirrorSyncsParams struct {
+	MirrorID uuid.UUID
+	BeforeAt *time.Time
+	BeforeID uuid.UUID
+	RowLimit int32
+}
 
 type MirrorSyncsRow struct {
 	ID           uuid.UUID
@@ -664,9 +674,15 @@ type MirrorSyncsRow struct {
 	Reason       *string
 }
 
-// MirrorSyncs lists a mirror's history, the newest sync first.
-func (q *Queries) MirrorSyncs(ctx context.Context, mirrorID uuid.UUID, rowLimit int32) ([]MirrorSyncsRow, error) {
-	rows, err := q.db.Query(ctx, mirrorSyncs, mirrorID, rowLimit)
+// MirrorSyncs lists a mirror's history, the newest sync first, from before the sync that before_at and before_id name,
+// or from the newest without one.
+func (q *Queries) MirrorSyncs(ctx context.Context, arg MirrorSyncsParams) ([]MirrorSyncsRow, error) {
+	rows, err := q.db.Query(ctx, mirrorSyncs,
+		arg.MirrorID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

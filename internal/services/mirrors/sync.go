@@ -127,6 +127,26 @@ func (o Outcome) Counts() (createdCount, movedCount, deletedCount int) {
 // HistoryTTL is how long a mirror's history keeps a sync.
 const HistoryTTL = 30 * 24 * time.Hour
 
+// SyncCursor is a point in a mirror's history, which a page starts before: a sync's end and its ID, which orders those
+// that ended together. The zero cursor is after the newest.
+type SyncCursor struct {
+	FinishedAt time.Time
+	ID         uuid.UUID
+}
+
+// SyncPage is a page of a mirror's history, newest first, and where its next page starts; the zero cursor after the
+// last.
+type SyncPage struct {
+	Syncs []PastSync
+	Next  SyncCursor
+}
+
+// DefaultSyncPage and MaxSyncPage are how many syncs a page of a mirror's history holds unasked, and at most.
+const (
+	DefaultSyncPage = 30
+	MaxSyncPage     = 100
+)
+
 // PastSync is a sync in a mirror's history: one that pushed, found drift, failed or left the mirror waiting.
 type PastSync struct {
 	ID      uuid.UUID

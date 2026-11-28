@@ -547,16 +547,16 @@ func (e EnvironmentHealth) Valid() bool {
 
 // Defines values for EnvironmentSync.
 const (
-	OutOfSync EnvironmentSync = "out_of_sync"
-	Synced    EnvironmentSync = "synced"
+	EnvironmentSyncOutOfSync EnvironmentSync = "out_of_sync"
+	EnvironmentSyncSynced    EnvironmentSync = "synced"
 )
 
 // Valid indicates whether the value is a known member of the EnvironmentSync enum.
 func (e EnvironmentSync) Valid() bool {
 	switch e {
-	case OutOfSync:
+	case EnvironmentSyncOutOfSync:
 		return true
-	case Synced:
+	case EnvironmentSyncSynced:
 		return true
 	default:
 		return false
@@ -926,6 +926,51 @@ func (e MirrorVisibility) Valid() bool {
 	case MirrorVisibilityPrivate:
 		return true
 	case MirrorVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MirrorPastSyncResult.
+const (
+	MirrorPastSyncResultFailed  MirrorPastSyncResult = "failed"
+	MirrorPastSyncResultSynced  MirrorPastSyncResult = "synced"
+	MirrorPastSyncResultWaiting MirrorPastSyncResult = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the MirrorPastSyncResult enum.
+func (e MirrorPastSyncResult) Valid() bool {
+	switch e {
+	case MirrorPastSyncResultFailed:
+		return true
+	case MirrorPastSyncResultSynced:
+		return true
+	case MirrorPastSyncResultWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MirrorPastSyncTrigger.
+const (
+	MirrorPastSyncTriggerChange    MirrorPastSyncTrigger = "change"
+	MirrorPastSyncTriggerPush      MirrorPastSyncTrigger = "push"
+	MirrorPastSyncTriggerReconcile MirrorPastSyncTrigger = "reconcile"
+	MirrorPastSyncTriggerRequest   MirrorPastSyncTrigger = "request"
+)
+
+// Valid indicates whether the value is a known member of the MirrorPastSyncTrigger enum.
+func (e MirrorPastSyncTrigger) Valid() bool {
+	switch e {
+	case MirrorPastSyncTriggerChange:
+		return true
+	case MirrorPastSyncTriggerPush:
+		return true
+	case MirrorPastSyncTriggerReconcile:
+		return true
+	case MirrorPastSyncTriggerRequest:
 		return true
 	default:
 		return false
@@ -3263,10 +3308,55 @@ type MirrorSync string
 // MirrorVisibility Who reads the remote. A public one publishes the repository.
 type MirrorVisibility string
 
+// MirrorDrift A ref of a mirror's remote that someone else wrote.
+type MirrorDrift struct {
+	// ExpectedSHA The commit the mirror had left the ref at; absent for a ref someone else created.
+	ExpectedSHA *string `json:"expectedSHA,omitempty"`
+
+	// FoundSHA The commit the sync found the ref at; absent for a ref someone else deleted.
+	FoundSHA *string `json:"foundSHA,omitempty"`
+
+	// Ref The ref's full name, such as refs/heads/main.
+	Ref string `json:"ref"`
+}
+
 // MirrorList defines model for MirrorList.
 type MirrorList struct {
 	Mirrors []Mirror `json:"mirrors"`
 }
+
+// MirrorPastSync A sync in a mirror's history.
+type MirrorPastSync struct {
+	// CreatedCount How many refs it created on the remote.
+	CreatedCount int `json:"createdCount"`
+
+	// DeletedCount How many refs of the remote it deleted.
+	DeletedCount int `json:"deletedCount"`
+
+	// Drift What it found that someone else wrote to the remote since the sync before it. A sync that synced put each back; one that waits or failed didn't.
+	Drift      []MirrorDrift      `json:"drift"`
+	FinishedAt time.Time          `json:"finishedAt"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// MovedCount How many refs of the remote it moved.
+	MovedCount int `json:"movedCount"`
+
+	// Reason Why it failed or waits; absent for one that synced.
+	Reason *string `json:"reason,omitempty"`
+
+	// Result How it ended. synced left the remote holding what the repository held; waiting left the mirror waiting for someone to confirm its plan.
+	Result    MirrorPastSyncResult `json:"result"`
+	StartedAt time.Time            `json:"startedAt"`
+
+	// Trigger What made the mirror due the sync. push is a change to the repository's refs, reconcile the scheduled check of the remote, request someone's Sync now, and change a change to the mirror itself, its creation included.
+	Trigger MirrorPastSyncTrigger `json:"trigger"`
+}
+
+// MirrorPastSyncResult How it ended. synced left the remote holding what the repository held; waiting left the mirror waiting for someone to confirm its plan.
+type MirrorPastSyncResult string
+
+// MirrorPastSyncTrigger What made the mirror due the sync. push is a change to the repository's refs, reconcile the scheduled check of the remote, request someone's Sync now, and change a change to the mirror itself, its creation included.
+type MirrorPastSyncTrigger string
 
 // MirrorPatch What changes a mirror; it keeps what the body leaves out. An empty sshHostKey or caCertificate takes it away.
 type MirrorPatch struct {
@@ -5738,6 +5828,18 @@ type GetMirrorPlanParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// ListMirrorSyncsParams defines parameters for ListMirrorSyncs.
+type ListMirrorSyncsParams struct {
+	// Cursor Where the page starts, as the previous page's Link names it; the newest sync when left out. Opaque.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many syncs the page holds at most.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // GetPathsParams defines parameters for GetPaths.
 type GetPathsParams struct {
 	// Ref The commit to read: a branch's or a tag's name, without refs/heads/ or refs/tags/, or a commit's full name. A full name is tried first, then a branch, then a tag.
@@ -6795,6 +6897,9 @@ type ServerInterface interface {
 	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/plan)
 	GetMirrorPlan(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetMirrorPlanParams)
+	// ListMirrorSyncs A page of the mirror's history, newest first, for the last 30 days; takes repo.read. It holds the syncs that pushed to the remote, found what someone else wrote there, failed, or left the mirror waiting; a check that found the remote as it should be isn't one.
+	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
+	ListMirrorSyncs(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ListMirrorSyncsParams)
 	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
 	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	SyncMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id)
@@ -18007,6 +18112,100 @@ func (siw *ServerInterfaceWrapper) GetMirrorPlan(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// ListMirrorSyncs operation middleware
+func (siw *ServerInterfaceWrapper) ListMirrorSyncs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMirrorSyncsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMirrorSyncs(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SyncMirror operation middleware
 func (siw *ServerInterfaceWrapper) SyncMirror(w http.ResponseWriter, r *http.Request) {
 
@@ -20736,6 +20935,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.GetMirror)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.ChangeMirror)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/plan", wrapper.GetMirrorPlan)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/syncs", wrapper.ListMirrorSyncs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/syncs", wrapper.SyncMirror)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.ListArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.CreateArtifact)
@@ -41967,6 +42167,134 @@ func (response GetMirrorPlandefaultApplicationProblemPlusJSONResponse) VisitGetM
 	return err
 }
 
+type ListMirrorSyncsRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Id     Id   `json:"id"`
+	Params ListMirrorSyncsParams
+}
+
+type ListMirrorSyncsResponseObject interface {
+	VisitListMirrorSyncsResponse(w http.ResponseWriter) error
+}
+
+type ListMirrorSyncs200ResponseHeaders struct {
+	ETag string
+	Link *string
+}
+
+type ListMirrorSyncs200JSONResponse struct {
+	Body struct {
+		Syncs []MirrorPastSync `json:"syncs"`
+	}
+	Headers ListMirrorSyncs200ResponseHeaders
+}
+
+func (response ListMirrorSyncs200JSONResponse) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	if response.Headers.Link != nil {
+		w.Header().Set("Link", fmt.Sprint(*response.Headers.Link))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMirrorSyncs304ResponseHeaders struct {
+	ETag string
+}
+
+type ListMirrorSyncs304Response struct {
+	Headers ListMirrorSyncs304ResponseHeaders
+}
+
+func (response ListMirrorSyncs304Response) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListMirrorSyncs400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListMirrorSyncs400ApplicationProblemPlusJSONResponse) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMirrorSyncs401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListMirrorSyncs401ApplicationProblemPlusJSONResponse) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMirrorSyncs403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListMirrorSyncs403ApplicationProblemPlusJSONResponse) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMirrorSyncs404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListMirrorSyncs404ApplicationProblemPlusJSONResponse) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMirrorSyncsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListMirrorSyncsdefaultApplicationProblemPlusJSONResponse) VisitListMirrorSyncsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SyncMirrorRequestObject struct {
 	Org  Org  `json:"org"`
 	Repo Repo `json:"repo"`
@@ -47113,6 +47441,9 @@ type StrictServerInterface interface {
 	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/plan)
 	GetMirrorPlan(ctx context.Context, request GetMirrorPlanRequestObject) (GetMirrorPlanResponseObject, error)
+	// ListMirrorSyncs A page of the mirror's history, newest first, for the last 30 days; takes repo.read. It holds the syncs that pushed to the remote, found what someone else wrote there, failed, or left the mirror waiting; a check that found the remote as it should be isn't one.
+	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
+	ListMirrorSyncs(ctx context.Context, request ListMirrorSyncsRequestObject) (ListMirrorSyncsResponseObject, error)
 	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
 	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	SyncMirror(ctx context.Context, request SyncMirrorRequestObject) (SyncMirrorResponseObject, error)
@@ -53135,6 +53466,35 @@ func (sh *strictHandler) GetMirrorPlan(w http.ResponseWriter, r *http.Request, o
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMirrorPlanResponseObject); ok {
 		if err := validResponse.VisitGetMirrorPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMirrorSyncs operation middleware
+func (sh *strictHandler) ListMirrorSyncs(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ListMirrorSyncsParams) {
+	var request ListMirrorSyncsRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMirrorSyncs(ctx, request.(ListMirrorSyncsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMirrorSyncs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMirrorSyncsResponseObject); ok {
+		if err := validResponse.VisitListMirrorSyncsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

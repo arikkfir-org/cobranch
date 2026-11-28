@@ -390,4 +390,7 @@ type Store interface {
 	// Sync makes the mirror due at once, and a waiting one active with planID confirmed: ErrPlanChanged when it
 	// waits on another plan, ErrPaused when it is paused, ErrNotFound when it's gone.
 	Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, planID string) (Mirror, error)
+	// Syncs lists the mirror's history, the newest sync first, from before (the zero cursor for the newest), at most
+	// limit.
+	Syncs(ctx context.Context, id uuid.UUID, before SyncCursor, limit int) ([]PastSync, error)
 }

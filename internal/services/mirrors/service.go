@@ -213,6 +213,37 @@ func (s *Service) Plan(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUI
 	return plan, wrap("reading the mirror's plan", err)
 }
 
+// Syncs answers a page of the mirror's history, newest first, from before (the zero cursor for the newest): the syncs
+// that pushed, found drift, failed or left it waiting, for the last 30 days. It takes repo.read; limit 0 asks for
+// DefaultSyncPage.
+func (s *Service) Syncs(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, before SyncCursor, limit int) (_ SyncPage, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Syncs", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	if _, err := s.read(ctx, v, repoID); err != nil {
+		return SyncPage{}, err
+	}
+	if _, err := s.mirror(ctx, orgID, repoID, id); err != nil {
+		return SyncPage{}, err
+	}
+	if limit < 0 || limit > MaxSyncPage {
+		return SyncPage{}, invalid("limit", "limit.invalid", fmt.Sprintf("at most %d syncs a page", MaxSyncPage))
+	}
+	if limit == 0 {
+		limit = DefaultSyncPage
+	}
+	list, err := s.store.Syncs(ctx, id, before, limit+1)
+	if err != nil {
+		return SyncPage{}, wrap("listing the mirror's syncs", err)
+	}
+	page := SyncPage{Syncs: list}
+	if len(list) > limit {
+		page.Syncs = list[:limit]
+		page.Next = SyncCursor{FinishedAt: list[limit-1].FinishedAt, ID: list[limit-1].ID}
+	}
+	return page, nil
+}
+
 // Sync makes the mirror due at once; it takes repo.mirrors.manage. A waiting mirror syncs only with planID, the plan
 // v confirms: it then carries that plan out, unless its remote changed what the plan would overwrite, which leaves it
 // waiting again. A paused mirror stays paused: ErrPaused.

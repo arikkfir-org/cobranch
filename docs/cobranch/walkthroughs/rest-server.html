@@ -21,7 +21,7 @@
   <div class="facts">
     <div class="fact"><b>Runs as</b>Deployment, 2 replicas; reads <code>pods/log</code> in the job namespaces</div>
     <div class="fact"><b>Wiring</b><code>cmd/cobranch/server.go</code> (<code>restServer</code>)</div>
-    <div class="fact"><b>Contract</b><code>api/openapi.yaml</code>: 167 paths, 229 operations → <code>rest.gen.go</code> (52k)</div>
+    <div class="fact"><b>Contract</b><code>api/openapi.yaml</code>: 167 paths, 230 operations → <code>rest.gen.go</code> (52k)</div>
     <div class="fact"><b>Transport</b><code>adapters/rest</code>: 7.2k hand-written lines, a file per area</div>
     <div class="fact"><b>Also built from the contract</b><code>adapters/restclient</code>, the client the agent's harness uses</div>
     <div class="fact"><b>Talks to</b><a href="postgresql.html">PostgreSQL</a>, <a href="git-server.html">git-server</a> (internal port), the object store, job pods</div>
@@ -37,7 +37,7 @@
 
 <section>
   <span class="eyebrow">Surface</span>
-  <h2>229 operations, by what they are about</h2>
+  <h2>230 operations, by what they are about</h2>
   <div class="hb" id="hb"></div>
   <p class="cap">Operations grouped by path. Everything below <code>/orgs/{org}</code> is scoped to one organization; <code>/me</code> is the viewer's own sessions, tokens, SSH keys, preferences and organizations.</p>
 </section>
@@ -82,7 +82,7 @@ flow("d1",[[["c","act","Console, scripts,\nruns, agents"]],
  [["st","adp","postgres stores"],["gi","adp","gitinternal\nwith the viewer's token"],["lg","adp","blob.Logs\njobcluster"]],
  [["pg","store","PostgreSQL","postgresql"],["git","adp","git-server","git-server"],["pod","act","object store\njob pods"]]],
  [["c","cors"],["cors","h"],["h","a"],["a","gen"],["gen","api"],["api","svc"],["svc","st"],["svc","gi"],["svc","lg"],["st","pg"],["gi","git"],["lg","pod"]],{w:200,gap:40});
-const R=[["/me",22],["repo: branches",21],["conversations (org + repo)",18],["agents",16],["issues",16],["artifacts",14],["environments, deliveries, targets",11],["secrets (org + repo)",10],["repo: commits",8],["repo: mirrors",7],["repo: runs, jobs, events",10],["tasks",7],["repo: files (tree, blob, raw, blame, paths, tags)",7],["api-keys",5],["labels",5],["members, invitations, join requests, leave",12],["roles, access, permissions",10],["models, model providers, spend",9],["repos, orgs",7],["overview, activity, attention, usage",4],["reviews, deleted branches",2],["version, page-views",2]];
+const R=[["/me",22],["repo: branches",21],["conversations (org + repo)",18],["agents",16],["issues",16],["artifacts",14],["environments, deliveries, targets",11],["secrets (org + repo)",10],["repo: commits",8],["repo: mirrors",8],["repo: runs, jobs, events",10],["tasks",7],["repo: files (tree, blob, raw, blame, paths, tags)",7],["api-keys",5],["labels",5],["members, invitations, join requests, leave",12],["roles, access, permissions",10],["models, model providers, spend",9],["repos, orgs",7],["overview, activity, attention, usage",4],["reviews, deleted branches",2],["version, page-views",2]];
 R.sort((a,b)=>b[1]-a[1]);const hb=document.getElementById("hb");
 for(const [n,c] of R){const a=document.createElement("div");a.textContent=n;const b=document.createElement("div"),s=document.createElement("span");s.style.width=(c/22*70)+"%";const e=document.createElement("em");e.textContent=c;e.style.left="calc("+(c/22*70)+"% + 0px)";b.append(s,e);hb.append(a,b)}
 </script>
