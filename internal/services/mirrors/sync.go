@@ -2,6 +2,8 @@ package mirrors
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -28,6 +30,8 @@ type Claimed struct {
 	Attempts int
 	// LeaseUntil is when the claim ends, and names the claim to Finish.
 	LeaseUntil time.Time
+	// ConfirmedPlanID names the plan someone confirmed for its first sync; empty when nobody did.
+	ConfirmedPlanID string
 }
 
 // Outcome is how a sync ended.
@@ -40,6 +44,9 @@ type Outcome struct {
 	Reason string
 	// RetryAt is when a failed sync is due again; zero leaves the mirror until someone changes it.
 	RetryAt time.Time
+	// Waiting is whether the sync left the mirror waiting for someone to confirm Plan, which it didn't carry out.
+	Waiting bool
+	Plan    []Command
 }
 
 // SyncStore is what the database keeps for the mirror worker.
@@ -142,11 +149,24 @@ func overwrites(commands []Command) bool {
 	return slices.ContainsFunc(commands, func(c Command) bool { return c.Old != git.ZeroSHA })
 }
 
+// PlanID names what of a remote commands overwrite: the refs they move or delete, each at what the remote holds. A
+// confirmation of a plan names it, so it stands while the remote holds the same there, whatever the repository gains
+// meanwhile, and falls once the remote, or what the plan would take from it, changes.
+func PlanID(commands []Command) string {
+	hash := sha256.New()
+	for _, c := range commands {
+		if c.Old != git.ZeroSHA {
+			_, _ = fmt.Fprintf(hash, "%s %s\n", c.Ref, c.Old) // a hash's Write never fails
+		}
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
 // The reasons a sync fails for before it reaches its remote.
 const (
 	reasonNoSecret   = "The mirror's secret was deleted: give it another."
 	reasonNotGranted = "The mirror may not read its secret: someone who may grant secrets grants it Secret reader on it."
-	reasonNotEmpty   = "The remote already holds branches or tags that the first sync would move or delete: empty it, or aim the mirror at an empty repository."
+	reasonNotEmpty   = "The remote already holds refs that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	reasonNotEqual   = "The remote doesn't hold what was pushed to it."
 )
 
@@ -218,8 +238,8 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 		return s.failed(ctx, c, false, err)
 	}
 	commands := Plan(snapshot.Refs, remote, c.Host.ReservedNamespaces())
-	if c.SyncedGeneration == 0 && c.SyncedAt.IsZero() && overwrites(commands) {
-		return Outcome{Checked: true, Reason: reasonNotEmpty}
+	if c.SyncedGeneration == 0 && c.SyncedAt.IsZero() && overwrites(commands) && PlanID(commands) != c.ConfirmedPlanID {
+		return Outcome{Checked: true, Waiting: true, Plan: commands, Reason: reasonNotEmpty}
 	}
 	if len(commands) > 0 {
 		if err := s.remotes.Push(ctx, target, c.RepoID, snapshot, commands); err != nil {

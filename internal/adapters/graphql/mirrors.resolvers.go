@@ -13,6 +13,19 @@ import (
 	"github.com/google/uuid"
 )
 
+// Plan is the resolver for the plan field.
+func (r *mirrorResolver) Plan(ctx context.Context, obj *Mirror) (*MirrorPlan, error) {
+	target, err := mirrorOf(ctx, obj.OrganizationID, obj.RepositoryID, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := r.Mirrors.Plan(ctx, target.viewer, target.orgID, target.repoID, target.mirrorID)
+	if err != nil {
+		return nil, mirrorFail(ctx, err, "mirror", "reading the mirror's plan")
+	}
+	return mirrorPlan(plan), nil
+}
+
 // CreateMirror is the resolver for the createMirror field.
 func (r *mutationResolver) CreateMirror(ctx context.Context, organizationID string, repositoryID string, input NewMirror) (*Mirror, error) {
 	target, err := mirrorsOf(ctx, organizationID, repositoryID)
@@ -67,6 +80,23 @@ func (r *mutationResolver) DeleteMirror(ctx context.Context, organizationID stri
 	return true, nil
 }
 
+// SyncMirror is the resolver for the syncMirror field.
+func (r *mutationResolver) SyncMirror(ctx context.Context, organizationID string, repositoryID string, id string, planID *string) (*Mirror, error) {
+	target, err := mirrorOf(ctx, organizationID, repositoryID, id)
+	if err != nil {
+		return nil, err
+	}
+	confirmedPlanID := ""
+	if planID != nil {
+		confirmedPlanID = *planID
+	}
+	syncedMirror, err := r.Mirrors.Sync(ctx, target.viewer, target.orgID, target.repoID, target.mirrorID, confirmedPlanID)
+	if err != nil {
+		return nil, mirrorFail(ctx, err, "mirror", "making the mirror due")
+	}
+	return mirror(syncedMirror), nil
+}
+
 // Mirrors is the resolver for the mirrors field.
 func (r *repositoryResolver) Mirrors(ctx context.Context, obj *Repository) ([]*Mirror, error) {
 	target, err := mirrorsOf(ctx, obj.OrganizationID, obj.ID)
@@ -99,3 +129,8 @@ func (r *repositoryResolver) Mirror(ctx context.Context, obj *Repository, id str
 	}
 	return mirror(got), nil
 }
+
+// Mirror returns MirrorResolver implementation.
+func (r *Resolver) Mirror() MirrorResolver { return &mirrorResolver{r} }
+
+type mirrorResolver struct{ *Resolver }

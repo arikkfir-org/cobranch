@@ -55,10 +55,12 @@ const (
 // State is whether a mirror syncs.
 type State string
 
-// The states of a mirror: syncing as its repository changes, or paused by someone.
+// The states of a mirror: waiting for someone to confirm what its first sync would overwrite on its remote, syncing
+// as its repository changes, or paused by someone.
 const (
-	StateActive State = "active"
-	StatePaused State = "paused"
+	StateWaiting State = "waiting"
+	StateActive  State = "active"
+	StatePaused  State = "paused"
 )
 
 // Sync is where a mirror's remote stands against its repository.
@@ -193,7 +195,24 @@ var (
 	ErrTooMany = fmt.Errorf("a repository keeps at most %d mirrors", MaxPerRepository)
 	// ErrChanged is a change that names a version of the mirror it no longer is.
 	ErrChanged = errors.New("the mirror changed since it was read")
+	// ErrPaused is a sync asked of a mirror someone paused.
+	ErrPaused = errors.New("the mirror is paused")
+	// ErrUnconfirmed is a waiting mirror asked to sync without its plan confirmed.
+	ErrUnconfirmed = errors.New("the mirror waits for its plan to be confirmed")
+	// ErrPlanChanged is a confirmation that names a plan that is no longer the mirror's.
+	ErrPlanChanged = errors.New("the mirror's plan changed since it was read")
 )
+
+// AwaitedPlan is what a waiting mirror's first sync would do on its remote, as the mirror worker last found it.
+type AwaitedPlan struct {
+	// ID names what of the remote the plan overwrites, which a confirmation names; empty for a mirror that waits for
+	// none.
+	ID string
+	// Commands are the creates, moves and deletes, by ref.
+	Commands []Command
+	// CheckedAt is when the worker listed the remote.
+	CheckedAt time.Time
+}
 
 // scpRemote is the short form Git takes for an SSH remote: user@host:path.
 var scpRemote = regexp.MustCompile(`^(?:([^@/:\s]+)@)?([^@/:\s]+):([^/\s][^\s]*)$`)
@@ -333,7 +352,7 @@ func Validate(m Mirror) (Mirror, error) {
 		return m, invalid("visibility", "mirror.visibility_invalid", "a mirror's remote is private or public")
 	case m.OnDrift != OnDriftRepair && m.OnDrift != OnDriftPause:
 		return m, invalid("onDrift", "mirror.on_drift_invalid", "on drift, a mirror repairs its remote or pauses")
-	case m.State != StateActive && m.State != StatePaused:
+	case m.State != StateActive && m.State != StatePaused && m.State != StateWaiting:
 		return m, invalid("state", "mirror.state_invalid", "a mirror is active or paused")
 	}
 	return m, nil
@@ -366,4 +385,9 @@ type Store interface {
 	// Delete deletes the mirror, its principal and the grants it holds, if it is still at version (any with
 	// AnyVersion), and records the event: ErrChanged otherwise, ErrNotFound when it's gone.
 	Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error
+	// Plan reads the plan the mirror waits on, empty for one that waits for none, or ErrNotFound.
+	Plan(ctx context.Context, id uuid.UUID) (AwaitedPlan, error)
+	// Sync makes the mirror due at once, and a waiting one active with planID confirmed: ErrPlanChanged when it
+	// waits on another plan, ErrPaused when it is paused, ErrNotFound when it's gone.
+	Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, planID string) (Mirror, error)
 }

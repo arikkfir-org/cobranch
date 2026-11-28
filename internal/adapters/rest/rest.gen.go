@@ -871,8 +871,9 @@ func (e MirrorProtection) Valid() bool {
 
 // Defines values for MirrorState.
 const (
-	MirrorStateActive MirrorState = "active"
-	MirrorStatePaused MirrorState = "paused"
+	MirrorStateActive  MirrorState = "active"
+	MirrorStatePaused  MirrorState = "paused"
+	MirrorStateWaiting MirrorState = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the MirrorState enum.
@@ -881,6 +882,8 @@ func (e MirrorState) Valid() bool {
 	case MirrorStateActive:
 		return true
 	case MirrorStatePaused:
+		return true
+	case MirrorStateWaiting:
 		return true
 	default:
 		return false
@@ -977,6 +980,27 @@ func (e MirrorPatchVisibility) Valid() bool {
 	case MirrorPatchVisibilityPrivate:
 		return true
 	case MirrorPatchVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MirrorPlanChangeAction.
+const (
+	Create MirrorPlanChangeAction = "create"
+	Delete MirrorPlanChangeAction = "delete"
+	Move   MirrorPlanChangeAction = "move"
+)
+
+// Valid indicates whether the value is a known member of the MirrorPlanChangeAction enum.
+func (e MirrorPlanChangeAction) Valid() bool {
+	switch e {
+	case Create:
+		return true
+	case Delete:
+		return true
+	case Move:
 		return true
 	default:
 		return false
@@ -3192,7 +3216,7 @@ type Mirror struct {
 	// SshHostKey The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
 	SshHostKey *string `json:"sshHostKey,omitempty"`
 
-	// State Whether the mirror syncs as its repository changes.
+	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
 	State MirrorState `json:"state"`
 
 	// Sync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -3230,7 +3254,7 @@ type MirrorOnDrift string
 // MirrorProtection How the remote is kept read-only, its host refuses every write but Cobranch's, Cobranch can't tell, or the host's protection was found missing.
 type MirrorProtection string
 
-// MirrorState Whether the mirror syncs as its repository changes.
+// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
 type MirrorState string
 
 // MirrorSync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -3279,6 +3303,42 @@ type MirrorPatchState string
 
 // MirrorPatchVisibility Who reads the remote; private by default. A public one publishes the repository.
 type MirrorPatchVisibility string
+
+// MirrorPlan defines model for MirrorPlan.
+type MirrorPlan struct {
+	// Changes What the first sync would do to each branch and tag of the remote, by ref.
+	Changes []MirrorPlanChange `json:"changes"`
+
+	// CheckedAt When Cobranch listed the remote.
+	CheckedAt *time.Time `json:"checkedAt,omitempty"`
+
+	// Id Names what of the remote the plan overwrites, which a confirmation names; absent for a mirror that waits for none.
+	Id *string `json:"id,omitempty"`
+}
+
+// MirrorPlanChange defines model for MirrorPlanChange.
+type MirrorPlanChange struct {
+	// Action create adds a ref the remote lacks; move takes one the remote holds elsewhere to the repository's commit, discarding what only the remote holds there; delete removes one the repository doesn't have.
+	Action MirrorPlanChangeAction `json:"action"`
+
+	// FromSHA The commit the remote holds at the ref; absent for a create.
+	FromSHA *string `json:"fromSHA,omitempty"`
+
+	// Ref The branch's or the tag's full ref, such as refs/heads/main.
+	Ref string `json:"ref"`
+
+	// ToSHA The commit the repository holds at the ref; absent for a delete.
+	ToSHA *string `json:"toSHA,omitempty"`
+}
+
+// MirrorPlanChangeAction create adds a ref the remote lacks; move takes one the remote holds elsewhere to the repository's commit, discarding what only the remote holds there; delete removes one the repository doesn't have.
+type MirrorPlanChangeAction string
+
+// MirrorSyncRequest defines model for MirrorSyncRequest.
+type MirrorSyncRequest struct {
+	// PlanID The ID of the plan the caller confirms, for a waiting mirror.
+	PlanID *string `json:"planID,omitempty"`
+}
 
 // Model One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
 type Model struct {
@@ -5672,6 +5732,12 @@ type ChangeMirrorParams struct {
 	IfMatch *IfMatchMirror `json:"If-Match,omitempty"`
 }
 
+// GetMirrorPlanParams defines parameters for GetMirrorPlan.
+type GetMirrorPlanParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // GetPathsParams defines parameters for GetPaths.
 type GetPathsParams struct {
 	// Ref The commit to read: a branch's or a tag's name, without refs/heads/ or refs/tags/, or a commit's full name. A full name is tried first, then a branch, then a tag.
@@ -6112,6 +6178,9 @@ type CreateMirrorJSONRequestBody = NewMirror
 
 // ChangeMirrorApplicationMergePatchPlusJSONRequestBody defines body for ChangeMirror for application/merge-patch+json ContentType.
 type ChangeMirrorApplicationMergePatchPlusJSONRequestBody = MirrorPatch
+
+// SyncMirrorJSONRequestBody defines body for SyncMirror for application/json ContentType.
+type SyncMirrorJSONRequestBody = MirrorSyncRequest
 
 // CreateRepositorySecretJSONRequestBody defines body for CreateRepositorySecret for application/json ContentType.
 type CreateRepositorySecretJSONRequestBody = NewSecret
@@ -6723,6 +6792,12 @@ type ServerInterface interface {
 	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ChangeMirrorParams)
+	// GetMirrorPlan What a waiting mirror's first sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. A mirror that waits for no confirmation has no changes and no ID.
+	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/plan)
+	GetMirrorPlan(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetMirrorPlanParams)
+	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
+	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
+	SyncMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id)
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/paths)
 	GetPaths(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetPathsParams)
@@ -17864,6 +17939,118 @@ func (siw *ServerInterfaceWrapper) ChangeMirror(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetMirrorPlan operation middleware
+func (siw *ServerInterfaceWrapper) GetMirrorPlan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMirrorPlanParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMirrorPlan(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncMirror operation middleware
+func (siw *ServerInterfaceWrapper) SyncMirror(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncMirror(w, r, org, repo, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetPaths operation middleware
 func (siw *ServerInterfaceWrapper) GetPaths(w http.ResponseWriter, r *http.Request) {
 
@@ -20548,6 +20735,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.DeleteMirror)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.GetMirror)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.ChangeMirror)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/plan", wrapper.GetMirrorPlan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/syncs", wrapper.SyncMirror)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.ListArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.CreateArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/jobs", wrapper.ListRepositoryJobs)
@@ -41670,6 +41859,238 @@ func (response ChangeMirrordefaultApplicationProblemPlusJSONResponse) VisitChang
 	return err
 }
 
+type GetMirrorPlanRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Id     Id   `json:"id"`
+	Params GetMirrorPlanParams
+}
+
+type GetMirrorPlanResponseObject interface {
+	VisitGetMirrorPlanResponse(w http.ResponseWriter) error
+}
+
+type GetMirrorPlan200ResponseHeaders struct {
+	ETag string
+}
+
+type GetMirrorPlan200JSONResponse struct {
+	Body    MirrorPlan
+	Headers GetMirrorPlan200ResponseHeaders
+}
+
+func (response GetMirrorPlan200JSONResponse) VisitGetMirrorPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorPlan304ResponseHeaders struct {
+	ETag string
+}
+
+type GetMirrorPlan304Response struct {
+	Headers GetMirrorPlan304ResponseHeaders
+}
+
+func (response GetMirrorPlan304Response) VisitGetMirrorPlanResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetMirrorPlan401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetMirrorPlan401ApplicationProblemPlusJSONResponse) VisitGetMirrorPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorPlan403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMirrorPlan403ApplicationProblemPlusJSONResponse) VisitGetMirrorPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorPlan404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMirrorPlan404ApplicationProblemPlusJSONResponse) VisitGetMirrorPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorPlandefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMirrorPlandefaultApplicationProblemPlusJSONResponse) VisitGetMirrorPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirrorRequestObject struct {
+	Org  Org  `json:"org"`
+	Repo Repo `json:"repo"`
+	Id   Id   `json:"id"`
+	Body *SyncMirrorJSONRequestBody
+}
+
+type SyncMirrorResponseObject interface {
+	VisitSyncMirrorResponse(w http.ResponseWriter) error
+}
+
+type SyncMirror202ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type SyncMirror202JSONResponse struct {
+	Body    Mirror
+	Headers SyncMirror202ResponseHeaders
+}
+
+func (response SyncMirror202JSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirror400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SyncMirror400ApplicationProblemPlusJSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirror401ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncMirror401ApplicationProblemPlusJSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirror403ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncMirror403ApplicationProblemPlusJSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirror404ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncMirror404ApplicationProblemPlusJSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirror409ApplicationProblemPlusJSONResponse Problem
+
+func (response SyncMirror409ApplicationProblemPlusJSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SyncMirrordefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SyncMirrordefaultApplicationProblemPlusJSONResponse) VisitSyncMirrorResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetPathsRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -46689,6 +47110,12 @@ type StrictServerInterface interface {
 	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(ctx context.Context, request ChangeMirrorRequestObject) (ChangeMirrorResponseObject, error)
+	// GetMirrorPlan What a waiting mirror's first sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. A mirror that waits for no confirmation has no changes and no ID.
+	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/plan)
+	GetMirrorPlan(ctx context.Context, request GetMirrorPlanRequestObject) (GetMirrorPlanResponseObject, error)
+	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
+	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
+	SyncMirror(ctx context.Context, request SyncMirrorRequestObject) (SyncMirrorResponseObject, error)
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/paths)
 	GetPaths(ctx context.Context, request GetPathsRequestObject) (GetPathsResponseObject, error)
@@ -52679,6 +53106,73 @@ func (sh *strictHandler) ChangeMirror(w http.ResponseWriter, r *http.Request, or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeMirrorResponseObject); ok {
 		if err := validResponse.VisitChangeMirrorResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMirrorPlan operation middleware
+func (sh *strictHandler) GetMirrorPlan(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetMirrorPlanParams) {
+	var request GetMirrorPlanRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMirrorPlan(ctx, request.(GetMirrorPlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMirrorPlan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMirrorPlanResponseObject); ok {
+		if err := validResponse.VisitGetMirrorPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncMirror operation middleware
+func (sh *strictHandler) SyncMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id) {
+	var request SyncMirrorRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+
+	var body SyncMirrorJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SyncMirror(ctx, request.(SyncMirrorRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncMirror")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncMirrorResponseObject); ok {
+		if err := validResponse.VisitSyncMirrorResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -209,14 +209,14 @@ graph("d-arch",1400,580,[
  ["ADM",490,40,170,52,"adp","admin-server","admin-server"],["AUTH",490,110,170,52,"adp","auth-server","auth-server"],["REST",490,190,170,52,"adp","rest-server","rest-server"],["GQL",490,260,170,52,"adp","graphql-server","graphql-server"],
  ["GIT",490,430,170,52,"adp","git-server\nHTTPS and SSH","git-server"],
  ["PG",760,150,210,130,"store","PostgreSQL\nrows, queues, audit log\nGit packs","postgresql"],
- ["PW",1010,30,160,52,"adp","push-worker","push-worker"],["MAINT",1010,100,160,52,"adp","maintenance\nhourly CronJob","maintenance"],["MIG",1010,170,160,52,"adp","migrate\nJob per upgrade","migrate"],["CTRL",1010,340,160,52,"adp","controller","controller"],
- ["LLM",1215,170,170,52,"act","Model providers"],
+ ["PW",1010,240,160,52,"adp","push-worker","push-worker"],["MAINT",1010,100,160,52,"adp","maintenance\nhourly CronJob","maintenance"],["MIG",1010,170,160,52,"adp","migrate\nJob per upgrade","migrate"],["MW",1010,30,160,52,"adp","mirror-worker","mirror-worker"],["CTRL",1010,340,160,52,"adp","controller","controller"],
+ ["REM",1215,30,170,52,"act","Git remotes"],["LLM",1215,170,170,52,"act","Model providers"],
  ["TASK",1215,284,170,52,"svc","agent task\nagent + model-proxy"],["RUN",1215,346,170,52,"svc","job run\ncheckout + script"],["REND",1215,408,170,52,"svc","delivery render"],
  ["K8S",1215,510,170,52,"act","Target clusters"]],
  [["B","BO"],["B","CON"],["CON","AUTH"],["CON","REST"],["S","REST"],["S","GQL"],["BO","ADM"],["G","GIT","HTTPS, SSH"],
   ["GQL","GIT","REST and GraphQL read code here,\nwith the viewer's own token",1,-125,0],
   ["ADM","PG"],["AUTH","PG"],["REST","PG"],["GQL","PG"],["GIT","PG","a push is committed\nbefore it answers",0,95,10],
-  ["PW","PG"],["MAINT","PG"],["MIG","PG"],["CTRL","PG","claims rows"],
+  ["PW","PG"],["MAINT","PG"],["MIG","PG"],["MW","PG"],["MW","REM"],["CTRL","PG","claims rows"],
   ["CTRL","TASK"],["CTRL","RUN"],["CTRL","REND"],["TASK","LLM"],["CTRL","K8S","apply, prune, health",0,-90,10]],
  [[478,10,194,314,"API servers"],[1203,250,194,222,"Pods, per organization"]]);
 graph("d-layers",1400,310,[

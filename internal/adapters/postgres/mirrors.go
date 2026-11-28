@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -242,7 +243,8 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			Visibility: r.Visibility, OnDrift: r.OnDrift, State: r.State, Sync: r.Sync, SyncReason: r.SyncReason, SyncedAt: r.SyncedAt,
 			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, Version: r.Version, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
-			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil)}, true
+			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
+			ConfirmedPlanID: derefString(r.ConfirmedPlanID)}, true
 		return nil
 	})
 	return claimed, found, err
@@ -261,9 +263,16 @@ func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.O
 	held := false
 	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "recording a mirror's sync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		params := queries.FinishMirrorParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, Synced: o.Synced, Checked: o.Checked, Generation: c.Generation,
-			Reason: nullableString(o.Reason)}
+			Reason: nullableString(o.Reason), Waiting: o.Waiting}
 		if !o.RetryAt.IsZero() {
 			params.RetryAt = &o.RetryAt
+		}
+		if o.Waiting {
+			plan, err := json.Marshal(planCommands(o.Plan))
+			if err != nil {
+				return fmt.Errorf("encoding the mirror's plan: %w", err)
+			}
+			params.Plan, params.PlanID = plan, nullableString(mirrors.PlanID(o.Plan))
 		}
 		rowCount, err := q.FinishMirror(ctx, params)
 		if err != nil {
@@ -273,4 +282,68 @@ func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.O
 		return nil
 	})
 	return held, err
+}
+
+// planCommand is a command of a mirror's plan as column plan keeps it.
+type planCommand struct {
+	Ref string `json:"ref"`
+	Old string `json:"old"`
+	New string `json:"new"`
+}
+
+// planCommands is commands as column plan keeps them.
+func planCommands(commands []mirrors.Command) []planCommand {
+	out := make([]planCommand, 0, len(commands))
+	for _, c := range commands {
+		out = append(out, planCommand(c))
+	}
+	return out
+}
+
+// Plan reads the plan the mirror waits on, empty for one that waits for none.
+func (s *MirrorStore) Plan(ctx context.Context, id uuid.UUID) (mirrors.AwaitedPlan, error) {
+	var plan mirrors.AwaitedPlan
+	err := s.db.Of(Mirrors, id).Transact(ctx, "reading the mirror's plan", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		r, err := q.MirrorPlan(ctx, id)
+		if err != nil {
+			return wrapMirror("reading the mirror's plan", err)
+		}
+		if r.PlanID == nil {
+			return nil
+		}
+		var kept []planCommand
+		if err := json.Unmarshal(r.Plan, &kept); err != nil {
+			return fmt.Errorf("decoding the plan of mirror %s: %w", id, err)
+		}
+		plan = mirrors.AwaitedPlan{ID: *r.PlanID, CheckedAt: derefTime(r.CheckedAt)}
+		for _, c := range kept {
+			plan.Commands = append(plan.Commands, mirrors.Command(c))
+		}
+		return nil
+	})
+	return plan, err
+}
+
+// Sync makes the mirror due at once, and a waiting one active with planID confirmed.
+func (s *MirrorStore) Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, planID string) (mirrors.Mirror, error) {
+	var out mirrors.Mirror
+	err := s.transact(ctx, s.db.Of(Mirrors, id), "making the mirror due", actor, func(ctx context.Context, q *queries.Queries) error {
+		before, err := currentMirror(ctx, q, id, mirrors.AnyVersion)
+		if err != nil {
+			return err
+		}
+		r, err := q.SyncMirror(ctx, actor, id, nullableString(planID))
+		switch {
+		case errors.Is(err, pgx.ErrNoRows) && before.State == mirrors.StatePaused:
+			return mirrors.ErrPaused
+		case errors.Is(err, pgx.ErrNoRows):
+			return mirrors.ErrPlanChanged
+		case err != nil:
+			return fmt.Errorf("making the mirror due: %w", err)
+		}
+		out = mirrorOf(queries.MirrorRow(r))
+		return orgEvent(ctx, q, &before.OrgID, actor, "mirror.sync_requested", id, map[string]any{"repo": before.RepoID, "url": before.URL,
+			"confirmed": before.State == mirrors.StateWaiting})
+	})
+	return out, err
 }

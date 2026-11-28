@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
 )
 
@@ -135,5 +136,63 @@ func TestMirrorsAPIChange(t *testing.T) {
 			}},
 		{name: "delete one without saying which version", viewer: olivia, before: withMirror, method: "DELETE", path: fixed(originPath), wantStatus: 428, wantCode: "precondition.required"},
 		{name: "delete one as a Reader", viewer: maxim, before: withMirror, method: "DELETE", path: fixed(originPath), header: ifMatchHeader(`*`), wantStatus: 403, wantCode: "auth.forbidden"},
+	})
+}
+
+// movesMain is the plan the fixture's waiting mirror waits on.
+var movesMain = []mirrors.Command{{Ref: "refs/heads/main", Old: strings.Repeat("b", 40), New: strings.Repeat("a", 40)},
+	{Ref: "refs/heads/next", Old: git.ZeroSHA, New: strings.Repeat("c", 40)}, {Ref: "refs/tags/v1", Old: strings.Repeat("d", 40), New: git.ZeroSHA}}
+
+// withWaitingMirror is withMirror, with origin waiting on movesMain.
+func withWaitingMirror(f *orgFixture) {
+	withMirror(f)
+	f.mirrorStore.Mirrors[0].State = mirrors.StateWaiting
+	f.mirrorStore.Plans = map[uuid.UUID]mirrors.AwaitedPlan{originID: {ID: mirrors.PlanID(movesMain), Commands: movesMain, CheckedAt: now}}
+}
+
+// TestMirrorsAPISync reads a mirror's plan and makes mirrors due, confirming the plans waiting ones wait on.
+func TestMirrorsAPISync(t *testing.T) {
+	planID := mirrors.PlanID(movesMain)
+	runOrgCases(t, []orgCase{
+		{name: "read the plan a waiting one waits on, as a Reader", viewer: maxim, before: withWaitingMirror, method: "GET", path: fixed(originPath + "/plan"), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[MirrorPlan](t, body)
+				if got.Id == nil || *got.Id != planID || got.CheckedAt == nil || len(got.Changes) != 3 || got.Changes[0].Action != Move ||
+					got.Changes[1].Action != Create || got.Changes[1].FromSHA != nil || got.Changes[2].Action != Delete || got.Changes[2].ToSHA != nil {
+					t.Errorf("the plan is %s", body)
+				}
+			}},
+		{name: "read the plan of one that waits for none", viewer: maxim, before: withMirror, method: "GET", path: fixed(originPath + "/plan"), wantStatus: 200,
+			wantHeader: http.Header{"Etag": []string{`"none"`}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := strings.TrimSpace(string(body)); got != `{"changes":[]}` {
+					t.Errorf("the plan is %s", got)
+				}
+			}},
+		{name: "read a plan already held", viewer: maxim, before: withMirror, method: "GET", path: fixed(originPath + "/plan"),
+			header: http.Header{"If-None-Match": []string{`"none"`}}, wantStatus: 304},
+		{name: "read the plan of one that isn't there", viewer: olivia, before: withMirror, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/mirrors/" + uuid.NewString() + "/plan"), wantStatus: 404, wantCode: "mirror.not_found"},
+		{name: "confirm a waiting one's plan", viewer: olivia, before: withWaitingMirror, method: "POST", path: fixed(originPath + "/syncs"),
+			body: `{"planID":"` + planID + `"}`, wantStatus: 202, wantHeader: http.Header{"Etag": []string{`"4"`}, "Location": []string{originPath}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[Mirror](t, body); got.State != MirrorStateActive || got.Sync != MirrorSyncPending || got.SyncReason != nil {
+					t.Errorf("synced %s", body)
+				}
+			}},
+		{name: "confirm a plan it no longer waits on", viewer: olivia, before: withWaitingMirror, method: "POST", path: fixed(originPath + "/syncs"),
+			body: `{"planID":"another"}`, wantStatus: 409, wantCode: "mirror.plan_changed"},
+		{name: "sync a waiting one without its plan", viewer: olivia, before: withWaitingMirror, method: "POST", path: fixed(originPath + "/syncs"),
+			wantStatus: 409, wantCode: "mirror.plan_unconfirmed"},
+		{name: "resume a waiting one by its state", viewer: olivia, before: withWaitingMirror, method: "PATCH", path: fixed(originPath), body: `{"state":"active"}`,
+			header: mergePatchAt(`*`), wantStatus: 409, wantCode: "mirror.plan_unconfirmed"},
+		{name: "sync one now", viewer: olivia, before: withMirror, method: "POST", path: fixed(originPath + "/syncs"), wantStatus: 202,
+			wantHeader: http.Header{"Location": []string{originPath}}},
+		{name: "sync a paused one", viewer: olivia, method: "POST", path: fixed(originPath + "/syncs"), wantStatus: 409, wantCode: "mirror.paused",
+			before: func(f *orgFixture) {
+				withMirror(f)
+				f.mirrorStore.Mirrors[0].State = mirrors.StatePaused
+			}},
+		{name: "sync one as a Reader", viewer: maxim, before: withMirror, method: "POST", path: fixed(originPath + "/syncs"), wantStatus: 403, wantCode: "auth.forbidden"},
 	})
 }

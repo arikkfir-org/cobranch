@@ -122,6 +122,9 @@ models:
       mirrors: { resolver: true }
       mirror: { resolver: true }
       artifacts: { resolver: true }
+  Mirror:
+    fields:
+      plan: { resolver: true }
   Environment:
     fields:
       deliveries: { resolver: true }
