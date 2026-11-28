@@ -3,6 +3,7 @@ package code_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -82,18 +83,25 @@ func TestRestoreBranchRefused(t *testing.T) {
 	taken := &code.RestoreError{Code: code.RestoreNameTaken, Message: "a live branch is named fix/one"}
 	refused := &code.RestoreError{Code: code.RestoreRefused, Message: "cobranch/ is Cobranch's own"}
 	tests := []struct {
-		name    string
-		fail    error
-		wantErr error
+		name              string
+		fail              error
+		restoredMeanwhile bool
+		wantErr           error
 	}{
 		{name: "a name a live branch has", fail: taken, wantErr: taken},
+		{name: "a branch another restoring brought back under that name meanwhile", fail: taken, restoredMeanwhile: true, wantErr: refused},
 		{name: "a restoring the push refuses", fail: refused, wantErr: refused},
 		{name: "no Git server", fail: code.ErrUnavailable, wantErr: code.ErrUnavailable},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newArchivedFixture()
-			f.objects.Fail = tt.fail
+			f.objects.OnRestore = func(code.RestoreRequest) error {
+				if tt.restoredMeanwhile {
+					f.store.Archived[f.repo] = slices.DeleteFunc(f.store.Archived[f.repo], func(b code.ArchivedBranch) bool { return b.ID == f.one.ID })
+				}
+				return tt.fail
+			}
 			_, err := f.service.RestoreBranch(t.Context(), f.dana, f.repo, f.one.ID, "")
 			var want, got *code.RestoreError
 			if errors.As(tt.wantErr, &want) {

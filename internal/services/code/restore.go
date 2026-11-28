@@ -63,7 +63,8 @@ func validRestoreName(name string) error {
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Restoring"). It takes
 // repo.read to find the branch, repos.ErrNotFound for an ID no archived branch of the repository has, and repo.push to
 // restore it; the push passes merge requirements only for a requester who holds repo.bypass. A restoring Cobranch
-// won't make is a *RestoreError: under a name a live branch has, RestoreNameTaken.
+// won't make is a *RestoreError: under a name a live branch has, RestoreNameTaken, unless that branch is the one
+// restored, which another restoring brought back meanwhile: RestoreRefused.
 func (s *Service) RestoreBranch(ctx context.Context, v Viewer, repoID, id uuid.UUID, name string) (string, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.RestoreBranch")
 	defer span.End()
@@ -89,6 +90,9 @@ func (s *Service) RestoreBranch(ctx context.Context, v Viewer, repoID, id uuid.U
 	req := RestoreRequest{ID: b.ID, Branch: name, Head: b.Head, By: v.ID, Bypass: slices.Contains(permissions, repos.PermBypass)}
 	err = s.objects.RestoreBranch(ctx, repoID, req)
 	var refused *RestoreError
+	if errors.As(err, &refused) && refused.Code == RestoreNameTaken {
+		err = s.restoredMeanwhile(ctx, repoID, b, err)
+	}
 	if errors.As(err, &refused) {
 		return "", fmt.Errorf("restoring %s as %s: %w", b.Name, name, err)
 	}
@@ -96,4 +100,18 @@ func (s *Service) RestoreBranch(ctx context.Context, v Viewer, repoID, id uuid.U
 		return "", recordFailure(span, "restoring the branch", fmt.Errorf("at %s: %w", b.Head, err))
 	}
 	return name, nil
+}
+
+// restoredMeanwhile answers taken, the Git server's answer that a live branch has the name b is restored under, as
+// RestoreRefused when b is archived no longer: the live branch is b, which another restoring brought back while this
+// one was on its way. The Git server knows branches by name only, so the store tells them apart.
+func (s *Service) restoredMeanwhile(ctx context.Context, repoID uuid.UUID, b ArchivedBranch, taken error) error {
+	_, err := s.store.ArchivedBranch(ctx, repoID, b.ID)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return &RestoreError{Code: RestoreRefused, Message: b.Name + " was restored meanwhile, by another restoring"}
+	case err != nil:
+		return fmt.Errorf("reading the archived branch again: %w", err)
+	}
+	return taken
 }
