@@ -82,6 +82,26 @@ const (
 	TransportAPI Transport = "api"
 )
 
+// ArchiveCause is why a branch was archived.
+type ArchiveCause string
+
+// The causes.
+const (
+	// ArchiveRequested is a branch someone asked Cobranch to archive.
+	ArchiveRequested ArchiveCause = "request"
+	// ArchivePushed is a branch whose ref a client's push deleted.
+	ArchivePushed ArchiveCause = "push"
+)
+
+// ArchiveCauseOf is why a push over transport that removes a branch's ref archives the branch: someone asked Cobranch
+// to, or a client's push deleted the ref.
+func ArchiveCauseOf(transport Transport) ArchiveCause {
+	if transport == TransportAPI {
+		return ArchiveRequested
+	}
+	return ArchivePushed
+}
+
 // Push is a push's manifest, which the Git server records once Git has checked its objects: who pushed,
 // the refs it moves, its pack (nil when it only deletes), every commit it brings that the repository's refs didn't
 // reach, and what its refs say of the branches once it applies.

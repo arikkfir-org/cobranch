@@ -90,30 +90,30 @@ func (q *Queries) CountFirstParents(ctx context.Context, messageQuery string, re
 }
 
 const deletedBranch = `-- name: DeletedBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.deleted_at, b.deleted_by, d.display_name AS deleted_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
 FROM branches b
-LEFT JOIN principals d ON d.id = b.deleted_by
+LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
-WHERE b.repo_id = $1 AND b.name = $2 AND b.deleted_at IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM branches l WHERE l.repo_id = $1 AND l.name = $2 AND l.deleted_at IS NULL)
-ORDER BY b.deleted_at DESC
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM branches l WHERE l.repo_id = $1 AND l.name = $2 AND l.archived_at IS NULL)
+ORDER BY b.archived_at DESC
 LIMIT 1
 `
 
 type DeletedBranchRow struct {
-	ID            uuid.UUID
-	Name          string
-	Head          string
-	CreatedAt     time.Time
-	DeletedAt     *time.Time
-	DeletedBy     *uuid.UUID
-	DeletedByName *string
-	MergedHead    *string
-	MergedBase    *string
-	MergedBy      *uuid.UUID
-	MergedByName  *string
-	MergedAt      *time.Time
+	ID             uuid.UUID
+	Name           string
+	Head           string
+	CreatedAt      time.Time
+	ArchivedAt     *time.Time
+	ArchivedBy     *uuid.UUID
+	ArchivedByName *string
+	MergedHead     *string
+	MergedBase     *string
+	MergedBy       *uuid.UUID
+	MergedByName   *string
+	MergedAt       *time.Time
 }
 
 // DeletedBranch reads the latest deletion of a repository's branch of a name, with the display names of the
@@ -126,9 +126,9 @@ func (q *Queries) DeletedBranch(ctx context.Context, repoID uuid.UUID, name stri
 		&i.Name,
 		&i.Head,
 		&i.CreatedAt,
-		&i.DeletedAt,
-		&i.DeletedBy,
-		&i.DeletedByName,
+		&i.ArchivedAt,
+		&i.ArchivedBy,
+		&i.ArchivedByName,
 		&i.MergedHead,
 		&i.MergedBase,
 		&i.MergedBy,
@@ -234,7 +234,7 @@ LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
     WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
-WHERE b.repo_id = $1 AND b.name = $2 AND b.deleted_at IS NULL
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL
 `
 
 type LiveBranchRow struct {
@@ -309,7 +309,7 @@ LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
     WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
-WHERE b.repo_id = $1 AND b.deleted_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL
 ORDER BY b.name
 `
 
@@ -403,7 +403,7 @@ LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
     WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
-WHERE b.repo_id = ANY ($1::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main'
+WHERE b.repo_id = ANY ($1::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main'
   AND (b.status IS NULL OR b.status IN ('blocked', 'ready', 'processing'))
 ORDER BY b.updated_at DESC, b.id
 LIMIT $2

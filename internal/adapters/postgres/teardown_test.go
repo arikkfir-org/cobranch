@@ -410,7 +410,7 @@ func (f *deliveryFixture) checkScheduledTeardown(t *testing.T, production code.E
 		t.Fatal(err)
 	}
 	for _, stmt := range []string{"UPDATE deliveries SET state = 'cancelled', ended_at = now() WHERE repo_id = $1 AND number = 2",
-		"UPDATE branches SET deleted_at = now() WHERE repo_id = $1 AND name = 'feature/login'"} {
+		"UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE repo_id = $1 AND name = 'feature/login'"} {
 		if _, err := f.pool.Exec(ctx, stmt, f.website.ID); err != nil {
 			t.Fatal(err)
 		}

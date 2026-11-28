@@ -6,14 +6,14 @@ ON CONFLICT (repo_id, blob) DO NOTHING;
 
 -- SetBranchSettings names the /cobranch.yaml at a live branch's head: none with a null blob.
 -- name: SetBranchSettings :batchexec
-UPDATE branches SET settings_blob = sqlc.narg(blob)::text WHERE repo_id = @repo_id AND name = @name AND deleted_at IS NULL;
+UPDATE branches SET settings_blob = sqlc.narg(blob)::text WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL;
 
 -- BranchSettings finds a live branch's head and the /cobranch.yaml there: what it says or why it doesn't parse, both
 -- null without one.
 -- name: BranchSettings :one
 SELECT b.head, f.settings, f.error
 FROM branches b LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = @repo_id AND b.name = @name AND b.deleted_at IS NULL;
+WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NULL;
 
 -- PrincipalStanding finds what a principal is and whether they are a member of an organization.
 -- name: PrincipalStanding :one
@@ -90,7 +90,7 @@ SELECT EXISTS (SELECT 1 FROM chain WHERE chain.job_id = sqlc.arg(job)::uuid)::bo
 
 -- LiveBranchesAt lists the names of a repository's live branches whose head is a commit.
 -- name: LiveBranchesAt :many
-SELECT name FROM branches WHERE repo_id = @repo_id AND head = @sha AND deleted_at IS NULL ORDER BY name;
+SELECT name FROM branches WHERE repo_id = @repo_id AND head = @sha AND archived_at IS NULL ORDER BY name;
 
 -- HeadPusher finds who pushed a branch to its head: the newest push of the repository that moved the ref there. No row
 -- when none did; a null pusher when they are gone.
@@ -110,7 +110,7 @@ SELECT (max(attempt) + 1)::integer FROM job_runs WHERE id = @first_run_id OR rer
 SELECT b.repo_id, b.org_id, b.head, f.settings
 FROM branches b JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
     JOIN organizations o ON o.id = b.org_id AND o.deleting_at IS NULL
-WHERE b.name = @branch AND b.deleted_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule');
+WHERE b.name = @branch AND b.archived_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule');
 
 -- InsertScheduleSlot records that a job's schedule fired for a slot, unless a controller recorded it first: no row
 -- then.

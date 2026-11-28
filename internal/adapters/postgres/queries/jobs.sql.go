@@ -34,7 +34,7 @@ func (q *Queries) ActiveRunAt(ctx context.Context, jobID uuid.UUID, sha string) 
 const branchSettings = `-- name: BranchSettings :one
 SELECT b.head, f.settings, f.error
 FROM branches b LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-WHERE b.repo_id = $1 AND b.name = $2 AND b.deleted_at IS NULL
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL
 `
 
 type BranchSettingsRow struct {
@@ -238,7 +238,7 @@ func (q *Queries) JobPrincipal(ctx context.Context, repoID uuid.UUID, name strin
 }
 
 const liveBranchesAt = `-- name: LiveBranchesAt :many
-SELECT name FROM branches WHERE repo_id = $1 AND head = $2 AND deleted_at IS NULL ORDER BY name
+SELECT name FROM branches WHERE repo_id = $1 AND head = $2 AND archived_at IS NULL ORDER BY name
 `
 
 // LiveBranchesAt lists the names of a repository's live branches whose head is a commit.
@@ -631,7 +631,7 @@ const scheduledSettings = `-- name: ScheduledSettings :many
 SELECT b.repo_id, b.org_id, b.head, f.settings
 FROM branches b JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
     JOIN organizations o ON o.id = b.org_id AND o.deleting_at IS NULL
-WHERE b.name = $1 AND b.deleted_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule')
+WHERE b.name = $1 AND b.archived_at IS NULL AND jsonb_path_exists(f.settings, '$.jobs[*].on.schedule')
 `
 
 type ScheduledSettingsRow struct {

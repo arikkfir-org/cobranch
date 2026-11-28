@@ -56,7 +56,7 @@ SELECT slug FROM repositories WHERE id = @id AND org_id = @org_id;
 -- TaskBranch finds one of a repository's live branches for a task, by ID, or by name when the ID is null.
 -- name: TaskBranch :one
 SELECT id, name FROM branches
-WHERE repo_id = @repo_id AND deleted_at IS NULL AND (id = sqlc.narg(id)::uuid OR (sqlc.narg(id)::uuid IS NULL AND name = @name));
+WHERE repo_id = @repo_id AND archived_at IS NULL AND (id = sqlc.narg(id)::uuid OR (sqlc.narg(id)::uuid IS NULL AND name = @name));
 
 -- ThreadBranch answers the branch a chat thread belongs to.
 -- name: ThreadBranch :one

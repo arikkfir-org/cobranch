@@ -154,7 +154,7 @@ func TestCodeStoreReviewComments(t *testing.T) {
 	}
 
 	// A branch deleted since the service found it refuses the comments, and the review with them.
-	if _, err := f.pool.Exec(ctx, "UPDATE branches SET deleted_at = now() WHERE id = $1", f.feature.BranchID); err != nil {
+	if _, err := f.pool.Exec(ctx, "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE id = $1", f.feature.BranchID); err != nil {
 		t.Fatal(err)
 	}
 	for _, branch := range []string{"feature", "nowhere"} {

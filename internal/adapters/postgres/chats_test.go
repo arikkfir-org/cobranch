@@ -260,7 +260,7 @@ func TestChatStoreDeletedBranch(t *testing.T) {
 	f := newChatFixture(t)
 	ctx := context.Background()
 	thread := f.started(t, f.max, "Hello")
-	if _, err := f.pool.Exec(ctx, "UPDATE branches SET deleted_at = now() WHERE id = $1", f.feature.BranchID); err != nil {
+	if _, err := f.pool.Exec(ctx, "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE id = $1", f.feature.BranchID); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := f.s.Post(ctx, chats.Poster{ID: f.max}, f.feature, thread.ID, v7(), chats.MessageContent{Body: "Late"}); !errors.Is(err, chats.ErrBranchDeleted) {

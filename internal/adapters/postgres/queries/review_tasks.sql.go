@@ -52,10 +52,10 @@ func (q *Queries) CancelBranchReviews(ctx context.Context, cancelledBy *uuid.UUI
 
 const cancelStaleReviews = `-- name: CancelStaleReviews :many
 UPDATE agent_tasks t SET state = 'cancelled', ended_at = now(),
-    reason = CASE WHEN b.deleted_at IS NOT NULL THEN 'The branch was deleted.' ELSE 'A newer push to the branch superseded it.' END
+    reason = CASE WHEN b.archived_at IS NOT NULL THEN 'The branch was deleted.' ELSE 'A newer push to the branch superseded it.' END
 FROM branches b
 WHERE b.id = t.branch_id AND t.repo_id = $1 AND t.kind = 'review' AND t.state IN ('queued', 'running', 'waiting')
-    AND (b.deleted_at IS NOT NULL OR b.head <> t.sha)
+    AND (b.archived_at IS NOT NULL OR b.head <> t.sha)
 RETURNING t.id, t.org_id, t.number, t.agent_id
 `
 
@@ -157,7 +157,7 @@ func (q *Queries) ReviewTasksAt(ctx context.Context, branchIds []uuid.UUID) ([]R
 }
 
 const reviewedBranch = `-- name: ReviewedBranch :one
-SELECT id, head FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL
+SELECT id, head FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL
 `
 
 type ReviewedBranchRow struct {

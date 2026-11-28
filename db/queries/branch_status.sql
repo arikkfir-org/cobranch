@@ -2,7 +2,7 @@
 -- them, so that those transactions never wait for each other in a circle. One that locks a run or an annotation, or
 -- may queue runs, takes the repository's run queue first (LockRunQueue).
 -- name: LockLiveBranches :exec
-SELECT id FROM branches WHERE repo_id = $1 AND deleted_at IS NULL ORDER BY id FOR UPDATE;
+SELECT id FROM branches WHERE repo_id = $1 AND archived_at IS NULL ORDER BY id FOR UPDATE;
 
 -- name: DeleteMergeRequirements :exec
 DELETE FROM merge_requirements WHERE repo_id = $1;
@@ -21,14 +21,14 @@ SELECT annotations, linear_history, approvals, requires_ai_review FROM merge_req
 -- name: SetBranchFacts :batchexec
 UPDATE branches SET base = @base::text, ahead = @ahead::integer, behind = @behind::integer, merges = sqlc.narg(merges)::integer,
     status = 'processing', pending_push_id = @push_id::uuid
-WHERE repo_id = @repo_id AND name = @name AND deleted_at IS NULL
+WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL
   AND (@force::boolean OR status IS NULL OR ahead IS DISTINCT FROM @ahead::integer OR behind IS DISTINCT FROM @behind::integer
        OR merges IS DISTINCT FROM sqlc.narg(merges)::integer);
 
 -- BranchesWaitingFor lists the live branches that wait for a push, by ID, locked until the transaction ends.
 -- name: BranchesWaitingFor :many
 SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
-WHERE pending_push_id = $1 AND deleted_at IS NULL
+WHERE pending_push_id = $1 AND archived_at IS NULL
 ORDER BY id
 FOR UPDATE;
 
@@ -36,7 +36,7 @@ FOR UPDATE;
 -- transaction ends.
 -- name: BranchesAt :many
 SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
-WHERE repo_id = $1 AND head = $2 AND deleted_at IS NULL AND base IS NOT NULL
+WHERE repo_id = $1 AND head = $2 AND archived_at IS NULL AND base IS NOT NULL
 ORDER BY id
 FOR UPDATE;
 
@@ -45,7 +45,7 @@ FOR UPDATE;
 -- name: BranchesRequiringAI :many
 SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head FROM branches b
 JOIN merge_requirements m ON m.repo_id = b.repo_id AND m.branch = b.base AND m.requires_ai_review
-WHERE m.org_id = $1 AND b.deleted_at IS NULL AND b.pending_push_id IS NULL
+WHERE m.org_id = $1 AND b.archived_at IS NULL AND b.pending_push_id IS NULL
 ORDER BY b.id
 FOR UPDATE OF b;
 
@@ -57,13 +57,13 @@ UPDATE branches SET status = @status::text, checks = @checks, pending_push_id = 
 -- or not, or, for a push recorded before pushes kept their branches' IDs, the live branch of its name.
 -- name: RecordMerge :batchexec
 UPDATE branches SET merged_head = @head::text, merged_base = @base::text, merged_by = @merged_by, merged_at = @merged_at::timestamptz
-WHERE repo_id = @repo_id AND (id = sqlc.narg(id)::uuid OR (sqlc.narg(id)::uuid IS NULL AND name = @name AND deleted_at IS NULL));
+WHERE repo_id = @repo_id AND (id = sqlc.narg(id)::uuid OR (sqlc.narg(id)::uuid IS NULL AND name = @name AND archived_at IS NULL));
 
 -- LiveBranchIDs finds the IDs of those of a repository's live branches that names name.
 -- name: LiveBranchIDs :many
-SELECT id, name FROM branches WHERE repo_id = @repo_id AND name = ANY (@names::text[]) AND deleted_at IS NULL;
+SELECT id, name FROM branches WHERE repo_id = @repo_id AND name = ANY (@names::text[]) AND archived_at IS NULL;
 
 -- IncomingBranches finds those of a repository's live branches that names name, as a push into a branch with merge
 -- requirements finds them before it applies: their heads, bases, status and checks.
 -- name: IncomingBranches :many
-SELECT name, head, base, status, checks FROM branches WHERE repo_id = @repo_id AND name = ANY (@names::text[]) AND deleted_at IS NULL;
+SELECT name, head, base, status, checks FROM branches WHERE repo_id = @repo_id AND name = ANY (@names::text[]) AND archived_at IS NULL;

@@ -15,7 +15,7 @@ LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
     WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
-WHERE b.repo_id = $1 AND b.deleted_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL
 ORDER BY b.name;
 
 -- name: LiveBranch :one
@@ -31,7 +31,7 @@ LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
     WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
-WHERE b.repo_id = $1 AND b.name = $2 AND b.deleted_at IS NULL;
+WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL;
 
 -- OpenBranchesIn lists, latest moved first, at most lim of the live branches of the repositories of ids that stand
 -- Blocked, Ready or Processing as requests to merge into main, each as LiveBranches reads it, with its repository's
@@ -50,7 +50,7 @@ LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
 LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
     WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
-WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main'
+WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main'
   AND (b.status IS NULL OR b.status IN ('blocked', 'ready', 'processing'))
 ORDER BY b.updated_at DESC, b.id
 LIMIT @lim;
@@ -58,14 +58,14 @@ LIMIT @lim;
 -- DeletedBranch reads the latest deletion of a repository's branch of a name, with the display names of the
 -- principals who merged and deleted it; none while a branch of that name is live.
 -- name: DeletedBranch :one
-SELECT b.id, b.name, b.head, b.created_at, b.deleted_at, b.deleted_by, d.display_name AS deleted_by_name,
+SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
     b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at
 FROM branches b
-LEFT JOIN principals d ON d.id = b.deleted_by
+LEFT JOIN principals d ON d.id = b.archived_by
 LEFT JOIN principals m ON m.id = b.merged_by
-WHERE b.repo_id = @repo_id AND b.name = @name AND b.deleted_at IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM branches l WHERE l.repo_id = @repo_id AND l.name = @name AND l.deleted_at IS NULL)
-ORDER BY b.deleted_at DESC
+WHERE b.repo_id = @repo_id AND b.name = @name AND b.archived_at IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM branches l WHERE l.repo_id = @repo_id AND l.name = @name AND l.archived_at IS NULL)
+ORDER BY b.archived_at DESC
 LIMIT 1;
 
 -- CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind

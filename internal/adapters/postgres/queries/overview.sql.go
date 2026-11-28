@@ -20,9 +20,9 @@ SELECT
     (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.closed_at IS NULL)::bigint AS open_issue_count,
     (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready_branch_count,
+     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked_branch_count,
+     WHERE b.repo_id = ANY ($4::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked_branch_count,
     (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'running')::bigint AS working_agent_count,
     (SELECT count(*) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'queued')::bigint AS queued_task_count
 `

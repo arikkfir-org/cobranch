@@ -13,7 +13,7 @@ import (
 
 const branchesAt = `-- name: BranchesAt :many
 SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
-WHERE repo_id = $1 AND head = $2 AND deleted_at IS NULL AND base IS NOT NULL
+WHERE repo_id = $1 AND head = $2 AND archived_at IS NULL AND base IS NOT NULL
 ORDER BY id
 FOR UPDATE
 `
@@ -67,7 +67,7 @@ func (q *Queries) BranchesAt(ctx context.Context, repoID uuid.UUID, head string)
 const branchesRequiringAI = `-- name: BranchesRequiringAI :many
 SELECT b.id, b.repo_id, b.name, b.head, b.base, b.ahead, b.behind, b.merges, b.pending_push_id, b.merged_head FROM branches b
 JOIN merge_requirements m ON m.repo_id = b.repo_id AND m.branch = b.base AND m.requires_ai_review
-WHERE m.org_id = $1 AND b.deleted_at IS NULL AND b.pending_push_id IS NULL
+WHERE m.org_id = $1 AND b.archived_at IS NULL AND b.pending_push_id IS NULL
 ORDER BY b.id
 FOR UPDATE OF b
 `
@@ -120,7 +120,7 @@ func (q *Queries) BranchesRequiringAI(ctx context.Context, orgID uuid.UUID) ([]B
 
 const branchesWaitingFor = `-- name: BranchesWaitingFor :many
 SELECT id, repo_id, name, head, base, ahead, behind, merges, pending_push_id, merged_head FROM branches
-WHERE pending_push_id = $1 AND deleted_at IS NULL
+WHERE pending_push_id = $1 AND archived_at IS NULL
 ORDER BY id
 FOR UPDATE
 `
@@ -180,7 +180,7 @@ func (q *Queries) DeleteMergeRequirements(ctx context.Context, repoID uuid.UUID)
 }
 
 const incomingBranches = `-- name: IncomingBranches :many
-SELECT name, head, base, status, checks FROM branches WHERE repo_id = $1 AND name = ANY ($2::text[]) AND deleted_at IS NULL
+SELECT name, head, base, status, checks FROM branches WHERE repo_id = $1 AND name = ANY ($2::text[]) AND archived_at IS NULL
 `
 
 type IncomingBranchesRow struct {
@@ -220,7 +220,7 @@ func (q *Queries) IncomingBranches(ctx context.Context, repoID uuid.UUID, names 
 }
 
 const liveBranchIDs = `-- name: LiveBranchIDs :many
-SELECT id, name FROM branches WHERE repo_id = $1 AND name = ANY ($2::text[]) AND deleted_at IS NULL
+SELECT id, name FROM branches WHERE repo_id = $1 AND name = ANY ($2::text[]) AND archived_at IS NULL
 `
 
 type LiveBranchIDsRow struct {
@@ -250,7 +250,7 @@ func (q *Queries) LiveBranchIDs(ctx context.Context, repoID uuid.UUID, names []s
 }
 
 const lockLiveBranches = `-- name: LockLiveBranches :exec
-SELECT id FROM branches WHERE repo_id = $1 AND deleted_at IS NULL ORDER BY id FOR UPDATE
+SELECT id FROM branches WHERE repo_id = $1 AND archived_at IS NULL ORDER BY id FOR UPDATE
 `
 
 // LockLiveBranches locks a repository's live branches, by ID, as every transaction that changes their status locks

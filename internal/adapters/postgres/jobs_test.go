@@ -184,7 +184,7 @@ func (f *jobsFixture) checkQueued(t *testing.T) {
 	if main, err := f.c.Branch(context.Background(), repo, "main"); err != nil || main.SettingsError != "" {
 		t.Errorf("main's settings error = %q, %v, want none", main.SettingsError, err)
 	}
-	if n := count(t, f.pool, "SELECT count(*) FROM branches WHERE repo_id = $1 AND settings_blob IS NULL AND deleted_at IS NULL", repo); n != 1 {
+	if n := count(t, f.pool, "SELECT count(*) FROM branches WHERE repo_id = $1 AND settings_blob IS NULL AND archived_at IS NULL", repo); n != 1 {
 		t.Errorf("%d branches without a file, want bare", n)
 	}
 }

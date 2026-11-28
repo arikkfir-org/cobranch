@@ -637,7 +637,7 @@ func (q *Queries) LatestDeliveries(ctx context.Context, ids []uuid.UUID) ([]Late
 }
 
 const liveBranchHeads = `-- name: LiveBranchHeads :many
-SELECT name, head FROM branches WHERE repo_id = $1 AND deleted_at IS NULL ORDER BY name
+SELECT name, head FROM branches WHERE repo_id = $1 AND archived_at IS NULL ORDER BY name
 `
 
 type LiveBranchHeadsRow struct {

@@ -1,6 +1,6 @@
 -- ViewedBranch finds the IDs of the repository's live branch of name and of its organization.
 -- name: ViewedBranch :one
-SELECT id, org_id FROM branches WHERE repo_id = @repo_id AND name = @name AND deleted_at IS NULL;
+SELECT id, org_id FROM branches WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL;
 
 -- LockViewed holds the Viewed marks that key names, a principal's on a branch, until the transaction ends, so that a
 -- change reads them, compares them with those its caller read and writes them as one.

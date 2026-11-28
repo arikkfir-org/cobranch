@@ -122,9 +122,9 @@ SELECT r.id AS repo_id,
     (SELECT CASE WHEN count(a.id) = 0 THEN 'none' WHEN bool_or(a.status = 'failed') THEN 'failing'
             WHEN bool_or(a.status IN ('pending', 'in_progress')) THEN 'running' ELSE 'passing' END
         FROM branches m JOIN annotations a ON a.repo_id = m.repo_id AND a.sha = m.head
-        WHERE m.repo_id = r.id AND m.name = 'main' AND m.deleted_at IS NULL)::text AS main_status
+        WHERE m.repo_id = r.id AND m.name = 'main' AND m.archived_at IS NULL)::text AS main_status
 FROM repositories r
-LEFT JOIN branches b ON b.repo_id = r.id AND b.deleted_at IS NULL
+LEFT JOIN branches b ON b.repo_id = r.id AND b.archived_at IS NULL
 LEFT JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC LIMIT 1)
 WHERE r.org_id = @org_id AND r.id = ANY (@ids::uuid[])
 GROUP BY r.id, lp.committed_at;

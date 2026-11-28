@@ -41,7 +41,7 @@ func (s *IssueStore) Branches(ctx context.Context, issueID uuid.UUID) ([]issues.
 	out := make([]issues.LinkedBranch, 0, len(rows))
 	for _, r := range rows {
 		b := issues.LinkedBranch{Repository: issues.Repository{ID: r.RepoID, Slug: r.RepoSlug, Name: r.RepoName}, Name: r.Name, Head: r.Head,
-			Deleted: r.DeletedAt != nil, LinkedBy: issues.LinkedBy(r.LinkMethod), LinkedAt: r.LinkedAt}
+			Deleted: r.ArchivedAt != nil, LinkedBy: issues.LinkedBy(r.LinkMethod), LinkedAt: r.LinkedAt}
 		if r.Status != nil {
 			b.Status = *r.Status
 		}

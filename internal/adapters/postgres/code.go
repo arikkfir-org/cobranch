@@ -126,11 +126,11 @@ func (s *CodeStore) DeletedBranch(ctx context.Context, repoID uuid.UUID, name st
 		return code.DeletedBranch{}, wrapRepo("finding the deleted branch", err)
 	}
 	b := code.DeletedBranch{Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt}
-	if r.DeletedAt != nil {
-		b.DeletedAt = *r.DeletedAt
+	if r.ArchivedAt != nil {
+		b.DeletedAt = *r.ArchivedAt
 	}
-	if r.DeletedBy != nil && r.DeletedByName != nil {
-		b.DeletedBy = &code.Principal{ID: *r.DeletedBy, DisplayName: *r.DeletedByName}
+	if r.ArchivedBy != nil && r.ArchivedByName != nil {
+		b.DeletedBy = &code.Principal{ID: *r.ArchivedBy, DisplayName: *r.ArchivedByName}
 	}
 	if r.MergedHead != nil && r.MergedAt != nil {
 		b.Merge = &code.Merge{Head: *r.MergedHead, Base: derefString(r.MergedBase), At: *r.MergedAt}

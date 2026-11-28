@@ -31,7 +31,7 @@ func branchMerge(t *testing.T, s *stack, name string) mergeRow {
 	t.Helper()
 	var row mergeRow
 	var head, by *string
-	if err := s.pool.QueryRow(context.Background(), "SELECT status, merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL",
+	if err := s.pool.QueryRow(context.Background(), "SELECT status, merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL",
 		website, name).Scan(&row.Status, &head, &by); err != nil {
 		t.Fatalf("reading branch %s: %v", name, err)
 	}
@@ -192,7 +192,7 @@ func TestMergeOfADeletedBranch(t *testing.T) {
 			}
 			s.process()
 			var head, by *string
-			if err := s.pool.QueryRow(t.Context(), "SELECT merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = 'feature' AND deleted_at IS NOT NULL",
+			if err := s.pool.QueryRow(t.Context(), "SELECT merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NOT NULL",
 				website).Scan(&head, &by); err != nil {
 				t.Fatalf("reading the deleted branch: %v", err)
 			}

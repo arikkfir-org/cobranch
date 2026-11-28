@@ -12,6 +12,43 @@ import (
 	"github.com/google/uuid"
 )
 
+const archiveBranch = `-- name: ArchiveBranch :one
+UPDATE branches SET archived_at = $1::timestamptz, updated_at = $1::timestamptz, archived_by = $2,
+    archive_cause = $3::text, archived_base = $4::text
+WHERE repo_id = $5 AND name = $6 AND archived_at IS NULL
+RETURNING id, head
+`
+
+type ArchiveBranchParams struct {
+	At           time.Time
+	ArchivedBy   *uuid.UUID
+	ArchiveCause string
+	ArchivedBase *string
+	RepoID       uuid.UUID
+	Name         string
+}
+
+type ArchiveBranchRow struct {
+	ID   uuid.UUID
+	Head string
+}
+
+// ArchiveBranch archives a live branch for the principal whose push removed its ref, for the cause, keeping its row
+// with the default branch's tip as the push leaves it, and answers the row's ID and the head it stays at.
+func (q *Queries) ArchiveBranch(ctx context.Context, arg ArchiveBranchParams) (ArchiveBranchRow, error) {
+	row := q.db.QueryRow(ctx, archiveBranch,
+		arg.At,
+		arg.ArchivedBy,
+		arg.ArchiveCause,
+		arg.ArchivedBase,
+		arg.RepoID,
+		arg.Name,
+	)
+	var i ArchiveBranchRow
+	err := row.Scan(&i.ID, &i.Head)
+	return i, err
+}
+
 const claimPush = `-- name: ClaimPush :one
 SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
@@ -78,32 +115,6 @@ func (q *Queries) CrowdedRepositories(ctx context.Context, threshold int64) ([]u
 		return nil, err
 	}
 	return items, nil
-}
-
-const deleteBranch = `-- name: DeleteBranch :execrows
-UPDATE branches SET deleted_at = $1::timestamptz, updated_at = $1::timestamptz, deleted_by = $2
-WHERE repo_id = $3 AND name = $4 AND deleted_at IS NULL
-`
-
-type DeleteBranchParams struct {
-	At        time.Time
-	DeletedBy *uuid.UUID
-	RepoID    uuid.UUID
-	Name      string
-}
-
-// DeleteBranch deletes a live branch for the principal who pushed its deletion, keeping its row.
-func (q *Queries) DeleteBranch(ctx context.Context, arg DeleteBranchParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteBranch,
-		arg.At,
-		arg.DeletedBy,
-		arg.RepoID,
-		arg.Name,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }
 
 const deleteRef = `-- name: DeleteRef :exec
@@ -281,7 +292,7 @@ func (q *Queries) MarkPushProcessed(ctx context.Context, id uuid.UUID) error {
 }
 
 const moveBranch = `-- name: MoveBranch :execrows
-UPDATE branches SET head = $1, updated_at = $2 WHERE repo_id = $3 AND name = $4 AND deleted_at IS NULL
+UPDATE branches SET head = $1, updated_at = $2 WHERE repo_id = $3 AND name = $4 AND archived_at IS NULL
 `
 
 type MoveBranchParams struct {

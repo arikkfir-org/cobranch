@@ -60,12 +60,15 @@ INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at)
 VALUES (@id, @org_id, @repo_id, @name, @head, @at, @at);
 
 -- name: MoveBranch :execrows
-UPDATE branches SET head = @head, updated_at = @at WHERE repo_id = @repo_id AND name = @name AND deleted_at IS NULL;
+UPDATE branches SET head = @head, updated_at = @at WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL;
 
--- DeleteBranch deletes a live branch for the principal who pushed its deletion, keeping its row.
--- name: DeleteBranch :execrows
-UPDATE branches SET deleted_at = @at::timestamptz, updated_at = @at::timestamptz, deleted_by = @deleted_by
-WHERE repo_id = @repo_id AND name = @name AND deleted_at IS NULL;
+-- ArchiveBranch archives a live branch for the principal whose push removed its ref, for the cause, keeping its row
+-- with the default branch's tip as the push leaves it, and answers the row's ID and the head it stays at.
+-- name: ArchiveBranch :one
+UPDATE branches SET archived_at = @at::timestamptz, updated_at = @at::timestamptz, archived_by = @archived_by,
+    archive_cause = @archive_cause::text, archived_base = sqlc.narg(archived_base)::text
+WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL
+RETURNING id, head;
 
 -- NotifyPush wakes the push workers that listen, once the push's transaction commits.
 -- name: NotifyPush :exec

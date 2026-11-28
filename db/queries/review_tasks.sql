@@ -7,7 +7,7 @@ WHERE r.id = $1;
 
 -- ReviewedBranch finds a repository's live branch of a name, and its head.
 -- name: ReviewedBranch :one
-SELECT id, head FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL;
+SELECT id, head FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL;
 
 -- HasReview reports whether a branch has a review task for a head that is still open or ended with its review.
 -- name: HasReview :one
@@ -18,10 +18,10 @@ SELECT EXISTS (SELECT 1 FROM agent_tasks WHERE branch_id = $1 AND sha = $2 AND k
 -- saying which, and answers them.
 -- name: CancelStaleReviews :many
 UPDATE agent_tasks t SET state = 'cancelled', ended_at = now(),
-    reason = CASE WHEN b.deleted_at IS NOT NULL THEN 'The branch was deleted.' ELSE 'A newer push to the branch superseded it.' END
+    reason = CASE WHEN b.archived_at IS NOT NULL THEN 'The branch was deleted.' ELSE 'A newer push to the branch superseded it.' END
 FROM branches b
 WHERE b.id = t.branch_id AND t.repo_id = @repo_id AND t.kind = 'review' AND t.state IN ('queued', 'running', 'waiting')
-    AND (b.deleted_at IS NOT NULL OR b.head <> t.sha)
+    AND (b.archived_at IS NOT NULL OR b.head <> t.sha)
 RETURNING t.id, t.org_id, t.number, t.agent_id;
 
 -- CancelBranchReviews cancels a branch's open review tasks for whoever asked for another review, and answers them.

@@ -30,7 +30,7 @@ func TestCloneAndPush(t *testing.T) {
 	if got := query[string](t, s.pool, "SELECT sha FROM refs WHERE repo_id = $1 AND name = 'refs/heads/main'", website); got != first {
 		t.Errorf("main = %s, want %s", got, first)
 	}
-	if got := query[string](t, s.pool, "SELECT head FROM branches WHERE repo_id = $1 AND name = 'main' AND deleted_at IS NULL", website); got != first {
+	if got := query[string](t, s.pool, "SELECT head FROM branches WHERE repo_id = $1 AND name = 'main' AND archived_at IS NULL", website); got != first {
 		t.Errorf("branch main is at %s, want %s", got, first)
 	}
 	if got := query[uuid.UUID](t, s.pool, "SELECT pusher_id FROM pushes WHERE repo_id = $1", website); got != olivia {
@@ -104,9 +104,10 @@ func TestTagsAndDeletes(t *testing.T) {
 	if got := query[int](t, s.pool, "SELECT count(*) FROM refs WHERE repo_id = $1 AND name = 'refs/heads/feature'", website); got != 0 {
 		t.Error("feature is still a ref after its deletion")
 	}
-	if got := query[int](t, s.pool, "SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'feature' AND deleted_at IS NOT NULL", website); got != 1 {
-		t.Error("branch feature is not marked deleted")
+	if got := query[int](t, s.pool, "SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NOT NULL", website); got != 1 {
+		t.Error("branch feature is not archived")
 	}
+	checkArchived(t, s, "feature", "push", head)
 }
 
 func TestRefusedPushes(t *testing.T) {

@@ -33,7 +33,7 @@ func branchStatus(t *testing.T, s *stack, name string) statusRow {
 	t.Helper()
 	var row statusRow
 	var checks []byte
-	if err := s.pool.QueryRow(context.Background(), "SELECT status, ahead, behind, merges, coalesce(checks, '[]') FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL",
+	if err := s.pool.QueryRow(context.Background(), "SELECT status, ahead, behind, merges, coalesce(checks, '[]') FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL",
 		website, name).Scan(&row.Status, &row.Ahead, &row.Behind, &row.Merges, &checks); err != nil {
 		t.Fatalf("reading branch %s: %v", name, err)
 	}

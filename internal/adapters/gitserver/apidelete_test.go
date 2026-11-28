@@ -99,8 +99,8 @@ func (tt apiDeleteCase) asker(t *testing.T, s *stack) context.Context {
 }
 
 // checkDeleted checks that feature's ref is gone, that a push over transport api recorded the deletion, that its row
-// names Olivia as its deleter once the push worker processed the push, keeping its merge when it merged, and that a
-// bypass of its requirements was recorded.
+// names Olivia as its deleter once the push worker processed the push, archived at head feature because she asked,
+// keeping its merge when it merged, and that a bypass of its requirements was recorded.
 func checkDeleted(t *testing.T, s *stack, tt apiDeleteCase, refs int, feature string) {
 	t.Helper()
 	if refs != 0 {
@@ -116,13 +116,14 @@ func checkDeleted(t *testing.T, s *stack, tt apiDeleteCase, refs int, feature st
 	s.process()
 	var deletedBy string
 	var mergedHead *string
-	if err := s.pool.QueryRow(t.Context(), "SELECT deleted_by::text, merged_head FROM branches WHERE repo_id = $1 AND name = 'feature' AND deleted_at IS NOT NULL",
+	if err := s.pool.QueryRow(t.Context(), "SELECT archived_by::text, merged_head FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NOT NULL",
 		website).Scan(&deletedBy, &mergedHead); err != nil {
 		t.Fatalf("reading the deleted branch: %v", err)
 	}
 	if deletedBy != olivia.String() {
 		t.Errorf("feature was deleted by %s, want Olivia", deletedBy)
 	}
+	checkArchived(t, s, "feature", "request", feature)
 	switch {
 	case tt.merge && (mergedHead == nil || *mergedHead != feature):
 		t.Errorf("feature's merge = %v, want it kept at %s", mergedHead, feature)
@@ -170,4 +171,29 @@ func sameDeleteRefusal(err, want error) bool {
 		return errors.As(err, &gotRefused) && gotRefused.Code == wantRefused.Code
 	}
 	return errors.Is(err, want)
+}
+
+// checkArchived checks that the website's branch of name is archived for cause, its row keeping head and the default
+// branch's tip as its archiving left it, and that one event branch.archived says the same of that row.
+func checkArchived(t *testing.T, s *stack, name, cause, head string) {
+	t.Helper()
+	var id uuid.UUID
+	var gotCause, gotHead string
+	var base, mainTip *string
+	if err := s.pool.QueryRow(t.Context(), `SELECT b.id, b.archive_cause, b.head, b.archived_base,
+			(SELECT r.sha FROM refs r WHERE r.repo_id = b.repo_id AND r.name = 'refs/heads/main')
+		FROM branches b WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NOT NULL`, website, name).Scan(&id, &gotCause, &gotHead, &base, &mainTip); err != nil {
+		t.Fatalf("reading archived branch %s: %v", name, err)
+	}
+	if gotCause != cause || gotHead != head {
+		t.Errorf("%s was archived for %q at %s, want %q at %s", name, gotCause, gotHead, cause, head)
+	}
+	if base == nil || mainTip == nil || *base != *mainTip {
+		t.Errorf("%s was archived against %v, want main's tip %v", name, base, mainTip)
+	}
+	events := query[int](t, s.pool, `SELECT count(*) FROM events WHERE kind = 'branch.archived' AND subject_id = $1
+		AND details ->> 'branchID' = '`+id.String()+`' AND details ->> 'cause' = '`+cause+`' AND details ->> 'head' = '`+head+`'`, website)
+	if events != 1 {
+		t.Errorf("%d events branch.archived for %s, want 1", events, name)
+	}
 }

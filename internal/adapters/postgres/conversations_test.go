@@ -48,7 +48,7 @@ func TestChatStoreConversation(t *testing.T) {
 	f := newConversationFixture(t)
 	ctx := context.Background()
 	var mainHead string
-	if err := f.pool.QueryRow(ctx, "SELECT head FROM branches WHERE repo_id = $1 AND name = 'main' AND deleted_at IS NULL", f.website.ID).Scan(&mainHead); err != nil {
+	if err := f.pool.QueryRow(ctx, "SELECT head FROM branches WHERE repo_id = $1 AND name = 'main' AND archived_at IS NULL", f.website.ID).Scan(&mainHead); err != nil {
 		t.Fatal(err)
 	}
 	tests := []struct {

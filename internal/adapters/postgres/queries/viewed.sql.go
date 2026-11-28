@@ -76,7 +76,7 @@ func (q *Queries) UnmarkViewed(ctx context.Context, principalID uuid.UUID, branc
 }
 
 const viewedBranch = `-- name: ViewedBranch :one
-SELECT id, org_id FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL
+SELECT id, org_id FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL
 `
 
 type ViewedBranchRow struct {

@@ -13,12 +13,12 @@ import (
 )
 
 const issueBranches = `-- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.deleted_at, l.link_method, l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, l.link_method, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
 WHERE l.issue_id = $1
-ORDER BY b.deleted_at IS NOT NULL, r.slug, b.name, b.created_at DESC
+ORDER BY b.archived_at IS NOT NULL, r.slug, b.name, b.created_at DESC
 `
 
 type IssueBranchesRow struct {
@@ -28,7 +28,7 @@ type IssueBranchesRow struct {
 	Name       string
 	Head       string
 	Status     *string
-	DeletedAt  *time.Time
+	ArchivedAt *time.Time
 	LinkMethod string
 	LinkedAt   time.Time
 }
@@ -51,7 +51,7 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]Issu
 			&i.Name,
 			&i.Head,
 			&i.Status,
-			&i.DeletedAt,
+			&i.ArchivedAt,
 			&i.LinkMethod,
 			&i.LinkedAt,
 		); err != nil {
@@ -74,7 +74,7 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.
         WHERE t.issue_id = i.id AND t.agent_id = i.assignee_id ORDER BY t.created_at DESC, t.id DESC LIMIT 1)::jsonb AS task,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND b.deleted_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -148,7 +148,7 @@ SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS r
 FROM branches b
     JOIN repositories r ON r.id = b.repo_id
     LEFT JOIN branch_issues l ON l.branch_id = b.id
-WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.deleted_at IS NULL
+WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.archived_at IS NULL
 `
 
 type LinkedLiveBranchRow struct {
@@ -182,7 +182,7 @@ func (q *Queries) LinkedLiveBranch(ctx context.Context, orgID uuid.UUID, repoID 
 
 const lockBranchLink = `-- name: LockBranchLink :one
 SELECT l.issue_id FROM branches b LEFT JOIN branch_issues l ON l.branch_id = b.id
-WHERE b.id = $1 AND b.deleted_at IS NULL
+WHERE b.id = $1 AND b.archived_at IS NULL
 FOR UPDATE OF b
 `
 
@@ -200,7 +200,7 @@ SELECT l.issue_id::uuid AS issue_id, i.org_id, b.name
 FROM branches b
     JOIN branch_issues l ON l.branch_id = b.id
     JOIN issues i ON i.id = l.issue_id
-WHERE b.repo_id = $1 AND (b.id = ANY ($2::uuid[]) OR (b.name = ANY ($3::text[]) AND b.deleted_at IS NULL))
+WHERE b.repo_id = $1 AND (b.id = ANY ($2::uuid[]) OR (b.name = ANY ($3::text[]) AND b.archived_at IS NULL))
 ORDER BY b.name
 `
 
@@ -276,7 +276,7 @@ func (q *Queries) SetBranchIssue(ctx context.Context, arg SetBranchIssueParams) 
 const unlinkedBranchesNaming = `-- name: UnlinkedBranchesNaming :many
 SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name
 FROM branches b JOIN repositories r ON r.id = b.repo_id
-WHERE b.org_id = $1 AND b.deleted_at IS NULL AND strpos(lower(b.name), lower($2::text)) > 0
+WHERE b.org_id = $1 AND b.archived_at IS NULL AND strpos(lower(b.name), lower($2::text)) > 0
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.created_at, b.id
 `
@@ -332,7 +332,7 @@ FROM branches b
     JOIN pushed ON pushed.name = b.name
     JOIN repositories r ON r.id = b.repo_id
     JOIN organizations o ON o.id = b.org_id
-WHERE b.repo_id = $1 AND b.deleted_at IS NULL
+WHERE b.repo_id = $1 AND b.archived_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.name
 `
