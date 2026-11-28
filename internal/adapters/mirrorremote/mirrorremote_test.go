@@ -170,7 +170,7 @@ func sync(t *testing.T, r *Remotes, source sourceRepo, target mirrors.Target) ([
 		return nil, err
 	}
 	snapshot := git.Snapshot{Refs: refs(t, source.dir)}
-	commands := mirrors.Plan(snapshot.Refs, listed)
+	commands := mirrors.Plan(snapshot.Refs, listed, nil)
 	if len(commands) == 0 {
 		return nil, nil
 	}

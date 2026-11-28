@@ -101,27 +101,24 @@ type Command struct {
 	Old, New string
 }
 
-// managedPrefixes are the namespaces a mirror keeps equal to its repository's: branches and tags, which are every ref
-// Cobranch holds. A remote's refs elsewhere are its host's own (a host's pull requests, say), and stay.
-var managedPrefixes = []string{"refs/heads/", "refs/tags/"}
-
-// managed reports whether a mirror keeps ref equal to its repository's.
-func managed(ref string) bool {
-	return slices.ContainsFunc(managedPrefixes, func(prefix string) bool { return strings.HasPrefix(ref, prefix) })
+// reserved reports whether ref is in one of the namespaces a remote's host keeps for itself, which a mirror leaves alone.
+func reserved(ref string, namespaces []string) bool {
+	return slices.ContainsFunc(namespaces, func(prefix string) bool { return strings.HasPrefix(ref, prefix) })
 }
 
-// Plan lists the commands that leave the remote holding wanted in the namespaces a mirror keeps: a create or a move
-// for each ref it lacks or holds elsewhere, a delete for each it holds and the repository doesn't, by ref.
-func Plan(wanted, remote []git.Ref) []Command {
+// Plan lists the commands that leave the remote holding wanted and nothing else: a create or a move for each ref it
+// lacks or holds elsewhere, a delete for each it holds and the repository doesn't, by ref. Every ref of the remote is
+// the mirror's but those in reservedNamespaces, which its host keeps for itself (Host.ReservedNamespaces).
+func Plan(wanted, remote []git.Ref, reservedNamespaces []string) []Command {
 	held := map[string]string{}
 	for _, r := range remote {
-		if managed(r.Name) {
+		if !reserved(r.Name, reservedNamespaces) {
 			held[r.Name] = r.SHA
 		}
 	}
 	var commands []Command
 	for _, r := range wanted {
-		if !managed(r.Name) {
+		if reserved(r.Name, reservedNamespaces) {
 			continue
 		}
 		old, found := held[r.Name]
@@ -220,7 +217,7 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 	if err != nil {
 		return s.failed(ctx, c, false, err)
 	}
-	commands := Plan(snapshot.Refs, remote)
+	commands := Plan(snapshot.Refs, remote, c.Host.ReservedNamespaces())
 	if c.SyncedGeneration == 0 && c.SyncedAt.IsZero() && overwrites(commands) {
 		return Outcome{Checked: true, Reason: reasonNotEmpty}
 	}
@@ -231,7 +228,7 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 		if remote, err = s.remotes.List(ctx, target); err != nil {
 			return s.failed(ctx, c, true, err)
 		}
-		if left := Plan(snapshot.Refs, remote); len(left) > 0 {
+		if left := Plan(snapshot.Refs, remote, c.Host.ReservedNamespaces()); len(left) > 0 {
 			return s.failed(ctx, c, true, &RemoteError{Message: reasonNotEqual, Moved: true})
 		}
 	}

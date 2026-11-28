@@ -20,23 +20,27 @@ func sha(letter string) string { return strings.Repeat(letter, 40) }
 func TestPlan(t *testing.T) {
 	wanted := []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}, {Name: "refs/heads/cobranch/settings", SHA: sha("b")}, {Name: "refs/tags/v1", SHA: sha("c")}}
 	tests := []struct {
-		name   string
-		remote []git.Ref
-		want   []mirrors.Command
+		name     string
+		remote   []git.Ref
+		reserved []string
+		want     []mirrors.Command
 	}{
 		{name: "an empty remote gets every ref", want: []mirrors.Command{
 			{Ref: "refs/heads/cobranch/settings", Old: git.ZeroSHA, New: sha("b")}, {Ref: "refs/heads/main", Old: git.ZeroSHA, New: sha("a")},
 			{Ref: "refs/tags/v1", Old: git.ZeroSHA, New: sha("c")}}},
 		{name: "an equal remote gets nothing", remote: wanted},
-		{name: "a remote behind, with a branch and a tag of its own, and its host's refs", remote: []git.Ref{
+		{name: "a remote behind, with a branch, a tag and notes of its own, and its host's refs", reserved: []string{"refs/pull/"}, remote: []git.Ref{
 			{Name: "refs/heads/main", SHA: sha("d")}, {Name: "refs/heads/cobranch/settings", SHA: sha("b")}, {Name: "refs/heads/stray", SHA: sha("e")},
 			{Name: "refs/tags/v0", SHA: sha("f")}, {Name: "refs/pull/1/head", SHA: sha("e")}, {Name: "refs/notes/commits", SHA: sha("e")}},
 			want: []mirrors.Command{{Ref: "refs/heads/main", Old: sha("d"), New: sha("a")}, {Ref: "refs/heads/stray", Old: sha("e"), New: git.ZeroSHA},
+				{Ref: "refs/notes/commits", Old: sha("e"), New: git.ZeroSHA},
 				{Ref: "refs/tags/v0", Old: sha("f"), New: git.ZeroSHA}, {Ref: "refs/tags/v1", Old: git.ZeroSHA, New: sha("c")}}},
+		{name: "a remote whose host reserves nothing keeps no ref of its own", remote: append([]git.Ref{{Name: "refs/pull/1/head", SHA: sha("e")}}, wanted...),
+			want: []mirrors.Command{{Ref: "refs/pull/1/head", Old: sha("e"), New: git.ZeroSHA}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := mirrors.Plan(wanted, tt.remote); fmt.Sprint(got) != fmt.Sprint(tt.want) {
+			if got := mirrors.Plan(wanted, tt.remote, tt.reserved); fmt.Sprint(got) != fmt.Sprint(tt.want) {
 				t.Errorf("Plan() = %v, want %v", got, tt.want)
 			}
 		})
