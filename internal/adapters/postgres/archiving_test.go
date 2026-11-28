@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 )
@@ -243,15 +244,7 @@ func TestGitServiceArchivesByPolicy(t *testing.T) {
 	if err := f.g.Record(ctx, merge); err != nil {
 		t.Fatal(err)
 	}
-	for {
-		processed, err := svc.Process(ctx)
-		if err != nil {
-			t.Fatalf("Process() = %v", err)
-		}
-		if !processed {
-			break
-		}
-	}
+	processAll(ctx, t, svc)
 	checkArchivedByPolicy(t, f, "feature", shaB)
 	if n := count(t, f.pool, "SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'stray' AND archived_at IS NULL", repo); n != 1 {
 		t.Errorf("stray is archived too, want it live")
@@ -267,6 +260,52 @@ func TestGitServiceArchivesByPolicy(t *testing.T) {
 		}
 	}
 	checkArchivedByPolicy(t, f, "stray", shaC)
+}
+
+// processAll has svc process pushes until none waits.
+func processAll(ctx context.Context, t *testing.T, svc *git.Service) {
+	t.Helper()
+	for {
+		processed, err := svc.Process(ctx)
+		if err != nil {
+			t.Fatalf("Process() = %v", err)
+		}
+		if !processed {
+			return
+		}
+	}
+}
+
+// TestAutomaticArchivingMigrationDown checks that rolling migration 00090 back reads the policy's archivings as
+// requested and keeps Cobranch, whom their events name, and that migrating up again keeps it once.
+func TestAutomaticArchivingMigrationDown(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	ada := person("Ada Author", "ada@example.com")
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA},
+		{Name: "refs/heads/feature", Old: git.ZeroSHA, New: shaB}}, commit(shaA, ada), commit(shaB, ada, shaA)))
+	merge := pushOf(repo, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}})
+	merge.Brought = []git.Brought{{Branch: git.DefaultBranch, Heads: []git.Head{{Branch: "feature", SHA: shaB}}}}
+	if err := f.g.Record(ctx, merge); err != nil {
+		t.Fatal(err)
+	}
+	processAll(ctx, t, git.NewService(f.g).WithArchiving(f.g))
+	checkArchivedByPolicy(t, f, "feature", shaB)
+	schema := newSchema(t, f.pool, migrations.FS, migrations.Go...)
+	if _, err := schema.provider.DownTo(ctx, 89); err != nil {
+		t.Fatalf("rolling 00090 back = %v", err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM branches WHERE archived_by = $1 AND archive_cause = 'request'", auth.CobranchID); n != 1 {
+		t.Errorf("%d branches Cobranch archived read as requested, want 1", n)
+	}
+	if err := schema.Migrate(ctx); err != nil {
+		t.Fatalf("migrating up again = %v", err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM principals WHERE id = $1 AND kind = 'installation'", auth.CobranchID); n != 1 {
+		t.Errorf("%d principals are Cobranch, want 1", n)
+	}
 }
 
 // checkArchivedByPolicy checks that website's branch of name is archived at head by Cobranch's push, cause merged, its
