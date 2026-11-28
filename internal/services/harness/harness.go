@@ -111,14 +111,16 @@ type ArtifactVersion struct {
 	Format, Body, Note string
 }
 
-// Chat names one of an organization's chats: a branch's, by its repository and name; an issue's, by its number; or,
-// with InConversation, the private conversation of the task's assigner, about the organization, about the repository
-// Repo names or with the agent AgentID names.
+// Chat names one of an organization's chats: a branch's, by its repository and name, or an archived branch's by its
+// ArchivedBranchID, whose name may be another's; an issue's, by its number; or, with InConversation, the private
+// conversation of the task's assigner, about the organization, about the repository Repo names or with the agent
+// AgentID names.
 type Chat struct {
-	Repo, Branch   string
-	IssueNumber    int64
-	InConversation bool
-	AgentID        uuid.UUID
+	Repo, Branch     string
+	ArchivedBranchID uuid.UUID
+	IssueNumber      int64
+	InConversation   bool
+	AgentID          uuid.UUID
 }
 
 // ChatMessage is a message of a chat's thread, as the model reads it.

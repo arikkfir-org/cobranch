@@ -105,15 +105,18 @@ func numbers(first, last int64) []int64 {
 	return out
 }
 
-// TestConversations follows each of the assigner's private conversations as the harness does: its thread, a post, a
-// reply, the cursor and the updates, at the conversation's own path.
+// TestConversations follows each of the assigner's private conversations, and an archived branch's chat, as the harness
+// does: its thread, a post, a reply, the cursor and the updates, at the chat's own path.
 func TestConversations(t *testing.T) {
 	t.Parallel()
+	archived := uuid.MustParse("0190f1b2-0000-7000-8000-0000000000a7")
 	tests := []struct {
 		name string
 		chat harness.Chat
 		path string
 	}{
+		{name: "archived branch", chat: harness.Chat{Repo: "website", Branch: "sso-retries", ArchivedBranchID: archived},
+			path: "/v1/orgs/acme/repos/website/archived-branches/" + archived.String() + "/chat"},
 		{name: "organization", chat: harness.Chat{InConversation: true}, path: "/v1/orgs/acme/conversation"},
 		{name: "repository", chat: harness.Chat{InConversation: true, Repo: "website"}, path: "/v1/orgs/acme/repos/website/conversation"},
 		{name: "agent", chat: harness.Chat{InConversation: true, AgentID: agentID}, path: "/v1/orgs/acme/agents/" + agentID.String() + "/conversation"},
@@ -172,8 +175,17 @@ func TestWorkInAConversation(t *testing.T) {
 	a := &api{conversation: &MyTaskConversation{AgentID: ptr(agentID)}}
 	c, _ := client(t, a)
 	w, err := c.Work(context.Background())
-	if err != nil || w.Conversation == nil || *w.Conversation != (agents.Conversation{AgentID: agentID}) {
-		t.Errorf("Work() = %+v, %v; want the conversation with Scout", w.Conversation, err)
+	if err != nil || w.Conversation == nil || *w.Conversation != (agents.Conversation{AgentID: agentID}) || w.BranchArchived {
+		t.Errorf("Work() = %+v, %v; want the conversation with Scout, on no archived branch", w.Conversation, err)
+	}
+}
+
+// TestWorkOnAnArchivedBranch reads the task asked in an archived branch's chat: the branch is archived.
+func TestWorkOnAnArchivedBranch(t *testing.T) {
+	t.Parallel()
+	c, _ := client(t, &api{branchArchived: true})
+	if w, err := c.Work(context.Background()); err != nil || !w.BranchArchived || w.Task.SHA == "" {
+		t.Errorf("Work() = %+v, %v; want the task on an archived branch, at its head", w, err)
 	}
 }
 

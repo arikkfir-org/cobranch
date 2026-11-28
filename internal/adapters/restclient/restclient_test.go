@@ -34,6 +34,8 @@ type api struct {
 	chats []string
 	// conversation is the private conversation the token's task talks in; nil for none.
 	conversation *MyTaskConversation
+	// branchArchived is whether the branch the token's task works on is archived.
+	branchArchived bool
 	// queued is how many tasks Scout's queue holds, #1 the oldest, which a list of its queued tasks alone pages through
 	// newest first; 0 lists the tasks of tasks.
 	queued int
@@ -56,7 +58,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Task: Task{Number: 7, Title: "Sweep", State: "running", Agent: Principal{Id: agentID, DisplayName: "Scout"},
 				AssignedBy: &Principal{Id: assignerID, DisplayName: "Olivia"}, RepositorySlug: ptr("website"), Branch: ptr("tidy"),
 				Sha: ptr("0123456789abcdef0123456789abcdef01234567"), CreatedAt: time.Unix(10, 0).UTC(), StartedAt: ptr(time.Unix(20, 0).UTC())},
-			Conversation: a.conversation})
+			Conversation: a.conversation, BranchArchived: ptr(a.branchArchived)})
 	case strings.Contains(r.URL.Path, "/chat") || strings.Contains(r.URL.Path, "/conversation"):
 		a.chat(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/orgs/acme/tasks":

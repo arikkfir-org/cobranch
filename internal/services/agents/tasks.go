@@ -107,7 +107,7 @@ func (s *Service) Task(ctx context.Context, v Viewer, orgID uuid.UUID, number in
 
 // Prepare checks that v may assign the task to the agent and answers the task to record, Queued, without its number:
 // v holds agents.assign at the agent's organization and repo.read on the repository the task names, the branch is
-// one of that repository's live branches and the thread is on that branch. A repository's agent works in its
+// one of that repository's live branches, or the archived one the input names, and the thread is on that branch. A repository's agent works in its
 // repository alone, and a retired one takes no task: ErrRetired. Assign records what it answers; a slice
 // that assigns tasks in a transaction of its own records it there. An agent assigns no tasks.
 func (s *Service) Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUID, in TaskInput) (Task, error) {
@@ -145,7 +145,7 @@ func (s *Service) Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUI
 	return t, nil
 }
 
-// placeTask fills in where the task works: the repository v reads, its live branch and the branch's thread that in names.
+// placeTask fills in where the task works: the repository v reads, its branch and the branch's thread that in names.
 func (s *Service) placeTask(ctx context.Context, v Viewer, orgID uuid.UUID, in TaskInput, t *Task) error {
 	if in.RepoID == uuid.Nil {
 		return nil
@@ -167,12 +167,8 @@ func (s *Service) placeTask(ctx context.Context, v Viewer, orgID uuid.UUID, in T
 	if in.BranchID == uuid.Nil && in.Branch == "" {
 		return nil
 	}
-	t.BranchID, t.Branch, err = s.store.Branch(ctx, in.RepoID, in.BranchID, in.Branch)
-	if errors.Is(err, orgs.ErrNotFound) {
-		return invalid("branch", "branch.invalid", "not a live branch of this repository")
-	}
-	if err != nil {
-		return fmt.Errorf("finding the branch: %w", err)
+	if err := s.placeOnBranch(ctx, in, t); err != nil {
+		return err
 	}
 	if in.ThreadID == uuid.Nil {
 		return nil
@@ -185,6 +181,27 @@ func (s *Service) placeTask(ctx context.Context, v Viewer, orgID uuid.UUID, in T
 		return fmt.Errorf("finding the thread: %w", err)
 	}
 	t.ThreadID = in.ThreadID
+	return nil
+}
+
+// placeOnBranch fills in the branch the task works on: one of the repository's live branches, or the archived one in
+// names, which the task reads at the head it was archived at.
+func (s *Service) placeOnBranch(ctx context.Context, in TaskInput, t *Task) error {
+	var err error
+	if in.Archived {
+		t.BranchID = in.BranchID
+		t.Branch, t.SHA, err = s.store.ArchivedBranch(ctx, in.RepoID, in.BranchID)
+	} else {
+		t.BranchID, t.Branch, err = s.store.Branch(ctx, in.RepoID, in.BranchID, in.Branch)
+	}
+	switch {
+	case errors.Is(err, orgs.ErrNotFound) && in.Archived:
+		return invalid("branch", "branch.invalid", "not an archived branch of this repository")
+	case errors.Is(err, orgs.ErrNotFound):
+		return invalid("branch", "branch.invalid", "not a live branch of this repository")
+	case err != nil:
+		return fmt.Errorf("finding the branch: %w", err)
+	}
 	return nil
 }
 

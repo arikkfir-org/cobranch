@@ -10697,6 +10697,7 @@ components:
           description: >-
             One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned
             by the poster and capped by their permissions, that talks in the thread, private in a private conversation.
+            In an archived branch's chat, the task reads the branch at the head it was archived at and pushes nothing.
             Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
         artifactID:
           type: string
@@ -10728,6 +10729,7 @@ components:
           description: >-
             One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned
             by the poster and capped by their permissions, that talks in the thread, private in a private conversation.
+            In an archived branch's chat, the task reads the branch at the head it was archived at and pushes nothing.
             Refused with ask.busy while another task talks in the thread, which reads what is posted there.
         artifactID:
           type: string
@@ -13002,7 +13004,9 @@ components:
           description: The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
         sha:
           type: string
-          description: The commit it works at, such as the head a review task reviews; absent for none.
+          description: >-
+            The commit it works at, and pushes nothing from: the head a review task reviews, a job's run's commit, or the
+            head an archived branch was archived at, for a task asked in its chat; absent for none.
         run:
           type: integer
           format: int64
@@ -13073,6 +13077,11 @@ components:
             in ACME-42; absent for none.
         conversation:
           $ref: "#/components/schemas/MyTaskConversation"
+        branchArchived:
+          type: boolean
+          description: >-
+            Whether the branch the task works on is archived: no ref reaches it, so the task fetches its sha by name,
+            talks in the branch's chat by its ID, and pushes nothing; absent for a live branch, and for none.
     MyTaskConversation:
       type: object
       description: >-

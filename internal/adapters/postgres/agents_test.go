@@ -158,6 +158,26 @@ func TestAgentStoreWhere(t *testing.T) {
 	}
 }
 
+// TestAgentStoreArchivedBranch finds an archived branch of a repository by its ID, with the head it was archived at, for
+// a task asked in its chat; never a live branch, nor another repository's.
+func TestAgentStoreArchivedBranch(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	old, err := f.s.Subject(ctx, f.website.ID, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, head, err := f.a.ArchivedBranch(ctx, f.website.ID, old.BranchID); err != nil || name != "old" || head != shaA {
+		t.Errorf("ArchivedBranch(old) = %q, %q, %v; want old at its archived head", name, head, err)
+	}
+	for name, at := range map[string][2]uuid.UUID{"a live branch's ID": {f.website.ID, f.feature.BranchID}, "another repository's": {f.secret.ID, old.BranchID}} {
+		if _, _, err := f.a.ArchivedBranch(ctx, at[0], at[1]); !errors.Is(err, orgs.ErrNotFound) {
+			t.Errorf("ArchivedBranch(%s) = %v, want %v", name, err, orgs.ErrNotFound)
+		}
+	}
+}
+
 func TestAgentStoreAssign(t *testing.T) {
 	t.Parallel()
 	f := newAgentFixture(t)

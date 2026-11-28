@@ -17,8 +17,8 @@ type reply[T any] struct {
 	body   []byte
 }
 
-// Thread lists the messages of a thread of one of the organization's chats, a branch's, an issue's or a private
-// conversation, in the order they were posted (harness.Cobranch).
+// Thread lists the messages of a thread of one of the organization's chats, a branch's, an archived branch's, an
+// issue's or a private conversation, in the order they were posted (harness.Cobranch).
 func (c *API) Thread(ctx context.Context, org string, chat harness.Chat, threadID uuid.UUID) ([]harness.ChatMessage, error) {
 	r, err := c.thread(ctx, org, chat, threadID)
 	if err != nil {
@@ -53,6 +53,12 @@ func (c *API) thread(ctx context.Context, org string, chat harness.Chat, id uuid
 		return reply[ChatThread]{r.JSON200, r.StatusCode(), r.Body}, nil
 	case chat.InConversation:
 		r, err := c.api.GetOrganizationConversationThreadWithResponse(ctx, org, id, nil)
+		if err != nil {
+			return reply[ChatThread]{}, err //nolint:wrapcheck // Thread wraps it
+		}
+		return reply[ChatThread]{r.JSON200, r.StatusCode(), r.Body}, nil
+	case chat.ArchivedBranchID != uuid.Nil:
+		r, err := c.api.GetArchivedChatThreadWithResponse(ctx, org, chat.Repo, chat.ArchivedBranchID, id, nil)
 		if err != nil {
 			return reply[ChatThread]{}, err //nolint:wrapcheck // Thread wraps it
 		}
@@ -105,6 +111,12 @@ func (c *API) start(ctx context.Context, org string, chat harness.Chat, in ChatT
 			return reply[ChatThread]{}, err //nolint:wrapcheck // StartThread wraps it
 		}
 		return reply[ChatThread]{r.JSON201, r.StatusCode(), r.Body}, nil
+	case chat.ArchivedBranchID != uuid.Nil:
+		r, err := c.api.StartArchivedChatThreadWithResponse(ctx, org, chat.Repo, chat.ArchivedBranchID, in)
+		if err != nil {
+			return reply[ChatThread]{}, err //nolint:wrapcheck // StartThread wraps it
+		}
+		return reply[ChatThread]{r.JSON201, r.StatusCode(), r.Body}, nil
 	case chat.Branch != "":
 		r, err := c.api.StartChatThreadWithResponse(ctx, org, chat.Repo, chat.Branch, in)
 		if err != nil {
@@ -149,6 +161,12 @@ func (c *API) post(ctx context.Context, org string, chat harness.Chat, threadID 
 		return reply[ChatMessage]{r.JSON201, r.StatusCode(), r.Body}, nil
 	case chat.InConversation:
 		r, err := c.api.PostOrganizationConversationMessageWithResponse(ctx, org, threadID, in)
+		if err != nil {
+			return reply[ChatMessage]{}, err //nolint:wrapcheck // Post wraps it
+		}
+		return reply[ChatMessage]{r.JSON201, r.StatusCode(), r.Body}, nil
+	case chat.ArchivedBranchID != uuid.Nil:
+		r, err := c.api.PostArchivedChatMessageWithResponse(ctx, org, chat.Repo, chat.ArchivedBranchID, threadID, in)
 		if err != nil {
 			return reply[ChatMessage]{}, err //nolint:wrapcheck // Post wraps it
 		}
@@ -237,6 +255,13 @@ func (c *API) threads(ctx context.Context, org string, chat harness.Chat, p List
 			return reply[threadsJSON]{}, err //nolint:wrapcheck // ChatCursor wraps it
 		}
 		return reply[threadsJSON]{r.JSON200, r.StatusCode(), r.Body}, nil
+	case chat.ArchivedBranchID != uuid.Nil:
+		params := ListArchivedChatThreadsParams(p)
+		r, err := c.api.ListArchivedChatThreadsWithResponse(ctx, org, chat.Repo, chat.ArchivedBranchID, &params)
+		if err != nil {
+			return reply[threadsJSON]{}, err //nolint:wrapcheck // ChatCursor wraps it
+		}
+		return reply[threadsJSON]{r.JSON200, r.StatusCode(), r.Body}, nil
 	case chat.Branch != "":
 		r, err := c.api.ListChatThreadsWithResponse(ctx, org, chat.Repo, chat.Branch, &p)
 		if err != nil {
@@ -291,6 +316,13 @@ func (c *API) updates(ctx context.Context, org string, chat harness.Chat, p List
 	case chat.InConversation:
 		params := ListOrganizationConversationUpdatesParams(p)
 		r, err := c.api.ListOrganizationConversationUpdatesWithResponse(ctx, org, &params)
+		if err != nil {
+			return reply[updatesJSON]{}, err //nolint:wrapcheck // ChatUpdates wraps it
+		}
+		return reply[updatesJSON]{r.JSON200, r.StatusCode(), r.Body}, nil
+	case chat.ArchivedBranchID != uuid.Nil:
+		params := ListArchivedChatUpdatesParams(p)
+		r, err := c.api.ListArchivedChatUpdatesWithResponse(ctx, org, chat.Repo, chat.ArchivedBranchID, &params)
 		if err != nil {
 			return reply[updatesJSON]{}, err //nolint:wrapcheck // ChatUpdates wraps it
 		}
