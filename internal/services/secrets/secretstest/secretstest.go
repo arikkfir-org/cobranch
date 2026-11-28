@@ -162,6 +162,18 @@ func (s *Store) Sealed(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]secret
 	return out, nil
 }
 
+// SealedIn reads every secret of the organization, by ID.
+func (s *Store) SealedIn(_ context.Context, orgID uuid.UUID) ([]secrets.Received, error) {
+	var out []secrets.Received
+	for id, secret := range s.Secrets {
+		if secret.OrgID == orgID {
+			out = append(out, secrets.Received{Label: s.label(secret), Value: s.Values[id]})
+		}
+	}
+	slices.SortFunc(out, func(a, b secrets.Received) int { return slices.Compare(a.ID[:], b.ID[:]) })
+	return out, nil
+}
+
 // label is secret's label, its repository named by Slugs.
 func (s *Store) label(secret secrets.Secret) secrets.Label {
 	l := secrets.Label{ID: secret.ID, Name: secret.Name}

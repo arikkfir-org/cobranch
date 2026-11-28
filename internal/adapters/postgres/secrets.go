@@ -158,6 +158,19 @@ func (s *SecretStore) Sealed(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 	return out, nil
 }
 
+// SealedIn reads every secret of the organization, its repositories' included, with its sealed value, by ID.
+func (s *SecretStore) SealedIn(ctx context.Context, orgID uuid.UUID) ([]secrets.Received, error) {
+	rows, err := s.db.In(orgID).OrganizationSealedSecrets(ctx, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the organization's sealed values: %w", err)
+	}
+	out := make([]secrets.Received, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, secrets.Received{Label: secrets.Label{ID: r.ID, Name: r.Name, Repo: derefString(r.RepoSlug)}, Value: r.SealedValue})
+	}
+	return out, nil
+}
+
 // Access lists the principals holding a grant on the secret, by display name.
 func (s *SecretStore) Access(ctx context.Context, id uuid.UUID) ([]secrets.Principal, error) {
 	rows, err := s.db.Of(Secrets, id).SecretGrantees(ctx, id)

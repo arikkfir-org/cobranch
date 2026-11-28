@@ -1,7 +1,8 @@
 // Package secrets keeps the outside credentials an organization's settings hold for its repositories, and a
 // repository's for its own, and hands their values to the job runs and agent tasks whose grants allow
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Secrets"). Each value is sealed
-// with the installation's secrets key for its own row, and nothing reads one back but Receive.
+// with the installation's secrets key for its own row, and nothing reads one back but Receive, and Values for the
+// publication check, which searches for them.
 package secrets
 
 import (
@@ -156,6 +157,9 @@ type Store interface {
 	Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error
 	// Sealed reads those of ids that are there, labelled, with their sealed values.
 	Sealed(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Received, error)
+	// SealedIn reads every secret of the organization, its repositories' included, labelled, with its sealed value, by
+	// ID.
+	SealedIn(ctx context.Context, orgID uuid.UUID) ([]Received, error)
 	// Access lists the principals holding a grant on the secret, by display name.
 	Access(ctx context.Context, id uuid.UUID) ([]Principal, error)
 	// Jobs lists the jobs of the organization's repository, by name.

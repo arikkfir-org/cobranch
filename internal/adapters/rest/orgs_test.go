@@ -31,6 +31,8 @@ import (
 	"cobranch.dev/internal/services/orgs/orgstest"
 	"cobranch.dev/internal/services/overview"
 	"cobranch.dev/internal/services/overview/overviewtest"
+	"cobranch.dev/internal/services/publication"
+	"cobranch.dev/internal/services/publication/publicationtest"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/services/repos/repostest"
 	"cobranch.dev/internal/services/secrets"
@@ -74,6 +76,8 @@ type orgFixture struct {
 	secrets          *secrets.Service
 	mirrorStore      *mirrorstest.Store
 	mirrors          *mirrors.Service
+	publicationStore *publicationtest.Store
+	publication      *publication.Service
 	artifactStore    *artifactstest.Store
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
@@ -205,12 +209,14 @@ func (f *orgFixture) addChats() {
 }
 
 // setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight,
-// and the mirrors' on another.
+// and the mirrors' and the publication checks' on others.
 func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
 	f.mirrorStore = mirrorstest.NewStore(store)
 	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store))
+	f.publicationStore = publicationtest.NewStore(store)
+	f.publication = publication.NewService(f.publicationStore, auth.NewAuthorizer(store))
 }
 
 // shaOf is the object name of 40 letter's.
@@ -231,7 +237,7 @@ func (f *orgFixture) callWith(viewer *auth.Authentication, method, path, body st
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.publication, f.artifacts, f.overview)).ServeHTTP(rec, req)
 	return rec
 }
 

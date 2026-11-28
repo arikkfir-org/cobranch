@@ -48,6 +48,12 @@ DELETE FROM secrets WHERE id = $1;
 SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
 WHERE s.id = ANY (@ids::uuid[]);
 
+-- OrganizationSealedSecrets reads every secret of an organization, its repositories' included, with its sealed value,
+-- its name and its repository's slug, by ID: what the publication check searches for.
+-- name: OrganizationSealedSecrets :many
+SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
+WHERE s.org_id = @org_id ORDER BY s.id;
+
 -- SecretGrantees lists the principals holding a grant on a secret, by display name.
 -- name: SecretGrantees :many
 SELECT DISTINCT p.id, p.kind, p.display_name FROM grants g JOIN principals p ON p.id = g.principal_id

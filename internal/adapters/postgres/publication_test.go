@@ -1,0 +1,264 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/publication"
+	"cobranch.dev/internal/services/secrets"
+)
+
+// publicationFixture is Acme's secretFixture with a PublicationStore, and token, a secret of the organization's that
+// findings name.
+type publicationFixture struct {
+	*secretFixture
+	checks *PublicationStore
+	token  secrets.Secret
+}
+
+func newPublicationFixture(t *testing.T) *publicationFixture {
+	t.Helper()
+	f := &publicationFixture{secretFixture: newSecretFixture(t)}
+	f.checks = NewPublicationStore(f.pool)
+	f.token = f.create(t, uuid.Nil, "token", "sealed-token")
+	return f
+}
+
+// start starts a check of website's for Olivia, and fails t unless it is a new one.
+func (f *publicationFixture) start(t *testing.T) publication.Check {
+	t.Helper()
+	c, created, err := f.checks.Create(context.Background(), f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID,
+		Sources: []publication.Source{publication.SourceGit}})
+	if err != nil || !created {
+		t.Fatalf("Create() = %+v, %t, %v; want a new check", c, created, err)
+	}
+	return c
+}
+
+// claim claims the check that is due, and fails t unless it is want.
+func (f *publicationFixture) claim(t *testing.T, want uuid.UUID) publication.Claimed {
+	t.Helper()
+	c, found, err := f.checks.Claim(context.Background(), time.Minute)
+	if err != nil || !found || c.ID != want || c.State != publication.StateScanning || c.LeaseUntil.IsZero() || c.StartedAt.IsZero() {
+		t.Fatalf("Claim() = %+v, %t, %v; want %s claimed", c, found, err, want)
+	}
+	return c
+}
+
+// finish records the scan of claimed as done with findings, and fails t unless the claim held.
+func (f *publicationFixture) finish(t *testing.T, claimed publication.Claimed, findings ...publication.Finding) {
+	t.Helper()
+	held, err := f.checks.Finish(context.Background(), claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{"refs/heads/main": "c3"},
+		FileCount: 4, SkippedFileCount: 1, CommitCount: 3, TagCount: 1, SearchedSecretCount: 1, UnsearchedSecretCount: 2, Findings: findings})
+	if err != nil || !held {
+		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
+	}
+}
+
+// findings are a pattern found in a file and token's value in a commit's message.
+func (f *publicationFixture) findings(checkID uuid.UUID) []publication.Finding {
+	return []publication.Finding{
+		{ID: uuid.Must(uuid.NewV7()), CheckID: checkID, Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectFile, ObjectSHA: "b1", CommitSHA: "c1",
+			Path: "id_rsa", Line: 1, OccurrenceCount: 2},
+		{ID: uuid.Must(uuid.NewV7()), CheckID: checkID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token", Object: publication.ObjectCommit,
+			ObjectSHA: "c2", CommitSHA: "c2", Line: 3, OccurrenceCount: 1},
+	}
+}
+
+func TestPublicationStoreCreate(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	if c.State != publication.StatePending || c.CreatedBy != f.olivia || len(c.Sources) != 1 || c.Sources[0] != publication.SourceGit || c.Version != 1 {
+		t.Errorf("Create() = %+v, want Olivia's pending check of the Git history", c)
+	}
+	again, created, err := f.checks.Create(ctx, f.max, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID})
+	if err != nil || created || again.ID != c.ID {
+		t.Errorf("Create() while one is unfinished = %+v, %t, %v; want %s", again, created, err, c.ID)
+	}
+	if _, _, err := f.checks.Create(ctx, f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: uuid.New(), RepoID: f.website.ID}); !errors.Is(err, publication.ErrNotFound) {
+		t.Errorf("Create() in another organization = %v, want %v", err, publication.ErrNotFound)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'publication_check.started' AND subject_id = $1 AND actor_id = $2", c.ID, f.olivia); n != 1 {
+		t.Errorf("%d events of the check's start, want 1", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'publication_checks' AND principal_id = $1", f.olivia); n != 1 {
+		t.Errorf("%d audit rows of the check, want 1", n)
+	}
+}
+
+// TestPublicationStoreScan claims a check, fails an attempt, claims it again and finishes it with its findings.
+func TestPublicationStoreScan(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	if _, found, err := f.checks.Claim(ctx, time.Minute); found || err != nil {
+		t.Fatalf("Claim() with no check = %t, %v", found, err)
+	}
+	c := f.start(t)
+	first := f.claim(t, c.ID)
+	if _, found, err := f.checks.Claim(ctx, time.Minute); found || err != nil {
+		t.Errorf("Claim() of a check another worker holds = %t, %v", found, err)
+	}
+	held, err := f.checks.Finish(ctx, first, publication.Result{State: publication.StatePending, Reason: "try again", DueAt: time.Now().Add(-time.Second)})
+	if err != nil || !held {
+		t.Fatalf("Finish() of a failed attempt = %t, %v", held, err)
+	}
+	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.State != publication.StatePending || got.Reason != "try again" || !got.FinishedAt.IsZero() {
+		t.Errorf("after a failed attempt, the check is %+v, %v", got, err)
+	}
+	second := f.claim(t, c.ID)
+	if second.Attempts != 1 {
+		t.Errorf("Claim() again counts %d failed attempts, want 1", second.Attempts)
+	}
+	want := f.findings(c.ID)
+	f.finish(t, second, want...)
+	if held, err := f.checks.Finish(ctx, first, publication.Result{State: publication.StateFailed}); err != nil || held {
+		t.Errorf("Finish() under a lease that ended = %t, %v; want it not held", held, err)
+	}
+	got, err := f.checks.Get(ctx, c.ID)
+	if err != nil || got.State != publication.StateDone || got.Reason != "" || got.FinishedAt.IsZero() || got.FileCount != 4 || got.SkippedFileCount != 1 ||
+		got.CommitCount != 3 || got.TagCount != 1 || got.SearchedSecretCount != 1 || got.UnsearchedSecretCount != 2 || got.FindingCount != 2 ||
+		got.OpenFindingCount != 2 || !maps.Equal(got.Refs, map[string]string{"refs/heads/main": "c3"}) || got.Clean() {
+		t.Fatalf("after its scan, the check is %+v, %v", got, err)
+	}
+	found, err := f.checks.Findings(ctx, c.ID)
+	if err != nil || len(found) != len(want) {
+		t.Fatalf("Findings() = %+v, %v; want %d", found, err, len(want))
+	}
+	for i := range want {
+		want[i].Version = 1
+		if found[i] != want[i] {
+			t.Errorf("finding %d = %+v, want %+v", i, found[i], want[i])
+		}
+	}
+	if _, found, err := f.checks.Claim(ctx, time.Minute); found || err != nil {
+		t.Errorf("Claim() of a check that is done = %t, %v", found, err)
+	}
+	f.start(t)
+}
+
+func TestPublicationStoreDecide(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	findings := f.findings(c.ID)
+	f.finish(t, f.claim(t, c.ID), findings...)
+	key, token := findings[0], findings[1]
+	if _, err := f.checks.Decide(ctx, f.max, key.ID, 7, publication.DecisionFixed); !errors.Is(err, publication.ErrChanged) {
+		t.Errorf("Decide() of another version = %v, want %v", err, publication.ErrChanged)
+	}
+	fixed, err := f.checks.Decide(ctx, f.max, key.ID, 1, publication.DecisionFixed)
+	if err != nil || fixed.Decision != publication.DecisionFixed || fixed.DecidedBy != f.max || fixed.DecidedAt.IsZero() || fixed.Version != 2 {
+		t.Fatalf("Decide() = %+v, %v; want it fixed by Max", fixed, err)
+	}
+	if _, err := f.checks.Decide(ctx, f.olivia, token.ID, publication.AnyVersion, publication.DecisionDismissed); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.OpenFindingCount != 0 || !got.Clean() {
+		t.Errorf("with both decided, the check is %+v, %v; want it clean", got, err)
+	}
+	reopened, err := f.checks.Decide(ctx, f.olivia, key.ID, publication.AnyVersion, publication.DecisionOpen)
+	if err != nil || reopened.Decision != publication.DecisionOpen || reopened.DecidedBy != uuid.Nil || !reopened.DecidedAt.IsZero() {
+		t.Errorf("Decide() back to open = %+v, %v", reopened, err)
+	}
+	if _, err := f.checks.Decide(ctx, f.olivia, uuid.New(), publication.AnyVersion, publication.DecisionFixed); !errors.Is(err, publication.ErrNotFound) {
+		t.Errorf("Decide() of a finding that isn't there = %v, want %v", err, publication.ErrNotFound)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'publication_finding.decided'"); n != 3 {
+		t.Errorf("%d events of decisions, want 3", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'publication_findings' AND principal_id IS NOT NULL"); n != 3 {
+		t.Errorf("%d audit rows of decisions, want 3", n)
+	}
+	// A finding outlives its secret, under the name the check found it by.
+	if err := f.store.Delete(ctx, f.olivia, f.token.ID, secrets.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.checks.Finding(ctx, token.ID); err != nil || got.SecretID != uuid.Nil || got.SecretName != "token" {
+		t.Errorf("after its secret's deletion, the finding is %+v, %v", got, err)
+	}
+}
+
+func TestPublicationStoreList(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	var newest []uuid.UUID
+	for range 3 {
+		c := f.start(t)
+		f.finish(t, f.claim(t, c.ID))
+		newest = append([]uuid.UUID{c.ID}, newest...)
+	}
+	for _, tc := range []struct {
+		name   string
+		before func(list []publication.Check) publication.Cursor
+		limit  int
+		want   []uuid.UUID
+	}{
+		{name: "the newest first", limit: 10, want: newest},
+		{name: "at most the limit", limit: 2, want: newest[:2]},
+		{name: "from before a check", limit: 10, want: newest[2:], before: func(list []publication.Check) publication.Cursor {
+			return publication.Cursor{CreatedAt: list[1].CreatedAt, ID: list[1].ID}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var before publication.Cursor
+			if tc.before != nil {
+				before = tc.before(f.list(t, publication.Cursor{}, 10))
+			}
+			list := f.list(t, before, tc.limit)
+			ids := make([]uuid.UUID, 0, len(list))
+			for _, c := range list {
+				ids = append(ids, c.ID)
+			}
+			if !slices.Equal(ids, tc.want) {
+				t.Errorf("List() = %v, want %v", ids, tc.want)
+			}
+		})
+	}
+	if list, err := f.checks.List(ctx, f.acme.ID, f.secret.ID, publication.Cursor{}, 10); err != nil || len(list) != 0 {
+		t.Errorf("List() of another repository = %+v, %v; want none", list, err)
+	}
+}
+
+// list lists website's checks from before, at most limit, and fails t if it can't.
+func (f *publicationFixture) list(t *testing.T, before publication.Cursor, limit int) []publication.Check {
+	t.Helper()
+	list, err := f.checks.List(context.Background(), f.acme.ID, f.website.ID, before, limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+func TestSecretStoreSealedIn(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	ctx := context.Background()
+	npm := f.create(t, uuid.Nil, "npm", "sealed-npm")
+	deploy := f.create(t, f.website.ID, "deploy", "sealed-deploy")
+	got, err := f.store.SealedIn(ctx, f.acme.ID)
+	want := map[uuid.UUID]secrets.Received{
+		npm.ID:    {Label: secrets.Label{ID: npm.ID, Name: "npm"}, Value: []byte("sealed-npm")},
+		deploy.ID: {Label: secrets.Label{ID: deploy.ID, Name: "deploy", Repo: "website"}, Value: []byte("sealed-deploy")},
+	}
+	byID := map[uuid.UUID]secrets.Received{}
+	for _, r := range got {
+		byID[r.ID] = r
+	}
+	if err != nil || len(got) != 2 || !maps.EqualFunc(byID, want, func(a, b secrets.Received) bool { return a.Label == b.Label && string(a.Value) == string(b.Value) }) {
+		t.Errorf("SealedIn() = %+v, %v; want %+v", got, err, want)
+	}
+	if other, err := f.store.SealedIn(ctx, uuid.New()); err != nil || len(other) != 0 {
+		t.Errorf("SealedIn() of another organization = %+v, %v; want none", other, err)
+	}
+}

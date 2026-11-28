@@ -103,6 +103,45 @@ func (q *Queries) InsertSecret(ctx context.Context, arg InsertSecretParams) (Ins
 	return i, err
 }
 
+const organizationSealedSecrets = `-- name: OrganizationSealedSecrets :many
+SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
+WHERE s.org_id = $1 ORDER BY s.id
+`
+
+type OrganizationSealedSecretsRow struct {
+	ID          uuid.UUID
+	Name        string
+	SealedValue []byte
+	RepoSlug    *string
+}
+
+// OrganizationSealedSecrets reads every secret of an organization, its repositories' included, with its sealed value,
+// its name and its repository's slug, by ID: what the publication check searches for.
+func (q *Queries) OrganizationSealedSecrets(ctx context.Context, orgID uuid.UUID) ([]OrganizationSealedSecretsRow, error) {
+	rows, err := q.db.Query(ctx, organizationSealedSecrets, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrganizationSealedSecretsRow
+	for rows.Next() {
+		var i OrganizationSealedSecretsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.SealedValue,
+			&i.RepoSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replaceSecret = `-- name: ReplaceSecret :one
 UPDATE secrets SET name = $1, sealed_value = coalesce($2::bytea, sealed_value), updated_by = $3::uuid, updated_at = now()
 WHERE id = $4

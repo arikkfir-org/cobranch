@@ -407,3 +407,32 @@ func TestJobs(t *testing.T) {
 		})
 	}
 }
+
+func TestValues(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		org     func(*fixture) uuid.UUID
+		sealer  auth.Sealer
+		want    map[string]string
+		wantErr error
+	}{
+		{name: "every secret of the organization, its repositories' included", org: func(f *fixture) uuid.UUID { return f.acme }, sealer: authtest.Sealer{},
+			want: map[string]string{"npm": "npm-token", "deploy": "deploy-key"}},
+		{name: "an organization without secrets has none", org: func(*fixture) uuid.UUID { return uuid.New() }, want: map[string]string{}},
+		{name: "without a secrets key", org: func(f *fixture) uuid.UUID { return f.acme }, wantErr: secrets.ErrNoSecretsKey},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			got, err := secrets.NewService(f.store, auth.NewAuthorizer(f.orgs), tc.sealer).Values(t.Context(), tc.org(f))
+			assertErr(t, err, tc.wantErr)
+			if tc.want == nil {
+				return
+			}
+			byID := make(map[uuid.UUID]secrets.Received, len(got))
+			for _, r := range got {
+				byID[r.ID] = r
+			}
+			assertValues(t, f, byID, tc.want)
+		})
+	}
+}
