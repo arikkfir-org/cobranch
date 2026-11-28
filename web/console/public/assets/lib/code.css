@@ -59,6 +59,7 @@
 .blame-title { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-small); text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .blame-title:hover { text-decoration: underline; }
 .blame-when { flex: none; color: var(--color-fg-muted); font: var(--text-caption); white-space: nowrap; }
+.blame-indent { flex: none; width: var(--space-20); }
 .file-line-link { display: inline-flex; padding: 0; border: 0; background: none; color: var(--color-fg-link); cursor: pointer; }
 .file-image { display: grid; place-items: center; padding: var(--space-48); background: var(--color-bg-sunken); }
 .file-image img { max-width: 100%; max-height: 60vh; }
