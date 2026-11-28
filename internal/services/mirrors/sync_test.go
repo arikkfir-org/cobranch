@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -119,13 +120,21 @@ type syncCase struct {
 
 func syncCases() []syncCase {
 	main := []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}
+	movesMain := []mirrors.Command{{Ref: "refs/heads/main", Old: sha("b"), New: sha("a")}}
+	notEmpty := "The remote already holds branches or tags that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	return []syncCase{
 		{name: "a first sync onto an empty remote", want: mirrors.Outcome{Synced: true, Checked: true}, wantPush: true},
 		{name: "a first sync onto a remote that holds the same", set: func(f *syncFixture) { f.remote = main },
 			want: mirrors.Outcome{Synced: true, Checked: true}},
-		{name: "a first sync onto a remote that holds something else waits for a person", set: func(f *syncFixture) {
+		{name: "a first sync onto a remote that holds something else waits for its plan to be confirmed", set: func(f *syncFixture) {
 			f.remote = []git.Ref{{Name: "refs/heads/main", SHA: sha("b")}}
-		}, want: mirrors.Outcome{Checked: true, Reason: "The remote already holds branches or tags that the first sync would move or delete: empty it, or aim the mirror at an empty repository."}},
+		}, want: mirrors.Outcome{Checked: true, Waiting: true, Plan: movesMain, Reason: notEmpty}},
+		{name: "a first sync carries out the plan someone confirmed", set: func(f *syncFixture) {
+			f.remote, f.claimed.ConfirmedPlanID = []git.Ref{{Name: "refs/heads/main", SHA: sha("b")}}, mirrors.PlanID(movesMain)
+		}, want: mirrors.Outcome{Synced: true, Checked: true}, wantPush: true},
+		{name: "a first sync waits again when the remote moved since its plan was confirmed", set: func(f *syncFixture) {
+			f.remote, f.claimed.ConfirmedPlanID = []git.Ref{{Name: "refs/heads/main", SHA: sha("c")}}, mirrors.PlanID(movesMain)
+		}, want: mirrors.Outcome{Checked: true, Waiting: true, Plan: []mirrors.Command{{Ref: "refs/heads/main", Old: sha("c"), New: sha("a")}}, Reason: notEmpty}},
 		{name: "a later sync writes over what the remote holds", set: func(f *syncFixture) {
 			f.claimed.SyncedGeneration, f.remote = 3, []git.Ref{{Name: "refs/heads/main", SHA: sha("b")}, {Name: "refs/heads/stray", SHA: sha("c")}}
 		}, want: mirrors.Outcome{Synced: true, Checked: true}, wantPush: true},
@@ -182,7 +191,7 @@ func TestSyncerProcess(t *testing.T) {
 			got := f.finished[0]
 			retryAt := got.RetryAt
 			got.RetryAt = time.Time{}
-			if got != tt.want || (len(f.pushed) > 0) != tt.wantPush {
+			if !reflect.DeepEqual(got, tt.want) || (len(f.pushed) > 0) != tt.wantPush {
 				t.Errorf("the sync ended %+v after pushes %v, want %+v", got, f.pushed, tt.want)
 			}
 			assertRetry(t, tt, before, retryAt)

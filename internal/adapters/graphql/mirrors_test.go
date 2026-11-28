@@ -1,11 +1,13 @@
 package graphql
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
 )
 
@@ -122,5 +124,45 @@ func TestMirrorsChange(t *testing.T) {
 				}
 			}},
 		{name: "delete one as a Reader", viewer: maxim, document: onOrigin("deleteMirror", ``, ``), wantCode: forbidden},
+	})
+}
+
+// movesMain is the plan the fixture's waiting mirror waits on.
+var movesMain = []mirrors.Command{{Ref: "refs/heads/main", Old: strings.Repeat("b", 40), New: strings.Repeat("a", 40)},
+	{Ref: "refs/tags/v1", Old: strings.Repeat("d", 40), New: git.ZeroSHA}}
+
+// waitingOnOrigin is onOrigin, with origin waiting on movesMain.
+func waitingOnOrigin(field, args, selection string) func(f *orgFixture) string {
+	return func(f *orgFixture) string {
+		document := onOrigin(field, args, selection)(f)
+		f.mirrorStore.Mirrors[0].State = mirrors.StateWaiting
+		f.mirrorStore.Plans = map[uuid.UUID]mirrors.AwaitedPlan{originID: {ID: mirrors.PlanID(movesMain), Commands: movesMain, CheckedAt: f.mirrorStore.Now}}
+		return document
+	}
+}
+
+// TestMirrorsSync reads a mirror's plan and makes mirrors due, confirming the plans waiting ones wait on.
+func TestMirrorsSync(t *testing.T) {
+	planID := mirrors.PlanID(movesMain)
+	runOrgCases(t, []orgCase{
+		{name: "read the plan a waiting one waits on, as a Reader", viewer: maxim, document: func(f *orgFixture) string {
+			waitingOnOrigin("updateMirror", ``, ``)(f)
+			return `{ organization(slug: "acme") { repository(slug: "website") { mirror(id: "` + originID.String() + `") { state plan { id changes { ref action fromSHA toSHA } } } } } }`
+		}, want: []string{`"state":"WAITING","plan":{"id":"` + planID + `","changes":[{"ref":"refs/heads/main","action":"MOVE","fromSHA":"` + strings.Repeat("b", 40) + `"`,
+			`{"ref":"refs/tags/v1","action":"DELETE","fromSHA":"` + strings.Repeat("d", 40) + `","toSHA":null}`}},
+		{name: "read the plan of one that waits for none", viewer: maxim, document: func(f *orgFixture) string {
+			f.withMirror()
+			return `{ organization(slug: "acme") { repository(slug: "website") { mirrors { plan { id checkedAt changes { ref } } } } } }`
+		}, want: []string{`"plan":{"id":null,"checkedAt":null,"changes":[]}`}},
+		{name: "confirm a waiting one's plan", viewer: olivia, document: waitingOnOrigin("syncMirror", `, planID: "`+planID+`"`, ` { state sync version }`),
+			want: []string{`"state":"ACTIVE","sync":"PENDING","version":4`}},
+		{name: "confirm a plan it no longer waits on", viewer: olivia, document: waitingOnOrigin("syncMirror", `, planID: "another"`, ` { id }`),
+			wantCode: conflict, wantReason: "mirror.plan_changed"},
+		{name: "sync a waiting one without its plan", viewer: olivia, document: waitingOnOrigin("syncMirror", ``, ` { id }`),
+			wantCode: conflict, wantReason: "mirror.plan_unconfirmed"},
+		{name: "resume a waiting one by its state", viewer: olivia, document: waitingOnOrigin("updateMirror", `, input: {state: ACTIVE}`, ` { id }`),
+			wantCode: conflict, wantReason: "mirror.plan_unconfirmed"},
+		{name: "sync one now", viewer: olivia, document: onOrigin("syncMirror", ``, ` { state sync }`), want: []string{`"state":"ACTIVE","sync":"PENDING"`}},
+		{name: "sync one as a Reader", viewer: maxim, document: onOrigin("syncMirror", ``, ` { id }`), wantCode: forbidden},
 	})
 }

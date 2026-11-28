@@ -1196,9 +1196,11 @@ type MergedHead struct {
 
 // A mirror of a repository: a remote Cobranch keeps equal to it.
 type Mirror struct {
-	ID             string `json:"id"`
-	OrganizationID string `json:"organizationID"`
-	RepositoryID   string `json:"repositoryID"`
+	// What its first sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read.
+	Plan           *MirrorPlan `json:"plan"`
+	ID             string      `json:"id"`
+	OrganizationID string      `json:"organizationID"`
+	RepositoryID   string      `json:"repositoryID"`
 	// Its own principal, which receives its secret.
 	PrincipalID string `json:"principalID"`
 	// The remote, over HTTPS or SSH, without credentials.
@@ -1249,6 +1251,27 @@ type MirrorChange struct {
 	Visibility    *MirrorVisibility `json:"visibility,omitempty"`
 	OnDrift       *MirrorOnDrift    `json:"onDrift,omitempty"`
 	State         *MirrorState      `json:"state,omitempty"`
+}
+
+// What a waiting mirror's first sync would do on its remote, as Cobranch last found it.
+type MirrorPlan struct {
+	// Names what of the remote the plan overwrites, which a confirmation names; null for a mirror that waits for none.
+	ID *string `json:"id,omitempty"`
+	// When Cobranch listed the remote.
+	CheckedAt *time.Time `json:"checkedAt,omitempty"`
+	// What the first sync would do to each branch and tag of the remote, by ref.
+	Changes []*MirrorPlanChange `json:"changes"`
+}
+
+// What a mirror's plan does to one ref of its remote.
+type MirrorPlanChange struct {
+	// The branch's or the tag's full ref, such as refs/heads/main.
+	Ref    string           `json:"ref"`
+	Action MirrorPlanAction `json:"action"`
+	// The commit the remote holds at the ref; null for a create.
+	FromSha *string `json:"fromSHA,omitempty"`
+	// The commit the repository holds at the ref; null for a delete.
+	ToSha *string `json:"toSHA,omitempty"`
 }
 
 // One of an organization's models, of a provider it added, which its agents may run on: what the organization pays per million tokens it reads and writes, from which Cobranch prices each call of it. What a task may spend is its agent's to cap. Amounts are US dollars, as decimals with at most six digits after the point, such as 3.00.
@@ -4124,6 +4147,67 @@ func (e MirrorOnDrift) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// What a mirror's plan does to a ref.
+type MirrorPlanAction string
+
+const (
+	// Adds a ref the remote lacks.
+	MirrorPlanActionCreate MirrorPlanAction = "CREATE"
+	// Takes a ref the remote holds elsewhere to the repository's commit, discarding what only the remote holds there.
+	MirrorPlanActionMove MirrorPlanAction = "MOVE"
+	// Removes a ref the repository doesn't have.
+	MirrorPlanActionDelete MirrorPlanAction = "DELETE"
+)
+
+var AllMirrorPlanAction = []MirrorPlanAction{
+	MirrorPlanActionCreate,
+	MirrorPlanActionMove,
+	MirrorPlanActionDelete,
+}
+
+func (e MirrorPlanAction) IsValid() bool {
+	switch e {
+	case MirrorPlanActionCreate, MirrorPlanActionMove, MirrorPlanActionDelete:
+		return true
+	}
+	return false
+}
+
+func (e MirrorPlanAction) String() string {
+	return string(e)
+}
+
+func (e *MirrorPlanAction) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MirrorPlanAction(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MirrorPlanAction", str)
+	}
+	return nil
+}
+
+func (e MirrorPlanAction) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MirrorPlanAction) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MirrorPlanAction) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Whether a mirror's host keeps everyone but Cobranch from writing to it.
 type MirrorProtection string
 
@@ -4188,18 +4272,21 @@ func (e MirrorProtection) MarshalJSON() ([]byte, error) {
 type MirrorState string
 
 const (
-	MirrorStateActive MirrorState = "ACTIVE"
-	MirrorStatePaused MirrorState = "PAUSED"
+	// Its first sync found a remote that already holds branches or tags it would move or delete, and waits for someone to confirm its plan.
+	MirrorStateWaiting MirrorState = "WAITING"
+	MirrorStateActive  MirrorState = "ACTIVE"
+	MirrorStatePaused  MirrorState = "PAUSED"
 )
 
 var AllMirrorState = []MirrorState{
+	MirrorStateWaiting,
 	MirrorStateActive,
 	MirrorStatePaused,
 }
 
 func (e MirrorState) IsValid() bool {
 	switch e {
-	case MirrorStateActive, MirrorStatePaused:
+	case MirrorStateWaiting, MirrorStateActive, MirrorStatePaused:
 		return true
 	}
 	return false

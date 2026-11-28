@@ -25,6 +25,8 @@ type Store struct {
 	Events       []string
 	Fail         error
 	BeforeChange func()
+	// Plans holds the plan each waiting mirror waits on.
+	Plans map[uuid.UUID]mirrors.AwaitedPlan
 	// Now is the time the store writes.
 	Now time.Time
 }
@@ -160,4 +162,33 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 	s.Mirrors = slices.Delete(s.Mirrors, i, i+1)
 	s.Events = append(s.Events, "mirror.deleted")
 	return nil
+}
+
+// Plan reads the plan the mirror waits on.
+func (s *Store) Plan(_ context.Context, id uuid.UUID) (mirrors.AwaitedPlan, error) {
+	if s.index(id) < 0 {
+		return mirrors.AwaitedPlan{}, mirrors.ErrNotFound
+	}
+	return s.Plans[id], nil
+}
+
+// Sync makes the mirror due, and a waiting one active when planID is its plan's.
+func (s *Store) Sync(_ context.Context, actor uuid.UUID, id uuid.UUID, planID string) (mirrors.Mirror, error) {
+	i := s.index(id)
+	switch {
+	case s.Fail != nil:
+		return mirrors.Mirror{}, s.Fail
+	case i < 0:
+		return mirrors.Mirror{}, mirrors.ErrNotFound
+	case s.Mirrors[i].State == mirrors.StatePaused:
+		return mirrors.Mirror{}, mirrors.ErrPaused
+	case s.Mirrors[i].State == mirrors.StateWaiting && s.Plans[id].ID != planID:
+		return mirrors.Mirror{}, mirrors.ErrPlanChanged
+	}
+	delete(s.Plans, id)
+	m := &s.Mirrors[i]
+	m.State, m.Sync, m.SyncReason, m.UpdatedBy, m.UpdatedAt = mirrors.StateActive, mirrors.SyncPending, "", actor, s.Now
+	m.Version++
+	s.Events = append(s.Events, "mirror.sync_requested")
+	return *m, nil
 }

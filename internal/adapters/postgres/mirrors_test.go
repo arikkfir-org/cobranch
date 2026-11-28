@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -388,5 +389,119 @@ func TestMirrorStoreFinish(t *testing.T) {
 	}
 	if held, err := f.store.Finish(ctx, mirrors.Claimed{Mirror: mirrors.Mirror{ID: uuid.New()}}, mirrors.Outcome{}); err != nil || held {
 		t.Errorf("Finish() of a mirror that is gone = %v, %v", held, err)
+	}
+}
+
+// TestMirrorStorePlan leaves a mirror waiting on its plan, and syncs it once the plan is confirmed.
+func TestMirrorStorePlan(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	if plan, err := f.store.Plan(ctx, m.ID); err != nil || plan.ID != "" || len(plan.Commands) != 0 {
+		t.Errorf("Plan() of a new mirror = %+v, %v, want none", plan, err)
+	}
+	claimed, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found {
+		t.Fatalf("Claim() = %v, %v", found, err)
+	}
+	commands := []mirrors.Command{{Ref: "refs/heads/main", Old: strings.Repeat("b", 40), New: strings.Repeat("a", 40)},
+		{Ref: "refs/heads/next", Old: git.ZeroSHA, New: strings.Repeat("c", 40)}}
+	waits := mirrors.Outcome{Checked: true, Waiting: true, Plan: commands, Reason: "the remote holds history"}
+	if held, err := f.store.Finish(ctx, claimed, waits); err != nil || !held {
+		t.Fatalf("Finish() of a sync that waits = %v, %v", held, err)
+	}
+	got, err := f.store.Get(ctx, m.ID)
+	if err != nil || got.State != mirrors.StateWaiting || got.Sync != mirrors.SyncPending || got.SyncReason != "the remote holds history" || got.CheckedAt.IsZero() {
+		t.Errorf("after a sync that waits, the mirror is %+v, %v", got, err)
+	}
+	if _, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {
+		t.Errorf("Claim() of a waiting mirror = %v, %v, want none", found, err)
+	}
+	plan, err := f.store.Plan(ctx, m.ID)
+	if err != nil || plan.ID != mirrors.PlanID(commands) || !slices.Equal(plan.Commands, commands) || plan.CheckedAt.IsZero() {
+		t.Fatalf("Plan() = %+v, %v, want %v", plan, err, commands)
+	}
+	if _, err := f.store.Sync(ctx, f.olivia, m.ID, "another"); !errors.Is(err, mirrors.ErrPlanChanged) {
+		t.Errorf("Sync() confirming another plan = %v, want ErrPlanChanged", err)
+	}
+	synced, err := f.store.Sync(ctx, f.olivia, m.ID, plan.ID)
+	if err != nil || synced.State != mirrors.StateActive || synced.Sync != mirrors.SyncPending || synced.SyncReason != "" || synced.UpdatedBy != f.olivia {
+		t.Fatalf("Sync() confirming the plan = %+v, %v", synced, err)
+	}
+	if plan, err := f.store.Plan(ctx, m.ID); err != nil || plan.ID != "" {
+		t.Errorf("Plan() of a mirror whose plan is confirmed = %+v, %v, want none", plan, err)
+	}
+	assertConfirmed(t, f, plan.ID)
+}
+
+// assertConfirmed fails t unless the fixture's due mirror is claimed with planID confirmed, a failure included: only
+// the sync that carries the plan out ends its confirmation.
+func assertConfirmed(t *testing.T, f *mirrorFixture, planID string) {
+	t.Helper()
+	ctx := context.Background()
+	confirmed, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found || confirmed.ConfirmedPlanID != planID {
+		t.Fatalf("Claim() after the confirmation = %+v, %v, %v, want it to carry the plan's ID", confirmed, found, err)
+	}
+	if _, err := f.store.Finish(ctx, confirmed, mirrors.Outcome{Reason: "the remote timed out", RetryAt: time.Now().Add(-time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	if again, found, err := f.store.Claim(ctx, time.Minute); err != nil || !found || again.ConfirmedPlanID != planID {
+		t.Errorf("Claim() after a failure = %+v, %v, %v, want the confirmation kept", again, found, err)
+	}
+}
+
+// TestMirrorStoreSync makes mirrors due as a person asks, and forgets the plan of a mirror aimed elsewhere.
+func TestMirrorStoreSync(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	claimed, _, err := f.store.Claim(ctx, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Finish(ctx, claimed, mirrors.Outcome{Reason: "the remote refused the token"}); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.queue(t, m.ID); q.due != nil {
+		t.Fatalf("a failed mirror with no retry is due at %v", q.due)
+	}
+	if synced, err := f.store.Sync(ctx, f.olivia, m.ID, ""); err != nil || synced.Sync != mirrors.SyncPending || synced.SyncReason != "" {
+		t.Errorf("Sync() of a failed mirror = %+v, %v", synced, err)
+	}
+	if q := f.queue(t, m.ID); q.due == nil {
+		t.Error("after Sync(), the mirror is due nothing")
+	}
+	again, _, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || again.Attempts != 0 {
+		t.Fatalf("Claim() after Sync() = %+v, %v, want its failures forgotten", again, err)
+	}
+	commands := []mirrors.Command{{Ref: "refs/heads/main", Old: strings.Repeat("b", 40), New: strings.Repeat("a", 40)}}
+	if _, err := f.store.Finish(ctx, again, mirrors.Outcome{Checked: true, Waiting: true, Plan: commands}); err != nil {
+		t.Fatal(err)
+	}
+	waiting, err := f.store.Get(ctx, m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting.URL = "https://elsewhere.example.com/website.git"
+	aimed, err := f.store.Change(ctx, f.olivia, mirrors.AnyVersion, waiting, mirrors.GrantMade)
+	if err != nil || aimed.State != mirrors.StateActive {
+		t.Fatalf("Change() of a waiting mirror's remote = %+v, %v, want it active", aimed, err)
+	}
+	if plan, err := f.store.Plan(ctx, m.ID); err != nil || plan.ID != "" {
+		t.Errorf("Plan() of a mirror aimed elsewhere = %+v, %v, want none", plan, err)
+	}
+	aimed.State = mirrors.StatePaused
+	if _, err := f.store.Change(ctx, f.olivia, mirrors.AnyVersion, aimed, mirrors.GrantKept); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Sync(ctx, f.olivia, m.ID, ""); !errors.Is(err, mirrors.ErrPaused) {
+		t.Errorf("Sync() of a paused mirror = %v, want ErrPaused", err)
+	}
+	if _, err := f.store.Sync(ctx, f.olivia, uuid.New(), ""); !errors.Is(err, mirrors.ErrNotFound) {
+		t.Errorf("Sync() of a mirror that is gone = %v, want ErrNotFound", err)
 	}
 }

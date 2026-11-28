@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -432,5 +433,87 @@ func TestFollowMirrors(t *testing.T) {
 	notifier.Wake(f.acme)
 	if after := next(); len(after) != 1 || after[0].State != mirrors.StatePaused {
 		t.Errorf("after it was paused elsewhere = %+v, want it paused", after)
+	}
+}
+
+// waiting leaves the fixture's mirror waiting on a plan that moves main, and returns the plan.
+func (f *fixture) waiting() mirrors.AwaitedPlan {
+	commands := []mirrors.Command{{Ref: "refs/heads/main", Old: strings.Repeat("b", 40), New: strings.Repeat("a", 40)}}
+	plan := mirrors.AwaitedPlan{ID: mirrors.PlanID(commands), Commands: commands, CheckedAt: f.store.Now}
+	f.store.Mirrors[0].State, f.store.Mirrors[0].Sync = mirrors.StateWaiting, mirrors.SyncPending
+	f.store.Plans = map[uuid.UUID]mirrors.AwaitedPlan{f.origin.ID: plan}
+	return plan
+}
+
+// TestSyncMirror makes mirrors due, confirming the plans waiting ones wait on.
+func TestSyncMirror(t *testing.T) {
+	tests := []struct {
+		name    string
+		viewer  func(*fixture) mirrors.Viewer
+		state   mirrors.State
+		planID  func(mirrors.AwaitedPlan) string
+		wantErr error
+	}{
+		{name: "a Maintainer syncs an active mirror now", viewer: func(f *fixture) mirrors.Viewer { return f.max }, state: mirrors.StateActive},
+		{name: "a Maintainer confirms a waiting mirror's plan", viewer: func(f *fixture) mirrors.Viewer { return f.max }, state: mirrors.StateWaiting,
+			planID: func(p mirrors.AwaitedPlan) string { return p.ID }},
+		{name: "a waiting mirror syncs with no plan confirmed", viewer: func(f *fixture) mirrors.Viewer { return f.max }, state: mirrors.StateWaiting,
+			wantErr: mirrors.ErrUnconfirmed},
+		{name: "a waiting mirror's plan changed since it was read", viewer: func(f *fixture) mirrors.Viewer { return f.max }, state: mirrors.StateWaiting,
+			planID: func(mirrors.AwaitedPlan) string { return "another" }, wantErr: mirrors.ErrPlanChanged},
+		{name: "a paused mirror stays paused", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, state: mirrors.StatePaused, wantErr: mirrors.ErrPaused},
+		{name: "a Reader may not", viewer: func(f *fixture) mirrors.Viewer { return f.gwen }, state: mirrors.StateActive, wantErr: auth.ErrForbidden},
+		{name: "a stranger finds no repository", viewer: func(f *fixture) mirrors.Viewer { return f.nia }, state: mirrors.StateActive, wantErr: mirrors.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			plan := f.waiting()
+			f.store.Mirrors[0].State = tt.state
+			planID := ""
+			if tt.planID != nil {
+				planID = tt.planID(plan)
+			}
+			got, err := f.service.Sync(t.Context(), tt.viewer(f), f.acme, f.website, f.origin.ID, planID)
+			assertErr(t, err, tt.wantErr)
+			if tt.wantErr == nil && (got.State != mirrors.StateActive || got.Sync != mirrors.SyncPending || !got.CredentialGranted) {
+				t.Errorf("Sync() = %+v, want it active and pending", got)
+			}
+			if kept, _ := f.store.Get(t.Context(), f.origin.ID); tt.wantErr != nil && kept.State != tt.state {
+				t.Errorf("after a refused Sync(), the mirror is %s, want %s", kept.State, tt.state)
+			}
+		})
+	}
+}
+
+// TestMirrorPlan reads the plan a mirror waits on, and holds a waiting mirror to its confirmation.
+func TestMirrorPlan(t *testing.T) {
+	f := newFixture(t)
+	if plan, err := f.service.Plan(t.Context(), f.gwen, f.acme, f.website, f.origin.ID); err != nil || plan.ID != "" || len(plan.Commands) != 0 {
+		t.Errorf("Plan() of a mirror that waits for none = %+v, %v", plan, err)
+	}
+	want := f.waiting()
+	if plan, err := f.service.Plan(t.Context(), f.gwen, f.acme, f.website, f.origin.ID); err != nil || plan.ID != want.ID || len(plan.Commands) != 1 {
+		t.Errorf("Plan() as a Reader = %+v, %v, want %+v", plan, err, want)
+	}
+	_, err := f.service.Plan(t.Context(), f.nia, f.acme, f.website, f.origin.ID)
+	assertErr(t, err, mirrors.ErrNotFound)
+	_, err = f.service.Plan(t.Context(), f.olivia, f.acme, f.docs, f.origin.ID)
+	assertErr(t, err, mirrors.ErrNotFound)
+	active, waiting, paused := mirrors.StateActive, mirrors.StateWaiting, mirrors.StatePaused
+	_, err = f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{State: &active})
+	assertErr(t, err, mirrors.ErrUnconfirmed)
+	var invalid *orgs.ValidationError
+	if _, err = f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{State: &waiting}); !errors.As(err, &invalid) {
+		t.Errorf("Change() to waiting = %v, want it refused as invalid", err)
+	}
+	onDrift := mirrors.OnDriftPause
+	if got, err := f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{OnDrift: &onDrift}); err != nil ||
+		got.State != mirrors.StateWaiting {
+		t.Errorf("Change() of a waiting mirror's drift = %+v, %v, want it still waiting", got, err)
+	}
+	if got, err := f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{State: &paused}); err != nil ||
+		got.State != mirrors.StatePaused {
+		t.Errorf("Change() of a waiting mirror to paused = %+v, %v", got, err)
 	}
 }

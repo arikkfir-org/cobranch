@@ -315,8 +315,8 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 
 | Where | What |
 | --- | --- |
-| REST | `GET`, `POST …/repos/{repo}/mirrors`; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what the next sync would create, move and delete on the remote, changing nothing; `POST …/mirrors/{id}/syncs` (202, the sync's `Location`); `GET …/mirrors/{id}/syncs`, each sync's result and drift |
-| GraphQL | `repository.mirrors` and `repository.mirror`, with their syncs, and the mutations that add, change and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
+| REST | `GET`, `POST …/repos/{repo}/mirrors`; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what a waiting mirror's first sync would create, move and delete on the remote, as the worker last found it, changing nothing; `POST …/mirrors/{id}/syncs` (202, the mirror's `Location`), Sync now, which for a waiting mirror takes `planID`, the plan it confirms; `GET …/mirrors/{id}/syncs`, each sync's result and drift, with the history |
+| GraphQL | `repository.mirrors` and `repository.mirror`, each with its `plan`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
 | Events | `mirror.synced`, `mirror.drifted`, `mirror.failed`, in the activity view and the audit trail |
 | Metrics | Lag behind the repository, syncs by result, drift found; an alert for a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
@@ -327,7 +327,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 
 | Table | Change |
 | --- | --- |
-| `mirrors` | New: `id`, `org_id`, `repo_id`, `principal_id`, `url`, `host` (`git`, `github`), `username`, `secret_id` (none for GitHub), `github_installation_id`, `ssh_host_key`, `visibility` (`private`, `public`), `on_drift` (`repair`, `pause`), `ca_certificate`, `state` (`waiting` for its first sync to be confirmed, `active`, `paused`, `deleting`), `wanted_generation`, `synced_generation`, `due_at`, `lease_until`, `attempts`, `sync` (pending, syncing, in sync, failed) and `protection` (enforced, unverified, broken) with their reasons, `remote_refs` (what the last sync left), `checked_at`, `version`; policy `organization`, trigger `audit()` without `remote_refs` |
+| `mirrors` | New: `id`, `org_id`, `repo_id`, `principal_id`, `url`, `host` (`git`, `github`), `username`, `secret_id` (none for GitHub), `github_installation_id`, `ssh_host_key`, `visibility` (`private`, `public`), `on_drift` (`repair`, `pause`), `ca_certificate`, `state` (`waiting` for its first sync to be confirmed, `active`, `paused`, `deleting`), `plan`, `plan_id` and `confirmed_plan_id` (what a waiting mirror would do, what of the remote that overwrites, and the plan someone confirmed), `wanted_generation`, `synced_generation`, `due_at`, `lease_until`, `attempts`, `sync` (pending, syncing, in sync, failed) and `protection` (enforced, unverified, broken) with their reasons, `remote_refs` (what the last sync left), `checked_at`, `version`; policy `organization`, trigger `audit()` without `remote_refs` |
 | `mirror_syncs` | New: `id`, `org_id`, `mirror_id`, trigger, generation, started and finished, refs created, moved and deleted, drift found (ref, expected, found), result and reason; kept 30 days |
 | `principals` | Kind `mirror` |
 | `roles` | `repo.mirrors.manage`, in Maintainer |
@@ -414,6 +414,11 @@ hosting, principals, jobs (secrets) and architecture designs are corrected by th
 - **For a remote that already holds history,** the mirror waits. Its plan lists every ref the first sync would move or
   delete; someone with `repo.mirrors.manage` confirms it, in the Console or through the API, and only then does the
   first sync make the remote the repository. An empty remote syncs at once.
+- **A confirmation names what it overwrites.** A plan's ID is a hash of the refs it would move or delete, each at what
+  the remote holds. The first sync carries a confirmed plan out only while its own plan has that ID: what the repository
+  gains meanwhile changes nothing, and a remote that changed there leaves the mirror waiting again, with the new plan.
+  The worker computes the plan, since nothing else reaches a remote, so the API answers it as of the worker's last
+  listing.
 
 ## Settled questions
 

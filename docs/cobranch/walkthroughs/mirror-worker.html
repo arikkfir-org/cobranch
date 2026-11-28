@@ -38,7 +38,7 @@
     <li><b>The plan is ref commands</b> over every ref of the remote but those its host reserves (a plain Git remote reserves none, so a ref someone else created there is deleted): a create, a move or a delete each, with <code>--force-with-lease</code> at the value the listing found and no <code>+</code>, which would override the lease.</li>
     <li><b>The push is checked.</b> The worker lists the remote again, and only a remote that holds exactly what was pushed counts as in sync.</li>
     <li><b>A failure is the mirror's own.</b> The remote's refusal becomes the mirror's reason, in words for whoever manages it; anything else is logged and named no further. The next attempt waits longer after each failure, up to a cap.</li>
-    <li><b>A first sync never overwrites.</b> Onto a remote that already holds branches or tags it would move or delete, it fails and waits for a person.</li>
+    <li><b>A first sync never overwrites unasked.</b> Onto a remote that already holds branches or tags it would move or delete, it leaves the mirror waiting, with its plan. Someone confirms the plan by its ID, a hash of what it overwrites, and the next sync carries it out only if its own plan still has that ID.</li>
   </ul>
 </section>
 

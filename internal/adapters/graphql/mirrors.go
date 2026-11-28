@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
 )
 
@@ -18,6 +19,28 @@ type Mirrors interface {
 	Create(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, in mirrors.Input) (mirrors.Mirror, error)
 	Change(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64, p mirrors.Patch) (mirrors.Mirror, error)
 	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
+	Plan(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.AwaitedPlan, error)
+	Sync(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, planID string) (mirrors.Mirror, error)
+}
+
+// mirrorPlan is plan as the API shows it.
+func mirrorPlan(plan mirrors.AwaitedPlan) *MirrorPlan {
+	out := &MirrorPlan{Changes: make([]*MirrorPlanChange, 0, len(plan.Commands))}
+	if plan.ID != "" {
+		checkedAt := plan.CheckedAt.UTC()
+		out.ID, out.CheckedAt = &plan.ID, &checkedAt
+	}
+	for _, c := range plan.Commands {
+		change := &MirrorPlanChange{Ref: c.Ref, Action: MirrorPlanActionMove, FromSha: &c.Old, ToSha: &c.New}
+		switch git.ZeroSHA {
+		case c.Old:
+			change.Action, change.FromSha = MirrorPlanActionCreate, nil
+		case c.New:
+			change.Action, change.ToSha = MirrorPlanActionDelete, nil
+		}
+		out.Changes = append(out.Changes, change)
+	}
+	return out
 }
 
 // mirror is m as the API shows it.
@@ -78,6 +101,12 @@ func mirrorFail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, conflict, "precondition.failed", "the mirror changed since you read it: read it again")
 	case errors.Is(err, mirrors.ErrURLTaken):
 		return refuse(ctx, conflict, "mirror.url_taken", "the repository already has a mirror on this remote")
+	case errors.Is(err, mirrors.ErrPaused):
+		return refuse(ctx, conflict, "mirror.paused", "the mirror is paused: resume it, and it syncs")
+	case errors.Is(err, mirrors.ErrUnconfirmed):
+		return refuse(ctx, conflict, "mirror.plan_unconfirmed", "the mirror waits for its plan to be confirmed: read the plan and name its ID")
+	case errors.Is(err, mirrors.ErrPlanChanged):
+		return refuse(ctx, conflict, "mirror.plan_changed", "the mirror's plan changed since you read it: read it again")
 	case errors.Is(err, mirrors.ErrTooMany):
 		return refuse(ctx, conflict, "mirror.too_many", "a repository keeps at most "+strconv.Itoa(mirrors.MaxPerRepository)+" mirrors")
 	}

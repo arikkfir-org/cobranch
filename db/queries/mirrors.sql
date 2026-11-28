@@ -44,9 +44,14 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 -- what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
 -- One on another remote also forgets what its last sync and inspection said of the remote it left.
 -- A stale or paused one also drops the lease of a sync in flight, whose result is then of a mirror that no longer is.
+-- A stale one forgets its plan and the one confirmed, which were of the remote it left, and waits no longer.
 -- name: ChangeMirror :one
 UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secret_id)::uuid, ssh_host_key = sqlc.narg(ssh_host_key),
-    ca_certificate = sqlc.narg(ca_certificate), visibility = @visibility, on_drift = @on_drift, state = @state,
+    ca_certificate = sqlc.narg(ca_certificate), visibility = @visibility, on_drift = @on_drift,
+    state = CASE WHEN @stale::bool AND @state::text = 'waiting' THEN 'active' ELSE @state END,
+    plan = CASE WHEN @stale::bool THEN NULL ELSE plan END,
+    plan_id = CASE WHEN @stale::bool THEN NULL ELSE plan_id END,
+    confirmed_plan_id = CASE WHEN @stale::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN @stale::bool THEN 0 ELSE synced_generation END,
     due_at = CASE WHEN @state::text = 'paused' THEN NULL
                   WHEN @stale::bool OR (state = 'paused' AND wanted_generation > synced_generation) THEN now()
@@ -98,16 +103,23 @@ WHERE id = (
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
-    wanted_generation, synced_generation, attempts, lease_until;
+    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id;
 
 -- FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
 -- carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
--- one that failed is due again at retry_at, or not at all without one, until someone changes it.
+-- one that failed is due again at retry_at, or not at all without one, until someone changes it. One that found a
+-- remote whose history its first sync would overwrite leaves the mirror waiting, with its plan, due nothing until
+-- someone confirms it.
 -- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
+    state = CASE WHEN @waiting::bool THEN 'waiting' ELSE state END,
+    plan = CASE WHEN @waiting::bool THEN sqlc.narg(plan)::jsonb ELSE NULL END,
+    plan_id = CASE WHEN @waiting::bool THEN sqlc.narg(plan_id)::text ELSE NULL END,
+    confirmed_plan_id = CASE WHEN @synced::bool OR @waiting::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN @synced::bool THEN @generation::bigint ELSE synced_generation END,
-    attempts = CASE WHEN @synced::bool THEN 0 ELSE attempts + 1 END,
-    sync = CASE WHEN NOT @synced::bool THEN 'failed' WHEN wanted_generation > @generation::bigint THEN 'pending' ELSE 'in_sync' END,
+    attempts = CASE WHEN @synced::bool OR @waiting::bool THEN 0 ELSE attempts + 1 END,
+    sync = CASE WHEN @waiting::bool THEN 'pending' WHEN NOT @synced::bool THEN 'failed'
+                WHEN wanted_generation > @generation::bigint THEN 'pending' ELSE 'in_sync' END,
     sync_reason = sqlc.narg(reason),
     synced_at = CASE WHEN @synced::bool THEN now() ELSE synced_at END,
     checked_at = CASE WHEN @checked::bool THEN now() ELSE checked_at END,
@@ -115,3 +127,21 @@ UPDATE mirrors SET lease_until = NULL,
                   WHEN @synced::bool THEN NULL
                   ELSE sqlc.narg(retry_at)::timestamptz END
 WHERE id = @id AND lease_until = @lease_until;
+
+-- MirrorPlan reads what a mirror's first sync waits to do on its remote, as the worker last found it.
+-- name: MirrorPlan :one
+SELECT plan, plan_id, checked_at FROM mirrors WHERE id = $1;
+
+-- SyncMirror makes a mirror due at once, as a person asks: an active one, or a waiting one whose plan they confirm by
+-- its ID, which the mirror then carries out. It answers no row for a paused mirror, or a plan that is no longer the
+-- mirror's.
+-- name: SyncMirror :one
+UPDATE mirrors SET state = 'active', due_at = now(), attempts = 0,
+    confirmed_plan_id = CASE WHEN state = 'waiting' THEN plan_id ELSE confirmed_plan_id END,
+    plan = NULL, plan_id = NULL,
+    sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
+    sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END,
+    updated_by = @actor_id::uuid, updated_at = now()
+WHERE id = @id AND (state = 'active' OR (state = 'waiting' AND plan_id = sqlc.narg(plan_id)::text))
+RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;

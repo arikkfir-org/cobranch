@@ -197,6 +197,49 @@ func (s *Service) Get(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID
 	return s.mirror(ctx, orgID, repoID, id)
 }
 
+// Plan answers what the mirror's first sync waits to do on its remote, empty for a mirror that waits for none; it
+// takes repo.read.
+func (s *Service) Plan(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID) (_ AwaitedPlan, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Plan", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	if _, err := s.read(ctx, v, repoID); err != nil {
+		return AwaitedPlan{}, err
+	}
+	if _, err := s.mirror(ctx, orgID, repoID, id); err != nil {
+		return AwaitedPlan{}, err
+	}
+	plan, err := s.store.Plan(ctx, id)
+	return plan, wrap("reading the mirror's plan", err)
+}
+
+// Sync makes the mirror due at once; it takes repo.mirrors.manage. A waiting mirror syncs only with planID, the plan
+// v confirms: it then carries that plan out, unless its remote changed what the plan would overwrite, which leaves it
+// waiting again. A paused mirror stays paused: ErrPaused.
+func (s *Service) Sync(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, planID string) (_ Mirror, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Sync", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	if _, err := s.manage(ctx, v, repoID); err != nil {
+		return Mirror{}, err
+	}
+	target, err := s.mirror(ctx, orgID, repoID, id)
+	switch {
+	case err != nil:
+		return Mirror{}, err
+	case target.State == StatePaused:
+		return Mirror{}, ErrPaused
+	case target.State == StateWaiting && planID == "":
+		return Mirror{}, ErrUnconfirmed
+	}
+	synced, err := s.store.Sync(ctx, v.ID, id, planID)
+	if err != nil {
+		return Mirror{}, wrap("making the mirror due", err)
+	}
+	synced.CredentialGranted, err = s.granted(ctx, synced)
+	return synced, err
+}
+
 // Create adds a mirror to the repository, due its first sync at once; it takes repo.mirrors.manage, and repo.manage
 // too for a public remote. Its principal receives its secret when v may grant it, org.grants.manage and secrets.read
 // on the secret; otherwise the mirror waits, saying so, until someone who may grants its principal Secret reader.
@@ -298,8 +341,13 @@ func (s *Service) change(ctx context.Context, v Viewer, permissions []string, ta
 		version = before.Version
 	}
 	after, err := Validate(patched(before, p))
-	if err != nil {
+	switch {
+	case err != nil:
 		return Mirror{}, err
+	case p.State != nil && *p.State == StateWaiting:
+		return Mirror{}, invalid("state", "mirror.state_invalid", "a mirror is set active or paused")
+	case before.State == StateWaiting && after.State == StateActive && Aimed(before, after):
+		return Mirror{}, ErrUnconfirmed
 	}
 	if after.Visibility != before.Visibility {
 		if err := publishes(after, permissions); err != nil {
@@ -354,7 +402,8 @@ func wrap(what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged), errors.Is(err, ErrPaused),
+		errors.Is(err, ErrUnconfirmed), errors.Is(err, ErrPlanChanged):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

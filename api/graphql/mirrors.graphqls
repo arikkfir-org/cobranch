@@ -15,6 +15,8 @@ extend type Mutation {
   updateMirror(organizationID: ID!, repositoryID: ID!, id: ID!, input: MirrorChange!, expectedVersion: Int): Mirror!
   "Deletes a mirror, its principal and the grants it holds, and answers true; takes repo.mirrors.manage on its repository. The remote keeps what it holds. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
   deleteMirror(organizationID: ID!, repositoryID: ID!, id: ID!, expectedVersion: Int): Boolean!
+  "Makes a mirror due a sync at once; takes repo.mirrors.manage on its repository. A waiting mirror takes planID, the ID of the plan the viewer read and confirms, and then carries it out, moving and deleting what it lists on the remote; one whose plan changed meanwhile is refused (CONFLICT, mirror.plan_changed), one named no plan too (CONFLICT, mirror.plan_unconfirmed), and a paused one too (CONFLICT, mirror.paused)."
+  syncMirror(organizationID: ID!, repositoryID: ID!, id: ID!, planID: ID): Mirror!
 }
 
 "The kind of host a mirror's remote is on."
@@ -39,6 +41,8 @@ enum MirrorOnDrift {
 
 "Whether a mirror syncs."
 enum MirrorState {
+  "Its first sync found a remote that already holds branches or tags it would move or delete, and waits for someone to confirm its plan."
+  WAITING
   ACTIVE
   PAUSED
 }
@@ -62,8 +66,41 @@ enum MirrorProtection {
   BROKEN
 }
 
+"What a waiting mirror's first sync would do on its remote, as Cobranch last found it."
+type MirrorPlan {
+  "Names what of the remote the plan overwrites, which a confirmation names; null for a mirror that waits for none."
+  id: ID
+  "When Cobranch listed the remote."
+  checkedAt: Time
+  "What the first sync would do to each branch and tag of the remote, by ref."
+  changes: [MirrorPlanChange!]!
+}
+
+"What a mirror's plan does to one ref of its remote."
+type MirrorPlanChange {
+  "The branch's or the tag's full ref, such as refs/heads/main."
+  ref: String!
+  action: MirrorPlanAction!
+  "The commit the remote holds at the ref; null for a create."
+  fromSHA: String
+  "The commit the repository holds at the ref; null for a delete."
+  toSHA: String
+}
+
+"What a mirror's plan does to a ref."
+enum MirrorPlanAction {
+  "Adds a ref the remote lacks."
+  CREATE
+  "Takes a ref the remote holds elsewhere to the repository's commit, discarding what only the remote holds there."
+  MOVE
+  "Removes a ref the repository doesn't have."
+  DELETE
+}
+
 "A mirror of a repository: a remote Cobranch keeps equal to it."
 type Mirror {
+  "What its first sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read."
+  plan: MirrorPlan!
   id: ID!
   organizationID: ID!
   repositoryID: ID!

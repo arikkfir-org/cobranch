@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
 )
 
@@ -22,6 +23,8 @@ type Mirrors interface {
 	Create(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, in mirrors.Input) (mirrors.Mirror, error)
 	Change(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64, p mirrors.Patch) (mirrors.Mirror, error)
 	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
+	Plan(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.AwaitedPlan, error)
+	Sync(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, planID string) (mirrors.Mirror, error)
 }
 
 // mirror is m as the API shows it.
@@ -69,6 +72,12 @@ func mirrorFail(err error, kind string) error {
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The mirror changed since you read it: read it again.")
 	case errors.Is(err, mirrors.ErrURLTaken):
 		return refuse(http.StatusConflict, "mirror.url_taken", "The repository already has a mirror on this remote.")
+	case errors.Is(err, mirrors.ErrPaused):
+		return refuse(http.StatusConflict, "mirror.paused", "The mirror is paused: resume it, and it syncs.")
+	case errors.Is(err, mirrors.ErrUnconfirmed):
+		return refuse(http.StatusConflict, "mirror.plan_unconfirmed", "The mirror waits for its plan to be confirmed: read the plan and name its ID.")
+	case errors.Is(err, mirrors.ErrPlanChanged):
+		return refuse(http.StatusConflict, "mirror.plan_changed", "The mirror's plan changed since you read it: read it again.")
 	case errors.Is(err, mirrors.ErrTooMany):
 		return refuse(http.StatusConflict, "mirror.too_many", "A repository keeps at most "+strconv.Itoa(mirrors.MaxPerRepository)+" mirrors.")
 	}
@@ -212,4 +221,69 @@ func (a api) DeleteMirror(ctx context.Context, req DeleteMirrorRequestObject) (D
 		return nil, mirrorFail(err, "mirror")
 	}
 	return DeleteMirror204Response{}, nil
+}
+
+// mirrorPlan is plan as the API shows it.
+func mirrorPlan(plan mirrors.AwaitedPlan) MirrorPlan {
+	out := MirrorPlan{Changes: make([]MirrorPlanChange, 0, len(plan.Commands))}
+	if plan.ID != "" {
+		checkedAt := plan.CheckedAt.UTC()
+		out.Id, out.CheckedAt = &plan.ID, &checkedAt
+	}
+	for _, c := range plan.Commands {
+		change := MirrorPlanChange{Ref: c.Ref, Action: Move, FromSHA: &c.Old, ToSHA: &c.New}
+		switch git.ZeroSHA {
+		case c.Old:
+			change.Action, change.FromSHA = Create, nil
+		case c.New:
+			change.Action, change.ToSHA = Delete, nil
+		}
+		out.Changes = append(out.Changes, change)
+	}
+	return out
+}
+
+// GetMirrorPlan answers what a waiting mirror's first sync would do on its remote, or 304 while the caller holds it.
+func (a api) GetMirrorPlan(ctx context.Context, req GetMirrorPlanRequestObject) (GetMirrorPlanResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := a.mirrors.Plan(ctx, v, repo.OrgID, repo.ID, req.Id)
+	if err != nil {
+		return nil, mirrorFail(err, "mirror")
+	}
+	tag := `"none"`
+	if plan.ID != "" {
+		tag = `"` + plan.ID + "-" + strconv.FormatInt(plan.CheckedAt.UnixMicro(), 10) + `"`
+	}
+	if matches(req.Params.IfNoneMatch, tag) {
+		return GetMirrorPlan304Response{Headers: GetMirrorPlan304ResponseHeaders{ETag: tag}}, nil
+	}
+	return GetMirrorPlan200JSONResponse{Body: mirrorPlan(plan), Headers: GetMirrorPlan200ResponseHeaders{ETag: tag}}, nil
+}
+
+// SyncMirror makes a mirror due a sync at once, confirming the plan a waiting one waits on.
+func (a api) SyncMirror(ctx context.Context, req SyncMirrorRequestObject) (SyncMirrorResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	planID := ""
+	if req.Body != nil {
+		planID = orEmpty(req.Body.PlanID)
+	}
+	m, err := a.mirrors.Sync(ctx, v, repo.OrgID, repo.ID, req.Id, planID)
+	if err != nil {
+		return nil, mirrorFail(err, "mirror")
+	}
+	return SyncMirror202JSONResponse{Body: mirror(m), Headers: SyncMirror202ResponseHeaders{ETag: mirrorTag(m), Location: mirrorLocation(req.Org, req.Repo, m)}}, nil
 }
