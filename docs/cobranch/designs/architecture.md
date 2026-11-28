@@ -149,7 +149,7 @@ come from the cloud’s workload identity or a Secret. The chart never rotates t
 applies SQL and Go migrations by their numbers (goose runs both), and also any it lacks below the highest it has, since
 parallel pull requests merge in any order; every release's migrations are compatible with the release before it: they
 keep everything its pods read, so those pods keep working while the new ones roll out, and rolling back one release
-needs no down migration. The [Helm chart](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8) decides how the Job runs
+needs no down migration. The one exception is migration 00079, which renames columns in place so that they say what they hold: from that migration until its release's pods replace them, the previous release's pods fail their queries on those columns, and rolling that release back needs 00079's down migration first. The [Helm chart](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8) decides how the Job runs
 first, under Helm and Argo CD alike.
 
 **A migration Job runs before the new pods; old pods keep working**
@@ -584,7 +584,7 @@ design, and settled the open questions.
 | Day-one events: the four, plus `tag.pushed`, `review.submitted` and `annotation.changed` | Decided on 2026-10-27 | Agreed |
 | One Go binary for every workload; internal calls are HTTP with JSON | One version everywhere, one type per call | Agreed |
 | The Auth, GraphQL, REST and Admin servers are workloads of their own, routed by the operator under one parent domain | The operator routes, scales and exposes each surface on its own | Changed |
-| A `cobranch migrate` Job runs SQL and Go migrations compatible with the previous release, before the servers roll out; pods never migrate | No race to migrate at startup, and the old release keeps working | Changed |
+| A `cobranch migrate` Job runs SQL and Go migrations compatible with the previous release, before the servers roll out; pods never migrate | No race to migrate at startup, and the old release keeps working; migration 00079, which renames columns in place, is the one exception | Changed |
 | REST is the SDKs' surface, GraphQL the Console's, a separate Admin API the Back-office's | Each where its tooling is strongest; admin permissions at any scope | Changed |
 | Each organization's jobs and, for now, agent pods run in a namespace of their own: no ingress, egress to the internet, DNS and the installation's servers only | A job or agent reaches nothing in the cluster that another organization uses | Changed |
 | Cron triggers come from the default branch's `/cobranch.yaml` only | A branch cannot schedule work | Agreed |
