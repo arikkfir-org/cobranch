@@ -1196,7 +1196,7 @@ type MergedHead struct {
 
 // A mirror of a repository: a remote Cobranch keeps equal to it.
 type Mirror struct {
-	// What its first sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read.
+	// What its sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read.
 	Plan           *MirrorPlan `json:"plan"`
 	ID             string      `json:"id"`
 	OrganizationID string      `json:"organizationID"`
@@ -1253,19 +1253,19 @@ type MirrorChange struct {
 	State         *MirrorState      `json:"state,omitempty"`
 }
 
-// What a waiting mirror's first sync would do on its remote, as Cobranch last found it.
+// What a waiting mirror's sync would do on its remote, as Cobranch last found it: its first sync, or the repair of a mirror that pauses on drift.
 type MirrorPlan struct {
 	// Names what of the remote the plan overwrites, which a confirmation names; null for a mirror that waits for none.
 	ID *string `json:"id,omitempty"`
 	// When Cobranch listed the remote.
 	CheckedAt *time.Time `json:"checkedAt,omitempty"`
-	// What the first sync would do to each branch and tag of the remote, by ref.
+	// What the sync would do to each ref of the remote.
 	Changes []*MirrorPlanChange `json:"changes"`
 }
 
 // What a mirror's plan does to one ref of its remote.
 type MirrorPlanChange struct {
-	// The branch's or the tag's full ref, such as refs/heads/main.
+	// The ref's full name, such as refs/heads/main.
 	Ref    string           `json:"ref"`
 	Action MirrorPlanAction `json:"action"`
 	// The commit the remote holds at the ref; null for a create.
@@ -4272,7 +4272,7 @@ func (e MirrorProtection) MarshalJSON() ([]byte, error) {
 type MirrorState string
 
 const (
-	// Its first sync found a remote that already holds refs it would move or delete, and waits for someone to confirm its plan.
+	// Its first sync found a remote that already holds refs it would move or delete, or, set to pause on drift, a sync found what someone else wrote there: it waits for someone to confirm its plan.
 	MirrorStateWaiting MirrorState = "WAITING"
 	MirrorStateActive  MirrorState = "ACTIVE"
 	MirrorStatePaused  MirrorState = "PAUSED"

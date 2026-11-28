@@ -64,8 +64,10 @@ type syncFixture struct {
 	remote           []git.Ref
 	listErr, pushErr error
 	keeps            bool
-	pushed           [][]mirrors.Command
-	target           mirrors.Target
+	// afterPush, when set, is what the remote holds once a push was tried, whatever came of it.
+	afterPush []git.Ref
+	pushed    [][]mirrors.Command
+	target    mirrors.Target
 }
 
 func (f *syncFixture) Claim(context.Context, time.Duration) (mirrors.Claimed, bool, error) {
@@ -100,6 +102,10 @@ func (f *syncFixture) List(_ context.Context, t mirrors.Target) ([]git.Ref, erro
 
 func (f *syncFixture) Push(_ context.Context, _ mirrors.Target, _ uuid.UUID, snapshot git.Snapshot, commands []mirrors.Command) error {
 	f.pushed = append(f.pushed, commands)
+	if f.afterPush != nil {
+		f.remote = f.afterPush
+		return f.pushErr
+	}
 	if f.pushErr == nil && !f.keeps {
 		f.remote = snapshot.Refs
 	}
@@ -159,17 +165,19 @@ func syncCases() []syncCase {
 	}
 }
 
-// assertRetry fails t unless a sync that started at before is due again at retryAt as tt wants: after its wait, at
+// assertRetry fails t unless a sync that started at before is due again at dueAt as tt wants: after its wait, at
 // once, or never.
-func assertRetry(t *testing.T, tt syncCase, before, retryAt time.Time) {
+func assertRetry(t *testing.T, tt syncCase, before, dueAt time.Time) {
 	t.Helper()
-	switch wait := retryAt.Sub(before); {
+	switch wait := dueAt.Sub(before); {
 	case tt.wantRetry > 0 && (wait < tt.wantRetry || wait > tt.wantRetry+time.Minute):
 		t.Errorf("the sync is due again after %s, want %s", wait, tt.wantRetry)
-	case tt.wantAtOnce && (retryAt.IsZero() || wait > time.Minute):
-		t.Errorf("the sync is due again at %s, want at once", retryAt)
-	case tt.wantRetry == 0 && !tt.wantAtOnce && !retryAt.IsZero():
-		t.Errorf("the sync is due again at %s, want it left until someone changes the mirror", retryAt)
+	case tt.wantAtOnce && (dueAt.IsZero() || wait > time.Minute):
+		t.Errorf("the sync is due again at %s, want at once", dueAt)
+	case tt.want.Synced && (wait < 9*time.Minute || wait > 12*time.Minute):
+		t.Errorf("the mirror's next check is due after %s, want the reconcile interval of ten minutes, a tenth more or less", wait)
+	case tt.wantRetry == 0 && !tt.wantAtOnce && !tt.want.Synced && !dueAt.IsZero():
+		t.Errorf("the sync is due again at %s, want it left until someone changes the mirror", dueAt)
 	}
 }
 
@@ -182,19 +190,20 @@ func TestSyncerProcess(t *testing.T) {
 			if tt.set != nil {
 				tt.set(f)
 			}
-			syncer := mirrors.NewSyncer(f, f, f, f, mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour})
+			syncer := mirrors.NewSyncer(f, f, f, f, mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour,
+				ReconcileInterval: 10 * time.Minute})
 			before := time.Now()
 			processed, err := syncer.Process(t.Context())
 			if err != nil || !processed || len(f.finished) != 1 {
 				t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
 			}
 			got := f.finished[0]
-			retryAt := got.RetryAt
-			got.RetryAt = time.Time{}
+			dueAt := got.DueAt
+			got.DueAt, got.StartedAt, got.Pushed, got.RemoteRefs = time.Time{}, time.Time{}, nil, nil
 			if !reflect.DeepEqual(got, tt.want) || (len(f.pushed) > 0) != tt.wantPush {
 				t.Errorf("the sync ended %+v after pushes %v, want %+v", got, f.pushed, tt.want)
 			}
-			assertRetry(t, tt, before, retryAt)
+			assertRetry(t, tt, before, dueAt)
 			if got.Checked && (f.target.URL != "https://git.example.com/w.git" || string(f.target.Credential) != "token" || f.target.CACertificate != "ca") {
 				t.Errorf("the remote was reached as %+v", f.target)
 			}
@@ -211,5 +220,110 @@ func TestSyncerProcessNothingDue(t *testing.T) {
 	f.storeErr = errors.New("the database is down")
 	if processed, err := syncer.Process(t.Context()); processed || err == nil {
 		t.Errorf("Process() without a database = %v, %v", processed, err)
+	}
+}
+
+func TestFindDrift(t *testing.T) {
+	left := map[string]string{"refs/heads/main": sha("a"), "refs/heads/next": sha("b"), "refs/tags/v1": sha("c")}
+	tests := []struct {
+		name                 string
+		left, remote, wanted map[string]string
+		want                 []mirrors.Drift
+	}{
+		{name: "a remote no sync has left anything on", remote: left, wanted: left},
+		{name: "a remote as the last sync left it", left: left, remote: left, wanted: left},
+		{name: "a remote behind its repository, as the last sync left it", left: left, remote: left,
+			wanted: map[string]string{"refs/heads/main": sha("d"), "refs/heads/new": sha("e")}},
+		{name: "a ref moved, one created and one deleted by someone else", left: left, wanted: left,
+			remote: map[string]string{"refs/heads/main": sha("f"), "refs/heads/next": sha("b"), "refs/heads/stray": sha("e")},
+			want: []mirrors.Drift{{Ref: "refs/heads/main", Expected: sha("a"), Found: sha("f")}, {Ref: "refs/heads/stray", Expected: git.ZeroSHA, Found: sha("e")},
+				{Ref: "refs/tags/v1", Expected: sha("c"), Found: git.ZeroSHA}}},
+		{name: "a ref already where the repository has it, and one both deleted", left: left,
+			remote: map[string]string{"refs/heads/main": sha("d"), "refs/heads/next": sha("b")},
+			wanted: map[string]string{"refs/heads/main": sha("d"), "refs/heads/next": sha("b")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mirrors.FindDrift(tt.left, tt.remote, tt.wanted); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("FindDrift() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// driftCase is a mirror whose remote someone else wrote to since its last sync, and what comes of its next.
+type driftCase struct {
+	name string
+	set  func(*syncFixture)
+	// want is how the sync ends; wantRemoteRefs what it says the remote holds, nil for no news.
+	want           mirrors.Outcome
+	wantRemoteRefs map[string]string
+}
+
+func driftCases() []driftCase {
+	main, stray := "refs/heads/main", "refs/heads/stray"
+	left := map[string]string{main: sha("a")}
+	drift := []mirrors.Drift{{Ref: main, Expected: sha("a"), Found: sha("f")}, {Ref: stray, Expected: git.ZeroSHA, Found: sha("e")}}
+	repair := []mirrors.Command{{Ref: main, Old: sha("f"), New: sha("a")}, {Ref: stray, Old: sha("e"), New: git.ZeroSHA}}
+	return []driftCase{
+		{name: "a check that finds the remote as it was left pushes nothing and has no news",
+			set:  func(f *syncFixture) { f.remote = f.snapshot.Refs },
+			want: mirrors.Outcome{Synced: true, Checked: true}},
+		{name: "a mirror that repairs puts the remote back as it was left and records what it found",
+			want: mirrors.Outcome{Synced: true, Checked: true, Pushed: repair, Drift: drift}},
+		{name: "a mirror that pauses on drift waits with its plan, and knows what the remote holds",
+			set: func(f *syncFixture) { f.claimed.OnDrift = mirrors.OnDriftPause },
+			want: mirrors.Outcome{Checked: true, Waiting: true, Plan: repair, Drift: drift,
+				Reason: "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."},
+			wantRemoteRefs: map[string]string{main: sha("f"), stray: sha("e")}},
+		{name: "a mirror that pauses on drift repairs once its plan is confirmed", set: func(f *syncFixture) {
+			f.claimed.OnDrift, f.claimed.ConfirmedPlanID = mirrors.OnDriftPause, mirrors.PlanID(repair)
+			f.claimed.RemoteRefs = map[string]string{main: sha("f"), stray: sha("e")}
+		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: repair}, wantRemoteRefs: left},
+		{name: "a mirror that pauses on drift follows its repository when nobody else wrote", set: func(f *syncFixture) {
+			f.claimed.OnDrift, f.remote, f.claimed.RemoteRefs = mirrors.OnDriftPause, []git.Ref{{Name: main, SHA: sha("b")}}, map[string]string{main: sha("b")}
+		}, want: mirrors.Outcome{Synced: true, Checked: true, Pushed: []mirrors.Command{{Ref: main, Old: sha("b"), New: sha("a")}}}, wantRemoteRefs: left},
+		{name: "a repair the remote refuses keeps the drift, so the next sync doesn't find it again",
+			set:            func(f *syncFixture) { f.pushErr = &mirrors.RemoteError{Message: "The remote refused the push."} },
+			want:           mirrors.Outcome{Checked: true, Reason: "The remote refused the push.", Drift: drift},
+			wantRemoteRefs: map[string]string{main: sha("f"), stray: sha("e")}},
+		{name: "a push that failed halfway leaves what it wrote as the mirror's own", set: func(f *syncFixture) {
+			f.remote, f.claimed.RemoteRefs = []git.Ref{{Name: main, SHA: sha("b")}, {Name: stray, SHA: sha("e")}}, map[string]string{main: sha("b"), stray: sha("e")}
+			f.pushErr, f.afterPush = &mirrors.RemoteError{Message: "The remote hung up."}, []git.Ref{{Name: main, SHA: sha("a")}, {Name: stray, SHA: sha("e")}}
+		}, want: mirrors.Outcome{Checked: true, Reason: "The remote hung up."}, wantRemoteRefs: map[string]string{main: sha("a"), stray: sha("e")}},
+		{name: "what someone else writes during a push isn't taken for the mirror's own", set: func(f *syncFixture) {
+			f.remote, f.claimed.RemoteRefs = []git.Ref{{Name: main, SHA: sha("b")}}, map[string]string{main: sha("b")}
+			f.pushErr, f.afterPush = &mirrors.RemoteError{Message: "The remote's refs moved while the mirror synced.", Moved: true}, []git.Ref{{Name: main, SHA: sha("f")}}
+		}, want: mirrors.Outcome{Checked: true, Reason: "The remote's refs moved while the mirror synced."}},
+	}
+}
+
+// TestSyncerDrift syncs a mirror whose remote someone else wrote to since its last sync.
+func TestSyncerDrift(t *testing.T) {
+	left := map[string]string{"refs/heads/main": sha("a")}
+	foreign := []git.Ref{{Name: "refs/heads/main", SHA: sha("f")}, {Name: "refs/heads/stray", SHA: sha("e")}}
+	for _, tt := range driftCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &syncFixture{held: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}}, remote: foreign,
+				claimed: &mirrors.Claimed{Generation: 5, SyncedGeneration: 4, RemoteRefs: left, Mirror: mirrors.Mirror{ID: uuid.New(), RepoID: uuid.New(),
+					PrincipalID: uuid.New(), SecretID: uuid.New(), URL: "https://git.example.com/w.git", OnDrift: mirrors.OnDriftRepair,
+					SyncedAt: time.Now().Add(-time.Hour)}}}
+			if tt.set != nil {
+				tt.set(f)
+			}
+			syncer := mirrors.NewSyncer(f, f, f, f, mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour,
+				ReconcileInterval: 10 * time.Minute})
+			if processed, err := syncer.Process(t.Context()); err != nil || !processed || len(f.finished) != 1 {
+				t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
+			}
+			got := f.finished[0]
+			if !reflect.DeepEqual(got.RemoteRefs, tt.wantRemoteRefs) {
+				t.Errorf("the sync says the remote holds %v, want %v", got.RemoteRefs, tt.wantRemoteRefs)
+			}
+			got.DueAt, got.StartedAt, got.RemoteRefs = time.Time{}, time.Time{}, nil
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("the sync ended %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }

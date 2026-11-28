@@ -3216,7 +3216,7 @@ type Mirror struct {
 	// SshHostKey The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
 	SshHostKey *string `json:"sshHostKey,omitempty"`
 
-	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
+	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan.
 	State MirrorState `json:"state"`
 
 	// Sync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -3254,7 +3254,7 @@ type MirrorOnDrift string
 // MirrorProtection How the remote is kept read-only, its host refuses every write but Cobranch's, Cobranch can't tell, or the host's protection was found missing.
 type MirrorProtection string
 
-// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
+// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan.
 type MirrorState string
 
 // MirrorSync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -3306,7 +3306,7 @@ type MirrorPatchVisibility string
 
 // MirrorPlan defines model for MirrorPlan.
 type MirrorPlan struct {
-	// Changes What the first sync would do to each branch and tag of the remote, by ref.
+	// Changes What the sync would do to each ref of the remote.
 	Changes []MirrorPlanChange `json:"changes"`
 
 	// CheckedAt When Cobranch listed the remote.
@@ -3324,7 +3324,7 @@ type MirrorPlanChange struct {
 	// FromSHA The commit the remote holds at the ref; absent for a create.
 	FromSHA *string `json:"fromSHA,omitempty"`
 
-	// Ref The branch's or the tag's full ref, such as refs/heads/main.
+	// Ref The ref's full name, such as refs/heads/main.
 	Ref string `json:"ref"`
 
 	// ToSHA The commit the repository holds at the ref; absent for a delete.
@@ -6792,7 +6792,7 @@ type ServerInterface interface {
 	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ChangeMirrorParams)
-	// GetMirrorPlan What a waiting mirror's first sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. A mirror that waits for no confirmation has no changes and no ID.
+	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/plan)
 	GetMirrorPlan(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetMirrorPlanParams)
 	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
@@ -47110,7 +47110,7 @@ type StrictServerInterface interface {
 	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(ctx context.Context, request ChangeMirrorRequestObject) (ChangeMirrorResponseObject, error)
-	// GetMirrorPlan What a waiting mirror's first sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. A mirror that waits for no confirmation has no changes and no ID.
+	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/plan)
 	GetMirrorPlan(ctx context.Context, request GetMirrorPlanRequestObject) (GetMirrorPlanResponseObject, error)
 	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.

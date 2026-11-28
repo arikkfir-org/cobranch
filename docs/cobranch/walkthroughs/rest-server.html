@@ -21,7 +21,7 @@
   <div class="facts">
     <div class="fact"><b>Runs as</b>Deployment, 2 replicas; reads <code>pods/log</code> in the job namespaces</div>
     <div class="fact"><b>Wiring</b><code>cmd/cobranch/server.go</code> (<code>restServer</code>)</div>
-    <div class="fact"><b>Contract</b><code>api/openapi.yaml</code>: 165 paths, 227 operations → <code>rest.gen.go</code> (52k)</div>
+    <div class="fact"><b>Contract</b><code>api/openapi.yaml</code>: 167 paths, 229 operations → <code>rest.gen.go</code> (52k)</div>
     <div class="fact"><b>Transport</b><code>adapters/rest</code>: 7.2k hand-written lines, a file per area</div>
     <div class="fact"><b>Also built from the contract</b><code>adapters/restclient</code>, the client the agent's harness uses</div>
     <div class="fact"><b>Talks to</b><a href="postgresql.html">PostgreSQL</a>, <a href="git-server.html">git-server</a> (internal port), the object store, job pods</div>
@@ -37,7 +37,7 @@
 
 <section>
   <span class="eyebrow">Surface</span>
-  <h2>227 operations, by what they are about</h2>
+  <h2>229 operations, by what they are about</h2>
   <div class="hb" id="hb"></div>
   <p class="cap">Operations grouped by path. Everything below <code>/orgs/{org}</code> is scoped to one organization; <code>/me</code> is the viewer's own sessions, tokens, SSH keys, preferences and organizations.</p>
 </section>

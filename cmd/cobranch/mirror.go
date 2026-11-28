@@ -100,7 +100,8 @@ func mirrorSyncer(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Po
 	// A lease outlasts the longest sync: a listing, a push and the listing that checks it.
 	lease := 2*cfg.ListTimeout + cfg.PushTimeout + time.Minute
 	return mirrors.NewSyncer(postgres.NewMirrorStore(pool), gitservice(pool), credentials, remotes,
-		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax}), nil
+		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax,
+			ReconcileInterval: cfg.ReconcileInterval}), nil
 }
 
 // runTunnel connects its standard streams to a remote's host and port through the mirror worker's proxy, as the

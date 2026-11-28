@@ -21,8 +21,10 @@ UPDATE mirrors SET url = $1, username = $2, secret_id = $3::uuid, ssh_host_key =
     confirmed_plan_id = CASE WHEN $8::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN $8::bool THEN 0 ELSE synced_generation END,
     due_at = CASE WHEN $9::text = 'paused' THEN NULL
-                  WHEN $8::bool OR (state = 'paused' AND wanted_generation > synced_generation) THEN now()
+                  WHEN $8::bool OR state = 'paused' THEN now()
                   ELSE due_at END,
+    due_trigger = CASE WHEN $9::text <> 'paused' AND ($8::bool OR state = 'paused') THEN 'change' ELSE due_trigger END,
+    remote_refs = CASE WHEN url <> $1 THEN NULL ELSE remote_refs END,
     lease_until = CASE WHEN $8::bool OR $9::text = 'paused' THEN NULL ELSE lease_until END,
     attempts = CASE WHEN $8::bool THEN 0 ELSE attempts END,
     sync = CASE WHEN $8::bool THEN 'pending' ELSE sync END,
@@ -83,6 +85,7 @@ type ChangeMirrorRow struct {
 // One on another remote also forgets what its last sync and inspection said of the remote it left.
 // A stale or paused one also drops the lease of a sync in flight, whose result is then of a mirror that no longer is.
 // A stale one forgets its plan and the one confirmed, which were of the remote it left, and waits no longer.
+// One resumed is due its check at once, whatever its repository did meanwhile.
 func (q *Queries) ChangeMirror(ctx context.Context, arg ChangeMirrorParams) (ChangeMirrorRow, error) {
 	row := q.db.QueryRow(ctx, changeMirror,
 		arg.Url,
@@ -136,7 +139,7 @@ WHERE id = (
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
-    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id
+    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs
 `
 
 type ClaimMirrorRow struct {
@@ -169,6 +172,8 @@ type ClaimMirrorRow struct {
 	Attempts         int32
 	LeaseUntil       *time.Time
 	ConfirmedPlanID  *string
+	DueTrigger       string
+	RemoteRefs       []byte
 }
 
 // ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
@@ -207,6 +212,8 @@ func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimM
 		&i.Attempts,
 		&i.LeaseUntil,
 		&i.ConfirmedPlanID,
+		&i.DueTrigger,
+		&i.RemoteRefs,
 	)
 	return i, err
 }
@@ -246,6 +253,16 @@ func (q *Queries) DeleteMirrorGrants(ctx context.Context, principalID uuid.UUID)
 	return result.RowsAffected(), nil
 }
 
+const deleteOldMirrorSyncs = `-- name: DeleteOldMirrorSyncs :exec
+DELETE FROM mirror_syncs WHERE mirror_id = $1 AND finished_at < $2
+`
+
+// DeleteOldMirrorSyncs drops the syncs of a mirror's history that ended before a time.
+func (q *Queries) DeleteOldMirrorSyncs(ctx context.Context, mirrorID uuid.UUID, before time.Time) error {
+	_, err := q.db.Exec(ctx, deleteOldMirrorSyncs, mirrorID, before)
+	return err
+}
+
 const finishMirror = `-- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
     state = CASE WHEN $1::bool THEN 'waiting' ELSE state END,
@@ -260,9 +277,11 @@ UPDATE mirrors SET lease_until = NULL,
     synced_at = CASE WHEN $4::bool THEN now() ELSE synced_at END,
     checked_at = CASE WHEN $7::bool THEN now() ELSE checked_at END,
     due_at = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
-                  WHEN $4::bool THEN NULL
-                  ELSE $8::timestamptz END
-WHERE id = $9 AND lease_until = $10
+                  ELSE $8::timestamptz END,
+    due_trigger = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN 'push'
+                       WHEN $4::bool THEN 'reconcile' ELSE due_trigger END,
+    remote_refs = coalesce($9::jsonb, remote_refs)
+WHERE id = $10 AND lease_until = $11
 `
 
 type FinishMirrorParams struct {
@@ -273,16 +292,19 @@ type FinishMirrorParams struct {
 	Generation int64
 	Reason     *string
 	Checked    bool
-	RetryAt    *time.Time
+	DueAt      *time.Time
+	RemoteRefs []byte
 	ID         uuid.UUID
 	LeaseUntil *time.Time
 }
 
 // FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
 // carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
-// one that failed is due again at retry_at, or not at all without one, until someone changes it. One that found a
-// remote whose history its first sync would overwrite leaves the mirror waiting, with its plan, due nothing until
-// someone confirms it.
+// otherwise it is due its next check at due_at, as the reconciler has it. One that failed is due again at due_at, or
+// not at all without one, until someone changes it. One that found a remote whose history its first sync would
+// overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
+// with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
+// holds now.
 func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishMirror,
 		arg.Waiting,
@@ -292,7 +314,8 @@ func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int
 		arg.Generation,
 		arg.Reason,
 		arg.Checked,
-		arg.RetryAt,
+		arg.DueAt,
+		arg.RemoteRefs,
 		arg.ID,
 		arg.LeaseUntil,
 	)
@@ -403,6 +426,43 @@ func (q *Queries) InsertMirror(ctx context.Context, arg InsertMirrorParams) (Ins
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertMirrorSync = `-- name: InsertMirrorSync :exec
+INSERT INTO mirror_syncs (org_id, mirror_id, trigger, generation, started_at, created_count, moved_count, deleted_count, drift, result, reason)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+`
+
+type InsertMirrorSyncParams struct {
+	OrgID        uuid.UUID
+	MirrorID     uuid.UUID
+	Trigger      string
+	Generation   int64
+	StartedAt    time.Time
+	CreatedCount int32
+	MovedCount   int32
+	DeletedCount int32
+	Drift        []byte
+	Result       string
+	Reason       *string
+}
+
+// InsertMirrorSync keeps a sync in its mirror's history.
+func (q *Queries) InsertMirrorSync(ctx context.Context, arg InsertMirrorSyncParams) error {
+	_, err := q.db.Exec(ctx, insertMirrorSync,
+		arg.OrgID,
+		arg.MirrorID,
+		arg.Trigger,
+		arg.Generation,
+		arg.StartedAt,
+		arg.CreatedCount,
+		arg.MovedCount,
+		arg.DeletedCount,
+		arg.Drift,
+		arg.Result,
+		arg.Reason,
+	)
+	return err
 }
 
 const lockMirroredRepository = `-- name: LockMirroredRepository :one
@@ -585,6 +645,58 @@ func (q *Queries) MirrorPlan(ctx context.Context, id uuid.UUID) (MirrorPlanRow, 
 	return i, err
 }
 
+const mirrorSyncs = `-- name: MirrorSyncs :many
+SELECT id, trigger, generation, started_at, finished_at, created_count, moved_count, deleted_count, drift, result, reason
+FROM mirror_syncs WHERE mirror_id = $1 ORDER BY finished_at DESC, id DESC LIMIT $2
+`
+
+type MirrorSyncsRow struct {
+	ID           uuid.UUID
+	Trigger      string
+	Generation   int64
+	StartedAt    time.Time
+	FinishedAt   time.Time
+	CreatedCount int32
+	MovedCount   int32
+	DeletedCount int32
+	Drift        []byte
+	Result       string
+	Reason       *string
+}
+
+// MirrorSyncs lists a mirror's history, the newest sync first.
+func (q *Queries) MirrorSyncs(ctx context.Context, mirrorID uuid.UUID, rowLimit int32) ([]MirrorSyncsRow, error) {
+	rows, err := q.db.Query(ctx, mirrorSyncs, mirrorID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MirrorSyncsRow
+	for rows.Next() {
+		var i MirrorSyncsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Trigger,
+			&i.Generation,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.CreatedCount,
+			&i.MovedCount,
+			&i.DeletedCount,
+			&i.Drift,
+			&i.Result,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mirrors = `-- name: Mirrors :many
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
@@ -674,7 +786,7 @@ func (q *Queries) NameMirrorPrincipal(ctx context.Context, displayName string, i
 }
 
 const syncMirror = `-- name: SyncMirror :one
-UPDATE mirrors SET state = 'active', due_at = now(), attempts = 0,
+UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', attempts = 0,
     confirmed_plan_id = CASE WHEN state = 'waiting' THEN plan_id ELSE confirmed_plan_id END,
     plan = NULL, plan_id = NULL,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
@@ -748,7 +860,7 @@ func (q *Queries) SyncMirror(ctx context.Context, actorID uuid.UUID, iD uuid.UUI
 }
 
 const wantMirrors = `-- name: WantMirrors :exec
-UPDATE mirrors SET wanted_generation = wanted_generation + 1,
+UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push',
     due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
     sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
     sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END

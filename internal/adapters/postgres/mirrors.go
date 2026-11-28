@@ -244,7 +244,12 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, Version: r.Version, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
-			ConfirmedPlanID: derefString(r.ConfirmedPlanID)}, true
+			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger)}, true
+		if r.RemoteRefs != nil {
+			if err := json.Unmarshal(r.RemoteRefs, &claimed.RemoteRefs); err != nil {
+				return fmt.Errorf("decoding what the remote of mirror %s held: %w", r.ID, err)
+			}
+		}
 		return nil
 	})
 	return claimed, found, err
@@ -258,30 +263,123 @@ func derefTime(t *time.Time) time.Time {
 	return *t
 }
 
-// Finish records how the sync of a claimed mirror ended, if its claim still holds (mirrors.SyncStore).
+// Finish records how the sync of a claimed mirror ended, if its claim still holds, with its place in the mirror's
+// history and its events (mirrors.SyncStore).
 func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.Outcome) (bool, error) {
 	held := false
 	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "recording a mirror's sync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		params := queries.FinishMirrorParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, Synced: o.Synced, Checked: o.Checked, Generation: c.Generation,
 			Reason: nullableString(o.Reason), Waiting: o.Waiting}
-		if !o.RetryAt.IsZero() {
-			params.RetryAt = &o.RetryAt
+		if !o.DueAt.IsZero() {
+			params.DueAt = &o.DueAt
 		}
+		var err error
 		if o.Waiting {
-			plan, err := json.Marshal(planCommands(o.Plan))
-			if err != nil {
+			if params.Plan, err = json.Marshal(planCommands(o.Plan)); err != nil {
 				return fmt.Errorf("encoding the mirror's plan: %w", err)
 			}
-			params.Plan, params.PlanID = plan, nullableString(mirrors.PlanID(o.Plan))
+			params.PlanID = nullableString(mirrors.PlanID(o.Plan))
+		}
+		if o.RemoteRefs != nil {
+			if params.RemoteRefs, err = json.Marshal(o.RemoteRefs); err != nil {
+				return fmt.Errorf("encoding what the remote holds: %w", err)
+			}
 		}
 		rowCount, err := q.FinishMirror(ctx, params)
 		if err != nil {
 			return fmt.Errorf("recording the sync: %w", err)
 		}
-		held = rowCount > 0
-		return nil
+		if held = rowCount > 0; !held || !o.Recorded() {
+			return nil
+		}
+		if err := keepSync(ctx, q, c, o); err != nil {
+			return err
+		}
+		return syncEvents(ctx, q, c, o)
 	})
 	return held, err
+}
+
+// keptDrift is a drift as column drift of mirror_syncs and the events keep it.
+type keptDrift struct {
+	Ref      string `json:"ref"`
+	Expected string `json:"expected"`
+	Found    string `json:"found"`
+}
+
+// keptDrifts is drift as column drift keeps it.
+func keptDrifts(drift []mirrors.Drift) []keptDrift {
+	out := make([]keptDrift, 0, len(drift))
+	for _, d := range drift {
+		out = append(out, keptDrift(d))
+	}
+	return out
+}
+
+// keepSync adds the sync of c that ended as o to the mirror's history, and drops what the history keeps no longer.
+func keepSync(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mirrors.Outcome) error {
+	drift, err := json.Marshal(keptDrifts(o.Drift))
+	if err != nil {
+		return fmt.Errorf("encoding the sync's drift: %w", err)
+	}
+	createdCount, movedCount, deletedCount := o.Counts()
+	if err := q.InsertMirrorSync(ctx, queries.InsertMirrorSyncParams{OrgID: c.OrgID, MirrorID: c.ID, Trigger: string(c.Trigger),
+		Generation: c.Generation, StartedAt: o.StartedAt, CreatedCount: int32(createdCount), MovedCount: int32(movedCount), //nolint:gosec // a remote's refs are far fewer
+		DeletedCount: int32(deletedCount), Drift: drift, Result: string(o.Result()), Reason: nullableString(o.Reason)}); err != nil { //nolint:gosec // as above
+		return fmt.Errorf("keeping the sync in the mirror's history: %w", err)
+	}
+	if err := q.DeleteOldMirrorSyncs(ctx, c.ID, o.StartedAt.Add(-mirrors.HistoryTTL)); err != nil {
+		return fmt.Errorf("dropping the mirror's old history: %w", err)
+	}
+	return nil
+}
+
+// maxEventDrift is how many drifted refs an event names; the mirror's history keeps them all.
+const maxEventDrift = 20
+
+// syncEvents records what the sync of c that ended as o tells the organization, as the mirror's own principal: that it
+// pushed, what it found that someone else wrote, and that the mirror began to fail.
+func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mirrors.Outcome) error {
+	if o.Synced && len(o.Pushed) > 0 {
+		createdCount, movedCount, deletedCount := o.Counts()
+		if err := orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.synced", c.ID, map[string]any{"repo": c.RepoID, "url": c.URL,
+			"trigger": c.Trigger, "createdCount": createdCount, "movedCount": movedCount, "deletedCount": deletedCount}); err != nil {
+			return err
+		}
+	}
+	if len(o.Drift) > 0 {
+		if err := orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.drifted", c.ID, map[string]any{"repo": c.RepoID, "url": c.URL,
+			"refs": keptDrifts(o.Drift[:min(len(o.Drift), maxEventDrift)]), "refCount": len(o.Drift), "repaired": o.Synced, "paused": o.Waiting}); err != nil {
+			return err
+		}
+	}
+	if !o.Synced && !o.Waiting && c.Attempts == 0 {
+		return orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.failed", c.ID, map[string]any{"repo": c.RepoID, "url": c.URL, "reason": o.Reason})
+	}
+	return nil
+}
+
+// Syncs lists the newest syncs of the mirror's history, at most limit.
+func (s *MirrorStore) Syncs(ctx context.Context, id uuid.UUID, limit int) ([]mirrors.PastSync, error) {
+	rows, err := s.db.Of(Mirrors, id).MirrorSyncs(ctx, id, int32(limit)) //nolint:gosec // a page's size
+	if err != nil {
+		return nil, fmt.Errorf("listing the syncs of mirror %s: %w", id, err)
+	}
+	out := make([]mirrors.PastSync, 0, len(rows))
+	for _, r := range rows {
+		var drift []keptDrift
+		if err := json.Unmarshal(r.Drift, &drift); err != nil {
+			return nil, fmt.Errorf("decoding the drift of sync %s: %w", r.ID, err)
+		}
+		past := mirrors.PastSync{ID: r.ID, Trigger: mirrors.Trigger(r.Trigger), Generation: r.Generation, StartedAt: r.StartedAt,
+			FinishedAt: r.FinishedAt, CreatedCount: int(r.CreatedCount), MovedCount: int(r.MovedCount), DeletedCount: int(r.DeletedCount),
+			Result: mirrors.Result(r.Result), Reason: derefString(r.Reason)}
+		for _, d := range drift {
+			past.Drift = append(past.Drift, mirrors.Drift(d))
+		}
+		out = append(out, past)
+	}
+	return out, nil
 }
 
 // planCommand is a command of a mirror's plan as column plan keeps it.

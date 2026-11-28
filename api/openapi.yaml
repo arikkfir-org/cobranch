@@ -5269,7 +5269,7 @@ paths:
   /orgs/{org}/repos/{repo}/mirrors/{id}/plan:
     get:
       operationId: getMirrorPlan
-      summary: What a waiting mirror's first sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. A mirror that waits for no confirmation has no changes and no ID.
+      summary: What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -11435,7 +11435,7 @@ components:
         state:
           type: string
           enum: [waiting, active, paused]
-          description: Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, and syncs only once someone confirms its plan.
+          description: Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan.
         sync:
           type: string
           enum: [pending, syncing, in_sync, failed]
@@ -11489,7 +11489,7 @@ components:
           description: When Cobranch listed the remote.
         changes:
           type: array
-          description: What the first sync would do to each branch and tag of the remote, by ref.
+          description: What the sync would do to each ref of the remote.
           items:
             $ref: "#/components/schemas/MirrorPlanChange"
     MirrorPlanChange:
@@ -11498,7 +11498,7 @@ components:
       properties:
         ref:
           type: string
-          description: The branch's or the tag's full ref, such as refs/heads/main.
+          description: The ref's full name, such as refs/heads/main.
         action:
           type: string
           enum: [create, move, delete]

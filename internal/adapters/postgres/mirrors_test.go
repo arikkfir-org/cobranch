@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
@@ -175,8 +177,8 @@ func TestMirrorStoreChange(t *testing.T) {
 			wantSync: mirrors.SyncInSync, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
 		{name: "paused", set: func(m *mirrors.Mirror) { m.State = mirrors.StatePaused }, grant: mirrors.GrantKept,
 			wantSync: mirrors.SyncInSync, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
-		{name: "resumed in sync", set: func(m *mirrors.Mirror) { m.State = mirrors.StateActive }, grant: mirrors.GrantKept,
-			wantSync: mirrors.SyncInSync, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
+		{name: "resumed in sync, due its check", set: func(m *mirrors.Mirror) { m.State = mirrors.StateActive }, grant: mirrors.GrantKept,
+			wantSync: mirrors.SyncInSync, wantDue: true, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
 		{name: "aimed at another secret by one who grants it", set: func(m *mirrors.Mirror) { m.SecretID = f.key }, grant: mirrors.GrantMade,
 			wantSync: mirrors.SyncPending, wantDue: true, wantHolds: map[uuid.UUID][]string{f.token: nil, f.key: {"secrets.read"}}},
 		{name: "aimed at another remote by one who doesn't", set: func(m *mirrors.Mirror) { m.URL = "https://elsewhere.example.com/website.git" },
@@ -365,8 +367,8 @@ func TestMirrorStoreFinish(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("Claim() = %v, %v", found, err)
 	}
-	retryAt := time.Now().Add(-time.Second)
-	if held, err := f.store.Finish(ctx, claimed, mirrors.Outcome{Reason: "the remote refused the token", RetryAt: retryAt}); err != nil || !held {
+	dueAt := time.Now().Add(-time.Second)
+	if held, err := f.store.Finish(ctx, claimed, mirrors.Outcome{Reason: "the remote refused the token", DueAt: dueAt}); err != nil || !held {
 		t.Fatalf("Finish() of a failed sync = %v, %v", held, err)
 	}
 	if got, err := f.store.Get(ctx, m.ID); err != nil || got.Sync != mirrors.SyncFailed || got.SyncReason != "the remote refused the token" {
@@ -444,7 +446,7 @@ func assertConfirmed(t *testing.T, f *mirrorFixture, planID string) {
 	if err != nil || !found || confirmed.ConfirmedPlanID != planID {
 		t.Fatalf("Claim() after the confirmation = %+v, %v, %v, want it to carry the plan's ID", confirmed, found, err)
 	}
-	if _, err := f.store.Finish(ctx, confirmed, mirrors.Outcome{Reason: "the remote timed out", RetryAt: time.Now().Add(-time.Second)}); err != nil {
+	if _, err := f.store.Finish(ctx, confirmed, mirrors.Outcome{Reason: "the remote timed out", DueAt: time.Now().Add(-time.Second)}); err != nil {
 		t.Fatal(err)
 	}
 	if again, found, err := f.store.Claim(ctx, time.Minute); err != nil || !found || again.ConfirmedPlanID != planID {
@@ -503,5 +505,142 @@ func TestMirrorStoreSync(t *testing.T) {
 	}
 	if _, err := f.store.Sync(ctx, f.olivia, uuid.New(), ""); !errors.Is(err, mirrors.ErrNotFound) {
 		t.Errorf("Sync() of a mirror that is gone = %v, want ErrNotFound", err)
+	}
+}
+
+// history is what the fixture's database keeps of a mirror's syncs and of what they told the organization.
+type history struct {
+	syncs  []mirrors.PastSync
+	events []string
+	// trigger is what made the mirror due, and remoteRefs what it knows its remote to hold.
+	trigger    string
+	remoteRefs map[string]string
+}
+
+func (f *mirrorFixture) history(t *testing.T, id uuid.UUID) history {
+	t.Helper()
+	ctx := context.Background()
+	var h history
+	var err error
+	if h.syncs, err = f.store.Syncs(ctx, id, 10); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.pool.Query(ctx, "SELECT kind FROM events WHERE subject_id = $1 AND kind IN ('mirror.synced', 'mirror.drifted', 'mirror.failed') ORDER BY seq", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.events, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.pool.QueryRow(ctx, "SELECT due_trigger, remote_refs FROM mirrors WHERE id = $1", id).Scan(&h.trigger, &h.remoteRefs); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// claim claims the mirror for a sync, making it due first.
+func (f *mirrorFixture) claim(t *testing.T, id uuid.UUID) mirrors.Claimed {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET due_at = now() WHERE id = $1 AND state = 'active'", id); err != nil {
+		t.Fatal(err)
+	}
+	claimed, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found {
+		t.Fatalf("Claim() = %v, %v", found, err)
+	}
+	return claimed
+}
+
+// TestMirrorStoreHistory records syncs as the reconciler leaves them: what they pushed and found, in the mirror's
+// history and the organization's events, and when the mirror is due its next check.
+func TestMirrorStoreHistory(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	main, foreign, zero := strings.Repeat("a", 40), strings.Repeat("f", 40), git.ZeroSHA
+	left := map[string]string{"refs/heads/main": main}
+	first, _, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || first.Trigger != mirrors.TriggerChange || first.RemoteRefs != nil {
+		t.Fatalf("Claim() of a new mirror = %+v, %v, want it due for its creation, knowing nothing of its remote", first, err)
+	}
+	nextCheck, startedAt := time.Now().Add(15*time.Minute), time.Now().Add(-time.Second)
+	created := []mirrors.Command{{Ref: "refs/heads/main", Old: zero, New: main}}
+	if _, err := f.store.Finish(ctx, first, mirrors.Outcome{Synced: true, Checked: true, Pushed: created, RemoteRefs: left, DueAt: nextCheck, StartedAt: startedAt}); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.queue(t, m.ID); q.due == nil || q.due.Sub(nextCheck).Abs() > time.Second {
+		t.Errorf("a mirror in sync is queued as %+v, want it due its next check at %s", q, nextCheck)
+	}
+	// A check that finds the remote as it was left is no history, and no news of the remote keeps what is known.
+	check := f.claim(t, m.ID)
+	if check.Trigger != mirrors.TriggerReconcile || !maps.Equal(check.RemoteRefs, left) {
+		t.Errorf("Claim() for a check = %+v, want the reconciler's, knowing what the first sync left", check)
+	}
+	if _, err := f.store.Finish(ctx, check, mirrors.Outcome{Synced: true, Checked: true, DueAt: nextCheck, StartedAt: startedAt}); err != nil {
+		t.Fatal(err)
+	}
+	// A repair, then a failure and its retry, which is one event.
+	drift := []mirrors.Drift{{Ref: "refs/heads/main", Expected: main, Found: foreign}, {Ref: "refs/heads/stray", Expected: zero, Found: foreign}}
+	repair := []mirrors.Command{{Ref: "refs/heads/main", Old: foreign, New: main}, {Ref: "refs/heads/stray", Old: foreign, New: zero}}
+	if _, err := f.store.Finish(ctx, f.claim(t, m.ID), mirrors.Outcome{Synced: true, Checked: true, Pushed: repair, Drift: drift, DueAt: nextCheck, StartedAt: startedAt}); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := f.store.Finish(ctx, f.claim(t, m.ID), mirrors.Outcome{Reason: "The remote refused the mirror's credential.", DueAt: nextCheck, StartedAt: startedAt}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := f.history(t, m.ID)
+	if want := []string{"mirror.synced", "mirror.synced", "mirror.drifted", "mirror.failed"}; !slices.Equal(h.events, want) {
+		t.Errorf("the syncs' events = %v, want %v", h.events, want)
+	}
+	if len(h.syncs) != 4 || h.syncs[0].Result != mirrors.ResultFailed || h.syncs[0].Reason != "The remote refused the mirror's credential." ||
+		h.syncs[3].Trigger != mirrors.TriggerChange || h.syncs[3].CreatedCount != 1 || h.syncs[3].Result != mirrors.ResultSynced || h.syncs[3].Generation != 1 {
+		t.Fatalf("the mirror's history = %+v, want two failures, the repair and the first sync", h.syncs)
+	}
+	if got := h.syncs[2]; got.Trigger != mirrors.TriggerReconcile || got.MovedCount != 1 || got.DeletedCount != 1 || !slices.Equal(got.Drift, drift) ||
+		got.StartedAt.Sub(startedAt).Abs() > time.Second || got.FinishedAt.Before(got.StartedAt) {
+		t.Errorf("the repair in the mirror's history = %+v", got)
+	}
+	if h.trigger != "reconcile" || !maps.Equal(h.remoteRefs, left) {
+		t.Errorf("the mirror is due for %q and knows its remote to hold %v", h.trigger, h.remoteRefs)
+	}
+}
+
+// TestMirrorStoreDriftPause leaves a mirror that pauses on drift waiting, and drops the history it keeps no longer.
+func TestMirrorStoreDriftPause(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	main, foreign := strings.Repeat("a", 40), strings.Repeat("f", 40)
+	found := map[string]string{"refs/heads/main": foreign}
+	old := time.Now().Add(-mirrors.HistoryTTL - time.Hour)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO mirror_syncs (org_id, mirror_id, trigger, generation, started_at, finished_at, result)
+		VALUES ($1, $2, 'push', 1, $3, $3, 'synced')`, m.OrgID, m.ID, old); err != nil {
+		t.Fatal(err)
+	}
+	repair := []mirrors.Command{{Ref: "refs/heads/main", Old: foreign, New: main}}
+	waits := mirrors.Outcome{Checked: true, Waiting: true, Plan: repair, Reason: "someone else wrote to the remote", RemoteRefs: found,
+		Drift: []mirrors.Drift{{Ref: "refs/heads/main", Expected: main, Found: foreign}}, StartedAt: time.Now()}
+	if _, err := f.store.Finish(ctx, f.claim(t, m.ID), waits); err != nil {
+		t.Fatal(err)
+	}
+	h := f.history(t, m.ID)
+	if len(h.syncs) != 1 || h.syncs[0].Result != mirrors.ResultWaiting || len(h.syncs[0].Drift) != 1 || !slices.Equal(h.events, []string{"mirror.drifted"}) ||
+		!maps.Equal(h.remoteRefs, found) {
+		t.Errorf("after a sync that pauses on drift, the mirror keeps %+v, want that sync alone, its event and what the remote holds", h)
+	}
+	if got, err := f.store.Get(ctx, m.ID); err != nil || got.State != mirrors.StateWaiting {
+		t.Errorf("a mirror paused on drift is %+v, %v, want it waiting", got, err)
+	}
+	if _, err := f.store.Sync(ctx, f.olivia, m.ID, mirrors.PlanID(repair)); err != nil {
+		t.Fatalf("Sync() confirming the repair = %v", err)
+	}
+	confirmed, ok, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !ok || confirmed.Trigger != mirrors.TriggerRequest || confirmed.ConfirmedPlanID != mirrors.PlanID(repair) || !maps.Equal(confirmed.RemoteRefs, found) {
+		t.Errorf("Claim() after the confirmation = %+v, %v, %v, want a person's request with the plan confirmed", confirmed, ok, err)
 	}
 }

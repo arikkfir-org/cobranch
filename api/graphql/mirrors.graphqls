@@ -41,7 +41,7 @@ enum MirrorOnDrift {
 
 "Whether a mirror syncs."
 enum MirrorState {
-  "Its first sync found a remote that already holds refs it would move or delete, and waits for someone to confirm its plan."
+  "Its first sync found a remote that already holds refs it would move or delete, or, set to pause on drift, a sync found what someone else wrote there: it waits for someone to confirm its plan."
   WAITING
   ACTIVE
   PAUSED
@@ -66,19 +66,19 @@ enum MirrorProtection {
   BROKEN
 }
 
-"What a waiting mirror's first sync would do on its remote, as Cobranch last found it."
+"What a waiting mirror's sync would do on its remote, as Cobranch last found it: its first sync, or the repair of a mirror that pauses on drift."
 type MirrorPlan {
   "Names what of the remote the plan overwrites, which a confirmation names; null for a mirror that waits for none."
   id: ID
   "When Cobranch listed the remote."
   checkedAt: Time
-  "What the first sync would do to each branch and tag of the remote, by ref."
+  "What the sync would do to each ref of the remote."
   changes: [MirrorPlanChange!]!
 }
 
 "What a mirror's plan does to one ref of its remote."
 type MirrorPlanChange {
-  "The branch's or the tag's full ref, such as refs/heads/main."
+  "The ref's full name, such as refs/heads/main."
   ref: String!
   action: MirrorPlanAction!
   "The commit the remote holds at the ref; null for a create."
@@ -99,7 +99,7 @@ enum MirrorPlanAction {
 
 "A mirror of a repository: a remote Cobranch keeps equal to it."
 type Mirror {
-  "What its first sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read."
+  "What its sync waits to do on its remote, with no changes for a mirror that waits for no confirmation; takes repo.read."
   plan: MirrorPlan!
   id: ID!
   organizationID: ID!
