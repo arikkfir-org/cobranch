@@ -218,6 +218,7 @@ var refusals = []struct{ said, message string }{
 	{"could not read Username", "The remote refused the mirror's credential."},
 	{"SSL certificate problem", "The remote's certificate isn't one the mirror trusts."},
 	{"certificate verification failed", "The remote's certificate isn't one the mirror trusts."},
+	{"server verification failed", "The remote's certificate isn't one the mirror trusts."},
 	{"Could not resolve host", "The remote's host has no address."},
 	{"not found", "The remote has no such repository, or the mirror's credential may not see it."},
 }
