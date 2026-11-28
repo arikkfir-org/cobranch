@@ -74,10 +74,7 @@ func TestAgentsSeeTheirOrganizationMigration(t *testing.T) {
 func TestAgentsSeeTheirOrganizationTrigger(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	pool := testDatabase(t)
-	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
+	pool := schemaDatabase(t)
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	tests := []struct {
 		name  string

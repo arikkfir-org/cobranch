@@ -37,6 +37,68 @@ func testDatabase(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// TestMain runs the tests, then drops the template databases schemaDatabase and seededDatabase copy.
+func TestMain(m *testing.M) {
+	os.Exit(postgrestest.Main(m))
+}
+
+// schemaDatabase returns a pool connected to a new database at Cobranch's schema, dropped when the test ends: a copy
+// of a template the package's first such test migrated.
+func schemaDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return templateDatabase(t, "Cobranch's schema", nil)
+}
+
+// seededDatabase returns a pool connected to a new database at Cobranch's schema with its seeds, dropped when the test
+// ends: a copy of a template the package's first such test migrated and seeded.
+func seededDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	return templateDatabase(t, "Cobranch's schema and seeds", seeds.Go)
+}
+
+// templateDatabase returns a pool connected to a copy of template key: Cobranch's schema, with demo if it isn't empty.
+func templateDatabase(t *testing.T, key string, demo []*goose.Migration) *pgxpool.Pool {
+	t.Helper()
+	url := postgrestest.FromTemplate(t, key, func(ctx context.Context, url string) error {
+		return migrateTo(ctx, url, demo)
+	})
+	pool, err := Connect(context.Background(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// migrateTo brings the database at url to Cobranch's schema, then applies demo's seeds.
+func migrateTo(ctx context.Context, url string, demo []*goose.Migration) error {
+	pool, err := Connect(ctx, url)
+	if err != nil {
+		return fmt.Errorf("connecting to %s: %w", url, err)
+	}
+	defer pool.Close()
+	schema, err := NewSchema(pool, migrations.FS, migrations.Go...)
+	if err != nil {
+		return fmt.Errorf("reading the schema's migrations: %w", err)
+	}
+	defer func() { _ = schema.Close() }() // holds nothing once migrated
+	if err := schema.Migrate(ctx); err != nil {
+		return fmt.Errorf("migrating: %w", err)
+	}
+	if len(demo) == 0 {
+		return nil
+	}
+	seeded, err := NewSeeds(pool, demo...)
+	if err != nil {
+		return fmt.Errorf("reading the seeds: %w", err)
+	}
+	defer func() { _ = seeded.Close() }() // holds nothing once seeded
+	if err := seeded.Migrate(ctx); err != nil {
+		return fmt.Errorf("seeding: %w", err)
+	}
+	return nil
+}
+
 func TestConnect(t *testing.T) {
 	tests := []struct {
 		name    string

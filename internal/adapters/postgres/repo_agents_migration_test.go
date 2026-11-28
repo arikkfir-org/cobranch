@@ -14,11 +14,8 @@ import (
 func TestRepositoryAgentsMigrationDown(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	pool := testDatabase(t)
+	pool := schemaDatabase(t)
 	full := newSchema(t, pool, migrations.FS, migrations.Go...)
-	if err := full.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	org := insertOrganizationWithAgents(ctx, t, pool, []string{"Scout"})
 	var scout uuid.UUID
 	if err := pool.QueryRow(ctx, "SELECT principal_id FROM agents WHERE org_id = $1", org).Scan(&scout); err != nil {

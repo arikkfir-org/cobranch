@@ -90,6 +90,11 @@
   `t.Parallel()`, and so does each of its subtests that sets up its own; subtests that share their parent's state, or
   depend on each other's order, run in order. Each such setup costs seconds: run in order, they made CI's tests its
   longest step.
+- A test that needs Cobranch's schema copies a template database rather than migrate one of its own
+  (`postgrestest.FromTemplate`; `schemaDatabase` and `seededDatabase` in `internal/adapters/postgres`, `newStack` in
+  `gitserver`): a package migrates once, and each copy takes a tenth of a migration. Only a test of the migrations
+  themselves migrates a database. A package whose tests copy one runs them through `postgrestest.Main` in its
+  `TestMain`.
 
 ## Docs
 
