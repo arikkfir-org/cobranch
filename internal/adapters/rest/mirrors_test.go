@@ -46,7 +46,7 @@ func TestMirrorsAPIAdd(t *testing.T) {
 			wantHeader: http.Header{"Etag": []string{`"1"`}},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[Mirror](t, body)
-				if got.Url != "ssh://code.example.com/acme/website.git" || got.Username != "git" || !got.CredentialGranted || got.Host != Git ||
+				if got.Url != "ssh://code.example.com/acme/website.git" || got.Username != "git" || !got.CredentialGranted || got.Host != MirrorHostGit ||
 					got.RepositoryID != f.website.ID || got.OrgID != f.acme.ID || got.SecretID == nil || *got.SecretID != mirrorToken ||
 					got.SshHostKey == nil || strings.Contains(*got.SshHostKey, "code.example.com") || got.State != MirrorStateActive ||
 					got.Sync != MirrorSyncPending || got.Protection != Unverified || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID {

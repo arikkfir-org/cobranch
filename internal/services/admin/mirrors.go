@@ -16,39 +16,54 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// GitHubApp is the installation's GitHub App, which people install on the repositories they mirror to: its ID and
-// its slug, as GitHub names it in https://github.com/apps/<slug>.
+// GitHubApp is the installation's GitHub App, which people install on the repositories they mirror to: its ID, its
+// slug, as GitHub names it in https://github.com/apps/<slug>, and its OAuth client's ID, which learns who installs it.
 type GitHubApp struct {
-	ID   int64
-	Slug string
+	ID       int64
+	Slug     string
+	ClientID string
 }
 
-// StoredGitHubApp is the installation's GitHub App as the database keeps it: with its private key, sealed with the
-// installation's secrets key.
+// StoredGitHubApp is the installation's GitHub App as the database keeps it: with its private key and its client's
+// secret, sealed with the installation's secrets key.
 type StoredGitHubApp struct {
 	GitHubApp
-	SealedKey []byte
+	SealedKey          []byte
+	SealedClientSecret []byte
 }
 
-// GitHubAppChange sets the installation's GitHub App. PrivateKey is the PEM GitHub gave for it; empty keeps the key
-// of the App the installation already has, when ID still names it.
+// GitHubAppChange sets the installation's GitHub App. PrivateKey is the PEM GitHub gave for it and ClientSecret its
+// OAuth client's secret; each empty keeps the one the installation already has, when ID still names its App.
 type GitHubAppChange struct {
-	ID         int64
-	Slug       string
-	PrivateKey string
+	ID           int64
+	Slug         string
+	ClientID     string
+	ClientSecret string
+	PrivateKey   string
 }
 
-// GitHubAppKeyAbout is what the GitHub App's private key is sealed for.
-const GitHubAppKeyAbout = "installation_settings/github_app_private_key"
+// GitHubAppKeyAbout and GitHubAppSecretAbout are what the GitHub App's private key and its client's secret are sealed
+// for.
+const (
+	GitHubAppKeyAbout    = mirrors.GitHubAppKeyAbout
+	GitHubAppSecretAbout = mirrors.GitHubAppSecretAbout
+)
 
 // maxPrivateKey is the longest private key the settings take: an 8192-bit RSA key in PEM is under 7 KB.
 const maxPrivateKey = 16 << 10
+
+// maxAppClientSecret is the longest client secret the App's settings take; GitHub's are 40 characters.
+const maxAppClientSecret = 200
 
 var (
 	// hostPattern is a lowercase host name: a DNS name of one label or more.
 	hostPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$`)
 	// appSlugPattern is a GitHub App's slug.
 	appSlugPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$`)
+	// clientIDPattern is a GitHub App's OAuth client ID, such as Iv23liAbCdEf01234567.
+	clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+	// clientSecretPattern is an OAuth client's secret: printable, without spaces.
+	clientSecretPattern = regexp.MustCompile(`^[\x21-\x7e]+$`)
 )
 
 // appliedMirrors is what an administrator allows of mirrors once change is made to stored, or the refusal of a value
@@ -97,39 +112,78 @@ func normalizeHosts(hosts []string) ([]string, error) {
 	return out, nil
 }
 
-// appliedGitHubApp is the installation's GitHub App once change is made to stored: its private key checked and
-// sealed, or stored's kept when change gives none for the same App. It refuses an ID, a slug or a key that isn't one,
-// and ErrNoSecretsKey when the installation has no key to seal with.
+// appliedGitHubApp is the installation's GitHub App once change is made to stored: its private key and its client's
+// secret checked and sealed, or stored's kept when change gives none for the same App. It refuses an ID, a slug, a
+// client or a key that isn't one, and ErrNoSecretsKey when the installation has no key to seal with.
 func (s *Service) appliedGitHubApp(stored *StoredGitHubApp, change GitHubAppChange) (*StoredGitHubApp, error) {
-	slug := strings.ToLower(strings.TrimSpace(change.Slug))
+	slug, clientID := strings.ToLower(strings.TrimSpace(change.Slug)), strings.TrimSpace(change.ClientID)
 	switch {
 	case change.ID <= 0:
 		return nil, &orgs.ValidationError{Field: "githubApp.id", Code: "github_app.id_invalid", Message: "the App ID is the number GitHub shows on the App's settings page"}
 	case !appSlugPattern.MatchString(slug):
 		return nil, &orgs.ValidationError{Field: "githubApp.slug", Code: "github_app.slug_invalid",
 			Message: "the slug is the App's name in its public link, github.com/apps/<slug>"}
+	case !clientIDPattern.MatchString(clientID):
+		return nil, &orgs.ValidationError{Field: "githubApp.clientID", Code: "github_app.client_id_invalid",
+			Message: "the client ID is the one GitHub shows on the App's settings page, such as Iv23liAbCdEf01234567"}
 	}
-	next := &StoredGitHubApp{GitHubApp: GitHubApp{ID: change.ID, Slug: slug}}
-	if strings.TrimSpace(change.PrivateKey) == "" {
-		if stored == nil || stored.ID != change.ID {
+	if stored != nil && stored.ID != change.ID {
+		stored = nil
+	}
+	next := &StoredGitHubApp{GitHubApp: GitHubApp{ID: change.ID, Slug: slug, ClientID: clientID}}
+	var err error
+	if next.SealedKey, err = s.sealedGitHubKey(stored, change.PrivateKey); err != nil {
+		return nil, err
+	}
+	if next.SealedClientSecret, err = s.sealedClientSecret(stored, change.ClientSecret); err != nil {
+		return nil, err
+	}
+	return next, nil
+}
+
+// sealedGitHubKey is key checked and sealed, or the App's stored key when key is empty: one it keeps needs one there.
+func (s *Service) sealedGitHubKey(stored *StoredGitHubApp, key string) ([]byte, error) {
+	if strings.TrimSpace(key) == "" {
+		if stored == nil || len(stored.SealedKey) == 0 {
 			return nil, &orgs.ValidationError{Field: "githubApp.privateKey", Code: "github_app.private_key_required",
 				Message: "a new App needs its private key, the .pem file GitHub generates on the App's settings page"}
 		}
-		next.SealedKey = stored.SealedKey
-		return next, nil
+		return stored.SealedKey, nil
 	}
-	if err := validPrivateKey(change.PrivateKey); err != nil {
+	if err := validPrivateKey(key); err != nil {
 		return nil, err
 	}
+	return s.sealApp([]byte(strings.TrimSpace(key)+"\n"), GitHubAppKeyAbout, "the GitHub App's private key")
+}
+
+// sealedClientSecret is secret checked and sealed, or the App's stored one when secret is empty: one it keeps needs
+// one there.
+func (s *Service) sealedClientSecret(stored *StoredGitHubApp, secret string) ([]byte, error) {
+	secret = strings.TrimSpace(secret)
+	switch {
+	case secret == "" && (stored == nil || len(stored.SealedClientSecret) == 0):
+		return nil, &orgs.ValidationError{Field: "githubApp.clientSecret", Code: "github_app.client_secret_required",
+			Message: "the App needs a client secret, which GitHub generates on the App's settings page"}
+	case secret == "":
+		return stored.SealedClientSecret, nil
+	case len(secret) > maxAppClientSecret || !clientSecretPattern.MatchString(secret):
+		return nil, &orgs.ValidationError{Field: "githubApp.clientSecret", Code: "github_app.client_secret_invalid",
+			Message: "the client secret is the one GitHub generated for the App, without spaces"}
+	}
+	return s.sealApp([]byte(secret), GitHubAppSecretAbout, "the GitHub App's client secret")
+}
+
+// sealApp seals plain, what of the GitHub App's, with the installation's secrets key for about: ErrNoSecretsKey when
+// it has none.
+func (s *Service) sealApp(plain []byte, about, what string) ([]byte, error) {
 	if s.providers.Sealer == nil {
 		return nil, ErrNoSecretsKey
 	}
-	sealed, err := s.providers.Sealer.Seal([]byte(strings.TrimSpace(change.PrivateKey)+"\n"), GitHubAppKeyAbout)
+	sealed, err := s.providers.Sealer.Seal(plain, about)
 	if err != nil {
-		return nil, fmt.Errorf("sealing the GitHub App's private key: %w", err)
+		return nil, fmt.Errorf("sealing %s: %w", what, err)
 	}
-	next.SealedKey = sealed
-	return next, nil
+	return sealed, nil
 }
 
 // validPrivateKey refuses a private key that isn't one PEM block holding an RSA key, as GitHub generates them, without

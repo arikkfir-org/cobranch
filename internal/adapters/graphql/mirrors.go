@@ -16,6 +16,7 @@ type Mirrors interface {
 	List(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID) ([]mirrors.Mirror, error)
 	Get(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.Mirror, error)
 	Create(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, in mirrors.Input) (mirrors.Mirror, error)
+	Connect(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, rawURL, state string) (mirrors.Connection, error)
 	Change(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64, p mirrors.Patch) (mirrors.Mirror, error)
 	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
 	Plan(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.AwaitedPlan, error)
@@ -94,17 +95,27 @@ func lowered[Enum ~string, Word ~string](value *Enum) *Word {
 	return &word
 }
 
-// newMirror is the mirror an input makes, with the secret it names.
-func newMirror(input NewMirror, secretID uuid.UUID) mirrors.Input {
-	in := mirrors.Input{URL: input.URL, Username: orEmpty(input.Username), SecretID: secretID, SSHHostKey: orEmpty(input.SSHHostKey),
+// newMirror is the mirror an input makes; it refuses a secret that is no ID.
+func newMirror(ctx context.Context, input NewMirror) (mirrors.Input, error) {
+	in := mirrors.Input{URL: input.URL, GitHubCode: orEmpty(input.GithubCode), Username: orEmpty(input.Username), SSHHostKey: orEmpty(input.SSHHostKey),
 		CACertificate: orEmpty(input.CaCertificate)}
+	if host := lowered[MirrorHost, mirrors.Host](input.Host); host != nil {
+		in.Host = *host
+	}
+	if input.SecretID != nil {
+		secretID, err := uuid.Parse(*input.SecretID)
+		if err != nil {
+			return mirrors.Input{}, refuse(ctx, badUserInput, "mirror.secret_invalid", "a mirror's secret is one of the organization's own or of the repository's")
+		}
+		in.SecretID = secretID
+	}
 	if visibility := lowered[MirrorVisibility, mirrors.Visibility](input.Visibility); visibility != nil {
 		in.Visibility = *visibility
 	}
 	if onDrift := lowered[MirrorOnDrift, mirrors.OnDrift](input.OnDrift); onDrift != nil {
 		in.OnDrift = *onDrift
 	}
-	return in
+	return in, nil
 }
 
 // mirrorPatch is what an input sets of a mirror; it refuses a secret that is no ID.
@@ -144,7 +155,39 @@ func mirrorFail(ctx context.Context, err error, kind, what string) error {
 	case errors.Is(err, mirrors.ErrHostRefused):
 		return refuse(ctx, badUserInput, "mirror.host_refused", "this installation doesn't allow mirrors on this host: its administrator lists the hosts it allows")
 	}
+	if refusal := gitHubFail(ctx, err); refusal != nil {
+		return refusal
+	}
 	return fail(ctx, err, kind, what)
+}
+
+// gitHubFail maps the refusals of a GitHub mirror to a field's errors, and answers nil for any other error.
+func gitHubFail(ctx context.Context, err error) error {
+	var refused *mirrors.GitHubError
+	switch {
+	case errors.Is(err, mirrors.ErrNoGitHubApp):
+		return refuse(ctx, badUserInput, "mirror.github_unavailable", "this installation has no GitHub App: add the remote as any Git host's, with a secret")
+	case errors.Is(err, mirrors.ErrGitHubUnauthorized):
+		return refuse(ctx, forbidden, "mirror.github_unauthorized", "GitHub hasn't said who you are there, or its code was used or expired: connect the repository through GitHub again")
+	case errors.Is(err, mirrors.ErrGitHubNotInstalled):
+		return refuse(ctx, badUserInput, "mirror.github_not_installed", "the installation's GitHub App isn't installed on this repository: install it through GitHub")
+	case errors.Is(err, mirrors.ErrGitHubNotAdmin):
+		return refuse(ctx, forbidden, "mirror.github_not_admin", "your GitHub account doesn't administer this repository: someone who does adds its mirror")
+	case errors.Is(err, mirrors.ErrGitHubInstallationTaken):
+		return refuse(ctx, conflict, "mirror.github_installation_taken", "another organization mirrors through this installation of the GitHub App")
+	case errors.Is(err, mirrors.ErrGitHubRepositoryTaken):
+		return refuse(ctx, conflict, "mirror.github_repository_taken", "another repository mirrors to this GitHub repository")
+	case errors.Is(err, mirrors.ErrGitHubFixed):
+		return refuse(ctx, badUserInput, "mirror.github_fixed", "a GitHub mirror's remote and credential are its installation's: delete the mirror and add another")
+	case errors.As(err, &refused):
+		return refuse(ctx, unavailable, "mirror.github_refused", refused.Message)
+	}
+	return nil
+}
+
+// mirrorConnection is c as the API shows it.
+func mirrorConnection(c mirrors.Connection) *MirrorConnection {
+	return &MirrorConnection{Host: MirrorHost(strings.ToUpper(string(c.Host))), Repository: text(c.Repository), Installed: c.Installed, ConnectURL: text(c.ConnectURL)}
 }
 
 // mirrorVersion is the version of a mirror that expectedVersion names, from 1: mirrors.AnyVersion without one.

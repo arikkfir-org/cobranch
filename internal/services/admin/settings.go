@@ -76,7 +76,7 @@ func (s Settings) Fingerprint() string {
 	}
 	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%s|%t|%d|%d|%d|%s|%t|%s|%d|%d|%s", s.Version, s.SignUp, strings.Join(s.SignUpDomains, ","),
 		s.SelfServe, s.Limits.OrganizationsPerUser, s.Limits.RepositoriesPerOrganization, s.Limits.GitDataPerOrganization,
-		strings.Join(s.Locked, ","), s.Mirrors.Forbidden, strings.Join(s.Mirrors.Hosts, ","), s.Mirrors.MaxPerRepository, app.ID, app.Slug))
+		strings.Join(s.Locked, ","), s.Mirrors.Forbidden, strings.Join(s.Mirrors.Hosts, ","), s.Mirrors.MaxPerRepository, app.ID, app.Slug+"|"+app.ClientID))
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -148,7 +148,7 @@ func (s *Service) show(storedSettings StoredSettings) Settings {
 		Version: storedSettings.Version, UpdatedAt: storedSettings.UpdatedAt, UpdatedBy: storedSettings.UpdatedBy,
 		Mirrors: mirrors.Policy{Forbidden: storedSettings.Mirrors.Forbidden, Hosts: storedSettings.Mirrors.Hosts, MaxPerRepository: storedSettings.Mirrors.Limit()}}
 	if app := storedSettings.GitHubApp; app != nil {
-		out.GitHubApp = &GitHubApp{ID: app.ID, Slug: app.Slug}
+		out.GitHubApp = &GitHubApp{ID: app.ID, Slug: app.Slug, ClientID: app.ClientID}
 	}
 	if s.values.SignUpLocked() {
 		out.Locked = append(out.Locked, SettingSignUp)

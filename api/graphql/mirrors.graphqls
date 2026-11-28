@@ -6,10 +6,12 @@ extend type Repository {
   mirrors: [Mirror!]!
   "One of the repository's mirrors, or null when it has none by this ID; takes repo.read."
   mirror(id: ID!): Mirror
+  "How the repository would mirror to url, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, with GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the viewer to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here, at most 200 characters (BAD_USER_INPUT, mirror.state_too_long). A remote the installation's policy refuses is refused as adding its mirror would be."
+  mirrorConnection(url: String!, state: String): MirrorConnection!
 }
 
 extend type Mutation {
-  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than the installation lets a repository keep (CONFLICT, mirror.too_many). While the installation forbids mirrors, none is added (FORBIDDEN, mirror.forbidden), and a remote on a host it doesn't allow is refused (BAD_USER_INPUT, mirror.host_refused)."
+  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than the installation lets a repository keep (CONFLICT, mirror.too_many). While the installation forbids mirrors, none is added (FORBIDDEN, mirror.forbidden), and a remote on a host it doesn't allow is refused (BAD_USER_INPUT, mirror.host_refused). A GitHub mirror is refused without GitHub's word, its code, that the viewer administers the repository (FORBIDDEN, mirror.github_unauthorized or mirror.github_not_admin), on a repository the App isn't installed on (BAD_USER_INPUT, mirror.github_not_installed), through an installation of the App another organization mirrors through (CONFLICT, mirror.github_installation_taken), on a repository another mirror is on (CONFLICT, mirror.github_repository_taken), and while the installation has no App (BAD_USER_INPUT, mirror.github_unavailable)."
   createMirror(organizationID: ID!, repositoryID: ID!, input: NewMirror!): Mirror!
   "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. While the installation forbids mirrors, none is resumed or aimed anew (FORBIDDEN, mirror.forbidden), and none is aimed at a host it doesn't allow (BAD_USER_INPUT, mirror.host_refused); one already on such a host is resumed. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
   updateMirror(organizationID: ID!, repositoryID: ID!, id: ID!, input: MirrorChange!, expectedVersion: Int): Mirror!
@@ -23,6 +25,20 @@ extend type Mutation {
 enum MirrorHost {
   "Any Git remote, which Cobranch pushes to and can't protect."
   GIT
+  "A repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub."
+  GITHUB
+}
+
+"How a repository would mirror to a remote."
+type MirrorConnection {
+  "The kind of host the remote's mirror would be on."
+  host: MirrorHost!
+  "A GitHub remote's repository, owner/name; null on any other host."
+  repository: String
+  "Whether the installation's GitHub App is installed on the repository already, so that GitHub needs only to authorize it; false on any other host."
+  installed: Boolean!
+  "GitHub's page that installs the App on the repository, or authorizes it once installed, and sends the viewer back with the code the mirror is added with; null on any other host."
+  connectURL: String
 }
 
 "Who reads a mirror's remote."
@@ -168,9 +184,9 @@ type Mirror {
   "The remote, over HTTPS or SSH, without credentials."
   url: String!
   host: MirrorHost!
-  "Who it signs in to the remote as."
+  "Who it signs in to the remote as; x-access-token for a GitHub mirror, which pushes with a token of the App's installation."
   username: String!
-  "The secret that holds its token or private key; null once that secret is deleted."
+  "The secret that holds its token or private key; null once that secret is deleted, and for a GitHub mirror."
   secretID: ID
   "Whether its principal may read its secret; until it may, the mirror doesn't sync."
   credentialGranted: Boolean!
@@ -201,14 +217,18 @@ type Mirror {
   updatedAt: Time!
 }
 
-"What makes a mirror."
+"What makes a mirror. A mirror on any Git host names its secret; a GitHub one names the code GitHub sent its adder back with instead, and no secret, username, host key or certificate."
 input NewMirror {
+  "GIT when left out; GITHUB takes a repository on github.com that the installation's GitHub App is installed on, as mirrorConnection says."
+  host: MirrorHost
+  "A GitHub mirror's code, which GitHub sent the viewer back with from the page mirrorConnection names, as its word that the account the viewer signed in to GitHub with administers the repository; good once, for ten minutes."
+  githubCode: String
   "The remote: https://host/path, ssh://host/path or user@host:path, without a password."
   url: String!
   "Who it signs in as; git when left out, or the user the remote names."
   username: String
-  "One of the organization's own secrets or the repository's, holding the token or the private key."
-  secretID: ID!
+  "One of the organization's own secrets or the repository's, holding the token or the private key; a mirror on any Git host needs one."
+  secretID: ID
   "The public key an SSH remote must present; an SSH remote needs one."
   sshHostKey: String
   "PEM certificates to check an HTTPS remote's own against, besides the system's."

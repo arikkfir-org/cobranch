@@ -1209,9 +1209,9 @@ type Mirror struct {
 	// The remote, over HTTPS or SSH, without credentials.
 	URL  string     `json:"url"`
 	Host MirrorHost `json:"host"`
-	// Who it signs in to the remote as.
+	// Who it signs in to the remote as; x-access-token for a GitHub mirror, which pushes with a token of the App's installation.
 	Username string `json:"username"`
-	// The secret that holds its token or private key; null once that secret is deleted.
+	// The secret that holds its token or private key; null once that secret is deleted, and for a GitHub mirror.
 	SecretID *string `json:"secretID,omitempty"`
 	// Whether its principal may read its secret; until it may, the mirror doesn't sync.
 	CredentialGranted bool `json:"credentialGranted"`
@@ -1254,6 +1254,18 @@ type MirrorChange struct {
 	Visibility    *MirrorVisibility `json:"visibility,omitempty"`
 	OnDrift       *MirrorOnDrift    `json:"onDrift,omitempty"`
 	State         *MirrorState      `json:"state,omitempty"`
+}
+
+// How a repository would mirror to a remote.
+type MirrorConnection struct {
+	// The kind of host the remote's mirror would be on.
+	Host MirrorHost `json:"host"`
+	// A GitHub remote's repository, owner/name; null on any other host.
+	Repository *string `json:"repository,omitempty"`
+	// Whether the installation's GitHub App is installed on the repository already, so that GitHub needs only to authorize it; false on any other host.
+	Installed bool `json:"installed"`
+	// GitHub's page that installs the App on the repository, or authorizes it once installed, and sends the viewer back with the code the mirror is added with; null on any other host.
+	ConnectURL *string `json:"connectURL,omitempty"`
 }
 
 // A ref of a mirror's remote that someone else wrote.
@@ -1432,14 +1444,18 @@ type NewArtifactVersion struct {
 	Note *string `json:"note,omitempty"`
 }
 
-// What makes a mirror.
+// What makes a mirror. A mirror on any Git host names its secret; a GitHub one names the code GitHub sent its adder back with instead, and no secret, username, host key or certificate.
 type NewMirror struct {
+	// GIT when left out; GITHUB takes a repository on github.com that the installation's GitHub App is installed on, as mirrorConnection says.
+	Host *MirrorHost `json:"host,omitempty"`
+	// A GitHub mirror's code, which GitHub sent the viewer back with from the page mirrorConnection names, as its word that the account the viewer signed in to GitHub with administers the repository; good once, for ten minutes.
+	GithubCode *string `json:"githubCode,omitempty"`
 	// The remote: https://host/path, ssh://host/path or user@host:path, without a password.
 	URL string `json:"url"`
 	// Who it signs in as; git when left out, or the user the remote names.
 	Username *string `json:"username,omitempty"`
-	// One of the organization's own secrets or the repository's, holding the token or the private key.
-	SecretID string `json:"secretID"`
+	// One of the organization's own secrets or the repository's, holding the token or the private key; a mirror on any Git host needs one.
+	SecretID *string `json:"secretID,omitempty"`
 	// The public key an SSH remote must present; an SSH remote needs one.
 	SSHHostKey *string `json:"sshHostKey,omitempty"`
 	// PEM certificates to check an HTTPS remote's own against, besides the system's.
@@ -1822,6 +1838,8 @@ type Repository struct {
 	Mirrors []*Mirror `json:"mirrors"`
 	// One of the repository's mirrors, or null when it has none by this ID; takes repo.read.
 	Mirror *Mirror `json:"mirror,omitempty"`
+	// How the repository would mirror to url, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, with GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the viewer to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here, at most 200 characters (BAD_USER_INPUT, mirror.state_too_long). A remote the installation's policy refuses is refused as adding its mirror would be.
+	MirrorConnection *MirrorConnection `json:"mirrorConnection"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
@@ -4091,15 +4109,18 @@ type MirrorHost string
 const (
 	// Any Git remote, which Cobranch pushes to and can't protect.
 	MirrorHostGit MirrorHost = "GIT"
+	// A repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub.
+	MirrorHostGithub MirrorHost = "GITHUB"
 )
 
 var AllMirrorHost = []MirrorHost{
 	MirrorHostGit,
+	MirrorHostGithub,
 }
 
 func (e MirrorHost) IsValid() bool {
 	switch e {
-	case MirrorHostGit:
+	case MirrorHostGit, MirrorHostGithub:
 		return true
 	}
 	return false

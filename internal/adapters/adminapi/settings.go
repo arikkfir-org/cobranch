@@ -48,9 +48,12 @@ func (a api) ChangeSettings(ctx context.Context, req ChangeSettingsRequestObject
 		change.MirrorsForbidden = &forbidden
 	}
 	if app := req.Body.GithubApp; app != nil {
-		change.GitHubApp = &admin.GitHubAppChange{ID: app.Id, Slug: app.Slug}
+		change.GitHubApp = &admin.GitHubAppChange{ID: app.Id, Slug: app.Slug, ClientID: app.ClientID}
 		if app.PrivateKey != nil {
 			change.GitHubApp.PrivateKey = *app.PrivateKey
+		}
+		if app.ClientSecret != nil {
+			change.GitHubApp.ClientSecret = *app.ClientSecret
 		}
 	}
 	if req.Body.SignUp != nil {
@@ -122,6 +125,9 @@ func settings(s admin.Settings) Settings {
 	}
 	if app := s.GitHubApp; app != nil {
 		out.GithubApp = &GitHubApp{Id: app.ID, Slug: app.Slug}
+		if app.ClientID != "" {
+			out.GithubApp.ClientID = &app.ClientID
+		}
 	}
 	for _, l := range s.Locked {
 		out.Locked = append(out.Locked, SettingsLocked(l))

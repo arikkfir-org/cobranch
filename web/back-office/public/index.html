@@ -527,7 +527,7 @@
             : ((input) => ({ el: input, value: () => Number(input.value) }))(h("input", { type: "number", min: 0, step: 1, required: true, disabled: locked, value: s[name] }));
           return { name, locked, field, el: [h("label", {}, label, h("span", {}, help), field.el), lock(locked, "limits." + name)] };
         });
-        // What the installation allows of mirrors, and its GitHub App, whose private key is only ever written.
+        // What the installation allows of mirrors, and its GitHub App, whose private key and client secret are only ever written.
         const mirrorsAllowed = h("input", { type: "checkbox" });
         mirrorsAllowed.checked = s.mirrors === "allowed";
         const mirrorHosts = h("textarea", { rows: 3, placeholder: "github.com" });
@@ -535,6 +535,8 @@
         const mirrorsPerRepository = h("input", { type: "number", min: 1, max: 50, step: 1, required: true, value: s.mirrorsPerRepository });
         const appID = h("input", { type: "number", min: 1, step: 1, value: s.githubApp ? s.githubApp.id : "" });
         const appSlug = h("input", { type: "text", autocomplete: "off", spellcheck: false, value: s.githubApp ? s.githubApp.slug : "" });
+        const appClientID = h("input", { type: "text", autocomplete: "off", spellcheck: false, value: s.githubApp && s.githubApp.clientID ? s.githubApp.clientID : "" });
+        const appClientSecret = h("input", { type: "password", autocomplete: "new-password", spellcheck: false });
         const appKey = h("textarea", { rows: 4, autocomplete: "off", spellcheck: false, placeholder: "-----BEGIN RSA PRIVATE KEY-----" });
         const removeApp = h("button", { class: "button", type: "button" }, "Remove the App");
         removeApp.addEventListener("click", () => {
@@ -560,9 +562,11 @@
           h("label", {}, "Hosts mirrors may be on", h("span", {}, "One per line, such as github.com. Empty allows any host."), mirrorHosts),
           h("label", {}, "Mirrors per repository", h("span", {}, "1 to 50."), mirrorsPerRepository),
           h("h3", {}, "GitHub App"),
-          h("p", {}, "The App people install on the GitHub repositories they mirror to, so nobody pastes a token. Register it on GitHub once, then give its ID, its slug and its private key here. The key is sealed with the installation's secrets key and never shown again."),
+          h("p", {}, "The App people install on the GitHub repositories they mirror to, so nobody pastes a token. Register it on GitHub once, then give its ID, its slug, its client ID and secret, and its private key here. The secret and the key are sealed with the installation's secrets key and never shown again."),
           h("label", {}, "App ID", h("span", {}, "The number on the App's settings page."), appID),
           h("label", {}, "Slug", h("span", {}, "The App's name in its public link, github.com/apps/<slug>."), appSlug),
+          h("label", {}, "Client ID", h("span", {}, "The App's client ID, on its settings page, such as Iv23liAbCdEf01234567."), appClientID),
+          h("label", {}, "Client secret", h("span", {}, s.githubApp && s.githubApp.clientID ? "Kept as it is. Paste another to replace it." : "A client secret generated on the App's settings page."), appClientSecret),
           h("label", {}, "Private key", h("span", {}, s.githubApp ? "Kept as it is. Paste another .pem file to replace it." : "The whole .pem file GitHub generated."), appKey),
           s.githubApp ? h("div", {}, removeApp) : null,
           s.updatedBy ? h("p", { class: "muted" }, "Last changed on " + when(s.updatedAt) + (s.updatedBy === me.id ? ", by you." : ".")) : null,
@@ -580,9 +584,12 @@
           change.mirrors = mirrorsAllowed.checked ? "allowed" : "forbidden";
           change.mirrorHosts = mirrorHosts.value.split(/[\s,]+/).filter(Boolean);
           change.mirrorsPerRepository = Number(mirrorsPerRepository.value);
-          // The App is sent only when something of it changed: a key alone replaces the key of the App already set.
-          const app = { id: Number(appID.value), slug: appSlug.value.trim(), ...(appKey.value.trim() ? { privateKey: appKey.value } : {}) };
-          if ((appID.value || app.slug || app.privateKey) && (!s.githubApp || app.id !== s.githubApp.id || app.slug !== s.githubApp.slug || app.privateKey)) {
+          // The App is sent only when something of it changed: a key or a secret alone replaces that of the App already set.
+          const app = { id: Number(appID.value), slug: appSlug.value.trim(), clientID: appClientID.value.trim(),
+            ...(appClientSecret.value.trim() ? { clientSecret: appClientSecret.value.trim() } : {}), ...(appKey.value.trim() ? { privateKey: appKey.value } : {}) };
+          const before = s.githubApp || {};
+          if ((appID.value || app.slug || app.clientID || app.clientSecret || app.privateKey) &&
+            (app.id !== before.id || app.slug !== before.slug || app.clientID !== (before.clientID || "") || app.clientSecret || app.privateKey)) {
             change.githubApp = app;
           }
           api("PATCH", "/settings", change, { "If-Match": etag }).then((r) => {

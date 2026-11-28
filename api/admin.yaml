@@ -815,7 +815,7 @@ components:
       type: object
       description: >-
         The installation's GitHub App, which people install on the repositories they mirror to; absent while the
-        installation has none. Its private key is never shown.
+        installation has none. Its private key and its client secret are never shown.
       required: [id, slug]
       properties:
         id:
@@ -825,12 +825,16 @@ components:
         slug:
           type: string
           description: The App's name in its public link, github.com/apps/<slug>.
+        clientID:
+          type: string
+          description: The App's client ID, from its settings page, which learns who installs or authorizes the App; absent for an App set before the installation took one, which adds no GitHub mirror until it is set.
     GitHubAppChange:
       type: object
       description: >-
-        The installation's GitHub App to set. Its private key is sealed with the installation's secrets key and never
-        read back; leave it out to keep the key of the App already set, when the ID still names it.
-      required: [id, slug]
+        The installation's GitHub App to set. Its private key and its client secret are sealed with the installation's
+        secrets key and never read back; leave either out to keep the one of the App already set, when the ID still
+        names it.
+      required: [id, slug, clientID]
       properties:
         id:
           type: integer
@@ -838,6 +842,12 @@ components:
           minimum: 1
         slug:
           type: string
+        clientID:
+          type: string
+          description: The App's client ID, from its settings page.
+        clientSecret:
+          type: string
+          description: A client secret GitHub generated for the App, on its settings page.
         privateKey:
           type: string
           description: The whole .pem file GitHub generated for the App, one RSA private key.

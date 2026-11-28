@@ -14,6 +14,7 @@ import (
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/adapters/blob"
 	"cobranch.dev/internal/adapters/egress"
+	"cobranch.dev/internal/adapters/github"
 	"cobranch.dev/internal/adapters/gitserver"
 	"cobranch.dev/internal/adapters/mirrormetrics"
 	"cobranch.dev/internal/adapters/mirrorremote"
@@ -100,13 +101,29 @@ func mirrorSyncer(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Po
 	credentials := secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(postgres.NewOrgStore(pool)), box)
 	// A lease outlasts the longest sync: a listing, a push and the listing that checks it.
 	lease := 2*cfg.ListTimeout + cfg.PushTimeout + time.Minute
-	store, err := mirrormetrics.Observe(nil, postgres.NewMirrorStore(pool))
+	mirrorStore := postgres.NewMirrorStore(pool)
+	store, err := mirrormetrics.Observe(nil, mirrorStore)
 	if err != nil {
 		return nil, fmt.Errorf("setting up the mirrors' metrics: %w", err)
 	}
 	return mirrors.NewSyncer(store, gitservice(pool), credentials, remotes,
 		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax,
-			ReconcileInterval: cfg.ReconcileInterval}), nil
+			ReconcileInterval: cfg.ReconcileInterval}).WithGitHub(mirrorStore, box, gitHubClient(gitHubWorkerWait)), nil
+}
+
+// How long a call to GitHub waits out its rate limits and failures: a request to the REST or GraphQL server briefly,
+// since a person waits on it, and a sync longer.
+const (
+	gitHubServerWait = 10 * time.Second
+	gitHubWorkerWait = time.Minute
+)
+
+// gitHubTimeout bounds each request to GitHub.
+const gitHubTimeout = 30 * time.Second
+
+// gitHubClient reaches GitHub as the installation's GitHub App, waiting out its rate limits for maxWait at most.
+func gitHubClient(maxWait time.Duration) *github.Client {
+	return github.New(github.Config{HTTP: &http.Client{Timeout: gitHubTimeout}, MaxWait: maxWait})
 }
 
 // runTunnel connects its standard streams to a remote's host and port through the mirror worker's proxy, as the
