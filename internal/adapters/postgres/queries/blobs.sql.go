@@ -14,7 +14,7 @@ import (
 
 const addBlob = `-- name: AddBlob :one
 WITH added AS (
-    INSERT INTO blobs (key, content, size, md5, content_type, cache_control, content_disposition, content_encoding,
+    INSERT INTO blobs (key, content_oid, size, md5, content_type, cache_control, content_disposition, content_encoding,
         content_language, metadata)
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
         $9, $10)
@@ -26,7 +26,7 @@ SELECT EXISTS (SELECT 1 FROM added)
 
 type AddBlobParams struct {
 	Key                []byte
-	Content            pgtype.Uint32
+	ContentOID         pgtype.Uint32
 	Size               int64
 	Md5                []byte
 	ContentType        string
@@ -41,7 +41,7 @@ type AddBlobParams struct {
 func (q *Queries) AddBlob(ctx context.Context, arg AddBlobParams) (bool, error) {
 	row := q.db.QueryRow(ctx, addBlob,
 		arg.Key,
-		arg.Content,
+		arg.ContentOID,
 		arg.Size,
 		arg.Md5,
 		arg.ContentType,
@@ -60,8 +60,8 @@ const appendLargeObject = `-- name: AppendLargeObject :exec
 SELECT lo_put($1::oid, $2::bigint, $3::bytea)
 `
 
-func (q *Queries) AppendLargeObject(ctx context.Context, content pgtype.Uint32, offsetAt int64, data []byte) error {
-	_, err := q.db.Exec(ctx, appendLargeObject, content, offsetAt, data)
+func (q *Queries) AppendLargeObject(ctx context.Context, contentOID pgtype.Uint32, offsetAt int64, data []byte) error {
+	_, err := q.db.Exec(ctx, appendLargeObject, contentOID, offsetAt, data)
 	return err
 }
 
@@ -94,7 +94,7 @@ func (q *Queries) DeleteBlob(ctx context.Context, key []byte) (int64, error) {
 }
 
 const getBlob = `-- name: GetBlob :one
-SELECT key, content, size, md5, content_type, cache_control, content_disposition, content_encoding, content_language, metadata, written_at FROM blobs WHERE key = $1
+SELECT key, content_oid, size, md5, content_type, cache_control, content_disposition, content_encoding, content_language, metadata, written_at FROM blobs WHERE key = $1
 `
 
 func (q *Queries) GetBlob(ctx context.Context, key []byte) (Blob, error) {
@@ -102,7 +102,7 @@ func (q *Queries) GetBlob(ctx context.Context, key []byte) (Blob, error) {
 	var i Blob
 	err := row.Scan(
 		&i.Key,
-		&i.Content,
+		&i.ContentOID,
 		&i.Size,
 		&i.Md5,
 		&i.ContentType,
@@ -157,11 +157,11 @@ func (q *Queries) ListBlobs(ctx context.Context, lower []byte, until []byte, pag
 }
 
 const putBlob = `-- name: PutBlob :exec
-INSERT INTO blobs (key, content, size, md5, content_type, cache_control, content_disposition, content_encoding,
+INSERT INTO blobs (key, content_oid, size, md5, content_type, cache_control, content_disposition, content_encoding,
     content_language, metadata)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10)
-ON CONFLICT (key) DO UPDATE SET content = EXCLUDED.content, size = EXCLUDED.size, md5 = EXCLUDED.md5,
+ON CONFLICT (key) DO UPDATE SET content_oid = EXCLUDED.content_oid, size = EXCLUDED.size, md5 = EXCLUDED.md5,
     content_type = EXCLUDED.content_type, cache_control = EXCLUDED.cache_control,
     content_disposition = EXCLUDED.content_disposition, content_encoding = EXCLUDED.content_encoding,
     content_language = EXCLUDED.content_language, metadata = EXCLUDED.metadata, written_at = now()
@@ -169,7 +169,7 @@ ON CONFLICT (key) DO UPDATE SET content = EXCLUDED.content, size = EXCLUDED.size
 
 type PutBlobParams struct {
 	Key                []byte
-	Content            pgtype.Uint32
+	ContentOID         pgtype.Uint32
 	Size               int64
 	Md5                []byte
 	ContentType        string
@@ -185,7 +185,7 @@ type PutBlobParams struct {
 func (q *Queries) PutBlob(ctx context.Context, arg PutBlobParams) error {
 	_, err := q.db.Exec(ctx, putBlob,
 		arg.Key,
-		arg.Content,
+		arg.ContentOID,
 		arg.Size,
 		arg.Md5,
 		arg.ContentType,
@@ -203,8 +203,8 @@ SELECT lo_get($1::oid, $2::bigint, $3::int)::bytea AS data
 `
 
 // ReadLargeObject reads up to length bytes of a large object from offset; fewer at its end.
-func (q *Queries) ReadLargeObject(ctx context.Context, content pgtype.Uint32, offsetAt int64, length int32) ([]byte, error) {
-	row := q.db.QueryRow(ctx, readLargeObject, content, offsetAt, length)
+func (q *Queries) ReadLargeObject(ctx context.Context, contentOID pgtype.Uint32, offsetAt int64, length int32) ([]byte, error) {
+	row := q.db.QueryRow(ctx, readLargeObject, contentOID, offsetAt, length)
 	var data []byte
 	err := row.Scan(&data)
 	return data, err

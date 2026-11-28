@@ -10,17 +10,17 @@ import (
 )
 
 // every names every variable the loaders read, to unset before each test.
-var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
-	"AUTH_URL", "ADMIN_URL", "BACK_OFFICE_URL", "AUTH_PROVIDERS", "AUTH_SIGN_UP", "AUTH_SIGN_UP_DOMAINS", "AUTH_ADMINS", "ORGANIZATIONS_SELF_SERVE", "SEED", "SECRETS_KEY",
+var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_URL", "SHUTDOWN_TIMEOUT", "CONSOLE_URL", "REST_URL", "GRAPHQL_URL",
+	"AUTH_URL", "ADMIN_URL", "BACK_OFFICE_URL", "AUTH_PROVIDERS", "AUTH_SIGN_UP_POLICY", "AUTH_SIGN_UP_DOMAINS", "AUTH_ADMINS", "ORGANIZATIONS_SELF_SERVE", "SEED", "SECRETS_KEY",
 	"AUTH_CLIENT_SECRET_GOOGLE", "AUTH_CLIENT_SECRET_MY_IDP", "PUSH_POLL_INTERVAL", "GIT_DATA_DIR", "GIT_CACHE_SIZE",
-	"GIT_MAX_PUSH_SIZE", "GIT_COMPACT_AT", "GIT_SSH_ADDR", "GIT_SSH_HOST_KEY", "HOOK_URL", "HOOK_TOKEN",
+	"GIT_MAX_PUSH_SIZE", "GIT_COMPACT_MIN_PACKS", "GIT_SSH_ADDR", "GIT_SSH_HOST_KEY", "HOOK_URL", "HOOK_TOKEN",
 	"LIMITS_ORGANIZATIONS_PER_USER", "LIMITS_REPOSITORIES_PER_ORGANIZATION", "LIMITS_GIT_DATA_PER_ORGANIZATION",
-	"JOBS_POLL_INTERVAL", "JOBS_SWEEP_INTERVAL", "JOBS_PODS", "JOBS_LEASE", "JOBS_ROOM_RETRY", "JOBS_TIMEOUT", "JOBS_MAX_TIMEOUT", "JOBS_VANISHED",
+	"JOBS_POLL_INTERVAL", "JOBS_SWEEP_INTERVAL", "JOBS_PODS_ENABLED", "JOBS_LEASE", "JOBS_ROOM_RETRY", "JOBS_TIMEOUT", "JOBS_MAX_TIMEOUT", "JOBS_VANISH_GRACE",
 	"JOBS_SCRIPT_IMAGE", "JOBS_CHECKOUT_IMAGE", "JOBS_REST_URL", "JOBS_GIT_URL", "JOBS_LOGS_MAX_BYTES", "JOBS_NAMESPACE_PREFIX",
-	"JOBS_INSTALLATION", "JOBS_POD_SECURITY", "JOBS_NAMESPACE_LABELS", "JOBS_HOME", "JOBS_SERVICE_ACCOUNT", "JOBS_RELEASE",
+	"JOBS_INSTALLATION", "JOBS_POD_SECURITY", "JOBS_NAMESPACE_LABELS", "JOBS_RELEASE_NAMESPACE", "JOBS_SERVICE_ACCOUNT", "JOBS_RELEASE",
 	"JOBS_RUNNER_ROLE", "JOBS_OWNER_ROLE", "JOBS_LOGS_ROLE", "JOBS_LOGS_READER", "JOBS_LOGS_RETENTION", "JOBS_WEBHOOKS_ALLOWED_CIDRS", "JOBS_EGRESS_EXCEPT", "JOBS_EGRESS_DNS", "JOBS_RESOURCES", "JOBS_QUOTA", "JOBS_NODE_SELECTOR", "JOBS_TOLERATIONS", "JOBS_AFFINITY",
 	"JOBS_IMAGE_PULL_SECRETS", "REST_URL", "GIT_URL", "TOKEN", "SHA", "WORKSPACE", "TOKEN_FILE", "MODEL_PROVIDER", "MODEL", "MODEL_KEY_FILE", "MODEL_URL",
-	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE", "AGENTS_MAX_TURNS",
+	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE_TIMEOUT", "AGENTS_MAX_TURNS",
 	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS"}
 
 // clean unsets every variable, then sets env.
@@ -69,14 +69,14 @@ func TestLoadServer(t *testing.T) {
 				"COBRANCH_AUTH_URL":                 "https://console.example.com/auth",
 				"COBRANCH_ADMIN_URL":                "https://admin.example.com/v/",
 				"COBRANCH_BACK_OFFICE_URL":          "https://back-office.example.com",
-				"COBRANCH_AUTH_SIGN_UP":             "domains",
+				"COBRANCH_AUTH_SIGN_UP_POLICY":      "domains",
 				"COBRANCH_AUTH_SIGN_UP_DOMAINS":     "Example.com",
 				"COBRANCH_ORGANIZATIONS_SELF_SERVE": "false",
 				"COBRANCH_AUTH_PROVIDERS":           `[{"id":"google","name":"Google","preset":"google","clientId":"c1"}]`,
 				"COBRANCH_SECRETS_KEY":              "a secrets key of at least 32 characters",
 				"COBRANCH_GIT_INTERNAL_URL":         "http://cobranch-git-server-internal",
 				"COBRANCH_BLOB_URL":                 "gs://objects",
-				"COBRANCH_JOBS_PODS":                "true",
+				"COBRANCH_JOBS_PODS_ENABLED":        "true",
 				"COBRANCH_JOBS_NAMESPACE_PREFIX":    "cobranch-jobs-",
 				"COBRANCH_JOBS_LOGS_MAX_BYTES":      "1Mi",
 			},
@@ -86,10 +86,10 @@ func TestLoadServer(t *testing.T) {
 					URLs: URLs{Console: mustURL(t, "https://console.example.com/home"), REST: mustURL(t, "https://api.example.com"),
 						GraphQL: mustURL(t, "https://console.example.com/graphql"), Auth: mustURL(t, "https://console.example.com/auth"),
 						Admin: mustURL(t, "https://admin.example.com/v"), BackOffice: mustURL(t, "https://back-office.example.com")},
-					SignUpSettings: SignUpSettings{SignUp: "domains", SignUpDomains: []string{"example.com"}, SelfServe: &no},
+					SignUpSettings: SignUpSettings{SignUpPolicy: "domains", SignUpDomains: []string{"example.com"}, SelfServe: &no},
 					Providers:      Providers{{ID: "google", Name: "Google", Preset: "google", ClientID: "c1"}}, SecretsKey: "a secrets key of at least 32 characters",
 					GitInternalURL: mustURL(t, "http://cobranch-git-server-internal"),
-					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPods: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20},
+					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPodsEnabled: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20},
 				}
 			},
 		},
@@ -228,7 +228,7 @@ var authServerTests = []struct {
 			"COBRANCH_AUTH_PROVIDERS":            `[{"id":"google","name":"Google","preset":"google","clientId":"c1"},{"id":"my-idp","issuer":"https://idp.example.com","clientId":"c2"}]`,
 			"COBRANCH_AUTH_CLIENT_SECRET_GOOGLE": "s1",
 			"COBRANCH_AUTH_CLIENT_SECRET_MY_IDP": "s2",
-			"COBRANCH_AUTH_SIGN_UP":              "domains",
+			"COBRANCH_AUTH_SIGN_UP_POLICY":       "domains",
 			"COBRANCH_AUTH_SIGN_UP_DOMAINS":      "Example.com, example.org",
 			"COBRANCH_AUTH_ADMINS":               "Alice@Example.com",
 			"COBRANCH_ORGANIZATIONS_SELF_SERVE":  "false",
@@ -264,7 +264,7 @@ func TestLoadAuthServer(t *testing.T) {
 			if err != nil {
 				return
 			}
-			if !reflect.DeepEqual(got.Providers, tt.wantProviders) || got.SignUp != tt.wantSignUp ||
+			if !reflect.DeepEqual(got.Providers, tt.wantProviders) || got.SignUpPolicy != tt.wantSignUp ||
 				!reflect.DeepEqual(got.SignUpDomains, tt.wantDomains) || !reflect.DeepEqual(got.Admins, tt.wantAdmins) ||
 				!reflect.DeepEqual(got.SelfServe, tt.wantSelfServe) || got.Seed != tt.wantSeed || got.SecretsKey != tt.wantKey {
 				t.Errorf("LoadAuthServer() = %+v", got)
@@ -322,17 +322,17 @@ func TestLoadMaintenance(t *testing.T) {
 	}{
 		{name: "the database alone", env: map[string]string{"COBRANCH_DATABASE_URL": "postgres://db/cobranch"},
 			want: Maintenance{DatabaseURL: "postgres://db/cobranch", GitDataDir: "/var/lib/cobranch/git"}},
-		{name: "the packs in the database", env: map[string]string{"COBRANCH_GIT_COMPACT_AT": "8"},
-			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", CompactAt: 8}},
-		{name: "the packs in a bucket", env: map[string]string{"COBRANCH_BLOB_URL": "gs://objects", "COBRANCH_GIT_COMPACT_AT": "4", "COBRANCH_GIT_DATA_DIR": "/data"},
-			want: Maintenance{BlobURL: "gs://objects", GitDataDir: "/data", CompactAt: 4}},
-		{name: "the packs moving into the database", env: map[string]string{"COBRANCH_BLOB_MOVE_FROM": "gs://objects", "COBRANCH_GIT_COMPACT_AT": "8"},
-			want: Maintenance{BlobMoveFrom: "gs://objects", GitDataDir: "/var/lib/cobranch/git", CompactAt: 8}},
+		{name: "the packs in the database", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "8"},
+			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", CompactMinPacks: 8}},
+		{name: "the packs in a bucket", env: map[string]string{"COBRANCH_BLOB_URL": "gs://objects", "COBRANCH_GIT_COMPACT_MIN_PACKS": "4", "COBRANCH_GIT_DATA_DIR": "/data"},
+			want: Maintenance{BlobURL: "gs://objects", GitDataDir: "/data", CompactMinPacks: 4}},
+		{name: "the packs moving into the database", env: map[string]string{"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects", "COBRANCH_GIT_COMPACT_MIN_PACKS": "8"},
+			want: Maintenance{BlobMoveFromURL: "gs://objects", GitDataDir: "/var/lib/cobranch/git", CompactMinPacks: 8}},
 		{name: "logs kept 30 days", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "720h"},
 			want: Maintenance{GitDataDir: "/var/lib/cobranch/git", LogsRetention: 720 * time.Hour}},
 		{name: "a retention below 0", env: map[string]string{"COBRANCH_JOBS_LOGS_RETENTION": "-1h"}, wantErr: true},
-		{name: "a threshold that compacts nothing", env: map[string]string{"COBRANCH_GIT_COMPACT_AT": "1"}, wantErr: true},
-		{name: "a threshold that isn't a number", env: map[string]string{"COBRANCH_GIT_COMPACT_AT": "eight"}, wantErr: true},
+		{name: "a threshold that compacts nothing", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "1"}, wantErr: true},
+		{name: "a threshold that isn't a number", env: map[string]string{"COBRANCH_GIT_COMPACT_MIN_PACKS": "eight"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -387,8 +387,8 @@ func TestLoadGitServer(t *testing.T) {
 		{name: "a bucket", env: with(map[string]string{"COBRANCH_BLOB_URL": "gs://objects"}),
 			want: GitServer{HTTPAddr: ":8080", BlobURL: "gs://objects",
 				DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081", ShutdownTimeout: 20 * time.Second}},
-		{name: "packs moving from a bucket", env: with(map[string]string{"COBRANCH_BLOB_MOVE_FROM": "gs://objects"}),
-			want: GitServer{HTTPAddr: ":8080", BlobMoveFrom: "gs://objects",
+		{name: "packs moving from a bucket", env: with(map[string]string{"COBRANCH_BLOB_MOVE_FROM_URL": "gs://objects"}),
+			want: GitServer{HTTPAddr: ":8080", BlobMoveFromURL: "gs://objects",
 				DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081", ShutdownTimeout: 20 * time.Second}},
 		{name: "a Git data limit", env: with(map[string]string{"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "512Mi"}),
 			want: GitServer{HTTPAddr: ":8080", DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081",

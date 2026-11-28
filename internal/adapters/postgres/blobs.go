@@ -132,7 +132,7 @@ func (s *blobStore) NewRangeReader(ctx context.Context, key string, offset, leng
 	if length >= 0 && offset+length < end {
 		end = offset + length
 	}
-	return &blobReader{ctx: ctx, q: s.db.Everywhere(objectStore).Queries, key: key, content: row.Content, at: min(offset, end), end: end,
+	return &blobReader{ctx: ctx, q: s.db.Everywhere(objectStore).Queries, key: key, content: row.ContentOID, at: min(offset, end), end: end,
 		attrs: driver.ReaderAttributes{ContentType: row.ContentType, ModTime: row.WrittenAt, Size: row.Size}}, nil
 }
 
@@ -170,7 +170,7 @@ func (s *blobStore) Copy(ctx context.Context, dstKey, srcKey string, opts *drive
 		row: queries.PutBlobParams{Key: []byte(dstKey), ContentType: src.ContentType, CacheControl: src.CacheControl,
 			ContentDisposition: src.ContentDisposition, ContentEncoding: src.ContentEncoding,
 			ContentLanguage: src.ContentLanguage, Metadata: src.Metadata}}
-	r := &blobReader{ctx: ctx, q: s.db.Everywhere(objectStore).Queries, key: srcKey, content: src.Content, end: src.Size}
+	r := &blobReader{ctx: ctx, q: s.db.Everywhere(objectStore).Queries, key: srcKey, content: src.ContentOID, end: src.Size}
 	if _, err := io.Copy(w, r); err != nil {
 		w.abort()
 		return fmt.Errorf("copying object %q to %q: %w", srcKey, dstKey, err)
@@ -320,7 +320,7 @@ func (w *blobWriter) write(ctx context.Context, q *queries.Queries) error {
 		return err //nolint:wrapcheck // transact wraps it with the object's key
 	}
 	row := w.row
-	row.Content = content
+	row.ContentOID = content
 	if !w.ifNotExist {
 		return q.PutBlob(ctx, row) //nolint:wrapcheck // transact wraps it with the object's key
 	}

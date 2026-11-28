@@ -24,8 +24,8 @@ SELECT id, org_id, repo_id, name, version, created_by, created_at, updated_by, u
 -- InsertSecret writes a secret where it lives, a repository's only if the repository is the organization's: no row
 -- otherwise.
 -- name: InsertSecret :one
-INSERT INTO secrets (id, org_id, repo_id, name, value, created_by, updated_by)
-SELECT @id, @org_id, sqlc.narg(repo_id)::uuid, @name, @value, @actor_id::uuid, @actor_id::uuid
+INSERT INTO secrets (id, org_id, repo_id, name, sealed_value, created_by, updated_by)
+SELECT @id, @org_id, sqlc.narg(repo_id)::uuid, @name, @sealed_value, @actor_id::uuid, @actor_id::uuid
 WHERE sqlc.narg(repo_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM repositories WHERE id = sqlc.narg(repo_id)::uuid AND org_id = @org_id)
 RETURNING id, org_id, repo_id, name, version, created_by, created_at, updated_by, updated_at;
 
@@ -35,7 +35,7 @@ SELECT id, org_id, repo_id, name, version, created_by, created_at, updated_by, u
 
 -- ReplaceSecret renames a secret, and replaces its value unless value is NULL.
 -- name: ReplaceSecret :one
-UPDATE secrets SET name = @name, value = coalesce(sqlc.narg(value)::bytea, value), updated_by = @actor_id::uuid, updated_at = now()
+UPDATE secrets SET name = @name, sealed_value = coalesce(sqlc.narg(sealed_value)::bytea, sealed_value), updated_by = @actor_id::uuid, updated_at = now()
 WHERE id = @id
 RETURNING id, org_id, repo_id, name, version, created_by, created_at, updated_by, updated_at;
 
@@ -45,7 +45,7 @@ DELETE FROM secrets WHERE id = $1;
 
 -- SealedSecrets reads secrets' sealed values, with their names and their repositories' slugs, which failures name them by.
 -- name: SealedSecrets :many
-SELECT s.id, s.name, s.value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
+SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
 WHERE s.id = ANY (@ids::uuid[]);
 
 -- SecretGrantees lists the principals holding a grant on a secret, by display name.

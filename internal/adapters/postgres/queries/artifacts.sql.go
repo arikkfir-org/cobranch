@@ -13,7 +13,7 @@ import (
 )
 
 const advanceArtifact = `-- name: AdvanceArtifact :exec
-UPDATE artifacts SET head = $1, updated_by = $2::uuid, updated_at = now() WHERE id = $3
+UPDATE artifacts SET head_version = $1, updated_by = $2::uuid, updated_at = now() WHERE id = $3
 `
 
 // AdvanceArtifact makes number the artifact's newest version.
@@ -24,11 +24,11 @@ func (q *Queries) AdvanceArtifact(ctx context.Context, number int32, actorID uui
 
 const artifact = `-- name: Artifact :one
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head,
+       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
-JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head
+JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
 LEFT JOIN agent_tasks t ON t.id = a.task_id
@@ -55,7 +55,7 @@ type ArtifactRow struct {
 	TaskID             *uuid.UUID
 	TaskNumber         *int64
 	Branch             string
-	Head               int32
+	HeadVersion        int32
 	MediaType          string
 	Version            int64
 	CreatedBy          *uuid.UUID
@@ -87,7 +87,7 @@ func (q *Queries) Artifact(ctx context.Context, id uuid.UUID) (ArtifactRow, erro
 		&i.TaskID,
 		&i.TaskNumber,
 		&i.Branch,
-		&i.Head,
+		&i.HeadVersion,
 		&i.MediaType,
 		&i.Version,
 		&i.CreatedBy,
@@ -101,17 +101,17 @@ func (q *Queries) Artifact(ctx context.Context, id uuid.UUID) (ArtifactRow, erro
 }
 
 const artifactForUpdate = `-- name: ArtifactForUpdate :one
-SELECT id, org_id, repo_id, title, head, version, created_by FROM artifacts WHERE id = $1 FOR UPDATE
+SELECT id, org_id, repo_id, title, head_version, version, created_by FROM artifacts WHERE id = $1 FOR UPDATE
 `
 
 type ArtifactForUpdateRow struct {
-	ID        uuid.UUID
-	OrgID     uuid.UUID
-	RepoID    *uuid.UUID
-	Title     string
-	Head      int32
-	Version   int64
-	CreatedBy *uuid.UUID
+	ID          uuid.UUID
+	OrgID       uuid.UUID
+	RepoID      *uuid.UUID
+	Title       string
+	HeadVersion int32
+	Version     int64
+	CreatedBy   *uuid.UUID
 }
 
 // ArtifactForUpdate locks an artifact to the end of the transaction.
@@ -123,7 +123,7 @@ func (q *Queries) ArtifactForUpdate(ctx context.Context, id uuid.UUID) (Artifact
 		&i.OrgID,
 		&i.RepoID,
 		&i.Title,
-		&i.Head,
+		&i.HeadVersion,
 		&i.Version,
 		&i.CreatedBy,
 	)
@@ -310,11 +310,11 @@ func (q *Queries) ArtifactVersions(ctx context.Context, artifactID uuid.UUID) ([
 
 const artifacts = `-- name: Artifacts :many
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head,
+       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
-JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head
+JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
 LEFT JOIN agent_tasks t ON t.id = a.task_id
@@ -342,7 +342,7 @@ type ArtifactsRow struct {
 	TaskID             *uuid.UUID
 	TaskNumber         *int64
 	Branch             string
-	Head               int32
+	HeadVersion        int32
 	MediaType          string
 	Version            int64
 	CreatedBy          *uuid.UUID
@@ -381,7 +381,7 @@ func (q *Queries) Artifacts(ctx context.Context, ids []uuid.UUID) ([]ArtifactsRo
 			&i.TaskID,
 			&i.TaskNumber,
 			&i.Branch,
-			&i.Head,
+			&i.HeadVersion,
 			&i.MediaType,
 			&i.Version,
 			&i.CreatedBy,

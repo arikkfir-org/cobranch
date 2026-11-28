@@ -196,7 +196,7 @@ their versions and the grants on them.
 
 | Table | Change | Why |
 | --- | --- | --- |
-| `artifacts` | New: `id`, `org_id`, `repo_id` (cascade; none when attached to no repository), `owner_id` (set null), `title`, `summary`, `kind`, `repository_access`, `organization_access`, `agent_id`, `task_id` (set null), `branch`, `head`, `version`, `created_by`, `created_at`, `updated_by`, `updated_at`; triggers `bump_version`, `audit()` and one that deletes the grants on it | The artifact, whose it is, where it is attached and its audience; `head` is its newest version's number |
+| `artifacts` | New: `id`, `org_id`, `repo_id` (cascade; none when attached to no repository), `owner_id` (set null), `title`, `summary`, `kind`, `repository_access`, `organization_access`, `agent_id`, `task_id` (set null), `branch`, `head_version`, `version`, `created_by`, `created_at`, `updated_by`, `updated_at`; triggers `bump_version`, `audit()` and one that deletes the grants on it | The artifact, whose it is, where it is attached and its audience; `head_version` is its newest version's number |
 | `artifact_versions` | New: `artifact_id` and `number` (key), `id` (unique, the call's key), `media_type`, `body` (text, up to 1 MiB), `author_id`, `task_id`, `note`, `created_at`; trigger `audit('body')` | Every version, never rewritten |
 | `grants` | Scopes `artifact` and `user` (constraint `grants_scope_check` keeps `secret`) | Grants on one artifact, and on one person's artifacts |
 | `roles` | 306 Artifact viewer, 307 Artifact editor, 308 Artifact owner, 309 Artifact lister; 201 and 303 append the five artifact permissions, 302 `artifacts.create` | The built-in roles, appended to, never set whole |

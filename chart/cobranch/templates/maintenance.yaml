@@ -3,14 +3,14 @@
 {{- $values := .Values.maintenance }}
 {{- $volume := .Values.blob.volume | default dict }}
 {{- $fileStore := hasPrefix "file:" .Values.blob.url }}
-{{- $compacts := and .Values.urls.git (not (kindIs "invalid" ($values.compaction | default dict).packs)) (not (and $fileStore (hasKey $volume "emptyDir"))) }}
-{{- $expiresLogs := and .Values.jobs.pods (ne (.Values.jobs.logs.retention | default "0s") "0s") (not (and $fileStore (hasKey $volume "emptyDir"))) }}
-{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFrom) $expiresLogs }}
-{{- if and .Values.blob.moveFrom (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" .Values.blob.moveFrom)) }}
-{{- fail "blob.moveFrom can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
+{{- $compacts := and .Values.urls.git (not (kindIs "invalid" ($values.compaction | default dict).minPacks)) (not (and $fileStore (hasKey $volume "emptyDir"))) }}
+{{- $expiresLogs := and .Values.jobs.podsEnabled (ne (.Values.jobs.logs.retention | default "0s") "0s") (not (and $fileStore (hasKey $volume "emptyDir"))) }}
+{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromUrl) $expiresLogs }}
+{{- if and .Values.blob.moveFromUrl (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" .Values.blob.moveFromUrl)) }}
+{{- fail "blob.moveFromUrl can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
 {{- end }}
 # Deletes what expired, sign-in flows and sessions, every hour; with urls.git, also compacts repositories' packs and
-# deletes what compaction replaced, and copies the store packs move from (blob.moveFrom) over; with jobs.pods, also
+# deletes what compaction replaced, and copies the store packs move from (blob.moveFromUrl) over; with jobs.podsEnabled, also
 # deletes runs' logs kept past jobs.logs.retention. One run at a time; a run
 # that misses its hour is skipped, since the next one does the same work.
 apiVersion: batch/v1
@@ -62,16 +62,16 @@ spec:
                 {{- if $needsStore }}
                 - name: COBRANCH_BLOB_URL
                   value: {{ .Values.blob.url | quote }}
-                {{- with .Values.blob.moveFrom }}
-                - name: COBRANCH_BLOB_MOVE_FROM
+                {{- with .Values.blob.moveFromUrl }}
+                - name: COBRANCH_BLOB_MOVE_FROM_URL
                   value: {{ . | quote }}
                 {{- end }}
                 - name: COBRANCH_GIT_DATA_DIR
                   value: /var/lib/cobranch/git
                 {{- end }}
                 {{- if $compacts }}
-                - name: COBRANCH_GIT_COMPACT_AT
-                  value: {{ $values.compaction.packs | quote }}
+                - name: COBRANCH_GIT_COMPACT_MIN_PACKS
+                  value: {{ $values.compaction.minPacks | quote }}
                 {{- end }}
                 {{- if $expiresLogs }}
                 - name: COBRANCH_JOBS_LOGS_RETENTION

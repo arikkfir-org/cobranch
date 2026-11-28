@@ -101,7 +101,7 @@ func TestGitStoreRecord(t *testing.T) {
 		"SELECT count(*) FROM commits WHERE repo_id = $1":                                           1,
 		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'main' AND deleted_at IS NULL": 1,
 		"SELECT count(*) FROM events WHERE kind = 'repo.pushed' AND subject_id = $1":                1,
-		"SELECT count(*) FROM packs WHERE repo_id = $1 AND state = 'active' AND objects = 3":        1,
+		"SELECT count(*) FROM packs WHERE repo_id = $1 AND state = 'active' AND object_count = 3":   1,
 		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND processed_at IS NOT NULL":               1,
 	} {
 		if got := count(t, f.pool, query, f.website.ID); got != want {

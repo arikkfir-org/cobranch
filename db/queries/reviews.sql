@@ -21,7 +21,7 @@ RETURNING *;
 -- author, and the pusher of the push that first brought it, whose approvals of it don't count.
 -- name: HeadAuthors :many
 SELECT c.sha, c.author_id, p.pusher_id
-FROM commits c JOIN pushes p ON p.id = c.first_push
+FROM commits c JOIN pushes p ON p.id = c.first_push_id
 WHERE c.repo_id = @repo_id AND c.sha = ANY (@shas::text[]);
 
 -- ReviewsPage lists at most lim of the reviews on one of a repository's commits, in the order they were submitted,

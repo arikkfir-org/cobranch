@@ -115,7 +115,7 @@ WHERE b.name = @branch AND b.deleted_at IS NULL AND jsonb_path_exists(f.settings
 -- InsertScheduleSlot records that a job's schedule fired for a slot, unless a controller recorded it first: no row
 -- then.
 -- name: InsertScheduleSlot :one
-INSERT INTO schedule_slots (repo_id, job, slot, org_id) VALUES (@repo_id, @job, @slot, @org_id)
+INSERT INTO schedule_slots (repo_id, job_name, slot, org_id) VALUES (@repo_id, @job_name, @slot, @org_id)
 ON CONFLICT DO NOTHING
 RETURNING slot;
 
@@ -135,7 +135,7 @@ FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p 
   LEFT JOIN agent_tasks t ON t.run_id = r.id
 WHERE r.repo_id = @repo_id AND (@before::bigint = 0 OR r.number < @before::bigint)
   AND (@sha::text = '' OR r.sha = @sha::text)
-  AND (@job::text = '' OR j.name = @job::text)
+  AND (@job_name::text = '' OR j.name = @job_name::text)
   AND (@ref::text = '' OR r.ref = @ref::text)
   AND (cardinality(@states::text[]) = 0 OR r.state = ANY(@states::text[]))
   AND (@query::text = '' OR strpos(lower(j.name), lower(@query::text)) > 0
@@ -150,7 +150,7 @@ SELECT count(*)
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = @repo_id
   AND (@sha::text = '' OR r.sha = @sha::text)
-  AND (@job::text = '' OR j.name = @job::text)
+  AND (@job_name::text = '' OR j.name = @job_name::text)
   AND (@ref::text = '' OR r.ref = @ref::text)
   AND (cardinality(@states::text[]) = 0 OR r.state = ANY(@states::text[]))
   AND (@query::text = '' OR strpos(lower(j.name), lower(@query::text)) > 0

@@ -13,7 +13,7 @@ import (
 )
 
 const claimPush = `-- name: ClaimPush :one
-SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged, ref_updates, peeled FROM pushes
+SELECT id, org_id, repo_id, pusher_id, received_at, committed_at, attempts, traceparent, merged_heads, ref_updates, peeled FROM pushes
 WHERE processed_at IS NULL AND retry_at <= now()
 ORDER BY retry_at, committed_at
 LIMIT 1
@@ -29,7 +29,7 @@ type ClaimPushRow struct {
 	CommittedAt time.Time
 	Attempts    int32
 	Traceparent string
-	Merged      []byte
+	MergedHeads []byte
 	RefUpdates  []byte
 	Peeled      []byte
 }
@@ -48,7 +48,7 @@ func (q *Queries) ClaimPush(ctx context.Context) (ClaimPushRow, error) {
 		&i.CommittedAt,
 		&i.Attempts,
 		&i.Traceparent,
-		&i.Merged,
+		&i.MergedHeads,
 		&i.RefUpdates,
 		&i.Peeled,
 	)
@@ -148,12 +148,12 @@ func (q *Queries) FailPush(ctx context.Context, message string, delay float64, i
 }
 
 const forgetPack = `-- name: ForgetPack :exec
-DELETE FROM packs WHERE repo_id = $1 AND name = $2 AND upload = $3 AND state = 'superseded'
+DELETE FROM packs WHERE repo_id = $1 AND name = $2 AND upload_id = $3 AND state = 'superseded'
 `
 
 // ForgetPack deletes a superseded pack's row, once its files are gone, unless a push made it active again.
-func (q *Queries) ForgetPack(ctx context.Context, repoID uuid.UUID, name string, upload uuid.UUID) error {
-	_, err := q.db.Exec(ctx, forgetPack, repoID, name, upload)
+func (q *Queries) ForgetPack(ctx context.Context, repoID uuid.UUID, name string, uploadID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetPack, repoID, name, uploadID)
 	return err
 }
 
@@ -184,18 +184,18 @@ func (q *Queries) InsertBranch(ctx context.Context, arg InsertBranchParams) erro
 }
 
 const insertPack = `-- name: InsertPack :exec
-INSERT INTO packs (repo_id, name, org_id, upload, size, objects) VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (repo_id, name) DO UPDATE SET upload = EXCLUDED.upload, state = 'active', superseded_at = NULL
+INSERT INTO packs (repo_id, name, org_id, upload_id, size, object_count) VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (repo_id, name) DO UPDATE SET upload_id = EXCLUDED.upload_id, state = 'active', superseded_at = NULL
 WHERE packs.state <> 'active'
 `
 
 type InsertPackParams struct {
-	RepoID  uuid.UUID
-	Name    string
-	OrgID   uuid.UUID
-	Upload  uuid.UUID
-	Size    int64
-	Objects int64
+	RepoID      uuid.UUID
+	Name        string
+	OrgID       uuid.UUID
+	UploadID    uuid.UUID
+	Size        int64
+	ObjectCount int64
 }
 
 // InsertPack lists a pack. A pack the repository lists already, which a push brought again, keeps its upload while
@@ -206,15 +206,15 @@ func (q *Queries) InsertPack(ctx context.Context, arg InsertPackParams) error {
 		arg.RepoID,
 		arg.Name,
 		arg.OrgID,
-		arg.Upload,
+		arg.UploadID,
 		arg.Size,
-		arg.Objects,
+		arg.ObjectCount,
 	)
 	return err
 }
 
 const insertPush = `-- name: InsertPush :exec
-INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged, peeled)
+INSERT INTO pushes (id, org_id, repo_id, pusher_id, transport, ref_updates, pack, received_at, traceparent, merged_heads, peeled)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
@@ -228,7 +228,7 @@ type InsertPushParams struct {
 	Pack        string
 	ReceivedAt  time.Time
 	Traceparent string
-	Merged      []byte
+	MergedHeads []byte
 	Peeled      []byte
 }
 
@@ -243,7 +243,7 @@ func (q *Queries) InsertPush(ctx context.Context, arg InsertPushParams) error {
 		arg.Pack,
 		arg.ReceivedAt,
 		arg.Traceparent,
-		arg.Merged,
+		arg.MergedHeads,
 		arg.Peeled,
 	)
 	return err
@@ -315,7 +315,7 @@ func (q *Queries) NotifyPush(ctx context.Context, pushID string) error {
 }
 
 const packUploads = `-- name: PackUploads :many
-SELECT upload FROM packs
+SELECT upload_id FROM packs
 `
 
 // PackUploads lists every upload a pack's row names, whatever its state.
@@ -327,11 +327,11 @@ func (q *Queries) PackUploads(ctx context.Context) ([]uuid.UUID, error) {
 	defer rows.Close()
 	var items []uuid.UUID
 	for rows.Next() {
-		var upload uuid.UUID
-		if err := rows.Scan(&upload); err != nil {
+		var upload_id uuid.UUID
+		if err := rows.Scan(&upload_id); err != nil {
 			return nil, err
 		}
-		items = append(items, upload)
+		items = append(items, upload_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -340,7 +340,7 @@ func (q *Queries) PackUploads(ctx context.Context) ([]uuid.UUID, error) {
 }
 
 const pushCommits = `-- name: PushCommits :many
-SELECT sha, author_name, author_email, committer_name, committer_email FROM commits WHERE first_push = $1
+SELECT sha, author_name, author_email, committer_name, committer_email FROM commits WHERE first_push_id = $1
 `
 
 type PushCommitsRow struct {
@@ -351,8 +351,8 @@ type PushCommitsRow struct {
 	CommitterEmail string
 }
 
-func (q *Queries) PushCommits(ctx context.Context, firstPush uuid.UUID) ([]PushCommitsRow, error) {
-	rows, err := q.db.Query(ctx, pushCommits, firstPush)
+func (q *Queries) PushCommits(ctx context.Context, firstPushID uuid.UUID) ([]PushCommitsRow, error) {
+	rows, err := q.db.Query(ctx, pushCommits, firstPushID)
 	if err != nil {
 		return nil, err
 	}
@@ -456,7 +456,7 @@ SELECT
     coalesce((SELECT array_agg(f.name ORDER BY f.name) FROM refs f WHERE f.repo_id = $1), '{}')::text[] AS ref_names,
     coalesce((SELECT array_agg(f.sha ORDER BY f.name) FROM refs f WHERE f.repo_id = $1), '{}')::text[] AS ref_shas,
     coalesce((SELECT array_agg(p.name ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::text[] AS packs,
-    coalesce((SELECT array_agg(p.upload ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::uuid[] AS pack_uploads
+    coalesce((SELECT array_agg(p.upload_id ORDER BY p.created_at, p.name) FROM packs p WHERE p.repo_id = $1 AND p.state = 'active'), '{}')::uuid[] AS pack_uploads
 `
 
 type SnapshotRow struct {
@@ -496,13 +496,13 @@ func (q *Queries) SupersedePacks(ctx context.Context, repoID uuid.UUID, names []
 }
 
 const supersededPacks = `-- name: SupersededPacks :many
-SELECT repo_id, name, upload FROM packs WHERE state = 'superseded' AND superseded_at < $1::timestamptz ORDER BY superseded_at
+SELECT repo_id, name, upload_id FROM packs WHERE state = 'superseded' AND superseded_at < $1::timestamptz ORDER BY superseded_at
 `
 
 type SupersededPacksRow struct {
-	RepoID uuid.UUID
-	Name   string
-	Upload uuid.UUID
+	RepoID   uuid.UUID
+	Name     string
+	UploadID uuid.UUID
 }
 
 // SupersededPacks lists the packs superseded before the time, whose files maintenance deletes.
@@ -515,7 +515,7 @@ func (q *Queries) SupersededPacks(ctx context.Context, before time.Time) ([]Supe
 	var items []SupersededPacksRow
 	for rows.Next() {
 		var i SupersededPacksRow
-		if err := rows.Scan(&i.RepoID, &i.Name, &i.Upload); err != nil {
+		if err := rows.Scan(&i.RepoID, &i.Name, &i.UploadID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

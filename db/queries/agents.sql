@@ -137,18 +137,18 @@ SELECT principal_id, name, retired_at FROM agents WHERE repo_id = @repo_id ORDER
 -- InsertRepositoryAgent records an agent a repository's main /cobranch.yaml declares, on a model or on none.
 -- name: InsertRepositoryAgent :exec
 INSERT INTO agents (principal_id, org_id, repo_id, name, description, instructions, image, provider, model, permissions, secrets,
-    line, created_by)
+    declaration_line, created_by)
 VALUES (@id, @org_id, @repo_id, @name, @description, @instructions, @image, sqlc.narg(provider), sqlc.narg(model),
-    @permissions::text[], @secrets, @line, sqlc.narg(created_by));
+    @permissions::text[], @secrets, @declaration_line, sqlc.narg(created_by));
 
 -- UpdateRepositoryAgent records what a repository's main /cobranch.yaml now says of one of its agents, bringing it back
 -- when retired, and answers whether anything changed: a row unchanged keeps its version.
 -- name: UpdateRepositoryAgent :execrows
 UPDATE agents SET description = @description, instructions = @instructions, image = @image, provider = sqlc.narg(provider),
-    model = sqlc.narg(model), permissions = @permissions::text[], secrets = @secrets, line = @line, retired_at = NULL, updated_at = now()
+    model = sqlc.narg(model), permissions = @permissions::text[], secrets = @secrets, declaration_line = @declaration_line, retired_at = NULL, updated_at = now()
 WHERE principal_id = @id AND repo_id = @repo_id
-    AND (description, instructions, image, provider, model, permissions, secrets, line, retired_at IS NULL)
-        IS DISTINCT FROM (@description, @instructions, @image, sqlc.narg(provider), sqlc.narg(model), @permissions::text[], @secrets, @line, true);
+    AND (description, instructions, image, provider, model, permissions, secrets, declaration_line, retired_at IS NULL)
+        IS DISTINCT FROM (@description, @instructions, @image, sqlc.narg(provider), sqlc.narg(model), @permissions::text[], @secrets, @declaration_line, true);
 
 -- RetireRepositoryAgents retires those of a repository's agents its main /cobranch.yaml no longer declares, and
 -- answers their IDs. A retired agent runs on no model, so it holds none of the organization's models or providers in

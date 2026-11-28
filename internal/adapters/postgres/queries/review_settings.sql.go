@@ -12,16 +12,16 @@ import (
 )
 
 const reviewSettingsOf = `-- name: ReviewSettingsOf :one
-SELECT enabled, branches, ignore, instructions, include, max_diff_lines FROM review_settings WHERE repo_id = $1
+SELECT enabled, branches, ignored_paths, instructions, instruction_paths, max_diff_lines FROM review_settings WHERE repo_id = $1
 `
 
 type ReviewSettingsOfRow struct {
-	Enabled      bool
-	Branches     []string
-	Ignore       []string
-	Instructions string
-	Include      []string
-	MaxDiffLines int32
+	Enabled          bool
+	Branches         []string
+	IgnoredPaths     []string
+	Instructions     string
+	InstructionPaths []string
+	MaxDiffLines     int32
 }
 
 // ReviewSettingsOf finds a repository's AI review settings: none until a push moves its default branch.
@@ -31,30 +31,30 @@ func (q *Queries) ReviewSettingsOf(ctx context.Context, repoID uuid.UUID) (Revie
 	err := row.Scan(
 		&i.Enabled,
 		&i.Branches,
-		&i.Ignore,
+		&i.IgnoredPaths,
 		&i.Instructions,
-		&i.Include,
+		&i.InstructionPaths,
 		&i.MaxDiffLines,
 	)
 	return i, err
 }
 
 const setReviewSettings = `-- name: SetReviewSettings :exec
-INSERT INTO review_settings (repo_id, org_id, enabled, branches, ignore, instructions, include, max_diff_lines)
+INSERT INTO review_settings (repo_id, org_id, enabled, branches, ignored_paths, instructions, instruction_paths, max_diff_lines)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-ON CONFLICT (repo_id) DO UPDATE SET enabled = EXCLUDED.enabled, branches = EXCLUDED.branches, ignore = EXCLUDED.ignore,
-    instructions = EXCLUDED.instructions, include = EXCLUDED.include, max_diff_lines = EXCLUDED.max_diff_lines
+ON CONFLICT (repo_id) DO UPDATE SET enabled = EXCLUDED.enabled, branches = EXCLUDED.branches, ignored_paths = EXCLUDED.ignored_paths,
+    instructions = EXCLUDED.instructions, instruction_paths = EXCLUDED.instruction_paths, max_diff_lines = EXCLUDED.max_diff_lines
 `
 
 type SetReviewSettingsParams struct {
-	RepoID       uuid.UUID
-	OrgID        uuid.UUID
-	Enabled      bool
-	Branches     []string
-	Ignore       []string
-	Instructions string
-	Include      []string
-	MaxDiffLines int32
+	RepoID           uuid.UUID
+	OrgID            uuid.UUID
+	Enabled          bool
+	Branches         []string
+	IgnoredPaths     []string
+	Instructions     string
+	InstructionPaths []string
+	MaxDiffLines     int32
 }
 
 // SetReviewSettings replaces a repository's AI review settings with those of /cobranch-review.yaml at its default
@@ -65,9 +65,9 @@ func (q *Queries) SetReviewSettings(ctx context.Context, arg SetReviewSettingsPa
 		arg.OrgID,
 		arg.Enabled,
 		arg.Branches,
-		arg.Ignore,
+		arg.IgnoredPaths,
 		arg.Instructions,
-		arg.Include,
+		arg.InstructionPaths,
 		arg.MaxDiffLines,
 	)
 	return err

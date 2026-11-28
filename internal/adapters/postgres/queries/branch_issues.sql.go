@@ -13,7 +13,7 @@ import (
 )
 
 const issueBranches = `-- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.deleted_at, l.linked_by, l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.deleted_at, l.link_method, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
@@ -22,15 +22,15 @@ ORDER BY b.deleted_at IS NOT NULL, r.slug, b.name, b.created_at DESC
 `
 
 type IssueBranchesRow struct {
-	RepoID    uuid.UUID
-	RepoSlug  string
-	RepoName  string
-	Name      string
-	Head      string
-	Status    *string
-	DeletedAt *time.Time
-	LinkedBy  string
-	LinkedAt  time.Time
+	RepoID     uuid.UUID
+	RepoSlug   string
+	RepoName   string
+	Name       string
+	Head       string
+	Status     *string
+	DeletedAt  *time.Time
+	LinkMethod string
+	LinkedAt   time.Time
 }
 
 // IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
@@ -52,7 +52,7 @@ func (q *Queries) IssueBranches(ctx context.Context, issueID *uuid.UUID) ([]Issu
 			&i.Head,
 			&i.Status,
 			&i.DeletedAt,
-			&i.LinkedBy,
+			&i.LinkMethod,
 			&i.LinkedAt,
 		); err != nil {
 			return nil, err
@@ -131,7 +131,7 @@ func (q *Queries) IssueByID(ctx context.Context, id uuid.UUID) (IssueByIDRow, er
 }
 
 const linkBranchByName = `-- name: LinkBranchByName :execrows
-INSERT INTO branch_issues (branch_id, org_id, issue_id, linked_by) VALUES ($1, $2, $3, 'name') ON CONFLICT (branch_id) DO NOTHING
+INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES ($1, $2, $3, 'name') ON CONFLICT (branch_id) DO NOTHING
 `
 
 // LinkBranchByName links a branch that has no link to an issue its name names: no row when it has one meanwhile.
@@ -144,7 +144,7 @@ func (q *Queries) LinkBranchByName(ctx context.Context, branchID uuid.UUID, orgI
 }
 
 const linkedLiveBranch = `-- name: LinkedLiveBranch :one
-SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.linked_by
+SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
 FROM branches b
     JOIN repositories r ON r.id = b.repo_id
     LEFT JOIN branch_issues l ON l.branch_id = b.id
@@ -152,14 +152,14 @@ WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.deleted_at IS NULL
 `
 
 type LinkedLiveBranchRow struct {
-	ID       uuid.UUID
-	OrgID    uuid.UUID
-	Name     string
-	RepoID   uuid.UUID
-	RepoSlug string
-	RepoName string
-	IssueID  *uuid.UUID
-	LinkedBy *string
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Name       string
+	RepoID     uuid.UUID
+	RepoSlug   string
+	RepoName   string
+	IssueID    *uuid.UUID
+	LinkMethod *string
 }
 
 // LinkedLiveBranch finds a live branch of an organization's repository by name, with its repository and its link, if
@@ -175,7 +175,7 @@ func (q *Queries) LinkedLiveBranch(ctx context.Context, orgID uuid.UUID, repoID 
 		&i.RepoSlug,
 		&i.RepoName,
 		&i.IssueID,
-		&i.LinkedBy,
+		&i.LinkMethod,
 	)
 	return i, err
 }
@@ -251,15 +251,15 @@ func (q *Queries) MoveIssue(ctx context.Context, state string, iD uuid.UUID, fro
 }
 
 const setBranchIssue = `-- name: SetBranchIssue :exec
-INSERT INTO branch_issues (branch_id, org_id, issue_id, linked_by) VALUES ($1, $2, $3, $4)
-ON CONFLICT (branch_id) DO UPDATE SET issue_id = excluded.issue_id, linked_by = excluded.linked_by, linked_at = now()
+INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method) VALUES ($1, $2, $3, $4)
+ON CONFLICT (branch_id) DO UPDATE SET issue_id = excluded.issue_id, link_method = excluded.link_method, linked_at = now()
 `
 
 type SetBranchIssueParams struct {
-	BranchID uuid.UUID
-	OrgID    uuid.UUID
-	IssueID  *uuid.UUID
-	LinkedBy string
+	BranchID   uuid.UUID
+	OrgID      uuid.UUID
+	IssueID    *uuid.UUID
+	LinkMethod string
 }
 
 // SetBranchIssue links a branch to an issue, or unlinks it for none, in place of any link it had.
@@ -268,7 +268,7 @@ func (q *Queries) SetBranchIssue(ctx context.Context, arg SetBranchIssueParams) 
 		arg.BranchID,
 		arg.OrgID,
 		arg.IssueID,
-		arg.LinkedBy,
+		arg.LinkMethod,
 	)
 	return err
 }
@@ -325,7 +325,7 @@ WITH pushed AS (
     FROM pushes p, jsonb_array_elements(p.ref_updates) u
     WHERE p.id = $2 AND starts_with(u ->> 'name', 'refs/heads/')
     UNION
-    SELECT m ->> 'branch' FROM pushes p, jsonb_array_elements(p.merged) m WHERE p.id = $2
+    SELECT m ->> 'branch' FROM pushes p, jsonb_array_elements(p.merged_heads) m WHERE p.id = $2
 )
 SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, o.issue_key
 FROM branches b

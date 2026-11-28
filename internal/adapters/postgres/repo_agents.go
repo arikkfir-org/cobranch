@@ -131,7 +131,7 @@ func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 	if i := slices.IndexFunc(current, func(r queries.RepositoryAgentsRow) bool { return r.Name == d.Name }); i >= 0 {
 		_, err := q.UpdateRepositoryAgent(ctx, queries.UpdateRepositoryAgentParams{Description: d.Description, Instructions: d.Instructions,
 			Image: d.Image, Provider: optional(d.Provider), Model: optional(d.Model), Permissions: d.Permissions, Secrets: secrets,
-			Line: int32(d.Line), ID: current[i].PrincipalID, RepoID: &push.RepoID}) //nolint:gosec // a line of a settings file
+			DeclarationLine: int32(d.Line), ID: current[i].PrincipalID, RepoID: &push.RepoID}) //nolint:gosec // a line of a settings file
 		if err != nil {
 			return fmt.Errorf("updating agent %s: %w", d.Name, err)
 		}
@@ -150,7 +150,7 @@ func recordAgent(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push 
 	}
 	if err := q.InsertRepositoryAgent(ctx, queries.InsertRepositoryAgentParams{ID: id, OrgID: orgID, RepoID: &push.RepoID, Name: d.Name,
 		Description: d.Description, Instructions: d.Instructions, Image: d.Image, Provider: optional(d.Provider), Model: optional(d.Model),
-		Permissions: d.Permissions, Secrets: secrets, Line: int32(d.Line), CreatedBy: creator}); err != nil { //nolint:gosec // a line of a settings file
+		Permissions: d.Permissions, Secrets: secrets, DeclarationLine: int32(d.Line), CreatedBy: creator}); err != nil { //nolint:gosec // a line of a settings file
 		return fmt.Errorf("inserting agent %s: %w", d.Name, err)
 	}
 	return orgEvent(ctx, q, &orgID, push.PusherID, "agent.created", id, map[string]any{"name": d.Name, "repository": push.RepoID})

@@ -46,7 +46,7 @@
     <div class="fig"><svg class="dg" id="d2"></svg></div>
     <div style="display:flex;flex-direction:column;gap:12px">
       <p><b>1 · Numbers may land out of order.</b> Goose normally refuses a migration numbered below one already applied. Cobranch applies those too, because pull requests built side by side merge in any order. So a migration never relies on a lower-numbered one that might merge after it, and "has a higher version" is never proof the schema is complete.</p>
-      <p><b>2 · Each release stays compatible with the one before.</b> Both run side by side during a rolling upgrade. A column is dropped only once neither the new release nor the previous one reads it, so a rollback goes back one release at most.</p>
+      <p><b>2 · Each release stays compatible with the one before.</b> Both run side by side during a rolling upgrade. A column is dropped only once neither the new release nor the previous one reads it, so a rollback goes back one release at most. Migration 00079 is the one exception: it renames columns in place, so the previous release fails its queries on them until its pods are replaced, and rolling back past it runs its Down first.</p>
       <p><b>3 · Long backfills do not run here.</b> They run later, as work of the <a href="controller.html">controller</a>'s.</p>
       <p>Numbers are claimed up front, since two files with one number would fail the Job while GitHub shows no conflict.</p>
     </div>

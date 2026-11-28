@@ -94,21 +94,21 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	authz := auth.NewAuthorizer(postgres.NewOrgStore(pool))
 	vault := secrets.NewService(postgres.NewSecretStore(pool), authz, box)
 	archive := blob.Logs{Bucket: bucket}
-	runService := runner.NewService(postgres.NewRunStore(pool), c.runs, vault, archive, poster, authz, runner.Settings{RunsPods: j.Pods, Lease: j.Lease,
+	runService := runner.NewService(postgres.NewRunStore(pool), c.runs, vault, archive, poster, authz, runner.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
 		RoomRetry: j.RoomRetry, DefaultTimeout: j.Timeout, MaxTimeout: j.MaxTimeout, ScriptImage: j.ScriptImage, RESTURL: j.RESTURL,
-		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.Vanished})
+		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace})
 	a := cfg.Agents
-	taskService := taskrunner.NewService(postgres.NewTaskPodStore(pool), c.tasks, vault, taskrunner.Settings{RunsPods: j.Pods, Lease: j.Lease,
-		RoomRetry: j.RoomRetry, Timeout: a.Timeout, IdleTimeout: a.Idle, VanishGrace: j.Vanished, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,
+	taskService := taskrunner.NewService(postgres.NewTaskPodStore(pool), c.tasks, vault, taskrunner.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease,
+		RoomRetry: j.RoomRetry, Timeout: a.Timeout, IdleTimeout: a.IdleTimeout, VanishGrace: j.VanishGrace, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,
 		ShellTimeout: a.ShellTimeout, MaxTokens: a.MaxTokens})
 	clusters, err := remote.New(j.Installation, j.EgressExcept, d.ClustersAllowedCIDRs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("configuring other clusters: %w", err)
 	}
 	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool), Pods: c.renders, Target: c.target,
-		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.Pods, Lease: j.Lease, RoomRetry: j.RoomRetry,
-		Timeout: d.RenderTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.Vanished,
-		HealthEvery: d.HealthInterval, KeepRenders: d.RendersKeep, ResyncInterval: d.Resync, TeardownTimeout: d.TeardownTimeout})
+		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease, RoomRetry: j.RoomRetry,
+		Timeout: d.RenderTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
+		HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, ResyncInterval: d.ResyncInterval, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
 	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService}, func() { _ = bucket.Close() }, nil
 }
@@ -126,7 +126,7 @@ type kube struct {
 // pods, whose controller mounts no token, none. Without in-cluster delivery it has no target.
 func clusterOf(cfg config.Controller) (kube, error) {
 	j := cfg.Jobs
-	if !j.Pods {
+	if !j.PodsEnabled {
 		return kube{runs: runner.NoPods{}, tasks: taskrunner.NoPods{}, renders: deliverer.NoPods{}}, nil
 	}
 	rc, client, err := inClusterConfig()
@@ -134,7 +134,7 @@ func clusterOf(cfg config.Controller) (kube, error) {
 		return kube{}, err
 	}
 	jobs := jobcluster.New(client, jobcluster.Config{Prefix: j.NamespacePrefix, Installation: j.Installation,
-		PodSecurity: j.PodSecurity, Labels: j.NamespaceLabels.Value, Home: j.Home, Controller: j.ServiceAccount, Release: j.Release,
+		PodSecurity: j.PodSecurity, Labels: j.NamespaceLabels.Value, Home: j.ReleaseNamespace, Controller: j.ServiceAccount, Release: j.Release,
 		RunnerRole: j.RunnerRole, OwnerRole: j.OwnerRole, LogsRole: j.LogsRole, LogsReader: j.LogsReader, EgressExcept: j.EgressExcept,
 		DNS: j.EgressDNS.Value, Resources: j.Resources.Value, Quota: j.Quota.Value, NodeSelector: j.NodeSelector.Value,
 		Tolerations: j.Tolerations.Value, Affinity: j.Affinity.Value, CheckoutImage: j.CheckoutImage,
@@ -146,7 +146,7 @@ func clusterOf(cfg config.Controller) (kube, error) {
 	}
 	d := cfg.Delivery
 	target, err := incluster.New(rc, incluster.Config{Installation: j.Installation, JobsPrefix: j.NamespacePrefix, PodSecurity: d.DeliveryPodSecurity,
-		Labels: d.DeliveryLabels.Value, Home: j.Home, Controller: j.ServiceAccount, Account: d.Account, DeliveryRole: d.DeliveryRole,
+		Labels: d.DeliveryLabels.Value, Home: j.ReleaseNamespace, Controller: j.ServiceAccount, Account: d.Account, DeliveryRole: d.DeliveryRole,
 		FenceRole: d.FenceRole, IngressFrom: d.IngressFrom.Value, EgressExcept: j.EgressExcept, DNS: j.EgressDNS.Value,
 		Resources: d.DeliveryResources.Value, Quota: d.DeliveryQuota.Value})
 	if err != nil {

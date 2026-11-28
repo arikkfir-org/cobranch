@@ -17,7 +17,7 @@ const adminOrganizations = `-- name: AdminOrganizations :many
 SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, (SELECT count(*) FROM memberships m WHERE m.org_id = o.id) AS members,
     (SELECT count(*) FROM repositories r WHERE r.org_id = o.id) AS repositories,
     (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = o.id AND p.state = 'active')::bigint AS git_data,
-    l.repositories AS own_repositories, l.git_data AS own_git_data
+    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data
 FROM organizations o
 LEFT JOIN organization_limits l ON l.org_id = o.id
 WHERE o.deleting_at IS NULL AND ($1::uuid IS NULL OR o.id < $1::uuid)

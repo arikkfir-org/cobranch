@@ -51,7 +51,7 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("connecting to the database: %w", err)
 	}
 	defer pool.Close()
-	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFrom, pool)
+	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
 	if err != nil {
 		return fmt.Errorf("opening the object store: %w", err)
 	}

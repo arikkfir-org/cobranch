@@ -44,7 +44,7 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 	}
 	defer pool.Close()
 	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool))
-	if cfg.CompactAt == 0 && cfg.BlobMoveFrom == "" && cfg.LogsRetention == 0 {
+	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 {
 		return expireErr
 	}
 	return errors.Join(expireErr, maintainStore(ctx, cfg, pool))
@@ -86,13 +86,13 @@ func deleteExpired(ctx context.Context, pool *pgxpool.Pool) error {
 // more, given cfg.CompactAt, then copies the store objects move from over, and deletes the runs' logs kept past
 // cfg.LogsRetention, given one, each past the others' failures.
 func maintainStore(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Pool) error {
-	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFrom, pool)
+	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
 	if err != nil {
 		return fmt.Errorf("opening the object store: %w", err)
 	}
 	defer func() { _ = stores.Close() }() // every upload closed already
 	var compactErr error
-	if cfg.CompactAt != 0 {
+	if cfg.CompactMinPacks != 0 {
 		compactErr = compactPacks(ctx, cfg, pool, stores.Bucket)
 	}
 	return errors.Join(compactErr, moveObjects(ctx, cfg, stores), expireLogs(ctx, cfg, pool, stores.Bucket))
@@ -126,8 +126,8 @@ func compactPacks(ctx context.Context, cfg config.Maintenance, pool *pgxpool.Poo
 	service := git.NewService(store).WithPacks(store, packs)
 	sweepResult, sweepErr := service.Sweep(ctx)
 	slog.InfoContext(ctx, "Deleted the packs nobody lists", "superseded", sweepResult.SupersededCount, "unlisted", sweepResult.UnlistedCount)
-	compacted, compactErr := service.Compact(ctx, cfg.CompactAt)
-	slog.InfoContext(ctx, "Compacted the repositories' packs", "repositories", compacted, "compactAt", cfg.CompactAt)
+	compacted, compactErr := service.Compact(ctx, cfg.CompactMinPacks)
+	slog.InfoContext(ctx, "Compacted the repositories' packs", "repositories", compacted, "compactAt", cfg.CompactMinPacks)
 	return errors.Join(sweepErr, compactErr)
 }
 
@@ -139,12 +139,12 @@ func moveObjects(ctx context.Context, cfg config.Maintenance, stores *blob.Store
 	}
 	moveResult, err := stores.Move(ctx)
 	if moveResult.Left == 0 && err == nil {
-		slog.InfoContext(ctx, "Moved every object: stop naming the old store", "from", blob.Name(cfg.BlobMoveFrom), "to", blob.Name(cfg.BlobURL), "copied", moveResult.Copied)
+		slog.InfoContext(ctx, "Moved every object: stop naming the old store", "from", blob.Name(cfg.BlobMoveFromURL), "to", blob.Name(cfg.BlobURL), "copied", moveResult.Copied)
 		return nil
 	}
-	slog.InfoContext(ctx, "Moved objects, some left", "from", blob.Name(cfg.BlobMoveFrom), "to", blob.Name(cfg.BlobURL), "copied", moveResult.Copied, "left", moveResult.Left)
+	slog.InfoContext(ctx, "Moved objects, some left", "from", blob.Name(cfg.BlobMoveFromURL), "to", blob.Name(cfg.BlobURL), "copied", moveResult.Copied, "left", moveResult.Left)
 	if err != nil {
-		return fmt.Errorf("moving objects from %s: %w", blob.Name(cfg.BlobMoveFrom), err)
+		return fmt.Errorf("moving objects from %s: %w", blob.Name(cfg.BlobMoveFromURL), err)
 	}
 	return nil
 }

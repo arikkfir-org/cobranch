@@ -121,7 +121,7 @@ audited, and an organization’s own limits also land in its audit trail.
 | Table | Change | Why |
 | --- | --- | --- |
 | `installation_settings` | `organizations_per_user`, `repositories_per_organization`, `git_data_per_organization`: `bigint`, null until set, 0 or more | The defaults, versioned and audited with the other settings |
-| `organization_limits` | New: `org_id` (key, cascades), `repositories`, `git_data` (null takes the default), `version`, `updated_at`, `updated_by`; triggers `bump_version` and `audit()` | An organization's own limits; no row is no override |
+| `organization_limits` | New: `org_id` (key, cascades), `max_repositories`, `max_git_data_bytes` (null takes the default), `version`, `updated_at`, `updated_by`; triggers `bump_version` and `audit()` | An organization's own limits; no row is no override |
 | `organizations` | `created_by`: the user who created it for themselves, null for one an administrator created in the Back-office; filled from the audit log's `org.created` events | What organizations per user counts |
 | `packs` | An index on `org_id` over active packs | Summing an organization's Git data in its push's transaction |
 

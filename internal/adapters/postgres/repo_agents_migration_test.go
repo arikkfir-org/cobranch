@@ -28,7 +28,7 @@ func TestRepositoryAgentsMigrationDown(t *testing.T) {
 	}{
 		{"INSERT INTO repositories (id, org_id, slug, name) VALUES ($1, $2, 'website', 'website')", []any{repo, org}},
 		{"INSERT INTO principals (id, kind, display_name, org_id) VALUES ($1, 'agent', 'checker', $2)", []any{checker, org}},
-		{"INSERT INTO agents (principal_id, org_id, name, repo_id, line) VALUES ($1, $2, 'checker', $3, 2)", []any{checker, org, repo}},
+		{"INSERT INTO agents (principal_id, org_id, name, repo_id, declaration_line) VALUES ($1, $2, 'checker', $3, 2)", []any{checker, org, repo}},
 		{"INSERT INTO events (actor_id, kind, org_id) VALUES ($1, 'chat.message', $2), ($3, 'chat.message', $2)", []any{checker, org, scout}},
 	} {
 		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {

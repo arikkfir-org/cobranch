@@ -20,7 +20,7 @@ var (
 
 const insertCommit = `-- name: InsertCommit :batchexec
 INSERT INTO commits (repo_id, sha, org_id, tree, parents, message, author_name, author_email, authored_at, author_zone,
-    committer_name, committer_email, committed_at, committer_zone, signature, first_push)
+    committer_name, committer_email, committed_at, committer_zone, signature, first_push_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
     $11, $12, $13, $14, $15, $16)
 ON CONFLICT (repo_id, sha) DO NOTHING
@@ -48,7 +48,7 @@ type InsertCommitParams struct {
 	CommittedAt    time.Time
 	CommitterZone  string
 	Signature      string
-	FirstPush      uuid.UUID
+	FirstPushID    uuid.UUID
 }
 
 // InsertCommit records a commit a push brought, unless another push brought it first; the push worker fills in its
@@ -72,7 +72,7 @@ func (q *Queries) InsertCommit(ctx context.Context, arg []InsertCommitParams) *I
 			a.CommittedAt,
 			a.CommitterZone,
 			a.Signature,
-			a.FirstPush,
+			a.FirstPushID,
 		}
 		batch.Queue(insertCommit, vals...)
 	}
@@ -102,7 +102,7 @@ func (b *InsertCommitBatchResults) Close() error {
 }
 
 const insertMergeRequirements = `-- name: InsertMergeRequirements :batchexec
-INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, ai)
+INSERT INTO merge_requirements (repo_id, branch, org_id, annotations, linear_history, approvals, requires_ai_review)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
@@ -113,13 +113,13 @@ type InsertMergeRequirementsBatchResults struct {
 }
 
 type InsertMergeRequirementsParams struct {
-	RepoID        uuid.UUID
-	Branch        string
-	OrgID         uuid.UUID
-	Annotations   []string
-	LinearHistory bool
-	Approvals     *int32
-	Ai            bool
+	RepoID           uuid.UUID
+	Branch           string
+	OrgID            uuid.UUID
+	Annotations      []string
+	LinearHistory    bool
+	Approvals        *int32
+	RequiresAiReview bool
 }
 
 func (q *Queries) InsertMergeRequirements(ctx context.Context, arg []InsertMergeRequirementsParams) *InsertMergeRequirementsBatchResults {
@@ -132,7 +132,7 @@ func (q *Queries) InsertMergeRequirements(ctx context.Context, arg []InsertMerge
 			a.Annotations,
 			a.LinearHistory,
 			a.Approvals,
-			a.Ai,
+			a.RequiresAiReview,
 		}
 		batch.Queue(insertMergeRequirements, vals...)
 	}
@@ -347,7 +347,7 @@ func (b *RecordMergeBatchResults) Close() error {
 
 const setBranchFacts = `-- name: SetBranchFacts :batchexec
 UPDATE branches SET base = $1::text, ahead = $2::integer, behind = $3::integer, merges = $4::integer,
-    status = 'processing', waits_for = $5::uuid
+    status = 'processing', pending_push_id = $5::uuid
 WHERE repo_id = $6 AND name = $7 AND deleted_at IS NULL
   AND ($8::boolean OR status IS NULL OR ahead IS DISTINCT FROM $2::integer OR behind IS DISTINCT FROM $3::integer
        OR merges IS DISTINCT FROM $4::integer)

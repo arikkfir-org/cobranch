@@ -306,8 +306,8 @@ secrets key, the first administrators and the sign-up settings. */}}
 {{/* The sign-up settings the values set, which the Auth server follows and the Admin server shows as locked; those
 they leave unset are the Back-office's. */}}
 {{- define "cobranch.signUpEnv" -}}
-{{- with .Values.auth.signUp }}
-- name: COBRANCH_AUTH_SIGN_UP
+{{- with .Values.auth.signUpPolicy }}
+- name: COBRANCH_AUTH_SIGN_UP_POLICY
   value: {{ . | quote }}
 {{- with $.Values.auth.signUpDomains }}
 - name: COBRANCH_AUTH_SIGN_UP_DOMAINS
@@ -356,12 +356,12 @@ name, as two releases of one name in two namespaces share a cluster. */}}
 {{- end -}}
 
 {{/* Whether targets without a cluster deliver into this installation's cluster: delivery.inCluster.enabled, which
-fails the render without jobs.pods, since a delivery renders in a pod. */}}
+fails the render without jobs.podsEnabled, since a delivery renders in a pod. */}}
 {{- define "cobranch.inCluster" -}}
 {{- /* An upgrade with --reuse-values keeps an older version's values, which have no delivery. */ -}}
 {{- $enabled := ((.Values.delivery | default dict).inCluster | default dict).enabled -}}
-{{- if and $enabled (not .Values.jobs.pods) -}}
-{{- fail "delivery.inCluster.enabled needs jobs.pods: a delivery renders in a pod" -}}
+{{- if and $enabled (not .Values.jobs.podsEnabled) -}}
+{{- fail "delivery.inCluster.enabled needs jobs.podsEnabled: a delivery renders in a pod" -}}
 {{- end -}}
 {{- if $enabled }}true{{ end -}}
 {{- end -}}
@@ -381,10 +381,20 @@ runs execute pods, their job namespaces', in the cluster, as the servers' Servic
 {{- define "cobranch.runLogsEnv" -}}
 - name: COBRANCH_JOBS_LOGS_MAX_BYTES
   value: {{ .Values.jobs.logs.maxBytes | toString | quote }}
-{{- if .Values.jobs.pods }}
-- name: COBRANCH_JOBS_PODS
+{{- if .Values.jobs.podsEnabled }}
+- name: COBRANCH_JOBS_PODS_ENABLED
   value: "true"
 - name: COBRANCH_JOBS_NAMESPACE_PREFIX
   value: {{ include "cobranch.jobsPrefix" . | quote }}
 {{- end }}
 {{- end -}}
+
+{{/* Whether the chart renders its admission policies, as "true" or "false". Values written for a release that named
+the value jobs.admissionPolicy are honoured still, until the release after this one (ENG-332). */}}
+{{- define "cobranch.admissionPoliciesEnabled" -}}
+{{- if hasKey .Values.jobs "admissionPolicy" -}}
+{{ .Values.jobs.admissionPolicy }}
+{{- else -}}
+{{ .Values.jobs.admissionPoliciesEnabled }}
+{{- end -}}
+{{- end }}

@@ -26,8 +26,8 @@ RETURNING last;
 SELECT * FROM environments WHERE target_id = @target_id AND branch = @branch AND deleted_at IS NULL;
 
 -- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster, namespace, namespace_labels)
-VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster, @namespace, @namespace_labels)
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels)
+VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels)
 RETURNING *;
 
 -- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
@@ -39,11 +39,11 @@ UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND 
 -- name: NamespaceHolder :one
 SELECT e.id, e.repo_id, e.branch, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
-WHERE e.cluster IS NOT DISTINCT FROM sqlc.narg(cluster)::uuid AND e.namespace = @namespace AND e.deleted_at IS NULL;
+WHERE e.cluster_secret_id IS NOT DISTINCT FROM sqlc.narg(cluster_secret_id)::uuid AND e.namespace = @namespace AND e.deleted_at IS NULL;
 
 -- MarkOutOfSync turns an environment Out of sync while a newer commit waits.
 -- name: MarkOutOfSync :exec
-UPDATE environments SET sync = 'out_of_sync' WHERE id = @id AND sync <> 'out_of_sync';
+UPDATE environments SET sync_status = 'out_of_sync' WHERE id = @id AND sync_status <> 'out_of_sync';
 
 -- SetEnvironmentPaused pauses or resumes an environment.
 -- name: SetEnvironmentPaused :exec
@@ -132,7 +132,7 @@ LIMIT @lim;
 -- InventoryOf lists what an environment holds, in the order its last apply applied it, each with the number of the
 -- delivery whose apply recorded it.
 -- name: InventoryOf :many
-SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.ready, o.created_at, d.number AS delivery_number
+SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.readiness, o.created_at, d.number AS delivery_number
 FROM environment_objects o LEFT JOIN deliveries d ON d.id = o.delivery_id
 WHERE o.environment_id = @environment_id
 ORDER BY o.position;

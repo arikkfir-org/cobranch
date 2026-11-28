@@ -89,7 +89,7 @@ func replaceRequirements(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 		row := queries.InsertMergeRequirementsParams{RepoID: push.RepoID, Branch: r.Branch, OrgID: orgID,
 			Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
-			row.Approvals, row.Ai = int32Of(&r.Reviews.Approvals), r.Reviews.AI
+			row.Approvals, row.RequiresAiReview = int32Of(&r.Reviews.Approvals), r.Reviews.AI
 		}
 		rows = append(rows, row)
 	}
@@ -110,7 +110,7 @@ func setReviewSettings(ctx context.Context, q *queries.Queries, orgID uuid.UUID,
 		return nil
 	}
 	if err := q.SetReviewSettings(ctx, queries.SetReviewSettingsParams{RepoID: push.RepoID, OrgID: orgID, Enabled: r.Enabled,
-		Branches: nonNil(r.Branches), Ignore: nonNil(r.Ignore), Instructions: r.Instructions, Include: nonNil(r.Include),
+		Branches: nonNil(r.Branches), IgnoredPaths: nonNil(r.Ignore), Instructions: r.Instructions, InstructionPaths: nonNil(r.Include),
 		MaxDiffLines: int32(r.MaxDiffLines)}); err != nil { //nolint:gosec // code.ParseReviewSettings holds it to code.MaxDiffLines
 		return fmt.Errorf("storing the AI review settings: %w", err)
 	}
@@ -140,7 +140,7 @@ func restatusAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, sha s
 	}
 	branches := make([]statusBranch, 0, len(rows))
 	for _, r := range rows {
-		if r.WaitsFor == nil {
+		if r.PendingPushID == nil {
 			branches = append(branches, branchOf(queries.BranchesWaitingForRow(r)))
 		}
 	}
@@ -149,7 +149,7 @@ func restatusAt(ctx context.Context, q *queries.Queries, repoID uuid.UUID, sha s
 
 // branchOf is a branch's row as restatus takes it.
 func branchOf(r queries.BranchesWaitingForRow) statusBranch {
-	b := statusBranch{ID: r.ID, Name: r.Name, Head: r.Head, WaitsFor: r.WaitsFor, MergedHead: r.MergedHead}
+	b := statusBranch{ID: r.ID, Name: r.Name, Head: r.Head, WaitsFor: r.PendingPushID, MergedHead: r.MergedHead}
 	if r.Base != nil {
 		b.Base = *r.Base
 	}
@@ -225,7 +225,7 @@ func requirementsOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, b
 	}
 	req := git.Requirements{Branch: branch, Annotations: row.Annotations, LinearHistory: row.LinearHistory}
 	if row.Approvals != nil {
-		req.Reviews = &git.ReviewRequirements{Approvals: int(*row.Approvals), AI: row.Ai}
+		req.Reviews = &git.ReviewRequirements{Approvals: int(*row.Approvals), AI: row.RequiresAiReview}
 	}
 	return req, nil
 }

@@ -14,7 +14,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug;
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug;
 
 -- DeferDelivery puts a queued delivery off until a time, with why: it waits for room. It answers its commit and its
 -- target; no row when it is no longer queued.
@@ -104,7 +104,7 @@ WHERE d.id = @id AND e.id = d.environment_id AND t.principal_id = e.target_id
   AND ((d.state = 'rendering' AND EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id))
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
-RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster,
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster_secret_id,
     e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name;
 
 -- name: DeliveryRender :one
@@ -124,7 +124,7 @@ FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster, e.namespace, e.target_id, t.name AS target_name;
+    e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name;
 
 -- LeaseTeardown holds a teardown that deletes until a time: when the controller looks at it again.
 -- name: LeaseTeardown :exec
@@ -153,18 +153,18 @@ DELETE FROM environment_objects WHERE environment_id = $1;
 -- times are RFC 3339, or empty for one never read.
 -- name: InsertEnvironmentObjects :exec
 INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message,
-    ready, created_at)
+    readiness, created_at)
 SELECT @environment_id::uuid, unnest(@positions::int[]), unnest(@api_groups::text[]), unnest(@versions::text[]),
     unnest(@kinds::text[]), unnest(@namespaces::text[]), unnest(@names::text[]), unnest(@uids::text[]),
     unnest(@delivery_ids::uuid[]), unnest(@healths::text[]), unnest(@messages::text[]),
-    unnest(@readies::text[]), nullif(unnest(@created_ats::text[]), '')::timestamptz;
+    unnest(@readinesses::text[]), nullif(unnest(@created_ats::text[]), '')::timestamptz;
 
 -- SetObjectHealths records the health each of an environment's objects read as, by position, with how much of it is
 -- ready and when the cluster created it: RFC 3339, or empty for one it couldn't read.
 -- name: SetObjectHealths :exec
-UPDATE environment_objects o SET health = h.health, message = h.message, ready = h.ready, created_at = h.created_at
+UPDATE environment_objects o SET health = h.health, message = h.message, readiness = h.readiness, created_at = h.created_at
 FROM (SELECT unnest(@positions::int[]) AS position, unnest(@healths::text[]) AS health, unnest(@messages::text[]) AS message,
-    unnest(@readies::text[]) AS ready, nullif(unnest(@created_ats::text[]), '')::timestamptz AS created_at) h
+    unnest(@readinesses::text[]) AS readiness, nullif(unnest(@created_ats::text[]), '')::timestamptz AS created_at) h
 WHERE o.environment_id = @environment_id AND o.position = h.position;
 
 -- SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
@@ -172,7 +172,7 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- than the head, whose delivery failed, leaves it Out of sync.
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text,
-    sync = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.deleted_at IS NULL
+    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.deleted_at IS NULL
             AND b.head = @revision::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
@@ -181,14 +181,14 @@ WHERE e.id = @id;
 -- EndEnvironment ends an environment whose teardown deleted what it held: it is no longer live, and its history stays.
 -- An environment a newer delivery waits for, as its branch came back meanwhile, lives on, holding nothing; no row then.
 -- name: EndEnvironment :execrows
-UPDATE environments e SET deleted_at = now(), sync = 'out_of_sync', health = 'missing'
+UPDATE environments e SET deleted_at = now(), sync_status = 'out_of_sync', health = 'missing'
 WHERE e.id = @id AND e.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id
     AND d.id <> @teardown_id AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'));
 
 -- EmptyEnvironment records that an environment holds nothing, its teardown done while its branch came back: no revision
 -- until its next delivery.
 -- name: EmptyEnvironment :exec
-UPDATE environments SET revision = NULL, synced_at = NULL, sync = 'out_of_sync', health = 'unknown' WHERE id = @id;
+UPDATE environments SET revision = NULL, synced_at = NULL, sync_status = 'out_of_sync', health = 'unknown' WHERE id = @id;
 
 -- SetEnvironmentHealth records an environment's health when it changed, and answers its revision and its target; no
 -- row when it hadn't changed.
@@ -201,7 +201,7 @@ RETURNING e.org_id, e.repo_id, e.revision, e.target_id, t.name AS target_name;
 -- ProgressingEnvironments lists the live environments whose health is Progressing, with their clusters, namespaces and
 -- targets.
 -- name: ProgressingEnvironments :many
-SELECT e.id, e.org_id, e.repo_id, e.cluster, e.namespace, e.target_id, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NULL
 ORDER BY e.id;

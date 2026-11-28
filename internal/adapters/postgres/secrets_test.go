@@ -99,7 +99,7 @@ func TestSecretStoreWrites(t *testing.T) {
 	if err != nil || !maps.EqualFunc(sealed, want, func(a, b secrets.Received) bool { return a.Label == b.Label && string(a.Value) == string(b.Value) }) {
 		t.Errorf("Sealed() = %+v, %v; want %+v", sealed, err, want)
 	}
-	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'secrets' AND (before ? 'value' OR after ? 'value')"); n != 0 {
+	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'secrets' AND (before ? 'sealed_value' OR after ? 'sealed_value')"); n != 0 {
 		t.Errorf("%d audit rows hold a value", n)
 	}
 	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'secrets' AND principal_id = $1", f.max); n != 2 {

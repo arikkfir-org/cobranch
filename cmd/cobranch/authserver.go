@@ -84,10 +84,10 @@ func authSettings(cfg config.AuthServer) (auth.Settings, error) {
 // the rest.
 func signUpSettings(cfg config.SignUpSettings) (auth.Settings, error) {
 	settings := auth.Settings{SignUpDomains: cfg.SignUpDomains, SelfServe: cfg.SelfServe}
-	if cfg.SignUp != "" {
-		policy, err := auth.ParsePolicy(cfg.SignUp)
+	if cfg.SignUpPolicy != "" {
+		policy, err := auth.ParsePolicy(cfg.SignUpPolicy)
 		if err != nil {
-			return auth.Settings{}, fmt.Errorf("%s_AUTH_SIGN_UP: %w", config.Prefix, err)
+			return auth.Settings{}, fmt.Errorf("%s_AUTH_SIGN_UP_POLICY: %w", config.Prefix, err)
 		}
 		settings.SignUp = policy
 	}

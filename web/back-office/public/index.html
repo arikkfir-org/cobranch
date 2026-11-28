@@ -529,7 +529,7 @@
         });
         form.replaceChildren(...[
           h("h3", {}, "Sign-up"),
-          h("label", {}, "Who may sign up", h("span", {}, "The first administrators' emails always may."), policy), domainsLabel, lock(signUpLocked, "auth.signUp"),
+          h("label", {}, "Who may sign up", h("span", {}, "The first administrators' emails always may."), policy), domainsLabel, lock(signUpLocked, "auth.signUpPolicy"),
           h("h3", {}, "Organizations"),
           h("label", { class: "check" }, selfServe, "Every new user may create organizations"), lock(selfServeLocked, "organizations.selfServe"),
           h("h3", {}, "Limits"),
