@@ -97,12 +97,13 @@ func activity(x code.Activity) *Activity {
 	return out
 }
 
-// activityMirror is what x says of its mirror as the API shows it: a drift its count and whether it was repaired, a
-// failure its reason.
+// activityMirror is what x says of its mirror as the API shows it: a drift its count and how the sync that found it
+// ended, a failure its reason.
 func activityMirror(x code.Activity) *ActivityMirror {
 	out := &ActivityMirror{URL: x.Mirror.URL}
 	if x.Kind == code.ActivityMirrorDrifted {
-		out.DriftedRefCount, out.Repaired = &x.Mirror.DriftedRefCount, &x.Mirror.Repaired
+		result := MirrorSyncResult(strings.ToUpper(string(x.Mirror.SyncResult)))
+		out.DriftedRefCount, out.SyncResult = &x.Mirror.DriftedRefCount, &result
 	} else {
 		out.Reason = &x.Mirror.Reason
 	}

@@ -10,6 +10,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 )
 
 // activityID is the ID of website's activity numbered n.
@@ -72,8 +73,8 @@ func TestOrganizationAttention(t *testing.T) {
 	})
 }
 
-// TestActivityOfMirrors checks that a mirror's drift shows its count and whether it was repaired, and its failure its
-// reason, each with the mirror's remote and nothing of the other.
+// TestActivityOfMirrors checks that a mirror's drift shows its count and how the sync that found it ended, and its
+// failure its reason, each with the mirror's remote and nothing of the other.
 func TestActivityOfMirrors(t *testing.T) {
 	t.Parallel()
 	mirror := code.Actor{ID: uuid.New(), DisplayName: "git.example.com/acme/website.git", Kind: "mirror"}
@@ -85,11 +86,14 @@ func TestActivityOfMirrors(t *testing.T) {
 		want     string
 	}{
 		{name: "a drift repaired", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
-			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 2, Repaired: true}}, wantKind: ActivityKindMirrorDrifted,
-			want: `{"url":"` + remoteURL + `","driftedRefCount":2,"repaired":true}`},
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 2, SyncResult: mirrors.ResultSynced}}, wantKind: ActivityKindMirrorDrifted,
+			want: `{"url":"` + remoteURL + `","driftedRefCount":2,"syncResult":"SYNCED"}`},
 		{name: "a drift that waits", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
-			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 1}}, wantKind: ActivityKindMirrorDrifted,
-			want: `{"url":"` + remoteURL + `","driftedRefCount":1,"repaired":false}`},
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 1, SyncResult: mirrors.ResultWaiting}}, wantKind: ActivityKindMirrorDrifted,
+			want: `{"url":"` + remoteURL + `","driftedRefCount":1,"syncResult":"WAITING"}`},
+		{name: "a drift whose repair failed", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 3, SyncResult: mirrors.ResultFailed}}, wantKind: ActivityKindMirrorDrifted,
+			want: `{"url":"` + remoteURL + `","driftedRefCount":3,"syncResult":"FAILED"}`},
 		{name: "a failure", give: code.Activity{Kind: code.ActivityMirrorFailed, Actor: mirror, Repo: "website",
 			Mirror: &code.ActivityMirror{URL: remoteURL, Reason: "The remote hung up."}}, wantKind: ActivityKindMirrorFailed,
 			want: `{"url":"` + remoteURL + `","reason":"The remote hung up."}`},

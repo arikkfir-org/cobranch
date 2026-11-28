@@ -883,8 +883,8 @@ paths:
       operationId: listOrganizationActivity
       summary: >-
         A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges
-        into main, reviews, deliveries that ended (but those that applied a render again) and repositories created;
-        takes org.read.
+        into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and
+        mirrors that found refs someone else wrote or began to fail; takes org.read.
         With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a
         client follows the page by asking again with the answer's ETag.
       parameters:
@@ -9794,7 +9794,7 @@ components:
       type: object
       description: >-
         What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote
-        there and whether the sync put them back, or why it began to fail.
+        there and how the sync that found them ended, or why it began to fail.
       required: [url]
       properties:
         url:
@@ -9803,9 +9803,12 @@ components:
         driftedRefCount:
           type: integer
           description: How many refs a drift found that someone else wrote.
-        repaired:
-          type: boolean
-          description: Whether the sync that found a drift put the refs back; false while the mirror waits for its plan to be confirmed.
+        syncResult:
+          type: string
+          enum: [synced, failed, waiting]
+          description: >-
+            How the sync that found a drift ended: synced put the refs back, waiting waits for the mirror's plan to be
+            confirmed, failed couldn't push and left them.
         reason:
           type: string
           description: Why the mirror began to fail.

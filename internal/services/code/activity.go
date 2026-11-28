@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 )
@@ -35,7 +36,7 @@ const (
 	// ActivityCreated is the repository's creation.
 	ActivityCreated ActivityKind = "created"
 	// ActivityMirrorDrifted is a mirror of the repository finding refs on its remote that someone else wrote, which
-	// it put back or waits to, by the mirror.
+	// it put back, waits to or failed to, by the mirror.
 	ActivityMirrorDrifted ActivityKind = "mirror_drifted"
 	// ActivityMirrorFailed is a mirror of the repository beginning to fail, by the mirror: once, not for each retry.
 	ActivityMirrorFailed ActivityKind = "mirror_failed"
@@ -59,12 +60,12 @@ type ActivityDelivery struct {
 }
 
 // ActivityMirror is what an ActivityMirrorDrifted or an ActivityMirrorFailed says of its mirror: its remote, how many
-// refs someone else wrote there and whether the sync put them back rather than wait for its plan to be confirmed, or
-// why it failed.
+// refs someone else wrote there and how the sync that found them ended (SyncResult: synced put them back, waiting
+// waits for its plan to be confirmed, failed couldn't push), or why it failed.
 type ActivityMirror struct {
 	URL             string
 	DriftedRefCount int
-	Repaired        bool
+	SyncResult      mirrors.Result
 	Reason          string
 }
 

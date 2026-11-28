@@ -93,13 +93,13 @@ type ActivityDelivery struct {
 	State             DeliveryState `json:"state"`
 }
 
-// What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and whether the sync put them back, or why it began to fail.
+// What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail.
 type ActivityMirror struct {
 	URL string `json:"url"`
 	// How many refs a drift found that someone else wrote.
 	DriftedRefCount *int `json:"driftedRefCount,omitempty"`
-	// Whether the sync that found a drift put the refs back; false while the mirror waits for its plan to be confirmed.
-	Repaired *bool `json:"repaired,omitempty"`
+	// How the sync that found a drift ended: SYNCED put the refs back, WAITING waits for the mirror's plan to be confirmed, FAILED couldn't push and left them.
+	SyncResult *MirrorSyncResult `json:"syncResult,omitempty"`
 	// Why the mirror began to fail.
 	Reason *string `json:"reason,omitempty"`
 }
@@ -1494,7 +1494,7 @@ type Organization struct {
 	Artifacts []*Artifact `json:"artifacts"`
 	// The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read.
 	Attention []*AttentionBranch `json:"attention"`
-	// A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again) and repositories created; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
+	// A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
 	Activity *ActivityPage `json:"activity"`
 	// A page of the viewer's own conversation about the organization, which only they read: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes org.read. first is 1 to 100.
 	Conversation *ChatPage `json:"conversation"`

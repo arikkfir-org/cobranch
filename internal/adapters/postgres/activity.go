@@ -10,6 +10,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 )
 
 // activityKinds are the kinds of activity, by the kind of the event each is.
@@ -76,7 +77,7 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.EnvironmentBranch,
 			State: code.DeliveryState(r.DeliveryState)}
 	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
-		a.Mirror = &code.ActivityMirror{URL: r.MirrorUrl, DriftedRefCount: int(r.MirrorDriftedRefCount), Repaired: r.MirrorRepaired, Reason: r.MirrorReason}
+		a.Mirror = &code.ActivityMirror{URL: r.MirrorUrl, DriftedRefCount: int(r.MirrorDriftedRefCount), SyncResult: mirrors.Result(r.MirrorSyncResult), Reason: r.MirrorReason}
 	}
 	return a, nil
 }

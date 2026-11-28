@@ -31,7 +31,7 @@ func activityLine(a code.Activity, who map[uuid.UUID]string) string {
 	case code.ActivityDelivered:
 		line += fmt.Sprintf(" #%d %s %s to %s: %s", a.Delivery.Number, a.Delivery.Kind, a.SHA[:1], a.Delivery.Environment, a.Delivery.State)
 	case code.ActivityMirrorDrifted:
-		line += fmt.Sprintf(" %s: %d refs, repaired %t", a.Mirror.URL, a.Mirror.DriftedRefCount, a.Mirror.Repaired)
+		line += fmt.Sprintf(" %s: %d refs, %s", a.Mirror.URL, a.Mirror.DriftedRefCount, a.Mirror.SyncResult)
 	case code.ActivityMirrorFailed:
 		line += fmt.Sprintf(" %s: %s", a.Mirror.URL, a.Mirror.Reason)
 	case code.ActivityCreated:
@@ -115,8 +115,8 @@ func TestCodeStoreActivity(t *testing.T) {
 	}
 }
 
-// TestCodeStoreActivityOfMirrors checks that an organization's activity lists a mirror's drift, repaired or waiting,
-// and its failure, by the mirror and in its repository, and leaves out the syncs that only pushed.
+// TestCodeStoreActivityOfMirrors checks that an organization's activity lists a mirror's drift, repaired, waiting or
+// failed to repair, and its failure, by the mirror and in its repository, and leaves out the syncs that only pushed.
 func TestCodeStoreActivityOfMirrors(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
@@ -128,6 +128,7 @@ func TestCodeStoreActivityOfMirrors(t *testing.T) {
 		{"mirror.synced", `"createdCount": 3`},
 		{"mirror.drifted", `"refCount": 2, "repaired": true, "paused": false`},
 		{"mirror.drifted", `"refCount": 1, "repaired": false, "paused": true`},
+		{"mirror.drifted", `"refCount": 3, "repaired": false, "paused": false`},
 		{"mirror.failed", `"reason": "The remote hung up."`},
 	}
 	for i, e := range events {
@@ -142,8 +143,9 @@ func TestCodeStoreActivityOfMirrors(t *testing.T) {
 	}{
 		{name: "in the mirror's repository, newest first", repos: []uuid.UUID{f.website.ID}, want: []string{
 			"mirror_failed by the mirror in website " + remoteURL + ": The remote hung up.",
-			"mirror_drifted by the mirror in website " + remoteURL + ": 1 refs, repaired false",
-			"mirror_drifted by the mirror in website " + remoteURL + ": 2 refs, repaired true",
+			"mirror_drifted by the mirror in website " + remoteURL + ": 3 refs, failed",
+			"mirror_drifted by the mirror in website " + remoteURL + ": 1 refs, waiting",
+			"mirror_drifted by the mirror in website " + remoteURL + ": 2 refs, synced",
 		}},
 		{name: "not in another repository", repos: []uuid.UUID{f.secret.ID}},
 	}
