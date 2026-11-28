@@ -105,8 +105,8 @@ The chart, its values and the operator’s Secret stay as they are. An operator 
   default on later ones, and nothing else. The connecting role is a member of it, or a superuser.
 - **Foreign keys still cascade.** PostgreSQL runs cascades and referential checks outside row-level security, so
   deleting an organization's row inside its own scope takes its rows with it.
-- **A new table gets its policy in its migration:** `SELECT isolate_organization('<table>');`. A test migrates a fresh
-  database and fails for any table with `org_id` whose policy is missing or differs.
+- **A new table gets its policy in its migration:** `SELECT isolate_organization('<table>');`. A test copies a database
+  the package migrated once and fails for any table with `org_id` whose policy is missing or differs.
 - **Tables without `org_id` have no policy:** `grants`, `credentials`, and the rows that hang off a parent
   (`issue_labels`, `agent_task_entries`, `job_run_steps`, the tokens and counters). They are reached through a parent
   that has one.
