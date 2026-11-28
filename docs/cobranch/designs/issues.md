@@ -282,8 +282,8 @@ screen](design-system.md#screens) draws it.
 
 ![The issue page, as the design system’s Issue screen draws it](issues/console.svg)
 
-Each property saves as soon as it changes, naming the version it was made from; a change someone else made first reloads
-the page instead of overwriting it.
+Each property saves as soon as it changes, and its labels once their check menu closes, naming the version it was made
+from; a change someone else made first reloads the page instead of overwriting it.
 
 - **The list** at `/<org>/issues` is a table with its header row, under the tabs Open and Closed with their
   counts and All, and filters by text, repository, assignee (Me and Nobody among them) and label; a filtered list counts what
@@ -292,8 +292,9 @@ the page instead of overwriting it.
 - **A repository's Issues tab** at `/<org>/<repo>/issues` is the same list, of the issues about that repository, without the repository filter and column, its tab counting the open ones. New issue from it starts one about the repository.
 - **The issue page** at `/<org>/issues/ACME-42` shows the identifier and state badge, the title and rendered
   description, its branches with their status as branch rows, its activity, newest first; its [comments](#comments)
-  are the conversation pane's, live; the side column edits state, priority, assignee, labels and repository, each change saved at once with the
-  version it was made from, and shows who created it. The assignee menu lists the organization's agents too, for a
+  are the conversation pane's, live; the side column edits state, priority, assignee and repository, each pick saved at once, and labels, picked in a
+  check menu and saved together when it closes, each save made with the version it was made from and showing its
+  button saving until it ends, and shows who created it. The assignee menu lists the organization's agents too, for a
   viewer who holds `agents.assign`, and an agent's task shows under it while it is queued, running or waiting, linked to
   the task.
 - **Labels** at `/<org>/issues/labels` lists the organization's labels with what each is for and how many issues carry
