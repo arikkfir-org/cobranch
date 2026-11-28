@@ -3766,9 +3766,9 @@ type Secret struct {
 	Name  string             `json:"name"`
 	OrgID openapi_types.UUID `json:"orgID"`
 
-	// RepoId The repository it belongs to; absent for the organization's own.
-	RepoId    *openapi_types.UUID `json:"repoId,omitempty"`
-	UpdatedAt time.Time           `json:"updatedAt"`
+	// RepositoryID The repository it belongs to; absent for the organization's own.
+	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
+	UpdatedAt    time.Time           `json:"updatedAt"`
 
 	// UpdatedBy Who last changed it; absent once they are gone.
 	UpdatedBy *openapi_types.UUID `json:"updatedBy,omitempty"`

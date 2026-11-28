@@ -10586,7 +10586,7 @@ components:
         orgID:
           type: string
           format: uuid
-        repoId:
+        repositoryID:
           type: string
           format: uuid
           description: The repository it belongs to; absent for the organization's own.

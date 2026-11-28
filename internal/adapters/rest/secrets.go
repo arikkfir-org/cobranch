@@ -31,7 +31,7 @@ type Secrets interface {
 // secret is s as the API shows it, never with its value.
 func secret(s secrets.Secret) Secret {
 	out := Secret{Id: s.ID, OrgID: s.OrgID, Name: s.Name, Version: s.Version, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC()}
-	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepoId: s.RepoID, &out.CreatedByID: s.CreatedBy, &out.UpdatedBy: s.UpdatedBy} {
+	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepositoryID: s.RepoID, &out.CreatedByID: s.CreatedBy, &out.UpdatedBy: s.UpdatedBy} {
 		if from != uuid.Nil {
 			*to = &from
 		}

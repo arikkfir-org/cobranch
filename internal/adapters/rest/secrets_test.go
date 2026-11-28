@@ -61,7 +61,7 @@ func TestSecretsAPI(t *testing.T) {
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[Secret](t, body)
 				sealed := string(f.secretStore.Values[got.Id])
-				if got.Name != "npm" || got.OrgID != f.acme.ID || got.RepoId != nil || got.Version != 1 || strings.Contains(string(body), "npm-token") ||
+				if got.Name != "npm" || got.OrgID != f.acme.ID || got.RepositoryID != nil || got.Version != 1 || strings.Contains(string(body), "npm-token") ||
 					sealed != "sealed:"+secrets.About(got.Id)+":npm-token" {
 					t.Errorf("created %s, sealed as %q", body, sealed)
 				}
@@ -78,7 +78,7 @@ func TestSecretsAPI(t *testing.T) {
 			}},
 		{name: "add one to a repository", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/repos/website/secrets"), body: `{"name":"deploy","value":"k"}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
-				if got := decode[Secret](t, body); got.RepoId == nil || *got.RepoId != f.website.ID {
+				if got := decode[Secret](t, body); got.RepositoryID == nil || *got.RepositoryID != f.website.ID {
 					t.Errorf("created %s", body)
 				}
 			}},

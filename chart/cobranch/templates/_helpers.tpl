@@ -400,13 +400,3 @@ release after this one (ENG-334). */}}
 {{- define "cobranch.blobMoveFromURL" -}}
 {{ .Values.blob.moveFromURL | default .Values.blob.moveFromUrl }}
 {{- end }}
-
-{{/* Whether the chart renders its admission policies, as "true" or "false". Values written for a release that named
-the value jobs.admissionPolicy are honoured still, until the release after this one (ENG-332). */}}
-{{- define "cobranch.admissionPoliciesEnabled" -}}
-{{- if hasKey .Values.jobs "admissionPolicy" -}}
-{{ .Values.jobs.admissionPolicy }}
-{{- else -}}
-{{ .Values.jobs.admissionPoliciesEnabled }}
-{{- end -}}
-{{- end }}

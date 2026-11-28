@@ -734,11 +734,6 @@
         },
         "admissionPoliciesEnabled": {
           "type": "boolean"
-        },
-        "admissionPolicy": {
-          "type": "boolean",
-          "deprecated": true,
-          "description": "The name of admissionPoliciesEnabled before; set, it wins. Gone in the next release."
         }
       }
     },
