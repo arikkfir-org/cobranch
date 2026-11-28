@@ -16,13 +16,15 @@ import (
 )
 
 // Store is a mirrors.Store in memory. Its repositories, secrets and grants are Orgs', so one authorizer over Orgs
-// reads what it grants. Fail, when set, fails every write.
+// reads what it grants. Fail, when set, fails every write, and BeforeChange, when set, runs as each Change starts, as
+// what else changes a mirror between its read and its write does.
 type Store struct {
 	Orgs *orgstest.Store
 	// Mirrors holds the mirrors in the order they were added.
-	Mirrors []mirrors.Mirror
-	Events  []string
-	Fail    error
+	Mirrors      []mirrors.Mirror
+	Events       []string
+	Fail         error
+	BeforeChange func()
 	// Now is the time the store writes.
 	Now time.Time
 }
@@ -109,6 +111,9 @@ func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, g
 // Change writes what m sets of the mirror, and with a new aim takes its principal's grants and, with GrantMade,
 // grants it its secret.
 func (s *Store) Change(_ context.Context, actor uuid.UUID, version int64, m mirrors.Mirror, grant mirrors.Grant) (mirrors.Mirror, error) {
+	if s.BeforeChange != nil {
+		s.BeforeChange()
+	}
 	i := s.index(m.ID)
 	switch {
 	case s.Fail != nil:
@@ -121,6 +126,9 @@ func (s *Store) Change(_ context.Context, actor uuid.UUID, version int64, m mirr
 		return mirrors.Mirror{}, mirrors.ErrURLTaken
 	}
 	out := s.Mirrors[i]
+	if out.URL != m.URL {
+		out.SyncedAt, out.CheckedAt, out.Protection, out.ProtectionReason = time.Time{}, time.Time{}, mirrors.ProtectionUnverified, ""
+	}
 	out.URL, out.Username, out.SecretID, out.SSHHostKey, out.CACertificate = m.URL, m.Username, m.SecretID, m.SSHHostKey, m.CACertificate
 	out.Visibility, out.OnDrift, out.State = m.Visibility, m.OnDrift, m.State
 	out.Version, out.UpdatedBy, out.UpdatedAt = out.Version+1, actor, s.Now

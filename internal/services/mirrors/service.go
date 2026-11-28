@@ -255,10 +255,16 @@ func set[T any](to *T, from *T) {
 	}
 }
 
+// changeAttempts is how often Change makes a change that names no version before it gives up: each attempt starts
+// from the mirror as it then is, and every push to its repository changes it.
+const changeAttempts = 3
+
 // Change changes what p sets of the mirror, if it is still at version (any with AnyVersion); it takes
 // repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (its
 // remote, its user, its secret, or what the remote is trusted by) is a new aim: the mirror syncs again from nothing,
-// and its principal keeps its secret only when v may grant it, as in Create; otherwise it loses it and waits.
+// and its principal keeps its secret only when v may grant it, as in Create; otherwise it loses it and waits. What
+// becomes of the secret is decided from the mirror as it was read, so a change that names no version is made again
+// from a mirror that changed meanwhile, rather than over it.
 func (s *Service) Change(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, version int64, p Patch) (_ Mirror, err error) {
 	ctx, span := tracer.Start(ctx, "mirrors.Service.Change", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
 	defer span.End()
@@ -267,12 +273,29 @@ func (s *Service) Change(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 	if err != nil {
 		return Mirror{}, err
 	}
-	before, err := s.mirror(ctx, orgID, repoID, id)
+	var changed Mirror
+	for attempt := 1; ; attempt++ {
+		changed, err = s.change(ctx, v, permissions, Mirror{ID: id, OrgID: orgID, RepoID: repoID}, version, p)
+		if !errors.Is(err, ErrChanged) || version != AnyVersion || attempt == changeAttempts {
+			break
+		}
+	}
+	if err != nil {
+		return Mirror{}, err
+	}
+	changed.CredentialGranted, err = s.granted(ctx, changed)
+	return changed, err
+}
+
+// change reads the mirror that target names and writes what p sets of it, from version or, with AnyVersion, from the
+// version it read: ErrChanged when the mirror is at another by then.
+func (s *Service) change(ctx context.Context, v Viewer, permissions []string, target Mirror, version int64, p Patch) (Mirror, error) {
+	before, err := s.mirror(ctx, target.OrgID, target.RepoID, target.ID)
 	if err != nil {
 		return Mirror{}, err
 	}
 	if version == AnyVersion {
-		version = before.Version // the change is made from the mirror as it was just read
+		version = before.Version
 	}
 	after, err := Validate(patched(before, p))
 	if err != nil {
@@ -290,11 +313,7 @@ func (s *Service) Change(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 		}
 	}
 	changed, err := s.store.Change(ctx, v.ID, version, after, grant)
-	if err != nil {
-		return Mirror{}, wrap("changing the mirror", err)
-	}
-	changed.CredentialGranted, err = s.granted(ctx, changed)
-	return changed, err
+	return changed, wrap("changing the mirror", err)
 }
 
 // aim checks the secret of a mirror aimed anew, when it names another, and says what becomes of its principal's

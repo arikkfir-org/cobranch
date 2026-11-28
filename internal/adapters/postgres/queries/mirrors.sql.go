@@ -21,6 +21,10 @@ UPDATE mirrors SET url = $1, username = $2, secret_id = $3::uuid, ssh_host_key =
                   ELSE due_at END,
     sync = CASE WHEN $9::bool THEN 'pending' ELSE sync END,
     sync_reason = CASE WHEN $9::bool THEN NULL ELSE sync_reason END,
+    synced_at = CASE WHEN url <> $1 THEN NULL ELSE synced_at END,
+    checked_at = CASE WHEN url <> $1 THEN NULL ELSE checked_at END,
+    protection = CASE WHEN url <> $1 THEN 'unverified' ELSE protection END,
+    protection_reason = CASE WHEN url <> $1 THEN NULL ELSE protection_reason END,
     updated_by = $10::uuid, updated_at = now()
 WHERE id = $11
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
@@ -70,6 +74,7 @@ type ChangeMirrorRow struct {
 
 // ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
 // what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
+// One on another remote also forgets what its last sync and inspection said of the remote it left.
 func (q *Queries) ChangeMirror(ctx context.Context, arg ChangeMirrorParams) (ChangeMirrorRow, error) {
 	row := q.db.QueryRow(ctx, changeMirror,
 		arg.Url,

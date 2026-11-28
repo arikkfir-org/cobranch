@@ -155,7 +155,7 @@ func TestMirrorStoreChange(t *testing.T) {
 	f := newMirrorFixture(t)
 	ctx := context.Background()
 	m := f.add(t, "https://git.example.com/acme/website.git", true)
-	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET synced_generation = wanted_generation, due_at = NULL, sync = 'in_sync' WHERE id = $1", m.ID); err != nil {
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET synced_generation = wanted_generation, due_at = NULL, sync = 'in_sync', synced_at = now(), checked_at = now(), protection = 'enforced' WHERE id = $1", m.ID); err != nil {
 		t.Fatal(err)
 	}
 	version := m.Version + 1
@@ -190,6 +190,10 @@ func TestMirrorStoreChange(t *testing.T) {
 		if got.URL != m.URL || got.OnDrift != m.OnDrift || got.State != m.State || got.SecretID != m.SecretID || got.UpdatedBy != f.max ||
 			got.Version != version+1 || got.Sync != step.wantSync {
 			t.Errorf("%s: Change() = %+v", step.name, got)
+		}
+		if left := step.name == "aimed at another remote by one who doesn't"; got.SyncedAt.IsZero() != left || got.CheckedAt.IsZero() != left ||
+			(got.Protection == mirrors.ProtectionUnverified) != left {
+			t.Errorf("%s: Change() = %+v, want what the remote was found to hold forgotten: %v", step.name, got, left)
 		}
 		if q := f.queue(t, m.ID); (q.due != nil) != step.wantDue || (step.grant != mirrors.GrantKept && q.synced != 0) {
 			t.Errorf("%s: queue = %+v, want due %v", step.name, q, step.wantDue)

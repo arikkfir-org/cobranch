@@ -337,6 +337,38 @@ func TestChangeMirror(t *testing.T) {
 	})
 }
 
+// TestChangeMirrorPushedTo changes a mirror that pushes to its repository change between its read and its write.
+func TestChangeMirrorPushedTo(t *testing.T) {
+	tests := []struct {
+		name      string
+		pushCount int
+		version   int64
+		wantErr   error
+	}{
+		{name: "whichever version it is, once pushed to", pushCount: 1, version: mirrors.AnyVersion},
+		{name: "whichever version it is, pushed to at each attempt but the last", pushCount: 2, version: mirrors.AnyVersion},
+		{name: "whichever version it is, pushed to at every attempt", pushCount: 3, version: mirrors.AnyVersion, wantErr: mirrors.ErrChanged},
+		{name: "from the version it was, once pushed to", pushCount: 1, version: 4, wantErr: mirrors.ErrChanged},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			pushesLeft := tt.pushCount
+			f.store.BeforeChange = func() {
+				if pushesLeft > 0 {
+					pushesLeft--
+					f.store.Mirrors[0].Version++
+				}
+			}
+			got, err := f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, tt.version, mirrors.Patch{State: ptr(mirrors.StatePaused)})
+			assertErr(t, err, tt.wantErr)
+			if tt.wantErr == nil && (got.State != mirrors.StatePaused || got.Version != f.origin.Version+int64(tt.pushCount)+1) {
+				t.Errorf("Change() = %+v, want it paused, %d versions on", got, tt.pushCount+1)
+			}
+		})
+	}
+}
+
 func TestDeleteMirror(t *testing.T) {
 	tests := []struct {
 		name    string

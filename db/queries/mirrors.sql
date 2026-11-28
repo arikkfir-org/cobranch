@@ -42,6 +42,7 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 
 -- ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
 -- what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
+-- One on another remote also forgets what its last sync and inspection said of the remote it left.
 -- name: ChangeMirror :one
 UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secret_id)::uuid, ssh_host_key = sqlc.narg(ssh_host_key),
     ca_certificate = sqlc.narg(ca_certificate), visibility = @visibility, on_drift = @on_drift, state = @state,
@@ -51,6 +52,10 @@ UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secre
                   ELSE due_at END,
     sync = CASE WHEN @stale::bool THEN 'pending' ELSE sync END,
     sync_reason = CASE WHEN @stale::bool THEN NULL ELSE sync_reason END,
+    synced_at = CASE WHEN url <> @url THEN NULL ELSE synced_at END,
+    checked_at = CASE WHEN url <> @url THEN NULL ELSE checked_at END,
+    protection = CASE WHEN url <> @url THEN 'unverified' ELSE protection END,
+    protection_reason = CASE WHEN url <> @url THEN NULL ELSE protection_reason END,
     updated_by = @actor_id::uuid, updated_at = now()
 WHERE id = @id
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,

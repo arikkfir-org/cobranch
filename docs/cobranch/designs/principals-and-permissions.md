@@ -25,7 +25,7 @@ Choices the product design did not make are marked **Agreed**, or **Proposed** w
 
 ## Principal kinds
 
-Seven kinds of principal cover every actor, and an eighth, Anonymous, is built in.
+Eight kinds of principal cover every actor, and a ninth, Anonymous, is built in.
 
 **Users live at the installation; every other principal lives inside one organization**
 
@@ -43,6 +43,7 @@ organization reaches outside it.
 | API key | A principal manager of the organization | Its secret, as a bearer token |
 | OAuth app | A principal manager of the organization, in a later slice | Client credentials, or a member's consent |
 | Workload identity | A principal manager of the organization | An outside platform's OpenID Connect token, exchanged |
+| Mirror | Whoever adds a [mirror](remote-mirrors.md) to a repository, one principal per mirror | Nothing: Cobranch syncs as it, and it only receives its secret |
 | Anonymous | Built in: one row, made by the first migration | Nothing: every caller, with a credential or without, holds its grants |
 
 > **Agreed:** credentials are not principals. A session, an SSH key or a personal token proves who a user is and acts as
