@@ -168,6 +168,8 @@ function happened(x) {
   case "pushed": {
     const refs = x.refs || [];
     const target = refs.length === 1 ? refName(refs[0].name) : refs.length + " refs";
+    // A push that restored an archived branch created its ref again.
+    if (x.restoredBranchID && refs.length === 1) return "restored " + target;
     // A branch whose ref a push removes is archived; a tag is gone.
     if (refs.length === 1 && zero.test(refs[0].newSHA)) return (refs[0].name.startsWith("refs/heads/") ? "archived " : "deleted ") + target;
     return x.commits ? "pushed " + plural(x.commits, "commit") + " to " + target : "pushed to " + target;

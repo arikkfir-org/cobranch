@@ -257,7 +257,7 @@ function patterns() {
       h("li", { class: "branch-row" }, icon("git-branch"), text("feature/push-worker", "into main · 4 commits · updated 2 minutes ago by Noa Levi"), badge(branchStatuses.processing),
         h("span", { class: "avatar" }, "NL"), h("span", { class: "row-aside" }, icon("message-square", "Messages"), " 8")),
       h("li", { class: "archived-branch-row" }, icon("archive"), text("feature/push-worker", "Archived by Arik Kfir 2 days ago · merged by Noa Levi"), badge(branchStatuses.merged),
-        h("span", { class: "avatar" }, "AK"))),
+        h("span", { class: "avatar" }, "AK"), h("button", { class: "btn btn-ghost btn-sm", type: "button" }, icon("archive-restore"), "Restore"))),
     h("ul", { class: "list" },
       h("li", { class: "repository-row" }, icon("folder-git-2"), h("div", { class: "row-text" }, h("span", { class: "row-title" }, "website"),
         h("span", { class: "row-description" }, "The project's website and its docs."), h("span", { class: "row-meta" }, "12 branches · 2 ready to merge · updated 5 minutes ago")),
