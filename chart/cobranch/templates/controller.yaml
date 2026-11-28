@@ -215,7 +215,7 @@ rules:
   - apiGroups: [""]
     resources: [pods, pods/log, secrets]
     verbs: [get]
-{{- if .Values.jobs.admissionPoliciesEnabled }}
+{{- if eq (include "cobranch.admissionPoliciesEnabled" .) "true" }}
 ---
 # Holds the controller to its own job namespaces, labelled as this release's, and its RoleBindings there to the
 # runner role for its own ServiceAccount and the logs role for the servers', whatever RBAC grants it. Delivering into

@@ -113,7 +113,7 @@ rules:
   - apiGroups: [networking.k8s.io]
     resources: [networkpolicies]
     verbs: [get, list, watch, create, update, patch, delete]
-{{- if .Values.jobs.admissionPoliciesEnabled }}
+{{- if eq (include "cobranch.admissionPoliciesEnabled" .) "true" }}
 ---
 # Keeps the delivery account off an environment's guards, whatever the delivery role grants it: the namespace's
 # NetworkPolicies, LimitRanges and quotas, and the controller's RoleBindings there.
