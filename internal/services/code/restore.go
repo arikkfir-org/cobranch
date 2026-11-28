@@ -41,7 +41,7 @@ const (
 	// RestoreNameTaken is a restoring under a name a live branch has: it takes another name.
 	RestoreNameTaken = "branch.name_taken"
 	// RestoreRefused is a restoring that the push recording it breaks a rule of, such as the merge requirements of
-	// its name, or of a branch that isn't archived at that head any more.
+	// its name, or of a branch that isn't archived at that head any more; or one that other pushes kept overtaking.
 	RestoreRefused = "branch.refused"
 )
 

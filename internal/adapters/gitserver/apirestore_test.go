@@ -1,7 +1,10 @@
 package gitserver_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
@@ -9,6 +12,7 @@ import (
 	"cobranch.dev/internal/adapters/gitinternal"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -16,19 +20,22 @@ import (
 // archives feature for Olivia; perhaps then restores it once as feature again (twice), or pushes another branch named
 // feature (taken). It then asks the Git server, on a token of Olivia's that holds perms (repo.read and repo.push, and
 // repo.bypass when bypass, if none) or on none when anonymous, to restore the archived feature under as, for Olivia or
-// for someone else, past its requirements when bypass. It expects the restoring refused with wantErr, or feature back
-// as as, the same branch, restored by Olivia.
+// for someone else, past its requirements when bypass, while another push moves main before each of the restoring's
+// first mainMoves records, or creates a branch named as before its first when takenMeanwhile. It expects the
+// restoring refused with wantErr, or feature back as as, the same branch, restored by Olivia.
 type apiRestoreCase struct {
-	name        string
-	as          string
-	settings    string
-	twice       bool
-	taken       bool
-	bypass      bool
-	perms       []string
-	anonymous   bool
-	someoneElse bool
-	wantErr     error
+	name           string
+	as             string
+	settings       string
+	twice          bool
+	taken          bool
+	bypass         bool
+	perms          []string
+	anonymous      bool
+	someoneElse    bool
+	mainMoves      int
+	takenMeanwhile bool
+	wantErr        error
 }
 
 func apiRestoreCases() []apiRestoreCase {
@@ -37,6 +44,9 @@ func apiRestoreCases() []apiRestoreCase {
 		{name: "under another name", as: "feature-again"},
 		{name: "a name a live branch has", as: "feature", taken: true, wantErr: &code.RestoreError{Code: code.RestoreNameTaken}},
 		{name: "a branch restored already", as: "feature-again", twice: true, wantErr: &code.RestoreError{Code: code.RestoreRefused}},
+		{name: "while another push moves main", as: "feature", mainMoves: 1},
+		{name: "while other pushes keep moving main", as: "feature", mainMoves: 3, wantErr: &code.RestoreError{Code: code.RestoreRefused}},
+		{name: "a name another push takes meanwhile", as: "feature", takenMeanwhile: true, wantErr: &code.RestoreError{Code: code.RestoreNameTaken}},
 		{name: "a name /cobranch.yaml names, past its requirements", as: "feature", settings: requireFeature, bypass: true},
 		{name: "a name /cobranch.yaml names, without bypassing them", as: "feature", settings: requireFeature,
 			perms: []string{"repo.read", "repo.push", "repo.bypass"}, wantErr: &code.RestoreError{Code: code.RestoreRefused}},
@@ -98,7 +108,39 @@ func apiRestoreRepo(t *testing.T, tt apiRestoreCase) (*stack, *gitinternal.Clien
 		mustGit(t, dir, "push", "-q", "origin", "feature")
 	}
 	s.process()
+	s.record = racing(t, s, tt)
 	return s, client, id, feature
+}
+
+// racing is the record hook that has another push run ahead of the restoring's records, as one that commits between
+// the restoring's snapshot and its record would: a push of a new commit to main before each of the first
+// tt.mainMoves, and one that creates a branch named tt.as before the first when tt.takenMeanwhile; nil for none.
+func racing(t *testing.T, s *stack, tt apiRestoreCase) func(ctx context.Context, push git.Push, next git.Store) error {
+	t.Helper()
+	if tt.mainMoves == 0 && !tt.takenMeanwhile {
+		return nil
+	}
+	other := clone(t, s.websiteURL(s.base, olivia))
+	mustGit(t, other, "checkout", "-q", "main")
+	var refspecs []string
+	if tt.takenMeanwhile {
+		refspecs = append(refspecs, "main:refs/heads/"+tt.as)
+	}
+	for i := range tt.mainMoves {
+		refspecs = append(refspecs, commit(t, other, "moved.txt", fmt.Sprintf("main moved %d\n", i))+":refs/heads/main")
+	}
+	var restorings atomic.Int32
+	return func(ctx context.Context, push git.Push, next git.Store) error {
+		if push.RestoredBranchID == uuid.Nil {
+			return next.Record(ctx, push)
+		}
+		if n := int(restorings.Add(1)); n <= len(refspecs) {
+			if out, err := gitCmd(t, other, "push", "-q", "origin", refspecs[n-1]); err != nil {
+				return fmt.Errorf("pushing %s first: %w\n%s", refspecs[n-1], err, out)
+			}
+		}
+		return next.Record(ctx, push)
+	}
 }
 
 // checkRestored checks that the archived branch of id lives again as tt.as at feature, its ref back, through a push

@@ -5982,8 +5982,9 @@ paths:
         the ones it had, its status is worked out again against today's main, its environments are delivered and jobs
         a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has
         answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer
-        with repo.bypass, and one it breaks a rule of answers 409 branch.refused. It records the push on the Git
-        server: an installation without one answers 503.
+        with repo.bypass, and one it breaks a rule of answers 409 branch.refused. An ID no archived branch has, one
+        restored already included, answers 404 branch.not_found. It records the push on the Git server: an
+        installation without one answers 503.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"

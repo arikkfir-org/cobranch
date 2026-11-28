@@ -88,45 +88,63 @@ func (s *Server) restoreFor(ctx context.Context, viewer auth.User, repoID uuid.U
 	return s.restoreBranch(ctx, repo, req)
 }
 
+// restoreAttempts is how many times restoreBranch records a restoring, each over a snapshot read then, while other
+// pushes move the repository's branches under it, before it answers that the repository kept moving.
+const restoreAttempts = 3
+
 // restoreBranch records req's restoring as a push that creates its branch's ref, over a snapshot of the repository
-// read now: a name a live branch has there is a *code.RestoreError, as is one a push took meanwhile.
+// read now: a name a live branch has there is a *code.RestoreError. A push that moved a branch meanwhile, the default
+// branch or the one restored, makes it read the repository again and record the restoring anew, up to restoreAttempts
+// times, so that a name a push took meanwhile is taken, and only a repository that kept moving is refused.
 func (s *Server) restoreBranch(ctx context.Context, repo repos.Repository, req code.RestoreRequest) error {
+	for range restoreAttempts {
+		answer, err := s.recordRestore(ctx, repo, req)
+		switch {
+		case err != nil:
+			return err
+		case answer.Stale:
+			continue
+		case !answer.Accepted:
+			return &code.RestoreError{Code: code.RestoreRefused, Message: answer.Message}
+		}
+		return nil
+	}
+	return &code.RestoreError{Code: code.RestoreRefused,
+		Message: "the repository's branches kept moving while Cobranch restored " + req.Branch + "; nothing changed, so restore it again"}
+}
+
+// recordRestore records req's restoring once, over a snapshot of the repository read now, and answers what the
+// recorder answered: a name a live branch has in the snapshot is a *code.RestoreError.
+func (s *Server) recordRestore(ctx context.Context, repo repos.Repository, req code.RestoreRequest) (git.Answer, error) {
 	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, opRestore)
 	if err != nil {
-		return err
+		return git.Answer{}, err
 	}
 	defer remove()
-	taken := &code.RestoreError{Code: code.RestoreNameTaken, Message: "a live branch is named " + req.Branch + ": restore it under another name"}
-	update := git.RefUpdate{Name: "refs/heads/" + req.Branch, Old: git.ZeroSHA, New: req.Head}
 	tips, err := s.branchTips(ctx, dir, nil)
 	if err != nil {
-		return err
+		return git.Answer{}, err
 	}
 	if _, live := tips[req.Branch]; live {
-		return taken
+		return git.Answer{}, &code.RestoreError{Code: code.RestoreNameTaken, Message: "a live branch is named " + req.Branch + ": restore it under another name"}
 	}
 	if _, err := s.read(ctx, dir, nil, "cat-file", "-e", req.Head+"^{commit}"); err != nil {
-		return fmt.Errorf("finding the archived branch's head %s: %w", req.Head, err)
+		return git.Answer{}, fmt.Errorf("finding the archived branch's head %s: %w", req.Head, err)
 	}
-	updates := []git.RefUpdate{update}
+	updates := []git.RefUpdate{{Name: "refs/heads/" + req.Branch, Old: git.ZeroSHA, New: req.Head}}
 	branches, refusal, err := s.branchFacts(ctx, dir, nil, updates)
 	if err != nil {
-		return err
+		return git.Answer{}, err
 	}
 	if refusal != "" {
-		return &code.RestoreError{Code: code.RestoreRefused, Message: refusal}
+		return git.Answer{}, &code.RestoreError{Code: code.RestoreRefused, Message: refusal}
 	}
 	push := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo.ID, OrgID: repo.OrgID, PusherID: req.By, Transport: git.TransportAPI, Updates: updates,
 		ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts, Tips: branches.tips, Brought: branches.brought,
 		Bypass: req.Bypass, Settings: branches.settings, Peeled: branches.peeled, RestoredBranchID: req.ID}
 	answer, err := s.recorder.Record(ctx, push)
-	switch {
-	case err != nil:
-		return fmt.Errorf("recording the restoring: %w", err)
-	case answer.Stale:
-		return taken
-	case !answer.Accepted:
-		return &code.RestoreError{Code: code.RestoreRefused, Message: answer.Message}
+	if err != nil {
+		return git.Answer{}, fmt.Errorf("recording the restoring: %w", err)
 	}
-	return nil
+	return answer, nil
 }
