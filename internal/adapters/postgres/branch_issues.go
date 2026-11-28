@@ -60,6 +60,24 @@ func (s *IssueStore) Branch(ctx context.Context, orgID, repoID uuid.UUID, name s
 	if err != nil {
 		return issues.Branch{}, fmt.Errorf("finding branch %s: %w", name, err)
 	}
+	return linkedBranch(row), nil
+}
+
+// ArchivedBranch finds an archived branch of the organization's repository by its ID, with its link, or
+// issues.ErrBranchNotFound (issues.Store).
+func (s *IssueStore) ArchivedBranch(ctx context.Context, orgID, repoID, branchID uuid.UUID) (issues.Branch, error) {
+	row, err := s.db.In(orgID).LinkedArchivedBranch(ctx, orgID, repoID, branchID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return issues.Branch{}, issues.ErrBranchNotFound
+	}
+	if err != nil {
+		return issues.Branch{}, fmt.Errorf("finding archived branch %s: %w", branchID, err)
+	}
+	return linkedBranch(queries.LinkedLiveBranchRow(row)), nil
+}
+
+// linkedBranch is a branch and its link as their row has them.
+func linkedBranch(row queries.LinkedLiveBranchRow) issues.Branch {
 	b := issues.Branch{ID: row.ID, OrgID: row.OrgID, Repository: issues.Repository{ID: row.RepoID, Slug: row.RepoSlug, Name: row.RepoName},
 		Name: row.Name}
 	if row.IssueID != nil {
@@ -68,7 +86,7 @@ func (s *IssueStore) Branch(ctx context.Context, orgID, repoID uuid.UUID, name s
 	if row.LinkMethod != nil {
 		b.LinkedBy = issues.LinkedBy(*row.LinkMethod)
 	}
-	return b, nil
+	return b
 }
 
 // Link links a live branch to an issue by hand, or unlinks it by hand for nil, in place of the issue it works on, in

@@ -1959,6 +1959,9 @@ type ArchivedBranch struct {
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
 
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	Issue *BranchIssue `json:"issue,omitempty"`
+
 	// Merge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
 	Merge *BranchMerge `json:"merge,omitempty"`
 
@@ -2193,7 +2196,7 @@ type Branch struct {
 	// Id Names the branch for good, archived too; a branch pushed again under its name is another.
 	Id openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch answers it, a list doesn't, and leaves it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// ManualJobs The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
@@ -2246,7 +2249,7 @@ type BranchCheck struct {
 // BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
 type BranchCheckKind string
 
-// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch answers it, a list doesn't, and leaves it out for a branch that works on none, and for a viewer who holds no issues.read.
+// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
 type BranchIssue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42.
 	Identifier string `json:"identifier"`
@@ -6712,7 +6715,7 @@ type ServerInterface interface {
 	// ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches)
 	ListArchivedBranches(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArchivedBranchesParams)
-	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id})
 	GetArchivedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchParams)
 	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
@@ -34203,7 +34206,9 @@ type ListArchivedBranches200ResponseHeaders struct {
 
 type ListArchivedBranches200JSONResponse struct {
 	Body struct {
-		Branches []ArchivedBranch `json:"branches"`
+		// ArchivedCount How many archived branches the repository has, whatever the query keeps.
+		ArchivedCount int              `json:"archivedCount"`
+		Branches      []ArchivedBranch `json:"branches"`
 	}
 	Headers ListArchivedBranches200ResponseHeaders
 }
@@ -47882,7 +47887,7 @@ type StrictServerInterface interface {
 	// ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches)
 	ListArchivedBranches(ctx context.Context, request ListArchivedBranchesRequestObject) (ListArchivedBranchesResponseObject, error)
-	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id})
 	GetArchivedBranch(ctx context.Context, request GetArchivedBranchRequestObject) (GetArchivedBranchResponseObject, error)
 	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.

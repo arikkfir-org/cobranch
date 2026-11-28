@@ -179,6 +179,14 @@ func (s *Store) ArchivedBranches(_ context.Context, repoID uuid.UUID, filter cod
 	return out[:min(limit, len(out))], nil
 }
 
+// ArchivedBranchCount counts the repository's archived branches.
+func (s *Store) ArchivedBranchCount(_ context.Context, repoID uuid.UUID) (int, error) {
+	if s.Fail != nil {
+		return 0, s.Fail
+	}
+	return len(s.Archived[repoID]), nil
+}
+
 // archivedOrder orders archived branches latest archived first, and by ID, descending, among those of one time.
 func archivedOrder(a, b code.ArchivedBranch) int {
 	if c := b.ArchivedAt.Compare(a.ArchivedAt); c != 0 {

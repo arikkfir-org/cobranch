@@ -5918,12 +5918,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [branches]
+                required: [branches, archivedCount]
                 properties:
                   branches:
                     type: array
                     items:
                       $ref: "#/components/schemas/ArchivedBranch"
+                  archivedCount:
+                    type: integer
+                    description: How many archived branches the repository has, whatever the query keeps.
         "304":
           description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
@@ -5940,7 +5943,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}:
     get:
       operationId: getArchivedBranch
-      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -9870,8 +9873,8 @@ components:
     BranchIssue:
       type: object
       description: >-
-        The issue a branch works on, and how the branch was linked to it; getBranch answers it, a list doesn't, and
-        leaves it out for a branch that works on none, and for a viewer who holds no issues.read.
+        The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
+        list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
       required: [number, identifier, title, state, priority, linkedBy]
       properties:
         number:
@@ -9978,6 +9981,8 @@ components:
           description: Whether it merged at the head it was archived at.
         merge:
           $ref: "#/components/schemas/BranchMerge"
+        issue:
+          $ref: "#/components/schemas/BranchIssue"
     ArchiveCause:
       type: string
       description: >-

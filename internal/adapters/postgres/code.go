@@ -177,6 +177,15 @@ func (s *CodeStore) ArchivedBranches(ctx context.Context, repoID uuid.UUID, filt
 	return s.withCommits(ctx, repoID, out)
 }
 
+// ArchivedBranchCount counts the repository's archived branches (code.Store).
+func (s *CodeStore) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (int, error) {
+	archivedCount, err := s.db.Of(Repositories, repoID).ArchivedBranchCount(ctx, repoID)
+	if err != nil {
+		return 0, fmt.Errorf("counting the archived branches of repository %s: %w", repoID, err)
+	}
+	return int(archivedCount), nil
+}
+
 // archivedBranchFrom is an archived branch as its row has it, without its head commit.
 func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 	b := code.ArchivedBranch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, Cause: git.ArchiveCause(derefString(r.ArchiveCause)),

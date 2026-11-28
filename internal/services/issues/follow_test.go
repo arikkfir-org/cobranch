@@ -230,3 +230,48 @@ func TestFollowBranchLink(t *testing.T) {
 		})
 	}
 }
+
+func TestFollowArchivedBranchLink(t *testing.T) {
+	t.Parallel()
+	renamed, done := "Ship it sooner", issues.StateDone
+	shown := func(l *issues.Link) string { return l.Issue.Title + ", " + string(l.Issue.State) }
+	tests := []struct {
+		name string
+		// change is what changes of the issue behind the follower's back.
+		change issues.Patch
+		want   string
+	}{
+		{name: "the issue it worked on renamed", change: issues.Patch{Title: &renamed}, want: renamed + ", " + string(issues.StateTodo)},
+		{name: "the issue it worked on done", change: issues.Patch{State: &done}, want: "Ship it, " + string(issues.StateDone)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f := newFixture(t)
+			issue := f.create(t, f.olivia, issues.Input{Title: "Ship it", State: issues.StateTodo})
+			b := f.store.AddBranch(f.website.ID, "shipped")
+			delete(f.store.Live, b.ID)
+			b.IssueID, b.LinkedBy = issue.ID, issues.LinkedByName
+			f.store.Archived[b.ID] = b
+			notifier := &livetest.Notifier{}
+			f.service.WithNotifier(notifier)
+			links, err := f.service.FollowArchivedBranchLink(ctx, f.max, f.acme.ID, f.website.ID, b.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := shown(sent(t, links)), "Ship it, "+string(issues.StateTodo); got != want {
+				t.Errorf("first = %s; want %s", got, want)
+			}
+			if _, err := f.service.Update(ctx, f.olivia, f.acme.ID, issue.Number, tt.change); err != nil {
+				t.Fatal(err)
+			}
+			// An issue's change names its organization, which the follower follows.
+			notifier.Wake(f.acme.ID)
+			if got := shown(sent(t, links)); got != tt.want {
+				t.Errorf("after the change = %s; want %s", got, tt.want)
+			}
+		})
+	}
+}

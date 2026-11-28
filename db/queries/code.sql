@@ -104,6 +104,10 @@ WHERE b.repo_id = @repo_id AND b.archived_at IS NOT NULL
 ORDER BY b.archived_at DESC, b.id DESC
 LIMIT @lim;
 
+-- ArchivedBranchCount counts the repository's archived branches.
+-- name: ArchivedBranchCount :one
+SELECT count(*) FROM branches b WHERE b.repo_id = @repo_id AND b.archived_at IS NOT NULL;
+
 -- CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind
 -- their authors and committers.
 -- name: CommitsAt :many

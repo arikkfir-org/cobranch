@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/code/codetest"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/issues"
 )
 
 // archivedID is the ID of website's archived branch numbered n.
@@ -39,6 +40,17 @@ func withArchived(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFi
 	}
 }
 
+// withArchivedLink is viewer with archived branch feature/two linked to ACME-1 by its name, as it was when archived.
+func withArchivedLink(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		b := f.issueStore.AddBranch(f.website.ID, "feature/two")
+		delete(f.issueStore.Live, b.ID)
+		b.ID, b.IssueID, b.LinkedBy = archivedID(2), f.issueStore.Issues[0].ID, issues.LinkedByName
+		f.issueStore.Archived[b.ID] = b
+		return viewer(f)
+	}
+}
+
 // wantArchived checks that the answer lists the archived branches of those names, in order.
 func wantArchived(names ...string) func(t *testing.T, f *orgFixture, body []byte) {
 	return func(t *testing.T, _ *orgFixture, body []byte) {
@@ -59,6 +71,12 @@ func TestListArchivedBranchesAPI(t *testing.T) {
 		{name: "the latest archived first", viewer: withArchived(olivia), method: "GET", path: fixed(list), wantStatus: 200,
 			check: wantArchived("fix/three", "feature/two", "fix/one")},
 		{name: "a repository with none", viewer: olivia, method: "GET", path: fixed(list), wantStatus: 200, check: wantArchived()},
+		{name: "how many the repository has, whatever the query keeps", viewer: withArchived(olivia), method: "GET", path: fixed(list + "?name=two&limit=1"),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[struct{ ArchivedCount int }](t, body).ArchivedCount; got != 3 {
+					t.Errorf("archivedCount = %d, want 3: %s", got, body)
+				}
+			}},
 		{name: "a page links the next, which keeps its query", viewer: withArchived(olivia), method: "GET", path: fixed(list + "?limit=2&name=%2F"),
 			wantStatus: 200, check: wantArchived("fix/three", "feature/two"),
 			wantHeader: http.Header{"Link": {`<?cursor=` + cursor + `&limit=2&name=%2F>; rel="next"`}}},
@@ -103,6 +121,22 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 				got := decode[ArchivedBranch](t, body)
 				if got.Cause != ArchiveCausePush || !got.Merged || got.Merge == nil || got.Merge.Head != shaOf("d") || got.ArchivedBy != nil {
 					t.Errorf("feature/two = %s", body)
+				}
+			}},
+		{name: "the issue it worked on", viewer: withArchived(withIssues(withArchivedLink(olivia))), method: "GET", path: fixed(two), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[ArchivedBranch](t, body)
+				if got.Issue == nil || got.Issue.Identifier != "ACME-1" || got.Issue.LinkedBy != "name" {
+					t.Errorf("feature/two's issue = %s", body)
+				}
+			}},
+		{name: "a wait that sees neither it nor its issue change", viewer: withArchived(withIssues(withArchivedLink(olivia))), method: "GET",
+			path: fixed(two + "?waitSeconds=1"), wantStatus: 304, wantTag: `"`,
+			headerFor: held(withArchived(withIssues(withArchivedLink(olivia))), fixed(two))},
+		{name: "no issue for a viewer who reads none", viewer: withArchived(withIssues(withArchivedLink(oliviaToken("repo.read")))), method: "GET",
+			path: fixed(two), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[ArchivedBranch](t, body); got.Issue != nil {
+					t.Errorf("feature/two's issue = %s, want none", body)
 				}
 			}},
 		{name: "unchanged since the tag", viewer: withArchived(olivia), method: "GET", path: fixed(one), wantStatus: 304,

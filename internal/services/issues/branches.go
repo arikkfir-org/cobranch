@@ -40,7 +40,7 @@ type LinkedBranch struct {
 	LinkedAt   time.Time
 }
 
-// Branch is a live branch of one of the organization's repositories, and its link: the issue it works on, if any, and
+// Branch is a branch of one of the organization's repositories, live or archived, and its link: the issue it works on, if any, and
 // how it was linked. A branch unlinked by hand has a link with no issue, which its name never replaces.
 type Branch struct {
 	ID         uuid.UUID
@@ -155,16 +155,60 @@ func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUI
 	if err != nil {
 		return nil, recordFailure(span, "reading the branch's issue", err)
 	}
+	link, err := s.linkOf(ctx, v, orgID, b)
+	if err != nil {
+		return nil, recordFailure(span, "reading the branch's issue", err)
+	}
+	return link, nil
+}
+
+// OfArchivedBranch is the issue an archived branch of the organization's repository worked on, for v, as OfBranch
+// answers a live one's: nil when it had none, when v holds no issues.read, and when v doesn't read the repository or
+// it has no archived branch of that ID. The archived branch's page shows it.
+func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID, branchID uuid.UUID) (*Link, error) {
+	ctx, span := tracer.Start(ctx, "issues.Service.OfArchivedBranch")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", branchID.String()))
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+	if err != nil {
+		return nil, recordFailure(span, "reading the archived branch's issue", fmt.Errorf("reading the viewer's permissions: %w", err))
+	}
+	if !slices.Contains(permissions, PermRead) {
+		return nil, nil
+	}
+	if permissions, err = s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID); err != nil {
+		return nil, recordFailure(span, "reading the archived branch's issue",
+			fmt.Errorf("reading the viewer's permissions on the repository: %w", err))
+	}
+	if !slices.Contains(permissions, repos.PermRead) {
+		return nil, nil
+	}
+	b, err := s.store.ArchivedBranch(ctx, orgID, repoID, branchID)
+	if errors.Is(err, ErrBranchNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, recordFailure(span, "reading the archived branch's issue", wrap("finding the archived branch", err))
+	}
+	link, err := s.linkOf(ctx, v, orgID, b)
+	if err != nil {
+		return nil, recordFailure(span, "reading the archived branch's issue", err)
+	}
+	return link, nil
+}
+
+// linkOf is the issue b works on, for v, who holds issues.read: nil when b has none.
+func (s *Service) linkOf(ctx context.Context, v Viewer, orgID uuid.UUID, b Branch) (*Link, error) {
 	if b.IssueID == uuid.Nil {
 		return nil, nil
 	}
 	issue, err := s.store.ByID(ctx, b.IssueID)
 	if err != nil {
-		return nil, recordFailure(span, "reading the branch's issue", wrap("finding the issue", err))
+		return nil, wrap("finding the issue", err)
 	}
 	readable, err := s.readable(ctx, v, orgID)
 	if err != nil {
-		return nil, recordFailure(span, "reading the branch's issue", err)
+		return nil, err
 	}
 	return &Link{Issue: shown(issue, readable), LinkedBy: b.LinkedBy}, nil
 }

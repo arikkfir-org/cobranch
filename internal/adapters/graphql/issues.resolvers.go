@@ -13,6 +13,23 @@ import (
 )
 
 // Issue is the resolver for the issue field.
+func (r *archivedBranchResolver) Issue(ctx context.Context, obj *ArchivedBranch) (*BranchIssue, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	branchID, err := parseID(ctx, obj.ID, "branch")
+	if err != nil {
+		return nil, err
+	}
+	link, err := r.IssueService.OfArchivedBranch(ctx, v.User, obj.orgID, obj.repoID, branchID)
+	if err != nil || link == nil {
+		return nil, issueFail(ctx, err, "reading the archived branch's issue")
+	}
+	return branchIssue(*link), nil
+}
+
+// Issue is the resolver for the issue field.
 func (r *branchResolver) Issue(ctx context.Context, obj *Branch) (*BranchIssue, error) {
 	v, err := viewer(ctx)
 	if err != nil {

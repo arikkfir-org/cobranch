@@ -503,6 +503,8 @@ type ArchivedBranch {
 "A page of a repository's archived branches."
 type ArchivedBranchPage {
   branches: [ArchivedBranch!]!
+  "How many archived branches the repository has, whatever the page's arguments keep."
+  archivedCount: Int!
   "Where the next page starts; null after the last."
   nextCursor: String
 }
