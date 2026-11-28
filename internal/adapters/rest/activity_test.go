@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 )
 
 // activityID is the ID of website's activity numbered n.
@@ -111,4 +113,43 @@ func TestOrganizationAttention(t *testing.T) {
 			}},
 		{name: "list as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/attention"), wantStatus: 404, wantCode: "organization.not_found"},
 	})
+}
+
+// TestActivityOfMirrors checks that a mirror's drift shows its count and how the sync that found it ended, and its
+// failure its reason, each with the mirror's remote and nothing of the other.
+func TestActivityOfMirrors(t *testing.T) {
+	t.Parallel()
+	mirror := code.Actor{ID: uuid.New(), DisplayName: "git.example.com/acme/website.git", Kind: "mirror"}
+	remoteURL := "https://git.example.com/acme/website.git"
+	tests := []struct {
+		name string
+		give code.Activity
+		want string
+	}{
+		{name: "a drift repaired", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 2, SyncResult: mirrors.ResultSynced}},
+			want: `{"driftedRefCount":2,"syncResult":"synced","url":"` + remoteURL + `"}`},
+		{name: "a drift that waits", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 1, SyncResult: mirrors.ResultWaiting}},
+			want: `{"driftedRefCount":1,"syncResult":"waiting","url":"` + remoteURL + `"}`},
+		{name: "a drift whose repair failed", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 3, SyncResult: mirrors.ResultFailed}},
+			want: `{"driftedRefCount":3,"syncResult":"failed","url":"` + remoteURL + `"}`},
+		{name: "a failure", give: code.Activity{Kind: code.ActivityMirrorFailed, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, Reason: "The remote hung up."}},
+			want: `{"reason":"The remote hung up.","url":"` + remoteURL + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := activity(tt.give)
+			encoded, err := json.Marshal(got.Mirror)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(encoded) != tt.want || string(got.Kind) != string(tt.give.Kind) || got.Actor.Kind != "mirror" || got.Delivery != nil || got.Refs != nil {
+				t.Errorf("activity() = %s of kind %s by %+v, want %s", encoded, got.Kind, got.Actor, tt.want)
+			}
+		})
+	}
 }

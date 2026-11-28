@@ -56,7 +56,7 @@ their own.
 
 - **Every branch has one,** from its creation, kept with its `branches` row after the branch is [archived](branch-archiving.md), so the
   conversation outlives it and stays open: threads, messages and resolving go on under
-  `…/archived-branches/{id}/chat`, while a question to an agent there is refused (`ask.archived`) until agents read archived branches
+  `…/archived-branches/{id}/chat`, and an agent asked there reads the branch at its head and pushes nothing
   ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)). A thread may sit on the branch as a whole, or point at a file and a range of lines at one of the
   repository's commits.
 - **Messages are Markdown,** at most 20,000 characters, rendered as the Console renders READMEs, so a message's HTML is
@@ -220,6 +220,9 @@ nothing.
 - **The cap is checked at every call,** not copied: the task token's permissions at a scope are the agent's there,
   intersected with the assigner's there now. So a grant the assigner loses, the task loses at once, and an assigner who
   leaves the organization stops every task they assigned, which the controller then cancels.
+- **A task at a commit pushes nothing,** whoever assigned it: a review, a job's run's task, or one asked in an archived
+  branch's chat, which reads the head the branch was archived at. Its token is refused `repo.push`, `repo.merge` and
+  `repo.bypass` whatever the agent and its assigner hold.
 - **Assigning** takes `agents.assign` in the organization, and `repo.read` on the repository a task names. Cancelling
   takes being its assigner, or `org.principals.manage`.
 - **Reading** a task takes `org.read`, and `repo.read` on the repository it names. A slice whose tasks carry what one of
@@ -348,7 +351,7 @@ adapters stay the same.
   and `tasks/7` for any other, made from `main` unless an earlier pod of the task pushed it. The model commits as the
   agent, with its name and email, which a Git configuration of the workspace's own holds, read by every `git` the pod
   runs in place of the user's, and is told to push that branch and no other. A task that works at a commit, such as a
-  review, gets its clone at that commit, detached, and is told to push nothing; one its kind ends before the model gets
+  review or one asked in an archived branch's chat, gets its clone at that commit, fetched by its SHA and detached, and is told to push nothing; one its kind ends before the model gets
   none. A pod that starts again clones afresh, and the harness tells the model that what it hadn't pushed is gone.
 - **The thread.** A task talks in its thread: the one it was assigned from, or else the first it starts in its branch's
   chat, or its issue's for an issue's task, which becomes its thread, so a pod that starts again posts there.

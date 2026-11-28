@@ -34,7 +34,8 @@ func (w *Workspace) WithGit(g Git) *Workspace {
 // commits and gives the Git server the task's token, read from its file each time; and, when the task names a
 // repository and the workspace holds none, the repository, cloned on the branch the task's work goes to. A task that
 // names no branch gets one of its own, which a clone of an earlier pod of the task may have pushed already; one that
-// works at a commit, such as a review, gets the clone at that commit, detached (harness.Checkout).
+// works at a commit, such as a review or an archived branch's head, gets the clone at that commit, detached, fetched
+// by its SHA, since no ref may reach it (harness.Checkout).
 func (w *Workspace) Prepare(ctx context.Context, work agents.Work) (harness.Clone, error) {
 	if err := fit(); err != nil {
 		return harness.Clone{}, err
@@ -56,7 +57,7 @@ func (w *Workspace) Prepare(ctx context.Context, work agents.Work) (harness.Clon
 		return harness.Clone{}, fmt.Errorf("finding the workspace's clone: %w", err)
 	}
 	args := []string{"clone", "--quiet", "--no-tags"}
-	if t.Branch != "" {
+	if t.Branch != "" && t.SHA == "" {
 		args = append(args, "--branch", t.Branch)
 	}
 	if _, err := w.run(ctx, append(args, "--", w.remote(work), w.dir)...); err != nil {
@@ -65,9 +66,7 @@ func (w *Workspace) Prepare(ctx context.Context, work agents.Work) (harness.Clon
 	var err error
 	switch {
 	case t.SHA != "":
-		if _, err = w.run(ctx, "switch", "--quiet", "--detach", t.SHA); err != nil {
-			err = fmt.Errorf("checking out commit %s: %w", t.SHA, err)
-		}
+		err = w.detach(ctx, t.SHA)
 	case t.Branch == "":
 		err = w.own(ctx, branch)
 	}
@@ -76,6 +75,17 @@ func (w *Workspace) Prepare(ctx context.Context, work agents.Work) (harness.Clon
 	}
 	slog.InfoContext(ctx, "Cloned the task's repository", "repository", t.RepoSlug, "branch", branch, "commit", t.SHA)
 	return harness.Clone{Branch: branch, Commit: t.SHA, Fresh: true}, nil
+}
+
+// detach fetches commit sha by its SHA and puts the clone at it, detached.
+func (w *Workspace) detach(ctx context.Context, sha string) error {
+	if _, err := w.run(ctx, "fetch", "--quiet", "--no-tags", "origin", sha); err != nil {
+		return fmt.Errorf("fetching commit %s: %w", sha, err)
+	}
+	if _, err := w.run(ctx, "switch", "--quiet", "--detach", sha); err != nil {
+		return fmt.Errorf("checking out commit %s: %w", sha, err)
+	}
+	return nil
 }
 
 // needed are the commands the harness runs in any task's workspace: the model's shell, and Git.

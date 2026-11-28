@@ -3,6 +3,7 @@ package git_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,92 @@ func TestBranch(t *testing.T) {
 		if got, ok := git.Branch(tt.ref); got != tt.want || ok != tt.ok {
 			t.Errorf("Branch(%q) = %q, %t, want %q, %t", tt.ref, got, ok, tt.want, tt.ok)
 		}
+	}
+}
+
+// filled is an object name of c's alone.
+func filled(c string) string { return strings.Repeat(c, 40) }
+
+// commitOn is commit c, of filled names, on parents.
+func commitOn(c string, parents ...string) git.Commit {
+	shas := make([]string, 0, len(parents))
+	for _, p := range parents {
+		shas = append(shas, filled(p))
+	}
+	return git.Commit{SHA: filled(c), Parents: shas}
+}
+
+// moveRef moves ref from commit from to commit to, of filled names: "" is ZeroSHA, which creates or deletes it.
+func moveRef(ref, from, to string) git.RefUpdate {
+	u := git.RefUpdate{Name: ref, Old: git.ZeroSHA, New: git.ZeroSHA}
+	if from != "" {
+		u.Old = filled(from)
+	}
+	if to != "" {
+		u.New = filled(to)
+	}
+	return u
+}
+
+func TestPushCommitBranches(t *testing.T) {
+	tests := []struct {
+		name    string
+		updates []git.RefUpdate
+		// commits are those the push brings, the repository's refs reaching none of them; z, a parent outside them, is
+		// what the repository held.
+		commits []git.Commit
+		want    map[string]string
+	}{
+		{
+			name:    "a branch's commits, up to what the repository held",
+			updates: []git.RefUpdate{moveRef("refs/heads/add-sso", "z", "b")},
+			commits: []git.Commit{commitOn("a", "z"), commitOn("b", "a")},
+			want:    map[string]string{filled("a"): "add-sso", filled("b"): "add-sso"},
+		},
+		{
+			name:    "a merge brings both of its sides",
+			updates: []git.RefUpdate{moveRef("refs/heads/add-sso", "", "m")},
+			commits: []git.Commit{commitOn("a", "z"), commitOn("b", "z"), commitOn("m", "a", "b")},
+			want:    map[string]string{filled("a"): "add-sso", filled("b"): "add-sso", filled("m"): "add-sso"},
+		},
+		{
+			name: "commits two branches reach came with the first the push moved",
+			updates: []git.RefUpdate{moveRef("refs/heads/add-sso", "", "b"),
+				moveRef("refs/heads/sso-retries", "", "c")},
+			commits: []git.Commit{commitOn("a", "z"), commitOn("b", "a"), commitOn("c", "b")},
+			want:    map[string]string{filled("a"): "add-sso", filled("b"): "add-sso", filled("c"): "sso-retries"},
+		},
+		{
+			name: "the default branch comes first, wherever the push moved it",
+			updates: []git.RefUpdate{moveRef("refs/heads/add-sso", "", "c"),
+				moveRef("refs/heads/main", "z", "b")},
+			commits: []git.Commit{commitOn("a", "z"), commitOn("b", "a"), commitOn("c", "b")},
+			want:    map[string]string{filled("a"): "main", filled("b"): "main", filled("c"): "add-sso"},
+		},
+		{
+			name:    "a tag's commits came with no branch",
+			updates: []git.RefUpdate{moveRef("refs/tags/v1", "", "b"), moveRef("refs/heads/add-sso", "", "a")},
+			commits: []git.Commit{commitOn("a", "z"), commitOn("b", "a")},
+			want:    map[string]string{filled("a"): "add-sso"},
+		},
+		{
+			name:    "a deletion brings nothing",
+			updates: []git.RefUpdate{moveRef("refs/heads/add-sso", "a", "")},
+			want:    map[string]string{},
+		},
+		{
+			name:    "a move to a commit the repository held brings nothing",
+			updates: []git.RefUpdate{moveRef("refs/heads/add-sso", "", "z")},
+			want:    map[string]string{},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := git.Push{Updates: tt.updates, Commits: tt.commits}.CommitBranches()
+			if !maps.Equal(got, tt.want) {
+				t.Errorf("CommitBranches() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

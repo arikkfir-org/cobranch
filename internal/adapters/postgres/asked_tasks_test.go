@@ -190,3 +190,47 @@ func TestAgentStoreTaskByIDWhere(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentStoreTaskOnAnArchivedBranch has Max ask Scout in a live branch's chat and in an archived branch's: the
+// harness learns that the second works on an archived branch, and its token that it works at a commit, which pushes
+// nothing.
+func TestAgentStoreTaskOnAnArchivedBranch(t *testing.T) {
+	t.Parallel()
+	f := newAgentFixture(t)
+	ctx := context.Background()
+	old, err := f.s.Subject(ctx, f.website.ID, "old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name     string
+		subj     chats.Subject
+		sha      string
+		archived bool
+	}{
+		{name: "a live branch's chat", subj: f.feature},
+		{name: "an archived branch's chat", subj: old, sha: shaA, archived: true},
+	}
+	s := NewAuthStore(f.pool)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			task := f.chatTask(false)
+			task.RepoID, task.BranchID, task.Branch, task.SHA = f.website.ID, tt.subj.BranchID, tt.subj.Branch, tt.sha
+			if _, _, err := f.ask(ctx, tt.subj, uuid.Nil, task, nil); err != nil {
+				t.Fatal(err)
+			}
+			w, err := f.a.TaskByID(ctx, task.ID)
+			if err != nil || w.BranchArchived != tt.archived || w.Task.SHA != tt.sha || w.Task.Branch != tt.subj.Branch {
+				t.Errorf("TaskByID() = branch %q at %q, archived %v, %v; want %q at %q, archived %v", w.Task.Branch, w.Task.SHA, w.BranchArchived, err,
+					tt.subj.Branch, tt.sha, tt.archived)
+			}
+			secret := auth.Hash(auth.NewSecret(auth.PrefixTaskToken))
+			if err := s.CreateTaskToken(ctx, task.ID, secret, now.AddDate(1, 0, 0)); err != nil {
+				t.Fatal(err)
+			}
+			if c, _, err := s.TaskToken(ctx, secret); err != nil || c.Task.AtCommit != tt.archived {
+				t.Errorf("TaskToken() = %+v, %v; want at a commit %v", c.Task, err, tt.archived)
+			}
+		})
+	}
+}

@@ -265,6 +265,16 @@ func (s *AgentStore) Branch(ctx context.Context, repoID, id uuid.UUID, name stri
 	return row.ID, row.Name, nil
 }
 
+// ArchivedBranch finds one of the repository's archived branches by its ID, and answers its name and the head it was
+// archived at (agents.Store).
+func (s *AgentStore) ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (string, string, error) {
+	row, err := s.db.Of(Repositories, repoID).ArchivedTaskBranch(ctx, repoID, id)
+	if err != nil {
+		return "", "", fmt.Errorf("finding the archived branch: %w", notFound(err))
+	}
+	return row.Name, row.Head, nil
+}
+
 // ThreadBranch answers the branch a chat thread belongs to, uuid.Nil for an issue's (agents.Store).
 func (s *AgentStore) ThreadBranch(ctx context.Context, threadID uuid.UUID) (uuid.UUID, error) {
 	id, err := s.db.Of(ChatThreads, threadID).ThreadBranch(ctx, threadID)

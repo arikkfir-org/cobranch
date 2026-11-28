@@ -12,13 +12,14 @@ let dialogCount = 0; // numbers the dialogs, for the ids their labels and forms 
 // openDialog opens a dialog titled title over the page, holding body (its fields, or a sentence for a question), whose
 // action button, labelled action and in the danger style when danger is set, calls submit once the fields are valid;
 // once submit's promise resolves the dialog closes, and when it fails the dialog shows why, in its banner unless the
-// error is marked shown (a field that says what is wrong with it). It answers the dialog,
+// error is marked shown (a field that says what is wrong with it). Without an action it only
+// shows body, and its one button closes it. It answers the dialog,
 // which fires close when it goes, done or cancelled, and then leaves the page.
 export function openDialog({ title, body, action, danger, submit }) {
   const id = "dialog-" + ++dialogCount;
   const error = failure();
   const close = () => el.close();
-  const button = h("button", { class: "btn " + (danger ? "btn-danger" : "btn-primary"), type: "submit", form: id + "-form" }, action);
+  const button = action ? h("button", { class: "btn " + (danger ? "btn-danger" : "btn-primary"), type: "submit", form: id + "-form" }, action) : null;
   const form = h("form", { id: id + "-form", class: "dialog-body", onsubmit: async (e) => {
     e.preventDefault();
     button.disabled = true;
@@ -36,7 +37,7 @@ export function openDialog({ title, body, action, danger, submit }) {
   h("header", { class: "dialog-header" }, h("h2", { class: "dialog-title", id: id + "-title" }, title),
     h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Close", title: "Close", onclick: close }, icon("x"))),
   form,
-  h("footer", { class: "dialog-footer" }, h("button", { class: "btn", type: "button", onclick: close }, "Cancel"), button));
+  h("footer", { class: "dialog-footer" }, h("button", { class: "btn", type: "button", onclick: close }, action ? "Cancel" : "Close"), button));
   document.body.append(el);
   el.showModal();
   return el;

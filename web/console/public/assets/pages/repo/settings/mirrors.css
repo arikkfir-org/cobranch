@@ -1,0 +1,15 @@
+/* A repository's Settings · Mirrors: the table's columns at the widths the screen draws them, Remote taking the rest,
+   and the lines of a plan and of a history in their dialogs. Layout only: the wrapper leaves its sections to the page's
+   own grid, and the table, the badges and the dialog are components.css's. */
+.repo-mirrors { display: contents; }
+.repo-mirrors .table { table-layout: fixed; }
+.repo-mirrors .table th:nth-child(2) { width: 132px; }
+.repo-mirrors .table th:nth-child(3) { width: 142px; }
+.repo-mirrors .table th:nth-child(4) { width: 152px; }
+.repo-mirrors .table th:nth-child(5) { width: 332px; }
+.repo-mirrors .table td.cell-two-lines > code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mirror-lines { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+.mirror-line { display: flex; align-items: center; gap: var(--space-12); }
+.mirror-line > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mirror-line > code, .mirror-sync > code { font: var(--text-code-medium); }
+.mirror-sync { display: grid; gap: var(--space-4); color: var(--color-fg-muted); font: var(--text-body-small); }

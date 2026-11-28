@@ -125,7 +125,7 @@ own paths are the organization slugs no organization may take.
 - **A page's tabs are files too.** A page whose views are tabs keeps them in a directory of its own name:
   `pages/org/settings/` holds Settings' General (`index.js`, at `/acme/settings`), Members, Roles, API keys,
   Agents, Secrets, Models and Usage, each at `/acme/settings/<file>`, `pages/org/agents/` the Agents page's Agents,
-  Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access and Secrets, at
+  Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access, Secrets and Mirrors, at
   `/acme/website/settings` and `/acme/website/settings/<file>`. The shell names each such directory, one entry in `index.html` (a new tabbed page adds its own), and Caddy writes its files'
   names in beside the others; `lib/tabs.js` draws the tab bar from the modules' `tab` (`{ label, order }`),
   `allowed` and `count`. A slice that adds a tab adds a file there, and no organization slug: the old addresses of
@@ -293,9 +293,10 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Settings · Roles | Roles, with how many hold each | `roles`, `grants` |
 | Settings · API keys | API keys, with their roles and secrets | `principals`, `grants`, `credentials` |
 | Settings · Secrets, and a repository's | The secrets, and who reads each | `secrets`, `grants` |
+| A repository's Settings · Mirrors | Its mirrors, where each stands, and each one's plan and history | `mirrors`, `mirror_syncs` |
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
 | Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `job_runs` |
-| Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries` |
+| Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries`, `mirrors` (a mirror that drifted or began to fail) |
 | Repositories, and the sidebar's | Repositories, each with its branches, main's status and last push | `repositories`, `branches`, `annotations`, `pushes`, `grants` |
 | Agents, an agent's page, Agents · Activity, and the sidebar's agents | Agents, and their tasks | `agents`, `agent_tasks`, `task_spend`, `grants` |
 | Artifacts, and the sidebar's | Artifacts the viewer may list or read | `artifacts`, `grants` |

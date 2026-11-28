@@ -126,7 +126,22 @@ func activity(x code.Activity) Activity {
 		d := x.Delivery
 		out.Delivery = &ActivityDelivery{Number: d.Number, Kind: string(d.Kind), EnvironmentBranch: d.Environment,
 			State: DeliveryState(d.State)}
+	case code.ActivityMirrorDrifted, code.ActivityMirrorFailed:
+		out.Mirror = activityMirror(x)
 	case code.ActivityCreated:
+	}
+	return out
+}
+
+// activityMirror is what x says of its mirror as the API shows it: a drift its count and how the sync that found it
+// ended, a failure its reason.
+func activityMirror(x code.Activity) *ActivityMirror {
+	out := &ActivityMirror{Url: x.Mirror.URL}
+	if x.Kind == code.ActivityMirrorDrifted {
+		result := ActivityMirrorSyncResult(x.Mirror.SyncResult)
+		out.DriftedRefCount, out.SyncResult = &x.Mirror.DriftedRefCount, &result
+	} else {
+		out.Reason = &x.Mirror.Reason
 	}
 	return out
 }

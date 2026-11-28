@@ -178,6 +178,12 @@ function happened(x) {
   case "reviewed": return { approved: "approved " + shortSHA(x.sha) + (x.branch ? " on " + x.branch : ""),
     changes_requested: "requested changes on " + (x.branch || shortSHA(x.sha)), neutral: "commented on " + (x.branch || shortSHA(x.sha)) }[x.reviewState];
   case "delivered": return deliveryPhrase(x.delivery, x.sha);
+  case "mirror_drifted": {
+    const them = x.mirror.driftedRefCount === 1 ? "it" : "them";
+    return "found " + plural(x.mirror.driftedRefCount, "ref") + " someone else wrote and " + ({ synced: "put " + them + " back",
+      waiting: "waits for its repair to be confirmed" }[x.mirror.syncResult] || "couldn't put " + them + " back");
+  }
+  case "mirror_failed": return "stopped mirroring: " + x.mirror.reason;
   default: return "created " + x.repository;
   }
 }

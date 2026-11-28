@@ -53,7 +53,8 @@ func NewAuthorizer(grants Grants) *Authorizer {
 
 // Holds lists the permissions principalID holds at the scope, sorted: under a personal token of theirs, only those the
 // token lists too; under a run's or a delivery's token of theirs, also what the run or the delivery may do there;
-// under a task token of theirs, only those the task's assigner holds there too.
+// under a task token of theirs, only those the task's assigner holds there too, and none that a task at a commit
+// withholds.
 func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
 	permissions, err := a.grants.Permissions(ctx, principalID, scope, scopeID)
 	if err != nil {
@@ -64,6 +65,9 @@ func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Sco
 		if permissions, err = a.capped(ctx, task, permissions, scope, scopeID); err != nil {
 			return nil, err
 		}
+	}
+	if atCommit(ctx, principalID) {
+		permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return slices.Contains(commitWithholds, p) })
 	}
 	slices.Sort(permissions)
 	return slices.Compact(permissions), nil
@@ -115,11 +119,21 @@ func assignedBy(ctx context.Context, principalID uuid.UUID) (TaskGrant, bool) {
 	return v.Credential.Task, true
 }
 
-// runWithholds are what a job's task never may, whatever its job declared: it checks a commit, and pushes nothing.
-var runWithholds = []string{"repo.push", "repo.merge", "repo.bypass"}
+// commitWithholds are what a task that works at one commit never may, whatever its agent, its assigner or its job
+// may: a review reads the head it reviews, a job's task checks a commit, and one asked in an archived branch's chat
+// reads its head; none pushes anything.
+var commitWithholds = []string{"repo.push", "repo.merge", "repo.bypass"}
+
+// atCommit reports whether the request comes with a task token of principalID's whose task works at one commit, or is
+// a job's run's, whoever assigned it: such a task pushes nothing.
+func atCommit(ctx context.Context, principalID uuid.UUID) bool {
+	v, ok := Viewer(ctx)
+	return ok && v.Credential.Kind == CredentialTaskToken && v.User.ID == principalID &&
+		(v.Credential.Task.AtCommit || v.Credential.Task.Run.RepoID != uuid.Nil)
+}
 
 // capped keeps of held what the task's assigner holds at the scope too: nothing once the assigner is gone. A job's
-// task is capped by what the job's run may do, as the run's own token is (widened), and pushes nothing.
+// task is capped by what the job's run may do, as the run's own token is (widened), and pushes nothing (atCommit).
 func (a *Authorizer) capped(ctx context.Context, task TaskGrant, permissions []string, scope Scope, scopeID uuid.UUID) ([]string, error) {
 	if task.AssignerID == uuid.Nil || ended(task) {
 		return nil, nil
@@ -135,7 +149,6 @@ func (a *Authorizer) capped(ctx context.Context, task TaskGrant, permissions []s
 		case scope == ScopeRepository && scopeID == run.RepoID:
 			assignerPermissions = append(assignerPermissions, run.Permissions...)
 		}
-		assignerPermissions = slices.DeleteFunc(assignerPermissions, func(p string) bool { return slices.Contains(runWithholds, p) })
 	}
 	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(assignerPermissions, p) }), nil
 }
@@ -160,9 +173,10 @@ func (a *Authorizer) Can(ctx context.Context, principalID uuid.UUID, permission 
 // Repositories lists the IDs of the organization's repositories where principalID holds permission: every one of
 // them when one of its roles at the organization holds it, and otherwise those its grants on them give it; none under
 // a personal token of theirs that doesn't list it, its run's or its delivery's repository under a token of one that
-// may, and under a task token of theirs only those where the task's assigner holds it too.
+// may, and under a task token of theirs only those where the task's assigner holds it too, and none that a task at a
+// commit withholds.
 func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	if len(narrowed(ctx, principalID, []string{permission})) == 0 {
+	if len(narrowed(ctx, principalID, []string{permission})) == 0 || (atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) {
 		return nil, nil
 	}
 	ids, err := a.grants.Repositories(ctx, principalID, orgID, permission)
@@ -185,9 +199,6 @@ func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.U
 		return nil, fmt.Errorf("listing the repositories where %s, who assigned the task, holds %s: %w", task.AssignerID, permission, err)
 	}
 	if run := task.Run; run.RepoID != uuid.Nil {
-		if slices.Contains(runWithholds, permission) {
-			return nil, nil
-		}
 		if task.OrgID == orgID && slices.Contains(run.Permissions, permission) {
 			assignerRepoIDs = append(assignerRepoIDs, run.RepoID)
 		}

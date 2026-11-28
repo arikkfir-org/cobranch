@@ -19,11 +19,14 @@ import (
 
 var now = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 
+// goneHead is the head the gone branch was archived at.
+const goneHead = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e"
+
 // steward manages principals and holds nothing else, so it deletes only agents that hold no more than it does.
 var steward = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f02"), Name: "Steward", Permissions: []string{"org.read", "org.principals.manage"}}
 
 // fixture is organization acme with repositories website, which Mel develops, and vault, which only owners read; its
-// feature branch has a thread, and its gone branch was deleted. Olive owns acme, Mel and Max are members, Gus a guest,
+// feature branch has a thread, and its gone branch was archived. Olive owns acme, Mel and Max are members, Gus a guest,
 // Stu a steward and Bot an agent acting as itself; Nia is no member.
 type fixture struct {
 	store                               *agentstest.Store
@@ -50,7 +53,7 @@ func newFixture(t *testing.T) *fixture {
 	f.store.Repos[f.website] = agentstest.Repository{Org: f.org, Slug: "website"}
 	f.store.Repos[f.vault] = agentstest.Repository{Org: f.org, Slug: "vault"}
 	f.store.Branches[f.feature] = agentstest.Branch{Repo: f.website, Name: "feature"}
-	f.store.Branches[f.gone] = agentstest.Branch{Repo: f.website, Name: "gone", Deleted: true}
+	f.store.Branches[f.gone] = agentstest.Branch{Repo: f.website, Name: "gone", Head: goneHead, Archived: true}
 	f.store.Branches[f.other] = agentstest.Branch{Repo: f.website, Name: "other"}
 	f.store.Threads[f.thread] = f.feature
 	o.Repos[f.website], o.Repos[f.vault] = f.org, f.org

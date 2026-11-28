@@ -36,8 +36,9 @@ type Person struct {
 }
 
 // Commit is a commit a push brought, as the push recorded it: its tree, its parents (the first of which its branch's
-// history follows), its message and signature as written, its author and committer, and the push that first brought
-// it; with the annotations principals set on it, by name, and the reviews submitted of it, in the order they were.
+// history follows), its message and signature as written, its author and committer, the push that first brought it
+// and the branch that push brought it to; with the annotations principals set on it, by name, and the reviews
+// submitted of it, in the order they were.
 type Commit struct {
 	SHA         string
 	Tree        string
@@ -47,8 +48,21 @@ type Commit struct {
 	Committer   Person
 	Signature   string
 	FirstPushID uuid.UUID
+	// Branch is the branch that brought it, live or archived, where the conversation and the reviews behind it are; nil
+	// when its first push moved no branch to it, as a tag's commits, or brought it before Cobranch kept the branch.
+	Branch      *CommitBranch
 	Annotations []Annotation
 	Reviews     []Review
+}
+
+// CommitBranch is the branch that brought a commit: the one the push that first brought the commit brought it to, by
+// its ID, which outlives its name, with the name it has or had and whether it is archived
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
+// work"). A live one is read by its name, an archived one by its ID.
+type CommitBranch struct {
+	ID       uuid.UUID
+	Name     string
+	Archived bool
 }
 
 // Push is a push that brought commits: who pushed, over which transport, and when Cobranch recorded it.
