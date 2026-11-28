@@ -40,7 +40,11 @@ func (r *mutationResolver) UpdateMirror(ctx context.Context, organizationID stri
 	if err != nil {
 		return nil, err
 	}
-	updatedMirror, err := r.Mirrors.Change(ctx, target.viewer, target.orgID, target.repoID, target.mirrorID, version, mirrorPatch(input))
+	patch, err := mirrorPatch(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	updatedMirror, err := r.Mirrors.Change(ctx, target.viewer, target.orgID, target.repoID, target.mirrorID, version, patch)
 	if err != nil {
 		return nil, mirrorFail(ctx, err, "mirror", "changing the mirror")
 	}
