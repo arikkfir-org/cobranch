@@ -6282,7 +6282,7 @@ type ListAgentConversationUpdatesResponse struct {
 	JSON200 *struct {
 		Updates []ChatUpdate `json:"updates"`
 
-		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -6301,7 +6301,7 @@ type ListAgentConversationUpdatesResponse struct {
 func (r ListAgentConversationUpdatesResponse) GetJSON200() *struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
@@ -7104,7 +7104,7 @@ type ListOrganizationConversationUpdatesResponse struct {
 	JSON200 *struct {
 		Updates []ChatUpdate `json:"updates"`
 
-		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -7123,7 +7123,7 @@ type ListOrganizationConversationUpdatesResponse struct {
 func (r ListOrganizationConversationUpdatesResponse) GetJSON200() *struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
@@ -7548,7 +7548,7 @@ type ListIssueChatUpdatesResponse struct {
 	JSON200 *struct {
 		Updates []ChatUpdate `json:"updates"`
 
-		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -7567,7 +7567,7 @@ type ListIssueChatUpdatesResponse struct {
 func (r ListIssueChatUpdatesResponse) GetJSON200() *struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
@@ -8174,7 +8174,7 @@ type ListChatUpdatesResponse struct {
 	JSON200 *struct {
 		Updates []ChatUpdate `json:"updates"`
 
-		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -8191,7 +8191,7 @@ type ListChatUpdatesResponse struct {
 func (r ListChatUpdatesResponse) GetJSON200() *struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
@@ -8879,7 +8879,7 @@ type ListRepositoryConversationUpdatesResponse struct {
 	JSON200 *struct {
 		Updates []ChatUpdate `json:"updates"`
 
-		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -8898,7 +8898,7 @@ type ListRepositoryConversationUpdatesResponse struct {
 func (r ListRepositoryConversationUpdatesResponse) GetJSON200() *struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
@@ -10517,7 +10517,7 @@ func ParseListAgentConversationUpdatesResponse(rsp *http.Response) (*ListAgentCo
 		var dest struct {
 			Updates []ChatUpdate `json:"updates"`
 
-			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -11302,7 +11302,7 @@ func ParseListOrganizationConversationUpdatesResponse(rsp *http.Response) (*List
 		var dest struct {
 			Updates []ChatUpdate `json:"updates"`
 
-			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -11703,7 +11703,7 @@ func ParseListIssueChatUpdatesResponse(rsp *http.Response) (*ListIssueChatUpdate
 		var dest struct {
 			Updates []ChatUpdate `json:"updates"`
 
-			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -12289,7 +12289,7 @@ func ParseListChatUpdatesResponse(rsp *http.Response) (*ListChatUpdatesResponse,
 		var dest struct {
 			Updates []ChatUpdate `json:"updates"`
 
-			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -12940,7 +12940,7 @@ func ParseListRepositoryConversationUpdatesResponse(rsp *http.Response) (*ListRe
 		var dest struct {
 			Updates []ChatUpdate `json:"updates"`
 
-			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {

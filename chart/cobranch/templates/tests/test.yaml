@@ -94,7 +94,7 @@ spec:
           # They read the installation's settings, with their ETag.
           wget -qO- --server-response --header "Cookie: $cookie" "$admin/v1/settings" 2>&1 | tee /dev/stderr | grep -qi 'etag: "'
           # They list the identity providers.
-          wget -qO- --header "Cookie: $cookie" "$admin/v1/providers" | tee /dev/stderr | grep -q '"items":\['
+          wget -qO- --header "Cookie: $cookie" "$admin/v1/providers" | tee /dev/stderr | grep -q '"providers":\['
           {{- end }}
           {{- end }}
           {{- if .Values.urls.git }}

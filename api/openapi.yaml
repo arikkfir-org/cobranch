@@ -3263,7 +3263,7 @@ paths:
                       $ref: "#/components/schemas/ChatUpdate"
                   updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -3628,7 +3628,7 @@ paths:
                       $ref: "#/components/schemas/ChatUpdate"
                   updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -4607,7 +4607,7 @@ paths:
                       $ref: "#/components/schemas/ChatUpdate"
                   updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -5980,7 +5980,7 @@ paths:
                       $ref: "#/components/schemas/ChatUpdate"
                   updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -6346,7 +6346,7 @@ paths:
                       $ref: "#/components/schemas/ChatUpdate"
                   updatesCursor:
                     type: string
-                    description: Where the next read starts, after the last update; the request's after when there is none. Opaque.
+                    description: Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
         "400":
           $ref: "#/components/responses/Problem"
         "401":

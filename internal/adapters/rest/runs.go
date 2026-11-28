@@ -33,9 +33,14 @@ func run(r code.Run) (Run, error) {
 		return Run{}, fmt.Errorf("encoding run #%d's definition: %w", r.Number, err)
 	}
 	out.Definition.Kind = JobKind(r.Definition.Kind())
+	// The stored definition and trigger keep the keys they were written with, which the API's names have left.
+	if w := r.Definition.Webhook; w != nil {
+		out.Definition.Webhook = &JobWebhook{Url: w.URL, SigningSecretID: w.SigningSecretID}
+	}
 	if err := recode(r.Trigger, &out.Trigger); err != nil {
 		return Run{}, fmt.Errorf("encoding run #%d's trigger: %w", r.Number, err)
 	}
+	out.Trigger.ActorID = optionalID(r.Trigger.ActorID)
 	return out, nil
 }
 

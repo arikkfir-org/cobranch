@@ -53,7 +53,7 @@ export default async function show({ org, main, can, head }) {
   const path = "/orgs/" + org.slug + "/overview?" + query;
   const { data: o, tag } = await readTagged(path);
   const description = head?.querySelector(".page-header-description");
-  if (!o.repositories && !o.totals.tasks && !o.totals.jobs && !o.issues?.open) {
+  if (!o.repositories && !o.totals.tasks && !o.totals.jobs && !o.issues?.openCount) {
     if (description) description.textContent = [org.name, plural(o.members, "member"), "no repositories yet"].join(" · ");
     head?.querySelector(".page-header-actions")?.replaceChildren();
     main.replaceChildren(nothingYet(org, can));

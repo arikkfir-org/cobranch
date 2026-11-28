@@ -22523,7 +22523,7 @@ type ListAgentConversationUpdatesResponseObject interface {
 type ListAgentConversationUpdates200JSONResponse struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
@@ -26083,7 +26083,7 @@ type ListOrganizationConversationUpdatesResponseObject interface {
 type ListOrganizationConversationUpdates200JSONResponse struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
@@ -28279,7 +28279,7 @@ type ListIssueChatUpdatesResponseObject interface {
 type ListIssueChatUpdates200JSONResponse struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
@@ -33462,7 +33462,7 @@ type ListChatUpdatesResponseObject interface {
 type ListChatUpdates200JSONResponse struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
@@ -36501,7 +36501,7 @@ type ListRepositoryConversationUpdatesResponseObject interface {
 type ListRepositoryConversationUpdates200JSONResponse struct {
 	Updates []ChatUpdate `json:"updates"`
 
-	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
 	UpdatesCursor string `json:"updatesCursor"`
 }
 
