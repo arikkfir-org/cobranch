@@ -10,7 +10,7 @@
 - name: COBRANCH_GIT_INTERNAL_ADDR
   value: ":8081"` ($values.cache.size | quote) ($values.maxPushSize | quote) }}
 {{- $ports := list (dict "name" "internal" "containerPort" 8081) }}
-{{- if (include "cobranch.gitSSHURL" .) }}
+{{- if .Values.urls.gitSSH }}
 {{- $env = printf `%s
 - name: COBRANCH_GIT_SSH_ADDR
   value: ":2222"
@@ -39,7 +39,7 @@ spec:
     - name: internal
       port: 80
       targetPort: internal
-{{- if (include "cobranch.gitSSHURL" .) }}
+{{- if .Values.urls.gitSSH }}
 ---
 # Git over SSH, which no route reaches: the operator exposes this Service, through its type or a TCP route of theirs.
 apiVersion: v1
