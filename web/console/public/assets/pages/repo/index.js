@@ -1,5 +1,6 @@
 import { api } from "../../lib/api.js";
-import { branchBadge, checkShort, deleteDialog, mayDelete, processingWhat } from "../../lib/branches.js";
+import { archivedCount, archivedList, stateSwitch } from "../../lib/archived.js";
+import { archiveDialog, branchBadge, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
 import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
@@ -23,18 +24,30 @@ function listBranches(path) {
   return cachedRead || cachedBranches.read;
 }
 
-// repositoryBranches is the repository's first tab, as the Repository screen draws it: its branches, filtered by
-// name and by what they are, main above the rest, each but main with Delete for a viewer who may delete it, and beside
+// repositoryBranches is the repository's first tab, as the Repository screen draws it: the switch between its active
+// branches and its archived ones, with how many each has; its branches, filtered by
+// name and by what they are, main above the rest, each but main with Archive for a viewer who may archive it, and beside
 // them what a merge into main needs and the environments branches deliver to. A repository nothing was pushed to says how to push its first commit. It follows the branches,
-// which it draws in the API's order, as they change.
+// which it draws in the API's order, as they change, and the archived branches' count. With state=archived in its
+// address it shows the archived branches in their place (lib/archived.js).
 export async function repositoryBranches(ctx) {
   const { at, root, path, follow } = ctx;
-  const [{ branches, tag }, environments] = await Promise.all([listBranches(path),
-    api("GET", path + "/environments").then((d) => d.environments, () => [])]);
+  const archivedShown = new URLSearchParams(location.search).get("state") === "archived";
+  const [{ branches, tag }, environments, archived] = await Promise.all([listBranches(path),
+    api("GET", path + "/environments").then((d) => d.environments, () => []), archivedShown ? null : archivedCount(path)]);
   follow(path + "/branches", tag);
-  if (!branches.length) return [h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-branch")),
-    h("h2", { class: "empty-title" }, "No branches yet"),
-    h("p", { class: "empty-description" }, "Nothing has been pushed to this repository. Clone it and push main: every other branch is then a request to merge into it.")))];
+  if (archivedShown) {
+    const main = branches.find((b) => !b.status);
+    return [h("div", { class: "branches-page" }, h("div", { class: "branches-main" }, await archivedList(ctx, branches.filter((b) => b.status).length)),
+      h("div", { class: "branches-side" }, main ? mergeCard(ctx, main) : null, environmentsCard(at, root, environments)))];
+  }
+  if (archived.tag) follow(path + "/archived-branches?limit=1", archived.tag);
+  // A repository with no live branch may still have archived ones: the switch keeps them in reach.
+  if (!branches.length) return [archived.archivedCount ? h("div", { class: "branch-filters" }, stateSwitch(root, false, 0, archived.archivedCount)) : null,
+    h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-branch")),
+      h("h2", { class: "empty-title" }, archived.archivedCount ? "No active branches" : "No branches yet"),
+      h("p", { class: "empty-description" }, archived.archivedCount ? "Every branch of this repository is archived. Push main: every other branch is then a request to merge into it."
+        : "Nothing has been pushed to this repository. Clone it and push main: every other branch is then a request to merge into it.")))];
   const main = branches.find((b) => !b.status);
   const others = branches.filter((b) => b.status);
   const rows = others.map((b) => [b, branchRow(ctx, b)]);
@@ -42,15 +55,16 @@ export async function repositoryBranches(ctx) {
   const list = others.length ? h("ul", { class: "list" }, rows.map(([, el]) => el), none)
     : h("div", { class: "card-body" }, h("p", { class: "muted" }, "No branches besides main yet. Push one, and it shows here as a request to merge into main."));
   return [h("div", { class: "branches-page" },
-    h("div", { class: "branches-main" }, branchFilters(rows, none),
+    h("div", { class: "branches-main" }, branchFilters(rows, none, stateSwitch(root, false, others.length, archived.archivedCount)),
       main ? h("ul", { class: "list" }, branchRow(ctx, main)) : null,
       h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, "Into main")), list)),
     h("div", { class: "branches-side" }, main ? mergeCard(ctx, main) : null, environmentsCard(at, root, environments)))];
 }
 
 // branchFilters filters rows, each a branch and its row, by a part of its name and by what it is: all, Ready, Blocked,
-// or the viewer's own, those whose head they wrote; none shows when no row is left.
-function branchFilters(rows, none) {
+// or the viewer's own, those whose head they wrote; none shows when no row is left. states, the switch to the archived
+// branches, leads them.
+function branchFilters(rows, none, states) {
   const groups = [["All", () => true], ["Ready", (b) => b.status === "ready"], ["Blocked", (b) => b.status === "blocked"],
     ["Mine", (b) => !!(b.commit && b.commit.author.principal && b.commit.author.principal.id === me.id)]];
   let group = groups[0], text = "";
@@ -71,24 +85,24 @@ function branchFilters(rows, none) {
       });
       apply();
     } }, g[0] + " " + rows.filter(([b]) => g[1](b)).length));
-  return h("div", { class: "branch-filters" },
+  return h("div", { class: "branch-filters" }, states,
     h("label", { class: "input branch-filter" }, icon("search"), h("input", { type: "search", placeholder: "Filter branches", "aria-label": "Filter branches",
       oninput: (e) => { text = e.target.value.trim().toLowerCase(); apply(); } })),
     h("div", { class: "branch-groups", role: "group", "aria-label": "Show branches" }, buttons));
 }
 
 // branchRow is a branch as a Branch row: its name, over what it would merge, when it moved and by whose head, and
-// where it stands; its status, the avatar of its head's author, and Delete for a viewer who may delete it, which asks
+// where it stands; its status, the avatar of its head's author, and Archive for a viewer who may archive it, which asks
 // as the branch's page does and leaves the repository's branches drawn without it.
 function branchRow({ path, at, can }, b) {
   const author = b.commit && b.commit.author;
   const meta = branchMeta(b);
-  const label = "Delete " + b.name;
+  const label = "Archive " + b.name;
   return h("li", { class: "branch-row" }, icon("git-branch"),
     h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name), h("span", { class: "row-meta", title: meta }, meta)),
     b.status ? branchBadge(b.status) : null, author ? authorAvatar(author) : null,
-    mayDelete(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
-      onclick: () => deleteDialog(path, b, render) }, icon("trash-2")) : null);
+    mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
+      onclick: () => archiveDialog(path, b, render) }, icon("archive")) : null);
 }
 
 // branchMeta is the line under a branch's name in its row: main's head, or what a branch would merge, when it moved
@@ -98,7 +112,7 @@ function branchMeta(b) {
   const by = author ? " by " + (author.principal ? author.principal.displayName : author.name) : "";
   if (!b.status) return "Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt) + by;
   if (b.status === "merged") return "Merged" + (b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") + " " + fromNow(b.merge ? b.merge.at : b.updatedAt) +
-    " · delete it to tear down its environments";
+    " · archive it to tear down its environments";
   if (b.ahead === undefined) return "Pushed " + fromNow(b.updatedAt) + by + " · working out what it would merge";
   if (!b.ahead) return "No commits ahead of " + b.base + " · created " + fromNow(b.createdAt);
   const notes = { blocked: () => { const c = b.checks.find((c) => !c.met); return c ? checkShort(b, c) : null; }, processing: () => processingWhat(b),

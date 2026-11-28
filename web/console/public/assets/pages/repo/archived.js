@@ -1,0 +1,115 @@
+import { commitAnnotations } from "../../lib/annotations.js";
+import { api } from "../../lib/api.js";
+import { branchBadge } from "../../lib/branches.js";
+import { archivedSubject } from "../../lib/chat.js";
+import { diffView } from "../../lib/diff.js";
+import { h } from "../../lib/dom.js";
+import { archivedDeliveries } from "../../lib/environments.js";
+import { banner } from "../../lib/forms.js";
+import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
+import { authorAvatar, icon, principalAvatar } from "../../lib/icons.js";
+import { nameCrumb } from "../../lib/layout.js";
+import { readTagged } from "../../lib/live.js";
+import { commitReviews } from "../../lib/reviews.js";
+import { branchJobs } from "../../lib/runs.js";
+import { base } from "../../lib/state.js";
+import { branchTabs, tabShown } from "./branches.js";
+
+// archived/<id> shows an archived branch's page, as the Branch · Archived screens draw it. Its ID names it, since its
+// name is free for another branch; the page lights the repository's Branches tab, as a live branch's does.
+export const under = "";
+export const view = () => branchTabs[tabShown()].view || "repository.branch";
+export const heading = false;
+export const accepts = (rest) => rest.length === 1;
+// The branch's name takes the last crumb's place once the page has read it.
+export const crumbs = ({ root }) => [{ label: "Branches", href: root + "?state=archived" }, { label: "Archived branch" }];
+// The pane shows the conversation the branch had, or the repository's when the branch can't be read.
+export const subject = ({ org, repo, path, at, rest, can }) => readArchived(path, rest[0]).then(({ data }) => archivedSubject(org, repo, path, at, data, can), () => null);
+export default (ctx) => archivedBranch(ctx, ctx.rest[0]);
+
+// readArchived reads the archived branch of id of the repository at path, and its ETag, once for a page and its pane's
+// subject: the one that reads second within two seconds takes what the first read, and leaves nothing to take after
+// it, so that a page drawn again reads it afresh.
+let cachedBranch = null;
+function readArchived(path, id) {
+  const url = path + "/archived-branches/" + encodeURIComponent(id);
+  const cachedRead = cachedBranch && cachedBranch.url === url && Date.now() - cachedBranch.at <= 2000 ? cachedBranch.read : null;
+  cachedBranch = cachedRead ? null : { url, at: Date.now(), read: readTagged(url) };
+  return cachedRead || cachedBranch.read;
+}
+
+// archivedBranch is an archived branch's page: its heading, that it is archived, by whom and when, and its tabs, each
+// what the branch's was when it was archived. Nobody acts on it there: it has no Merge, no menu and no review form. It
+// follows the branch, and its Jobs and Environment tabs what they show; an ID no archived branch has says so.
+async function archivedBranch(ctx, id) {
+  let b;
+  try {
+    const answer = await readArchived(ctx.path, id);
+    b = answer.data;
+    ctx.follow(ctx.path + "/archived-branches/" + encodeURIComponent(id), answer.tag);
+  } catch (err) {
+    if (err.status !== 404 && err.status !== 400) throw err;
+    return [h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("archive")), h("h1", { class: "empty-title" }, "No such archived branch"),
+      h("p", { class: "empty-description" }, "This repository has no archived branch at this address."),
+      h("a", { class: "btn", href: ctx.root + "?state=archived", "data-nav": "" }, "Archived branches"))];
+  }
+  nameCrumb(b.name);
+  // A branch archived unmerged while the repository had no main has no changes to show.
+  const changes = b.merged || !!b.base;
+  const tab = changes || tabShown() !== "changes" ? tabShown() : "";
+  return [archivedHeader(ctx, b), archivedBanner(b), archivedTabBar(ctx, b, tab, changes), ...await tabContent(ctx, b, tab)].filter(Boolean);
+}
+
+// tabContent is what the archived branch b's tab shows: the annotations and reviews of its head, its changes with its
+// chat's threads on their lines, the runs it had, or the deliveries its environments took.
+async function tabContent(ctx, b, tab) {
+  const { org, repo, path, at, can, fail } = ctx;
+  const nobody = () => false;
+  if (tab === "changes") return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, at, b, can), null);
+  if (tab === "jobs") return branchJobs(path, at, b, nobody, fail, ctx.follow);
+  if (tab === "environment") return archivedDeliveries(ctx, b);
+  // A head whose commit can't be read any more leaves the overview to the banner, which names it.
+  const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
+  return commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : [];
+}
+
+// archivedTabBar is b's tabs (Tab), each a link to its page, Files changed, which a branch with changes to show has,
+// with the files its diff changes and Jobs with the runs it had, once counted.
+function archivedTabBar({ path, at }, b, shownTab, changes) {
+  const tabs = Object.entries(branchTabs).filter(([t]) => changes || t !== "changes");
+  return h("nav", { class: "tab-bar", "aria-label": b.name }, tabs.map(([t, { label }]) => {
+    const tab = h("a", { class: "tab", href: at.archived(b.id, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label);
+    const count = (n) => n && tab.append(h("span", { class: "tab-count" }, n));
+    // A count that fails to arrive leaves the tab without one.
+    if (t === "changes") api("GET", path + "/archived-branches/" + b.id + "/diff-counts").then((c) => count(c.fileCount), () => {});
+    if (t === "jobs") api("GET", path + "/runs?" + new URLSearchParams({ branchID: b.id, limit: "1" })).then((page) => count(page.total), () => {});
+    return tab;
+  }));
+}
+
+// archivedHeader is b's heading: its name, that it is archived, and Merged or Not merged; who merged it into main, or
+// whose head wanted to merge what, when it was created and the issue it worked on, for a viewer who may read issues.
+function archivedHeader({ org, orgCan }, b) {
+  const title = h("div", { class: "branch-title" }, icon("archive"), h("h1", {}, b.name), h("span", { class: "tag" }, "Archived"),
+    b.merged ? branchBadge("merged") : h("span", { class: "tag" }, "Not merged"));
+  const commits = b.aheadCount ? plural(b.aheadCount, "commit") : "it";
+  const into = [" into ", h("code", {}, "main")];
+  const author = b.commit && b.commit.author;
+  const merger = b.merge && b.merge.by;
+  let what;
+  if (b.merged) what = [merger ? [principalAvatar(merger), h("strong", {}, merger.displayName), " merged it"] : "Merged", ...into];
+  else what = [author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name), " wanted to merge "] : "Wanted to merge ", commits, ...into];
+  const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
+    title: b.issue.title }, b.issue.identifier)] : null;
+  return h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" }, title,
+    h("p", { class: "branch-meta" }, what, " · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt)), issue)));
+}
+
+// archivedBanner says who archived b and when, after its merge or without one, the head it was at, and what became of
+// it: for a branch that never merged with commits main lacked, that no branch holds them any more.
+function archivedBanner(b) {
+  const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
+  const lost = b.merged || b.aheadCount === 0 ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
+  return banner(b.merged ? "info" : "warning", "Archived" + by + " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging"),
+    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; its conversation, changes, jobs and deliveries stay here.");
+}

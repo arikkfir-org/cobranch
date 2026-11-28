@@ -5,10 +5,16 @@
 .branches-main, .branches-side { display: grid; gap: var(--space-24); min-width: 0; }
 @media (max-width: 1100px) { .branches-page { grid-template-columns: minmax(0, 1fr); } }
 .branch-filters { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
-.branch-filter { width: 280px; max-width: 100%; }
+.branch-filter { width: 240px; max-width: 100%; }
 .branch-groups { display: flex; gap: var(--space-4); margin-left: auto; }
-:is(.branch-row, .commit-row) a.row-title, .commit-row a.row-mono { text-decoration: none; }
-:is(.branch-row, .commit-row) a.row-title:hover { text-decoration: underline; }
+:is(.branch-row, .archived-branch-row, .commit-row) a.row-title, .commit-row a.row-mono { text-decoration: none; }
+:is(.branch-row, .archived-branch-row, .commit-row) a.row-title:hover { text-decoration: underline; }
+/* The archived branches (lib/archived.js), as Repository · Branches · Archived draws them: the switch leads the
+   filters, a second row narrows by person, issue and days, and Older branches ends the card. */
+.branch-states { flex: none; width: 240px; }
+.branch-filter-issue, .branch-filter-date { width: 140px; }
+.branch-older { display: flex; justify-content: center; padding: var(--space-12); border-top: 1px solid var(--color-border-subtle); }
+.branch-older:has(> [hidden]) { display: none; }
 .card-header a.card-meta { color: var(--color-fg-link); font: var(--text-body-small); text-decoration: none; }
 
 .fact-rows { margin: 0; padding: var(--space-4) 0; }

@@ -221,13 +221,14 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
     h("h1", { class: "page-header-title" }, issue.title));
 }
 
-// branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page
-// while it lives, over its repository and how it was linked, and its status, or that it is deleted.
+// branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
+// which opens the archived branch's once it is archived, over its repository and how it was linked, and its status, or
+// that it is archived.
 function branchesCard(org, issue, branches) {
   const row = (b) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
-    b.deleted ? h("span", { class: "row-title" }, b.name) : h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name),
+    h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name),
     h("span", { class: "row-meta", title: "Linked " + whenExactly(b.linkedAt) }, b.repository.slug + " · linked " + (b.linkedBy === "name" ? "by name" : "by hand"))),
-  b.deleted ? h("span", { class: "tag" }, "Deleted") : b.status ? branchBadge(b.status) : null);
+  b.deleted ? h("span", { class: "tag" }, "Archived") : b.status ? branchBadge(b.status) : null);
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, branches.length + " linked")),
     branches.length ? h("ul", { class: "list" }, branches.map(row))
       : h("p", { class: "card-body card-note" }, "No branch works on it yet: push one whose name holds " + issue.identifier.toLowerCase() + ", or link one from its page."));

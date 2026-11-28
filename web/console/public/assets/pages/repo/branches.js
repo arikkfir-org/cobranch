@@ -1,13 +1,14 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
-import { aiCheckStates, branchBadge, branchStatuses, checkShort, deleteBranch, deleteDialog, mayDelete, processingWhat } from "../../lib/branches.js";
+import { archivedNamed } from "../../lib/archived.js";
+import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { banner, checkbox, field, input } from "../../lib/forms.js";
 import { environmentsOf } from "../../lib/environments.js";
-import { fromNow, plural, shortSHA, subject as messageSubject, whenExactly } from "../../lib/format.js";
+import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
 import { issueBadge } from "../../lib/issues.js";
@@ -31,22 +32,23 @@ export default (ctx) => ctx.rest.length ? repositoryBranch(ctx, ctx.rest.join("/
 
 // branchTabs are a branch's tabs, by the name its page's tab= names: what it is and would merge, then its changes,
 // the runs of its head and its environments; each counts as the page view it names. The default branch merges
-// nothing, so it has no changes.
-const branchTabs = {
+// nothing, so it has no changes. An archived branch's page has them too (archived.js).
+export const branchTabs = {
   "": { label: "Overview", view: "repository.branch" },
   changes: { label: "Files changed", view: "repository.changes" },
   jobs: { label: "Jobs", view: "repository.runs" },
   environment: { label: "Environment", view: "repository.environments" },
 };
 // tabShown is the branch's tab the page's address names, its overview when it names none it has.
-const tabShown = () => {
+export const tabShown = () => {
   const tab = new URLSearchParams(location.search).get("tab") || "";
   return Object.hasOwn(branchTabs, tab) ? tab : "";
 };
 const branchView = () => branchTabs[tabShown()].view;
 
 // repositoryBranch is a branch's page: its heading, with Merge and its menu for a viewer who may; how its merge
-// stands, requirement by requirement; and its tabs. A branch that isn't live any more shows its deletion. It follows
+// stands, requirement by requirement; and its tabs. A name no live branch has opens the page of the branch archived last
+// under it, or says there is none. It follows
 // the branch, whose answer holds its head's annotations and reviews, and its Jobs tab the runs it shows.
 async function repositoryBranch(ctx, name) {
   let b;
@@ -56,7 +58,7 @@ async function repositoryBranch(ctx, name) {
     ctx.follow(ctx.path + "/branches/" + encodeURIComponent(name), answer.tag);
   } catch (err) {
     if (err.status !== 404) throw err;
-    return deletedBranchPage(ctx, name);
+    return noLiveBranch(ctx, name);
   }
   const tab = b.base || tabShown() !== "changes" ? tabShown() : "";
   // The base's requirements, which b's checks stand against: b's own are those of merges into it.
@@ -190,7 +192,7 @@ function statusReason({ at }, b, tab) {
   const s = branchStatuses[b.status];
   const go = (href, label) => h("a", { class: "btn btn-ghost btn-sm", href, "data-nav": href.startsWith("#") ? null : "" }, label);
   if (b.status === "merged") return ["Merged into " + b.base, ["By ", b.merge && b.merge.by ? b.merge.by.displayName : "a principal since gone", " · ",
-    b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Delete the branch to tear down its environments."], go(at.history(b.base), "History")];
+    b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Archive the branch to tear down its environments."], go(at.history(b.base), "History")];
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
   if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), "."], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
@@ -284,35 +286,23 @@ async function recentCommits({ path, at }, b) {
   h("ul", { class: "list" }, page.data.commits.map(commitListRow(at))));
 }
 
-// deletedBranchPage is the page of a branch of name that isn't live: who deleted it and when, the head it was at,
-// and its merge, as its latest deletion recorded them, with its chat as it was in the pane; or that there is none, for
-// a name no branch had.
-async function deletedBranchPage({ path, at, root }, name) {
-  let d;
-  try {
-    d = await api("GET", path + "/deleted-branches/" + encodeURIComponent(name));
-  } catch (err) {
-    if (err.status !== 404) throw err;
-    return [h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-branch")), h("h1", { class: "empty-title" }, "No branch " + name),
-      h("p", { class: "empty-description" }, "No branch of this repository has had that name."), h("a", { class: "btn", href: root, "data-nav": "" }, "Branches"))];
+// noLiveBranch is what a name no live branch has shows: the page of the branch archived last under it, which it opens
+// in its place, on the tab the address names, or that the repository has had none.
+async function noLiveBranch({ path, at, root }, name) {
+  const archived = await archivedNamed(path, name);
+  if (archived) {
+    go(at.archived(archived.id, tabShown()).slice(base.length - 1), true);
+    return [];
   }
-  const by = d.deletedBy ? d.deletedBy.displayName : "a principal since gone, or before Cobranch recorded who";
-  const head = h("a", { href: at.commit(d.head), "data-nav": "" }, h("code", {}, shortSHA(d.head)));
-  const mergedNote = d.merge ? ["Merged into ", h("code", {}, "main"), " by ", d.merge.by ? d.merge.by.displayName : "a principal since gone", " · ", whenExactly(d.merge.at),
-    ": its commits are in ", h("a", { href: at.history("main"), "data-nav": "" }, "main's history"), "."]
-    : ["Never merged into ", h("code", {}, "main"), ": no branch holds its commits any more, though its head's page still shows them."];
-  return [h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" },
-    h("div", { class: "branch-title" }, icon("trash-2"), h("h1", {}, d.name), h("span", { class: "tag" }, "Deleted")),
-    h("p", { class: "branch-meta" }, "Deleted by ", by, " · ", whenExactly(d.deletedAt)))),
-  h("div", { class: "banner banner-" + (d.merge ? "success" : "warning") }, icon(d.merge ? "git-merge" : "triangle-alert"), h("div", { class: "banner-text" },
-    h("p", {}, "It was at ", head, d.commit ? [" · ", messageSubject(d.commit.message)] : null, "."), h("p", {}, mergedNote)))];
+  return [h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-branch")), h("h1", { class: "empty-title" }, "No branch " + name),
+    h("p", { class: "empty-description" }, "No branch of this repository has had that name."), h("a", { class: "btn", href: root, "data-nav": "" }, "Branches"))];
 }
 
 // mayMerge reports whether the viewer may merge b, Ready, into its base: with repo.merge, while it has commits to merge.
 const mayMerge = ({ can }, b) => b.base && b.status !== "merged" && can("repo.merge");
 
 // branchMenu opens b's menu (Branch more-menu) under anchor: a link to an issue and a review by the AI reviewer, for a
-// viewer who may ask for them; Merge anyway, for one who may bypass its requirements; its history; and Delete branch.
+// viewer who may ask for them; Merge anyway, for one who may bypass its requirements; its history; and Archive branch.
 function branchMenu(anchor, ctx, b) {
   const { path, at, can, orgCan, fail } = ctx;
   const item = (iconName, label, act, danger) => h("button", { class: "menu-item" + (danger ? " menu-item-danger" : ""), type: "button", role: "menuitem", onclick: act },
@@ -327,13 +317,13 @@ function branchMenu(anchor, ctx, b) {
         then(() => api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/review").then(render).catch(fail))) : null,
       h("a", { class: "menu-item", href: at.history(b.name), "data-nav": "", role: "menuitem", onclick: close }, icon("history"), h("span", {}, "History")),
       anyway ? [h("hr", { class: "menu-divider" }), item("git-branch", "Merge anyway", then(() => mergeDialog(ctx, b, true)))] : null,
-      mayDelete(b, can) ? [h("hr", { class: "menu-divider" }), item("x", "Delete branch", then(() => deleteDialog(path, b, () => go(at.branchPage(b.name).slice(base.length - 1)))), true)] : null];
+      mayArchive(b, can) ? [h("hr", { class: "menu-divider" }), item("archive", "Archive branch", then(() => archiveDialog(path, b, () => go(at.branchPage(b.name).slice(base.length - 1)))))] : null];
   })?.classList.add("branch-menu");
 }
 
 // mergeDialog asks how to merge b into its base, at the head the page shows: a merge commit or a fast-forward, where
 // the base requires linear history a fast-forward alone, and only a merge commit for a branch behind it. A viewer who
-// may delete b also has it deleted once merged, unless they uncheck it; a branch that moved meanwhile is kept, and the
+// may archive b also has it archived once merged, unless they uncheck it; a branch that moved meanwhile is kept, and the
 // merge stands. anyway merges a branch that isn't Ready, past its requirements.
 function mergeDialog({ path, can }, b, anyway) {
   // Until the push worker counts a branch's commits, Cobranch picks the method its base allows.
@@ -346,17 +336,17 @@ function mergeDialog({ path, can }, b, anyway) {
     methods.map(([, label, help], i) => h("label", { class: "radio" }, radios[i], h("span", {}, label, h("span", { class: "field-help" }, " · " + help)))))
     : h("p", {}, !known ? "Cobranch picks how, as " + b.base + " allows." : !methods.length ? "It can't be merged: " + b.base + " requires linear history, and it is behind it."
       : linear ? "By fast-forward: " + b.base + " requires linear history." : "By a merge commit: it is " + plural(b.behind, "commit") + " behind " + b.base + ".");
-  const remove = mayDelete(b, can) ? h("input", { type: "checkbox", checked: true }) : null;
+  const archive = mayArchive(b, can) ? h("input", { type: "checkbox", checked: true }) : null;
   const warning = anyway ? banner("danger", null, "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? whyNot(b) : processingWhat(b) + ".") +
     " Merging it bypasses " + b.base + "'s requirements.") : null;
   const merge = async () => {
     if (known && !methods.length) throw new Error("It can't be merged: " + b.base + " requires linear history, and it is behind it.");
     const picked = radios.find((r) => r.checked);
     await api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/merge", { head: b.head, method: picked ? picked.value : methods.length ? methods[0][0] : undefined });
-    if (remove && remove.checked) await deleteBranch(path, b).catch((err) => { setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
+    if (archive && archive.checked) await archiveBranch(path, b).catch((err) => { setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
     render();
   };
-  dialog("Merge " + b.name + " into " + b.base, [warning, how, remove ? checkbox(remove, "Delete the branch once merged") : null],
+  dialog("Merge " + b.name + " into " + b.base, [warning, how, archive ? checkbox(archive, "Archive the branch once merged") : null],
     anyway ? "Merge anyway" : "Merge", anyway ? "btn-danger" : "btn-primary", merge);
 }
 

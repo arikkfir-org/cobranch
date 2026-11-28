@@ -55,20 +55,20 @@ export function processingWhat(b) {
   return reviewing ? "AI review " + aiCheckStates[reviewing.aiState].word.toLowerCase() : "processing its last push";
 }
 
-// mayDelete reports whether the viewer may delete b: with repo.push, and repo.bypass too for a branch main's
-// /cobranch.yaml names. main is never deleted.
-export const mayDelete = (b, can) => b.name !== "main" && can("repo.push") && (!b.requirements || can("repo.bypass"));
+// mayArchive reports whether the viewer may archive b: with repo.push, and repo.bypass too for a branch main's
+// /cobranch.yaml names. main is never archived.
+export const mayArchive = (b, can) => b.name !== "main" && can("repo.push") && (!b.requirements || can("repo.bypass"));
 
-// deleteDialog asks before it deletes b of the repository at path, at the head the page shows: plainly for a Merged or
-// Empty branch, and naming the commits main lacks for any other. Once it is deleted, deleted shows where the page goes:
-// the branch's page shows its deletion, the repository's branches draw themselves without it.
-export function deleteDialog(path, b, onDeleted) {
+// archiveDialog asks before it archives b of the repository at path, at the head the page shows: plainly for a Merged
+// or Empty branch, and naming the commits main lacks for any other. Once it is archived, onArchived shows where the page
+// goes: the branch's page shows it archived, the repository's branches draw themselves without it.
+export function archiveDialog(path, b, onArchived) {
   const done = b.status === "merged" || b.status === "empty";
   const lacks = b.ahead ? plural(b.ahead, "commit") + " main lacks" : "commits main may lack";
-  ask("Delete " + b.name + "?", done ? "Its commits stay in main's history, and its environments are torn down."
-    : "It has " + lacks + ", and no branch will hold them any more. Its environments are torn down.", "Delete branch",
-  () => deleteBranch(path, b).then(onDeleted));
+  ask("Archive " + b.name + "?", (done ? "Its commits stay in main's history." : "It has " + lacks + ", which no live branch will hold any more.") +
+    " Its environments are torn down, and it moves to the archived branches with its conversation, changes, jobs and deliveries.", "Archive branch",
+  () => archiveBranch(path, b).then(onArchived));
 }
 
-// deleteBranch deletes b at the head the page showed, which refuses one that moved since.
-export const deleteBranch = (path, b) => api("DELETE", path + "/branches/" + encodeURIComponent(b.name), undefined, { "If-Match": '"' + b.head + '"' });
+// archiveBranch archives b at the head the page showed, which refuses one that moved since.
+export const archiveBranch = (path, b) => api("DELETE", path + "/branches/" + encodeURIComponent(b.name), undefined, { "If-Match": '"' + b.head + '"' });
