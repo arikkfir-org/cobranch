@@ -28,6 +28,9 @@ const (
 	// KindTarget is a delivery target a repository declares: a principal of its organization that its deliveries act
 	// as.
 	KindTarget Kind = "target"
+	// KindMirror is a mirror a repository keeps on another Git host: a principal of its organization that holds
+	// Secret reader on the mirror's credential and nothing else.
+	KindMirror Kind = "mirror"
 )
 
 // AnonymousID is the ID of Anonymous, the one built-in principal, which the first migration writes.

@@ -1,0 +1,436 @@
+package mirrors_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/live/livetest"
+	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/mirrors/mirrorstest"
+	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/orgs/orgstest"
+)
+
+// fixture is Acme, with Olivia its Owner, Max a Member who maintains website, Rita a Member whose custom role manages
+// website's mirrors and nothing else of it, Gwen a Guest who reads website, and Nia, who belongs nowhere. Acme keeps a
+// secret, token, website one, key, and Acme's other repository, docs, one too, docsKey. Website has one mirror, origin,
+// on an HTTPS remote with token, which its principal may read.
+type fixture struct {
+	orgs                         *orgstest.Store
+	store                        *mirrorstest.Store
+	service                      *mirrors.Service
+	acme, website, docs          uuid.UUID
+	olivia, max, rita, gwen, nia mirrors.Viewer
+	token, key, docsKey          uuid.UUID
+	origin                       mirrors.Mirror
+}
+
+func user(name string) mirrors.Viewer {
+	return mirrors.Viewer{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name}}
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	o := orgstest.NewStore()
+	s := mirrorstest.NewStore(o)
+	f := &fixture{orgs: o, store: s, service: mirrors.NewService(s, auth.NewAuthorizer(o)), acme: uuid.New(), website: uuid.New(), docs: uuid.New(),
+		token: uuid.New(), key: uuid.New(), docsKey: uuid.New()}
+	f.olivia, f.max, f.rita, f.gwen, f.nia = user("Olivia"), user("Max"), user("Rita"), user("Gwen"), user("Nia")
+	for _, v := range []mirrors.Viewer{f.olivia, f.max, f.rita, f.gwen, f.nia} {
+		o.AddUser(v.ID, v.DisplayName)
+	}
+	o.Orgs[f.acme] = orgs.Organization{ID: f.acme, Slug: "acme"}
+	o.Repos[f.website], o.Repos[f.docs] = f.acme, f.acme
+	mirrorer := orgs.Role{ID: uuid.New(), Name: "Mirrorer", OrgID: f.acme, Permissions: []string{"repo.read", mirrors.PermManage}}
+	o.RoleList = append(o.RoleList, mirrorer)
+	o.AddMember(f.acme, f.olivia.ID, auth.RoleOwner)
+	o.AddMember(f.acme, f.max.ID, auth.RoleMember)
+	o.AddMember(f.acme, f.rita.ID, auth.RoleMember)
+	o.AddMember(f.acme, f.gwen.ID, auth.RoleGuest)
+	o.Grant(f.max.ID, auth.RoleMaintainer, auth.ScopeRepository, f.website)
+	o.Grant(f.rita.ID, mirrorer.ID, auth.ScopeRepository, f.website)
+	o.Grant(f.gwen.ID, auth.RoleReader, auth.ScopeRepository, f.website)
+	o.Secrets[f.token], o.Secrets[f.key], o.Secrets[f.docsKey] = [2]uuid.UUID{f.acme}, [2]uuid.UUID{f.acme, f.website}, [2]uuid.UUID{f.acme, f.docs}
+	f.origin = mirrors.Mirror{ID: uuid.New(), OrgID: f.acme, RepoID: f.website, PrincipalID: uuid.New(), URL: "https://git.example.com/acme/website.git",
+		Host: mirrors.HostGit, Username: "git", SecretID: f.token, Visibility: mirrors.VisibilityPrivate, OnDrift: mirrors.OnDriftRepair,
+		State: mirrors.StateActive, Sync: mirrors.SyncInSync, Protection: mirrors.ProtectionUnverified, Version: 4}
+	s.Add(f.origin)
+	o.Grant(f.origin.PrincipalID, auth.RoleSecretReader, auth.ScopeSecret, f.token)
+	return f
+}
+
+// reads reports which of the secrets the mirror's principal may read, by the fixture's names for them.
+func (f *fixture) reads(t *testing.T, m mirrors.Mirror) []string {
+	t.Helper()
+	var out []string
+	authz := auth.NewAuthorizer(f.orgs)
+	for _, secret := range []struct {
+		name string
+		id   uuid.UUID
+	}{{"token", f.token}, {"key", f.key}} {
+		err := authz.Can(t.Context(), m.PrincipalID, "secrets.read", auth.ScopeSecret, secret.id)
+		switch {
+		case err == nil:
+			out = append(out, secret.name)
+		case !errors.Is(err, auth.ErrForbidden):
+			t.Fatal(err)
+		}
+	}
+	return out
+}
+
+// assertErr fails t unless err is want: nil, a sentinel error, or a validation error of want's code.
+func assertErr(t *testing.T, err, want error) {
+	t.Helper()
+	var verr, wantVerr *orgs.ValidationError
+	switch {
+	case want == nil:
+		if err != nil {
+			t.Fatalf("err = %v", err)
+		}
+	case errors.As(want, &wantVerr):
+		if !errors.As(err, &verr) || verr.Code != wantVerr.Code {
+			t.Fatalf("err = %v, want validation error %s", err, wantVerr.Code)
+		}
+	case !errors.Is(err, want):
+		t.Fatalf("err = %v, want %v", err, want)
+	}
+}
+
+func refused(code string) error { return &orgs.ValidationError{Code: code} }
+
+func TestReadMirrors(t *testing.T) {
+	tests := []struct {
+		name    string
+		viewer  func(*fixture) mirrors.Viewer
+		repo    func(*fixture) uuid.UUID
+		want    int
+		wantErr error
+	}{
+		{name: "a Reader lists the repository's", viewer: func(f *fixture) mirrors.Viewer { return f.gwen }, repo: func(f *fixture) uuid.UUID { return f.website }, want: 1},
+		{name: "an Owner lists a repository without any", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, repo: func(f *fixture) uuid.UUID { return f.docs }},
+		{name: "a Reader of another repository finds none", viewer: func(f *fixture) mirrors.Viewer { return f.gwen }, repo: func(f *fixture) uuid.UUID { return f.docs }, wantErr: mirrors.ErrNotFound},
+		{name: "a stranger finds no repository", viewer: func(f *fixture) mirrors.Viewer { return f.nia }, repo: func(f *fixture) uuid.UUID { return f.website }, wantErr: mirrors.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			list, err := f.service.List(t.Context(), tt.viewer(f), f.acme, tt.repo(f))
+			assertErr(t, err, tt.wantErr)
+			if len(list) != tt.want || (tt.want == 1 && (list[0].ID != f.origin.ID || !list[0].CredentialGranted)) {
+				t.Errorf("List() = %+v, want %d mirrors, the first granted its secret", list, tt.want)
+			}
+			_, err = f.service.Get(t.Context(), tt.viewer(f), f.acme, tt.repo(f), f.origin.ID)
+			if wantErr := tt.wantErr; tt.want == 0 && wantErr == nil {
+				assertErr(t, err, mirrors.ErrNotFound) // origin is another repository's
+			} else {
+				assertErr(t, err, wantErr)
+			}
+		})
+	}
+}
+
+// createCase is a mirror someone adds, and what comes of it.
+type createCase struct {
+	name        string
+	viewer      func(*fixture) mirrors.Viewer
+	in          func(*fixture) mirrors.Input
+	before      func(*fixture)
+	wantErr     error
+	wantURL     string
+	wantUser    string
+	wantGranted bool
+}
+
+// withToken answers the input of a mirror to url that signs in with the fixture's token.
+func withToken(url string) func(*fixture) mirrors.Input {
+	return func(f *fixture) mirrors.Input { return mirrors.Input{URL: url, SecretID: f.token} }
+}
+
+// createCases lists the mirrors TestCreateMirror adds, those on SSH trusting key.
+func createCases(key string) []createCase {
+	return []createCase{
+		{name: "an Owner adds one, whose principal receives its secret", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in:      withToken("https://Code.example.com/acme/website.git"),
+			wantURL: "https://code.example.com/acme/website.git", wantUser: "git", wantGranted: true},
+		{name: "a Maintainer adds one on SSH, which waits for its secret", viewer: func(f *fixture) mirrors.Viewer { return f.max },
+			in: func(f *fixture) mirrors.Input {
+				return mirrors.Input{URL: "mirror@code.example.com:acme/website.git", SecretID: f.key, SSHHostKey: key, OnDrift: mirrors.OnDriftPause}
+			}, wantURL: "ssh://code.example.com/acme/website.git", wantUser: "mirror"},
+		{name: "a Maintainer publishes through one", viewer: func(f *fixture) mirrors.Viewer { return f.max },
+			in: func(f *fixture) mirrors.Input {
+				return mirrors.Input{URL: "https://code.example.com/w.git", SecretID: f.token, Visibility: mirrors.VisibilityPublic}
+			}, wantURL: "https://code.example.com/w.git", wantUser: "git"},
+		{name: "one who only manages mirrors may not publish", viewer: func(f *fixture) mirrors.Viewer { return f.rita },
+			in: func(f *fixture) mirrors.Input {
+				return mirrors.Input{URL: "https://code.example.com/w.git", SecretID: f.token, Visibility: mirrors.VisibilityPublic}
+			}, wantErr: auth.ErrForbidden},
+		{name: "one who only manages mirrors adds a private one", viewer: func(f *fixture) mirrors.Viewer { return f.rita },
+			in: func(f *fixture) mirrors.Input {
+				return mirrors.Input{URL: "https://code.example.com/w.git", Username: "bot", SecretID: f.token}
+			},
+			wantURL: "https://code.example.com/w.git", wantUser: "bot"},
+		{name: "a Reader may not", viewer: func(f *fixture) mirrors.Viewer { return f.gwen },
+			in: withToken("https://code.example.com/w.git"), wantErr: auth.ErrForbidden},
+		{name: "a stranger finds no repository", viewer: func(f *fixture) mirrors.Viewer { return f.nia },
+			in: withToken("https://code.example.com/w.git"), wantErr: mirrors.ErrNotFound},
+		{name: "without a secret", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in: func(*fixture) mirrors.Input { return mirrors.Input{URL: "https://code.example.com/w.git"} }, wantErr: refused("mirror.secret_required")},
+		{name: "with another repository's secret", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in: func(f *fixture) mirrors.Input {
+				return mirrors.Input{URL: "https://code.example.com/w.git", SecretID: f.docsKey}
+			}, wantErr: refused("mirror.secret_invalid")},
+		{name: "with a secret that isn't there", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in: func(*fixture) mirrors.Input {
+				return mirrors.Input{URL: "https://code.example.com/w.git", SecretID: uuid.New()}
+			}, wantErr: refused("mirror.secret_invalid")},
+		{name: "on SSH without its host key", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in: func(f *fixture) mirrors.Input {
+				return mirrors.Input{URL: "ssh://code.example.com/w.git", SecretID: f.key}
+			}, wantErr: refused("mirror.ssh_host_key_required")},
+		{name: "with credentials in its remote", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in: withToken("https://bot:hunter2@code.example.com/w.git"), wantErr: refused("mirror.url_credentials")},
+		{name: "on a remote the repository mirrors to", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			in: withToken("https://GIT.example.com/acme/website.git"), wantErr: mirrors.ErrURLTaken},
+		{name: "one more than a repository keeps", viewer: func(f *fixture) mirrors.Viewer { return f.olivia },
+			before: func(f *fixture) {
+				for i := 1; i < mirrors.MaxPerRepository; i++ {
+					f.store.Add(mirrors.Mirror{ID: uuid.New(), OrgID: f.acme, RepoID: f.website, URL: fmt.Sprintf("https://git.example.com/copy-%d.git", i)})
+				}
+			},
+			in: withToken("https://code.example.com/w.git"), wantErr: mirrors.ErrTooMany},
+	}
+}
+
+func TestCreateMirror(t *testing.T) {
+	for _, tt := range createCases(hostKey(t)) {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			if tt.before != nil {
+				tt.before(f)
+			}
+			in := tt.in(f)
+			got, err := f.service.Create(t.Context(), tt.viewer(f), f.acme, f.website, in)
+			assertErr(t, err, tt.wantErr)
+			if tt.wantErr != nil {
+				if list, _ := f.store.List(t.Context(), f.acme, f.docs); len(f.store.Events) != 0 || len(list) != 0 {
+					t.Errorf("a refused mirror left events %v", f.store.Events)
+				}
+				return
+			}
+			if got.URL != tt.wantURL || got.Username != tt.wantUser || got.CredentialGranted != tt.wantGranted || !created(got, in, tt.viewer(f)) {
+				t.Errorf("Create() = %+v, want %s as %s, granted %v", got, tt.wantURL, tt.wantUser, tt.wantGranted)
+			}
+			read, err := f.service.Get(t.Context(), f.gwen, f.acme, f.website, got.ID)
+			if err != nil || read.CredentialGranted != tt.wantGranted || (len(f.reads(t, got)) == 1) != tt.wantGranted {
+				t.Errorf("Get() = %+v, %v; its principal reads %v, want granted %v", read, err, f.reads(t, got), tt.wantGranted)
+			}
+		})
+	}
+}
+
+// created reports whether m is a mirror as Create leaves one that viewer adds from in: a plain Git remote's, active,
+// awaiting its first sync, with a principal of its own.
+func created(m mirrors.Mirror, in mirrors.Input, viewer mirrors.Viewer) bool {
+	return m.Host == mirrors.HostGit && m.SecretID == in.SecretID && m.CreatedBy == viewer.ID && m.State == mirrors.StateActive &&
+		m.Sync == mirrors.SyncPending && m.ID != uuid.Nil && m.PrincipalID != uuid.Nil && m.ID != m.PrincipalID
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// assertUnchanged fails the test unless the fixture's mirror still reads its token alone and nothing was recorded, as a
+// refused change leaves it.
+func (f *fixture) assertUnchanged(t *testing.T) {
+	t.Helper()
+	if reads := f.reads(t, f.origin); !slices.Equal(reads, []string{"token"}) || len(f.store.Events) != 0 {
+		t.Errorf("a refused change left the mirror reading %v, and events %v", reads, f.store.Events)
+	}
+}
+
+// changeCase is a change someone makes to the fixture's mirror, and what comes of it.
+type changeCase struct {
+	name        string
+	viewer      func(*fixture) mirrors.Viewer
+	version     int64
+	patch       func(*fixture) mirrors.Patch
+	wantErr     error
+	check       func(*testing.T, mirrors.Mirror)
+	wantReads   []string
+	wantGranted bool
+}
+
+// changeCases lists the changes TestChangeMirror makes.
+func changeCases() []changeCase {
+	return []changeCase{
+		{name: "a Maintainer pauses it, and it keeps its secret", viewer: func(f *fixture) mirrors.Viewer { return f.max }, version: 4,
+			patch: func(*fixture) mirrors.Patch {
+				return mirrors.Patch{State: ptr(mirrors.StatePaused), OnDrift: ptr(mirrors.OnDriftPause)}
+			},
+			check: func(t *testing.T, m mirrors.Mirror) {
+				if m.State != mirrors.StatePaused || m.OnDrift != mirrors.OnDriftPause || m.Sync != mirrors.SyncInSync || m.Version != 5 {
+					t.Errorf("changed = %+v", m)
+				}
+			}, wantReads: []string{"token"}, wantGranted: true},
+		{name: "a Maintainer aims it elsewhere, and it loses its secret", viewer: func(f *fixture) mirrors.Viewer { return f.max }, version: mirrors.AnyVersion,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{URL: ptr("https://elsewhere.example.com/w.git")} },
+			check: func(t *testing.T, m mirrors.Mirror) {
+				if m.URL != "https://elsewhere.example.com/w.git" || m.Username != "git" || m.Sync != mirrors.SyncPending {
+					t.Errorf("changed = %+v", m)
+				}
+			}},
+		{name: "a Maintainer signs it in as another user, and it loses its secret", viewer: func(f *fixture) mirrors.Viewer { return f.max }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{Username: ptr("bot")} }},
+		{name: "an Owner aims it elsewhere, and it keeps its secret", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{URL: ptr("https://elsewhere.example.com/w.git")} }, wantReads: []string{"token"}, wantGranted: true},
+		{name: "an Owner gives it another secret, and it reads that one alone", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, version: 4,
+			patch: func(f *fixture) mirrors.Patch { return mirrors.Patch{SecretID: &f.key} }, wantReads: []string{"key"}, wantGranted: true},
+		{name: "a Maintainer gives it the repository's secret, and it waits", viewer: func(f *fixture) mirrors.Viewer { return f.max }, version: 4,
+			patch: func(f *fixture) mirrors.Patch { return mirrors.Patch{SecretID: &f.key} }},
+		{name: "another repository's secret", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, version: 4,
+			patch: func(f *fixture) mirrors.Patch { return mirrors.Patch{SecretID: &f.docsKey} }, wantErr: refused("mirror.secret_invalid")},
+		{name: "no secret", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{SecretID: ptr(uuid.Nil)} }, wantErr: refused("mirror.secret_required")},
+		{name: "an SSH remote without its host key", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{URL: ptr("git@elsewhere.example.com:w.git")} }, wantErr: refused("mirror.ssh_host_key_required")},
+		{name: "a Maintainer turns it public", viewer: func(f *fixture) mirrors.Viewer { return f.max }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{Visibility: ptr(mirrors.VisibilityPublic)} }, wantReads: []string{"token"}, wantGranted: true},
+		{name: "one who only manages mirrors may not turn it public", viewer: func(f *fixture) mirrors.Viewer { return f.rita }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{Visibility: ptr(mirrors.VisibilityPublic)} }, wantErr: auth.ErrForbidden},
+		{name: "from a version it no longer is", viewer: func(f *fixture) mirrors.Viewer { return f.max }, version: 3,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{State: ptr(mirrors.StatePaused)} }, wantErr: mirrors.ErrChanged},
+		{name: "a Reader may not", viewer: func(f *fixture) mirrors.Viewer { return f.gwen }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{State: ptr(mirrors.StatePaused)} }, wantErr: auth.ErrForbidden},
+		{name: "a stranger finds no repository", viewer: func(f *fixture) mirrors.Viewer { return f.nia }, version: 4,
+			patch: func(*fixture) mirrors.Patch { return mirrors.Patch{State: ptr(mirrors.StatePaused)} }, wantErr: mirrors.ErrNotFound},
+	}
+}
+
+func TestChangeMirror(t *testing.T) {
+	for _, tt := range changeCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			got, err := f.service.Change(t.Context(), tt.viewer(f), f.acme, f.website, f.origin.ID, tt.version, tt.patch(f))
+			assertErr(t, err, tt.wantErr)
+			if tt.wantErr != nil {
+				f.assertUnchanged(t)
+				return
+			}
+			if tt.check != nil {
+				tt.check(t, got)
+			}
+			if reads := f.reads(t, got); !slices.Equal(reads, tt.wantReads) || got.CredentialGranted != tt.wantGranted || got.UpdatedBy != tt.viewer(f).ID {
+				t.Errorf("Change() = %+v, its principal reading %v, want granted %v, reading %v", got, reads, tt.wantGranted, tt.wantReads)
+			}
+		})
+	}
+	t.Run("a mirror of another repository", func(t *testing.T) {
+		f := newFixture(t)
+		_, err := f.service.Change(t.Context(), f.olivia, f.acme, f.docs, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{State: ptr(mirrors.StatePaused)})
+		assertErr(t, err, mirrors.ErrNotFound)
+	})
+}
+
+// TestChangeMirrorPushedTo changes a mirror that pushes to its repository change between its read and its write.
+func TestChangeMirrorPushedTo(t *testing.T) {
+	tests := []struct {
+		name      string
+		pushCount int
+		version   int64
+		wantErr   error
+	}{
+		{name: "whichever version it is, once pushed to", pushCount: 1, version: mirrors.AnyVersion},
+		{name: "whichever version it is, pushed to at each attempt but the last", pushCount: 2, version: mirrors.AnyVersion},
+		{name: "whichever version it is, pushed to at every attempt", pushCount: 3, version: mirrors.AnyVersion, wantErr: mirrors.ErrChanged},
+		{name: "from the version it was, once pushed to", pushCount: 1, version: 4, wantErr: mirrors.ErrChanged},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			pushesLeft := tt.pushCount
+			f.store.BeforeChange = func() {
+				if pushesLeft > 0 {
+					pushesLeft--
+					f.store.Mirrors[0].Version++
+				}
+			}
+			got, err := f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, tt.version, mirrors.Patch{State: ptr(mirrors.StatePaused)})
+			assertErr(t, err, tt.wantErr)
+			if tt.wantErr == nil && (got.State != mirrors.StatePaused || got.Version != f.origin.Version+int64(tt.pushCount)+1) {
+				t.Errorf("Change() = %+v, want it paused, %d versions on", got, tt.pushCount+1)
+			}
+		})
+	}
+}
+
+func TestDeleteMirror(t *testing.T) {
+	tests := []struct {
+		name    string
+		viewer  func(*fixture) mirrors.Viewer
+		repo    func(*fixture) uuid.UUID
+		version int64
+		wantErr error
+	}{
+		{name: "a Maintainer deletes it", viewer: func(f *fixture) mirrors.Viewer { return f.max }, repo: func(f *fixture) uuid.UUID { return f.website }, version: 4},
+		{name: "whichever version it is", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, repo: func(f *fixture) uuid.UUID { return f.website }, version: mirrors.AnyVersion},
+		{name: "from a version it no longer is", viewer: func(f *fixture) mirrors.Viewer { return f.max }, repo: func(f *fixture) uuid.UUID { return f.website }, version: 3, wantErr: mirrors.ErrChanged},
+		{name: "under another repository", viewer: func(f *fixture) mirrors.Viewer { return f.olivia }, repo: func(f *fixture) uuid.UUID { return f.docs }, version: 4, wantErr: mirrors.ErrNotFound},
+		{name: "a Reader may not", viewer: func(f *fixture) mirrors.Viewer { return f.gwen }, repo: func(f *fixture) uuid.UUID { return f.website }, version: 4, wantErr: auth.ErrForbidden},
+		{name: "a stranger finds no repository", viewer: func(f *fixture) mirrors.Viewer { return f.nia }, repo: func(f *fixture) uuid.UUID { return f.website }, version: 4, wantErr: mirrors.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			assertErr(t, f.service.Delete(t.Context(), tt.viewer(f), f.acme, tt.repo(f), f.origin.ID, tt.version), tt.wantErr)
+			_, err := f.store.Get(t.Context(), f.origin.ID)
+			if deleted := errors.Is(err, mirrors.ErrNotFound); deleted != (tt.wantErr == nil) || (deleted && len(f.reads(t, f.origin)) != 0) {
+				t.Errorf("after Delete(), the mirror is deleted: %v, and its principal reads %v", deleted, f.reads(t, f.origin))
+			}
+		})
+	}
+}
+
+func TestFollowMirrors(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFixture(t)
+	notifier := &livetest.Notifier{}
+	f.service.WithNotifier(notifier)
+	if _, err := f.service.FollowList(ctx, f.nia, f.acme, f.website); !errors.Is(err, mirrors.ErrNotFound) {
+		t.Errorf("an outsider follows them: %v, want %v", err, mirrors.ErrNotFound)
+	}
+	lists, err := f.service.FollowList(ctx, f.gwen, f.acme, f.website)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func() []mirrors.Mirror {
+		t.Helper()
+		select {
+		case list, ok := <-lists:
+			if !ok {
+				t.Fatal("the follower stopped")
+			}
+			return list
+		case <-time.After(5 * time.Second):
+			t.Fatal("the follower sent nothing")
+			return nil
+		}
+	}
+	if first := next(); len(first) != 1 || first[0].State != mirrors.StateActive {
+		t.Errorf("first = %+v, want the one active mirror", first)
+	}
+	if _, err := f.service.Change(ctx, f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{State: ptr(mirrors.StatePaused)}); err != nil {
+		t.Fatal(err)
+	}
+	notifier.Wake(f.acme)
+	if after := next(); len(after) != 1 || after[0].State != mirrors.StatePaused {
+		t.Errorf("after it was paused elsewhere = %+v, want it paused", after)
+	}
+}

@@ -388,7 +388,7 @@ func (s *Service) grantable(ctx context.Context, v Viewer, repoID, principalID, 
 	if err != nil {
 		return Repository{}, orgs.Role{}, wrap("finding the principal", err)
 	}
-	if !revoking && (p.Kind == auth.KindJob || p.Kind == auth.KindTarget) && roleID != auth.RoleSecretReader {
+	if !revoking && (p.Kind == auth.KindJob || p.Kind == auth.KindTarget || p.Kind == auth.KindMirror) && roleID != auth.RoleSecretReader {
 		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleID", Code: "role.invalid",
 			Message: "a " + string(p.Kind) + " holds no role but Secret reader"}
 	}

@@ -81,8 +81,8 @@ func (s *GitStore) Record(ctx context.Context, push git.Push) error {
 
 // apply records a push no transaction recorded before: once its refs prove to be where it found them, and the
 // branches its facts were counted from leave facts that hold, it locks the repository's branches and checks the push
-// against their merge requirements, stores the push, moves its refs and stores the branches' facts, then tells the
-// push workers.
+// against their merge requirements, stores the push, moves its refs, marks the repository's mirrors behind and stores
+// the branches' facts, then tells the push workers.
 func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
 	after, err := checkRefs(ctx, q, push)
 	if err != nil {
@@ -106,6 +106,9 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	}
 	if err := moveRefs(ctx, q, orgID, push); err != nil {
 		return err
+	}
+	if err := q.WantMirrors(ctx, push.RepoID); err != nil {
+		return fmt.Errorf("marking the repository's mirrors: %w", err)
 	}
 	if err := recordSettings(ctx, q, orgID, push); err != nil {
 		return err

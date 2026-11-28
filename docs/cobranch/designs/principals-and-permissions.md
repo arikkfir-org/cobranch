@@ -25,7 +25,7 @@ Choices the product design did not make are marked **Agreed**, or **Proposed** w
 
 ## Principal kinds
 
-Seven kinds of principal cover every actor, and an eighth, Anonymous, is built in.
+Eight kinds of principal cover every actor, and a ninth, Anonymous, is built in.
 
 **Users live at the installation; every other principal lives inside one organization**
 
@@ -43,6 +43,7 @@ organization reaches outside it.
 | API key | A principal manager of the organization | Its secret, as a bearer token |
 | OAuth app | A principal manager of the organization, in a later slice | Client credentials, or a member's consent |
 | Workload identity | A principal manager of the organization | An outside platform's OpenID Connect token, exchanged |
+| Mirror | Whoever adds a [mirror](remote-mirrors.md) to a repository, one principal per mirror | Nothing: Cobranch syncs as it, and it only receives its secret |
 | Anonymous | Built in: one row, made by the first migration | Nothing: every caller, with a credential or without, holds its grants |
 
 > **Agreed:** credentials are not principals. A session, an SSH key or a personal token proves who a user is and acts as
@@ -147,6 +148,14 @@ the agents design.
 Each job name in a repository is one principal, kept across runs, so audit reads "job `ci` of this repository".
 **Agreed:** the job ceiling, a setting in the default branch's `/cobranch.yaml`, caps what any job declares, and
 defaults to Automation. A branch's own `/cobranch.yaml` counts only once it merges.
+
+### Mirrors
+
+Each mirror of a repository on another Git host is one principal, kind `mirror`, made with the mirror and deleted with
+it ([remote mirrors](remote-mirrors.md#credentials)). It never signs in and holds one thing: Secret reader on the
+secret that holds its credential, granted when the mirror is added by someone who could grant it, `org.grants.manage`
+and `secrets.read` on the secret, or later by someone who can. It takes no other role. A change of where its
+credential goes, by someone who couldn't grant it, takes the grant away.
 
 **A job run reaches Cobranch with its run token, and other clouds with an ID token**
 
@@ -287,6 +296,7 @@ ticks; a test keeps every such permission labelled.
 | `repo.merge` | Ask Cobranch to merge a Ready branch |
 | `repo.bypass` | Push into or merge a branch whose merge requirements do not hold |
 | `repo.manage` | Change settings from the Console, committed to `cobranch/settings`; rename or delete the repository |
+| `repo.mirrors.manage` | Add, change, pause and delete the repository's mirrors on other Git hosts; a public one takes `repo.manage` too |
 | `annotations.write` | Set annotations on commits, and change or delete one's own |
 | `annotations.delete_any` | Delete annotations other principals set |
 | `reviews.submit` | Review commits |

@@ -28,6 +28,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/live"
+	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/overview"
 	"cobranch.dev/internal/services/repos"
@@ -68,6 +69,7 @@ type services struct {
 	chats          *chats.Service
 	agents         *agents.Service
 	secrets        *secrets.Service
+	mirrors        *mirrors.Service
 	artifacts      *artifacts.Service
 	overview       *overview.Service
 	administration *admin.Service
@@ -79,7 +81,7 @@ func backOffice(u config.URLs) config.URL { return u.BackOffice }
 var (
 	// restServer serves the REST API, at every path but the health endpoints: an unknown one answers a problem.
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
-		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.artifacts, s.overview)
+		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.artifacts, s.overview)
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
@@ -176,6 +178,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		chats:     chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithAgents(agentService, agentStore),
 		agents:    agentService,
 		secrets:   secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
+		mirrors:   mirrors.NewService(postgres.NewMirrorStore(pool), authorizer).WithNotifier(changeHub),
 		artifacts: artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
 		overview:  overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub), administration: administration}, closeLogs, nil
 }

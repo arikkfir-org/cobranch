@@ -25,6 +25,8 @@ import (
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/issues/issuestest"
+	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/mirrors/mirrorstest"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
 	"cobranch.dev/internal/services/overview"
@@ -70,6 +72,8 @@ type orgFixture struct {
 	scout            agents.Agent
 	secretStore      *secretstest.Store
 	secrets          *secrets.Service
+	mirrorStore      *mirrorstest.Store
+	mirrors          *mirrors.Service
 	artifactStore    *artifactstest.Store
 	artifacts        *artifacts.Service
 	overviewStore    *overviewtest.Store
@@ -200,10 +204,13 @@ func (f *orgFixture) addChats() {
 	f.chats = chats.NewService(f.chatStore, f.notifier, markdown.New(nil, nil), auth.NewAuthorizer(f.store))
 }
 
-// setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight.
+// setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight,
+// and the mirrors' on another.
 func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
+	f.mirrorStore = mirrorstest.NewStore(store)
+	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store))
 }
 
 // shaOf is the object name of 40 letter's.
@@ -224,7 +231,7 @@ func (f *orgFixture) callWith(viewer *auth.Authentication, method, path, body st
 		req.Header[k] = v
 	}
 	rec := httptest.NewRecorder()
-	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.artifacts, f.overview)).ServeHTTP(rec, req)
+	as(viewer, NewHandler("v1", nil, f.service, f.repos, f.code, f.issues, f.chats, f.agents, f.secrets, f.mirrors, f.artifacts, f.overview)).ServeHTTP(rec, req)
 	return rec
 }
 

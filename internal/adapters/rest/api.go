@@ -35,6 +35,8 @@ type api struct {
 	agents Agents
 	// secrets is the service of the organizations' and repositories' secrets.
 	secrets Secrets
+	// mirrors is the service of the repositories' mirrors.
+	mirrors Mirrors
 	// artifacts is the service of the repositories' artifacts.
 	artifacts Artifacts
 	// overview is the service of the organizations' figures.
@@ -51,18 +53,18 @@ func (a api) GetVersion(context.Context, GetVersionRequestObject) (GetVersionRes
 // NewHandler serves the API under BaseURL, for a server built as version, with sessions for the viewer's,
 // organizations and repositories for theirs, code for the repositories' branches, commits and files, issues for the
 // organizations' issues, chats for the branches' chats, agents for the organizations' agents and tasks, secrets for
-// their secrets, artifacts for the repositories' artifacts, and overview for the organizations' figures. Every other
-// path answers 404, and a request the API can't read 400, both as problem details. A GET's answer is the viewer's, and
+// their secrets, mirrors for the repositories' mirrors, artifacts for the repositories' artifacts, and overview for the
+// organizations' figures. Every other path answers 404, and a request the API can't read 400, both as problem details. A GET's answer is the viewer's, and
 // revalidated each time (Cache-Control: private, no-cache). Each request's duration is recorded by its route.
 func NewHandler(version string, sessions Sessions, organizations Organizations, repositories Repositories, code Code, issues Issues, chats Chats,
-	agents Agents, secrets Secrets, artifacts Artifacts, overview Overview, opts ...Option,
+	agents Agents, secrets Secrets, mirrors Mirrors, artifacts Artifacts, overview Overview, opts ...Option,
 ) http.Handler {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
 	}
 	a := api{version: version, sessions: sessions, orgs: organizations, repos: repositories, code: code, issues: issues, chats: chats, agents: agents,
-		secrets: secrets, artifacts: artifacts, overview: overview, pages: newPageMetrics(o.meter)}
+		secrets: secrets, mirrors: mirrors, artifacts: artifacts, overview: overview, pages: newPageMetrics(o.meter)}
 	strict := NewStrictHandlerWithOptions(a, nil, StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  badRequest,
 		ResponseErrorHandlerFunc: internalError,

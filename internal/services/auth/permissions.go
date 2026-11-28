@@ -9,7 +9,7 @@ var (
 		"agents.create", "agents.assign", "repos.create", "issues.read", "issues.write", "issues.manage",
 	}
 	RepositoryPermissions = []string{
-		"repo.read", "repo.push", "repo.merge", "repo.bypass", "repo.manage",
+		"repo.read", "repo.push", "repo.merge", "repo.bypass", "repo.manage", "repo.mirrors.manage",
 		"annotations.write", "annotations.delete_any", "reviews.submit", "messages.post", "messages.moderate", "jobs.run",
 		"secrets.manage", "secrets.read", "delivery.run",
 		"artifacts.create", "artifacts.list", "artifacts.read", "artifacts.write", "artifacts.manage",
