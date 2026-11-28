@@ -302,12 +302,12 @@ func parseLog(out []byte, commit string) ([]code.LogEntry, error) {
 // a tag peeled to the commit it names; or code.ErrRefNotFound. code.ValidateRef let only names through, so no ref
 // reaches Git's revision syntax.
 func (s *Server) resolve(ctx context.Context, dir, ref string) (string, error) {
-	var asked strings.Builder
+	var request strings.Builder
 	if code.ValidateSHA("ref", ref) == nil {
-		asked.WriteString(ref + "^{commit}\n")
+		request.WriteString(ref + "^{commit}\n")
 	}
-	asked.WriteString("refs/heads/" + ref + "^{commit}\nrefs/tags/" + ref + "^{commit}\n")
-	out, err := s.read(ctx, dir, strings.NewReader(asked.String()), "cat-file", "--batch-check")
+	request.WriteString("refs/heads/" + ref + "^{commit}\nrefs/tags/" + ref + "^{commit}\n")
+	out, err := s.read(ctx, dir, strings.NewReader(request.String()), "cat-file", "--batch-check")
 	if err != nil {
 		return "", err
 	}

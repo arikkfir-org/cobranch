@@ -178,7 +178,7 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 	ctx, span := tracer.Start(auth.WithViewer(ctx, viewer), "gitserver.ssh "+service, trace.WithSpanKind(trace.SpanKindServer),
 		trace.WithAttributes(attribute.String("enduser.id", viewer.User.ID.String())))
 	defer span.End()
-	repo, held, err := s.repos.Locate(ctx, viewer.User, orgSlug, slug)
+	repo, permissions, err := s.repos.Locate(ctx, viewer.User, orgSlug, slug)
 	if errors.Is(err, repos.ErrNotFound) {
 		return tell(ch, "Repository not found")
 	}
@@ -188,7 +188,7 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 		return tell(ch, "The repository could not be found")
 	}
 	span.SetAttributes(attribute.String("cobranch.repository.id", repo.ID.String()))
-	if service == receivePack && !slices.Contains(held, repos.PermPush) {
+	if service == receivePack && !slices.Contains(permissions, repos.PermPush) {
 		return tell(ch, "You may read this repository, but not push to it")
 	}
 	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, strings.TrimPrefix(service, "git-"))
@@ -205,7 +205,7 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 		}
 		return s.runSSH(ctx, ch, ch, env, "upload-pack", dir)
 	}
-	return s.receiveSSH(ctx, ch, viewer, repo, slices.Contains(held, repos.PermBypass), dir)
+	return s.receiveSSH(ctx, ch, viewer, repo, slices.Contains(permissions, repos.PermBypass), dir)
 }
 
 // receiveSSH serves a push over SSH as receivePack does over HTTPS: the hook records it before Git answers.

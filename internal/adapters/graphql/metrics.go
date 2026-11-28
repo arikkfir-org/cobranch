@@ -72,9 +72,9 @@ func (t fieldTimer) InterceptRootField(ctx context.Context, next gql.RootResolve
 	if op == nil || (op.Operation != ast.Query && op.Operation != ast.Mutation) {
 		return next(ctx)
 	}
-	started := time.Now()
+	startedAt := time.Now()
 	result := next(ctx)
-	t.duration.Record(ctx, time.Since(started).Seconds(), metric.WithAttributes(
+	t.duration.Record(ctx, time.Since(startedAt).Seconds(), metric.WithAttributes(
 		attrOperationType.String(string(op.Operation)), attrField.String(rc.Field.Name)))
 	return result
 }

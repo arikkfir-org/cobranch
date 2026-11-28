@@ -265,12 +265,12 @@ func chatInput(ctx context.Context, in ChatThreadInput) (chats.ThreadInput, erro
 // cardID is the ID of the artifact a new message names as its card; one that isn't an ID is refused as one the poster
 // may not name.
 func cardID(ctx context.Context, id string) (uuid.UUID, error) {
-	parsed, err := uuid.Parse(id)
+	parsedID, err := uuid.Parse(id)
 	if err != nil {
 		return uuid.Nil, fail(ctx, &orgs.ValidationError{Field: "artifactId", Code: "message.artifact_invalid",
 			Message: "a message names an artifact of its organization that its poster reads"}, "", "")
 	}
-	return parsed, nil
+	return parsedID, nil
 }
 
 // anchorOf is a as the services take it.
@@ -280,11 +280,11 @@ func anchorOf(a *ChatAnchorInput) *code.Anchor {
 
 // pickedID is an ID a poster picked, or a BAD_USER_INPUT error for one that is no UUID.
 func pickedID(ctx context.Context, id string) (uuid.UUID, error) {
-	parsed, err := uuid.Parse(id)
+	parsedID, err := uuid.Parse(id)
 	if err != nil {
 		return uuid.Nil, fail(ctx, &orgs.ValidationError{Field: "id", Code: "id.invalid", Message: "an ID a poster picks is a UUIDv7"}, "", "")
 	}
-	return parsed, nil
+	return parsedID, nil
 }
 
 // chatVersion is the version a change names as expectedVersion: chats.AnyVersion when it names none.

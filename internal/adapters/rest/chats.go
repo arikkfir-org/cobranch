@@ -95,11 +95,11 @@ func chatUpdate(u chats.Update) ChatUpdate {
 // then a digest of body. More than its own changes shape how it reads (a branch's head, the slugs its links name, the
 // names of its people and roles), so the digest changes with any of them, and the version leads for If-Match.
 func versionTag(version int64, body any) (string, error) {
-	shown, err := json.Marshal(body)
+	encodedBody, err := json.Marshal(body)
 	if err != nil {
 		return "", fmt.Errorf("digesting version %d: %w", version, err)
 	}
-	sum := sha256.Sum256(shown)
+	sum := sha256.Sum256(encodedBody)
 	return `"` + strconv.FormatInt(version, 10) + "-" + hex.EncodeToString(sum[:12]) + `"`, nil
 }
 

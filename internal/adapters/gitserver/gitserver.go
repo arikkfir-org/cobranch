@@ -140,11 +140,11 @@ func New(ctx context.Context, cfg Config, a Authenticator, r Repositories, s Sna
 
 // prepare empties the data directory, left from a container that restarted, and writes the hook.
 func (s *Server) prepare() error {
-	left, err := os.ReadDir(s.cfg.DataDir)
+	dirEntries, err := os.ReadDir(s.cfg.DataDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("reading %s: %w", s.cfg.DataDir, err)
 	}
-	for _, entry := range left {
+	for _, entry := range dirEntries {
 		if err := os.RemoveAll(filepath.Join(s.cfg.DataDir, entry.Name())); err != nil {
 			return fmt.Errorf("emptying %s: %w", s.cfg.DataDir, err)
 		}
@@ -188,9 +188,9 @@ func (s *Server) Handler() http.Handler {
 
 // request is one request for a repository, by someone who reads it.
 type request struct {
-	viewer auth.Authentication
-	repo   repos.Repository
-	held   []string
+	viewer      auth.Authentication
+	repo        repos.Repository
+	permissions []string
 }
 
 // serve authenticates the request and finds its repository: 401 with a Basic challenge without a credential, or with
@@ -210,7 +210,7 @@ func (s *Server) serve(next func(w http.ResponseWriter, r *http.Request, req req
 			return
 		}
 		ctx := auth.WithViewer(r.Context(), viewer)
-		repo, held, err := s.repos.Locate(ctx, viewer.User, r.PathValue("org"), strings.TrimSuffix(r.PathValue("repo"), ".git"))
+		repo, permissions, err := s.repos.Locate(ctx, viewer.User, r.PathValue("org"), strings.TrimSuffix(r.PathValue("repo"), ".git"))
 		if errors.Is(err, repos.ErrNotFound) {
 			http.Error(w, "Repository not found", http.StatusNotFound)
 			return
@@ -220,7 +220,7 @@ func (s *Server) serve(next func(w http.ResponseWriter, r *http.Request, req req
 			http.Error(w, "the repository could not be found", http.StatusInternalServerError)
 			return
 		}
-		next(w, r.WithContext(ctx), request{viewer: viewer, repo: repo, held: held})
+		next(w, r.WithContext(ctx), request{viewer: viewer, repo: repo, permissions: permissions})
 	}
 }
 

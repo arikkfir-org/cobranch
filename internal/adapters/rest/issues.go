@@ -258,12 +258,12 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 	if b.LabelIds != nil {
 		in.LabelIDs = *b.LabelIds
 	}
-	created, err := a.issues.Create(ctx, v, org.ID, in)
+	createdIssue, err := a.issues.Create(ctx, v, org.ID, in)
 	if err != nil {
 		return nil, failIssue(err)
 	}
-	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/issues/" + strconv.Itoa(created.Number)
-	return CreateIssue201JSONResponse{Body: issueOf(created), Headers: CreateIssue201ResponseHeaders{ETag: issueTag(created), Location: location}}, nil
+	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/issues/" + strconv.Itoa(createdIssue.Number)
+	return CreateIssue201JSONResponse{Body: issueOf(createdIssue), Headers: CreateIssue201ResponseHeaders{ETag: issueTag(createdIssue), Location: location}}, nil
 }
 
 // GetIssue answers one of the organization's issues, or 304 while the caller holds it, after waiting for it to change
@@ -307,11 +307,11 @@ func (a api) UpdateIssue(ctx context.Context, req UpdateIssueRequestObject) (Upd
 		return nil, fail(err, "issue")
 	}
 	p.Version = version
-	updated, err := a.issues.Update(ctx, v, org.ID, req.Number, p)
+	updatedIssue, err := a.issues.Update(ctx, v, org.ID, req.Number, p)
 	if err != nil {
 		return nil, failIssue(err)
 	}
-	return UpdateIssue200JSONResponse{Body: issueOf(updated), Headers: UpdateIssue200ResponseHeaders{ETag: issueTag(updated)}}, nil
+	return UpdateIssue200JSONResponse{Body: issueOf(updatedIssue), Headers: UpdateIssue200ResponseHeaders{ETag: issueTag(updatedIssue)}}, nil
 }
 
 // issuePatch is the domain's patch of a merge patch: null clears an assignee or a repository.

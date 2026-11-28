@@ -336,12 +336,12 @@ func numstatRecord(t *nulTokens, record string) (code.FileDiff, error) {
 	if fields[0] == "-" {
 		return code.FileDiff{Binary: true}, nil
 	}
-	added, errAdded := strconv.Atoi(fields[0])
-	removed, errRemoved := strconv.Atoi(fields[1])
+	addedLines, errAdded := strconv.Atoi(fields[0])
+	removedLines, errRemoved := strconv.Atoi(fields[1])
 	if errAdded != nil || errRemoved != nil {
 		return code.FileDiff{}, fmt.Errorf("git diff --numstat printed %q", record)
 	}
-	return code.FileDiff{Additions: added, Deletions: removed}, nil
+	return code.FileDiff{Additions: addedLines, Deletions: removedLines}, nil
 }
 
 // diffHunks adds to files, which git diff lists from from to to in this order, their hunks, read from its patch as it

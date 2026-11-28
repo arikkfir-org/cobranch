@@ -45,11 +45,11 @@ func activityCursor(ctx context.Context, after *string) (code.ActivityCursor, er
 	if err != nil || micros < 1 {
 		return code.ActivityCursor{}, invalid
 	}
-	parsed, err := uuid.Parse(id)
+	parsedID, err := uuid.Parse(id)
 	if err != nil {
 		return code.ActivityCursor{}, invalid
 	}
-	return code.ActivityCursor{At: time.UnixMicro(micros), ID: parsed}, nil
+	return code.ActivityCursor{At: time.UnixMicro(micros), ID: parsedID}, nil
 }
 
 // activityPage is page as the API shows it.

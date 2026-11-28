@@ -105,12 +105,12 @@ func (a api) CreateLabel(ctx context.Context, req CreateLabelRequestObject) (Cre
 	if req.Body.Description != nil {
 		in.Description = *req.Body.Description
 	}
-	created, err := a.issues.CreateLabel(ctx, v, org.ID, in)
+	createdLabel, err := a.issues.CreateLabel(ctx, v, org.ID, in)
 	if err != nil {
 		return nil, failLabel(err)
 	}
-	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/labels/" + created.ID.String()
-	return CreateLabel201JSONResponse{Body: labelOf(created), Headers: CreateLabel201ResponseHeaders{ETag: labelTag(created), Location: location}}, nil
+	location := BaseURL + "/orgs/" + url.PathEscape(org.Slug) + "/labels/" + createdLabel.ID.String()
+	return CreateLabel201JSONResponse{Body: labelOf(createdLabel), Headers: CreateLabel201ResponseHeaders{ETag: labelTag(createdLabel), Location: location}}, nil
 }
 
 // GetLabel answers one of the organization's labels, or 304 while the caller holds it.
@@ -153,11 +153,11 @@ func (a api) UpdateLabel(ctx context.Context, req UpdateLabelRequestObject) (Upd
 		c := issues.Color(*req.Body.Color)
 		p.Color = &c
 	}
-	updated, err := a.issues.UpdateLabel(ctx, v, org.ID, req.LabelID, p)
+	updatedLabel, err := a.issues.UpdateLabel(ctx, v, org.ID, req.LabelID, p)
 	if err != nil {
 		return nil, failLabel(err)
 	}
-	return UpdateLabel200JSONResponse{Body: labelOf(updated), Headers: UpdateLabel200ResponseHeaders{ETag: labelTag(updated)}}, nil
+	return UpdateLabel200JSONResponse{Body: labelOf(updatedLabel), Headers: UpdateLabel200ResponseHeaders{ETag: labelTag(updatedLabel)}}, nil
 }
 
 // DeleteLabel deletes one of the organization's labels.

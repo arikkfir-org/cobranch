@@ -29,11 +29,11 @@ func (r *mutationResolver) CreateSecret(ctx context.Context, organizationID stri
 			return nil, err
 		}
 	}
-	created, err := r.Secrets.Create(ctx, v.User, orgID, repoID, secrets.Input{Name: input.Name, Value: input.Value})
+	createdSecret, err := r.Secrets.Create(ctx, v.User, orgID, repoID, secrets.Input{Name: input.Name, Value: input.Value})
 	if err != nil {
 		return nil, secretFail(ctx, err, kind, "adding the secret")
 	}
-	return secret(created), nil
+	return secret(createdSecret), nil
 }
 
 // UpdateSecret is the resolver for the updateSecret field.
@@ -50,11 +50,11 @@ func (r *mutationResolver) UpdateSecret(ctx context.Context, organizationID stri
 	if input.Value != nil {
 		in.Value = *input.Value
 	}
-	changed, err := r.Secrets.Replace(ctx, v, orgID, secretID, version, in)
+	updatedSecret, err := r.Secrets.Replace(ctx, v, orgID, secretID, version, in)
 	if err != nil {
 		return nil, secretFail(ctx, err, "secret", "changing the secret")
 	}
-	return secret(changed), nil
+	return secret(updatedSecret), nil
 }
 
 // DeleteSecret is the resolver for the deleteSecret field.

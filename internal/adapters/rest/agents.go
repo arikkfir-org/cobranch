@@ -182,15 +182,15 @@ func (a api) CreateAgent(ctx context.Context, req CreateAgentRequestObject) (Cre
 			in.Grants = append(in.Grants, agents.Grant{RoleID: g.RoleId, RepoID: deref(g.RepositoryId)})
 		}
 	}
-	created, err := a.agents.CreateAgent(ctx, v, orgID, in)
+	createdAgent, err := a.agents.CreateAgent(ctx, v, orgID, in)
 	if err != nil {
 		return nil, fail(err, "organization")
 	}
-	body, tag, err := taggedAgent(created)
+	body, tag, err := taggedAgent(createdAgent)
 	if err != nil {
 		return nil, err
 	}
-	return CreateAgent201JSONResponse{Body: body, Headers: CreateAgent201ResponseHeaders{ETag: tag, Location: agentPath(slug, created.ID)}}, nil
+	return CreateAgent201JSONResponse{Body: body, Headers: CreateAgent201ResponseHeaders{ETag: tag, Location: agentPath(slug, createdAgent.ID)}}, nil
 }
 
 // GetAgent answers one of the organization's agents.
@@ -227,11 +227,11 @@ func (a api) UpdateAgent(ctx context.Context, req UpdateAgentRequestObject) (Upd
 	if c.Cap, err = capOrClear(req.Body.Cap); err != nil {
 		return nil, err
 	}
-	changed, err := a.agents.UpdateAgent(ctx, v, orgID, req.AgentID, match, c)
+	updatedAgent, err := a.agents.UpdateAgent(ctx, v, orgID, req.AgentID, match, c)
 	if err != nil {
 		return nil, fail(err, "agent")
 	}
-	body, tag, err := taggedAgent(changed)
+	body, tag, err := taggedAgent(updatedAgent)
 	if err != nil {
 		return nil, err
 	}

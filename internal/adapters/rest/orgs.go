@@ -137,13 +137,13 @@ var conflicts = map[error]string{
 // response error handler logs and answers as internal.
 func fail(err error, kind string) error {
 	var verr *orgs.ValidationError
-	var taken *code.TakenError
+	var takenErr *code.TakenError
 	var exceeded *limits.ExceededError
 	switch {
 	case errors.As(err, &verr):
 		return refuse(http.StatusBadRequest, verr.Code, verr.Message)
-	case errors.As(err, &taken):
-		return refuse(http.StatusConflict, "annotation.taken", taken.Error())
+	case errors.As(err, &takenErr):
+		return refuse(http.StatusConflict, "annotation.taken", takenErr.Error())
 	case errors.As(err, &exceeded):
 		return refuse(http.StatusConflict, "limit."+string(exceeded.Kind), exceeded.Error())
 	case errors.Is(err, code.ErrRenderTooLarge):
@@ -168,9 +168,9 @@ func fail(err error, kind string) error {
 }
 
 // organization is o as the API shows it, with what the viewer holds there.
-func organization(o orgs.Organization, held []string) Organization {
+func organization(o orgs.Organization, permissions []string) Organization {
 	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, MembershipRoleId: o.MembershipRoleID,
-		AcceptsJoinRequests: o.AcceptsJoinRequests, IssueKey: o.IssueKey, CreatedAt: o.CreatedAt, Version: o.Version, ViewerPermissions: nonNil(held)}
+		AcceptsJoinRequests: o.AcceptsJoinRequests, IssueKey: o.IssueKey, CreatedAt: o.CreatedAt, Version: o.Version, ViewerPermissions: nonNil(permissions)}
 	if o.Providers != nil {
 		out.Providers = &o.Providers
 	}
@@ -214,11 +214,11 @@ func mapAll[In, Out any](in []In, f func(In) Out) []Out {
 
 // withPermissions is org as the API shows it, with the viewer's permissions read.
 func (a api) withPermissions(ctx context.Context, v orgs.Viewer, org orgs.Organization) (Organization, error) {
-	held, err := a.orgs.ViewerPermissions(ctx, v, org.ID)
+	permissions, err := a.orgs.ViewerPermissions(ctx, v, org.ID)
 	if err != nil {
 		return Organization{}, fail(err, "organization")
 	}
-	return organization(org, held), nil
+	return organization(org, permissions), nil
 }
 
 // org finds the organization the path names, for a viewer with org.read.
@@ -276,11 +276,11 @@ func (a api) CreateOrganization(ctx context.Context, req CreateOrganizationReque
 	if err != nil {
 		return nil, fail(err, "organization")
 	}
-	shown, err := a.withPermissions(ctx, v, org)
+	apiOrganization, err := a.withPermissions(ctx, v, org)
 	if err != nil {
 		return nil, err
 	}
-	return CreateOrganization201JSONResponse(shown), nil
+	return CreateOrganization201JSONResponse(apiOrganization), nil
 }
 
 // GetOrganization answers the organization the slug names.
@@ -293,18 +293,18 @@ func (a api) GetOrganization(ctx context.Context, req GetOrganizationRequestObje
 	if err != nil {
 		return nil, err
 	}
-	shown, err := a.withPermissions(ctx, v, org)
+	apiOrganization, err := a.withPermissions(ctx, v, org)
 	if err != nil {
 		return nil, err
 	}
-	tag, err := versionTag(org.Version, shown)
+	tag, err := versionTag(org.Version, apiOrganization)
 	if err != nil {
 		return nil, err
 	}
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetOrganization304Response{Headers: GetOrganization304ResponseHeaders{ETag: tag}}, nil
 	}
-	return GetOrganization200JSONResponse{Body: shown, Headers: GetOrganization200ResponseHeaders{ETag: tag}}, nil
+	return GetOrganization200JSONResponse{Body: apiOrganization, Headers: GetOrganization200ResponseHeaders{ETag: tag}}, nil
 }
 
 // UpdateOrganization changes what the body names and keeps the rest.
@@ -344,19 +344,19 @@ func (a api) UpdateOrganization(ctx context.Context, req UpdateOrganizationReque
 	if err != nil {
 		return nil, err
 	}
-	updated, err := a.orgs.Update(ctx, v, org.ID, match, settings)
+	updatedOrganization, err := a.orgs.Update(ctx, v, org.ID, match, settings)
 	if err != nil {
 		return nil, fail(err, "organization")
 	}
-	shown, err := a.withPermissions(ctx, v, updated)
+	apiOrganization, err := a.withPermissions(ctx, v, updatedOrganization)
 	if err != nil {
 		return nil, err
 	}
-	tag, err := versionTag(updated.Version, shown)
+	tag, err := versionTag(updatedOrganization.Version, apiOrganization)
 	if err != nil {
 		return nil, err
 	}
-	return UpdateOrganization200JSONResponse{Body: shown, Headers: UpdateOrganization200ResponseHeaders{ETag: tag}}, nil
+	return UpdateOrganization200JSONResponse{Body: apiOrganization, Headers: UpdateOrganization200ResponseHeaders{ETag: tag}}, nil
 }
 
 // DeleteOrganization deletes the organization, at the version If-Match names, with everything it holds.
@@ -433,9 +433,9 @@ func (a api) ListRoles(ctx context.Context, req ListRolesRequestObject) (ListRol
 	}, func(list []orgs.Role) (ListRolesResponseObject, bool, error) {
 		out := ListRoles200JSONResponse{}
 		out.Body.Roles = mapAll(list, func(r orgs.Role) Role {
-			shown := role(r)
-			shown.Holders = &r.HolderCount
-			return shown
+			apiRole := role(r)
+			apiRole.Holders = &r.HolderCount
+			return apiRole
 		})
 		return listAnswer("roles", out.Body, req.Params.IfNoneMatch,
 			func(etag string) ListRolesResponseObject { out.Headers.ETag = etag; return out },
@@ -565,11 +565,11 @@ func (a api) ListMembers(ctx context.Context, req ListMembersRequestObject) (Lis
 	}, func(list []orgs.Member) (ListMembersResponseObject, bool, error) {
 		out := ListMembers200JSONResponse{}
 		out.Body.Members = mapAll(list, func(m orgs.Member) Member {
-			shown := Member{UserId: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+			apiMember := Member{UserId: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 			if m.Email != "" {
-				shown.Email = &m.Email
+				apiMember.Email = &m.Email
 			}
-			return shown
+			return apiMember
 		})
 		return listAnswer("members", out.Body, req.Params.IfNoneMatch,
 			func(etag string) ListMembersResponseObject { out.Headers.ETag = etag; return out },
@@ -699,11 +699,11 @@ func (a api) AcceptInvitation(ctx context.Context, req AcceptInvitationRequestOb
 	if err != nil {
 		return nil, fail(err, "invitation")
 	}
-	shown, err := a.withPermissions(ctx, v, org)
+	apiOrganization, err := a.withPermissions(ctx, v, org)
 	if err != nil {
 		return nil, err
 	}
-	return AcceptInvitation200JSONResponse(shown), nil
+	return AcceptInvitation200JSONResponse(apiOrganization), nil
 }
 
 // DeclineInvitation declines an invitation.

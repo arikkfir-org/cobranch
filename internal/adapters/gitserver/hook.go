@@ -235,11 +235,11 @@ func (s *Server) newCommits(ctx context.Context, dir string, env []string, updat
 	if len(commits) == 0 {
 		return nil, nil
 	}
-	listed, err := s.output(ctx, env, "", append(append([]string{"--git-dir=" + dir, "rev-list"}, commits...), "--not", "--all")...)
+	listing, err := s.output(ctx, env, "", append(append([]string{"--git-dir=" + dir, "rev-list"}, commits...), "--not", "--all")...)
 	if err != nil {
 		return nil, err
 	}
-	shas := strings.Fields(listed)
+	shas := strings.Fields(listing)
 	if len(shas) == 0 {
 		return nil, nil
 	}
@@ -330,11 +330,11 @@ func (s *Server) storePack(ctx context.Context, p *pending, quarantine string) (
 // keepPack uploads the repository's pack name, whose files at says where are, to the bucket as an upload of its own,
 // and keeps it in the cache.
 func (s *Server) keepPack(ctx context.Context, repoID uuid.UUID, name string, at func(file string) string) (*git.Pack, error) {
-	pack, stored, err := putPack(ctx, s.bucket, repoID, name, at)
+	pack, storedBytes, err := putPack(ctx, s.bucket, repoID, name, at)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.cache.add(repoID, name, stored, at, os.Link); err != nil {
+	if err := s.cache.add(repoID, name, storedBytes, at, os.Link); err != nil {
 		slog.WarnContext(ctx, "Caching a pushed pack failed; a fetch downloads it", "pack", name, "error", err)
 	}
 	return &pack, nil
@@ -348,18 +348,18 @@ func putPack(ctx context.Context, bucket *blob.Bucket, repoID uuid.UUID, name st
 		return git.Pack{}, 0, err
 	}
 	pack := git.Pack{Name: name, UploadID: uuid.Must(uuid.NewV7()), Objects: objects}
-	var stored int64
+	var storedBytes int64
 	for _, suffix := range packFiles {
 		n, err := upload(ctx, bucket, packKey(repoID, pack.UploadID, name+suffix), at(name+suffix))
 		if err != nil {
 			return git.Pack{}, 0, err
 		}
-		stored += n
+		storedBytes += n
 		if suffix == ".pack" {
 			pack.Size = n
 		}
 	}
-	return pack, stored, nil
+	return pack, storedBytes, nil
 }
 
 // upload copies file to the bucket's object key, and returns its size.

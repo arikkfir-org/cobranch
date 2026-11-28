@@ -78,11 +78,11 @@ func (a api) ListRuns(ctx context.Context, req ListRunsRequestObject) (ListRunsR
 		out.Body.Runs = make([]Run, 0, len(page.Runs))
 		out.Body.Total = page.Total
 		for _, r := range page.Runs {
-			shown, err := run(r)
+			apiRun, err := run(r)
 			if err != nil {
 				return nil, false, err
 			}
-			out.Body.Runs = append(out.Body.Runs, shown)
+			out.Body.Runs = append(out.Body.Runs, apiRun)
 		}
 		if page.Next != 0 {
 			link := `<?` + runsNext(req.Params, page.Next).Encode() + `>; rel="next"`
@@ -159,11 +159,11 @@ func (a api) GetRun(ctx context.Context, req GetRunRequestObject) (GetRunRespons
 	if matches(req.Params.IfNoneMatch, tag) {
 		return GetRun304Response{Headers: GetRun304ResponseHeaders{ETag: tag}}, nil
 	}
-	shown, err := run(r)
+	apiRun, err := run(r)
 	if err != nil {
 		return nil, err
 	}
-	return GetRun200JSONResponse{Body: shown, Headers: GetRun200ResponseHeaders{ETag: tag}}, nil
+	return GetRun200JSONResponse{Body: apiRun, Headers: GetRun200ResponseHeaders{ETag: tag}}, nil
 }
 
 // CancelRun cancels one of the repository's runs for the viewer.
@@ -180,11 +180,11 @@ func (a api) CancelRun(ctx context.Context, req CancelRunRequestObject) (CancelR
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	shown, err := run(r)
+	apiRun, err := run(r)
 	if err != nil {
 		return nil, err
 	}
-	return CancelRun200JSONResponse{Body: shown, Headers: CancelRun200ResponseHeaders{ETag: runTag(r)}}, nil
+	return CancelRun200JSONResponse{Body: apiRun, Headers: CancelRun200ResponseHeaders{ETag: runTag(r)}}, nil
 }
 
 // StartRun queues one of the repository's waiting runs for the viewer, and names it in Location.
@@ -201,11 +201,11 @@ func (a api) StartRun(ctx context.Context, req StartRunRequestObject) (StartRunR
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	shown, err := run(r)
+	apiRun, err := run(r)
 	if err != nil {
 		return nil, err
 	}
-	return StartRun202JSONResponse{Body: shown, Headers: StartRun202ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
+	return StartRun202JSONResponse{Body: apiRun, Headers: StartRun202ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
 }
 
 // RerunRun runs an ended run again as its next attempt.
@@ -222,11 +222,11 @@ func (a api) RerunRun(ctx context.Context, req RerunRunRequestObject) (RerunRunR
 	if err != nil {
 		return nil, fail(err, "run")
 	}
-	shown, err := run(r)
+	apiRun, err := run(r)
 	if err != nil {
 		return nil, err
 	}
-	return RerunRun201JSONResponse{Body: shown, Headers: RerunRun201ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
+	return RerunRun201JSONResponse{Body: apiRun, Headers: RerunRun201ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
 }
 
 // RunJob starts a manual job at its branch's head.
@@ -243,11 +243,11 @@ func (a api) RunJob(ctx context.Context, req RunJobRequestObject) (RunJobRespons
 	if err != nil {
 		return nil, fail(err, "job")
 	}
-	shown, err := run(r)
+	apiRun, err := run(r)
 	if err != nil {
 		return nil, err
 	}
-	return RunJob201JSONResponse{Body: shown, Headers: RunJob201ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
+	return RunJob201JSONResponse{Body: apiRun, Headers: RunJob201ResponseHeaders{ETag: runTag(r), Location: runURL(req.Org, req.Repo, r.Number)}}, nil
 }
 
 // PostEvent posts an event, which queues the runs of the jobs that follow it.
@@ -276,11 +276,11 @@ func (a api) PostEvent(ctx context.Context, req PostEventRequestObject) (PostEve
 	out := PostedEvent{Runs: make([]Run, 0, len(runs))}
 	sha := ""
 	for _, r := range runs {
-		shown, err := run(r)
+		apiRun, err := run(r)
 		if err != nil {
 			return nil, err
 		}
-		out.Runs, sha = append(out.Runs, shown), r.SHA
+		out.Runs, sha = append(out.Runs, apiRun), r.SHA
 	}
 	location := "/v1/orgs/" + url.PathEscape(req.Org) + "/repos/" + url.PathEscape(req.Repo) + "/runs"
 	if sha != "" {

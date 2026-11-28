@@ -24,11 +24,11 @@ func (r *mutationResolver) CreateRepository(ctx context.Context, organizationID 
 	if err != nil {
 		return nil, err
 	}
-	created, err := r.Repos.Create(ctx, v.User, orgID, repositoryInput(input))
+	createdRepository, err := r.Repos.Create(ctx, v.User, orgID, repositoryInput(input))
 	if err != nil {
 		return nil, fail(ctx, err, "organization", "creating the repository")
 	}
-	return repository(created), nil
+	return repository(createdRepository), nil
 }
 
 // UpdateRepository is the resolver for the updateRepository field.
@@ -41,11 +41,11 @@ func (r *mutationResolver) UpdateRepository(ctx context.Context, id string, inpu
 	if err != nil {
 		return nil, err
 	}
-	updated, err := r.Repos.Update(ctx, v.User, repoID, repositoryInput(input))
+	updatedRepository, err := r.Repos.Update(ctx, v.User, repoID, repositoryInput(input))
 	if err != nil {
 		return nil, fail(ctx, err, "repository", "updating the repository")
 	}
-	return repository(updated), nil
+	return repository(updatedRepository), nil
 }
 
 // GrantRepositoryRole is the resolver for the grantRepositoryRole field.
@@ -94,11 +94,11 @@ func (r *organizationResolver) Repository(ctx context.Context, obj *Organization
 // ViewerPermissions is the resolver for the viewerPermissions field.
 func (r *repositoryResolver) ViewerPermissions(ctx context.Context, obj *Repository) ([]string, error) {
 	return resolveRepo(ctx, obj, func(ctx context.Context, v repos.Viewer, id uuid.UUID) ([]string, error) {
-		_, held, err := r.Repos.ByID(ctx, v, id)
+		_, permissions, err := r.Repos.ByID(ctx, v, id)
 		if err != nil {
 			return nil, fmt.Errorf("reading the repository %s: %w", id, err)
 		}
-		return held, nil
+		return permissions, nil
 	}, "reading the viewer's permissions")
 }
 

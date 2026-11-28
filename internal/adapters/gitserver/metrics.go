@@ -84,11 +84,11 @@ func newMetrics(mp metric.MeterProvider, c *cache) (*metrics, error) {
 }
 
 // built records, unless m is nil, that a throwaway repository for op took since started to build.
-func (m *metrics) built(ctx context.Context, op string, started time.Time) {
+func (m *metrics) built(ctx context.Context, op string, startedAt time.Time) {
 	if m == nil {
 		return
 	}
-	m.workspaceDuration.Record(ctx, time.Since(started).Seconds(), metric.WithAttributes(attrOperation.String(op)))
+	m.workspaceDuration.Record(ctx, time.Since(startedAt).Seconds(), metric.WithAttributes(attrOperation.String(op)))
 }
 
 // removed records, unless m is nil, the disk the throwaway repository for op at dir took, just before it goes.

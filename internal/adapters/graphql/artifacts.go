@@ -58,11 +58,11 @@ func artifact(a artifacts.Artifact) *Artifact {
 		out.Repository = &ArtifactRepository{ID: a.RepoID.String(), Slug: a.RepoSlug}
 	}
 	repoAccess, orgAccess, audience := reach(a.RepositoryAccess), reach(a.OrganizationAccess), ArtifactAudience(strings.ToUpper(a.Audience()))
-	head, version, created, updated := int(a.Head), int(a.Version), a.CreatedAt.UTC(), a.UpdatedAt.UTC()
+	head, version, createdAt, updatedAt := int(a.Head), int(a.Version), a.CreatedAt.UTC(), a.UpdatedAt.UTC()
 	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &audience
 	out.Agent, out.TaskNumber, out.Branch, out.Head, out.MediaType = artifactPrincipal(a.Agent), taskNumber(a.TaskNumber), &a.Branch, &head, &a.MediaType
-	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &version, artifactPrincipal(a.CreatedBy), &created,
-		artifactPrincipal(a.UpdatedBy), &updated
+	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &version, artifactPrincipal(a.CreatedBy), &createdAt,
+		artifactPrincipal(a.UpdatedBy), &updatedAt
 	return out
 }
 
@@ -110,11 +110,11 @@ func callID(ctx context.Context, id *string) (uuid.UUID, error) {
 	if id == nil {
 		return uuid.Nil, nil
 	}
-	parsed, err := uuid.Parse(*id)
+	parsedID, err := uuid.Parse(*id)
 	if err != nil {
 		return uuid.Nil, refuse(ctx, badUserInput, "artifact.id_invalid", "an ID is a UUID")
 	}
-	return parsed, nil
+	return parsedID, nil
 }
 
 // artifactFail maps the artifacts' errors to a field's, and leaves the rest to fail.

@@ -158,11 +158,11 @@ func runsCursor(ctx context.Context, after *string) (int64, error) {
 func runPage(page code.RunPage) (*RunPage, error) {
 	out := &RunPage{Runs: make([]*Run, 0, len(page.Runs)), Total: page.Total}
 	for _, r := range page.Runs {
-		shown, err := run(r)
+		apiRun, err := run(r)
 		if err != nil {
 			return nil, err
 		}
-		out.Runs = append(out.Runs, shown)
+		out.Runs = append(out.Runs, apiRun)
 	}
 	if page.Next != 0 {
 		next := strconv.FormatInt(page.Next, 10)

@@ -66,15 +66,15 @@ func parseBlame(out []byte) ([]code.BlameRange, error) {
 		return nil, errors.New("git blame's output ended inside a run")
 	}
 	slices.SortFunc(ranges, func(a, b code.BlameRange) int { return cmp.Compare(a.Start, b.Start) })
-	joined := make([]code.BlameRange, 0, len(ranges))
+	joinedRanges := make([]code.BlameRange, 0, len(ranges))
 	for _, r := range ranges {
-		if n := len(joined); n > 0 && joined[n-1].SHA == r.SHA && joined[n-1].Start+joined[n-1].Lines == r.Start {
-			joined[n-1].Lines += r.Lines
+		if n := len(joinedRanges); n > 0 && joinedRanges[n-1].SHA == r.SHA && joinedRanges[n-1].Start+joinedRanges[n-1].Lines == r.Start {
+			joinedRanges[n-1].Lines += r.Lines
 			continue
 		}
-		joined = append(joined, r)
+		joinedRanges = append(joinedRanges, r)
 	}
-	return joined, nil
+	return joinedRanges, nil
 }
 
 // readPaths answers the path of every file and symlink in the commit's tree, in the order Git keeps them, up to
