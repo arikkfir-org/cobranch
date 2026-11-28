@@ -30,8 +30,8 @@ type Secrets interface {
 
 // secret is s as the API shows it, never with its value.
 func secret(s secrets.Secret) Secret {
-	out := Secret{Id: s.ID, OrgId: s.OrgID, Name: s.Name, Version: s.Version, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC()}
-	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepoId: s.RepoID, &out.CreatedByID: s.CreatedBy, &out.UpdatedBy: s.UpdatedBy} {
+	out := Secret{Id: s.ID, OrgID: s.OrgID, Name: s.Name, Version: s.Version, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC()}
+	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepositoryID: s.RepoID, &out.CreatedByID: s.CreatedBy, &out.UpdatedBy: s.UpdatedBy} {
 		if from != uuid.Nil {
 			*to = &from
 		}
@@ -40,7 +40,7 @@ func secret(s secrets.Secret) Secret {
 }
 
 func grantee(p secrets.Principal) Grantee {
-	return Grantee{PrincipalId: p.ID, Kind: GranteeKind(p.Kind), DisplayName: p.DisplayName}
+	return Grantee{PrincipalID: p.ID, Kind: GranteeKind(p.Kind), DisplayName: p.DisplayName}
 }
 
 // secretTag is s's ETag: its version, quoted.
@@ -273,7 +273,7 @@ func (a api) GrantSecret(ctx context.Context, req GrantSecretRequestObject) (Gra
 	if err != nil {
 		return nil, err
 	}
-	if err := a.secrets.Grant(ctx, v, org.ID, req.Id, req.Body.PrincipalId); err != nil {
+	if err := a.secrets.Grant(ctx, v, org.ID, req.Id, req.Body.PrincipalID); err != nil {
 		return nil, secretFail(err, "secret")
 	}
 	return GrantSecret204Response{}, nil

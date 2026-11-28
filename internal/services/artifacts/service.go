@@ -442,7 +442,7 @@ func (s *Service) Share(ctx context.Context, v Viewer, orgID, id, principalID uu
 		return wrap("finding the principal", err)
 	}
 	if !holdsArtifacts(p.Kind) {
-		return invalid("principalId", "artifact.grantee_invalid", "an artifact is shared with the organization's members, API keys and agents")
+		return invalid("principalID", "artifact.grantee_invalid", "an artifact is shared with the organization's members, API keys and agents")
 	}
 	return wrap("sharing the artifact", s.store.Share(ctx, v.ID, a, principalID, roleID))
 }

@@ -434,11 +434,11 @@ func TestInvitationsAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "invite", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"New@Example.com"}`, wantStatus: 201,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if i := decode[Invitation](t, body); i.Email != "new@example.com" || i.RoleId != auth.RoleMember || i.OrgSlug != "acme" {
+				if i := decode[Invitation](t, body); i.Email != "new@example.com" || i.RoleID != auth.RoleMember || i.OrgSlug != "acme" {
 					t.Errorf("invitation = %s", body)
 				}
 			}},
-		{name: "invite an Owner as an Owner", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"new@example.com","roleId":"` + auth.RoleOwner.String() + `"}`, wantStatus: 201},
+		{name: "invite an Owner as an Owner", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"new@example.com","roleID":"` + auth.RoleOwner.String() + `"}`, wantStatus: 201},
 		{name: "invite as a Member", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"new@example.com"}`, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "invite a bad email", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"nobody"}`, wantStatus: 400, wantCode: "email.invalid"},
 		{name: "invite twice", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/invitations"), body: `{"email":"nia@example.com"}`, wantStatus: 409, wantCode: "invitation.exists"},
@@ -517,7 +517,7 @@ func TestJoinRequestsAPI(t *testing.T) {
 				}
 			}},
 		{name: "approve as an Owner", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/join-requests/" + ask(f).String() + "/approve" },
-			body: `{"roleId":"` + auth.RoleOwner.String() + `"}`, wantStatus: 204},
+			body: `{"roleID":"` + auth.RoleOwner.String() + `"}`, wantStatus: 204},
 		{name: "approve as a Member", viewer: maxim, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/join-requests/" + ask(f).String() + "/approve" }, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "approve nothing", viewer: olivia, method: "POST", path: func(*orgFixture) string { return "/v1/orgs/acme/join-requests/" + uuid.New().String() + "/approve" }, wantStatus: 404, wantCode: "join_request.not_found"},
 		{name: "decline", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/join-requests/" + ask(f).String() + "/decline" }, wantStatus: 204},

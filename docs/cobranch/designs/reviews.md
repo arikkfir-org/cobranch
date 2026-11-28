@@ -349,7 +349,7 @@ words, icons and tones are [the design system’s](design-system.md#status-langu
 `POST …/reviews` answers 201 with the review and its `Location`; a review is never changed, so it takes no `If-Match`.
 It takes `branch` and `comments` beside `state` and `body`, and with comments `messages.post` too; a branch deleted
 meanwhile is `409 branch.deleted`. A review answers its Markdown body as written (`body`) and rendered (`html`), as a
-chat message does. A thread carries the review it is a comment of as `reviewId`. Every `GET` answers a strong `ETag`,
+chat message does. A thread carries the review it is a comment of as `reviewID`. Every `GET` answers a strong `ETag`,
 and `304` while `If-None-Match` still names it; `GET …/commits/{sha}/reviews` pages with an opaque cursor and
 `Link: rel="next"`, as history does. A branch carries its reviews checks with its others, and its AI review's task.
 

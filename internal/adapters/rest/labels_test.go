@@ -129,21 +129,21 @@ func TestIssueLabelsAPI(t *testing.T) {
 			}},
 		{name: "a member labels one", viewer: withLabels(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/3"),
 			header: mergePatchAt(`"1-ACME"`), wantStatus: 200, bodyOf: func(f *orgFixture) string {
-				return `{"labelIds":["` + labelID(f, "UI") + `","` + labelID(f, "Bug") + `"]}`
+				return `{"labelIDs":["` + labelID(f, "UI") + `","` + labelID(f, "Bug") + `"]}`
 			}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); len(i.Labels) != 2 || i.Labels[0].Name != "Bug" || i.Labels[1].Name != "UI" {
 					t.Errorf("issue = %s", body)
 				}
 			}},
 		{name: "a member creates one labelled", viewer: withLabels(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"), wantStatus: 201,
-			bodyOf: func(f *orgFixture) string { return `{"title":"Fix it","labelIds":["` + labelID(f, "Bug") + `"]}` },
+			bodyOf: func(f *orgFixture) string { return `{"title":"Fix it","labelIDs":["` + labelID(f, "Bug") + `"]}` },
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); len(i.Labels) != 1 || i.Labels[0].Name != "Bug" {
 					t.Errorf("issue = %s", body)
 				}
 			}},
 		{name: "another organization's label", viewer: withLabels(maxim), method: http.MethodPost, path: fixed("/v1/orgs/acme/issues"),
-			body: `{"title":"Fix it","labelIds":["` + uuid.NewString() + `"]}`, wantStatus: 400, wantCode: "labels.invalid"},
+			body: `{"title":"Fix it","labelIDs":["` + uuid.NewString() + `"]}`, wantStatus: 400, wantCode: "labels.invalid"},
 		{name: "those carrying a label", viewer: withLabels(maxim), method: http.MethodGet,
 			path: func(f *orgFixture) string { return "/v1/orgs/acme/issues?label=" + labelID(f, "Bug") }, wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {

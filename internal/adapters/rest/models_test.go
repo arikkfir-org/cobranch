@@ -53,7 +53,7 @@ func (f *orgFixture) withScoutOnModel(t *testing.T) {
 func wantProvider(version int64, named bool) func(*testing.T, *orgFixture, []byte) {
 	return func(t *testing.T, f *orgFixture, body []byte) {
 		p := decode[ModelProvider](t, body)
-		if p.Name != "anthropic" || p.Version != version || p.Broken || p.SecretId == nil || *p.SecretId != f.providerKey ||
+		if p.Name != "anthropic" || p.Version != version || p.Broken || p.SecretID == nil || *p.SecretID != f.providerKey ||
 			(p.SecretName != nil) != named || p.CreatedBy == nil || p.CreatedBy.Id != f.olivia.User.ID {
 			t.Errorf("provider = %s", body)
 		}
@@ -63,7 +63,7 @@ func wantProvider(version int64, named bool) func(*testing.T, *orgFixture, []byt
 func TestModelProviders(t *testing.T) {
 	const providers = "/v1/orgs/acme/model-providers"
 	anthropic := fixed(providers + "/anthropic")
-	key := func(f *orgFixture) string { return `{"secretId":"` + f.providerKey.String() + `"}` }
+	key := func(f *orgFixture) string { return `{"secretID":"` + f.providerKey.String() + `"}` }
 	runOrgCases(t, []orgCase{
 		{name: "list", viewer: maxim, method: "GET", path: onProvider(t, fixed(providers)), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
@@ -96,7 +96,7 @@ func TestModelProviders(t *testing.T) {
 		{name: "add one the installation doesn't know", viewer: olivia, method: "PUT", path: fixed(providers + "/acme-ai"), header: http.Header{"If-None-Match": {"*"}},
 			bodyOf: key, wantStatus: 404, wantCode: "model_provider.not_found"},
 		{name: "add with a repository's secret", viewer: olivia, method: "PUT", path: anthropic, header: http.Header{"If-None-Match": {"*"}},
-			bodyOf: func(f *orgFixture) string { return `{"secretId":"` + f.deployKey.String() + `"}` }, wantStatus: 400, wantCode: "model_provider.secret_invalid"},
+			bodyOf: func(f *orgFixture) string { return `{"secretID":"` + f.deployKey.String() + `"}` }, wantStatus: 400, wantCode: "model_provider.secret_invalid"},
 		{name: "change at its version", viewer: olivia, method: "PUT", path: onProvider(t, anthropic), header: matchHeader(`"1"`), bodyOf: key, wantStatus: 200,
 			wantTag: `"2-`, check: wantProvider(2, true)},
 		{name: "change from a stale version", viewer: olivia, method: "PUT", path: onProvider(t, anthropic), header: matchHeader(`"2"`), bodyOf: key,

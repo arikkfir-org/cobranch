@@ -275,10 +275,10 @@ func TestOrganizationQueries(t *testing.T) {
 			want: []string{`"slug":"acme"`, `"displayName":"Max","roles":[{"name":"Member"}]`, `"displayName":"Olivia","roles":[{"name":"Owner"}]`}},
 		{name: "an organization the viewer isn't in", viewer: nia, document: fixed(`{ organization(slug: "acme") { slug } }`), want: []string{`{"data":{"organization":null}}`}},
 		{name: "a member may not list invitations", viewer: maxim, document: fixed(`{ organization(slug: "acme") { invitations { email } } }`), wantCode: forbidden},
-		{name: "an Owner lists invitations", viewer: olivia, document: fixed(`{ organization(slug: "acme") { invitations { email roleId } joinRequests { id } } }`),
+		{name: "an Owner lists invitations", viewer: olivia, document: fixed(`{ organization(slug: "acme") { invitations { email roleID } joinRequests { id } } }`),
 			want: []string{`"email":"nia@example.com"`, `"joinRequests":[]`}},
-		{name: "roles and permissions", viewer: maxim, document: fixed(`{ permissions(scope: ORGANIZATION) organization(slug: "acme") { roles { name builtIn organizationId } } }`),
-			want: []string{`"permissions":["org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationId":null}`, `{"name":"Manager","builtIn":false,"organizationId":null}`}},
+		{name: "roles and permissions", viewer: maxim, document: fixed(`{ permissions(scope: ORGANIZATION) organization(slug: "acme") { roles { name builtIn organizationID } } }`),
+			want: []string{`"permissions":["org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationID":null}`, `{"name":"Manager","builtIn":false,"organizationID":null}`}},
 		{name: "anonymous", document: fixed(`{ organization(slug: "acme") { slug } }`), wantCode: unauthenticated},
 	})
 }
@@ -291,18 +291,18 @@ func TestOrganizationMutations(t *testing.T) {
 		{name: "create with a taken slug", viewer: nia, document: fixed(`mutation { createOrganization(slug: "acme-corp", name: "Acme") { slug } }`), wantCode: conflict, wantReason: "slug.taken"},
 		{name: "create with a bad slug", viewer: nia, document: fixed(`mutation { createOrganization(slug: "Acme!", name: "Acme") { slug } }`), wantCode: badUserInput, wantReason: "slug.invalid"},
 		{name: "update", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme-inc", name: "Acme Inc", membershipRoleId: "` + auth.RoleGuest.String() + `", acceptsJoinRequests: false, providers: ["google"]}) { slug name providers acceptsJoinRequests } }`
+			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme-inc", name: "Acme Inc", membershipRoleID: "` + auth.RoleGuest.String() + `", acceptsJoinRequests: false, providers: ["google"]}) { slug name providers acceptsJoinRequests } }`
 		}, want: []string{`"slug":"acme-inc","name":"Acme Inc","providers":["google"],"acceptsJoinRequests":false`}},
 		{name: "update at its version", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme Inc", membershipRoleId: "` + auth.RoleMember.String() + `", acceptsJoinRequests: true}, expectedVersion: 1) { name version } }`
+			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme Inc", membershipRoleID: "` + auth.RoleMember.String() + `", acceptsJoinRequests: true}, expectedVersion: 1) { name version } }`
 		}, want: []string{`"name":"Acme Inc","version":2`}},
 		{name: "update one that changed", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme Inc", membershipRoleId: "` + auth.RoleMember.String() + `", acceptsJoinRequests: true}, expectedVersion: 2) { name } }`
+			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme Inc", membershipRoleID: "` + auth.RoleMember.String() + `", acceptsJoinRequests: true}, expectedVersion: 2) { name } }`
 		}, wantCode: conflict, wantReason: "precondition.failed"},
 		{name: "update as a member", viewer: maxim, document: func(f *orgFixture) string {
-			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme", membershipRoleId: "` + auth.RoleMember.String() + `", acceptsJoinRequests: true}) { slug } }`
+			return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme", membershipRoleID: "` + auth.RoleMember.String() + `", acceptsJoinRequests: true}) { slug } }`
 		}, wantCode: forbidden},
-		{name: "update nonsense", viewer: olivia, document: fixed(`mutation { updateOrganization(id: "nope", input: {slug: "acme", name: "Acme", membershipRoleId: "x", acceptsJoinRequests: true}) { slug } }`),
+		{name: "update nonsense", viewer: olivia, document: fixed(`mutation { updateOrganization(id: "nope", input: {slug: "acme", name: "Acme", membershipRoleID: "x", acceptsJoinRequests: true}) { slug } }`),
 			wantCode: notFound, wantReason: "organization.not_found"},
 	})
 }
@@ -338,13 +338,13 @@ func TestOrganizationDeletion(t *testing.T) {
 func TestMembershipMutations(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "invite", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { inviteMember(organizationId: "` + f.acme.ID.String() + `", email: "Pat@Example.com", roleId: "` + auth.RoleGuest.String() + `") { email organizationSlug } }`
+			return `mutation { inviteMember(organizationID: "` + f.acme.ID.String() + `", email: "Pat@Example.com", roleID: "` + auth.RoleGuest.String() + `") { email organizationSlug } }`
 		}, want: []string{`"email":"pat@example.com","organizationSlug":"acme"`}},
 		{name: "invite as a member", viewer: maxim, document: func(f *orgFixture) string {
-			return `mutation { inviteMember(organizationId: "` + f.acme.ID.String() + `", email: "pat@example.com", roleId: "` + auth.RoleGuest.String() + `") { email } }`
+			return `mutation { inviteMember(organizationID: "` + f.acme.ID.String() + `", email: "pat@example.com", roleID: "` + auth.RoleGuest.String() + `") { email } }`
 		}, wantCode: forbidden},
 		{name: "invite twice", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { inviteMember(organizationId: "` + f.acme.ID.String() + `", email: "nia@example.com", roleId: "` + auth.RoleGuest.String() + `") { email } }`
+			return `mutation { inviteMember(organizationID: "` + f.acme.ID.String() + `", email: "nia@example.com", roleID: "` + auth.RoleGuest.String() + `") { email } }`
 		}, wantCode: conflict, wantReason: "invitation.exists"},
 		{name: "accept", viewer: nia, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug viewerPermissions } }`
@@ -356,7 +356,7 @@ func TestMembershipMutations(t *testing.T) {
 			return `mutation { declineInvitation(id: "` + f.invitation.ID.String() + `") }`
 		}, want: []string{`{"data":{"declineInvitation":true}}`}},
 		{name: "cancel", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { cancelInvitation(organizationId: "` + f.acme.ID.String() + `", id: "` + f.invitation.ID.String() + `") }`
+			return `mutation { cancelInvitation(organizationID: "` + f.acme.ID.String() + `", id: "` + f.invitation.ID.String() + `") }`
 		}, want: []string{`{"data":{"cancelInvitation":true}}`}},
 		{name: "request to join", viewer: nia, document: fixed(`mutation { requestToJoin(slug: "acme", note: "Hi") { organizationSlug userName note } }`),
 			want: []string{`"organizationSlug":"acme","userName":"Nia","note":"Hi"`}},
@@ -368,10 +368,10 @@ func TestMembershipMutations(t *testing.T) {
 			return `mutation { leaveOrganization(id: "` + f.acme.ID.String() + `") }`
 		}, wantCode: conflict, wantReason: "org.last_owner"},
 		{name: "remove a member", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { removeMember(organizationId: "` + f.acme.ID.String() + `", userId: "` + f.max.User.ID.String() + `") }`
+			return `mutation { removeMember(organizationID: "` + f.acme.ID.String() + `", userID: "` + f.max.User.ID.String() + `") }`
 		}, want: []string{`{"data":{"removeMember":true}}`}},
 		{name: "remove as a member", viewer: maxim, document: func(f *orgFixture) string {
-			return `mutation { removeMember(organizationId: "` + f.acme.ID.String() + `", userId: "` + f.olivia.User.ID.String() + `") }`
+			return `mutation { removeMember(organizationID: "` + f.acme.ID.String() + `", userID: "` + f.olivia.User.ID.String() + `") }`
 		}, wantCode: forbidden},
 	})
 }
@@ -385,16 +385,16 @@ func TestJoinRequestMutations(t *testing.T) {
 	}
 	runOrgCases(t, []orgCase{
 		{name: "approve", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { approveJoinRequest(organizationId: "` + f.acme.ID.String() + `", id: "` + request(f).ID.String() + `", roleId: "` + auth.RoleMember.String() + `") }`
+			return `mutation { approveJoinRequest(organizationID: "` + f.acme.ID.String() + `", id: "` + request(f).ID.String() + `", roleID: "` + auth.RoleMember.String() + `") }`
 		}, want: []string{`{"data":{"approveJoinRequest":true}}`}},
 		{name: "approve as a member", viewer: maxim, document: func(f *orgFixture) string {
-			return `mutation { approveJoinRequest(organizationId: "` + f.acme.ID.String() + `", id: "` + request(f).ID.String() + `", roleId: "` + auth.RoleMember.String() + `") }`
+			return `mutation { approveJoinRequest(organizationID: "` + f.acme.ID.String() + `", id: "` + request(f).ID.String() + `", roleID: "` + auth.RoleMember.String() + `") }`
 		}, wantCode: forbidden},
 		{name: "decline", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { declineJoinRequest(organizationId: "` + f.acme.ID.String() + `", id: "` + request(f).ID.String() + `") }`
+			return `mutation { declineJoinRequest(organizationID: "` + f.acme.ID.String() + `", id: "` + request(f).ID.String() + `") }`
 		}, want: []string{`{"data":{"declineJoinRequest":true}}`}},
 		{name: "decline nonsense", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { declineJoinRequest(organizationId: "` + f.acme.ID.String() + `", id: "nope") }`
+			return `mutation { declineJoinRequest(organizationID: "` + f.acme.ID.String() + `", id: "nope") }`
 		}, wantCode: notFound, wantReason: "join request.not_found"},
 		{name: "the viewer's requests", viewer: func(f *orgFixture) *auth.Authentication { request(f); return &f.nia },
 			document: fixed(`{ viewer { joinRequests { organizationSlug userName } } }`), want: []string{`"organizationSlug":"acme","userName":"Nia"`}},

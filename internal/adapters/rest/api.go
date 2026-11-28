@@ -97,7 +97,7 @@ func internalError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	slog.ErrorContext(r.Context(), "A REST operation failed",
-		"path", r.URL.Path, "requestId", server.RequestID(r.Context()), "error", err)
+		"path", r.URL.Path, "requestID", server.RequestID(r.Context()), "error", err)
 	writeProblem(w, r, http.StatusInternalServerError, "internal", "")
 }
 

@@ -52,7 +52,7 @@ func appended(n int, document func(*orgFixture) string) func(*orgFixture) string
 }
 
 func TestTranscriptQueries(t *testing.T) {
-	transcript := ofAcme(`task(number: 1) { organizationId transcript(after: 1, first: 1) { seq kind body } }`)
+	transcript := ofAcme(`task(number: 1) { organizationID transcript(after: 1, first: 1) { seq kind body } }`)
 	runOrgCases(t, []orgCase{
 		{name: "my task", viewer: working(2), document: fixed(`{ myTask { organizationSlug task { number title } agentInstructions agentEmail issueNumber issueKey } }`),
 			check: func(t *testing.T, f *orgFixture, body string) {
@@ -75,16 +75,16 @@ func TestTranscriptQueries(t *testing.T) {
 }
 
 func TestTranscriptMutations(t *testing.T) {
-	appendOne := withScout(`mutation { appendTranscriptEntry(organizationId: "ACME", number: 1, input: {seq: 1, kind: INPUT, body: {text: "Tidy up"}}) { seq kind body } }`)
+	appendOne := withScout(`mutation { appendTranscriptEntry(organizationID: "ACME", number: 1, input: {seq: 1, kind: INPUT, body: {text: "Tidy up"}}) { seq kind body } }`)
 	runOrgCases(t, []orgCase{
 		{name: "append", viewer: working(1), document: appendOne, want: []string{`"appendTranscriptEntry":{"seq":1,"kind":"INPUT","body":{"text":"Tidy up"}}`}},
 		{name: "append again", viewer: working(1), document: appended(1, appendOne), want: []string{`"kind":"TURN"`}},
 		{name: "append as a person", viewer: maxim, document: appendOne, wantCode: "FORBIDDEN"},
 		{name: "append a move the task can't make", viewer: working(1),
-			document: withScout(`mutation { appendTranscriptEntry(organizationId: "ACME", number: 1, input: {seq: 1, kind: STATE, body: {state: "waiting"}}) { seq } }`),
+			document: withScout(`mutation { appendTranscriptEntry(organizationID: "ACME", number: 1, input: {seq: 1, kind: STATE, body: {state: "waiting"}}) { seq } }`),
 			wantCode: "CONFLICT", wantReason: "task.transition_invalid"},
 		{name: "append past the next", viewer: working(1),
-			document: withScout(`mutation { appendTranscriptEntry(organizationId: "ACME", number: 1, input: {seq: 2, kind: TURN, body: {}}) { seq } }`),
+			document: withScout(`mutation { appendTranscriptEntry(organizationID: "ACME", number: 1, input: {seq: 2, kind: TURN, body: {}}) { seq } }`),
 			wantCode: "BAD_USER_INPUT", wantReason: "transcript.seq_invalid"},
 	})
 }

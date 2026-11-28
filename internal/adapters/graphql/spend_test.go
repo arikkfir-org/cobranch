@@ -26,7 +26,7 @@ func TestModelQueries(t *testing.T) {
 }
 
 func TestModelMutations(t *testing.T) {
-	set := `mutation { setModel(organizationId: "ACME", provider: "anthropic", model: "%m", input: {%i}%v) { name inputPrice outputPrice default version } }`
+	set := `mutation { setModel(organizationID: "ACME", provider: "anthropic", model: "%m", input: {%i}%v) { name inputPrice outputPrice default version } }`
 	doc := func(model, input, version string) func(*orgFixture) string {
 		return withScout(strings.NewReplacer("%m", model, "%i", input, "%v", version).Replace(set))
 	}
@@ -45,18 +45,18 @@ func TestModelMutations(t *testing.T) {
 		{name: "a price past the most", viewer: olivia, document: onProvider(false, doc("b-model", `inputPrice: "1", outputPrice: "10000.01"`, "")),
 			wantCode: "BAD_USER_INPUT", wantReason: "model.price_invalid"},
 		{name: "add as a Member", viewer: maxim, document: onProvider(false, doc("b-model", priced, ", expectedVersion: 0")), wantCode: "FORBIDDEN"},
-		{name: "remove", viewer: olivia, document: onProvider(false, withScout(`mutation { removeModel(organizationId: "ACME", provider: "anthropic", model: "a-model", expectedVersion: 1) }`)),
+		{name: "remove", viewer: olivia, document: onProvider(false, withScout(`mutation { removeModel(organizationID: "ACME", provider: "anthropic", model: "a-model", expectedVersion: 1) }`)),
 			want: []string{`"removeModel":true`}},
-		{name: "remove one an agent runs on", viewer: olivia, document: onProvider(true, withScout(`mutation { removeModel(organizationId: "ACME", provider: "anthropic", model: "a-model") }`)),
+		{name: "remove one an agent runs on", viewer: olivia, document: onProvider(true, withScout(`mutation { removeModel(organizationID: "ACME", provider: "anthropic", model: "a-model") }`)),
 			wantCode: "CONFLICT", wantReason: "model.in_use"},
-		{name: "remove one not added", viewer: olivia, document: withScout(`mutation { removeModel(organizationId: "ACME", provider: "anthropic", model: "a-model") }`),
+		{name: "remove one not added", viewer: olivia, document: withScout(`mutation { removeModel(organizationID: "ACME", provider: "anthropic", model: "a-model") }`),
 			wantCode: "NOT_FOUND", wantReason: "model.not_found"},
 	})
 }
 
 func TestAgentCapMutations(t *testing.T) {
 	update := func(input string) func(*orgFixture) string {
-		return onProvider(true, withScout(`mutation { updateAgent(organizationId: "ACME", id: "SCOUT", input: {`+input+`}) { cap } }`))
+		return onProvider(true, withScout(`mutation { updateAgent(organizationID: "ACME", id: "SCOUT", input: {`+input+`}) { cap } }`))
 	}
 	runOrgCases(t, []orgCase{
 		{name: "change it", viewer: olivia, document: update(`cap: "2"`), want: []string{`"updateAgent":{"cap":"2.00"}`}},

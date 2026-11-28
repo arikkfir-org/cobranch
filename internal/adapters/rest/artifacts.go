@@ -66,7 +66,7 @@ func taskNumber(n int64) *int64 {
 
 // artifact is a as the API shows it: to a caller who may only list it, its ID, organization, title, kind and owner.
 func artifact(a artifacts.Artifact) Artifact {
-	out := Artifact{Id: a.ID, OrgId: a.OrgID, Owner: artifactPrincipal(a.Owner), Title: a.Title, Kind: ArtifactKind(a.Kind)}
+	out := Artifact{Id: a.ID, OrgID: a.OrgID, Owner: artifactPrincipal(a.Owner), Title: a.Title, Kind: ArtifactKind(a.Kind)}
 	if a.Permissions != nil {
 		out.Permissions = &a.Permissions
 	}
@@ -88,7 +88,7 @@ func artifact(a artifacts.Artifact) Artifact {
 
 // artifactVersion is ver as the API shows it, with its body and HTML only when it has them.
 func artifactVersion(ver artifacts.Version) ArtifactVersion {
-	out := ArtifactVersion{Id: ver.ID, ArtifactId: ver.ArtifactID, Number: ver.Number, MediaType: ArtifactMediaType(ver.MediaType), Size: ver.Size,
+	out := ArtifactVersion{Id: ver.ID, ArtifactID: ver.ArtifactID, Number: ver.Number, MediaType: ArtifactMediaType(ver.MediaType), Size: ver.Size,
 		Author: artifactPrincipal(ver.Author), TaskNumber: taskNumber(ver.TaskNumber), Note: ver.Note, CreatedAt: ver.CreatedAt.UTC()}
 	if ver.Body != "" {
 		out.Body = &ver.Body
@@ -100,7 +100,7 @@ func artifactVersion(ver artifacts.Version) ArtifactVersion {
 }
 
 func artifactGrant(g artifacts.Grant) ArtifactGrant {
-	return ArtifactGrant{PrincipalId: g.Principal.ID, Kind: ArtifactGrantKind(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
+	return ArtifactGrant{PrincipalID: g.Principal.ID, Kind: ArtifactGrantKind(g.Principal.Kind), DisplayName: g.Principal.DisplayName,
 		Role: ArtifactRole(g.Role)}
 }
 
@@ -200,8 +200,8 @@ func (a api) ListOrganizationArtifacts(ctx context.Context, req ListOrganization
 		return nil, err
 	}
 	f := artifacts.Filter{Kind: artifacts.Kind(orNone(req.Params.Kind)), Mine: req.Params.Mine != nil && *req.Params.Mine}
-	if req.Params.RepositoryId != nil {
-		f.RepoID = *req.Params.RepositoryId
+	if req.Params.RepositoryID != nil {
+		f.RepoID = *req.Params.RepositoryID
 	}
 	return readList(ctx, waits, func(ctx context.Context) ([]artifacts.Artifact, error) {
 		list, err := a.artifacts.ListOrganization(ctx, v, org.ID, f)
@@ -487,7 +487,7 @@ func (a api) ShareArtifact(ctx context.Context, req ShareArtifactRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	if err := a.artifacts.Share(ctx, v, org.ID, req.Id, req.Body.PrincipalId, artifacts.Role(req.Body.Role)); err != nil {
+	if err := a.artifacts.Share(ctx, v, org.ID, req.Id, req.Body.PrincipalID, artifacts.Role(req.Body.Role)); err != nil {
 		return nil, artifactFail(err, "artifact")
 	}
 	return ShareArtifact204Response{}, nil
@@ -528,7 +528,7 @@ func (a api) ShareMyArtifacts(ctx context.Context, req ShareMyArtifactsRequestOb
 	if err != nil {
 		return nil, err
 	}
-	if err := a.artifacts.ShareMine(ctx, v, req.Body.PrincipalId, artifacts.Role(req.Body.Role)); err != nil {
+	if err := a.artifacts.ShareMine(ctx, v, req.Body.PrincipalID, artifacts.Role(req.Body.Role)); err != nil {
 		return nil, artifactFail(err, "principal")
 	}
 	return ShareMyArtifacts204Response{}, nil

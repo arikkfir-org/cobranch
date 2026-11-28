@@ -78,7 +78,7 @@ Console loads no more modules: every page’s is already in.
   modules before and 0.89 s for the single page; a repository's page as its owner in 1.19 s, against 2.41 s and 1.29 s.
   At 500 ms, 1.7 s against 5.2 s and 2.1 s.
 - **The root comes from the configuration.** An operator may mount the Console at a prefix, which its route strips:
-  `consoleUrl`'s path is then the root every module and link starts from, as the pages' links already did.
+  `consoleURL`'s path is then the root every module and link starts from, as the pages' links already did.
 - **So does the release.** The configuration names the release of the server that answered (`COBRANCH_RELEASE`, which
   the chart sets to the image's tag), and the shell imports `assets/@<release>/console.js`; every module and stylesheet
   resolves from there, so one load takes them all under that path. A server serves only its own release's: while a

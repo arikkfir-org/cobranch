@@ -54,7 +54,7 @@ func TestCreateIssueAPI(t *testing.T) {
 			wantHeader: http.Header{"Location": {"/v1/orgs/acme/issues/1"}, "Etag": {`"1-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Identifier != "ACME-1" || i.Number != 1 || i.State != "todo" || i.Priority != "urgent" || i.CreatedBy == nil ||
-					i.CreatedBy.Id != f.max.User.ID || i.DescriptionHtml == nil || !strings.Contains(*i.DescriptionHtml, "<strong>Now</strong>") {
+					i.CreatedBy.Id != f.max.User.ID || i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, "<strong>Now</strong>") {
 					t.Errorf("issue = %s", body)
 				}
 			}},
@@ -77,7 +77,7 @@ func TestListIssuesAPI(t *testing.T) {
 				}](t, body)
 				list := got.Issues
 				if len(list) != 2 || list[0].Identifier != "ACME-3" || list[1].Identifier != "ACME-1" || list[1].Repository == nil ||
-					list[1].Repository.Slug != "website" || list[0].DescriptionHtml != nil || list[0].Branch != nil {
+					list[1].Repository.Slug != "website" || list[0].DescriptionHTML != nil || list[0].Branch != nil {
 					t.Errorf("issues = %s", body)
 				}
 				if got.Counts != (IssueCounts{OpenCount: 2, ClosedCount: 1}) {
@@ -126,7 +126,7 @@ func TestGetIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one, rendered, its links beside it", viewer: withIssues(maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3"),
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"1-ACME"`}, "Cache-Control": {"private, no-cache"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if i := decode[Issue](t, body); i.DescriptionHtml == nil || !strings.Contains(*i.DescriptionHtml, `href="/acme/issues/ACME-4"`) {
+				if i := decode[Issue](t, body); i.DescriptionHTML == nil || !strings.Contains(*i.DescriptionHTML, `href="/acme/issues/ACME-4"`) {
 					t.Errorf("issue = %s", body)
 				}
 			}},
@@ -142,7 +142,7 @@ func TestGetIssueAPI(t *testing.T) {
 func TestUpdateIssueAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a merge patch", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
-			body: `{"state":"in_progress","assigneeId":null,"repositoryId":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
+			body: `{"state":"in_progress","assigneeID":null,"repositoryID":null}`, header: mergePatchAt(`"1-ACME"`), wantStatus: 200,
 			wantHeader: http.Header{"Etag": {`"2-ACME"`}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.State != "in_progress" || i.Assignee != nil || i.Repository != nil || i.Title != "Show pushes" || i.Priority != "high" || i.Version != 2 {

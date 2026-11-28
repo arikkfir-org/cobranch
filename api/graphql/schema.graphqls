@@ -168,9 +168,9 @@ extend type Mutation {
   "Deletes an organization with everything it holds, and answers true; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down, and its data deleted once they are, within a day. It can't be undone. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   deleteOrganization(id: ID!, expectedVersion: Int): Boolean!
   "Invites an email to the organization with a role; takes org.members.manage and the role's permissions."
-  inviteMember(organizationId: ID!, email: String!, roleId: ID!): Invitation!
+  inviteMember(organizationID: ID!, email: String!, roleID: ID!): Invitation!
   "Cancels a pending invitation; takes org.members.manage."
-  cancelInvitation(organizationId: ID!, id: ID!): Boolean!
+  cancelInvitation(organizationID: ID!, id: ID!): Boolean!
   "Accepts an invitation to one of the viewer's verified emails, and joins the organization."
   acceptInvitation(id: ID!): Organization!
   "Declines an invitation to one of the viewer's verified emails."
@@ -178,35 +178,35 @@ extend type Mutation {
   "Asks to join an organization that accepts join requests, by slug, with a note for its managers."
   requestToJoin(slug: String!, note: String): JoinRequest!
   "Approves a pending join request with a role; takes org.members.manage and the role's permissions."
-  approveJoinRequest(organizationId: ID!, id: ID!, roleId: ID!): Boolean!
+  approveJoinRequest(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
   "Declines a pending join request; takes org.members.manage."
-  declineJoinRequest(organizationId: ID!, id: ID!): Boolean!
+  declineJoinRequest(organizationID: ID!, id: ID!): Boolean!
   "Leaves an organization. Its last Owner can't."
   leaveOrganization(id: ID!): Boolean!
   "Removes a member; takes org.members.manage and every permission of the roles they hold. Oneself is leaving."
-  removeMember(organizationId: ID!, userId: ID!): Boolean!
+  removeMember(organizationID: ID!, userID: ID!): Boolean!
   "Gives a member a role; takes org.grants.manage and every permission of the role."
-  grantRole(organizationId: ID!, userId: ID!, roleId: ID!): Boolean!
+  grantRole(organizationID: ID!, userID: ID!, roleID: ID!): Boolean!
   "Takes a role from a member; takes org.grants.manage and every permission of the role. The last Owner keeps Owner."
-  revokeRole(organizationId: ID!, userId: ID!, roleId: ID!): Boolean!
+  revokeRole(organizationID: ID!, userID: ID!, roleID: ID!): Boolean!
   "Defines a custom role; takes org.grants.manage and every permission it lists."
-  createRole(organizationId: ID!, input: RoleInput!): Role!
+  createRole(organizationID: ID!, input: RoleInput!): Role!
   "Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists."
-  updateRole(organizationId: ID!, id: ID!, input: RoleInput!): Role!
+  updateRole(organizationID: ID!, id: ID!, input: RoleInput!): Role!
   "Deletes a custom role nobody holds, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role."
-  deleteRole(organizationId: ID!, id: ID!): Boolean!
+  deleteRole(organizationID: ID!, id: ID!): Boolean!
   "Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules."
-  createApiKey(organizationId: ID!, input: ApiKeyInput!): ApiKeyCreated!
+  createAPIKey(organizationID: ID!, input: APIKeyInput!): APIKeyCreated!
   "Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage."
-  rotateApiKey(organizationId: ID!, id: ID!, input: SecretInput): ApiKeyCreated!
+  rotateAPIKey(organizationID: ID!, id: ID!, input: SecretInput): APIKeyCreated!
   "Revokes one of the key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage."
-  revokeApiKeySecret(organizationId: ID!, id: ID!, secretId: ID!): Boolean!
+  revokeAPIKeySecret(organizationID: ID!, id: ID!, secretID: ID!): Boolean!
   "Deletes an API key with its secrets and grants; takes org.principals.manage and every permission of the roles it holds."
-  deleteApiKey(organizationId: ID!, id: ID!): Boolean!
+  deleteAPIKey(organizationID: ID!, id: ID!): Boolean!
   "Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key."
-  grantApiKeyRole(organizationId: ID!, id: ID!, roleId: ID!): Boolean!
+  grantAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
   "Takes a role from an API key at the organization, under the same rules as granting it. A key's last role stays (api_key.last_role); delete the key instead."
-  revokeApiKeyRole(organizationId: ID!, id: ID!, roleId: ID!): Boolean!
+  revokeAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
 }
 
 "An organization: a slug for its URLs, a name, and its settings."
@@ -215,7 +215,7 @@ type Organization {
   slug: String!
   name: String!
   "The role everyone who joins gets: Member by default."
-  membershipRoleId: ID!
+  membershipRoleID: ID!
   "Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist."
   acceptsJoinRequests: Boolean!
   "The identity providers its members may sign in with, or null for all of the installation's."
@@ -234,24 +234,24 @@ type Organization {
   "The roles the organization grants: the built-in ones first, then its own; takes org.read."
   roles: [Role!]!
   "The API keys, with their roles and secrets, by name; takes org.read."
-  apiKeys: [ApiKey!]!
+  apiKeys: [APIKey!]!
 }
 
 "An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets."
-type ApiKey {
+type APIKey {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   name: String!
   "Who made the key; null once they are gone."
   createdByID: ID
   createdAt: Time!
   roles: [Role!]!
   "The key's secrets, oldest first, revoked and expired ones included."
-  secrets: [ApiKeySecret!]!
+  secrets: [APIKeySecret!]!
 }
 
 "One of an API key's secrets, as its manager sees it; the secret itself was shown once."
-type ApiKeySecret {
+type APIKeySecret {
   id: ID!
   "The secret's last four characters."
   hint: String!
@@ -271,17 +271,17 @@ input SecretInput {
 }
 
 "What makes an API key; its first secret's expiry as SecretInput's."
-input ApiKeyInput {
+input APIKeyInput {
   name: String!
   "The roles the key holds at the organization; at least one."
-  roleIds: [ID!]!
+  roleIDs: [ID!]!
   expiresAt: Time
   neverExpires: Boolean
 }
 
 "A key and a secret of its, which is shown here and never again."
-type ApiKeyCreated {
-  apiKey: ApiKey!
+type APIKeyCreated {
+  apiKey: APIKey!
   "The secret, to put in the script's own secret store."
   secret: String!
 }
@@ -289,7 +289,7 @@ type ApiKeyCreated {
 input OrganizationSettings {
   slug: String!
   name: String!
-  membershipRoleId: ID!
+  membershipRoleID: ID!
   acceptsJoinRequests: Boolean!
   "Null or empty lets members sign in with any of the installation's providers."
   providers: [String!]
@@ -303,7 +303,7 @@ type Role {
   permissions: [String!]!
   builtIn: Boolean!
   "The organization a custom role belongs to; null on a built-in role."
-  organizationId: ID
+  organizationID: ID
 }
 
 "A custom role's definition."
@@ -316,7 +316,7 @@ input RoleInput {
 
 "A user who belongs to an organization, with the roles they hold there."
 type Member {
-  userId: ID!
+  userID: ID!
   displayName: String!
   joinedAt: Time!
   roles: [Role!]!
@@ -325,11 +325,11 @@ type Member {
 "An invitation to an email; only a user who holds it, verified, accepts it."
 type Invitation {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   organizationSlug: String!
   organizationName: String!
   email: String!
-  roleId: ID!
+  roleID: ID!
   "The role's name; empty once a custom role it offered is gone."
   roleName: String!
   createdAt: Time!
@@ -339,10 +339,10 @@ type Invitation {
 "A user's request to join an organization, waiting for one of its member managers."
 type JoinRequest {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   organizationSlug: String!
   organizationName: String!
-  userId: ID!
+  userID: ID!
   userName: String!
   note: String!
   createdAt: Time!

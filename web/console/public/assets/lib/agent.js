@@ -12,7 +12,7 @@ import { avatar, icon } from "./icons.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
 import { go } from "./router.js";
 import { remember } from "./sidebar.js";
-import { agents as agentIds, base, me, roles } from "./state.js";
+import { agents as agentIDs, base, me, roles } from "./state.js";
 
 // micros is an amount the API writes in US dollars, such as 3.30, in millionths of a dollar, for sums and shares.
 export const micros = (amount) => Math.round(Number(amount || 0) * 1e6);
@@ -60,12 +60,12 @@ export const statusBadge = (working) => working ? quiet("Working", "ai") : quiet
 export const declaredIn = (org, a) => base + org.slug + "/" + a.repositorySlug + "/blob/main/cobranch.yaml" + (a.line ? "#L" + a.line : "");
 // worksIn says whether agent a takes a task in the repository of ID repoID, or anywhere when there is none: an
 // organization's agent works anywhere, a repository's in its repository alone, and a retired one nowhere.
-export const worksIn = (a, repoID) => !a.retiredAt && (!a.repositoryId || a.repositoryId === repoID);
+export const worksIn = (a, repoID) => !a.retiredAt && (!a.repositoryID || a.repositoryID === repoID);
 // retiredBadge is a retired agent's status (Badge/Quiet), Retired; none for one main's /cobranch.yaml declares.
 export const retiredBadge = (a) => a.retiredAt ? quiet("Retired", "neutral") : null;
 
 // whoAvatar is a principal's avatar, an agent's when the organization's agents (state.js) count it.
-export const whoAvatar = (p, size = 20) => avatar(p.displayName, agentIds.has(p.id), size);
+export const whoAvatar = (p, size = 20) => avatar(p.displayName, agentIDs.has(p.id), size);
 // agentPage is the address of an agent's page.
 export const agentPage = (org, id) => base + org.slug + "/agents/" + id;
 // taskPage is the address of a task's page, under its agent's: t's own agent's, or agent's for a task that doesn't name
@@ -156,7 +156,7 @@ export const card = (title, meta, ...body) => h("section", { class: "card" },
 
 // mayEdit is whether the viewer changes agent a: its creator does, and so does whoever manages the organization's
 // principals; nobody changes a repository's agent but its main's /cobranch.yaml.
-export const mayEdit = (a, can) => !a.repositoryId && ((a.createdBy && a.createdBy.id === me.id) || can("org.principals.manage"));
+export const mayEdit = (a, can) => !a.repositoryID && ((a.createdBy && a.createdBy.id === me.id) || can("org.principals.manage"));
 // editorPage is the address of Settings · Agents with agent a's editor open.
 export const editorPage = (org, a) => base + org.slug + "/settings/agents?" + new URLSearchParams({ agent: a.id });
 
@@ -209,7 +209,7 @@ function showName(org, a) {
 // task for a viewer who may.
 function agentHeader(org, a, can, tasks, refresh) {
   const origin = a.retiredAt ? "retired " + since(a.retiredAt) + " from " + a.repositorySlug + "'s main /cobranch.yaml"
-    : a.repositoryId ? "declared in " + a.repositorySlug + "'s main /cobranch.yaml"
+    : a.repositoryID ? "declared in " + a.repositorySlug + "'s main /cobranch.yaml"
       : a.builtIn ? "built in" : a.createdBy ? "created " + since(a.createdAt) + " by " + a.createdBy.displayName : "";
   const meta = [a.provider ? providerName(a.provider) : "", a.model || (a.retiredAt ? "" : "no model yet"), origin,
     a.description || (tasks.length ? "" : "no tasks")].filter(Boolean).join(" · ");
@@ -221,7 +221,7 @@ function agentHeader(org, a, can, tasks, refresh) {
         retiredBadge(a) || statusBadge(tasks.some(workingTask))),
       h("p", { class: "page-header-description agent-header-meta", title: meta }, meta)),
     h("div", { class: "page-header-actions" },
-      a.repositoryId ? h("a", { class: "btn", href: declaredIn(org, a), "data-nav": "" }, icon("file"), "Open /cobranch.yaml")
+      a.repositoryID ? h("a", { class: "btn", href: declaredIn(org, a), "data-nav": "" }, icon("file"), "Open /cobranch.yaml")
         : mayEdit(a, can) ? h("a", { class: "btn", href: editorPage(org, a), "data-nav": "" }, icon("pencil"), "Edit") : "", assign));
 }
 
@@ -259,9 +259,9 @@ function factsCard(a, providers, report) {
   const month = report && report.agents.find((s) => s.agent.id === a.id);
   const spentNow = month ? micros(month.spentUSD) : 0;
   const thisMonth = usd(spentNow) + (month && month.tasks ? " over " + plural(month.tasks, "task") : " · no tasks");
-  const declared = a.repositoryId ? [fact("Image", a.image || "The installation's", !!a.image),
+  const declared = a.repositoryID ? [fact("Image", a.image || "The installation's", !!a.image),
     fact("Permissions", a.permissions.length ? a.permissions.join(", ") : "None", a.permissions.length > 0)] : [];
-  return card("Agent", "", h("div", { class: "agent-facts" }, a.repositoryId ? fact("Repository", a.repositorySlug, true) : "",
+  return card("Agent", "", h("div", { class: "agent-facts" }, a.repositoryID ? fact("Repository", a.repositorySlug, true) : "",
     fact("Model", a.model || (a.retiredAt ? "None while retired" : "Not set"), !!a.model), ...declared, fact("Provider key", key, !!provider && !provider.broken && !!provider.secretName),
     fact("Secrets", secrets.length ? secrets.join(", ") : "None", secrets.length > 0), fact("Instructions", h("span", { class: "fact-row-clamp" }, a.instructions || "None")),
     fact("Acts as", "Whoever assigned the task; never more than them."),
@@ -291,7 +291,7 @@ export async function assignTask(org, list, picked, done) {
   // The repositories offered are those the agent picked works in: its own alone for a repository's agent.
   const where = () => {
     const a = list.find((x) => x.id === agent.value);
-    repo.replaceChildren(...(a && a.repositoryId ? repos.filter((r) => r.id === a.repositoryId).map((r) => h("option", { value: r.id }, r.name))
+    repo.replaceChildren(...(a && a.repositoryID ? repos.filter((r) => r.id === a.repositoryID).map((r) => h("option", { value: r.id }, r.name))
       : repoSelect(repos, "No repository").children));
   };
   agent.addEventListener("change", where);
@@ -302,8 +302,8 @@ export async function assignTask(org, list, picked, done) {
       field("Repository", selectBox(repo), "Where it works, if anywhere."), field("Branch", branch, "A branch of that repository; a new one of its own when left empty."),
       h("p", { class: "field-help" }, "The task does no more than both the agent and you may, as you are whenever it acts.")],
     submit: async () => {
-      const body = { agentId: agent.value, title: title.value, instructions: instructions.value };
-      if (repo.value) body.repositoryId = repo.value;
+      const body = { agentID: agent.value, title: title.value, instructions: instructions.value };
+      if (repo.value) body.repositoryID = repo.value;
       if (repo.value && branch.value.trim()) body.branch = branch.value.trim();
       await api("POST", "/orgs/" + org.slug + "/tasks", body);
       return done ? done() : go("/" + org.slug + "/agents/" + agent.value);
@@ -315,8 +315,8 @@ export async function assignTask(org, list, picked, done) {
 // one it already reads stays as it is.
 export async function readProviderKey(org, a, provider) {
   const p = await api("GET", "/orgs/" + org.slug + "/model-providers/" + encodeURIComponent(provider));
-  if (!p.secretId) return;
-  await api("POST", "/orgs/" + org.slug + "/secrets/" + p.secretId + "/access", { principalId: a.id })
+  if (!p.secretID) return;
+  await api("POST", "/orgs/" + org.slug + "/secrets/" + p.secretID + "/access", { principalID: a.id })
     .catch((err) => { if (err.code !== "grant.exists") throw new Error("The model is picked, but the agent may not read the provider's key: " + err.message); });
 }
 
@@ -344,8 +344,8 @@ export async function newAgent(org, can = () => false) {
         h("span", { class: "field-help" }, "Only roles whose every permission you hold. With none that sees the organization, it gets Guest, so it can talk in conversations.")),
       field("A role on a repository", h("div", { class: "agent-pair" }, selectBox(repo), selectBox(repoRole)))],
     submit: async () => {
-      const grants = picks.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => ({ roleId: c.value }));
-      if (repo.value && repoRole.value) grants.push({ roleId: repoRole.value, repositoryId: repo.value });
+      const grants = picks.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => ({ roleID: c.value }));
+      if (repo.value && repoRole.value) grants.push({ roleID: repoRole.value, repositoryID: repo.value });
       const createdAgent = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, description: description.value, instructions: instructions.value, grants });
       // Best effort: the agent is made either way, and a task that can't read the key says so in its chat.
       if (createdAgent.provider && can("org.grants.manage") && can("secrets.read")) await readProviderKey(org, createdAgent, createdAgent.provider).catch(() => {});

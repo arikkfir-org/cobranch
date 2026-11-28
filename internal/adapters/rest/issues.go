@@ -42,7 +42,7 @@ func issueOf(i issues.Issue) Issue {
 		State: IssueState(i.State), Priority: IssuePriority(i.Priority.String()), CreatedAt: i.CreatedAt.UTC(), UpdatedAt: i.UpdatedAt.UTC(),
 		Version: i.Version}
 	if i.DescriptionHTML != "" {
-		out.DescriptionHtml = &i.DescriptionHTML
+		out.DescriptionHTML = &i.DescriptionHTML
 	}
 	if i.Assignee != nil {
 		out.Assignee = &Principal{Id: i.Assignee.ID, DisplayName: i.Assignee.DisplayName}
@@ -249,14 +249,14 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 			return nil, fail(err, "issue")
 		}
 	}
-	if b.AssigneeId != nil {
-		in.AssigneeID = *b.AssigneeId
+	if b.AssigneeID != nil {
+		in.AssigneeID = *b.AssigneeID
 	}
-	if b.RepositoryId != nil {
-		in.RepositoryID = *b.RepositoryId
+	if b.RepositoryID != nil {
+		in.RepositoryID = *b.RepositoryID
 	}
-	if b.LabelIds != nil {
-		in.LabelIDs = *b.LabelIds
+	if b.LabelIDs != nil {
+		in.LabelIDs = *b.LabelIDs
 	}
 	createdIssue, err := a.issues.Create(ctx, v, org.ID, in)
 	if err != nil {
@@ -328,7 +328,7 @@ func issuePatch(b IssuePatch) (issues.Patch, error) {
 		}
 		p.Priority = &priority
 	}
-	p.AssigneeID, p.RepositoryID, p.LabelIDs = idOrClear(b.AssigneeId), idOrClear(b.RepositoryId), b.LabelIds
+	p.AssigneeID, p.RepositoryID, p.LabelIDs = idOrClear(b.AssigneeID), idOrClear(b.RepositoryID), b.LabelIDs
 	return p, nil
 }
 

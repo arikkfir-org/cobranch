@@ -18,8 +18,8 @@ const sectionHeader = (title, description) => h("header", { class: "section-head
 
 // installationProviders are the identity providers this installation signs people in with, as its Auth server lists
 // them: none when sign-in isn't set up or the server doesn't answer.
-const installationProviders = () => config.authUrl
-  ? fetch(config.authUrl + "/providers", { headers: { Accept: "application/json" } }).then((r) => r.ok ? r.json() : { providers: [] }).then((d) => d.providers || [], () => [])
+const installationProviders = () => config.authURL
+  ? fetch(config.authURL + "/providers", { headers: { Accept: "application/json" } }).then((r) => r.ok ? r.json() : { providers: [] }).then((d) => d.providers || [], () => [])
   : Promise.resolve([]);
 
 // showGeneral is how the organization is named and who may join it, a card each with its own Save, the identity
@@ -59,7 +59,7 @@ async function showGeneral(org, main, can) {
   const slug = input({ name: "slug", required: true, value: org.slug, pattern: "[a-z0-9]+(-[a-z0-9]+)*", minlength: 2, maxlength: 39, disabled: !manage });
   const issueKey = input({ name: "issueKey", required: true, value: org.issueKey, pattern: "[A-Z][A-Z0-9]{0,9}", maxlength: 10, disabled: !manage,
     oninput: (e) => { e.target.value = e.target.value.toUpperCase(); } });
-  const role = roleSelect(org.membershipRoleId);
+  const role = roleSelect(org.membershipRoleID);
   role.disabled = !manage;
   const acceptsInput = h("input", { name: "acceptsJoinRequests", type: "checkbox", checked: org.acceptsJoinRequests, disabled: !manage });
 
@@ -73,7 +73,7 @@ async function showGeneral(org, main, can) {
     sectionHeader("Membership", "Who gets in, and what they can do when they do."),
     card([h("div", { class: "general-fields" }, field("Default role", selectBox(role), "Given to everyone who joins, by invitation or request.")),
       h("div", { class: "field" }, checkbox(acceptsInput, "Anyone signed in may request to join"), h("span", { class: "field-help" }, "Anyone who manages members approves the requests, on the Members tab."))],
-    () => ({ membershipRoleId: role.value, acceptsJoinRequests: acceptsInput.checked })),
+    () => ({ membershipRoleID: role.value, acceptsJoinRequests: acceptsInput.checked })),
     ...(providers.length ? [sectionHeader("Identity providers", "How members sign in. At least one stays enabled."), providerRows(org, providers, manage, change)] : []),
     ...(manage ? [sectionHeader("Danger zone", "These cannot be undone."), dangerZone(org)] : []));
 }

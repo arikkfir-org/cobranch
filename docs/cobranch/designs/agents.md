@@ -443,7 +443,7 @@ An agent’s commits carry its own no-reply email, so the push worker maps them 
 as its work.
 
 - **Posting.** A message an agent posts shows the agent as its author, marked as an agent, and links the task it came
-  from: `chat_messages.task_id`, which the APIs show as `taskId` and `taskNumber`, and the Console as a link to the
+  from: `chat_messages.task_id`, which the APIs show as `taskID` and `taskNumber`, and the Console as a link to the
   task.
 - **Pushing.** The Git server takes a task token over HTTPS as it takes a personal token: the push is the agent's,
   checked against `repo.push` as capped, and against the merge requirements like anyone's, so an agent brings work into

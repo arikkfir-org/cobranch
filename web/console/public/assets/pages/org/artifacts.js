@@ -36,7 +36,7 @@ const listPath = (org, query) => "/" + org.slug + "/artifacts" + (query.size ? "
 async function showArtifacts(org, main) {
   const query = new URLSearchParams(location.search);
   const params = new URLSearchParams();
-  if (query.get("repository")) params.set("repositoryId", query.get("repository"));
+  if (query.get("repository")) params.set("repositoryID", query.get("repository"));
   if (query.get("kind")) params.set("kind", query.get("kind"));
   if (query.get("mine")) params.set("mine", "true");
   const paths = ["/orgs/" + org.slug + "/artifacts" + (params.size ? "?" + params : ""), "/orgs/" + org.slug + "/repos"];

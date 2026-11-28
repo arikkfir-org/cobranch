@@ -428,7 +428,7 @@ origins only, and cookie sessions can only send mutations as JSON bodies, which 
 ![A caller never learns that an object it cannot see exists](architecture/errors.svg)
 
 - **REST** answers with problem details (RFC 9457, `application/problem+json`): `type`, `title`, `status`, `detail`, a
-  stable `code` such as `branch.not_found`, and the `requestId`. A validation error lists each field with its own code.
+  stable `code` such as `branch.not_found`, and the `requestID`. A validation error lists each field with its own code.
   A rate limit is `429` with `Retry-After`.
 - **GraphQL** puts the same `code` in each error's `extensions`. The codes are defined once in the service layer, and
   the SDKs expose them as constants.

@@ -28,7 +28,7 @@ export async function secretsSections(org, path, grants, fail, repos, actions, {
   const access = readsOf.map((r) => r.data.access);
   const ifMatch = (s) => ({ "If-Match": '"' + s.version + '"' });
   const kinds = { api_key: "API key", job: "Job", agent: "Agent" };
-  const names = new Map([...members.map((m) => [m.userId, m.displayName]), ...agents.map((a) => [a.id, a.name + " (agent)"]), ...keys.map((k) => [k.id, k.name + " (API key)"])]);
+  const names = new Map([...members.map((m) => [m.userID, m.displayName]), ...agents.map((a) => [a.id, a.name + " (agent)"]), ...keys.map((k) => [k.id, k.name + " (API key)"])]);
   const add = h("button", { class: "btn btn-primary", type: "button", onclick: () => addSecret(path) }, icon("plus"), "Add secret");
   if (actions) actions.replaceChildren(add);
   const ghost = (label, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick }, label);
@@ -80,22 +80,22 @@ function changeSecret(item, s, ifMatch, who, fail) {
   const readers = [];
   if (who) {
     const { access, members, keys, agents, jobs } = who;
-    principal = h("select", { name: "principalId" }, h("option", { value: "" }, "Nobody more"),
-      jobs.length ? h("optgroup", { label: "Jobs" }, jobs.map((j) => h("option", { value: j.principalId }, j.repo.slug + " / " + j.displayName))) : null,
-      h("optgroup", { label: "Members" }, members.map((m) => h("option", { value: m.userId }, m.displayName))),
+    principal = h("select", { name: "principalID" }, h("option", { value: "" }, "Nobody more"),
+      jobs.length ? h("optgroup", { label: "Jobs" }, jobs.map((j) => h("option", { value: j.principalID }, j.repo.slug + " / " + j.displayName))) : null,
+      h("optgroup", { label: "Members" }, members.map((m) => h("option", { value: m.userID }, m.displayName))),
       keys.length ? h("optgroup", { label: "API keys" }, keys.map((k) => h("option", { value: k.id }, k.name))) : null,
       agents.length ? h("optgroup", { label: "Agents" }, agents.map((a) => h("option", { value: a.id }, a.name))) : null);
     readers.push(h("div", { class: "field" }, h("span", { class: "field-label" }, "Readable by"),
       access.length ? access.map((a) => h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, a.displayName)),
         h("div", { class: "card-row-actions" }, h("button", { class: "btn btn-ghost btn-sm", type: "button",
-          onclick: (e) => api("DELETE", item + "/access/" + a.principalId).then(() => e.target.closest(".card-row").remove()).catch(fail) }, "Revoke"))))
+          onclick: (e) => api("DELETE", item + "/access/" + a.principalID).then(() => e.target.closest(".card-row").remove()).catch(fail) }, "Revoke"))))
         : h("span", { class: "field-help" }, "Nobody on this secret alone; those who read every secret here, by a role, read it too.")),
     field("Grant to", selectBox(principal), "Secret reader on this secret alone. Only a secret you may read yourself."));
   }
   openDialog({ title: "Change " + s.name, action: "Save", body: [field("Name", name), field("New value", value), ...readers],
     submit: async () => {
       await api("PUT", item, { name: name.value, value: value.value || undefined }, ifMatch);
-      if (principal && principal.value) await api("POST", item + "/access", { principalId: principal.value });
+      if (principal && principal.value) await api("POST", item + "/access", { principalID: principal.value });
       await render();
     } });
 }

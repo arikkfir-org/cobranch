@@ -215,7 +215,7 @@ their versions and the grants on them.
 
 | REST | Does | Takes |
 | --- | --- | --- |
-| `GET /orgs/{org}/artifacts` | The organization's artifacts the viewer may list or read, newest change first; `kind`, `repositoryId` and `mine` filter | `org.read`; `artifacts.list` or `artifacts.read` on each |
+| `GET /orgs/{org}/artifacts` | The organization's artifacts the viewer may list or read, newest change first; `kind`, `repositoryID` and `mine` filter | `org.read`; `artifacts.list` or `artifacts.read` on each |
 | `POST /orgs/{org}/artifacts` | Creates one attached to no repository, with its first version: `id`, `title`, `summary`, `kind`, `organizationAccess`, `mediaType`, `body`, `note` | `org.read` |
 | `GET /orgs/{org}/repos/{repo}/artifacts` | The artifacts attached to the repository that the viewer may list or read, newest change first; `kind` filters | `repo.read`; `artifacts.list` or `artifacts.read` on each |
 | `POST /orgs/{org}/repos/{repo}/artifacts` | Creates one attached to the repository: the same fields, `repositoryAccess` and `branch` too | `artifacts.create` on the repository |
@@ -229,7 +229,7 @@ their versions and the grants on them.
 | `GET`, `POST /me/artifact-access`, `DELETE …/{principal}` | Who lists or reads all of the viewer's artifacts; grants Artifact lister or viewer on oneself, and takes it back | Signed in as a user |
 
 - **Cards.** A chat message, in REST and GraphQL, carries `artifact`, the ID, title and kind of the artifact it names,
-  and a message posted or a thread started takes `artifactId`: an artifact of the organization the poster reads, or 400
+  and a message posted or a thread started takes `artifactID`: an artifact of the organization the poster reads, or 400
   `message.artifact_invalid`. Deleting the artifact leaves its messages without cards.
 - **One artifact, one address.** An artifact is addressed under its organization by its ID, as a secret is, so someone
   it is shared with who can't read its repository still opens it, and one attached to no repository has an address too.

@@ -32,16 +32,16 @@ async function showAccess(org, repo, path, manage, fail, follow) {
   const answer = await readTagged(path + "/access");
   const access = answer.data.access;
   follow(path + "/access", answer.tag);
-  const through = (g) => g.through === "repository" ? "Direct" : org.name + " · " + (g.role.id === org.membershipRoleId ? "default role" : g.role.name);
+  const through = (g) => g.through === "repository" ? "Direct" : org.name + " · " + (g.role.id === org.membershipRoleID ? "default role" : g.role.name);
   const revoke = (a, g) => h("button", { class: "btn btn-ghost btn-sm", type: "button",
-    onclick: () => api("DELETE", path + "/access/" + a.principalId + "/roles/" + g.role.id).then(render).catch(fail) }, "Revoke");
+    onclick: () => api("DELETE", path + "/access/" + a.principalID + "/roles/" + g.role.id).then(render).catch(fail) }, "Revoke");
   const row = (a, g) => h("tr", {},
-    h("td", {}, a.kind === "agent" ? h("a", { class: "cell-person", href: base + org.slug + "/agents/" + a.principalId, "data-nav": "" }, whoAvatar(a), a.displayName)
+    h("td", {}, a.kind === "agent" ? h("a", { class: "cell-person", href: base + org.slug + "/agents/" + a.principalID, "data-nav": "" }, whoAvatar(a), a.displayName)
       : h("span", { class: "cell-person" }, whoAvatar(a), a.displayName)),
     h("td", {}, g.role.name),
     h("td", { class: g.through === "repository" ? null : "cell-muted" }, through(g)),
     h("td", { class: "cell-muted", title: g.since ? new Date(g.since).toLocaleString() : null }, g.since ? since(g.since) : ""),
-    h("td", { class: "cell-actions" }, manage && g.through === "repository" && a.principalId !== me.id ? revoke(a, g) : null));
+    h("td", { class: "cell-actions" }, manage && g.through === "repository" && a.principalID !== me.id ? revoke(a, g) : null));
   const grant = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => grantRole(org, path) }, icon("plus"), "Grant role") : null;
   return [
     sectionHeader("Access", "Who holds this repository's roles: granted here, or through a role at " + org.name + ", which changes on its Members page.", grant),
@@ -61,14 +61,14 @@ async function grantRole(org, path) {
     // A repository's agent holds no role but Secret reader, and only on its own repository; a retired one, none.
     api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents.filter((a) => !a.retiredAt && (!a.repositorySlug || path.endsWith("/repos/" + a.repositorySlug)))),
   ]);
-  const who = h("select", { name: "principalId", required: true },
-    h("optgroup", { label: "Members" }, members.map((m) => h("option", { value: m.userId }, m.displayName))),
+  const who = h("select", { name: "principalID", required: true },
+    h("optgroup", { label: "Members" }, members.map((m) => h("option", { value: m.userID }, m.displayName))),
     keys.length ? h("optgroup", { label: "API keys" }, keys.map((k) => h("option", { value: k.id }, k.name))) : null,
     agents.length ? h("optgroup", { label: "Agents" }, agents.map((a) => h("option", { value: a.id }, a.name))) : null);
-  const role = h("select", { name: "roleId", required: true }, roles.map((r) => h("option", { value: r.id }, r.name)));
+  const role = h("select", { name: "roleID", required: true }, roles.map((r) => h("option", { value: r.id }, r.name)));
   openDialog({ title: "Grant a role", action: "Grant",
     body: [h("p", {}, "A grant made here is direct: it shows under Access and is revoked there."),
       field("Who", selectBox(who), "A member, API key or agent of " + org.name),
       field("Role", selectBox(role), "Only roles whose every permission you hold on this repository yourself.")],
-    submit: () => api("POST", path + "/access/" + who.value + "/roles", { roleId: role.value }).then(render) });
+    submit: () => api("POST", path + "/access/" + who.value + "/roles", { roleID: role.value }).then(render) });
 }

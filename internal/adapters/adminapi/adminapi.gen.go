@@ -123,7 +123,7 @@ type Email struct {
 // Entry An administrator's entry into an organization, whose Owner they now are.
 type Entry struct {
 	Name   string             `json:"name"`
-	OrgId  openapi_types.UUID `json:"orgId"`
+	OrgID  openapi_types.UUID `json:"orgID"`
 	Reason string             `json:"reason"`
 
 	// Slug The organization's current slug, its Console path.
@@ -142,7 +142,7 @@ type Me struct {
 
 // NewProvider An identity provider to add, at an issuer or a preset, one of the two.
 type NewProvider struct {
-	ClientId string `json:"clientId"`
+	ClientID string `json:"clientID"`
 
 	// ClientSecret Written once, sealed, never shown again.
 	ClientSecret string `json:"clientSecret"`
@@ -197,7 +197,7 @@ type OrganizationLimits struct {
 	// GitData One of an organization's limits, 0 capping nothing; Git data's in bytes.
 	GitData OrganizationLimit  `json:"gitData"`
 	Name    string             `json:"name"`
-	OrgId   openapi_types.UUID `json:"orgId"`
+	OrgID   openapi_types.UUID `json:"orgID"`
 
 	// Repositories One of an organization's limits, 0 capping nothing; Git data's in bytes.
 	Repositories OrganizationLimit `json:"repositories"`
@@ -225,8 +225,8 @@ type Problem struct {
 	// Detail What went wrong with this request.
 	Detail *string `json:"detail,omitempty"`
 
-	// RequestId The request's ID, which the response's X-Request-Id header names too.
-	RequestId string `json:"requestId"`
+	// RequestID The request's ID, which the response's X-Request-Id header names too.
+	RequestID string `json:"requestID"`
 
 	// Status The HTTP status code.
 	Status int `json:"status"`
@@ -240,7 +240,7 @@ type Problem struct {
 
 // Provider An identity provider, never with its client secret.
 type Provider struct {
-	ClientId string `json:"clientId"`
+	ClientID string `json:"clientID"`
 
 	// CreatedAt When an administrator added it; absent for the values'.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -275,7 +275,7 @@ type ProviderSource string
 
 // ProviderChange What to change of a provider; what it leaves out stays as it is. Naming an issuer drops the preset, and the other way round.
 type ProviderChange struct {
-	ClientId *string `json:"clientId,omitempty"`
+	ClientID *string `json:"clientID,omitempty"`
 
 	// ClientSecret A new client secret, sealed, never shown again.
 	ClientSecret *string               `json:"clientSecret,omitempty"`

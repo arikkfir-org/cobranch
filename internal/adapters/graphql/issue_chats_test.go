@@ -11,13 +11,13 @@ import (
 // withIssue creates Acme's first issue, ACME-1, whose chat the fixture's chats' store knows.
 func withIssue(t *testing.T, f *orgFixture) {
 	t.Helper()
-	if body := f.query(&f.olivia, `mutation { createIssue(organizationId: "`+f.acme.ID.String()+`", input: {title: "Safari"}) { identifier } }`); !strings.Contains(body, `"ACME-1"`) {
+	if body := f.query(&f.olivia, `mutation { createIssue(organizationID: "`+f.acme.ID.String()+`", input: {title: "Safari"}) { identifier } }`); !strings.Contains(body, `"ACME-1"`) {
 		t.Fatal(body)
 	}
 }
 
 func TestIssueChats(t *testing.T) {
-	const target = `organizationId: "{org}", number: 1`
+	const target = `organizationID: "{org}", number: 1`
 	const chat = `{ organization(slug: "acme") { issue(number: 1) { chat { updatesCursor nextCursor threads { id anchor { path } resolvedBy { displayName } messages { body deletedBy { displayName } } } } } } }`
 	steps := []chatStep{
 		{name: "a Member comments", viewer: maxim,
@@ -44,7 +44,7 @@ func TestIssueChats(t *testing.T) {
 		{name: "an outsider finds no issue", viewer: nia,
 			document: `mutation { startIssueChatThread(` + target + `, input: {body: "Hi"}) { id } }`, wantCode: notFound, wantReason: "issue.not_found"},
 		{name: "no such issue", viewer: maxim,
-			document: `mutation { startIssueChatThread(organizationId: "{org}", number: 2, input: {body: "Hi"}) { id } }`, wantCode: notFound, wantReason: "issue.not_found"},
+			document: `mutation { startIssueChatThread(organizationID: "{org}", number: 2, input: {body: "Hi"}) { id } }`, wantCode: notFound, wantReason: "issue.not_found"},
 	}
 	f := newOrgFixture()
 	withIssue(t, f)
@@ -68,8 +68,8 @@ func TestIssueChatUpdatesSubscription(t *testing.T) {
 	defer func() { _ = conn.CloseNow() }() // the test is done with it
 	c := &wsClient{t: t, ctx: ctx, conn: conn}
 	org := f.acme.ID.String()
-	c.subscribe(`subscription { issueChatUpdates(organizationId: "` + org + `", number: 1, updatesCursor: "0") { cursor kind message { body } } }`)
-	if body := f.query(&f.olivia, `mutation { startIssueChatThread(organizationId: "`+org+`", number: 1, input: {body: "Hello"}) { id } }`); strings.Contains(body, `"errors"`) {
+	c.subscribe(`subscription { issueChatUpdates(organizationID: "` + org + `", number: 1, updatesCursor: "0") { cursor kind message { body } } }`)
+	if body := f.query(&f.olivia, `mutation { startIssueChatThread(organizationID: "`+org+`", number: 1, input: {body: "Hello"}) { id } }`); strings.Contains(body, `"errors"`) {
 		t.Fatal(body)
 	}
 	subj, err := f.chatStore.Issue(ctx, f.acme.ID, 1)

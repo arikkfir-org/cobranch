@@ -10,7 +10,7 @@ import { roles } from "../../../lib/state.js";
 
 export const tab = { label: "API keys", order: 30 };
 export const view = "organization.api-keys";
-export default ({ org, main, can, actions }) => showApiKeys(org, main, can, actions);
+export default ({ org, main, can, actions }) => showAPIKeys(org, main, can, actions);
 
 // expiryPicker chooses when a new secret stops working: in a year (the default), never, or on a date.
 function expiryPicker() {
@@ -27,18 +27,18 @@ const live = (s) => !s.revokedAt && !(s.expiresAt && new Date(s.expiresAt) <= Da
 // newest is the latest of the times at picks from a key's secrets, or null when none has one.
 const newest = (k, at) => k.secrets.map(at).filter(Boolean).sort().pop() || null;
 
-// showApiKeys lists the organization's API keys, each with its roles, when it was made and last used, and, for a viewer
+// showAPIKeys lists the organization's API keys, each with its roles, when it was made and last used, and, for a viewer
 // with org.principals.manage, Rotate and Revoke, or Delete once no secret of it works; with org.grants.manage too, a
 // working key's roles change from its row, as a member's do, keeping at least one. made is a key just made or
 // rotated, whose secret this draw shows once, as the API never shows it again, and failed what went wrong when the
 // change of roles that drew it failed. It follows the keys while it shows, and draws itself again once they change,
 // here or elsewhere, still showing made.
-async function showApiKeys(org, main, can, actions, newKey = null, failureMessage = null) {
+async function showAPIKeys(org, main, can, actions, newKey = null, failureMessage = null) {
   const manage = can("org.principals.manage");
   const grants = manage && can("org.grants.manage");
   const error = failure();
   if (failureMessage) error.fail(failureMessage);
-  const refresh = (createdKey) => showApiKeys(org, main, can, actions, createdKey || null);
+  const refresh = (createdKey) => showAPIKeys(org, main, can, actions, createdKey || null);
   // saveRoles changes a key's roles, then draws the page again with what was saved and what failed, if anything, and
   // answers once it has; the page doesn't follow its keys meanwhile, as a draw then would replace the banner the
   // failure shows on.
@@ -46,7 +46,7 @@ async function showApiKeys(org, main, can, actions, newKey = null, failureMessag
   const still = () => error.el.isConnected && !saving;
   const saveRoles = (call) => {
     saving = true;
-    return call.then(() => null, (err) => err).then((err) => showApiKeys(org, main, can, actions, null, err)).catch(error.fail);
+    return call.then(() => null, (err) => err).then((err) => showAPIKeys(org, main, can, actions, null, err)).catch(error.fail);
   };
   const path = "/orgs/" + org.slug + "/api-keys";
   const list = await readTagged(path);
@@ -63,7 +63,7 @@ async function showApiKeys(org, main, can, actions, newKey = null, failureMessag
       h("td", { class: "cell-two-lines" }, h("span", {}, k.name), hint ? h("code", {}, "cbk_…" + hint) : null),
       h("td", {}, keyGone ? h("span", { class: "tag" }, revokedAt ? "Revoked" : "Expired")
         : grants ? rolesMenu(k.roles, "The roles " + k.name + " holds", (grantedRoles, revokedRoles) =>
-          saveRoles(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path + "/" + k.id + "/roles", { roleId: r.id }), (r) => api("DELETE", path + "/" + k.id + "/roles/" + r.id))), true)
+          saveRoles(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path + "/" + k.id + "/roles", { roleID: r.id }), (r) => api("DELETE", path + "/" + k.id + "/roles/" + r.id))), true)
           : k.roles.length ? k.roles.map((r) => h("span", { class: "tag tone-info" }, r.name)) : h("span", { class: "cell-muted" }, "No role")),
       h("td", { class: "cell-muted" }, when(k.createdAt)),
       h("td", { class: "cell-muted" }, keyGone ? (revokedAt ? "revoked " + ago(revokedAt) : "expired " + ago(newest(k, (s) => s.expiresAt))) : usedAt ? ago(usedAt) : "never"),
@@ -92,7 +92,7 @@ async function showApiKeys(org, main, can, actions, newKey = null, failureMessag
     ...(keys.length ? [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), countLabel), table, none]
       : [h("div", { class: "card" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("key-round")), h("h2", { class: "empty-title" }, "No API keys yet"),
         h("p", { class: "empty-description" }, "Make a key for a script that calls " + org.name + "'s API as itself.")))]));
-  followLists([[path, list.tag]], still, () => drawAgain(() => showApiKeys(org, main, can, actions, newKey), still));
+  followLists([[path, list.tag]], still, () => drawAgain(() => showAPIKeys(org, main, can, actions, newKey), still));
 }
 
 // reveal announces a key just made or rotated in a Card (Tone=Success) with its secret in a Copy field, as the API
@@ -115,7 +115,7 @@ function makeKey(path, refresh) {
   openDialog({ title: "Make a key", action: "Make the key",
     body: [field("Name", name), h("div", { class: "field" }, h("span", { class: "field-label" }, "Roles"), h("span", { class: "field-help" }, "Only roles whose every permission you hold here yourself."),
       picks.map((box, i) => checkbox(box, roles[i].name))), expiry.el],
-    submit: () => api("POST", path, { name: name.value, roleIds: picks.filter((c) => c.checked).map((c) => c.value), ...expiry.value() }).then(refresh) });
+    submit: () => api("POST", path, { name: name.value, roleIDs: picks.filter((c) => c.checked).map((c) => c.value), ...expiry.value() }).then(refresh) });
   name.focus();
 }
 

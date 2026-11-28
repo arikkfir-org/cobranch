@@ -30,7 +30,7 @@ func TestViewedFilesQuery(t *testing.T) {
 func TestUpdateViewedFilesMutation(t *testing.T) {
 	update := func(branch, files, expected string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			args := `repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `", files: ` + files
+			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `", files: ` + files
 			if expected != "" {
 				args += `, expectedETag: "` + expected + `"`
 			}

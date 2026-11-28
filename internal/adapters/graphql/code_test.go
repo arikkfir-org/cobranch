@@ -166,7 +166,7 @@ func failingFor(err error) func(*orgFixture) *auth.Authentication {
 func TestMergeMutation(t *testing.T) {
 	merge := func(branch, input string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			args := `repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `"`
+			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `"`
 			if input != "" {
 				args += ", input: " + input
 			}
@@ -201,7 +201,7 @@ func TestMergeMutation(t *testing.T) {
 func TestDeleteBranchMutation(t *testing.T) {
 	deleteBranch := func(branch, expected string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			args := `repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `"`
+			args := `repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `"`
 			if expected != "" {
 				args += `, expectedHead: "` + expected + `"`
 			}

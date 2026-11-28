@@ -317,7 +317,7 @@ func (s *Service) assignee(ctx context.Context, orgID, id uuid.UUID) (*Principal
 	}
 	p, err := s.store.Assignee(ctx, orgID, id)
 	if errors.Is(err, ErrNotFound) {
-		return nil, &orgs.ValidationError{Field: "assigneeId", Code: "assignee.invalid", Message: "not a member or an agent of this organization"}
+		return nil, &orgs.ValidationError{Field: "assigneeID", Code: "assignee.invalid", Message: "not a member or an agent of this organization"}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("finding the assignee: %w", err)
@@ -331,7 +331,7 @@ func (s *Service) repository(ctx context.Context, v Viewer, orgID, id uuid.UUID)
 	if id == uuid.Nil {
 		return nil, nil
 	}
-	invalid := &orgs.ValidationError{Field: "repositoryId", Code: "repository.invalid", Message: "not a repository of this organization that you read"}
+	invalid := &orgs.ValidationError{Field: "repositoryID", Code: "repository.invalid", Message: "not a repository of this organization that you read"}
 	r, err := s.store.Repository(ctx, orgID, id)
 	if errors.Is(err, ErrNotFound) {
 		return nil, invalid

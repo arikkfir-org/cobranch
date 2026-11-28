@@ -28,34 +28,34 @@ func TestAPIKeysAPI(t *testing.T) {
 	member := auth.RoleMember.String()
 	keyPath := func(f *orgFixture) string { return "/v1/orgs/acme/api-keys/" + f.withKey().ID.String() }
 	runOrgCases(t, []orgCase{
-		{name: "make a key", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":["` + member + `"]}`, wantStatus: 201,
+		{name: "make a key", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["` + member + `"]}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
-				got := decode[ApiKeyCreated](t, body)
-				if got.ApiKey.Name != "Deploy" || got.ApiKey.OrgId != f.acme.ID || got.ApiKey.CreatedByID == nil || len(got.ApiKey.Roles) != 1 || got.ApiKey.Roles[0].Name != "Member" ||
+				got := decode[APIKeyCreated](t, body)
+				if got.ApiKey.Name != "Deploy" || got.ApiKey.OrgID != f.acme.ID || got.ApiKey.CreatedByID == nil || len(got.ApiKey.Roles) != 1 || got.ApiKey.Roles[0].Name != "Member" ||
 					len(got.ApiKey.Secrets) != 1 || got.ApiKey.Secrets[0].ExpiresAt == nil || !strings.HasPrefix(got.Secret, "cbk_") || got.ApiKey.Secrets[0].Hint != got.Secret[len(got.Secret)-4:] {
 					t.Errorf("created = %s", body)
 				}
 			}},
-		{name: "make a key that never expires", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":["` + member + `"],"neverExpires":true}`, wantStatus: 201,
+		{name: "make a key that never expires", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["` + member + `"],"neverExpires":true}`, wantStatus: 201,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[ApiKeyCreated](t, body); got.ApiKey.Secrets[0].ExpiresAt != nil {
+				if got := decode[APIKeyCreated](t, body); got.ApiKey.Secrets[0].ExpiresAt != nil {
 					t.Errorf("created = %s, want no end", body)
 				}
 			}},
-		{name: "make a key as a Member", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":["` + member + `"]}`, wantStatus: 403, wantCode: "auth.forbidden"},
-		{name: "make a key without roles", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":[]}`, wantStatus: 400, wantCode: "api_key.roles_invalid"},
-		{name: "make a key with a role that isn't", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":["00000000-0000-7000-8000-00000000ffff"]}`, wantStatus: 400, wantCode: "role.invalid"},
-		{name: "make a key with an end that passed", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":["` + member + `"],"expiresAt":"2020-01-01T00:00:00Z"}`, wantStatus: 400, wantCode: "api_key.expiry_invalid"},
+		{name: "make a key as a Member", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["` + member + `"]}`, wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "make a key without roles", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":[]}`, wantStatus: 400, wantCode: "api_key.roles_invalid"},
+		{name: "make a key with a role that isn't", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["00000000-0000-7000-8000-00000000ffff"]}`, wantStatus: 400, wantCode: "role.invalid"},
+		{name: "make a key with an end that passed", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["` + member + `"],"expiresAt":"2020-01-01T00:00:00Z"}`, wantStatus: 400, wantCode: "api_key.expiry_invalid"},
 		{name: "list keys", viewer: maxim, method: "GET", path: func(f *orgFixture) string { f.withKey(); return "/v1/orgs/acme/api-keys" }, wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[struct{ APIKeys []ApiKey }](t, body); len(got.APIKeys) != 1 || got.APIKeys[0].Name != "Deploy" || len(got.APIKeys[0].Secrets) != 1 || got.APIKeys[0].Secrets[0].Hint != "zzzz" {
+				if got := decode[struct{ APIKeys []APIKey }](t, body); len(got.APIKeys) != 1 || got.APIKeys[0].Name != "Deploy" || len(got.APIKeys[0].Secrets) != 1 || got.APIKeys[0].Secrets[0].Hint != "zzzz" {
 					t.Errorf("keys = %s", body)
 				}
 			}},
 		{name: "list keys from outside", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/api-keys"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "rotate", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/secrets" }, body: `{"neverExpires":true}`, wantStatus: 201,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[ApiKeyCreated](t, body); len(got.ApiKey.Secrets) != 2 || got.ApiKey.Secrets[1].ExpiresAt != nil || !strings.HasPrefix(got.Secret, "cbk_") {
+				if got := decode[APIKeyCreated](t, body); len(got.ApiKey.Secrets) != 2 || got.ApiKey.Secrets[1].ExpiresAt != nil || !strings.HasPrefix(got.Secret, "cbk_") {
 					t.Errorf("rotated = %s", body)
 				}
 			}},
@@ -82,7 +82,7 @@ func TestAPIKeyRolesAPI(t *testing.T) {
 	member, owner := auth.RoleMember.String(), auth.RoleOwner.String()
 	keyPath := func(f *orgFixture) string { return "/v1/orgs/acme/api-keys/" + f.withKey().ID.String() }
 	runOrgCases(t, []orgCase{
-		{name: "grant a key a role", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleId":"` + owner + `"}`, wantStatus: 204,
+		{name: "grant a key a role", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleID":"` + owner + `"}`, wantStatus: 204,
 			check: func(t *testing.T, f *orgFixture, _ []byte) {
 				for _, k := range f.store.Keys {
 					if len(k.Roles) != 2 || k.Roles[1].ID != auth.RoleOwner {
@@ -90,10 +90,10 @@ func TestAPIKeyRolesAPI(t *testing.T) {
 					}
 				}
 			}},
-		{name: "grant a key a role it holds", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleId":"` + member + `"}`, wantStatus: 409, wantCode: "grant.exists"},
-		{name: "grant a key a role as a Member", viewer: maxim, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleId":"` + owner + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
-		{name: "grant a key a role that isn't", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleId":"00000000-0000-7000-8000-00000000ffff"}`, wantStatus: 400, wantCode: "role.invalid"},
-		{name: "grant a role to a key that isn't", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys/00000000-0000-7000-8000-00000000ffff/roles"), body: `{"roleId":"` + owner + `"}`, wantStatus: 404, wantCode: "api_key.not_found"},
+		{name: "grant a key a role it holds", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleID":"` + member + `"}`, wantStatus: 409, wantCode: "grant.exists"},
+		{name: "grant a key a role as a Member", viewer: maxim, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleID":"` + owner + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "grant a key a role that isn't", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/roles" }, body: `{"roleID":"00000000-0000-7000-8000-00000000ffff"}`, wantStatus: 400, wantCode: "role.invalid"},
+		{name: "grant a role to a key that isn't", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys/00000000-0000-7000-8000-00000000ffff/roles"), body: `{"roleID":"` + owner + `"}`, wantStatus: 404, wantCode: "api_key.not_found"},
 		{name: "revoke one of a key's roles", viewer: olivia, method: "DELETE", path: func(f *orgFixture) string {
 			key := f.withKey()
 			f.store.AddKey(key, auth.RoleGuest)
@@ -116,8 +116,8 @@ func TestAPIKeyViewer(t *testing.T) {
 			}},
 		{name: "a key may not change keys' roles", viewer: asKey, method: "POST", path: func(f *orgFixture) string {
 			return "/v1/orgs/acme/api-keys/" + f.withKey().ID.String() + "/roles"
-		}, body: `{"roleId":"` + auth.RoleGuest.String() + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
-		{name: "a key may not make keys", viewer: asKey, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Other","roleIds":["` + member + `"]}`, wantStatus: 403, wantCode: "auth.forbidden"},
+		}, body: `{"roleID":"` + auth.RoleGuest.String() + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "a key may not make keys", viewer: asKey, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Other","roleIDs":["` + member + `"]}`, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "a key has no sessions", viewer: asKey, method: "GET", path: fixed("/v1/me"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[User](t, body); got.DisplayName != "Deploy" || len(got.Emails) != 0 {

@@ -29,7 +29,7 @@ type Sessions interface {
 
 // problem is a Problem for the request ctx belongs to.
 func problem(ctx context.Context, status int, code, detail string) Problem {
-	p := Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Code: code, RequestId: server.RequestID(ctx)}
+	p := Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Code: code, RequestID: server.RequestID(ctx)}
 	if detail != "" {
 		p.Detail = &detail
 	}

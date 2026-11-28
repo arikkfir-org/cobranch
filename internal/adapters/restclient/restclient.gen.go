@@ -300,7 +300,7 @@ func (e TreeEntryKind) Valid() bool {
 	}
 }
 
-// Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgId, title, kind, owner and permissions.
+// Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
 type Artifact struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
@@ -324,7 +324,7 @@ type Artifact struct {
 
 	// MediaType The format a version is written in.
 	MediaType *ArtifactMediaType `json:"mediaType,omitempty"`
-	OrgId     openapi_types.UUID `json:"orgId"`
+	OrgID     openapi_types.UUID `json:"orgID"`
 
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
@@ -374,7 +374,7 @@ type ArtifactRepository struct {
 
 // ArtifactVersion A version of an artifact, which never changes.
 type ArtifactVersion struct {
-	ArtifactId openapi_types.UUID `json:"artifactId"`
+	ArtifactID openapi_types.UUID `json:"artifactID"`
 
 	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Author *Principal `json:"author,omitempty"`
@@ -429,8 +429,8 @@ type ChatMessage struct {
 	// AskedAgent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	AskedAgent *Principal `json:"askedAgent,omitempty"`
 
-	// AskedTaskId The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
-	AskedTaskId *openapi_types.UUID `json:"askedTaskId,omitempty"`
+	// AskedTaskID The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
+	AskedTaskID *openapi_types.UUID `json:"askedTaskID,omitempty"`
 
 	// AskedTaskNumber That task's number in its organization.
 	AskedTaskNumber *int64 `json:"askedTaskNumber,omitempty"`
@@ -455,8 +455,8 @@ type ChatMessage struct {
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// TaskId The task of the agent that posted it; absent for a person's message, and once the task is deleted.
-	TaskId *openapi_types.UUID `json:"taskId,omitempty"`
+	// TaskID The task of the agent that posted it; absent for a person's message, and once the task is deleted.
+	TaskID *openapi_types.UUID `json:"taskID,omitempty"`
 
 	// TaskNumber That task's number in its organization.
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
@@ -468,8 +468,8 @@ type ChatMessage struct {
 
 // ChatMessageInput A message to post.
 type ChatMessageInput struct {
-	// ArtifactId An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
-	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
+	// ArtifactID An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
+	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
 	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
@@ -500,8 +500,8 @@ type ChatThread struct {
 	// ResolvedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	ResolvedBy *Principal `json:"resolvedBy,omitempty"`
 
-	// ReviewId The review the thread is a comment of, which opened it; absent for a thread started in the chat, and once its review is gone.
-	ReviewId *openapi_types.UUID `json:"reviewId,omitempty"`
+	// ReviewID The review the thread is a comment of, which opened it; absent for a thread started in the chat, and once its review is gone.
+	ReviewID *openapi_types.UUID `json:"reviewID,omitempty"`
 
 	// StartedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	StartedBy *Principal `json:"startedBy,omitempty"`
@@ -515,8 +515,8 @@ type ChatThreadInput struct {
 	// Anchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
 	Anchor *ChatAnchor `json:"anchor,omitempty"`
 
-	// ArtifactId An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
-	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
+	// ArtifactID An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
+	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
 	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
@@ -682,7 +682,7 @@ type MyTask struct {
 	// AgentInstructions The standing instructions, in Markdown, of the task's agent; empty for none.
 	AgentInstructions string `json:"agentInstructions"`
 
-	// Conversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names.
+	// Conversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 	Conversation *MyTaskConversation `json:"conversation,omitempty"`
 
 	// IssueKey The key of the organization's issues, which with issueNumber names the issue the task works on, such as ACME in ACME-42; absent for none.
@@ -696,9 +696,9 @@ type MyTask struct {
 	Task Task `json:"task"`
 }
 
-// MyTaskConversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names.
+// MyTaskConversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 type MyTaskConversation struct {
-	AgentId        *openapi_types.UUID `json:"agentId,omitempty"`
+	AgentID        *openapi_types.UUID `json:"agentID,omitempty"`
 	RepositorySlug *string             `json:"repositorySlug,omitempty"`
 }
 
@@ -764,8 +764,8 @@ type Problem struct {
 	// Detail What went wrong with this request.
 	Detail *string `json:"detail,omitempty"`
 
-	// RequestId The request's ID, which the response's X-Request-Id header names too.
-	RequestId string `json:"requestId"`
+	// RequestID The request's ID, which the response's X-Request-Id header names too.
+	RequestID string `json:"requestID"`
 
 	// Status The HTTP status code.
 	Status int `json:"status"`
@@ -836,8 +836,8 @@ type Task struct {
 	AssignedBy *Principal `json:"assignedBy,omitempty"`
 	Branch     *string    `json:"branch,omitempty"`
 
-	// BranchId The branch of that repository it works on; absent for none.
-	BranchId *openapi_types.UUID `json:"branchId,omitempty"`
+	// BranchID The branch of that repository it works on; absent for none.
+	BranchID *openapi_types.UUID `json:"branchID,omitempty"`
 
 	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CancelledBy *Principal `json:"cancelledBy,omitempty"`
@@ -867,8 +867,8 @@ type Task struct {
 	// Reason Why it failed or was cancelled; empty otherwise.
 	Reason string `json:"reason"`
 
-	// RepositoryId The repository it works in; absent for none.
-	RepositoryId   *openapi_types.UUID `json:"repositoryId,omitempty"`
+	// RepositoryID The repository it works in; absent for none.
+	RepositoryID   *openapi_types.UUID `json:"repositoryID,omitempty"`
 	RepositorySlug *string             `json:"repositorySlug,omitempty"`
 
 	// Run The number of the job's run it is, in its repository, for a task of kind job; absent for any other, and once the run is gone.
@@ -1227,7 +1227,7 @@ type ListTasksParams struct {
 	State *[]TaskState `form:"state,omitempty" json:"state,omitempty"`
 
 	// RepositoryID Only the tasks that work in this repository, by its ID.
-	RepositoryID *openapi_types.UUID `form:"repositoryId,omitempty" json:"repositoryId,omitempty"`
+	RepositoryID *openapi_types.UUID `form:"repositoryID,omitempty" json:"repositoryID,omitempty"`
 
 	// Cursor Where the page starts, as the previous page's Link names it; the newest task when left out. Opaque.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -5133,7 +5133,7 @@ func NewListTasksRequest(server string, org Org, params *ListTasksParams) (*http
 
 		if params.RepositoryID != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repositoryId", *params.RepositoryID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repositoryID", *params.RepositoryID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

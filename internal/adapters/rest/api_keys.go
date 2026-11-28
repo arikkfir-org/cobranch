@@ -10,16 +10,16 @@ import (
 )
 
 // apiKey is k as the API shows it.
-func apiKey(k orgs.APIKey) ApiKey {
-	out := ApiKey{Id: k.ID, OrgId: k.OrgID, Name: k.Name, CreatedAt: k.CreatedAt, Roles: nonNil(mapAll(k.Roles, role)), Secrets: nonNil(mapAll(k.Secrets, apiKeySecret))}
+func apiKey(k orgs.APIKey) APIKey {
+	out := APIKey{Id: k.ID, OrgID: k.OrgID, Name: k.Name, CreatedAt: k.CreatedAt, Roles: nonNil(mapAll(k.Roles, role)), Secrets: nonNil(mapAll(k.Secrets, apiKeySecret))}
 	if k.CreatedBy != uuid.Nil {
 		out.CreatedByID = &k.CreatedBy
 	}
 	return out
 }
 
-func apiKeySecret(s orgs.Secret) ApiKeySecret {
-	return ApiKeySecret{Id: s.ID, Hint: s.Hint, CreatedAt: s.CreatedAt, ExpiresAt: timeOrNil(s.ExpiresAt), LastUsedAt: timeOrNil(s.LastUsedAt), RevokedAt: timeOrNil(s.RevokedAt)}
+func apiKeySecret(s orgs.Secret) APIKeySecret {
+	return APIKeySecret{Id: s.ID, Hint: s.Hint, CreatedAt: s.CreatedAt, ExpiresAt: timeOrNil(s.ExpiresAt), LastUsedAt: timeOrNil(s.LastUsedAt), RevokedAt: timeOrNil(s.RevokedAt)}
 }
 
 // timeOrNil is t, or nil for the zero time, which the API leaves out.
@@ -76,7 +76,7 @@ func (a api) CreateAPIKey(ctx context.Context, req CreateAPIKeyRequestObject) (C
 	if err != nil {
 		return nil, err
 	}
-	in := orgs.APIKeyInput{Name: req.Body.Name, RoleIDs: req.Body.RoleIds, Expiry: expiry(req.Body.ExpiresAt, req.Body.NeverExpires)}
+	in := orgs.APIKeyInput{Name: req.Body.Name, RoleIDs: req.Body.RoleIDs, Expiry: expiry(req.Body.ExpiresAt, req.Body.NeverExpires)}
 	key, secret, err := a.orgs.CreateAPIKey(ctx, v, org.ID, in)
 	if err != nil {
 		return nil, fail(err, "role")
@@ -147,7 +147,7 @@ func (a api) GrantAPIKeyRole(ctx context.Context, req GrantAPIKeyRoleRequestObje
 	if err != nil {
 		return nil, err
 	}
-	if err := a.orgs.GrantKeyRole(ctx, v, org.ID, req.KeyID, req.Body.RoleId); err != nil {
+	if err := a.orgs.GrantKeyRole(ctx, v, org.ID, req.KeyID, req.Body.RoleID); err != nil {
 		return nil, fail(err, "api_key")
 	}
 	return GrantAPIKeyRole204Response{}, nil

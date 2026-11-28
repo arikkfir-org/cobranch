@@ -6,8 +6,8 @@
 extend type Organization {
   "One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read."
   artifact(id: ID!): Artifact
-  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryId, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
-  artifacts(kind: ArtifactKind, repositoryId: ID, mine: Boolean): [Artifact!]!
+  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
+  artifacts(kind: ArtifactKind, repositoryID: ID, mine: Boolean): [Artifact!]!
 }
 
 extend type Repository {
@@ -21,22 +21,22 @@ extend type User {
 }
 
 extend type Mutation {
-  "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryId; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
-  createArtifact(organizationId: ID!, repositoryId: ID, input: NewArtifact!): Artifact!
+  "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryID; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
+  createArtifact(organizationID: ID!, repositoryID: ID, input: NewArtifact!): Artifact!
   "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
-  updateArtifact(organizationId: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
+  updateArtifact(organizationID: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
   "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
-  addArtifactVersion(organizationId: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
+  addArtifactVersion(organizationID: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
   "Deletes an artifact, its versions and every grant on it, and answers true; takes artifacts.manage on it. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
-  deleteArtifact(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteArtifact(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Gives one of the organization's members, API keys or agents a role on an artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives."
-  shareArtifact(organizationId: ID!, id: ID!, principalId: ID!, role: ArtifactRole!): Boolean!
+  shareArtifact(organizationID: ID!, id: ID!, principalID: ID!, role: ArtifactRole!): Boolean!
   "Takes every role a principal holds on an artifact itself; takes artifacts.manage on it and every permission those roles give. Grants on its repository and at its organization, and its audiences, still reach it."
-  unshareArtifact(organizationId: ID!, id: ID!, principalId: ID!): Boolean!
+  unshareArtifact(organizationID: ID!, id: ID!, principalID: ID!): Boolean!
   "Gives a member of one of the viewer's organizations, or an agent of one, LISTER or VIEWER on the viewer, in place of any role it held there: it then lists, or reads, every artifact the viewer owns in each organization both belong to. Only from a session, never from a token or an API key."
-  shareMyArtifacts(principalId: ID!, role: ArtifactRole!): Boolean!
+  shareMyArtifacts(principalID: ID!, role: ArtifactRole!): Boolean!
   "Takes every role a principal holds on the viewer; only from a session, never from a token or an API key."
-  unshareMyArtifacts(principalId: ID!): Boolean!
+  unshareMyArtifacts(principalID: ID!): Boolean!
 }
 
 "What an artifact is for, which picks its icon and its filter, never its format."
@@ -69,10 +69,10 @@ enum ArtifactRole {
   LISTER
 }
 
-"A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationId, title, kind, owner and permissions, the rest null."
+"A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationID, title, kind, owner and permissions, the rest null."
 type Artifact {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   "The repository it is attached to; null for none."
   repository: ArtifactRepository
   "Whose it is: the person who asked for it, or the agent of a task Cobranch started; null once they are gone."
@@ -131,7 +131,7 @@ type ArtifactPrincipal {
 "A version of an artifact, which never changes."
 type ArtifactVersion {
   id: ID!
-  artifactId: ID!
+  artifactID: ID!
   "From 1, in the order they were added."
   number: Int!
   "text/markdown, image/svg+xml or text/html."
@@ -160,7 +160,7 @@ type ArtifactAccess {
 
 "A role a principal holds on an artifact itself, or on a person."
 type ArtifactGrant {
-  principalId: ID!
+  principalID: ID!
   "user, api_key or agent."
   kind: String!
   displayName: String!

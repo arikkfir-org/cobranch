@@ -1,7 +1,7 @@
 import { agentPage } from "../../lib/agent.js";
 import { branchBadge } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
-import { ago, capitalized, plural, shortSha, since, whenExactly } from "../../lib/format.js";
+import { ago, capitalized, plural, shortSHA, since, whenExactly } from "../../lib/format.js";
 import { actorAvatar, avatar, icon } from "../../lib/icons.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
@@ -29,9 +29,9 @@ export default async function show({ org, main, can }) {
   const answers = await Promise.all(paths.map((p, i) => i === 3 ? readTagged(p).catch(() => null) : readTagged(p)));
   const [attention, repositories, agents, working, activity] = [answers[0].data.branches, answers[1].data.repositories, answers[2].data.agents,
     answers[3] ? answers[3].data.tasks : [], answers[4].data.activity];
-  const agentIds = new Set(agents.map((a) => a.id));
+  const agentIDs = new Set(agents.map((a) => a.id));
   main.replaceChildren(h("div", { class: "activity-columns" },
-    h("div", { class: "activity-main" }, attentionCard(org, attention, agentIds), repositoriesCard(org, repositories, can)),
+    h("div", { class: "activity-main" }, attentionCard(org, attention, agentIDs), repositoriesCard(org, repositories, can)),
     h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, can), activityCard(activity))));
   const drawn = main.firstElementChild;
   const still = () => drawn.isConnected;
@@ -49,20 +49,20 @@ const note = (text) => h("p", { class: "card-body card-note" }, text);
 
 // attentionCard is Needs your attention: each branch that needs the viewer as a Branch row, its name linked to its
 // page over its repository, its base and why it needs them, then its status and its head's author.
-function attentionCard(org, list, agentIds) {
+function attentionCard(org, list, agentIDs) {
   const row = ({ repository, branch: b, need }) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("a", { class: "row-title", href: base + org.slug + "/" + repository + "/branches/" + b.name.split("/").map(encodeURIComponent).join("/"), "data-nav": "" }, b.name),
     h("span", { class: "row-meta" }, [repository, "into " + (b.base || "main"), ...why(b, need)].join(" · "))),
-  b.status ? branchBadge(b.status) : null, author(b, agentIds));
+  b.status ? branchBadge(b.status) : null, author(b, agentIDs));
   return card("Needs your attention", list.length ? h("span", { class: "card-meta" }, branches(list.length)) : null,
     list.length ? h("ul", { class: "list" }, list.map(row)) : note("Nothing needs you right now."));
 }
 
 // author is the avatar of whoever wrote a branch's head, named on hover: an agent's, or a person's.
-function author(b, agentIds) {
+function author(b, agentIDs) {
   const person = b.commit?.author;
   if (!person) return null;
-  const el = avatar(person.principal?.displayName || person.name, !!person.principal && agentIds.has(person.principal.id));
+  const el = avatar(person.principal?.displayName || person.name, !!person.principal && agentIDs.has(person.principal.id));
   el.title = person.principal?.displayName || person.name;
   return el;
 }
@@ -106,8 +106,8 @@ const aiBlocker = {
 // its last push.
 function waiting(b) {
   const c = b.checks.find((c) => !c.met && (c.kind === "annotation" ? ["pending", "in_progress"].includes(c.status) : c.kind === "ai"));
-  if (c?.kind === "annotation") return c.name + (c.status === "pending" ? " pending on " : " running on ") + shortSha(b.head);
-  return c ? "waiting for the AI review" : "jobs running on " + shortSha(b.head);
+  if (c?.kind === "annotation") return c.name + (c.status === "pending" ? " pending on " : " running on ") + shortSHA(b.head);
+  return c ? "waiting for the AI review" : "jobs running on " + shortSHA(b.head);
 }
 
 // repositoriesCard is Repositories: those pushed to last as Repository rows, each linked to its page over its
@@ -172,8 +172,8 @@ function happened(x) {
     return x.commits ? "pushed " + plural(x.commits, "commit") + " to " + target : "pushed to " + target;
   }
   case "merged": return "merged " + ((x.mergedHeads || []).map((m) => m.branch).join(", ") || "a branch") + " into main";
-  case "reviewed": return { approved: "approved " + shortSha(x.sha) + (x.branch ? " on " + x.branch : ""),
-    changes_requested: "requested changes on " + (x.branch || shortSha(x.sha)), neutral: "commented on " + (x.branch || shortSha(x.sha)) }[x.reviewState];
+  case "reviewed": return { approved: "approved " + shortSHA(x.sha) + (x.branch ? " on " + x.branch : ""),
+    changes_requested: "requested changes on " + (x.branch || shortSHA(x.sha)), neutral: "commented on " + (x.branch || shortSHA(x.sha)) }[x.reviewState];
   case "delivered": return deliveryPhrase(x.delivery, x.sha);
   default: return "created " + x.repository;
   }
@@ -183,5 +183,5 @@ function happened(x) {
 function deliveryPhrase(d, sha) {
   const failed = d.state !== "succeeded";
   if (d.kind === "teardown") return (failed ? "failed to tear down" : "tore down") + " environment " + d.environmentBranch;
-  return (failed ? "failed to sync" : "synced") + " environment " + d.environmentBranch + (sha ? " to " + shortSha(sha) : "");
+  return (failed ? "failed to sync" : "synced") + " environment " + d.environmentBranch + (sha ? " to " + shortSHA(sha) : "");
 }

@@ -286,7 +286,7 @@ func TestChats(t *testing.T) {
 	want := []string{
 		"GET /v1/orgs/acme/repos/website/branches/fix%2Fheader/chat/threads/" + threadID.String() + " ",
 		`POST /v1/orgs/acme/repos/website/branches/fix%2Fheader/chat/threads {"body":"Starting.","id":"` + message.String() + `"}`,
-		"POST /v1/orgs/acme/issues/12/chat/threads/" + threadID.String() + `/messages {"artifactId":"` + planID.String() + `","body":"Swept.","id":"` + message.String() + `"}`,
+		"POST /v1/orgs/acme/issues/12/chat/threads/" + threadID.String() + `/messages {"artifactID":"` + planID.String() + `","body":"Swept.","id":"` + message.String() + `"}`,
 		"GET /v1/orgs/acme/issues/12/chat/threads/" + threadID.String() + " ",
 		"POST /v1/orgs/acme/repos/website/branches/fix%2Fheader/chat/threads/" + forbiddenID.String() + `/messages {"body":"Hi.","id":"` + message.String() + `"}`,
 		"GET /v1/orgs/acme/repos/website/branches/fix%2Fheader/chat ",

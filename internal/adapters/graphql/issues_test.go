@@ -41,9 +41,9 @@ func onAcme(document string) func(*orgFixture) string {
 func TestIssues(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "the open ones, newest first", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issueKey issues { issues { identifier state priority assignee { displayName } repository { slug } descriptionHtml branch { name } } nextCursor counts { openCount closedCount } } } }`),
-			want: []string{`"issueKey":"ACME"`, `{"identifier":"ACME-3","state":"TODO","priority":"NONE","assignee":null,"repository":null,"descriptionHtml":null,"branch":null}`,
-				`{"identifier":"ACME-1","state":"BACKLOG","priority":"HIGH","assignee":{"displayName":"Max"},"repository":{"slug":"website"},"descriptionHtml":null,"branch":null}`,
+			document: fixed(`{ organization(slug: "acme") { issueKey issues { issues { identifier state priority assignee { displayName } repository { slug } descriptionHTML branch { name } } nextCursor counts { openCount closedCount } } } }`),
+			want: []string{`"issueKey":"ACME"`, `{"identifier":"ACME-3","state":"TODO","priority":"NONE","assignee":null,"repository":null,"descriptionHTML":null,"branch":null}`,
+				`{"identifier":"ACME-1","state":"BACKLOG","priority":"HIGH","assignee":{"displayName":"Max"},"repository":{"slug":"website"},"descriptionHTML":null,"branch":null}`,
 				`"nextCursor":null`, `"counts":{"openCount":2,"closedCount":1}`}},
 		{name: "the closed ones, counted with the open", viewer: withIssues(maxim),
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {states: [DONE, CANCELED], text: "o"}) { issues { identifier } counts { openCount closedCount } } } }`),
@@ -52,39 +52,39 @@ func TestIssues(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {states: [BACKLOG, DONE]}, first: 1) { issues { identifier } nextCursor } } }`),
 			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"nextCursor":"`}},
 		{name: "nobody's, by text", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeId: "none", text: "docs"}) { issues { identifier } } } }`),
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeID: "none", text: "docs"}) { issues { identifier } } } }`),
 			want:     []string{`"issues":[{"identifier":"ACME-3"}]`}},
 		{name: "an assignee that isn't an ID", viewer: maxim,
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeId: "max"}) { issues { identifier } } } }`),
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {assigneeID: "max"}) { issues { identifier } } } }`),
 			wantCode: badUserInput, wantReason: "assignee.invalid"},
 		{name: "one, rendered, with its activity", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issue(number: 3) { identifier descriptionHtml version activity { kind actor { displayName } changes { field } } } } }`),
+			document: fixed(`{ organization(slug: "acme") { issue(number: 3) { identifier descriptionHTML version activity { kind actor { displayName } changes { field } } } } }`),
 			want:     []string{`"identifier":"ACME-3"`, `\u003cstrong\u003eSoon`, `"activity":[{"kind":"issue.created","actor":{"displayName":"Olivia"},"changes":[]}]`}},
 		{name: "one that isn't there", viewer: maxim, document: fixed(`{ organization(slug: "acme") { issue(number: 9) { identifier } } }`),
 			want: []string{`"issue":null`}},
 		{name: "a member creates one", viewer: maxim,
-			document: onAcme(`mutation { createIssue(organizationId: "$org", input: {title: "Show pushes", priority: URGENT, state: TODO}) { identifier state priority createdBy { displayName } version } }`),
+			document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: "Show pushes", priority: URGENT, state: TODO}) { identifier state priority createdBy { displayName } version } }`),
 			want:     []string{`"identifier":"ACME-1","state":"TODO","priority":"URGENT","createdBy":{"displayName":"Max"},"version":1`}},
-		{name: "no title", viewer: maxim, document: onAcme(`mutation { createIssue(organizationId: "$org", input: {title: " "}) { identifier } }`),
+		{name: "no title", viewer: maxim, document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: " "}) { identifier } }`),
 			wantCode: badUserInput, wantReason: "title.invalid"},
-		{name: "an outsider learns nothing", viewer: nia, document: onAcme(`mutation { createIssue(organizationId: "$org", input: {title: "x"}) { identifier } }`),
+		{name: "an outsider learns nothing", viewer: nia, document: onAcme(`mutation { createIssue(organizationID: "$org", input: {title: "x"}) { identifier } }`),
 			wantCode: notFound, wantReason: "organization.not_found"},
 		{name: "a patch that clears", viewer: withIssues(maxim),
-			document: onAcme(`mutation { updateIssue(organizationId: "$org", number: 1, input: {state: IN_PROGRESS, assigneeId: null}, expectedVersion: 1) { state assignee { displayName } repository { slug } priority version } }`),
+			document: onAcme(`mutation { updateIssue(organizationID: "$org", number: 1, input: {state: IN_PROGRESS, assigneeID: null}, expectedVersion: 1) { state assignee { displayName } repository { slug } priority version } }`),
 			want:     []string{`"state":"IN_PROGRESS","assignee":null,"repository":{"slug":"website"},"priority":"HIGH","version":2`}},
 		{name: "a patch that hands it to an agent", viewer: withIssues(maxim), document: func(f *orgFixture) string {
-			return onAcme(`mutation { updateIssue(organizationId: "$org", number: 1, input: {assigneeId: "` + f.scout.ID.String() + `"}) { assignee { displayName } task { number state } } }`)(f)
+			return onAcme(`mutation { updateIssue(organizationID: "$org", number: 1, input: {assigneeID: "` + f.scout.ID.String() + `"}) { assignee { displayName } task { number state } } }`)(f)
 		}, want: []string{`"assignee":{"displayName":"Scout"},"task":{"number":4,"state":"QUEUED"}`}},
 		{name: "a patch from an old version", viewer: withIssues(maxim),
-			document: onAcme(`mutation { updateIssue(organizationId: "$org", number: 1, input: {title: "x"}, expectedVersion: 2) { version } }`),
+			document: onAcme(`mutation { updateIssue(organizationID: "$org", number: 1, input: {title: "x"}, expectedVersion: 2) { version } }`),
 			wantCode: conflict, wantReason: "precondition.failed"},
-		{name: "a member may not delete", viewer: withIssues(maxim), document: onAcme(`mutation { deleteIssue(organizationId: "$org", number: 1) }`),
+		{name: "a member may not delete", viewer: withIssues(maxim), document: onAcme(`mutation { deleteIssue(organizationID: "$org", number: 1) }`),
 			wantCode: forbidden},
-		{name: "an owner deletes", viewer: withIssues(olivia), document: onAcme(`mutation { deleteIssue(organizationId: "$org", number: 1, expectedVersion: 1) }`),
+		{name: "an owner deletes", viewer: withIssues(olivia), document: onAcme(`mutation { deleteIssue(organizationID: "$org", number: 1, expectedVersion: 1) }`),
 			want: []string{`"deleteIssue":true`}},
 		{name: "an owner changes the issue key", viewer: olivia,
 			document: func(f *orgFixture) string {
-				return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme", membershipRoleId: "` +
+				return `mutation { updateOrganization(id: "` + f.acme.ID.String() + `", input: {slug: "acme", name: "Acme", membershipRoleID: "` +
 					auth.RoleMember.String() + `", acceptsJoinRequests: true, issueKey: "AC"}) { issueKey } }`
 			},
 			want: []string{`"issueKey":"AC"`}},
@@ -114,16 +114,16 @@ func onWebsite(document string) func(*orgFixture) string {
 func TestBranchLinks(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member links a branch", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { linkBranch(organizationId: "$org", repositoryId: "$repo", branch: "fix", number: 3) { issue { identifier state } linkedBy } }`),
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "fix", number: 3) { issue { identifier state } linkedBy } }`),
 			want:     []string{`"linkBranch":{"issue":{"identifier":"ACME-3","state":"IN_PROGRESS"},"linkedBy":"HAND"}`}},
 		{name: "main works on no issue", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { linkBranch(organizationId: "$org", repositoryId: "$repo", branch: "main", number: 3) { linkedBy } }`),
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "main", number: 3) { linkedBy } }`),
 			wantCode: badUserInput, wantReason: "branch.default"},
 		{name: "a branch that doesn't live", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { linkBranch(organizationId: "$org", repositoryId: "$repo", branch: "gone", number: 3) { linkedBy } }`),
+			document: onWebsite(`mutation { linkBranch(organizationID: "$org", repositoryID: "$repo", branch: "gone", number: 3) { linkedBy } }`),
 			wantCode: notFound, wantReason: "branch.not_found"},
 		{name: "a member unlinks a branch", viewer: withLinks(maxim),
-			document: onWebsite(`mutation { unlinkBranch(organizationId: "$org", repositoryId: "$repo", branch: "feature") }`),
+			document: onWebsite(`mutation { unlinkBranch(organizationID: "$org", repositoryID: "$repo", branch: "feature") }`),
 			want:     []string{`"unlinkBranch":true`}},
 		{name: "an issue's branches and the link in its activity", viewer: withLinks(maxim),
 			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { state branches { repository { slug } name deleted linkedBy } activity { kind branch { repository name linkedBy } } } } }`),
@@ -139,9 +139,9 @@ func TestBranchLinks(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { activity { kind task { number branch } } } } }`),
 			want:     []string{`{"kind":"issue.task_started","task":{"number":318,"branch":"feature/push-worker"}}`}},
 		{name: "an issue shows the live branch linked to it last", viewer: withLinks(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues { issues { identifier branch { repositoryId repositorySlug name } } } } }`),
+			document: fixed(`{ organization(slug: "acme") { issues { issues { identifier branch { repositoryID repositorySlug name } } } } }`),
 			check: func(t *testing.T, f *orgFixture, body string) {
-				want := `{"identifier":"ACME-1","branch":{"repositoryId":"` + f.website.ID.String() + `","repositorySlug":"website","name":"feature"}}`
+				want := `{"identifier":"ACME-1","branch":{"repositoryID":"` + f.website.ID.String() + `","repositorySlug":"website","name":"feature"}}`
 				if !strings.Contains(body, want) {
 					t.Errorf("body = %s, want %s", body, want)
 				}

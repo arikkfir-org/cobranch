@@ -75,14 +75,14 @@ function providerRow(org, p, models, keys, refresh) {
 // connected, starting at name, or naming another for p, which it may also remove once no agent runs on it.
 function connectProvider(org, keys, unconnected, name, p, refresh) {
   const provider = h("select", { required: true, disabled: !!p }, (p ? [name] : unconnected).map((n) => h("option", { value: n, selected: n === name }, providerName(n))));
-  const key = h("select", { required: true }, keys.map((s) => h("option", { value: s.id, selected: p && s.id === p.secretId }, s.name)));
+  const key = h("select", { required: true }, keys.map((s) => h("option", { value: s.id, selected: p && s.id === p.secretID }, s.name)));
   const body = [field("Provider", selectBox(provider)),
     keys.length ? field("Secret", selectBox(key), "One of the organization's secrets, which holds the provider's API key. An agent's tasks run only while the agent may read it.")
       : h("p", {}, "The key goes in one of the organization's secrets first: add it in ", h("a", { href: base + org.slug + "/settings/secrets", "data-nav": "" }, "Settings · Secrets"), ".")];
   if (p) body.push(h("p", { class: "field-help" }, h("button", { class: "btn btn-ghost btn-sm settings-models-remove", type: "button", onclick: () => removeProvider(org, p, refresh) },
     icon("trash-2"), "Remove " + providerName(p.name))));
   openDialog({ title: p ? providerName(p.name) : "Connect a provider", action: p ? "Save" : "Connect", body,
-    submit: () => keys.length ? api("PUT", providerPath(org, provider.value), { secretId: key.value }, p ? { "If-Match": `"${p.version}"` } : { "If-None-Match": "*" }).then(refresh)
+    submit: () => keys.length ? api("PUT", providerPath(org, provider.value), { secretID: key.value }, p ? { "If-Match": `"${p.version}"` } : { "If-None-Match": "*" }).then(refresh)
       : Promise.reject(new Error("Add the provider's key as one of the organization's secrets first.")) });
 }
 

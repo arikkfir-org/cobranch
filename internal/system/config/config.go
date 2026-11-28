@@ -166,9 +166,10 @@ type Provider struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Issuer is the provider's issuer URL; Preset names a known provider's instead (google).
-	Issuer       string `json:"issuer"`
-	Preset       string `json:"preset"`
-	ClientID     string `json:"clientId"`
+	Issuer string `json:"issuer"`
+	Preset string `json:"preset"`
+	// ClientID is read from clientId too, its key before: encoding/json matches keys whatever their case.
+	ClientID     string `json:"clientID"`
 	ClientSecret string `json:"-"`
 }
 

@@ -197,7 +197,7 @@ func issueFilter(ctx context.Context, filter *IssueFilter, first int, after *str
 	if f.AssigneeID, err = idOrNone(ctx, "assignee", filter.AssigneeID); err != nil {
 		return f, err
 	}
-	if f.LabelIDs, err = ids(ctx, "labelIds", filter.LabelIds); err != nil {
+	if f.LabelIDs, err = ids(ctx, "labelIDs", filter.LabelIDs); err != nil {
 		return f, err
 	}
 	f.RepositoryID, err = idOrNone(ctx, "repository", filter.RepositoryID)
@@ -233,7 +233,7 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 		field string
 		value *string
 		into  *uuid.UUID
-	}{{"assigneeId", input.AssigneeID, &in.AssigneeID}, {"repositoryId", input.RepositoryID, &in.RepositoryID}} {
+	}{{"assigneeID", input.AssigneeID, &in.AssigneeID}, {"repositoryID", input.RepositoryID, &in.RepositoryID}} {
 		if id.value == nil {
 			continue
 		}
@@ -244,7 +244,7 @@ func issueInput(ctx context.Context, input IssueInput) (issues.Input, error) {
 		*id.into = parsedID
 	}
 	var err error
-	in.LabelIDs, err = ids(ctx, "labelIds", input.LabelIds)
+	in.LabelIDs, err = ids(ctx, "labelIDs", input.LabelIDs)
 	return in, err
 }
 
@@ -260,17 +260,17 @@ func issuePatch(ctx context.Context, input IssuePatch) (issues.Patch, error) {
 		p.Priority = &priority
 	}
 	var err error
-	if p.AssigneeID, err = idOrClear(ctx, "assigneeId", input.AssigneeID); err != nil {
+	if p.AssigneeID, err = idOrClear(ctx, "assigneeID", input.AssigneeID); err != nil {
 		return p, err
 	}
-	if input.LabelIds != nil {
-		labels, err := ids(ctx, "labelIds", input.LabelIds)
+	if input.LabelIDs != nil {
+		labels, err := ids(ctx, "labelIDs", input.LabelIDs)
 		if err != nil {
 			return p, err
 		}
 		p.LabelIDs = &labels
 	}
-	p.RepositoryID, err = idOrClear(ctx, "repositoryId", input.RepositoryID)
+	p.RepositoryID, err = idOrClear(ctx, "repositoryID", input.RepositoryID)
 	return p, err
 }
 

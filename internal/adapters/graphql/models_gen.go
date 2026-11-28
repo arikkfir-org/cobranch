@@ -21,6 +21,47 @@ type AIReview struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
+// An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets.
+type APIKey struct {
+	ID             string `json:"id"`
+	OrganizationID string `json:"organizationID"`
+	Name           string `json:"name"`
+	// Who made the key; null once they are gone.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Roles       []*Role   `json:"roles"`
+	// The key's secrets, oldest first, revoked and expired ones included.
+	Secrets []*APIKeySecret `json:"secrets"`
+}
+
+// A key and a secret of its, which is shown here and never again.
+type APIKeyCreated struct {
+	APIKey *APIKey `json:"apiKey"`
+	// The secret, to put in the script's own secret store.
+	Secret string `json:"secret"`
+}
+
+// What makes an API key; its first secret's expiry as SecretInput's.
+type APIKeyInput struct {
+	Name string `json:"name"`
+	// The roles the key holds at the organization; at least one.
+	RoleIDs      []string   `json:"roleIDs"`
+	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
+	NeverExpires *bool      `json:"neverExpires,omitempty"`
+}
+
+// One of an API key's secrets, as its manager sees it; the secret itself was shown once.
+type APIKeySecret struct {
+	ID string `json:"id"`
+	// The secret's last four characters.
+	Hint      string    `json:"hint"`
+	CreatedAt time.Time `json:"createdAt"`
+	// When the secret stops working; null for one that never expires.
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
+}
+
 // One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself.
 type Activity struct {
 	ID    string       `json:"id"`
@@ -94,7 +135,7 @@ type Agent struct {
 	// The secrets its tasks receive, by the environment variables they go in.
 	Secrets []*AgentSecret `json:"secrets"`
 	// The repository whose main /cobranch.yaml declares it, which the API changes nothing of; null for the organization's own.
-	RepositoryID *string `json:"repositoryId,omitempty"`
+	RepositoryID *string `json:"repositoryID,omitempty"`
 	// That repository's slug; null for the organization's own.
 	RepositorySlug *string `json:"repositorySlug,omitempty"`
 	// What a repository's agent declares it may do on its repository, sorted; null for the organization's own, whose grants say.
@@ -111,17 +152,17 @@ type Agent struct {
 
 // A role an agent holds, at its organization or, with a repository, on that repository.
 type AgentGrant struct {
-	RoleID   string `json:"roleId"`
+	RoleID   string `json:"roleID"`
 	RoleName string `json:"roleName"`
 	// The repository it holds the role on; null at the organization.
-	RepositoryID   *string `json:"repositoryId,omitempty"`
+	RepositoryID   *string `json:"repositoryID,omitempty"`
 	RepositorySlug *string `json:"repositorySlug,omitempty"`
 }
 
 // A role a new agent starts with, at the organization or, with a repository, on that repository.
 type AgentGrantInput struct {
-	RoleID       string  `json:"roleId"`
-	RepositoryID *string `json:"repositoryId,omitempty"`
+	RoleID       string  `json:"roleID"`
+	RepositoryID *string `json:"repositoryID,omitempty"`
 }
 
 // A new agent.
@@ -148,13 +189,13 @@ type AgentPatch struct {
 // A secret an agent's tasks receive, in the environment variable name.
 type AgentSecret struct {
 	Name     string `json:"name"`
-	SecretID string `json:"secretId"`
+	SecretID string `json:"secretID"`
 }
 
 // A secret an agent's tasks receive: the environment variable it goes in, other than those the harness sets itself (PATH, HOME and those starting COBRANCH_, GIT_ or LD_), and one of the organization's secrets or its repositories'.
 type AgentSecretInput struct {
 	Name     string `json:"name"`
-	SecretID string `json:"secretId"`
+	SecretID string `json:"secretID"`
 }
 
 // What one of an organization's agents spent in a month, with the model it runs on and the cap it puts on each task now.
@@ -208,51 +249,10 @@ type AnnotationInput struct {
 	Link string `json:"link"`
 }
 
-// An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets.
-type APIKey struct {
-	ID             string `json:"id"`
-	OrganizationID string `json:"organizationId"`
-	Name           string `json:"name"`
-	// Who made the key; null once they are gone.
-	CreatedByID *string   `json:"createdByID,omitempty"`
-	CreatedAt   time.Time `json:"createdAt"`
-	Roles       []*Role   `json:"roles"`
-	// The key's secrets, oldest first, revoked and expired ones included.
-	Secrets []*APIKeySecret `json:"secrets"`
-}
-
-// A key and a secret of its, which is shown here and never again.
-type APIKeyCreated struct {
-	APIKey *APIKey `json:"apiKey"`
-	// The secret, to put in the script's own secret store.
-	Secret string `json:"secret"`
-}
-
-// What makes an API key; its first secret's expiry as SecretInput's.
-type APIKeyInput struct {
-	Name string `json:"name"`
-	// The roles the key holds at the organization; at least one.
-	RoleIds      []string   `json:"roleIds"`
-	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
-	NeverExpires *bool      `json:"neverExpires,omitempty"`
-}
-
-// One of an API key's secrets, as its manager sees it; the secret itself was shown once.
-type APIKeySecret struct {
-	ID string `json:"id"`
-	// The secret's last four characters.
-	Hint      string    `json:"hint"`
-	CreatedAt time.Time `json:"createdAt"`
-	// When the secret stops working; null for one that never expires.
-	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
-	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
-	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
-}
-
-// A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationId, title, kind, owner and permissions, the rest null.
+// A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationID, title, kind, owner and permissions, the rest null.
 type Artifact struct {
 	ID             string `json:"id"`
-	OrganizationID string `json:"organizationId"`
+	OrganizationID string `json:"organizationID"`
 	// The repository it is attached to; null for none.
 	Repository *ArtifactRepository `json:"repository,omitempty"`
 	// Whose it is: the person who asked for it, or the agent of a task Cobranch started; null once they are gone.
@@ -305,7 +305,7 @@ type ArtifactAccess struct {
 
 // A role a principal holds on an artifact itself, or on a person.
 type ArtifactGrant struct {
-	PrincipalID string `json:"principalId"`
+	PrincipalID string `json:"principalID"`
 	// user, api_key or agent.
 	Kind        string       `json:"kind"`
 	DisplayName string       `json:"displayName"`
@@ -335,7 +335,7 @@ type ArtifactRepository struct {
 // A version of an artifact, which never changes.
 type ArtifactVersion struct {
 	ID         string `json:"id"`
-	ArtifactID string `json:"artifactId"`
+	ArtifactID string `json:"artifactID"`
 	// From 1, in the order they were added.
 	Number int `json:"number"`
 	// text/markdown, image/svg+xml or text/html.
@@ -468,11 +468,11 @@ type ChatMessage struct {
 	// Who deleted it; null while it is there, and once they are gone.
 	DeletedBy *PrincipalRef `json:"deletedBy,omitempty"`
 	// The task of the agent that posted it; null for a person's message, and once the task is deleted.
-	TaskID *string `json:"taskId,omitempty"`
+	TaskID *string `json:"taskID,omitempty"`
 	// That task's number in its organization.
 	TaskNumber *int `json:"taskNumber,omitempty"`
 	// The task it asked an agent for; null for a message that asked nobody, and once the task is deleted.
-	AskedTaskID *string `json:"askedTaskId,omitempty"`
+	AskedTaskID *string `json:"askedTaskID,omitempty"`
 	// That task's number in its organization.
 	AskedTaskNumber *int `json:"askedTaskNumber,omitempty"`
 	// The agent it asked.
@@ -492,7 +492,7 @@ type ChatMessageInput struct {
 	// One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused (BAD_USER_INPUT, ask.busy) while another task talks in the thread, which reads what is posted there.
 	AskedAgentID *string `json:"askedAgentID,omitempty"`
 	// An artifact of the organization that the poster reads, which the message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid).
-	ArtifactID *string `json:"artifactId,omitempty"`
+	ArtifactID *string `json:"artifactID,omitempty"`
 }
 
 // A page of a branch's chat.
@@ -513,7 +513,7 @@ type ChatThread struct {
 	// Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor.
 	Outdated bool `json:"outdated"`
 	// The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone.
-	ReviewID *string `json:"reviewId,omitempty"`
+	ReviewID *string `json:"reviewID,omitempty"`
 	// Who started it; null once they are gone.
 	StartedBy *PrincipalRef `json:"startedBy,omitempty"`
 	CreatedAt time.Time     `json:"createdAt"`
@@ -537,7 +537,7 @@ type ChatThreadInput struct {
 	// One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
 	AskedAgentID *string `json:"askedAgentID,omitempty"`
 	// An artifact of the organization that the poster reads, which its first message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid).
-	ArtifactID *string `json:"artifactId,omitempty"`
+	ArtifactID *string `json:"artifactID,omitempty"`
 }
 
 // A change to a chat, with the thread and the message it changed as they are now: applying updates in order, replacing threads and messages by ID, holds the chat as it is.
@@ -581,11 +581,11 @@ type CommitPage struct {
 
 // Which of the viewer's own conversations a change or a subscription names: the one about the organization, about one of its repositories, or with one of its agents; naming both a repository and an agent is refused (BAD_USER_INPUT, conversation.invalid).
 type ConversationScope struct {
-	OrganizationID string `json:"organizationId"`
+	OrganizationID string `json:"organizationID"`
 	// The repository it is about; null for the organization's or an agent's.
-	RepositoryID *string `json:"repositoryId,omitempty"`
+	RepositoryID *string `json:"repositoryID,omitempty"`
 	// The agent it is with, by its principal ID; null for the organization's or a repository's.
-	AgentID *string `json:"agentId,omitempty"`
+	AgentID *string `json:"agentID,omitempty"`
 }
 
 // The latest deletion of a branch of a name, which keeps what it was at and its merge.
@@ -822,7 +822,7 @@ type FileDiff struct {
 
 // A principal holding a grant, by name.
 type Grantee struct {
-	PrincipalID string `json:"principalId"`
+	PrincipalID string `json:"principalID"`
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
@@ -844,11 +844,11 @@ type Hunk struct {
 // An invitation to an email; only a user who holds it, verified, accepts it.
 type Invitation struct {
 	ID               string `json:"id"`
-	OrganizationID   string `json:"organizationId"`
+	OrganizationID   string `json:"organizationID"`
 	OrganizationSlug string `json:"organizationSlug"`
 	OrganizationName string `json:"organizationName"`
 	Email            string `json:"email"`
-	RoleID           string `json:"roleId"`
+	RoleID           string `json:"roleID"`
 	// The role's name; empty once a custom role it offered is gone.
 	RoleName  string    `json:"roleName"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -858,7 +858,7 @@ type Invitation struct {
 // A piece of an organization's work, named by its organization's issue key and its number.
 type Issue struct {
 	ID             string `json:"id"`
-	OrganizationID string `json:"organizationId"`
+	OrganizationID string `json:"organizationID"`
 	// Its number in its organization, from 1, never given to another.
 	Number int `json:"number"`
 	// Its organization's issue key and its number, such as ACME-42; a changed key renames it.
@@ -867,7 +867,7 @@ type Issue struct {
 	// Markdown.
 	Description string `json:"description"`
 	// The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
-	DescriptionHTML *string       `json:"descriptionHtml,omitempty"`
+	DescriptionHTML *string       `json:"descriptionHTML,omitempty"`
 	State           IssueState    `json:"state"`
 	Priority        IssuePriority `json:"priority"`
 	// Who works on it; null for nobody, or once they are gone.
@@ -962,11 +962,11 @@ type IssueFilter struct {
 	// The states it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW).
 	States []IssueState `json:"states,omitempty"`
 	// Those assigned to one principal, by ID, or to nobody, for none.
-	AssigneeID *string `json:"assigneeId,omitempty"`
+	AssigneeID *string `json:"assigneeID,omitempty"`
 	// Those about one repository, by ID, or about none, for none.
-	RepositoryID *string `json:"repositoryId,omitempty"`
+	RepositoryID *string `json:"repositoryID,omitempty"`
 	// Those that carry every one of these labels, by ID, at most 20.
-	LabelIds []string `json:"labelIds,omitempty"`
+	LabelIDs []string `json:"labelIDs,omitempty"`
 	// Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42.
 	Text *string `json:"text,omitempty"`
 }
@@ -982,11 +982,11 @@ type IssueInput struct {
 	// NONE when left out.
 	Priority *IssuePriority `json:"priority,omitempty"`
 	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
-	AssigneeID *string `json:"assigneeId,omitempty"`
+	AssigneeID *string `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads.
-	RepositoryID *string `json:"repositoryId,omitempty"`
+	RepositoryID *string `json:"repositoryID,omitempty"`
 	// The organization's labels it carries, at most 20.
-	LabelIds []string `json:"labelIds,omitempty"`
+	LabelIDs []string `json:"labelIDs,omitempty"`
 }
 
 // A label as an issue shows it.
@@ -998,7 +998,7 @@ type IssueLabel struct {
 
 // The live branch linked to an issue last: its repository, by ID and slug, and its name.
 type IssueLiveBranch struct {
-	RepositoryID   string `json:"repositoryId"`
+	RepositoryID   string `json:"repositoryID"`
 	RepositorySlug string `json:"repositorySlug"`
 	Name           string `json:"name"`
 }
@@ -1020,11 +1020,11 @@ type IssuePatch struct {
 	State       *IssueState    `json:"state,omitempty"`
 	Priority    *IssuePriority `json:"priority,omitempty"`
 	// One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
-	AssigneeID graphql.Omittable[*string] `json:"assigneeId,omitempty"`
+	AssigneeID graphql.Omittable[*string] `json:"assigneeID,omitempty"`
 	// One of the organization's repositories, which the viewer reads, or null for none.
-	RepositoryID graphql.Omittable[*string] `json:"repositoryId,omitempty"`
+	RepositoryID graphql.Omittable[*string] `json:"repositoryID,omitempty"`
 	// The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
-	LabelIds []string `json:"labelIds,omitempty"`
+	LabelIDs []string `json:"labelIDs,omitempty"`
 }
 
 // Who an issue is assigned to, who created it, or who changed it.
@@ -1061,7 +1061,7 @@ type Job struct {
 	// The image a script runs in; null for the installation's.
 	Image *string `json:"image,omitempty"`
 	// Where a webhook posts its runs.
-	WebhookURL *string `json:"webhookUrl,omitempty"`
+	WebhookURL *string `json:"webhookURL,omitempty"`
 	// The agent a run is a task of, by its name, the repository's first and then the organization's, for an agent's job.
 	Agent *string `json:"agent,omitempty"`
 	// What each run asks of the agent, after its own instructions, for an agent's job.
@@ -1079,10 +1079,10 @@ type Job struct {
 // A user's request to join an organization, waiting for one of its member managers.
 type JoinRequest struct {
 	ID               string    `json:"id"`
-	OrganizationID   string    `json:"organizationId"`
+	OrganizationID   string    `json:"organizationID"`
 	OrganizationSlug string    `json:"organizationSlug"`
 	OrganizationName string    `json:"organizationName"`
-	UserID           string    `json:"userId"`
+	UserID           string    `json:"userID"`
 	UserName         string    `json:"userName"`
 	Note             string    `json:"note"`
 	CreatedAt        time.Time `json:"createdAt"`
@@ -1122,7 +1122,7 @@ type LabelPatch struct {
 
 // A user who belongs to an organization, with the roles they hold there.
 type Member struct {
-	UserID      string    `json:"userId"`
+	UserID      string    `json:"userID"`
 	DisplayName string    `json:"displayName"`
 	JoinedAt    time.Time `json:"joinedAt"`
 	Roles       []*Role   `json:"roles"`
@@ -1198,7 +1198,7 @@ type ModelProvider struct {
 	// The provider's name, as the installation knows it.
 	Name string `json:"name"`
 	// The organization's secret that holds its API key; null once that secret is deleted.
-	SecretID *string `json:"secretId,omitempty"`
+	SecretID *string `json:"secretID,omitempty"`
 	// That secret's name, shown to a viewer holding secrets.manage at the organization; null otherwise.
 	SecretName *string `json:"secretName,omitempty"`
 	// Whether it lost its secret, so that the tasks of agents on it can't run until an admin names another.
@@ -1240,10 +1240,10 @@ type MyTask struct {
 	Conversation *MyTaskConversation `json:"conversation,omitempty"`
 }
 
-// The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names.
+// The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 type MyTaskConversation struct {
 	RepositorySlug *string `json:"repositorySlug,omitempty"`
-	AgentID        *string `json:"agentId,omitempty"`
+	AgentID        *string `json:"agentID,omitempty"`
 }
 
 // What makes an artifact with its first version.
@@ -1295,7 +1295,7 @@ type Organization struct {
 	Slug string `json:"slug"`
 	Name string `json:"name"`
 	// The role everyone who joins gets: Member by default.
-	MembershipRoleID string `json:"membershipRoleId"`
+	MembershipRoleID string `json:"membershipRoleID"`
 	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist.
 	AcceptsJoinRequests bool `json:"acceptsJoinRequests"`
 	// The identity providers its members may sign in with, or null for all of the installation's.
@@ -1319,7 +1319,7 @@ type Organization struct {
 	Agents []*Agent `json:"agents"`
 	// One of the organization's agents by ID: null unless it is there; takes org.read.
 	Agent *Agent `json:"agent,omitempty"`
-	// A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryId when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
+	// A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryID when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
 	Tasks *TaskPage `json:"tasks"`
 	// One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read; takes org.read.
 	Task *Task `json:"task,omitempty"`
@@ -1333,7 +1333,7 @@ type Organization struct {
 	Spend *OrganizationSpend `json:"spend"`
 	// One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read.
 	Artifact *Artifact `json:"artifact,omitempty"`
-	// The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryId, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it.
+	// The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it.
 	Artifacts []*Artifact `json:"artifacts"`
 	// The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read.
 	Attention []*AttentionBranch `json:"attention"`
@@ -1396,7 +1396,7 @@ type OrganizationOverview struct {
 type OrganizationSettings struct {
 	Slug                string `json:"slug"`
 	Name                string `json:"name"`
-	MembershipRoleID    string `json:"membershipRoleId"`
+	MembershipRoleID    string `json:"membershipRoleID"`
 	AcceptsJoinRequests bool   `json:"acceptsJoinRequests"`
 	// Null or empty lets members sign in with any of the installation's providers.
 	Providers []string `json:"providers,omitempty"`
@@ -1570,7 +1570,7 @@ type Render struct {
 // One of an organization's Git repositories: a slug for its URLs, unique in the organization, a name and a description. Every repository opens on main, its default branch, which nobody changes.
 type Repository struct {
 	ID             string `json:"id"`
-	OrganizationID string `json:"organizationId"`
+	OrganizationID string `json:"organizationID"`
 	// The current slug; a lookup by an old one finds the repository with this one.
 	Slug        string `json:"slug"`
 	Name        string `json:"name"`
@@ -1647,7 +1647,7 @@ type Repository struct {
 
 // A principal's roles on a repository.
 type RepositoryAccess struct {
-	PrincipalID string `json:"principalId"`
+	PrincipalID string `json:"principalID"`
 	// user, api_key, job or agent.
 	Kind        string `json:"kind"`
 	DisplayName string `json:"displayName"`
@@ -1744,7 +1744,7 @@ type Role struct {
 	Permissions []string `json:"permissions"`
 	BuiltIn     bool     `json:"builtIn"`
 	// The organization a custom role belongs to; null on a built-in role.
-	OrganizationID *string `json:"organizationId,omitempty"`
+	OrganizationID *string `json:"organizationID,omitempty"`
 }
 
 // A custom role's definition.
@@ -1834,9 +1834,9 @@ type SSHKeyInput struct {
 // A secret of the organization's or of one of its repositories, as its manager sees it: never with its value, which only the jobs it is granted to receive.
 type Secret struct {
 	ID             string `json:"id"`
-	OrganizationID string `json:"organizationId"`
+	OrganizationID string `json:"organizationID"`
 	// The repository it belongs to; null for the organization's own.
-	RepositoryID *string `json:"repositoryId,omitempty"`
+	RepositoryID *string `json:"repositoryID,omitempty"`
 	// The name it is listed under; jobs name it by its ID.
 	Name string `json:"name"`
 	// Counts its changes from 1.
@@ -1893,7 +1893,7 @@ type Tag struct {
 type Task struct {
 	ID string `json:"id"`
 	// The organization whose agent it is.
-	OrganizationID string `json:"organizationId"`
+	OrganizationID string `json:"organizationID"`
 	// Counts the organization's tasks from 1.
 	Number int           `json:"number"`
 	Agent  *PrincipalRef `json:"agent"`
@@ -1907,10 +1907,10 @@ type Task struct {
 	// Its instructions, in Markdown.
 	Instructions string `json:"instructions"`
 	// The repository it works in; null for none.
-	RepositoryID   *string `json:"repositoryId,omitempty"`
+	RepositoryID   *string `json:"repositoryID,omitempty"`
 	RepositorySlug *string `json:"repositorySlug,omitempty"`
 	// The branch of that repository it works on; null for none.
-	BranchID *string `json:"branchId,omitempty"`
+	BranchID *string `json:"branchID,omitempty"`
 	Branch   *string `json:"branch,omitempty"`
 	// The thread of the chat it talks in, its branch's, its issue's or a private conversation; null for none.
 	ThreadID *string `json:"threadID,omitempty"`
@@ -1952,14 +1952,14 @@ type TaskCost struct {
 
 // A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a thread of that branch's chat.
 type TaskInput struct {
-	AgentID string `json:"agentId"`
+	AgentID string `json:"agentID"`
 	// 1 to 200 characters.
 	Title string `json:"title"`
 	// At most 20000 characters of Markdown.
 	Instructions *string `json:"instructions,omitempty"`
-	RepositoryID *string `json:"repositoryId,omitempty"`
-	BranchID     *string `json:"branchId,omitempty"`
-	// The branch's name, without refs/heads/, when branchId doesn't name it.
+	RepositoryID *string `json:"repositoryID,omitempty"`
+	BranchID     *string `json:"branchID,omitempty"`
+	// The branch's name, without refs/heads/, when branchID doesn't name it.
 	Branch   *string `json:"branch,omitempty"`
 	ThreadID *string `json:"threadID,omitempty"`
 }

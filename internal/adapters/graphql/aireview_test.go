@@ -19,7 +19,7 @@ func reviewerOff(err error, viewer func(f *orgFixture) *auth.Authentication) fun
 func TestRequestReviewMutation(t *testing.T) {
 	request := func(branch string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { requestReview(repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `") { taskNumber state reason } }`
+			return `mutation { requestReview(repositoryID: "` + f.website.ID.String() + `", branch: "` + branch + `") { taskNumber state reason } }`
 		}
 	}
 	runOrgCases(t, []orgCase{

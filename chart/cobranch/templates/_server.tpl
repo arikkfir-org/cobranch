@@ -84,7 +84,7 @@ spec:
             {{- if $readsBlobs }}
             - name: COBRANCH_BLOB_URL
               value: {{ $root.Values.blob.url | quote }}
-            {{- with $root.Values.blob.moveFromUrl }}
+            {{- with (include "cobranch.blobMoveFromURL" $root) }}
             - name: COBRANCH_BLOB_MOVE_FROM_URL
               value: {{ . | quote }}
             {{- end }}

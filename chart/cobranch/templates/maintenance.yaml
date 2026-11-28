@@ -5,12 +5,12 @@
 {{- $fileStore := hasPrefix "file:" .Values.blob.url }}
 {{- $compacts := and .Values.urls.git (not (kindIs "invalid" ($values.compaction | default dict).minPacks)) (not (and $fileStore (hasKey $volume "emptyDir"))) }}
 {{- $expiresLogs := and .Values.jobs.podsEnabled (ne (.Values.jobs.logs.retention | default "0s") "0s") (not (and $fileStore (hasKey $volume "emptyDir"))) }}
-{{- $needsStore := or $compacts (and .Values.urls.git .Values.blob.moveFromUrl) $expiresLogs }}
-{{- if and .Values.blob.moveFromUrl (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" .Values.blob.moveFromUrl)) }}
-{{- fail "blob.moveFromUrl can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
+{{- $needsStore := or $compacts (and .Values.urls.git (include "cobranch.blobMoveFromURL" .)) $expiresLogs }}
+{{- if and (include "cobranch.blobMoveFromURL" .) (hasKey $volume "emptyDir") (or $fileStore (hasPrefix "file:" (include "cobranch.blobMoveFromURL" .))) }}
+{{- fail "blob.moveFromURL can't move packs into or out of a file:// directory on an emptyDir: each pod has its own, which maintenance never sees" }}
 {{- end }}
 # Deletes what expired, sign-in flows and sessions, every hour; with urls.git, also compacts repositories' packs and
-# deletes what compaction replaced, and copies the store packs move from (blob.moveFromUrl) over; with jobs.podsEnabled, also
+# deletes what compaction replaced, and copies the store packs move from (blob.moveFromURL) over; with jobs.podsEnabled, also
 # deletes runs' logs kept past jobs.logs.retention. One run at a time; a run
 # that misses its hour is skipped, since the next one does the same work.
 apiVersion: batch/v1
@@ -62,7 +62,7 @@ spec:
                 {{- if $needsStore }}
                 - name: COBRANCH_BLOB_URL
                   value: {{ .Values.blob.url | quote }}
-                {{- with .Values.blob.moveFromUrl }}
+                {{- with (include "cobranch.blobMoveFromURL" .) }}
                 - name: COBRANCH_BLOB_MOVE_FROM_URL
                   value: {{ . | quote }}
                 {{- end }}

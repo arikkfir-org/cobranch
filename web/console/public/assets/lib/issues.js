@@ -58,7 +58,7 @@ export async function issueChoices(org) {
   const [members, agents, repositories, labels] = await Promise.all([api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
     api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents),
     api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), api("GET", "/orgs/" + org.slug + "/labels").then((d) => d.labels)]);
-  return { members, agents, repositories, labels, agentIds: new Set(agents.map((a) => a.id)) };
+  return { members, agents, repositories, labels, agentIDs: new Set(agents.map((a) => a.id)) };
 }
 // A label's colour is one of the design system's tones, so it reads in both themes.
 export const labelTones = { gray: "neutral", blue: "info", green: "success", yellow: "warning", red: "danger" };
@@ -66,7 +66,7 @@ export const labelTones = { gray: "neutral", blue: "info", green: "success", yel
 export const labelTag = (l) => h("span", { class: "tag tone-" + labelTones[l.color], title: l.description || l.name }, l.name);
 // person is a principal as a Person cell or fact shows them: their avatar, an agent's its own, and their name, an
 // agent's linking to its page in org.
-const person = (p, agentIds, org) => agentIds.has(p.id)
+const person = (p, agentIDs, org) => agentIDs.has(p.id)
   ? h("a", { class: "cell-person", href: base + org.slug + "/agents/" + p.id, "data-nav": "" }, avatar(p.displayName, true), p.displayName)
   : h("span", { class: "cell-person" }, avatar(p.displayName, false), p.displayName);
 // item is a Menu item that checks one choice of several (radio) or toggles one (checkbox), and runs pick; its word
@@ -120,7 +120,7 @@ export async function issueList({ org, can, tabs, repository }) {
       const { issues, counts } = page.data;
       if (!adding) totals = all ? all.data.counts : counts;
       if (!adding) tbody.replaceChildren();
-      tbody.append(...issues.map((i) => issueRow(list, i, choices.agentIds)));
+      tbody.append(...issues.map((i) => issueRow(list, i, choices.agentIDs)));
       next = page.next;
       more.hidden = !next;
       const state = stateOf(params);
@@ -183,7 +183,7 @@ function issueFilters(list, { members, agents, repositories, labels }) {
   const option = (value, text, word = text, lead = null) => ({ value, text, word, lead });
   const divider = { divider: true };
   const people = [option("", "Anyone"), option(me.id, "Me", "Me", avatar(me.displayName)), option("none", "Nobody"),
-    ...(members.length ? [divider] : []), ...members.map((m) => option(m.userId, m.displayName, m.displayName, avatar(m.displayName))),
+    ...(members.length ? [divider] : []), ...members.map((m) => option(m.userID, m.displayName, m.displayName, avatar(m.displayName))),
     ...(agents.length ? [divider] : []), ...agents.map((a) => option(a.id, a.name, a.name, avatar(a.name, true)))];
   return [
     list.repository ? null : pick("repository", "Repository", [option("", "Any repository", "Any repository", icon("folder")), option("none", "No repository", "No repository", icon("folder")),
@@ -217,7 +217,7 @@ function noIssues(list, can, params, counts, choices) {
 // and the assignee.
 function filterPhrase(params, { members, agents, repositories, labels }) {
   const [q, repository, assignee, label] = ["q", "repository", "assignee", "label"].map((n) => params.get(n));
-  const fieldOf = (list, id, key) => list.find((x) => (x.userId || x.id) === id)?.[key];
+  const fieldOf = (list, id, key) => list.find((x) => (x.userID || x.id) === id)?.[key];
   const who = assignee === "none" ? "nobody" : assignee === me.id ? "you" : fieldOf(members, assignee, "displayName") || fieldOf(agents, assignee, "name");
   return [q ? " “" + q + "”" : "", label ? " with label " + (fieldOf(labels, label, "name") || "that label") : "",
     repository === "none" ? " in no repository" : repository ? " in " + (fieldOf(repositories, repository, "slug") || "that repository") : "",
@@ -230,12 +230,12 @@ const nothing = () => h("span", { class: "cell-unassigned" }, "–");
 // issueRow is an issue's row in list's table: its state, key, title and labels, its repository unless the list is
 // a repository's, its assignee, the live branch linked to it last, and when it last changed; each of them that has a
 // page links to it.
-const issueRow = (list, i, agentIds) => h("tr", {},
+const issueRow = (list, i, agentIDs) => h("tr", {},
   h("td", {}, h("span", { class: "cell-issue" }, stateIcon(i.state), h("code", {}, i.identifier),
     h("a", { href: base + issuePath(list.org, i).slice(1), "data-nav": "" }, i.title), i.labels.map(labelTag))),
   list.repository ? null : i.repository ? h("td", { class: "cell-mono col-repository" }, h("a", { href: base + list.org.slug + "/" + i.repository.slug, "data-nav": "" }, i.repository.slug))
     : h("td", { class: "col-repository" }, nothing()),
-  h("td", {}, i.assignee ? person(i.assignee, agentIds, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),
+  h("td", {}, i.assignee ? person(i.assignee, agentIDs, list.org) : h("span", { class: "cell-unassigned" }, "Unassigned")),
   i.branch ? h("td", { class: "cell-mono col-branch" }, h("a", { href: branchHref(list.org, i.branch.repository.slug, i.branch.name), "data-nav": "" }, i.branch.name))
     : h("td", { class: "col-branch" }, nothing()),
   h("td", { class: "cell-muted col-updated", title: whenExactly(i.updatedAt) }, since(i.updatedAt)));

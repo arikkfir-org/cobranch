@@ -2,7 +2,7 @@ import { annotationStatuses } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
-import { fromNow, plural, shortSha, whenExactly } from "../../lib/format.js";
+import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
@@ -12,7 +12,7 @@ import { me } from "../../lib/state.js";
 
 export const under = "";
 export const accepts = (rest) => rest.length === 1;
-export const crumbs = ({ rest }) => [{ label: shortSha(rest[0]) }];
+export const crumbs = ({ rest }) => [{ label: shortSHA(rest[0]) }];
 export default ({ path, at, rest, can, fail, follow }) => repositoryCommit(path, at, rest[0], can, fail, follow);
 
 // repositoryCommit is a commit's page, as the Commit screen draws it: its subject beside Browse files and its SHA,
@@ -30,8 +30,8 @@ async function repositoryCommit(path, at, sha, can, fail, follow) {
   } catch (err) {
     if (err.status !== 404 && err.status !== 400) throw err;
     return [h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-commit-horizontal")),
-      h("h2", { class: "empty-title" }, "No commit " + shortSha(sha)),
-      h("p", { class: "empty-description" }, "This repository holds no commit " + shortSha(sha) + ". It may live on a branch that was deleted, or in another repository.")))];
+      h("h2", { class: "empty-title" }, "No commit " + shortSHA(sha)),
+      h("p", { class: "empty-description" }, "This repository holds no commit " + shortSHA(sha) + ". It may live on a branch that was deleted, or in another repository.")))];
   }
   const [first, ...rest] = c.message.split("\n");
   const body = rest.filter((line) => !coAuthor.test(line)).join("\n").trim();
@@ -52,7 +52,7 @@ const coAuthor = /^co-authored-by:\s*(.*?)\s*(<[^>]*>)?\s*$/i;
 // it has.
 function shaButton(sha) {
   const glyph = h("span", { class: "commit-sha-icon" }, icon("copy"));
-  const button = h("button", { class: "btn", type: "button", title: "Copy " + sha, "aria-label": "Copy the commit's SHA, " + sha }, glyph, shortSha(sha));
+  const button = h("button", { class: "btn", type: "button", title: "Copy " + sha, "aria-label": "Copy the commit's SHA, " + sha }, glyph, shortSHA(sha));
   button.onclick = () => navigator.clipboard.writeText(sha).then(() => {
     glyph.replaceChildren(icon("check"));
     setTimeout(() => glyph.replaceChildren(icon("copy")), 2000);
@@ -67,7 +67,7 @@ function commitMeta(at, c) {
   const name = (p) => (p.principal ? p.principal.displayName : p.name);
   const samePerson = (a, b) => (a.principal && b.principal ? a.principal.id === b.principal.id : a.name === b.name && a.email === b.email);
   const branches = (c.push.branches || []).map((b, i) => [i ? ", " : null, h("a", { href: at.branchPage(b), "data-nav": "" }, b)]);
-  const parents = c.parents.map((p, i) => [i ? ", " : null, h("a", { href: at.commit(p), "data-nav": "" }, shortSha(p))]);
+  const parents = c.parents.map((p, i) => [i ? ", " : null, h("a", { href: at.commit(p), "data-nav": "" }, shortSHA(p))]);
   const pusher = c.push.pusher ? c.push.pusher.displayName : "a user since gone";
   const how = c.push.transport === "api" ? " through the API" : " over " + c.push.transport.toUpperCase();
   const coAuthors = c.message.split("\n").map((line) => line.match(coAuthor)).filter((m) => m && m[1]).map((m) => m[1]);
@@ -103,7 +103,7 @@ function commitJobs(path, at, c, can, fail) {
     button.onclick = () => popover(button, "start", (close) => [
       a.link ? h("a", { class: "menu-item", href: a.link, target: "_blank", rel: "noopener noreferrer", role: "menuitem", onclick: close }, icon("link"), h("span", {}, "Open " + a.name)) : null,
       deletable(a) ? h("button", { class: "menu-item menu-item-danger", type: "button", role: "menuitem",
-        onclick: () => { close(); if (confirm("Delete annotation " + a.name + " of " + shortSha(c.sha) + "?")) remove(a); } }, icon("trash-2"), h("span", {}, "Delete annotation")) : null])
+        onclick: () => { close(); if (confirm("Delete annotation " + a.name + " of " + shortSHA(c.sha) + "?")) remove(a); } }, icon("trash-2"), h("span", {}, "Delete annotation")) : null])
       ?.classList.add("commit-annotation-menu");
     return button;
   };

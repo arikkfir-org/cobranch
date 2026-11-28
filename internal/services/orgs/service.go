@@ -319,7 +319,7 @@ func (s *Service) organizationRole(ctx context.Context, orgID, roleID uuid.UUID)
 			return r, nil
 		}
 	}
-	return Role{}, &ValidationError{Field: "roleId", Code: "role.invalid", Message: ErrNotOrganizationRole.Error()}
+	return Role{}, &ValidationError{Field: "roleID", Code: "role.invalid", Message: ErrNotOrganizationRole.Error()}
 }
 
 // Roles lists the roles the organization grants, the built-in ones first; it takes org.read.

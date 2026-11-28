@@ -229,17 +229,17 @@ func TestArtifactVersionsAPI(t *testing.T) {
 func TestArtifactAccessAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "share one", viewer: olivia, method: "POST", path: artifactPath(t, planID, "/access"), wantStatus: 204,
-			bodyOf: func(f *orgFixture) string { return `{"principalId":"` + f.max.User.ID.String() + `","role":"editor"}` },
+			bodyOf: func(f *orgFixture) string { return `{"principalID":"` + f.max.User.ID.String() + `","role":"editor"}` },
 			check: func(t *testing.T, f *orgFixture, _ []byte) {
 				if rec := f.call(&f.max, "GET", "/v1/orgs/acme/artifacts/"+planID.String()+"/access", ""); rec.Code != 200 ||
-					!strings.Contains(rec.Body.String(), `"displayName":"Max","kind":"user","principalId":"`+f.max.User.ID.String()+`","role":"editor"`) {
+					!strings.Contains(rec.Body.String(), `"displayName":"Max","kind":"user","principalID":"`+f.max.User.ID.String()+`","role":"editor"`) {
 					t.Errorf("access = %d %s", rec.Code, rec.Body)
 				}
 			}},
 		{name: "share one with a job", viewer: olivia, method: "POST", path: artifactPath(t, planID, "/access"), wantStatus: 400, wantCode: "artifact.grantee_invalid",
-			body: `{"principalId":"` + buildJob.String() + `","role":"viewer"}`},
+			body: `{"principalID":"` + buildJob.String() + `","role":"viewer"}`},
 		{name: "share one as a viewer", viewer: maxim, method: "POST", path: artifactPath(t, chartID, "/access"), wantStatus: 403, wantCode: "auth.forbidden",
-			body: `{"principalId":"` + scoutAgent.String() + `","role":"viewer"}`},
+			body: `{"principalID":"` + scoutAgent.String() + `","role":"viewer"}`},
 		{name: "unshare one", viewer: olivia, method: "DELETE", path: artifactPath(t, planID, "/access/"+scoutAgent.String()), wantStatus: 204,
 			headerFor: func(f *orgFixture) http.Header {
 				f.store.Grant(scoutAgent, auth.RoleArtifactViewer, auth.ScopeArtifact, planID)
@@ -314,7 +314,7 @@ func TestOrganizationArtifactsAPI(t *testing.T) {
 			}},
 		{name: "list a repository's of a kind", viewer: olivia, method: "GET", wantStatus: 200,
 			path: func(f *orgFixture) string {
-				return orgArtifacts(t, "?kind=diagram&repositoryId="+f.website.ID.String())(f)
+				return orgArtifacts(t, "?kind=diagram&repositoryID="+f.website.ID.String())(f)
 			},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[ArtifactList](t, body).Artifacts; len(got) != 1 || got[0].Id != chartID {
@@ -337,7 +337,7 @@ func withSession(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFix
 func TestMyArtifactAccessAPI(t *testing.T) {
 	share := func(role string) func(f *orgFixture) string {
 		return func(f *orgFixture) string {
-			return `{"principalId":"` + f.max.User.ID.String() + `","role":"` + role + `"}`
+			return `{"principalID":"` + f.max.User.ID.String() + `","role":"` + role + `"}`
 		}
 	}
 	runOrgCases(t, []orgCase{

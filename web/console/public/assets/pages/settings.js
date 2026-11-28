@@ -116,7 +116,7 @@ const accessRoles = { lister: "Lists your artifacts", viewer: "Reads your artifa
 // that stops it, and opens the form that shares them with another member or agent.
 function accessCard(grants, refresh, fail) {
   const unshare = (g) => ask("Stop sharing with " + g.displayName + "?", "They keep what is shared with them one artifact at a time, and what their own roles reach.", "Stop sharing",
-    () => api("DELETE", "/me/artifact-access/" + g.principalId).then(() => refresh()));
+    () => api("DELETE", "/me/artifact-access/" + g.principalID).then(() => refresh()));
   const row = (g) => h("tr", {}, h("td", {}, h("div", { class: "cell-person" }, avatar(g.displayName, g.kind === "agent"), h("span", {}, g.displayName))),
     h("td", {}, accessRoles[g.role] || g.role),
     h("td", {}, h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Stop sharing with " + g.displayName, title: "Stop sharing",
@@ -133,7 +133,7 @@ async function shareArtifacts(refresh, fail) {
   const people = new Map();
   await Promise.all(orgs.map((o) => Promise.all([api("GET", "/orgs/" + o.slug + "/members").then((d) => d.members, () => []),
     api("GET", "/orgs/" + o.slug + "/agents").then((d) => d.agents.filter((a) => !a.retiredAt), () => [])]).then(([members, agents]) => {
-    members.filter((m) => m.userId !== me.id).forEach((m) => people.set(m.userId, m.displayName));
+    members.filter((m) => m.userID !== me.id).forEach((m) => people.set(m.userID, m.displayName));
     agents.forEach((a) => people.set(a.id, a.name + " (agent of " + o.name + ")"));
   }))).catch(fail);
   const principalSelect = h("select", { id: "access-who" }, [...people].sort((x, y) => x[1].localeCompare(y[1])).map(([id, name]) => h("option", { value: id }, name)));
@@ -144,7 +144,7 @@ async function shareArtifacts(refresh, fail) {
     field("Access", h("div", { class: "select" }, role), "Listing shows their titles; reading opens them."),
   ], "Share", "btn-primary", () => {
     if (!principalSelect.value) throw new Error("Pick a member or an agent to share with.");
-    return api("POST", "/me/artifact-access", { principalId: principalSelect.value, role: role.value }).then(() => refresh());
+    return api("POST", "/me/artifact-access", { principalID: principalSelect.value, role: role.value }).then(() => refresh());
   });
 }
 

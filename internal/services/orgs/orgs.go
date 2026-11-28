@@ -231,7 +231,7 @@ func ValidateAPIKey(in APIKeyInput) (APIKeyInput, error) {
 	slices.SortFunc(roles, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
 	in.RoleIDs = slices.Compact(roles)
 	if len(in.RoleIDs) == 0 {
-		return in, &ValidationError{Field: "roleIds", Code: "api_key.roles_invalid", Message: "a key holds at least one role"}
+		return in, &ValidationError{Field: "roleIDs", Code: "api_key.roles_invalid", Message: "a key holds at least one role"}
 	}
 	return in, nil
 }

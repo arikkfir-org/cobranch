@@ -467,7 +467,7 @@ func (s *Service) card(ctx context.Context, v Viewer, subj Subject, id uuid.UUID
 	if id == uuid.Nil {
 		return nil
 	}
-	refused := &orgs.ValidationError{Field: "artifactId", Code: "message.artifact_invalid",
+	refused := &orgs.ValidationError{Field: "artifactID", Code: "message.artifact_invalid",
 		Message: "a message names an artifact of its organization that its poster reads"}
 	a, err := s.store.Artifact(ctx, id)
 	switch {

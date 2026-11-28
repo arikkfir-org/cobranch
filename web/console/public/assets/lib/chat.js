@@ -3,7 +3,7 @@ import { orgPages } from "./assets.js";
 import { markCode } from "./codemarks.js";
 import { ask } from "./dialog.js";
 import { h } from "./dom.js";
-import { ago, shortSha, whenExactly } from "./format.js";
+import { ago, shortSHA, whenExactly } from "./format.js";
 import { avatar, icon, machineAvatar } from "./icons.js";
 import { popover } from "./menu.js";
 import { agents, base, me } from "./state.js";
@@ -363,14 +363,14 @@ export async function conversation(s, signal) {
   // resolved or the branch has moved on from them, which a line under it explains.
   const head = (t) => {
     const a = t.anchor;
-    if (!a && !t.reviewId && !t.outdated && !t.resolvedAt) return null;
+    if (!a && !t.reviewID && !t.outdated && !t.resolvedAt) return null;
     const state = t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : t.outdated ? h("span", { class: "badge-quiet tone-warning" }, "Outdated") : null;
     return h("div", { class: "app-thread-head" },
       h("div", { class: "app-thread-anchor" },
-        a ? h("a", { class: "app-thread-lines", href: s.at.blob(a.sha, a.path) + linesAnchor(a.startLine, a.endLine), "data-nav": "", title: "At " + shortSha(a.sha) },
+        a ? h("a", { class: "app-thread-lines", href: s.at.blob(a.sha, a.path) + linesAnchor(a.startLine, a.endLine), "data-nav": "", title: "At " + shortSHA(a.sha) },
           icon("file"), h("code", {}, lineLabel(a))) : h("span", { class: "app-thread-lines" }, icon("message-square"), h("span", {}, "Thread")),
-        t.reviewId ? h("span", { class: "tag tone-neutral", title: "A comment of a review, which opened this thread." }, "review") : null, state),
-      t.outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after " + shortSha(a.sha) + "; this thread is about that version.") : null);
+        t.reviewID ? h("span", { class: "tag tone-neutral", title: "A comment of a review, which opened this thread." }, "review") : null, state),
+      t.outdated && a && !t.resolvedAt ? h("p", { class: "app-thread-note" }, "The lines changed after " + shortSHA(a.sha) + "; this thread is about that version.") : null);
   };
   // resolvedRow stands for a resolved thread's messages, which Show opens: who resolved it, when, and how many it has.
   const resolvedRow = (v) => {

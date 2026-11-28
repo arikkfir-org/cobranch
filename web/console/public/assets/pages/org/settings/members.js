@@ -42,15 +42,15 @@ async function showMembers(org, main, can, actions, failureMessage = null) {
   const [invitations, requests] = manage ? [answers[1].data.invitations, answers[2].data.joinRequests] : [[], []];
   recount("members", members.length);
   actions.replaceChildren(manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => invite(org, refresh) }, icon("plus"), "Invite people") : "");
-  const membership = roles.find((r) => r.id === org.membershipRoleId);
+  const membership = roles.find((r) => r.id === org.membershipRoleID);
 
   // rolesButton is a member's roles, a ghost button that opens them as a menu to grant and revoke for a viewer with
   // org.grants.manage, and their names otherwise.
   const rolesButton = (m) => {
     if (!grants) return h("span", { class: "row-aside" }, m.roles.map((r) => r.name).join(", ") || "No role");
-    const path = "/orgs/" + org.slug + "/members/" + m.userId + "/roles";
+    const path = "/orgs/" + org.slug + "/members/" + m.userID + "/roles";
     return rolesMenu(m.roles, "The roles " + m.displayName + " holds", (grantedRoles, revokedRoles) =>
-      act(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path, { roleId: r.id }), (r) => api("DELETE", path + "/" + r.id))));
+      act(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path, { roleID: r.id }), (r) => api("DELETE", path + "/" + r.id))));
   };
   // more is a row's menu of what else the viewer may do with it, or nothing when there is none.
   const more = (label, items) => {
@@ -62,8 +62,8 @@ async function showMembers(org, main, can, actions, failureMessage = null) {
   };
   const text = (title, meta) => h("div", { class: "row-text" }, h("span", { class: "row-title" }, title), meta ? h("span", { class: "row-meta" }, meta) : null);
   const memberRow = (m) => h("li", { class: "member-row", "data-filter": (m.displayName + " " + (m.email || "")).toLowerCase() },
-    avatar(m.displayName, false, 32), text(m.displayName, [m.email, m.userId === me.id ? "You" : null].filter(Boolean).join(" · ") || null), h("span", { class: "row-aside" }, joinedLabel(m.joinedAt)), rolesButton(m),
-    more("More for " + m.displayName, m.userId === me.id
+    avatar(m.displayName, false, 32), text(m.displayName, [m.email, m.userID === me.id ? "You" : null].filter(Boolean).join(" · ") || null), h("span", { class: "row-aside" }, joinedLabel(m.joinedAt)), rolesButton(m),
+    more("More for " + m.displayName, m.userID === me.id
       ? [["Leave " + org.name, "log-out", () => leave(org), true]]
       : manage ? [["Remove from " + org.name, "trash-2", () => remove(org, m, refresh), true]] : []));
   const inviteLink = (inv) => location.origin + base + "invitations#" + inv.id;
@@ -77,7 +77,7 @@ async function showMembers(org, main, can, actions, failureMessage = null) {
     h("div", { class: "banner-text" }, h("span", { class: "banner-title" }, r.userName + " asked to join " + org.name),
       h("p", {}, [r.note, ago(r.createdAt), "until " + when(r.expiresAt)].filter(Boolean).join(" · "))),
     h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => act(api("POST", "/orgs/" + org.slug + "/join-requests/" + r.id + "/decline")) }, "Decline"),
-    h("button", { class: "btn btn-sm", type: "button", onclick: () => act(api("POST", "/orgs/" + org.slug + "/join-requests/" + r.id + "/approve", { roleId: org.membershipRoleId })) },
+    h("button", { class: "btn btn-sm", type: "button", onclick: () => act(api("POST", "/orgs/" + org.slug + "/join-requests/" + r.id + "/approve", { roleID: org.membershipRoleID })) },
       "Approve as " + (membership ? membership.name : "a member")));
 
   const rows = [...members.map(memberRow), ...invitations.map(invitationRow)];
@@ -101,10 +101,10 @@ async function showMembers(org, main, can, actions, failureMessage = null) {
 // verified, or through the link its row copies.
 function invite(org, refresh) {
   const email = input({ name: "email", type: "email", required: true, placeholder: "pat@example.com", autocomplete: "off" });
-  const role = roleSelect(org.membershipRoleId);
+  const role = roleSelect(org.membershipRoleID);
   openDialog({ title: "Invite people", action: "Invite",
     body: [field("Email", email, "They accept on their welcome page once they sign in with it, or through the invitation's link."), field("Role", selectBox(role))],
-    submit: () => api("POST", "/orgs/" + org.slug + "/invitations", { email: email.value, roleId: role.value }).then(refresh) });
+    submit: () => api("POST", "/orgs/" + org.slug + "/invitations", { email: email.value, roleID: role.value }).then(refresh) });
   email.focus();
 }
 
@@ -112,7 +112,7 @@ function invite(org, refresh) {
 function remove(org, m, refresh) {
   openDialog({ title: "Remove " + m.displayName + "?", action: "Remove", danger: true,
     body: h("p", {}, m.displayName + " loses every role they hold in " + org.name + " and its repositories. They can be invited again."),
-    submit: () => api("DELETE", "/orgs/" + org.slug + "/members/" + m.userId).then(refresh) });
+    submit: () => api("DELETE", "/orgs/" + org.slug + "/members/" + m.userID).then(refresh) });
 }
 
 // leave asks before the viewer leaves the organization, then opens the Console's home.

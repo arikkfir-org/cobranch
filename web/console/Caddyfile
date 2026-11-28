@@ -28,7 +28,7 @@
 	handle @config {
 		header Content-Type application/json
 		header Cache-Control no-store
-		respond `\{"restUrl":"{env.COBRANCH_REST_URL}","authUrl":"{env.COBRANCH_AUTH_URL}","consoleUrl":"{env.COBRANCH_CONSOLE_URL}","gitUrl":"{env.COBRANCH_GIT_URL}","gitSshUrl":"{env.COBRANCH_GIT_SSH_URL}","release":"{env.COBRANCH_RELEASE}"\}` 200
+		respond `\{"restURL":"{env.COBRANCH_REST_URL}","authURL":"{env.COBRANCH_AUTH_URL}","consoleURL":"{env.COBRANCH_CONSOLE_URL}","gitURL":"{env.COBRANCH_GIT_URL}","gitSSHURL":"{env.COBRANCH_GIT_SSH_URL}","release":"{env.COBRANCH_RELEASE}"\}` 200
 	}
 	# The Console's modules and stylesheets, under a path no organization takes. A load asks for them under the release
 	# its page names, /assets/@<release>/, and a try's number after it when it loads again (~2): a server serves only

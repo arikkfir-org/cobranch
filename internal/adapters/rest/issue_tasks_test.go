@@ -36,7 +36,7 @@ func guestReader(f *orgFixture) *auth.Authentication {
 func TestAssignIssueToAgentAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a member assigns an agent", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
-			bodyOf: func(f *orgFixture) string { return `{"assigneeId":"` + f.scout.ID.String() + `"}` }, header: mergePatchAt(`"1-ACME"`),
+			bodyOf: func(f *orgFixture) string { return `{"assigneeID":"` + f.scout.ID.String() + `"}` }, header: mergePatchAt(`"1-ACME"`),
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-queued"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				i := decode[Issue](t, body)
 				if i.Assignee == nil || i.Assignee.Id != f.scout.ID || i.Task == nil || i.Task.Number != 4 || i.Task.State != "queued" {
@@ -60,7 +60,7 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 		}, method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/1"), header: http.Header{"If-None-Match": {`"2-ACME-4-queued"`}},
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"2-ACME-4-running"`}}},
 		{name: "reassigning cancels the task", viewer: withScoutsIssue(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
-			bodyOf: func(f *orgFixture) string { return `{"assigneeId":"` + f.max.User.ID.String() + `"}` }, header: mergePatchAt("*"),
+			bodyOf: func(f *orgFixture) string { return `{"assigneeID":"` + f.max.User.ID.String() + `"}` }, header: mergePatchAt("*"),
 			wantStatus: 200, wantHeader: http.Header{"Etag": {`"3-ACME"`}}, check: func(t *testing.T, f *orgFixture, body []byte) {
 				if i := decode[Issue](t, body); i.Task != nil {
 					t.Errorf("issue = %s, want no task", body)
@@ -78,7 +78,7 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 		{name: "which a member lists", viewer: withScoutOn(3, maxim), method: http.MethodGet, path: fixed("/v1/orgs/acme/tasks"),
 			wantStatus: 200, check: wantTasks(4, 3, 2, 1)},
 		{name: "a principal of no organization's", viewer: withIssues(maxim), method: http.MethodPatch, path: fixed("/v1/orgs/acme/issues/1"),
-			bodyOf: func(f *orgFixture) string { return `{"assigneeId":"` + f.nia.User.ID.String() + `"}` }, header: mergePatchAt("*"),
+			bodyOf: func(f *orgFixture) string { return `{"assigneeID":"` + f.nia.User.ID.String() + `"}` }, header: mergePatchAt("*"),
 			wantStatus: 400, wantCode: "assignee.invalid"},
 	})
 }

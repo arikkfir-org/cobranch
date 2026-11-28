@@ -145,13 +145,13 @@ Large objects belong to the role that wrote them, and only it may delete them: a
 Nothing is deleted from the old store by the move: until the operator deletes it, going back is setting the two values
 the other way round.
 
-- **`blob.moveFromUrl` names the old store,** `postgres://` for the database, while `blob.url` names the new one. The Git
+- **`blob.moveFromURL` names the old store,** `postgres://` for the database, while `blob.url` names the new one. The Git
   server writes only to the new store, reads from it first and falls back to the old one, and deletes from both;
   listings merge the two.
 - **Maintenance copies the old store over,** each run, hourly: every object the old store holds and the new one lacks,
   its size and MD5 checked, and logs how many are left. Maintenance compacts and sweeps through the same fallback, so it
   may run meanwhile.
-- **The operator finishes the move** once a run logs that none are left: they remove `blob.moveFromUrl`, roll out, and
+- **The operator finishes the move** once a run logs that none are left: they remove `blob.moveFromURL`, roll out, and
   delete the old store when they like. Nothing deletes it for them.
 - **Going back** is the same move the other way round, until the old store is deleted.
 - **Both stores last and differ.** A `file://` directory on an emptyDir is each pod's own, which maintenance never sees,
@@ -162,7 +162,7 @@ the other way round.
 | Value | What it does |
 | --- | --- |
 | `blob.url` | Where packs live: empty (the default) or `postgres://` for the database, a Go Cloud URL for a cloud's bucket, `file:///…` for a directory |
-| `blob.moveFromUrl` | The store packs are moving from, as `blob.url` names one; empty when nothing moves |
+| `blob.moveFromURL` | The store packs are moving from, as `blob.url` names one; empty when nothing moves |
 | `blob.envFromSecret` | A Secret whose variables give a bucket's driver its credentials, for the Git server and maintenance |
 | `blob.volume`, `blob.mountPath` | The volume a `file://` URL's directory is on, and where it is mounted |
 | `serviceAccount.annotations` | The Git server's and maintenance's ServiceAccount, bound to a cloud's workload identity for a bucket |
@@ -191,7 +191,7 @@ exist, since the value was required until now.
 
 - **An upgraded installation keeps its store.** `blob.url` was required until now, so every installation names one, and
   keeps it until its operator moves.
-- **An installation moves on its own schedule,** by setting `blob.url` empty and `blob.moveFromUrl` to its bucket once the
+- **An installation moves on its own schedule,** by setting `blob.url` empty and `blob.moveFromURL` to its bucket once the
   second pull request is out, and its packs then copy into the database over the next maintenance runs.
 
 ## Risks
@@ -218,7 +218,7 @@ exist, since the value was required until now.
 | A write in one transaction of its own, the pack written before the push's | Nothing half-written survives a failure, and the repository's lock isn't held during the upload | Proposed |
 | A trigger unlinks the large object of a deleted or overwritten row | No large object outlives its row, whatever deletes it | Proposed |
 | Only the Git server and maintenance take the store's URL | Nothing else reads packs | Proposed |
-| `blob.moveFromUrl`: reads fall back to the old store while maintenance copies it over | An installation moves without stopping or losing an object, and can go back until it deletes the old store | Proposed |
+| `blob.moveFromURL`: reads fall back to the old store while maintenance copies it over | An installation moves without stopping or losing an object, and can go back until it deletes the old store | Proposed |
 | Signed URLs aren't supported by the database adapter | Nothing in Cobranch uses them | Proposed |
 
 ## Open questions

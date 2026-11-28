@@ -169,7 +169,7 @@ func follow(t *testing.T, a *api, chat harness.Chat, message uuid.UUID) {
 // TestWorkInAConversation reads the task of a conversation: where it talks.
 func TestWorkInAConversation(t *testing.T) {
 	t.Parallel()
-	a := &api{conversation: &MyTaskConversation{AgentId: ptr(agentID)}}
+	a := &api{conversation: &MyTaskConversation{AgentID: ptr(agentID)}}
 	c, _ := client(t, a)
 	w, err := c.Work(context.Background())
 	if err != nil || w.Conversation == nil || *w.Conversation != (agents.Conversation{AgentID: agentID}) {

@@ -169,7 +169,7 @@ func fail(err error, kind string) error {
 
 // organization is o as the API shows it, with what the viewer holds there.
 func organization(o orgs.Organization, permissions []string) Organization {
-	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, MembershipRoleId: o.MembershipRoleID,
+	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, MembershipRoleID: o.MembershipRoleID,
 		AcceptsJoinRequests: o.AcceptsJoinRequests, IssueKey: o.IssueKey, CreatedAt: o.CreatedAt, Version: o.Version, ViewerPermissions: nonNil(permissions)}
 	if o.Providers != nil {
 		out.Providers = &o.Providers
@@ -188,18 +188,18 @@ func nonNil[T any](s []T) []T {
 func role(r orgs.Role) Role {
 	out := Role{Id: r.ID, Name: r.Name, Description: r.Description, Permissions: nonNil(r.Permissions), BuiltIn: r.BuiltIn}
 	if r.OrgID != uuid.Nil {
-		out.OrgId = &r.OrgID
+		out.OrgID = &r.OrgID
 	}
 	return out
 }
 
 func invitation(i orgs.Invitation) Invitation {
-	return Invitation{Id: i.ID, OrgId: i.OrgID, OrgSlug: i.OrgSlug, OrgName: i.OrgName, Email: i.Email, RoleId: i.RoleID, RoleName: i.RoleName,
+	return Invitation{Id: i.ID, OrgID: i.OrgID, OrgSlug: i.OrgSlug, OrgName: i.OrgName, Email: i.Email, RoleID: i.RoleID, RoleName: i.RoleName,
 		CreatedAt: i.CreatedAt, ExpiresAt: i.ExpiresAt}
 }
 
 func joinRequest(r orgs.JoinRequest) JoinRequest {
-	return JoinRequest{Id: r.ID, OrgId: r.OrgID, OrgSlug: r.OrgSlug, OrgName: r.OrgName, UserId: r.UserID, UserName: r.UserName,
+	return JoinRequest{Id: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, OrgName: r.OrgName, UserID: r.UserID, UserName: r.UserName,
 		Note: r.Note, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt}
 }
 
@@ -325,8 +325,8 @@ func (a api) UpdateOrganization(ctx context.Context, req UpdateOrganizationReque
 	if b.Name != nil {
 		settings.Name = *b.Name
 	}
-	if b.MembershipRoleId != nil {
-		settings.MembershipRoleID = *b.MembershipRoleId
+	if b.MembershipRoleID != nil {
+		settings.MembershipRoleID = *b.MembershipRoleID
 	}
 	if b.AcceptsJoinRequests != nil {
 		settings.AcceptsJoinRequests = *b.AcceptsJoinRequests
@@ -527,7 +527,7 @@ func (a api) GrantRole(ctx context.Context, req GrantRoleRequestObject) (GrantRo
 	if err != nil {
 		return nil, err
 	}
-	if err := a.orgs.GrantRole(ctx, v, org.ID, req.UserID, req.Body.RoleId); err != nil {
+	if err := a.orgs.GrantRole(ctx, v, org.ID, req.UserID, req.Body.RoleID); err != nil {
 		return nil, fail(err, "member")
 	}
 	return GrantRole204Response{}, nil
@@ -565,7 +565,7 @@ func (a api) ListMembers(ctx context.Context, req ListMembersRequestObject) (Lis
 	}, func(list []orgs.Member) (ListMembersResponseObject, bool, error) {
 		out := ListMembers200JSONResponse{}
 		out.Body.Members = mapAll(list, func(m orgs.Member) Member {
-			apiMember := Member{UserId: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
+			apiMember := Member{UserID: m.UserID, DisplayName: m.DisplayName, JoinedAt: m.JoinedAt, Roles: mapAll(m.Roles, role)}
 			if m.Email != "" {
 				apiMember.Email = &m.Email
 			}
@@ -645,7 +645,7 @@ func (a api) Invite(ctx context.Context, req InviteRequestObject) (InviteRespons
 	if err != nil {
 		return nil, err
 	}
-	inv, err := a.orgs.Invite(ctx, v, org.ID, req.Body.Email, deref(req.Body.RoleId))
+	inv, err := a.orgs.Invite(ctx, v, org.ID, req.Body.Email, deref(req.Body.RoleID))
 	if err != nil {
 		return nil, fail(err, "organization")
 	}
@@ -784,7 +784,7 @@ func (a api) ApproveJoinRequest(ctx context.Context, req ApproveJoinRequestReque
 	}
 	var roleID uuid.UUID
 	if req.Body != nil {
-		roleID = deref(req.Body.RoleId)
+		roleID = deref(req.Body.RoleID)
 	}
 	if err := a.orgs.ApproveJoinRequest(ctx, v, org.ID, req.Id, roleID); err != nil {
 		return nil, fail(err, "join_request")

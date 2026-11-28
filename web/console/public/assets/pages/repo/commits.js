@@ -3,7 +3,7 @@ import { branchSubject } from "../../lib/chat.js";
 import { empty, refPicker } from "../../lib/code.js";
 import { h } from "../../lib/dom.js";
 import { banner } from "../../lib/forms.js";
-import { plural, shortSha } from "../../lib/format.js";
+import { plural, shortSHA } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { icon } from "../../lib/icons.js";
 import { go } from "../../lib/router.js";
@@ -33,7 +33,7 @@ async function repositoryHistory(path, at, ref, fail, follow) {
   const file = params.get("path") || "";
   let first = !file && params.get("parents") === "first";
   let query = params.get("q") || "";
-  const refLabel = /^[0-9a-f]{40,64}$/.test(ref) ? shortSha(ref) : ref;
+  const refLabel = /^[0-9a-f]{40,64}$/.test(ref) ? shortSHA(ref) : ref;
   const link = (r, firstOnly) => {
     const keptParams = new URLSearchParams({ ...(firstOnly ? { parents: "first" } : {}), ...(file ? { path: file } : {}), ...(query ? { q: query } : {}) });
     return at.history(r) + (keptParams.size ? "?" + keptParams : "");

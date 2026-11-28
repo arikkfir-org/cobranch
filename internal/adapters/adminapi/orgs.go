@@ -53,7 +53,7 @@ func (a api) EnterOrganization(ctx context.Context, req EnterOrganizationRequest
 	if err != nil {
 		return nil, fail(err, "organization")
 	}
-	return EnterOrganization201JSONResponse{OrgId: o.ID, Slug: o.Slug, Name: o.Name, Reason: strings.TrimSpace(req.Body.Reason)}, nil
+	return EnterOrganization201JSONResponse{OrgID: o.ID, Slug: o.Slug, Name: o.Name, Reason: strings.TrimSpace(req.Body.Reason)}, nil
 }
 
 // ListUsers answers a page of the installation's users, newest first, and the Link of the next.

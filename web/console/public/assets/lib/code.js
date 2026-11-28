@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { linesAnchor } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
-import { fromNow, plural, shortSha, size, subject, whenExactly } from "./format.js";
+import { fromNow, plural, shortSHA, size, subject, whenExactly } from "./format.js";
 import { failure, field, input, textarea } from "./forms.js";
 import { authorAvatar, icon, principalAvatar } from "./icons.js";
 import { readTagged } from "./live.js";
@@ -57,7 +57,7 @@ export function refPicker(branches, tags, ref, link) {
   const isTag = !branches.some((b) => b.name === ref) && tags.some((t) => t.name === ref);
   const sha = !isTag && !branches.some((b) => b.name === ref) && /^[0-9a-f]{40,64}$/.test(ref);
   const button = h("button", { class: "btn ref-picker", type: "button", "aria-haspopup": "menu", "aria-expanded": "false", title: ref },
-    icon(isTag ? "tag" : sha ? "git-commit-horizontal" : "git-branch"), h("span", { class: "ref-picker-name" }, sha ? shortSha(ref) : ref), icon("chevron-down"));
+    icon(isTag ? "tag" : sha ? "git-commit-horizontal" : "git-branch"), h("span", { class: "ref-picker-name" }, sha ? shortSHA(ref) : ref), icon("chevron-down"));
   button.addEventListener("click", () => popover(button, "start", (close) => {
     const item = (glyph, name) => h("a", { class: "menu-item", role: "menuitemradio", "aria-checked": String(name === ref), href: link(name), "data-nav": "",
       onclick: close }, icon(glyph), h("span", { class: "ref-menu-name" }, name));
@@ -201,18 +201,18 @@ export function cloneMenu(anchor, org, repo, push) {
   const settings = (text) => h("a", { href: base + "settings", "data-nav": "" }, text);
   const way = (label, url) => h("div", { class: "field" }, h("span", { class: "field-label" }, label),
     h("div", { class: "clone-url" }, h("code", { title: url }, url), copyButton(url)));
-  const ways = [config.gitUrl ? way("HTTPS", config.gitUrl + path) : null, config.gitSshUrl ? way("SSH", config.gitSshUrl + path) : null].filter(Boolean);
+  const ways = [config.gitURL ? way("HTTPS", config.gitURL + path) : null, config.gitSSHURL ? way("SSH", config.gitSSHURL + path) : null].filter(Boolean);
   popover(anchor, "end", () => [h("div", { class: "clone-menu" }, h("h2", {}, "Clone " + repo.slug),
     ways.length ? ways : h("p", {}, "This installation's Git server has no address yet, so its repositories can't be cloned. Its operator gives it one."),
-    ways.length ? h("p", { class: "field-help" }, config.gitUrl ? ["Over HTTPS, sign in with a ", settings("personal token"), " as the password. "] : null,
-      config.gitSshUrl ? ["SSH uses the ", settings("keys on your account"), ". "] : null, push ? null : "You may read this repository, but not push to it.") : null)])
+    ways.length ? h("p", { class: "field-help" }, config.gitURL ? ["Over HTTPS, sign in with a ", settings("personal token"), " as the password. "] : null,
+      config.gitSSHURL ? ["SSH uses the ", settings("keys on your account"), ". "] : null, push ? null : "You may read this repository, but not push to it.") : null)])
     ?.setAttribute("role", "dialog");
 }
 
 // noFiles is the Files screen of a repository nothing was pushed to: what pushing does, and a Copy field with the
 // command that clones it over HTTPS, when the installation's Git server has an address.
 function noFiles(org, repo) {
-  const command = config.gitUrl ? "git clone " + config.gitUrl + "/" + org.slug + "/" + repo.slug + ".git" : null;
+  const command = config.gitURL ? "git clone " + config.gitURL + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("div", { class: "empty-centred files-empty" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("folder-git-2")),
     h("h2", { class: "empty-title" }, "No files yet"),
     h("p", { class: "empty-description" }, command ? "Push a branch and its files show here. The clone path is below; main becomes the default branch with the first push."
@@ -299,9 +299,9 @@ function latestCommit(at, ref, dir, commit, last, commits) {
     last ? plural(last.count, "commit") : "History");
   const text = c ? h("div", { class: "last-commit-text" }, h("a", { class: "last-commit-title", href: at.commit(c.sha), "data-nav": "" }, subject(c.message)),
     h("span", { class: "last-commit-meta", title: whenExactly(c.author.at) }, by(c.author) + " committed " + fromNow(c.author.at)))
-    : h("div", { class: "last-commit-text" }, h("span", { class: "last-commit-meta" }, "At commit ", h("a", { href: at.commit(commit), "data-nav": "" }, shortSha(commit))));
+    : h("div", { class: "last-commit-text" }, h("span", { class: "last-commit-meta" }, "At commit ", h("a", { href: at.commit(commit), "data-nav": "" }, shortSHA(commit))));
   return h("section", { class: "card last-commit" }, h("div", { class: "last-commit-row" }, c ? authorAvatar(c.author, 24) : null, text,
-    c ? h("a", { class: "last-commit-sha", href: at.commit(c.sha), "data-nav": "" }, shortSha(c.sha)) : null, historyLink));
+    c ? h("a", { class: "last-commit-sha", href: at.commit(c.sha), "data-nav": "" }, shortSHA(c.sha)) : null, historyLink));
 }
 
 // entryRow is one of a directory's entries: a directory, which links to its listing, a file or a symlink, which
@@ -312,7 +312,7 @@ function entryRow(at, ref, e, c) {
   const glyph = icon(dir ? "folder" : e.kind === "submodule" ? "folder-git-2" : "file");
   if (dir) glyph.classList.add("file-entry-folder");
   const name = dir ? h("a", { class: "file-entry-name file-entry-dir", href: at.tree(ref, e.path), "data-nav": "" }, e.name + "/")
-    : e.kind === "submodule" ? h("span", { class: "file-entry-name", title: "A submodule at " + e.sha }, e.name + " @ " + shortSha(e.sha))
+    : e.kind === "submodule" ? h("span", { class: "file-entry-name", title: "A submodule at " + e.sha }, e.name + " @ " + shortSHA(e.sha))
       : h("a", { class: "file-entry-name", href: at.blob(ref, e.path), "data-nav": "" }, e.name);
   return h("li", { class: "file-entry" }, glyph, name,
     c ? h("a", { class: "file-entry-message", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)) : h("span", { class: "file-entry-message" }),
@@ -442,7 +442,7 @@ function annotate(code, blame, at) {
       const age = h("span", { class: "blame-age", style: "opacity: " + strength(c).toFixed(2) });
       const blameCells = i ? [] : c ? [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
         h("span", { class: "blame-when", title: whenExactly(c.author.at) }, fromNow(c.author.at))]
-        : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSha(run.sha))];
+        : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSHA(run.sha))];
       row.prepend(h("span", { class: "blame" }, age, blameCells));
       row.classList.toggle("blame-start", i === 0);
     }
@@ -552,7 +552,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
   const row = (t) => h("li", { class: "file-thread" },
     h("a", { class: "file-thread-lines", href: at.branchPage(branch) + "#thread-" + t.id, "data-nav": "" }, lines(t.anchor)),
     h("span", { class: "file-thread-title" }, firstWords(t)),
-    t.anchor.sha !== f.commitSHA ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSha(t.anchor.sha)) : null,
+    t.anchor.sha !== f.commitSHA ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSHA(t.anchor.sha)) : null,
     t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : null,
     t.startedBy ? h("span", { class: "file-thread-by" }, principalAvatar(t.startedBy), t.startedBy.displayName) : null,
     h("span", { class: "file-thread-when", title: whenExactly(t.createdAt) }, fromNow(t.createdAt)));

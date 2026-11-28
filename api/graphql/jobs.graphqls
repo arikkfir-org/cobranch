@@ -17,15 +17,15 @@ extend type Repository {
 
 extend type Mutation {
   "Cancels one of the repository's runs that hasn't ended, for the viewer, and answers it as it now is: its job's annotation on its commit fails, naming them; takes jobs.run. A run that has ended is refused (CONFLICT, run.ended)."
-  cancelRun(repositoryId: ID!, number: Int!): Run!
+  cancelRun(repositoryID: ID!, number: Int!): Run!
   "Queues one of the repository's runs that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes jobs.run. A run that doesn't wait is refused (CONFLICT, run.not_waiting)."
-  startRun(repositoryId: ID!, number: Int!): Run!
+  startRun(repositoryID: ID!, number: Int!): Run!
   "Runs one of the repository's ended runs again, for the viewer, as the next attempt of its definition at its commit and ref, and answers the new run; takes jobs.run. It supersedes nothing. A run that hasn't ended, or another run of its job at its commit that hasn't, is refused (CONFLICT, run.active)."
-  rerunRun(repositoryId: ID!, number: Int!): Run!
+  rerunRun(repositoryID: ID!, number: Int!): Run!
   "Starts a job that a branch's head declares with a manual trigger, at that head, for the viewer, and answers its run; takes jobs.run. A job without a manual trigger is refused (CONFLICT, job.not_manual), and one whose run at the head hasn't ended (CONFLICT, run.active)."
-  runJob(repositoryId: ID!, branch: String!, job: String!): Run!
+  runJob(repositoryID: ID!, branch: String!, job: String!): Run!
   "Posts an event to a repository for the viewer, which runs the default branch's jobs that follow its name at the head of the branch it names, the default branch when null, and answers the runs it queued; takes jobs.run. Its name is written as an annotation's, and data is any JSON of at most 64 KiB, which its runs read as event.json's data."
-  postEvent(repositoryId: ID!, name: String!, branch: String, data: Any): [Run!]!
+  postEvent(repositoryID: ID!, name: String!, branch: String, data: Any): [Run!]!
 }
 
 "A page of a repository's runs, newest first."
@@ -170,7 +170,7 @@ type Job {
   "The image a script runs in; null for the installation's."
   image: String
   "Where a webhook posts its runs."
-  webhookUrl: String
+  webhookURL: String
   "The agent a run is a task of, by its name, the repository's first and then the organization's, for an agent's job."
   agent: String
   "What each run asks of the agent, after its own instructions, for an agent's job."

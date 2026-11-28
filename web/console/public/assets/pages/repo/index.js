@@ -1,7 +1,7 @@
 import { api } from "../../lib/api.js";
 import { branchBadge, checkShort, deleteDialog, mayDelete, processingWhat } from "../../lib/branches.js";
 import { h } from "../../lib/dom.js";
-import { fromNow, plural, shortSha } from "../../lib/format.js";
+import { fromNow, plural, shortSHA } from "../../lib/format.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { render } from "../../lib/router.js";
@@ -96,7 +96,7 @@ function branchRow({ path, at, can }, b) {
 function branchMeta(b) {
   const author = b.commit && b.commit.author;
   const by = author ? " by " + (author.principal ? author.principal.displayName : author.name) : "";
-  if (!b.status) return "Default branch · " + shortSha(b.head) + " · updated " + fromNow(b.updatedAt) + by;
+  if (!b.status) return "Default branch · " + shortSHA(b.head) + " · updated " + fromNow(b.updatedAt) + by;
   if (b.status === "merged") return "Merged" + (b.merge && b.merge.by ? " by " + b.merge.by.displayName : "") + " " + fromNow(b.merge ? b.merge.at : b.updatedAt) +
     " · delete it to tear down its environments";
   if (b.ahead === undefined) return "Pushed " + fromNow(b.updatedAt) + by + " · working out what it would merge";
@@ -115,7 +115,7 @@ export function mergeCard({ org, repo }, main) {
   const requires = r && (r.annotations.length || (r.reviews && r.reviews.requiresAIReview)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
     r.reviews && r.reviews.requiresAIReview ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
   const reviews = !r || !r.reviews ? "Not required" : (r.reviews.approvals ? plural(r.reviews.approvals, "approval") + ", no" : "No") + " open change requests";
-  const url = config.gitUrl ? config.gitUrl + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSshUrl ? config.gitSshUrl + "/" + org.slug + "/" + repo.slug + ".git" : null;
+  const url = config.gitURL ? config.gitURL + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSSHURL ? config.gitSSHURL + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Merge into main")),
     h("dl", { class: "fact-rows" }, factRow("Requires", requires), factRow("Reviews", reviews),

@@ -44,7 +44,7 @@ const maxWait = 15 * time.Second
 
 func chatThread(t chats.Thread) ChatThread {
 	out := ChatThread{Id: t.ID, Outdated: t.Outdated, StartedBy: principal(t.StartedBy), CreatedAt: t.CreatedAt.UTC(),
-		ResolvedBy: principal(t.ResolvedBy), Version: t.Version, ReviewId: t.ReviewID}
+		ResolvedBy: principal(t.ResolvedBy), Version: t.Version, ReviewID: t.ReviewID}
 	if a := t.Anchor; a != nil {
 		out.Anchor = &ChatAnchor{Sha: a.SHA, Path: a.Path, StartLine: a.StartLine, EndLine: a.EndLine}
 	}
@@ -71,10 +71,10 @@ func chatMessage(m chats.Message) ChatMessage {
 		out.DeletedAt = &at
 	}
 	if m.Task != nil {
-		out.TaskId, out.TaskNumber = &m.Task.ID, &m.Task.Number
+		out.TaskID, out.TaskNumber = &m.Task.ID, &m.Task.Number
 	}
 	if m.Asked != nil {
-		out.AskedTaskId, out.AskedTaskNumber, out.AskedAgent = &m.Asked.ID, &m.Asked.Number, principal(&m.Asked.Agent)
+		out.AskedTaskID, out.AskedTaskNumber, out.AskedAgent = &m.Asked.ID, &m.Asked.Number, principal(&m.Asked.Agent)
 	}
 	if a := m.Artifact; a != nil {
 		out.Artifact = &ChatArtifact{Id: a.ID, Title: a.Title, Kind: ArtifactKind(a.Kind)}
@@ -199,8 +199,8 @@ func (a api) startThread(ctx context.Context, v chats.Viewer, subj chats.Subject
 	if req.AskedAgentID != nil {
 		in.Ask = *req.AskedAgentID
 	}
-	if req.ArtifactId != nil {
-		in.ArtifactID = *req.ArtifactId
+	if req.ArtifactID != nil {
+		in.ArtifactID = *req.ArtifactID
 	}
 	if an := req.Anchor; an != nil {
 		in.Anchor = &chats.Anchor{SHA: an.Sha, Path: an.Path, StartLine: an.StartLine, EndLine: an.EndLine}
@@ -245,8 +245,8 @@ func (a api) postMessage(ctx context.Context, v chats.Viewer, subj chats.Subject
 	if req.AskedAgentID != nil {
 		in.Ask = *req.AskedAgentID
 	}
-	if req.ArtifactId != nil {
-		in.ArtifactID = *req.ArtifactId
+	if req.ArtifactID != nil {
+		in.ArtifactID = *req.ArtifactID
 	}
 	m, err := a.chats.Post(ctx, v, subj, threadID, in)
 	if err != nil {
