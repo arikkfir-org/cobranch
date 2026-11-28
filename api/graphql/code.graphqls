@@ -723,7 +723,7 @@ type Push {
 extend type Organization {
   "The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read."
   attention: [AttentionBranch!]!
-  "A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again) and repositories created; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  "A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
   activity(first: Int! = 30, after: String): ActivityPage!
 }
 
@@ -753,7 +753,7 @@ type ActivityPage {
   nextCursor: String
 }
 
-"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself."
+"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it."
 type Activity {
   id: ID!
   at: Time!
@@ -773,6 +773,7 @@ type Activity {
   "The live branch whose head a review is of, if any."
   branch: String
   delivery: ActivityDelivery
+  mirror: ActivityMirror
 }
 
 "What happened."
@@ -787,6 +788,10 @@ enum ActivityKind {
   DELIVERED
   "The repository's creation."
   CREATED
+  "A mirror of the repository finding refs on its remote that someone else wrote."
+  MIRROR_DRIFTED
+  "A mirror of the repository beginning to fail: once, not for each retry."
+  MIRROR_FAILED
 }
 
 "Who did something, by its principal; a principal deleted since keeps only its ID."
@@ -808,6 +813,17 @@ type RefUpdate {
 type MergedHead {
   branch: String!
   sha: String!
+}
+
+"What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail."
+type ActivityMirror {
+  url: String!
+  "How many refs a drift found that someone else wrote."
+  driftedRefCount: Int
+  "How the sync that found a drift ended: SYNCED put the refs back, WAITING waits for the mirror's plan to be confirmed, FAILED couldn't push and left them."
+  syncResult: MirrorSyncResult
+  "Why the mirror began to fail."
+  reason: String
 }
 
 "A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed."

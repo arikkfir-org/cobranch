@@ -89,6 +89,7 @@ type ComplexityRoot struct {
 		ID          func(childComplexity int) int
 		Kind        func(childComplexity int) int
 		MergedHeads func(childComplexity int) int
+		Mirror      func(childComplexity int) int
 		Refs        func(childComplexity int) int
 		Repository  func(childComplexity int) int
 		ReviewState func(childComplexity int) int
@@ -100,6 +101,13 @@ type ComplexityRoot struct {
 		Kind              func(childComplexity int) int
 		Number            func(childComplexity int) int
 		State             func(childComplexity int) int
+	}
+
+	ActivityMirror struct {
+		DriftedRefCount func(childComplexity int) int
+		Reason          func(childComplexity int) int
+		SyncResult      func(childComplexity int) int
+		URL             func(childComplexity int) int
 	}
 
 	ActivityPage struct {
@@ -1872,6 +1880,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Activity.MergedHeads(childComplexity), true
+	case "Activity.mirror":
+		if e.ComplexityRoot.Activity.Mirror == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Activity.Mirror(childComplexity), true
 	case "Activity.refs":
 		if e.ComplexityRoot.Activity.Refs == nil {
 			break
@@ -1921,6 +1935,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ActivityDelivery.State(childComplexity), true
+
+	case "ActivityMirror.driftedRefCount":
+		if e.ComplexityRoot.ActivityMirror.DriftedRefCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ActivityMirror.DriftedRefCount(childComplexity), true
+	case "ActivityMirror.reason":
+		if e.ComplexityRoot.ActivityMirror.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ActivityMirror.Reason(childComplexity), true
+	case "ActivityMirror.syncResult":
+		if e.ComplexityRoot.ActivityMirror.SyncResult == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ActivityMirror.SyncResult(childComplexity), true
+	case "ActivityMirror.url":
+		if e.ComplexityRoot.ActivityMirror.URL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ActivityMirror.URL(childComplexity), true
 
 	case "ActivityPage.activity":
 		if e.ComplexityRoot.ActivityPage.Activity == nil {
@@ -10281,7 +10320,7 @@ type Push {
 extend type Organization {
   "The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read."
   attention: [AttentionBranch!]!
-  "A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again) and repositories created; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  "A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
   activity(first: Int! = 30, after: String): ActivityPage!
 }
 
@@ -10311,7 +10350,7 @@ type ActivityPage {
   nextCursor: String
 }
 
-"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself."
+"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it."
 type Activity {
   id: ID!
   at: Time!
@@ -10331,6 +10370,7 @@ type Activity {
   "The live branch whose head a review is of, if any."
   branch: String
   delivery: ActivityDelivery
+  mirror: ActivityMirror
 }
 
 "What happened."
@@ -10345,6 +10385,10 @@ enum ActivityKind {
   DELIVERED
   "The repository's creation."
   CREATED
+  "A mirror of the repository finding refs on its remote that someone else wrote."
+  MIRROR_DRIFTED
+  "A mirror of the repository beginning to fail: once, not for each retry."
+  MIRROR_FAILED
 }
 
 "Who did something, by its principal; a principal deleted since keeps only its ID."
@@ -10366,6 +10410,17 @@ type RefUpdate {
 type MergedHead {
   branch: String!
   sha: String!
+}
+
+"What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and how the sync that found them ended, or why it began to fail."
+type ActivityMirror {
+  url: String!
+  "How many refs a drift found that someone else wrote."
+  driftedRefCount: Int
+  "How the sync that found a drift ended: SYNCED put the refs back, WAITING waits for the mirror's plan to be confirmed, FAILED couldn't push and left them."
+  syncResult: MirrorSyncResult
+  "Why the mirror began to fail."
+  reason: String
 }
 
 "A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed."
@@ -12116,6 +12171,8 @@ func (ec *executionContext) childFields_Activity(ctx context.Context, field grap
 		return ec.fieldContext_Activity_branch(ctx, field)
 	case "delivery":
 		return ec.fieldContext_Activity_delivery(ctx, field)
+	case "mirror":
+		return ec.fieldContext_Activity_mirror(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Activity", field.Name)
 }
@@ -12132,6 +12189,20 @@ func (ec *executionContext) childFields_ActivityDelivery(ctx context.Context, fi
 		return ec.fieldContext_ActivityDelivery_state(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ActivityDelivery", field.Name)
+}
+
+func (ec *executionContext) childFields_ActivityMirror(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "url":
+		return ec.fieldContext_ActivityMirror_url(ctx, field)
+	case "driftedRefCount":
+		return ec.fieldContext_ActivityMirror_driftedRefCount(ctx, field)
+	case "syncResult":
+		return ec.fieldContext_ActivityMirror_syncResult(ctx, field)
+	case "reason":
+		return ec.fieldContext_ActivityMirror_reason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ActivityMirror", field.Name)
 }
 
 func (ec *executionContext) childFields_ActivityPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -19841,6 +19912,38 @@ func (ec *executionContext) fieldContext_Activity_delivery(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _Activity_mirror(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Activity_mirror(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Mirror, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ActivityMirror) graphql.Marshaler {
+			return ec.marshalOActivityMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐActivityMirror(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Activity_mirror(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Activity",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ActivityMirror(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ActivityDelivery_number(ctx context.Context, field graphql.CollectedField, obj *ActivityDelivery) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -19931,6 +20034,98 @@ func (ec *executionContext) _ActivityDelivery_state(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_ActivityDelivery_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ActivityDelivery", field, false, false, "DeliveryState")
+}
+
+func (ec *executionContext) _ActivityMirror_url(ctx context.Context, field graphql.CollectedField, obj *ActivityMirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ActivityMirror_url(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.URL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ActivityMirror_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ActivityMirror", field, false, false, "String")
+}
+
+func (ec *executionContext) _ActivityMirror_driftedRefCount(ctx context.Context, field graphql.CollectedField, obj *ActivityMirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ActivityMirror_driftedRefCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DriftedRefCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ActivityMirror_driftedRefCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ActivityMirror", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ActivityMirror_syncResult(ctx context.Context, field graphql.CollectedField, obj *ActivityMirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ActivityMirror_syncResult(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SyncResult, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MirrorSyncResult) graphql.Marshaler {
+			return ec.marshalOMirrorSyncResult2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncResult(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ActivityMirror_syncResult(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ActivityMirror", field, false, false, "MirrorSyncResult")
+}
+
+func (ec *executionContext) _ActivityMirror_reason(ctx context.Context, field graphql.CollectedField, obj *ActivityMirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ActivityMirror_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ActivityMirror_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ActivityMirror", field, false, false, "String")
 }
 
 func (ec *executionContext) _ActivityPage_activity(ctx context.Context, field graphql.CollectedField, obj *ActivityPage) (ret graphql.Marshaler) {
@@ -50573,6 +50768,11 @@ func (ec *executionContext) _Activity(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "mirror":
+			out.Values[i] = ec._Activity_mirror(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -50619,6 +50819,54 @@ func (ec *executionContext) _ActivityDelivery(ctx context.Context, sel ast.Selec
 		case "state":
 			out.Values[i] = ec._ActivityDelivery_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var activityMirrorImplementors = []string{"ActivityMirror"}
+
+func (ec *executionContext) _ActivityMirror(ctx context.Context, sel ast.SelectionSet, obj *ActivityMirror) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, activityMirrorImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ActivityMirror")
+		case "url":
+			out.Values[i] = ec._ActivityMirror_url(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "driftedRefCount":
+			out.Values[i] = ec._ActivityMirror_driftedRefCount(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "syncResult":
+			out.Values[i] = ec._ActivityMirror_syncResult(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._ActivityMirror_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -62564,6 +62812,13 @@ func (ec *executionContext) marshalOActivityDelivery2ᚖcobranchᚗdevᚋinterna
 	return ec._ActivityDelivery(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalOActivityMirror2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐActivityMirror(ctx context.Context, sel ast.SelectionSet, v *ActivityMirror) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ActivityMirror(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOActor2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐActor(ctx context.Context, sel ast.SelectionSet, v *Actor) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -63270,6 +63525,22 @@ func (ec *executionContext) unmarshalOMirrorState2ᚖcobranchᚗdevᚋinternal�
 }
 
 func (ec *executionContext) marshalOMirrorState2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorState(ctx context.Context, sel ast.SelectionSet, v *MirrorState) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOMirrorSyncResult2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncResult(ctx context.Context, v any) (*MirrorSyncResult, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(MirrorSyncResult)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMirrorSyncResult2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorSyncResult(ctx context.Context, sel ast.SelectionSet, v *MirrorSyncResult) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

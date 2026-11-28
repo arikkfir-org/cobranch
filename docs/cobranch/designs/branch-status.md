@@ -347,7 +347,7 @@ flowchart LR
   M -- no --> W{"Processing, and its head<br/>is the viewer's?"}
   W -- yes --> WAT["watch"]
   W -- no --> N["Not listed"]
-  E["events: repo.pushed, repo.created,<br/>review.submitted"] --> A["Activity, newest first"]
+  E["events: repo.pushed, repo.created,<br/>review.submitted, mirror.drifted,<br/>mirror.failed"] --> A["Activity, newest first"]
   D["deliveries that ended,<br/>succeeded or failed"] --> A
 ```
 
@@ -358,7 +358,8 @@ flowchart LR
 - **Activity** is what happened in those repositories: pushes, with the refs they moved and how many commits they
   brought; merges into `main`, a push that brought branches' heads into it; reviews, with the live branch at the
   reviewed commit; deliveries that ended, succeeded or failed, by their environment's target (applying a render again
-  is left out); and repositories created. It reads the organization's events beside its deliveries' ends, newest
+  is left out); repositories created; and a mirror's drift, with how the sync that found it ended, or its starting
+  to fail, by the mirror ([remote mirrors](remote-mirrors.md)). It reads the organization's events beside its deliveries' ends, newest
   first, a page at a time: the next page starts before the cursor the previous page's `Link` names, opaque to clients.
 - **The Console's Activity page** shows both: Needs your attention as Branch rows, each saying why
   ("changes requested by Noa", "waiting for your merge"); the three repositories pushed to last; the organization's

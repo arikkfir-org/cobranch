@@ -79,13 +79,15 @@
 .badge-quiet::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-full); background: var(--tone-solid); }
 
 /* Tag: a label (an issue's, an environment's, a principal's kind) with square corners, which tell it from a status;
-   AI-tone tags carry the sparkles icon. */
+   AI-tone tags carry the sparkles icon. One that links, as a repository's count of mirrors does, underlines under the pointer. */
 .tag {
   display: inline-flex; align-items: center; gap: var(--space-4); flex: none;
   padding: var(--space-2) var(--space-6); border-radius: var(--radius-sm);
   background: var(--tone-bg, var(--color-status-neutral-bg)); color: var(--tone-fg, var(--color-status-neutral-fg));
   font: var(--text-label-small); white-space: nowrap;
 }
+a.tag { text-decoration: none; }
+a.tag:hover { text-decoration: underline; }
 
 /* Avatar: a principal at 20px unless a size says 24, 32 or 40. A person (User) is a circle with initials; Unclaimed, a
    commit author with no account, a dashed one; an Agent a violet rounded square with the sparkles mark; a Machine (a
