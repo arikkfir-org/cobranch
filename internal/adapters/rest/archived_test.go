@@ -130,6 +130,9 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 					t.Errorf("feature/two's issue = %s", body)
 				}
 			}},
+		{name: "a wait that sees neither it nor its issue change", viewer: withArchived(withIssues(withArchivedLink(olivia))), method: "GET",
+			path: fixed(two + "?waitSeconds=1"), wantStatus: 304, wantTag: `"`,
+			headerFor: held(withArchived(withIssues(withArchivedLink(olivia))), fixed(two))},
 		{name: "no issue for a viewer who reads none", viewer: withArchived(withIssues(withArchivedLink(oliviaToken("repo.read")))), method: "GET",
 			path: fixed(two), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[ArchivedBranch](t, body); got.Issue != nil {

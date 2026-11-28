@@ -33,6 +33,7 @@ type Issues interface {
 	OfBranch(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (*issues.Link, error)
 	OfArchivedBranch(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (*issues.Link, error)
 	FollowBranchLink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) (<-chan *issues.Link, error)
+	FollowArchivedBranchLink(ctx context.Context, v issues.Viewer, orgID, repoID, branchID uuid.UUID) (<-chan *issues.Link, error)
 	Link(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string, number int) (issues.Link, error)
 	Unlink(ctx context.Context, v issues.Viewer, orgID, repoID uuid.UUID, name string) error
 }

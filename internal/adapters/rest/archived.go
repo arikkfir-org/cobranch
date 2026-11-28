@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/issues"
+	"cobranch.dev/internal/services/repos"
 )
 
 // ArchiveBranch archives a branch for the viewer at the head If-Match names, and names the archived branch.
@@ -113,28 +115,48 @@ func archivedBranch(b code.ArchivedBranch) ArchivedBranch {
 	return out
 }
 
-// GetArchivedBranch reads one of the repository's archived branches by its ID; with If-None-Match and wait, once it
-// changes.
+// shownArchivedBranch is an archived branch as its page shows it: with the issue it worked on, nil for none.
+type shownArchivedBranch struct {
+	branch code.ArchivedBranch
+	link   *issues.Link
+}
+
+// followArchivedBranch follows one of repo's archived branches and the issue it worked on, sending them together each
+// time either changes, until ctx ends or either follower stops; ending ctx stops both.
+func (a api) followArchivedBranch(ctx context.Context, v repos.Viewer, repo repos.Repository, id uuid.UUID) (<-chan shownArchivedBranch, error) {
+	branches, err := a.code.FollowArchivedBranch(ctx, v, repo.ID, id)
+	if err != nil {
+		return nil, fail(err, "branch")
+	}
+	links, err := a.issues.FollowArchivedBranchLink(ctx, v, repo.OrgID, repo.ID, id)
+	if err != nil {
+		return nil, failIssue(err)
+	}
+	return paired(ctx, branches, links, func(b code.ArchivedBranch, link *issues.Link) shownArchivedBranch {
+		return shownArchivedBranch{b, link}
+	}), nil
+}
+
+// GetArchivedBranch reads one of the repository's archived branches by its ID, with the issue it worked on; with
+// If-None-Match and wait, once either changes.
 func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequestObject) (GetArchivedBranchResponseObject, error) {
 	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
-	// An archived branch's link never changes, so it is read once and the branch alone is followed.
-	link, err := a.issues.OfArchivedBranch(ctx, v, repo.OrgID, repo.ID, req.Id)
-	if err != nil {
-		return nil, failIssue(err)
-	}
-	return readList(ctx, waits, func(ctx context.Context) (code.ArchivedBranch, error) {
+	return readList(ctx, waits, func(ctx context.Context) (shownArchivedBranch, error) {
 		b, err := a.code.ArchivedBranch(ctx, v, repo.ID, req.Id)
-		return b, fail(err, "branch")
-	}, func(ctx context.Context) (<-chan code.ArchivedBranch, error) {
-		followed, err := a.code.FollowArchivedBranch(ctx, v, repo.ID, req.Id)
-		return followed, fail(err, "branch")
-	}, func(b code.ArchivedBranch) (GetArchivedBranchResponseObject, bool, error) {
-		out := archivedBranch(b)
-		if link != nil {
-			issue := branchIssue(*link)
+		if err != nil {
+			return shownArchivedBranch{}, fail(err, "branch")
+		}
+		link, err := a.issues.OfArchivedBranch(ctx, v, repo.OrgID, repo.ID, req.Id)
+		return shownArchivedBranch{b, link}, failIssue(err)
+	}, func(ctx context.Context) (<-chan shownArchivedBranch, error) {
+		return a.followArchivedBranch(ctx, v, repo, req.Id)
+	}, func(branchView shownArchivedBranch) (GetArchivedBranchResponseObject, bool, error) {
+		out := archivedBranch(branchView.branch)
+		if branchView.link != nil {
+			issue := branchIssue(*branchView.link)
 			out.Issue = &issue
 		}
 		return listAnswer("archived branch", out, req.Params.IfNoneMatch,
