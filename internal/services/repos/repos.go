@@ -74,8 +74,8 @@ type RepositoryUsage struct {
 	GitData int64
 }
 
-// Listed is a repository as its organization's list shows it: the repository and its summary.
-type Listed struct {
+// ListEntry is a repository as its organization's list shows it: the repository and its summary.
+type ListEntry struct {
 	Repository
 	Summary Summary
 }
@@ -195,11 +195,11 @@ func Validate(in Input) (Input, error) {
 	if in.Name == "" {
 		in.Name = in.Slug
 	}
-	var description error
+	var descriptionErr error
 	if len(in.Description) > 500 {
-		description = &orgs.ValidationError{Field: "description", Code: "description.invalid", Message: "a description is at most 500 characters"}
+		descriptionErr = &orgs.ValidationError{Field: "description", Code: "description.invalid", Message: "a description is at most 500 characters"}
 	}
-	if err := errors.Join(ValidateSlug(in.Slug), orgs.ValidateName(in.Name), description); err != nil {
+	if err := errors.Join(ValidateSlug(in.Slug), orgs.ValidateName(in.Name), descriptionErr); err != nil {
 		return in, err
 	}
 	return in, nil

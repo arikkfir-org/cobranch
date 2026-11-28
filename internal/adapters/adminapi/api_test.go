@@ -27,13 +27,13 @@ var now = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 // of Acme: over the administration's service on a fake store.
 type fixture struct {
 	store            *orgstest.Store
-	ada, olivia, max auth.Authenticated
+	ada, olivia, max auth.Authentication
 	acme, globex     orgs.Organization
 	handler          http.Handler
 }
 
-func viewerOf(name, email string) auth.Authenticated {
-	return auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
+func viewerOf(name, email string) auth.Authentication {
+	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
 		Emails: []auth.Email{{Email: email, Verified: true}}}}
 }
 
@@ -60,7 +60,7 @@ func newFixtureWith(t *testing.T, values auth.Settings) *fixture {
 	})
 	f := &fixture{store: s, handler: NewHandler("v1", service)}
 	f.ada, f.olivia, f.max = viewerOf("Ada Admin", "ada@example.com"), viewerOf("Olivia", "olivia@example.com"), viewerOf("Max", "max@example.com")
-	for _, v := range []auth.Authenticated{f.ada, f.olivia, f.max} {
+	for _, v := range []auth.Authentication{f.ada, f.olivia, f.max} {
 		s.AddUser(v.User.ID, v.User.DisplayName, v.User.Emails[0].Email)
 	}
 	s.Grant(f.ada.User.ID, auth.RoleInstallationAdmin, auth.ScopeInstallation, uuid.Nil)
@@ -75,12 +75,12 @@ func newFixtureWith(t *testing.T, values auth.Settings) *fixture {
 }
 
 // call serves one request to the API as viewer (nil: Anonymous) and returns the recorder.
-func (f *fixture) call(viewer *auth.Authenticated, method, path, body string) *httptest.ResponseRecorder {
+func (f *fixture) call(viewer *auth.Authentication, method, path, body string) *httptest.ResponseRecorder {
 	return f.callWith(viewer, method, path, body, nil)
 }
 
 // callWith is call with the request's headers set to header's.
-func (f *fixture) callWith(viewer *auth.Authenticated, method, path, body string, header map[string]string) *httptest.ResponseRecorder {
+func (f *fixture) callWith(viewer *auth.Authentication, method, path, body string, header map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -96,8 +96,8 @@ func (f *fixture) callWith(viewer *auth.Authenticated, method, path, body string
 	return rec
 }
 
-func ada(f *fixture) *auth.Authenticated    { return &f.ada }
-func olivia(f *fixture) *auth.Authenticated { return &f.olivia }
+func ada(f *fixture) *auth.Authentication    { return &f.ada }
+func olivia(f *fixture) *auth.Authentication { return &f.olivia }
 
 func decode[T any](t *testing.T, body []byte) T {
 	t.Helper()
@@ -115,7 +115,7 @@ func cursor(id uuid.UUID) string {
 
 type apiCase struct {
 	name       string
-	viewer     func(*fixture) *auth.Authenticated
+	viewer     func(*fixture) *auth.Authentication
 	method     string
 	path       func(*fixture) string
 	body       string
@@ -131,7 +131,7 @@ func runCases(t *testing.T, cases []apiCase) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(f)
 			}

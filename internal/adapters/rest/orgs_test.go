@@ -53,7 +53,7 @@ type orgFixture struct {
 	repoStore        *repostest.Store
 	repos            *repos.Service
 	acme             orgs.Organization
-	olivia, max, nia auth.Authenticated
+	olivia, max, nia auth.Authentication
 	invitation       orgs.Invitation
 	website          repos.Repository
 	codeStore        *codetest.Store
@@ -78,8 +78,8 @@ type orgFixture struct {
 	providerKey, deployKey uuid.UUID
 }
 
-func viewerOf(name, email string) auth.Authenticated {
-	return auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
+func viewerOf(name, email string) auth.Authentication {
+	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
 		Emails: []auth.Email{{Email: email, Verified: true}}}}
 }
 
@@ -89,7 +89,7 @@ func newOrgFixture(t *testing.T) *orgFixture {
 	f := &orgFixture{store: store, service: orgs.NewService(store, auth.NewAuthorizer(store))}
 	f.service.SetClock(func() time.Time { return now })
 	f.olivia, f.max, f.nia = viewerOf("Olivia", "olivia@example.com"), viewerOf("Max", "max@example.com"), viewerOf("Nia", "nia@example.com")
-	for _, v := range []auth.Authenticated{f.olivia, f.max, f.nia} {
+	for _, v := range []auth.Authentication{f.olivia, f.max, f.nia} {
 		store.AddUser(v.User.ID, v.User.DisplayName, v.User.Emails[0].Email)
 	}
 	store.Grant(f.nia.User.ID, auth.RoleInstallationUser, auth.ScopeInstallation, uuid.Nil)
@@ -189,7 +189,7 @@ func (f *orgFixture) addIssues() {
 func (f *orgFixture) addChats() {
 	f.chatStore, f.notifier = chatstest.NewStore(), &chatstest.Notifier{}
 	f.chatStore.Now = now
-	for _, v := range []auth.Authenticated{f.olivia, f.max, f.nia} {
+	for _, v := range []auth.Authentication{f.olivia, f.max, f.nia} {
 		f.chatStore.Names[v.User.ID] = v.User.DisplayName
 	}
 	for _, letter := range []string{"a", "b", "c", "d"} {
@@ -210,12 +210,12 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 func shaOf(letter string) string { return strings.Repeat(letter, 40) }
 
 // call serves one request to the API as viewer and returns the recorder.
-func (f *orgFixture) call(viewer *auth.Authenticated, method, path, body string) *httptest.ResponseRecorder {
+func (f *orgFixture) call(viewer *auth.Authentication, method, path, body string) *httptest.ResponseRecorder {
 	return f.callWith(viewer, method, path, body, nil)
 }
 
 // callWith calls the API as call does, with header's fields too.
-func (f *orgFixture) callWith(viewer *auth.Authenticated, method, path, body string, header http.Header) *httptest.ResponseRecorder {
+func (f *orgFixture) callWith(viewer *auth.Authentication, method, path, body string, header http.Header) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
@@ -230,7 +230,7 @@ func (f *orgFixture) callWith(viewer *auth.Authenticated, method, path, body str
 
 type orgCase struct {
 	name   string
-	viewer func(f *orgFixture) *auth.Authenticated
+	viewer func(f *orgFixture) *auth.Authentication
 	method string
 	path   func(f *orgFixture) string
 	body   string
@@ -266,7 +266,7 @@ func runOrgCases(t *testing.T, cases []orgCase) {
 			if tt.before != nil {
 				tt.before(f)
 			}
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(f)
 			}
@@ -302,10 +302,10 @@ func (tt orgCase) verify(t *testing.T, f *orgFixture, rec *httptest.ResponseReco
 	}
 }
 
-func olivia(f *orgFixture) *auth.Authenticated { return &f.olivia }
-func maxim(f *orgFixture) *auth.Authenticated  { return &f.max }
-func nia(f *orgFixture) *auth.Authenticated    { return &f.nia }
-func fixed(p string) func(*orgFixture) string  { return func(*orgFixture) string { return p } }
+func olivia(f *orgFixture) *auth.Authentication { return &f.olivia }
+func maxim(f *orgFixture) *auth.Authentication  { return &f.max }
+func nia(f *orgFixture) *auth.Authentication    { return &f.nia }
+func fixed(p string) func(*orgFixture) string   { return func(*orgFixture) string { return p } }
 
 func decode[T any](t *testing.T, body []byte) T {
 	t.Helper()

@@ -51,7 +51,7 @@ type orgFixture struct {
 	repoStore        *repostest.Store
 	repos            *repos.Service
 	acme             orgs.Organization
-	olivia, max, nia auth.Authenticated
+	olivia, max, nia auth.Authentication
 	invitation       orgs.Invitation
 	website          repos.Repository
 	codeStore        *codetest.Store
@@ -76,8 +76,8 @@ type orgFixture struct {
 	providerKey, deployKey uuid.UUID
 }
 
-func viewerOf(name, email string) auth.Authenticated {
-	return auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
+func viewerOf(name, email string) auth.Authentication {
+	return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser, DisplayName: name},
 		Emails: []auth.Email{{Email: email, Verified: true}}}}
 }
 
@@ -86,7 +86,7 @@ func newOrgFixture() *orgFixture {
 	f := &orgFixture{store: store, service: orgs.NewService(store, auth.NewAuthorizer(store))}
 	f.service.SetClock(func() time.Time { return now })
 	f.olivia, f.max, f.nia = viewerOf("Olivia", "olivia@example.com"), viewerOf("Max", "max@example.com"), viewerOf("Nia", "nia@example.com")
-	for _, v := range []auth.Authenticated{f.olivia, f.max, f.nia} {
+	for _, v := range []auth.Authentication{f.olivia, f.max, f.nia} {
 		store.AddUser(v.User.ID, v.User.DisplayName, v.User.Emails[0].Email)
 	}
 	store.Grant(f.nia.User.ID, auth.RoleInstallationUser, auth.ScopeInstallation, uuid.Nil)
@@ -180,7 +180,7 @@ func (f *orgFixture) commitObjects() {
 func (f *orgFixture) addChats() {
 	f.chatStore, f.notifier = chatstest.NewStore(), &chatstest.Notifier{}
 	f.chatStore.Now = now
-	for _, v := range []auth.Authenticated{f.olivia, f.max, f.nia} {
+	for _, v := range []auth.Authentication{f.olivia, f.max, f.nia} {
 		f.chatStore.Names[v.User.ID] = v.User.DisplayName
 	}
 	for _, letter := range []string{"a", "b", "c", "d"} {
@@ -201,7 +201,7 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 func shaOf(letter string) string { return strings.Repeat(letter, 40) }
 
 // query serves one GraphQL document as viewer and returns the response's body.
-func (f *orgFixture) query(viewer *auth.Authenticated, document string) string {
+func (f *orgFixture) query(viewer *auth.Authentication, document string) string {
 	req := httptest.NewRequest("POST", "/", strings.NewReader(`{"query":`+jsonString(document)+`}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
@@ -211,7 +211,7 @@ func (f *orgFixture) query(viewer *auth.Authenticated, document string) string {
 
 type orgCase struct {
 	name     string
-	viewer   func(f *orgFixture) *auth.Authenticated
+	viewer   func(f *orgFixture) *auth.Authentication
 	document func(f *orgFixture) string
 	// want are substrings of the response; wantCode an error's code, wantReason its reason.
 	want                 []string
@@ -225,7 +225,7 @@ func runOrgCases(t *testing.T, cases []orgCase) {
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgFixture()
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(f)
 			}
@@ -257,9 +257,9 @@ func (tt orgCase) wanted() []string {
 	return want
 }
 
-func olivia(f *orgFixture) *auth.Authenticated { return &f.olivia }
-func maxim(f *orgFixture) *auth.Authenticated  { return &f.max }
-func nia(f *orgFixture) *auth.Authenticated    { return &f.nia }
+func olivia(f *orgFixture) *auth.Authentication { return &f.olivia }
+func maxim(f *orgFixture) *auth.Authentication  { return &f.max }
+func nia(f *orgFixture) *auth.Authentication    { return &f.nia }
 func fixed(document string) func(*orgFixture) string {
 	return func(*orgFixture) string { return document }
 }
@@ -396,7 +396,7 @@ func TestJoinRequestMutations(t *testing.T) {
 		{name: "decline nonsense", viewer: olivia, document: func(f *orgFixture) string {
 			return `mutation { declineJoinRequest(organizationId: "` + f.acme.ID.String() + `", id: "nope") }`
 		}, wantCode: notFound, wantReason: "join request.not_found"},
-		{name: "the viewer's requests", viewer: func(f *orgFixture) *auth.Authenticated { request(f); return &f.nia },
+		{name: "the viewer's requests", viewer: func(f *orgFixture) *auth.Authentication { request(f); return &f.nia },
 			document: fixed(`{ viewer { joinRequests { organizationSlug userName } } }`), want: []string{`"organizationSlug":"acme","userName":"Nia"`}},
 	})
 }

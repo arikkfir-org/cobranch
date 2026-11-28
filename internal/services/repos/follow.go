@@ -20,8 +20,8 @@ func (s *Service) WithNotifier(n live.Notifier) *Service {
 // FollowList sends the organization's repositories v reads, as List lists them, at once, then again each time they
 // change (one created, renamed or deleted, a push, a branch that opens, merges or changes its status, main's checks),
 // until ctx ends or a read fails, and then closes the channel. The Repositories page and the sidebar follow them.
-func (s *Service) FollowList(ctx context.Context, v Viewer, orgID uuid.UUID) (<-chan []Listed, error) {
-	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Listed, error) { return s.List(ctx, v, orgID) }, orgID)
+func (s *Service) FollowList(ctx context.Context, v Viewer, orgID uuid.UUID) (<-chan []ListEntry, error) {
+	list, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]ListEntry, error) { return s.List(ctx, v, orgID) }, orgID)
 	return list, wrap("following the repositories", err)
 }
 
@@ -32,8 +32,8 @@ func (s *Service) FollowUsage(ctx context.Context, v Viewer, orgID uuid.UUID) (<
 	return usage, wrap("following the organization's usage", err)
 }
 
-// Shown is a repository as Get answers it: the repository, and what the viewer holds there.
-type Shown struct {
+// View is a repository as Get answers it: the repository, and what the viewer holds there.
+type View struct {
 	Repository Repository
 	Held       []string
 }
@@ -42,12 +42,12 @@ type Shown struct {
 // once, then again each time they change (it renamed or described anew, a grant that changes what v holds), until ctx
 // ends or a read fails (the repository deleted, or v's access to it taken, among them), and then closes the channel.
 // The repository's General settings follow it.
-func (s *Service) FollowRepository(ctx context.Context, v Viewer, orgID uuid.UUID, slug string) (<-chan Shown, error) {
-	shown, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Shown, error) {
-		repo, held, err := s.Get(ctx, v, orgID, slug)
-		return Shown{Repository: repo, Held: held}, gone(err)
+func (s *Service) FollowRepository(ctx context.Context, v Viewer, orgID uuid.UUID, slug string) (<-chan View, error) {
+	views, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (View, error) {
+		repo, permissions, err := s.Get(ctx, v, orgID, slug)
+		return View{Repository: repo, Held: permissions}, gone(err)
 	}, orgID)
-	return shown, wrap("following the repository", err)
+	return views, wrap("following the repository", err)
 }
 
 // FollowAccess sends who holds roles on the repository, as Access lists them, at once, then again each time they

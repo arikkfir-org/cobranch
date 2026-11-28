@@ -58,7 +58,7 @@ type Store interface {
 	// Session finds a session by its token's hash, with its user, or ErrNotFound.
 	Session(ctx context.Context, tokenHash []byte) (Session, User, error)
 	// Touch records that session id was used at seen.
-	Touch(ctx context.Context, id uuid.UUID, seen time.Time) error
+	Touch(ctx context.Context, id uuid.UUID, seenAt time.Time) error
 	// Credential finds a credential by its token's hash, a run's or a delivery's token included, with the principal it
 	// acts as (a user with their emails), or ErrNotFound.
 	Credential(ctx context.Context, tokenHash []byte) (Credential, User, error)
@@ -91,7 +91,7 @@ type Store interface {
 	// Revoke revokes session id of user userID at now, or ErrNotFound.
 	Revoke(ctx context.Context, userID, id uuid.UUID, now time.Time) error
 	// SeededUsers lists the demo data's users: those with an identity of SeedIssuer, by display name.
-	SeededUsers(ctx context.Context) ([]Seeded, error)
+	SeededUsers(ctx context.Context) ([]SeedUser, error)
 	// SeededUser finds a demo user by the subject of their SeedIssuer identity, or ErrNotFound.
 	SeededUser(ctx context.Context, subject string) (Identity, error)
 	// DeleteExpired deletes the flows and sessions that expired before now, and returns how many of each.
@@ -129,10 +129,10 @@ type Service struct {
 	store     Store
 	providers map[string]Provider
 	order     []Provider
-	// stored are the Back-office's providers, when the service offers them (UseStoredProviders).
-	stored   *storedProviders
-	settings Settings
-	now      func() time.Time
+	// storedProviders are the Back-office's providers, when the service offers them (UseStoredProviders).
+	storedProviders *storedProviders
+	settings        Settings
+	now             func() time.Time
 }
 
 // NewService returns a Service over store, trusting providers, under settings.
@@ -154,18 +154,18 @@ func (s *Service) Settings() Settings {
 	return s.settings
 }
 
-// Begun is a sign-in that began: where to send the browser, and the token its flow cookie carries.
-type Begun struct {
+// SignInStart is a sign-in that began: where to send the browser, and the token its flow cookie carries.
+type SignInStart struct {
 	RedirectURL  string
 	BrowserToken string
 }
 
 // Begin starts a sign-in at provider providerID that returns to returnPath (SafeReturn), and records the flow for
 // whichever replica the callback reaches.
-func (s *Service) Begin(ctx context.Context, providerID, returnPath string) (Begun, error) {
+func (s *Service) Begin(ctx context.Context, providerID, returnPath string) (SignInStart, error) {
 	p, err := s.provider(ctx, providerID)
 	if err != nil {
-		return Begun{}, err
+		return SignInStart{}, err
 	}
 	state, nonce, verifier, browser := randomText(), randomText(), randomText(), randomText()
 	flow := Flow{
@@ -178,13 +178,13 @@ func (s *Service) Begin(ctx context.Context, providerID, returnPath string) (Beg
 		ExpiresAt:    s.now().Add(FlowLifetime),
 	}
 	if err := s.store.CreateFlow(ctx, flow); err != nil {
-		return Begun{}, fmt.Errorf("recording the sign-in: %w", err)
+		return SignInStart{}, fmt.Errorf("recording the sign-in: %w", err)
 	}
 	u, err := p.AuthCodeURL(ctx, state, nonce, verifier)
 	if err != nil {
-		return Begun{}, fmt.Errorf("%w: %w", ErrProvider, err)
+		return SignInStart{}, fmt.Errorf("%w: %w", ErrProvider, err)
 	}
-	return Begun{RedirectURL: u, BrowserToken: browser}, nil
+	return SignInStart{RedirectURL: u, BrowserToken: browser}, nil
 }
 
 // SafeReturnPath keeps returnPath when it is a path of the Console's own URL, and otherwise returns its home.
@@ -220,44 +220,44 @@ func below(p, base string) bool {
 	return p == base || strings.HasPrefix(p, base+"/")
 }
 
-// Completed is a finished sign-in: the session's token, for the cookie, and where the browser is to return to: a
+// SignInResult is a finished sign-in: the session's token, for the cookie, and where the browser is to return to: a
 // Console path, or an absolute URL that SafeReturn kept.
-type Completed struct {
+type SignInResult struct {
 	SessionToken string
 	ReturnPath   string
 }
 
 // Complete finishes the sign-in whose provider sent code and state back to a browser carrying browserToken: it takes
 // the flow once, exchanges the code, finds the identity or signs it up under the policy, and makes a session.
-func (s *Service) Complete(ctx context.Context, code, state, browserToken string, client Client) (Completed, error) {
+func (s *Service) Complete(ctx context.Context, code, state, browserToken string, client Client) (SignInResult, error) {
 	flow, err := s.store.TakeFlow(ctx, Hash(state))
 	if errors.Is(err, ErrNotFound) {
-		return Completed{}, ErrFlow
+		return SignInResult{}, ErrFlow
 	}
 	if err != nil {
-		return Completed{}, fmt.Errorf("taking the sign-in flow: %w", err)
+		return SignInResult{}, fmt.Errorf("taking the sign-in flow: %w", err)
 	}
 	now := s.now()
 	if !now.Before(flow.ExpiresAt) || string(flow.BrowserHash) != string(Hash(browserToken)) {
-		return Completed{}, ErrFlow
+		return SignInResult{}, ErrFlow
 	}
 	p, err := s.provider(ctx, flow.ProviderID)
 	if err != nil {
-		return Completed{}, err
+		return SignInResult{}, err
 	}
 	claims, err := p.Exchange(ctx, code, flow.PKCEVerifier, flow.Nonce)
 	if err != nil {
-		return Completed{}, fmt.Errorf("%w: %w", ErrProvider, err)
+		return SignInResult{}, fmt.Errorf("%w: %w", ErrProvider, err)
 	}
 	claims.Email = strings.ToLower(claims.Email)
 	identity, err := s.store.Identity(ctx, claims.Issuer, claims.Subject)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		if identity, err = s.signUp(ctx, claims, now); err != nil {
-			return Completed{}, err
+			return SignInResult{}, err
 		}
 	case err != nil:
-		return Completed{}, fmt.Errorf("finding the identity: %w", err)
+		return SignInResult{}, fmt.Errorf("finding the identity: %w", err)
 	}
 	identity.Email, identity.EmailVerified, identity.Name, identity.LastSignInAt = claims.Email, claims.EmailVerified, claims.Name, now
 	return s.signIn(ctx, identity, client, now, flow.ReturnPath)
@@ -322,11 +322,11 @@ func (s *Service) isAdmin(email string) bool {
 }
 
 // signIn records the sign-in and makes the session.
-func (s *Service) signIn(ctx context.Context, identity Identity, client Client, now time.Time, returnPath string) (Completed, error) {
+func (s *Service) signIn(ctx context.Context, identity Identity, client Client, now time.Time, returnPath string) (SignInResult, error) {
 	token := NewSecret(PrefixSession)
 	id, err := uuid.NewV7()
 	if err != nil {
-		return Completed{}, fmt.Errorf("making an ID: %w", err)
+		return SignInResult{}, fmt.Errorf("making an ID: %w", err)
 	}
 	session := Session{
 		ID: id, TokenHash: Hash(token), UserID: identity.UserID, Issuer: identity.Issuer, Subject: identity.Subject,
@@ -335,20 +335,20 @@ func (s *Service) signIn(ctx context.Context, identity Identity, client Client, 
 	}
 	admin := identity.EmailVerified && s.isAdmin(identity.Email)
 	if err := s.store.SignIn(ctx, identity, admin, session); err != nil {
-		return Completed{}, fmt.Errorf("signing in: %w", err)
+		return SignInResult{}, fmt.Errorf("signing in: %w", err)
 	}
-	return Completed{SessionToken: token, ReturnPath: returnPath}, nil
+	return SignInResult{SessionToken: token, ReturnPath: returnPath}, nil
 }
 
 // SignInSeeded signs in as the demo user whose seed subject is subject, with no provider: for demo installations, while
 // seeding is on, and otherwise ErrSeedOff.
-func (s *Service) SignInSeeded(ctx context.Context, subject, returnPath string, client Client) (Completed, error) {
+func (s *Service) SignInSeeded(ctx context.Context, subject, returnPath string, client Client) (SignInResult, error) {
 	if !s.settings.Seed {
-		return Completed{}, ErrSeedOff
+		return SignInResult{}, ErrSeedOff
 	}
 	identity, err := s.store.SeededUser(ctx, subject)
 	if err != nil {
-		return Completed{}, fmt.Errorf("finding the seeded user: %w", err)
+		return SignInResult{}, fmt.Errorf("finding the seeded user: %w", err)
 	}
 	now := s.now()
 	identity.LastSignInAt = now
@@ -356,7 +356,7 @@ func (s *Service) SignInSeeded(ctx context.Context, subject, returnPath string, 
 }
 
 // SeededUsers lists the demo users the sign-in page offers while seeding is on, and nothing otherwise.
-func (s *Service) SeededUsers(ctx context.Context) ([]Seeded, error) {
+func (s *Service) SeededUsers(ctx context.Context) ([]SeedUser, error) {
 	if !s.settings.Seed {
 		return nil, nil
 	}
@@ -367,10 +367,10 @@ func (s *Service) SeededUsers(ctx context.Context) ([]Seeded, error) {
 	return users, nil
 }
 
-// Authenticated is who a credential resolved to: a user and the session it came from if a cookie's, a user and their
+// Authentication is who a credential resolved to: a user and the session it came from if a cookie's, a user and their
 // personal token, an API key's principal and its secret, a job and its run's token, an agent and the task token it
 // works a task with, or a target and its delivery's token.
-type Authenticated struct {
+type Authentication struct {
 	User       User
 	Session    Session
 	Credential Credential
@@ -381,7 +381,7 @@ type Authenticated struct {
 // delivery's token to its target.
 // ErrUnauthenticated when it matches nothing, expired, was revoked or its principal is suspended. A live credential is
 // marked used, at most once a minute.
-func (s *Service) Authenticate(ctx context.Context, token string) (Authenticated, error) {
+func (s *Service) Authenticate(ctx context.Context, token string) (Authentication, error) {
 	switch {
 	case ValidSecret(PrefixSession, token):
 		return s.authenticateSession(ctx, token)
@@ -396,29 +396,29 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Authenticated
 	case ValidSecret(PrefixDeliveryToken, token):
 		return s.authenticateCredential(ctx, Hash(token), CredentialDeliveryToken)
 	}
-	return Authenticated{}, ErrUnauthenticated
+	return Authentication{}, ErrUnauthenticated
 }
 
 // authenticateSession resolves a session token to its user.
-func (s *Service) authenticateSession(ctx context.Context, token string) (Authenticated, error) {
+func (s *Service) authenticateSession(ctx context.Context, token string) (Authentication, error) {
 	session, user, err := s.store.Session(ctx, Hash(token))
 	if errors.Is(err, ErrNotFound) {
-		return Authenticated{}, ErrUnauthenticated
+		return Authentication{}, ErrUnauthenticated
 	}
 	if err != nil {
-		return Authenticated{}, fmt.Errorf("finding the session: %w", err)
+		return Authentication{}, fmt.Errorf("finding the session: %w", err)
 	}
 	now := s.now()
 	if !session.Live(now) || user.Suspended {
-		return Authenticated{}, ErrUnauthenticated
+		return Authentication{}, ErrUnauthenticated
 	}
 	if now.Sub(session.LastSeenAt) >= touchEvery {
 		if err := s.store.Touch(ctx, session.ID, now); err != nil {
-			return Authenticated{}, fmt.Errorf("marking the session used: %w", err)
+			return Authentication{}, fmt.Errorf("marking the session used: %w", err)
 		}
 		session.LastSeenAt = now
 	}
-	return Authenticated{User: user, Session: session}, nil
+	return Authentication{User: user, Session: session}, nil
 }
 
 // SignOut revokes the session token names; a token that signs nobody in is no error, the browser is signed out

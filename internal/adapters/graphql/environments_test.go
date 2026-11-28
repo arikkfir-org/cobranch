@@ -18,8 +18,8 @@ var (
 
 // withEnvironments adds website's production environment of main, whose delivery #1 of b succeeded and #2 of c is
 // queued, and its preview of feature/login, whose #3 of c waits for a member, before next's setup.
-func withEnvironments(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withEnvironments(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		at := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		f.codeStore.Now = at
 		cluster := uuid.MustParse("6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b")
@@ -108,8 +108,8 @@ func TestEnvironmentMutations(t *testing.T) {
 }
 
 // paused pauses website's production environment before next's setup.
-func paused(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func paused(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.codeStore.EnvironmentList[f.website.ID][0].Paused = true
 		return next(f)
 	}
@@ -117,8 +117,8 @@ func paused(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.
 
 // withPlans gives withEnvironments' preview its URL and what it renders, production what it holds and a resync, and
 // website its targets, before next's setup; the preview's cluster is website's secret previews-gke.
-func withPlans(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withEnvironments(func(f *orgFixture) *auth.Authenticated {
+func withPlans(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withEnvironments(func(f *orgFixture) *auth.Authentication {
 		created := time.Date(2026, 11, 2, 9, 0, 0, 0, time.FixedZone("IST", 2*3600))
 		e := &f.codeStore.EnvironmentList[f.website.ID][1]
 		e.URL, e.Renders = "https://feature-login.example.com", []code.Render{{Kind: "helm", Path: "deploy/chart"}, {Kind: "kustomize", Path: "deploy/previews"}}

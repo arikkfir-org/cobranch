@@ -31,8 +31,8 @@ type Organization struct {
 	Slug      string
 	Name      string
 	CreatedAt time.Time
-	// Members counts its members.
-	Members int
+	// MemberCount counts its members.
+	MemberCount int
 	// Usage is what it takes of what its limits cap, and Own its own limits, which the store reads.
 	Usage limits.Usage
 	Own   limits.Overrides
@@ -49,10 +49,10 @@ type User struct {
 	Issuers []string
 	// Roles names the roles the user holds at the installation.
 	Roles []string
-	// Organizations counts the organizations the user belongs to.
-	Organizations int
-	Suspended     bool
-	CreatedAt     time.Time
+	// OrganizationCount counts the organizations the user belongs to.
+	OrganizationCount int
+	Suspended         bool
+	CreatedAt         time.Time
 	// LastSignInAt is when the user last signed in at a provider; zero when never.
 	LastSignInAt time.Time
 }

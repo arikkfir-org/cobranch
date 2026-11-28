@@ -89,11 +89,11 @@ func (s *Service) Settings(ctx context.Context, v auth.User) (Settings, error) {
 	if err := s.require(ctx, v, PermManage); err != nil {
 		return Settings{}, err
 	}
-	stored, err := s.store.InstallationSettings(ctx)
+	storedSettings, err := s.store.InstallationSettings(ctx)
 	if err != nil {
 		return Settings{}, fmt.Errorf("reading the settings: %w", err)
 	}
-	return s.show(stored), nil
+	return s.show(storedSettings), nil
 }
 
 // ChangeSettings makes change to the settings, unless they changed since the caller read them, as their fingerprint
@@ -103,28 +103,28 @@ func (s *Service) ChangeSettings(ctx context.Context, v auth.User, match string,
 	if err := s.require(ctx, v, PermManage); err != nil {
 		return Settings{}, err
 	}
-	stored, err := s.store.InstallationSettings(ctx)
+	storedSettings, err := s.store.InstallationSettings(ctx)
 	if err != nil {
 		return Settings{}, fmt.Errorf("reading the settings: %w", err)
 	}
-	if match != "*" && s.show(stored).Fingerprint() != match {
+	if match != "*" && s.show(storedSettings).Fingerprint() != match {
 		return Settings{}, ErrStale
 	}
-	next, err := s.apply(stored, change)
+	next, err := s.apply(storedSettings, change)
 	if err != nil {
 		return Settings{}, err
 	}
-	written, err := s.store.ChangeInstallationSettings(ctx, v.ID, next, s.now())
+	writtenSettings, err := s.store.ChangeInstallationSettings(ctx, v.ID, next, s.now())
 	if err != nil {
 		return Settings{}, fmt.Errorf("changing the settings: %w", err)
 	}
-	return s.show(written), nil
+	return s.show(writtenSettings), nil
 }
 
 // show is what the Back-office shows of the stored settings, under the values'.
-func (s *Service) show(stored StoredSettings) Settings {
-	out := Settings{SignUpSettings: s.values.SignUpSettings(stored.InstallationSettings), Limits: limits.Resolve(s.limitValues, stored.Limits),
-		Version: stored.Version, UpdatedAt: stored.UpdatedAt, UpdatedBy: stored.UpdatedBy}
+func (s *Service) show(storedSettings StoredSettings) Settings {
+	out := Settings{SignUpSettings: s.values.SignUpSettings(storedSettings.InstallationSettings), Limits: limits.Resolve(s.limitValues, storedSettings.Limits),
+		Version: storedSettings.Version, UpdatedAt: storedSettings.UpdatedAt, UpdatedBy: storedSettings.UpdatedBy}
 	if s.values.SignUpLocked() {
 		out.Locked = append(out.Locked, SettingSignUp)
 	}
@@ -140,20 +140,20 @@ func (s *Service) show(stored StoredSettings) Settings {
 }
 
 // apply makes change to the stored settings, or refuses it: a setting the values lock, or a value that isn't one.
-func (s *Service) apply(stored StoredSettings, change SettingsChange) (StoredSettings, error) {
-	signUp, err := s.applySignUp(stored.InstallationSettings, change)
+func (s *Service) apply(storedSettings StoredSettings, change SettingsChange) (StoredSettings, error) {
+	signUp, err := s.applySignUp(storedSettings.InstallationSettings, change)
 	if err != nil {
-		return stored, err
+		return storedSettings, err
 	}
-	next := StoredSettings{InstallationSettings: signUp, Limits: stored.Limits}
+	next := StoredSettings{InstallationSettings: signUp, Limits: storedSettings.Limits}
 	for _, l := range s.limitSettings(&next.Limits, change) {
 		switch {
 		case l.change == nil:
 			continue
 		case l.locked:
-			return stored, fmt.Errorf("%w: %s", ErrLocked, l.name)
+			return storedSettings, fmt.Errorf("%w: %s", ErrLocked, l.name)
 		case *l.change < 0:
-			return stored, &orgs.ValidationError{Field: l.name, Code: "limit.invalid", Message: "a limit is 0, for none, or more"}
+			return storedSettings, &orgs.ValidationError{Field: l.name, Code: "limit.invalid", Message: "a limit is 0, for none, or more"}
 		}
 		value := *l.change
 		*l.to = &value
@@ -184,33 +184,33 @@ func (s *Service) limitSettings(into *limits.Settings, change SettingsChange) []
 
 // applySignUp makes change to the stored sign-up settings, or refuses it: a setting the values lock, or a value that
 // isn't one.
-func (s *Service) applySignUp(stored auth.InstallationSettings, change SettingsChange) (auth.InstallationSettings, error) {
-	next := stored
+func (s *Service) applySignUp(installationSettings auth.InstallationSettings, change SettingsChange) (auth.InstallationSettings, error) {
+	next := installationSettings
 	if change.SignUp != nil || change.SignUpDomains != nil {
 		if s.values.SignUpLocked() {
-			return stored, fmt.Errorf("%w: %s", ErrLocked, SettingSignUp)
+			return installationSettings, fmt.Errorf("%w: %s", ErrLocked, SettingSignUp)
 		}
 		if change.SignUp != nil {
 			policy, err := auth.ParsePolicy(string(*change.SignUp))
 			if err != nil {
-				return stored, &orgs.ValidationError{Field: "signUp", Code: "sign_up.invalid", Message: "the sign-up policy is anyone, domains or invited"}
+				return installationSettings, &orgs.ValidationError{Field: "signUp", Code: "sign_up.invalid", Message: "the sign-up policy is anyone, domains or invited"}
 			}
 			next.SignUp = &policy
 		}
 		if change.SignUpDomains != nil {
 			domains, err := normalizeDomains(*change.SignUpDomains)
 			if err != nil {
-				return stored, err
+				return installationSettings, err
 			}
 			next.SignUpDomains = domains
 		}
 		if next.SignUp != nil && *next.SignUp == auth.PolicyDomains && len(next.SignUpDomains) == 0 {
-			return stored, &orgs.ValidationError{Field: "signUpDomains", Code: "sign_up_domains.required", Message: "the domains policy needs at least one domain"}
+			return installationSettings, &orgs.ValidationError{Field: "signUpDomains", Code: "sign_up_domains.required", Message: "the domains policy needs at least one domain"}
 		}
 	}
 	if change.SelfServe != nil {
 		if s.values.SelfServeLocked() {
-			return stored, fmt.Errorf("%w: %s", ErrLocked, SettingSelfServe)
+			return installationSettings, fmt.Errorf("%w: %s", ErrLocked, SettingSelfServe)
 		}
 		selfServe := *change.SelfServe
 		next.SelfServe = &selfServe

@@ -414,7 +414,7 @@ func TestOrgStoreCreated(t *testing.T) {
 		{name: "those Nia created herself that still exist", user: f.nia, want: 2},
 		{name: "none for someone who created none", user: f.max, want: 0},
 	} {
-		if got, err := f.s.Created(ctx, tt.user); err != nil || got != tt.want {
+		if got, err := f.s.CreatedCount(ctx, tt.user); err != nil || got != tt.want {
 			t.Errorf("%s: Created() = %d, %v, want %d", tt.name, got, err, tt.want)
 		}
 	}

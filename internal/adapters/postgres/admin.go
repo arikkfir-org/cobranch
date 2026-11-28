@@ -45,7 +45,7 @@ func (s *OrgStore) AllOrganizations(ctx context.Context, page admin.Page) ([]adm
 	out := make([]admin.Organization, 0, len(rows))
 	for _, r := range rows {
 		o := r.Organization
-		out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Members: int(r.Members),
+		out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, MemberCount: int(r.Members),
 			Usage: limits.Usage{Repositories: r.Repositories, GitData: r.GitData}, Own: limits.Overrides{Repositories: r.OwnRepositories, GitData: r.OwnGitData}})
 	}
 	return out, nil
@@ -59,7 +59,7 @@ func (s *OrgStore) AllUsers(ctx context.Context, page admin.Page) ([]admin.User,
 	}
 	out := make([]admin.User, 0, len(rows))
 	for _, r := range rows {
-		u := admin.User{ID: r.ID, DisplayName: r.DisplayName, Issuers: r.Issuers, Roles: r.Roles, Organizations: int(r.Organizations),
+		u := admin.User{ID: r.ID, DisplayName: r.DisplayName, Issuers: r.Issuers, Roles: r.Roles, OrganizationCount: int(r.Organizations),
 			Suspended: r.Suspended, CreatedAt: r.CreatedAt, LastSignInAt: r.LastSignInAt}
 		for i, e := range r.Emails {
 			u.Emails = append(u.Emails, auth.Email{Email: e, Verified: i < len(r.Verified) && r.Verified[i]})

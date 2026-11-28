@@ -14,15 +14,15 @@ import (
 )
 
 func TestMyPreferences(t *testing.T) {
-	dark := func(t *testing.T, service *auth.Service, alice auth.Authenticated) {
+	dark := func(t *testing.T, service *auth.Service, alice auth.Authentication) {
 		t.Helper()
 		theme := auth.ThemeDark
 		if _, err := service.UpdatePreferences(context.Background(), alice, auth.PreferencesPatch{Theme: &theme}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	agent := func(auth.Authenticated) *auth.Authenticated {
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}}
+	agent := func(auth.Authentication) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}}
 	}
 	patch := func(tag string) http.Header {
 		h := http.Header{"Content-Type": {"application/merge-patch+json"}}
@@ -64,8 +64,8 @@ func TestMyPreferences(t *testing.T) {
 // preferencesCase is a request to /v1/me/preferences, after seed, and what it answers.
 type preferencesCase struct {
 	name   string
-	seed   func(t *testing.T, service *auth.Service, alice auth.Authenticated)
-	viewer func(alice auth.Authenticated) *auth.Authenticated
+	seed   func(t *testing.T, service *auth.Service, alice auth.Authentication)
+	viewer func(alice auth.Authentication) *auth.Authentication
 	method string
 	header http.Header
 	body   string
@@ -83,7 +83,7 @@ func runPreferencesCase(t *testing.T, tt preferencesCase) {
 	if tt.seed != nil {
 		tt.seed(t, service, alice)
 	}
-	var viewer *auth.Authenticated
+	var viewer *auth.Authentication
 	if tt.viewer != nil {
 		viewer = tt.viewer(alice)
 	}

@@ -12,11 +12,11 @@ import (
 )
 
 func TestPreferences(t *testing.T) {
-	self := func(alice auth.Authenticated) *auth.Authenticated { return &alice }
-	agent := func(auth.Authenticated) *auth.Authenticated {
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}}
+	self := func(alice auth.Authentication) *auth.Authentication { return &alice }
+	agent := func(auth.Authentication) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}}
 	}
-	dark := func(t *testing.T, service *auth.Service, alice auth.Authenticated) {
+	dark := func(t *testing.T, service *auth.Service, alice auth.Authentication) {
 		t.Helper()
 		theme := auth.ThemeDark
 		if _, err := service.UpdatePreferences(context.Background(), alice, auth.PreferencesPatch{Theme: &theme}); err != nil {
@@ -26,8 +26,8 @@ func TestPreferences(t *testing.T) {
 	read := `{ viewer { preferences { theme version } } }`
 	tests := []struct {
 		name     string
-		seed     func(t *testing.T, service *auth.Service, alice auth.Authenticated)
-		viewer   func(alice auth.Authenticated) *auth.Authenticated
+		seed     func(t *testing.T, service *auth.Service, alice auth.Authentication)
+		viewer   func(alice auth.Authentication) *auth.Authentication
 		query    string
 		wantBody []string
 	}{
@@ -52,7 +52,7 @@ func TestPreferences(t *testing.T) {
 			if tt.seed != nil {
 				tt.seed(t, service, alice)
 			}
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(alice)
 			}

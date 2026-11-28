@@ -79,7 +79,7 @@ func newUsageFixture(t *testing.T) (*orgFixture, repos.Repository) {
 func TestGetMyUsage(t *testing.T) {
 	tests := []struct {
 		name       string
-		viewer     func(*orgFixture) *auth.Authenticated
+		viewer     func(*orgFixture) *auth.Authentication
 		want       ViewerUsage
 		wantStatus int
 		wantCode   string
@@ -92,7 +92,7 @@ func TestGetMyUsage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, _ := newUsageFixture(t)
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(f)
 			}
@@ -110,7 +110,7 @@ func TestGetMyUsage(t *testing.T) {
 func TestGetOrganizationUsage(t *testing.T) {
 	tests := []struct {
 		name       string
-		viewer     func(*orgFixture) *auth.Authenticated
+		viewer     func(*orgFixture) *auth.Authentication
 		path       string
 		want       []RepositoryUsage // the repositories listed, without their IDs
 		wantStatus int
@@ -128,7 +128,7 @@ func TestGetOrganizationUsage(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, _ := newUsageFixture(t)
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(f)
 			}
@@ -153,7 +153,7 @@ func TestGetOrganizationUsage(t *testing.T) {
 
 // checkUsageAnswer checks a usage answer's status and problem code, and that a 200 carries an ETag that answers 304
 // when asked again with it.
-func checkUsageAnswer(t *testing.T, f *orgFixture, viewer *auth.Authenticated, path string, rec *httptest.ResponseRecorder, wantStatus int, wantCode string) {
+func checkUsageAnswer(t *testing.T, f *orgFixture, viewer *auth.Authentication, path string, rec *httptest.ResponseRecorder, wantStatus int, wantCode string) {
 	t.Helper()
 	if rec.Code != wantStatus {
 		t.Fatalf("status = %d, want %d: %s", rec.Code, wantStatus, rec.Body)

@@ -39,7 +39,7 @@ func (r *organizationResolver) Overview(ctx context.Context, obj *Organization, 
 
 // Usage is the resolver for the usage field.
 func (r *userResolver) Usage(ctx context.Context, obj *User) (*ViewerUsage, error) {
-	created, err := resolveUser(ctx, r.Orgs.Created, "counting the organizations the viewer created")
+	created, err := resolveUser(ctx, r.Orgs.CreationQuota, "counting the organizations the viewer created")
 	if err != nil {
 		return nil, err
 	}

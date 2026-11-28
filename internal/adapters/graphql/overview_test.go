@@ -11,11 +11,11 @@ import (
 // counts.
 func onOverview(document func(*orgFixture) string) func(*orgFixture) string {
 	return func(f *orgFixture) string {
-		f.overviewStore.Overviews[f.acme.ID] = overview.Overview{Members: 2, Agents: 2, Issues: &overview.Issues{Open: 5, Opened: 1}, Ready: 1, Blocked: 1,
-			Working: 1, Queued: 2,
-			Days: []overview.Day{{Date: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), Figures: overview.Figures{Tasks: 3, Spent: 1_750_000, JobMinutes: 12, Jobs: 2}}},
-			ByRepository: []overview.RepositoryFigures{{RepoID: f.website.ID, Repo: "website", Commits: 4, Merged: 1,
-				Figures: overview.Figures{Tasks: 1, Spent: 1_500_000, JobMinutes: 12, Jobs: 2}}}}
+		f.overviewStore.Overviews[f.acme.ID] = overview.Overview{MemberCount: 2, AgentCount: 2, Issues: &overview.Issues{OpenCount: 5, OpenedCount: 1}, ReadyBranches: 1, BlockedBranches: 1,
+			WorkingAgents: 1, QueuedTasks: 2,
+			Days: []overview.Day{{Date: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), Figures: overview.Figures{TaskCount: 3, Spend: 1_750_000, JobMinutes: 12, JobRunCount: 2}}},
+			ByRepository: []overview.RepositoryFigures{{RepoID: f.website.ID, RepoSlug: "website", CommitCount: 4, MergedBranchCount: 1,
+				Figures: overview.Figures{TaskCount: 1, Spend: 1_500_000, JobMinutes: 12, JobRunCount: 2}}}}
 		return document(f)
 	}
 }

@@ -30,7 +30,7 @@ func sent[T any](t *testing.T, ch <-chan T) T {
 }
 
 // slugs are the slugs of the repositories in list.
-func slugs(list []repos.Listed) []string {
+func slugs(list []repos.ListEntry) []string {
 	out := []string{}
 	for _, r := range list {
 		out = append(out, r.Slug)

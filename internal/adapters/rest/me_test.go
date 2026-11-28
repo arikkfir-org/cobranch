@@ -17,7 +17,7 @@ import (
 var now = time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
 // signedIn returns sign-in's service over a store with Alice and two sessions of hers, and the viewer of the first.
-func signedIn(t *testing.T) (*auth.Service, auth.Authenticated, auth.Session) {
+func signedIn(t *testing.T) (*auth.Service, auth.Authentication, auth.Session) {
 	t.Helper()
 	store := authtest.NewStore()
 	ctx := context.Background()
@@ -37,11 +37,11 @@ func signedIn(t *testing.T) (*auth.Service, auth.Authenticated, auth.Session) {
 	}
 	service := auth.NewService(store, nil, auth.Settings{})
 	service.SetClock(func() time.Time { return now.Add(time.Minute) })
-	return service, auth.Authenticated{User: store.Users[id], Session: sessions[0]}, sessions[1]
+	return service, auth.Authentication{User: store.Users[id], Session: sessions[0]}, sessions[1]
 }
 
 // as serves h with viewer on every request's context, as the server's middleware would.
-func as(viewer *auth.Authenticated, h http.Handler) http.Handler {
+func as(viewer *auth.Authentication, h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if viewer != nil {
 			r = r.WithContext(auth.WithViewer(r.Context(), *viewer))
@@ -54,7 +54,7 @@ func TestMe(t *testing.T) {
 	service, alice, other := signedIn(t)
 	tests := []struct {
 		name       string
-		viewer     *auth.Authenticated
+		viewer     *auth.Authentication
 		method     string
 		path       string
 		wantStatus int
@@ -88,7 +88,7 @@ func TestMe(t *testing.T) {
 }
 
 // checkMe checks that body is alice as the API shows her.
-func checkMe(alice auth.Authenticated) func(t *testing.T, body []byte) {
+func checkMe(alice auth.Authentication) func(t *testing.T, body []byte) {
 	return func(t *testing.T, body []byte) {
 		t.Helper()
 		var u User
@@ -99,7 +99,7 @@ func checkMe(alice auth.Authenticated) func(t *testing.T, body []byte) {
 }
 
 // checkSessions checks that body lists alice's two sessions, hers marked current, ending when idle.
-func checkSessions(alice auth.Authenticated) func(t *testing.T, body []byte) {
+func checkSessions(alice auth.Authentication) func(t *testing.T, body []byte) {
 	return func(t *testing.T, body []byte) {
 		t.Helper()
 		var got struct{ Sessions []Session }

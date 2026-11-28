@@ -59,18 +59,18 @@ func TestLimitRefusals(t *testing.T) {
 func TestUsage(t *testing.T) {
 	tests := []struct {
 		name     string
-		viewer   func(*orgFixture) *auth.Authenticated
+		viewer   func(*orgFixture) *auth.Authentication
 		document string
 		want     string
 	}{
-		{name: "the organizations the viewer created, against the limit", viewer: func(f *orgFixture) *auth.Authenticated { return &f.nia },
+		{name: "the organizations the viewer created, against the limit", viewer: func(f *orgFixture) *auth.Authentication { return &f.nia },
 			document: `{ viewer { usage { organizations { used limit } } } }`,
 			want:     `{"data":{"viewer":{"usage":{"organizations":{"used":2,"limit":5}}}}}`},
-		{name: "an Owner sees every repository's Git data, past 32 bits", viewer: func(f *orgFixture) *auth.Authenticated { return &f.olivia },
+		{name: "an Owner sees every repository's Git data, past 32 bits", viewer: func(f *orgFixture) *auth.Authentication { return &f.olivia },
 			document: `{ viewer { organizations { usage { repositories { used limit } gitData { used limit } byRepository { repository { slug } gitData } } } } }`,
 			want: `{"data":{"viewer":{"organizations":[{"usage":{"repositories":{"used":2,"limit":10},"gitData":{"used":5000000000,"limit":10737418240},` +
 				`"byRepository":[{"repository":{"slug":"secret"},"gitData":2000},{"repository":{"slug":"website"},"gitData":4999998000}]}}]}}}`},
-		{name: "a member sees the totals, and only the repositories they read", viewer: func(f *orgFixture) *auth.Authenticated { return &f.max },
+		{name: "a member sees the totals, and only the repositories they read", viewer: func(f *orgFixture) *auth.Authentication { return &f.max },
 			document: `{ viewer { organizations { usage { repositories { used } gitData { used } byRepository { repository { slug } } } } } }`,
 			want: `{"data":{"viewer":{"organizations":[{"usage":{"repositories":{"used":2},"gitData":{"used":5000000000},` +
 				`"byRepository":[{"repository":{"slug":"website"}}]}}]}}}`},

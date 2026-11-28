@@ -64,9 +64,9 @@ type Role struct {
 	BuiltIn     bool
 	// OrgID is the organization a custom role belongs to; uuid.Nil for a built-in role, which every organization grants.
 	OrgID uuid.UUID
-	// Holders is how many principals (members, API keys, agents) hold it at the organization, as Roles lists it; 0
+	// HolderCount is how many principals (members, API keys, agents) hold it at the organization, as Roles lists it; 0
 	// wherever else a role is read.
-	Holders int
+	HolderCount int
 }
 
 // RoleInput is what defines a custom role: a name, a description, and the permissions it holds, from
@@ -138,9 +138,9 @@ func ValidateRole(in RoleInput) (RoleInput, error) {
 	case len(in.Permissions) == 0:
 		return in, &ValidationError{Field: "permissions", Code: "role.permissions_invalid", Message: "a role holds at least one permission"}
 	}
-	allowed := RolePermissions()
+	rolePermissions := RolePermissions()
 	for _, p := range in.Permissions {
-		if !slices.Contains(allowed, p) {
+		if !slices.Contains(rolePermissions, p) {
 			return in, &ValidationError{Field: "permissions", Code: "role.permissions_invalid", Message: p + " is not a permission a role holds at an organization"}
 		}
 	}

@@ -16,18 +16,18 @@ type Overview interface {
 
 // organizationOverview is o as the API shows it, its days written in the period's zone.
 func organizationOverview(o overview.Overview) *OrganizationOverview {
-	out := &OrganizationOverview{From: day(o.Period.From), To: day(o.Period.To), Zone: o.Period.Zone, Members: o.Members, Repositories: o.Repositories,
-		Agents: o.Agents, ReadyBranches: o.Ready, BlockedBranches: o.Blocked, WorkingAgents: o.Working, QueuedTasks: o.Queued,
-		Totals: &OverviewFigures{Tasks: o.Totals.Tasks, Spent: o.Totals.Spent.String(), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.Jobs},
+	out := &OrganizationOverview{From: day(o.Period.From), To: day(o.Period.To), Zone: o.Period.Zone, Members: o.MemberCount, Repositories: o.RepositoryCount,
+		Agents: o.AgentCount, ReadyBranches: o.ReadyBranches, BlockedBranches: o.BlockedBranches, WorkingAgents: o.WorkingAgents, QueuedTasks: o.QueuedTasks,
+		Totals: &OverviewFigures{Tasks: o.Totals.TaskCount, Spent: o.Totals.Spend.String(), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
 		Days: mapAll(o.Days, func(d overview.Day) *OverviewDay {
-			return &OverviewDay{Date: day(d.Date), Tasks: d.Tasks, Spent: d.Spent.String(), JobMinutes: d.JobMinutes, Jobs: d.Jobs}
+			return &OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, Spent: d.Spend.String(), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
 		}),
 		ByRepository: mapAll(o.ByRepository, func(r overview.RepositoryFigures) *OverviewRepository {
-			return &OverviewRepository{Repository: r.Repo, Commits: r.Commits, Merged: r.Merged, Tasks: r.Tasks, Spent: r.Spent.String(),
-				JobMinutes: r.JobMinutes, Jobs: r.Jobs}
+			return &OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, Spent: r.Spend.String(),
+				JobMinutes: r.JobMinutes, Jobs: r.JobRunCount}
 		})}
 	if o.Issues != nil {
-		out.Issues = &OverviewIssues{Open: o.Issues.Open, Opened: o.Issues.Opened}
+		out.Issues = &OverviewIssues{Open: o.Issues.OpenCount, Opened: o.Issues.OpenedCount}
 	}
 	return out
 }

@@ -31,8 +31,8 @@ type Store interface {
 	Update(ctx context.Context, actor uuid.UUID, org Organization, version int64) (int64, error)
 	// OrganizationsOf lists the organizations user belongs to, by name.
 	OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]Organization, error)
-	// Created counts the organizations the user created for themselves, those that still exist.
-	Created(ctx context.Context, userID uuid.UUID) (int64, error)
+	// CreatedCount counts the organizations the user created for themselves, those that still exist.
+	CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error)
 	// Members lists the organization's members with the roles they hold there, by display name.
 	Members(ctx context.Context, orgID uuid.UUID) ([]Member, error)
 	// Member finds one member with their roles, or ErrNotFound.
@@ -179,11 +179,11 @@ func verifiedEmails(v Viewer) []string {
 
 // Permissions lists what v holds at the installation.
 func (s *Service) Permissions(ctx context.Context, v Viewer) ([]string, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeInstallation, uuid.Nil)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeInstallation, uuid.Nil)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	return held, nil
+	return permissions, nil
 }
 
 // Create makes an organization with slug and name, its creator v its first Owner; it takes orgs.create, and is
@@ -210,10 +210,10 @@ func (s *Service) Create(ctx context.Context, v Viewer, slug, name string) (Orga
 	return org, nil
 }
 
-// Created returns how many organizations v created for themselves, against the most a user may create: what Create
+// CreationQuota returns how many organizations v created for themselves, against the most a user may create: what Create
 // weighs. It is v's own, so it takes no permission.
-func (s *Service) Created(ctx context.Context, v Viewer) (limits.Quota, error) {
-	created, err := s.store.Created(ctx, v.ID)
+func (s *Service) CreationQuota(ctx context.Context, v Viewer) (limits.Quota, error) {
+	createdCount, err := s.store.CreatedCount(ctx, v.ID)
 	if err != nil {
 		return limits.Quota{}, fmt.Errorf("counting the organizations the viewer created: %w", err)
 	}
@@ -225,7 +225,7 @@ func (s *Service) Created(ctx context.Context, v Viewer) (limits.Quota, error) {
 		}
 		limit = l.OrganizationsPerUser
 	}
-	return limits.Quota{Used: created, Limit: limit}, nil
+	return limits.Quota{Used: createdCount, Limit: limit}, nil
 }
 
 // Get finds the organization slug names, by its current slug or an old one, for a viewer with org.read there;
@@ -235,22 +235,22 @@ func (s *Service) Get(ctx context.Context, v Viewer, slug string) (Organization,
 	if err != nil {
 		return Organization{}, wrap("finding the organization", err)
 	}
-	if _, err := s.read(ctx, v, org.ID); err != nil {
+	if _, err := s.requireRead(ctx, v, org.ID); err != nil {
 		return Organization{}, err
 	}
 	return org, nil
 }
 
-// read returns the permissions v holds at the organization, or ErrNotFound without org.read.
-func (s *Service) read(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+// requireRead returns the permissions v holds at the organization, or ErrNotFound without org.read.
+func (s *Service) requireRead(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	if !slices.Contains(held, PermRead) {
+	if !slices.Contains(permissions, PermRead) {
 		return nil, ErrNotFound
 	}
-	return held, nil
+	return permissions, nil
 }
 
 // require returns the organization and the permissions v holds there, ErrNotFound without org.read and
@@ -260,19 +260,19 @@ func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permis
 	if err != nil {
 		return Organization{}, nil, wrap("finding the organization", err)
 	}
-	held, err := s.read(ctx, v, orgID)
+	permissions, err := s.requireRead(ctx, v, orgID)
 	if err != nil {
 		return Organization{}, nil, err
 	}
-	if !slices.Contains(held, permission) {
+	if !slices.Contains(permissions, permission) {
 		return Organization{}, nil, fmt.Errorf("%w: %s at the organization", auth.ErrForbidden, permission)
 	}
-	return org, held, nil
+	return org, permissions, nil
 }
 
 // ViewerPermissions lists what v holds at the organization; ErrNotFound without org.read.
 func (s *Service) ViewerPermissions(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
-	return s.read(ctx, v, orgID)
+	return s.requireRead(ctx, v, orgID)
 }
 
 // Update writes the organization's settings, its issue key among them, if it is at version (any with AnyVersion); it
@@ -283,13 +283,13 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, version
 		return Organization{}, err
 	}
 	settings.Name = strings.TrimSpace(settings.Name)
-	var key error
+	var keyErr error
 	if settings.IssueKey == "" || settings.IssueKey == org.IssueKey {
 		settings.IssueKey = org.IssueKey
 	} else {
-		key = ValidateIssueKey(settings.IssueKey)
+		keyErr = ValidateIssueKey(settings.IssueKey)
 	}
-	if err := errors.Join(ValidateSlug(settings.Slug), ValidateName(settings.Name), key); err != nil {
+	if err := errors.Join(ValidateSlug(settings.Slug), ValidateName(settings.Name), keyErr); err != nil {
 		return Organization{}, err
 	}
 	if _, err := s.organizationRole(ctx, orgID, settings.MembershipRoleID); err != nil {
@@ -300,11 +300,11 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID uuid.UUID, version
 	if len(org.Providers) == 0 {
 		org.Providers = nil // all of the installation's, however a client spells it
 	}
-	updated, err := s.store.Update(ctx, v.ID, org, version)
+	newVersion, err := s.store.Update(ctx, v.ID, org, version)
 	if err != nil {
 		return Organization{}, fmt.Errorf("updating the organization: %w", err)
 	}
-	org.Version = updated
+	org.Version = newVersion
 	return org, nil
 }
 
@@ -345,21 +345,21 @@ func (s *Service) BuiltInRoles(ctx context.Context) ([]Role, error) {
 }
 
 // covers applies the grant rules to permissions: the viewer, who holds held, grants or revokes nothing they lack.
-func covers(held, permissions []string, what string) error {
-	if !auth.Covers(held, permissions) {
+func covers(heldPermissions, permissions []string, what string) error {
+	if !auth.Covers(heldPermissions, permissions) {
 		return fmt.Errorf("%w: %s takes every permission involved", auth.ErrForbidden, what)
 	}
 	return nil
 }
 
 // nameFree refuses a role's name another role granted at the organization has, in any case, but the role itself.
-func (s *Service) nameFree(ctx context.Context, orgID, self uuid.UUID, name string) error {
+func (s *Service) nameFree(ctx context.Context, orgID, exceptRoleID uuid.UUID, name string) error {
 	roles, err := s.store.Roles(ctx, orgID)
 	if err != nil {
 		return fmt.Errorf("listing the roles: %w", err)
 	}
 	for _, r := range roles {
-		if r.ID != self && strings.EqualFold(r.Name, name) {
+		if r.ID != exceptRoleID && strings.EqualFold(r.Name, name) {
 			return ErrRoleNameTaken
 		}
 	}
@@ -369,7 +369,7 @@ func (s *Service) nameFree(ctx context.Context, orgID, self uuid.UUID, name stri
 // CreateRole defines a custom role of the organization; it takes org.grants.manage and every permission the role
 // lists.
 func (s *Service) CreateRole(ctx context.Context, v Viewer, orgID uuid.UUID, in RoleInput) (Role, error) {
-	_, held, err := s.require(ctx, v, orgID, PermGrantsManage)
+	_, permissions, err := s.require(ctx, v, orgID, PermGrantsManage)
 	if err != nil {
 		return Role{}, err
 	}
@@ -377,7 +377,7 @@ func (s *Service) CreateRole(ctx context.Context, v Viewer, orgID uuid.UUID, in 
 	if err != nil {
 		return Role{}, err
 	}
-	if err := covers(held, in.Permissions, "defining a role"); err != nil {
+	if err := covers(permissions, in.Permissions, "defining a role"); err != nil {
 		return Role{}, err
 	}
 	if err := s.nameFree(ctx, orgID, uuid.Nil, in.Name); err != nil {
@@ -410,7 +410,7 @@ func (s *Service) customRole(ctx context.Context, orgID, roleID uuid.UUID) (Role
 // UpdateRole redefines one of the organization's own roles, and with it every grant of it; it takes
 // org.grants.manage and every permission the role listed or lists.
 func (s *Service) UpdateRole(ctx context.Context, v Viewer, orgID, roleID uuid.UUID, in RoleInput) (Role, error) {
-	_, held, err := s.require(ctx, v, orgID, PermGrantsManage)
+	_, permissions, err := s.require(ctx, v, orgID, PermGrantsManage)
 	if err != nil {
 		return Role{}, err
 	}
@@ -422,7 +422,7 @@ func (s *Service) UpdateRole(ctx context.Context, v Viewer, orgID, roleID uuid.U
 	if err != nil {
 		return Role{}, err
 	}
-	if err := covers(held, slices.Concat(role.Permissions, in.Permissions), "changing a role"); err != nil {
+	if err := covers(permissions, slices.Concat(role.Permissions, in.Permissions), "changing a role"); err != nil {
 		return Role{}, err
 	}
 	if err := s.nameFree(ctx, orgID, roleID, in.Name); err != nil {
@@ -438,7 +438,7 @@ func (s *Service) UpdateRole(ctx context.Context, v Viewer, orgID, roleID uuid.U
 // DeleteRole deletes one of the organization's own roles that nobody holds; it takes org.grants.manage and every
 // permission of the role. The membership role stays until the settings name another.
 func (s *Service) DeleteRole(ctx context.Context, v Viewer, orgID, roleID uuid.UUID) error {
-	org, held, err := s.require(ctx, v, orgID, PermGrantsManage)
+	org, permissions, err := s.require(ctx, v, orgID, PermGrantsManage)
 	if err != nil {
 		return err
 	}
@@ -446,7 +446,7 @@ func (s *Service) DeleteRole(ctx context.Context, v Viewer, orgID, roleID uuid.U
 	if err != nil {
 		return err
 	}
-	if err := covers(held, role.Permissions, "deleting a role"); err != nil {
+	if err := covers(permissions, role.Permissions, "deleting a role"); err != nil {
 		return err
 	}
 	if org.MembershipRoleID == roleID {
@@ -458,7 +458,7 @@ func (s *Service) DeleteRole(ctx context.Context, v Viewer, orgID, roleID uuid.U
 // grantable finds the role and the member a grant or a revocation names, for a viewer with org.grants.manage who
 // holds every permission of the role.
 func (s *Service) grantable(ctx context.Context, v Viewer, orgID, userID, roleID uuid.UUID, what string) (Member, Role, error) {
-	_, held, err := s.require(ctx, v, orgID, PermGrantsManage)
+	_, permissions, err := s.require(ctx, v, orgID, PermGrantsManage)
 	if err != nil {
 		return Member{}, Role{}, err
 	}
@@ -466,7 +466,7 @@ func (s *Service) grantable(ctx context.Context, v Viewer, orgID, userID, roleID
 	if err != nil {
 		return Member{}, Role{}, err
 	}
-	if err := covers(held, role.Permissions, what); err != nil {
+	if err := covers(permissions, role.Permissions, what); err != nil {
 		return Member{}, Role{}, err
 	}
 	member, err := s.store.Member(ctx, orgID, userID)
@@ -510,7 +510,7 @@ func (s *Service) RevokeRole(ctx context.Context, v Viewer, orgID, userID, roleI
 // Members lists the organization's members with their roles; it takes org.read. Their emails show only to a viewer
 // with org.members.manage, who invites and removes them: anyone else who reads the organization sees names alone.
 func (s *Service) Members(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Member, error) {
-	_, held, err := s.require(ctx, v, orgID, PermRead)
+	_, permissions, err := s.require(ctx, v, orgID, PermRead)
 	if err != nil {
 		return nil, err
 	}
@@ -518,7 +518,7 @@ func (s *Service) Members(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Mem
 	if err != nil {
 		return nil, fmt.Errorf("listing the members: %w", err)
 	}
-	if !slices.Contains(held, PermMembersManage) {
+	if !slices.Contains(permissions, PermMembersManage) {
 		for i := range members {
 			members[i].Email = ""
 		}
@@ -528,11 +528,11 @@ func (s *Service) Members(ctx context.Context, v Viewer, orgID uuid.UUID) ([]Mem
 
 // mayGrant applies the grant rules: giving role at the organization takes org.grants.manage and every permission
 // of the role, unless role is the organization's membership role, which org.members.manage alone gives.
-func mayGrant(org Organization, held []string, role Role) error {
+func mayGrant(org Organization, permissions []string, role Role) error {
 	if role.ID == org.MembershipRoleID {
 		return nil
 	}
-	if !slices.Contains(held, PermGrantsManage) || !auth.Covers(held, role.Permissions) {
+	if !slices.Contains(permissions, PermGrantsManage) || !auth.Covers(permissions, role.Permissions) {
 		return fmt.Errorf("%w: granting %s takes %s and every permission of the role", auth.ErrForbidden, role.Name, PermGrantsManage)
 	}
 	return nil
@@ -541,7 +541,7 @@ func mayGrant(org Organization, held []string, role Role) error {
 // Invite invites email to the organization with roleID (uuid.Nil for the membership role); it takes
 // org.members.manage, and another role than the membership role adds the grant rules.
 func (s *Service) Invite(ctx context.Context, v Viewer, orgID uuid.UUID, email string, roleID uuid.UUID) (Invitation, error) {
-	org, held, err := s.require(ctx, v, orgID, PermMembersManage)
+	org, permissions, err := s.require(ctx, v, orgID, PermMembersManage)
 	if err != nil {
 		return Invitation{}, err
 	}
@@ -556,7 +556,7 @@ func (s *Service) Invite(ctx context.Context, v Viewer, orgID uuid.UUID, email s
 	if err != nil {
 		return Invitation{}, err
 	}
-	if err := mayGrant(org, held, role); err != nil {
+	if err := mayGrant(org, permissions, role); err != nil {
 		return Invitation{}, err
 	}
 	if _, err := s.store.MemberByEmail(ctx, orgID, email); err == nil {
@@ -653,11 +653,11 @@ func (s *Service) AcceptInvitation(ctx context.Context, v Viewer, id uuid.UUID) 
 	if err != nil {
 		return Organization{}, wrap("finding the role", err)
 	}
-	held, err := s.authz.Holds(ctx, inv.InvitedBy, auth.ScopeOrganization, org.ID)
+	permissions, err := s.authz.Holds(ctx, inv.InvitedBy, auth.ScopeOrganization, org.ID)
 	if err != nil {
 		return Organization{}, fmt.Errorf("reading the inviter's permissions: %w", err)
 	}
-	if !slices.Contains(held, PermMembersManage) || mayGrant(org, held, role) != nil {
+	if !slices.Contains(permissions, PermMembersManage) || mayGrant(org, permissions, role) != nil {
 		return Organization{}, ErrInviterGone
 	}
 	if _, err := s.store.Member(ctx, org.ID, v.ID); err == nil {
@@ -747,7 +747,7 @@ func (s *Service) pendingRequest(ctx context.Context, orgID, id uuid.UUID) (Join
 // ApproveJoinRequest makes the requester a member with roleID (uuid.Nil for the membership role); it takes
 // org.members.manage, and another role than the membership role adds the grant rules.
 func (s *Service) ApproveJoinRequest(ctx context.Context, v Viewer, orgID, id, roleID uuid.UUID) error {
-	org, held, err := s.require(ctx, v, orgID, PermMembersManage)
+	org, permissions, err := s.require(ctx, v, orgID, PermMembersManage)
 	if err != nil {
 		return err
 	}
@@ -762,7 +762,7 @@ func (s *Service) ApproveJoinRequest(ctx context.Context, v Viewer, orgID, id, r
 	if err != nil {
 		return err
 	}
-	if err := mayGrant(org, held, role); err != nil {
+	if err := mayGrant(org, permissions, role); err != nil {
 		return err
 	}
 	if _, err := s.store.Member(ctx, orgID, req.UserID); err == nil {
@@ -786,7 +786,7 @@ func (s *Service) DeclineJoinRequest(ctx context.Context, v Viewer, orgID, id uu
 
 // Leave drops v from the organization, with every role they hold there; the last Owner can't.
 func (s *Service) Leave(ctx context.Context, v Viewer, orgID uuid.UUID) error {
-	if _, err := s.read(ctx, v, orgID); err != nil {
+	if _, err := s.requireRead(ctx, v, orgID); err != nil {
 		return err
 	}
 	if _, err := s.store.Member(ctx, orgID, v.ID); errors.Is(err, ErrNotFound) {
@@ -803,7 +803,7 @@ func (s *Service) RemoveMember(ctx context.Context, v Viewer, orgID, userID uuid
 	if userID == v.ID {
 		return s.Leave(ctx, v, orgID)
 	}
-	_, held, err := s.require(ctx, v, orgID, PermMembersManage)
+	_, permissions, err := s.require(ctx, v, orgID, PermMembersManage)
 	if err != nil {
 		return err
 	}
@@ -812,7 +812,7 @@ func (s *Service) RemoveMember(ctx context.Context, v Viewer, orgID, userID uuid
 		return wrap("finding the member", err)
 	}
 	for _, r := range member.Roles {
-		if !auth.Covers(held, r.Permissions) {
+		if !auth.Covers(permissions, r.Permissions) {
 			return fmt.Errorf("%w: removing a %s takes every permission of the role", auth.ErrForbidden, r.Name)
 		}
 	}
@@ -842,8 +842,8 @@ func (s *Service) APIKeys(ctx context.Context, v Viewer, orgID uuid.UUID) ([]API
 
 // apiKeyRoles finds the roles a key will hold, each an organization role the viewer, holding held, may grant: the
 // grant rules, with no exception for the membership role, which is for people who join.
-func (s *Service) apiKeyRoles(ctx context.Context, orgID uuid.UUID, held []string, roleIDs []uuid.UUID) ([]Role, error) {
-	if !slices.Contains(held, PermGrantsManage) {
+func (s *Service) apiKeyRoles(ctx context.Context, orgID uuid.UUID, permissions []string, roleIDs []uuid.UUID) ([]Role, error) {
+	if !slices.Contains(permissions, PermGrantsManage) {
 		return nil, fmt.Errorf("%w: giving a key roles takes %s", auth.ErrForbidden, PermGrantsManage)
 	}
 	roles := make([]Role, 0, len(roleIDs))
@@ -852,7 +852,7 @@ func (s *Service) apiKeyRoles(ctx context.Context, orgID uuid.UUID, held []strin
 		if err != nil {
 			return nil, err
 		}
-		if err := covers(held, role.Permissions, "giving a key "+role.Name); err != nil {
+		if err := covers(permissions, role.Permissions, "giving a key "+role.Name); err != nil {
 			return nil, err
 		}
 		roles = append(roles, role)
@@ -881,14 +881,14 @@ func (s *Service) CreateAPIKey(ctx context.Context, v Viewer, orgID uuid.UUID, i
 	if v.Kind == auth.KindAPIKey {
 		return APIKey{}, "", fmt.Errorf("%w: a key makes no keys; a person does", auth.ErrForbidden)
 	}
-	_, held, err := s.require(ctx, v, orgID, PermPrincipalsManage)
+	_, permissions, err := s.require(ctx, v, orgID, PermPrincipalsManage)
 	if err != nil {
 		return APIKey{}, "", err
 	}
 	if in, err = ValidateAPIKey(in); err != nil {
 		return APIKey{}, "", err
 	}
-	roles, err := s.apiKeyRoles(ctx, orgID, held, in.RoleIDs)
+	roles, err := s.apiKeyRoles(ctx, orgID, permissions, in.RoleIDs)
 	if err != nil {
 		return APIKey{}, "", err
 	}
@@ -909,7 +909,7 @@ func (s *Service) CreateAPIKey(ctx context.Context, v Viewer, orgID uuid.UUID, i
 
 // apiKey finds one of the organization's keys for a viewer with org.principals.manage.
 func (s *Service) apiKey(ctx context.Context, v Viewer, orgID, keyID uuid.UUID) (APIKey, []string, error) {
-	_, held, err := s.require(ctx, v, orgID, PermPrincipalsManage)
+	_, permissions, err := s.require(ctx, v, orgID, PermPrincipalsManage)
 	if err != nil {
 		return APIKey{}, nil, err
 	}
@@ -917,7 +917,7 @@ func (s *Service) apiKey(ctx context.Context, v Viewer, orgID, keyID uuid.UUID) 
 	if err != nil {
 		return APIKey{}, nil, wrap("finding the API key", err)
 	}
-	return key, held, nil
+	return key, permissions, nil
 }
 
 // RotateAPIKey gives the key a new secret ending at expiry, which it returns beside the key and never again; the
@@ -984,11 +984,11 @@ func (s *Service) keyRole(ctx context.Context, v Viewer, orgID, keyID, roleID uu
 	if v.Kind == auth.KindAPIKey {
 		return APIKey{}, Role{}, fmt.Errorf("%w: %s: a key changes no key's roles; a person does", auth.ErrForbidden, what)
 	}
-	key, held, err := s.apiKey(ctx, v, orgID, keyID)
+	key, permissions, err := s.apiKey(ctx, v, orgID, keyID)
 	if err != nil {
 		return APIKey{}, Role{}, err
 	}
-	roles, err := s.apiKeyRoles(ctx, orgID, held, []uuid.UUID{roleID})
+	roles, err := s.apiKeyRoles(ctx, orgID, permissions, []uuid.UUID{roleID})
 	if err != nil {
 		return APIKey{}, Role{}, err
 	}
@@ -998,12 +998,12 @@ func (s *Service) keyRole(ctx context.Context, v Viewer, orgID, keyID, roleID uu
 // DeleteAPIKey deletes the key with its secrets and grants; it takes org.principals.manage and every permission of
 // the roles the key holds, as removing a member does.
 func (s *Service) DeleteAPIKey(ctx context.Context, v Viewer, orgID, keyID uuid.UUID) error {
-	key, held, err := s.apiKey(ctx, v, orgID, keyID)
+	key, permissions, err := s.apiKey(ctx, v, orgID, keyID)
 	if err != nil {
 		return err
 	}
 	for _, r := range key.Roles {
-		if err := covers(held, r.Permissions, "deleting a key that holds "+r.Name); err != nil {
+		if err := covers(permissions, r.Permissions, "deleting a key that holds "+r.Name); err != nil {
 			return err
 		}
 	}

@@ -24,7 +24,7 @@ func (s *Service) FollowOverview(ctx context.Context, v Viewer, orgID uuid.UUID,
 	defer span.End()
 	o, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Overview, error) { return s.Overview(ctx, v, orgID, p) }, orgID)
 	if err != nil {
-		return nil, failed(span, "following the overview", err)
+		return nil, recordFailure(span, "following the overview", err)
 	}
 	return o, nil
 }

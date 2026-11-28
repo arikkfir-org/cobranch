@@ -103,8 +103,8 @@ func TestOrganizations(t *testing.T) {
 			var slugs []string
 			for _, o := range got.Items {
 				slugs = append(slugs, o.Slug)
-				if o.Slug == "acme" && o.Members != 2 {
-					t.Errorf("Acme has %d members, want 2", o.Members)
+				if o.Slug == "acme" && o.MemberCount != 2 {
+					t.Errorf("Acme has %d members, want 2", o.MemberCount)
 				}
 			}
 			if !slices.Equal(slugs, tt.wantSlugs) || (got.Next != uuid.Nil) != tt.wantNext {
@@ -192,7 +192,7 @@ func TestCreateOrganization(t *testing.T) {
 				return
 			}
 			members := f.store.Memberships[got.ID]
-			if got.Slug != tt.slug || got.Members != 1 || !slices.Equal(members, []uuid.UUID{f.max.ID}) {
+			if got.Slug != tt.slug || got.MemberCount != 1 || !slices.Equal(members, []uuid.UUID{f.max.ID}) {
 				t.Errorf("CreateOrganization() = %+v with members %v, want Max its one member", got, members)
 			}
 			held, _ := f.store.Permissions(context.Background(), f.max.ID, auth.ScopeOrganization, got.ID)

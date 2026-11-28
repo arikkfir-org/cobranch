@@ -17,7 +17,7 @@ import (
 // chat's, and may name {thread} and {message}, the last ones started and posted.
 type chatStep struct {
 	name    string
-	viewer  func(f *orgFixture) *auth.Authenticated
+	viewer  func(f *orgFixture) *auth.Authentication
 	method  string
 	path    string
 	body    string
@@ -39,8 +39,8 @@ type chatStep struct {
 }
 
 // maxAs is Max, holding role on the website.
-func maxAs(role uuid.UUID) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func maxAs(role uuid.UUID) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.store.Grant(f.max.User.ID, role, auth.ScopeRepository, f.website.ID)
 		return &f.max
 	}
@@ -48,8 +48,8 @@ func maxAs(role uuid.UUID) func(*orgFixture) *auth.Authenticated {
 
 // agentOnTask is Scout, a Developer on the website, through the token of its task numbered number, whose number the
 // chats know.
-func agentOnTask(number int64) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func agentOnTask(number int64) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		a := working(number)(f)
 		f.store.Grant(f.scout.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		f.chatStore.Names[f.scout.ID] = "Scout"

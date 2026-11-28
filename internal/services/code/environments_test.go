@@ -64,7 +64,7 @@ func TestUploadRender(t *testing.T) {
 				case "run":
 					c.Kind = auth.CredentialRunToken
 				}
-				ctx, v = auth.WithViewer(ctx, auth.Authenticated{User: auth.User{Principal: target}, Credential: c}), code.Viewer{Principal: target}
+				ctx, v = auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: target}, Credential: c}), code.Viewer{Principal: target}
 			}
 			err := f.service.UploadRender(ctx, v, f.repo, tt.number, tt.manifests)
 			if !errors.Is(err, tt.wantErr) {

@@ -67,8 +67,8 @@ func TestAgentCapMutations(t *testing.T) {
 }
 
 // spending is working on Acme's task number, running on a-model.
-func spending(number int64) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func spending(number int64) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.agentStore.SetState(f.acme.ID, number, agents.TaskRunning)
 		return working(number)(f)
 	}

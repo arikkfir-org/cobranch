@@ -9,7 +9,7 @@ import (
 )
 
 // niaGuest is Nia, made a guest of Acme, who sees it without reading its issues.
-func niaGuest(f *orgFixture) *auth.Authenticated {
+func niaGuest(f *orgFixture) *auth.Authentication {
 	f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleGuest)
 	return &f.nia
 }

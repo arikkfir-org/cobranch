@@ -11,13 +11,13 @@ import (
 )
 
 // withScoutsIssue is withIssues with ACME-1, about website, assigned to Scout by Max, which gives Scout task 4.
-func withScoutsIssue(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
+func withScoutsIssue(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
 	return withScoutOn(1, viewer)
 }
 
 // withScoutOn is withIssues with the issue of number assigned to Scout by Max, which gives Scout task 4.
-func withScoutOn(number int, viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return withIssues(func(f *orgFixture) *auth.Authenticated {
+func withScoutOn(number int, viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
 		scout := f.scout.ID
 		if _, err := f.issues.Update(context.Background(), f.max.User, f.acme.ID, number, issues.Patch{AssigneeID: &scout}); err != nil {
 			panic(err)
@@ -27,7 +27,7 @@ func withScoutOn(number int, viewer func(f *orgFixture) *auth.Authenticated) fun
 }
 
 // guestReader is Nia as a guest of acme who reads website, with no issues.read.
-func guestReader(f *orgFixture) *auth.Authenticated {
+func guestReader(f *orgFixture) *auth.Authentication {
 	f.store.AddMember(f.acme.ID, f.nia.User.ID, auth.RoleGuest)
 	f.store.Grant(f.nia.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
 	return &f.nia
@@ -53,7 +53,7 @@ func TestAssignIssueToAgentAPI(t *testing.T) {
 					t.Errorf("issue = %s", body)
 				}
 			}},
-		{name: "a task that moved on reads anew", viewer: func(f *orgFixture) *auth.Authenticated {
+		{name: "a task that moved on reads anew", viewer: func(f *orgFixture) *auth.Authentication {
 			v := withScoutsIssue(maxim)(f)
 			f.agentStore.SetState(f.acme.ID, 4, agents.TaskRunning)
 			return v

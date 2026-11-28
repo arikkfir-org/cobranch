@@ -143,7 +143,7 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request) {
 
 // finish sets the session cookie and returns the browser to the Console's path, or to the Back-office's URL, that the
 // sign-in began with.
-func (h *handler) finish(w http.ResponseWriter, r *http.Request, done auth.Completed) {
+func (h *handler) finish(w http.ResponseWriter, r *http.Request, done auth.SignInResult) {
 	http.SetCookie(w, &http.Cookie{
 		Name: h.cookie.Name, Value: done.SessionToken, Domain: h.cookie.Domain, Path: "/",
 		MaxAge: int(auth.SessionMax.Seconds()), HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,

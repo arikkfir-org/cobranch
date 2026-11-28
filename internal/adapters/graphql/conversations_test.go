@@ -27,7 +27,7 @@ func TestConversations(t *testing.T) {
 		name string
 		// subject names the conversation in a change, and read reads it, of the agent's ID.
 		subject, read string
-		max           func(f *orgFixture) *auth.Authenticated
+		max           func(f *orgFixture) *auth.Authentication
 		gone          string
 	}{
 		{name: "organization", subject: `subject: {organizationId: "{org}"}`, read: `{ organization(slug: "acme") { ` + page + ` } }`, max: maxim,

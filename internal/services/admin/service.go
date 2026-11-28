@@ -92,20 +92,20 @@ func (s *Service) SetClock(now func() time.Time) {
 
 // Permissions lists what v holds at the installation, for the Back-office to show what v may do.
 func (s *Service) Permissions(ctx context.Context, v auth.User) ([]string, error) {
-	held, err := s.authz.Holds(ctx, v.ID, auth.ScopeInstallation, uuid.Nil)
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeInstallation, uuid.Nil)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	return held, nil
+	return permissions, nil
 }
 
 // require returns auth.ErrForbidden unless v holds every one of permissions at the installation.
 func (s *Service) require(ctx context.Context, v auth.User, permissions ...string) error {
-	held, err := s.Permissions(ctx, v)
+	heldPermissions, err := s.Permissions(ctx, v)
 	if err != nil {
 		return err
 	}
-	if !auth.Covers(held, permissions) {
+	if !auth.Covers(heldPermissions, permissions) {
 		return fmt.Errorf("%w: %s at the installation", auth.ErrForbidden, strings.Join(permissions, " and "))
 	}
 	return nil
@@ -175,7 +175,7 @@ func (s *Service) CreateOrganization(ctx context.Context, v auth.User, slug, nam
 		}
 		return Organization{}, fmt.Errorf("creating the organization: %w", err)
 	}
-	return Organization{ID: org.ID, Slug: org.Slug, Name: org.Name, CreatedAt: org.CreatedAt, Members: 1, Limits: installation}, nil
+	return Organization{ID: org.ID, Slug: org.Slug, Name: org.Name, CreatedAt: org.CreatedAt, MemberCount: 1, Limits: installation}, nil
 }
 
 // Enter makes v an Owner of the organization slug names, for reason, which its Owners read in its audit trail; it

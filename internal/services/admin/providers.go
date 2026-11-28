@@ -103,16 +103,16 @@ func (s *Service) Providers(ctx context.Context, v auth.User) ([]Provider, error
 	if err := s.require(ctx, v, PermManage); err != nil {
 		return nil, err
 	}
-	stored, err := s.store.IdentityProviders(ctx)
+	storedProviders, err := s.store.IdentityProviders(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing the identity providers: %w", err)
 	}
-	out := make([]Provider, 0, len(s.providers.Values)+len(stored))
+	out := make([]Provider, 0, len(s.providers.Values)+len(storedProviders))
 	for _, p := range s.providers.Values {
 		out = append(out, fromValues(p))
 	}
-	for _, p := range stored {
-		out = append(out, s.listed(p))
+	for _, p := range storedProviders {
+		out = append(out, s.listedProvider(p))
 	}
 	return out, nil
 }
@@ -125,11 +125,11 @@ func (s *Service) Provider(ctx context.Context, v auth.User, id string) (Provide
 	if p, ok := s.valuesProvider(id); ok {
 		return p, nil
 	}
-	stored, err := s.store.IdentityProvider(ctx, id)
+	storedProvider, err := s.store.IdentityProvider(ctx, id)
 	if err != nil {
 		return Provider{}, fmt.Errorf("reading identity provider %q: %w", id, err)
 	}
-	return s.listed(stored), nil
+	return s.listedProvider(storedProvider), nil
 }
 
 // AddProvider adds a provider beside the values', once its issuer answers discovery, its client secret sealed; it
@@ -157,25 +157,25 @@ func (s *Service) AddProvider(ctx context.Context, v auth.User, p NewProvider) (
 		return Provider{}, err
 	}
 	next.SealedSecret = sealed
-	written, err := s.store.CreateIdentityProvider(ctx, v.ID, next, s.now())
+	writtenProvider, err := s.store.CreateIdentityProvider(ctx, v.ID, next, s.now())
 	if err != nil {
 		if errors.Is(err, ErrProviderTaken) {
 			return Provider{}, ErrProviderTaken
 		}
 		return Provider{}, fmt.Errorf("adding identity provider %q: %w", next.ID, err)
 	}
-	return s.listed(written), nil
+	return s.listedProvider(writtenProvider), nil
 }
 
 // ChangeProvider makes change to the Back-office's provider id, unless it changed since the caller read it, as its
 // fingerprint match says (* for any): then ErrStale. The values' providers refuse any change (ErrLocked); it takes
 // installation.manage.
 func (s *Service) ChangeProvider(ctx context.Context, v auth.User, id, match string, change ProviderChange) (Provider, error) {
-	stored, err := s.storedForChange(ctx, v, id, match)
+	storedProvider, err := s.storedForChange(ctx, v, id, match)
 	if err != nil {
 		return Provider{}, err
 	}
-	next := apply(stored, change)
+	next := apply(storedProvider, change)
 	invalid := validate(next)
 	if change.ClientSecret != nil {
 		invalid = errors.Join(invalid, checkSecret(*change.ClientSecret))
@@ -183,7 +183,7 @@ func (s *Service) ChangeProvider(ctx context.Context, v auth.User, id, match str
 	if invalid != nil {
 		return Provider{}, invalid
 	}
-	if next.Issuer != stored.Issuer || next.Preset != stored.Preset {
+	if next.Issuer != storedProvider.Issuer || next.Preset != storedProvider.Preset {
 		if err := s.discover(ctx, next); err != nil {
 			return Provider{}, err
 		}
@@ -193,22 +193,22 @@ func (s *Service) ChangeProvider(ctx context.Context, v auth.User, id, match str
 			return Provider{}, err
 		}
 	}
-	written, err := s.store.ChangeIdentityProvider(ctx, v.ID, next, s.now())
+	writtenProvider, err := s.store.ChangeIdentityProvider(ctx, v.ID, next, s.now())
 	if err != nil {
 		return Provider{}, fmt.Errorf("changing identity provider %q: %w", id, err)
 	}
-	return s.listed(written), nil
+	return s.listedProvider(writtenProvider), nil
 }
 
 // RemoveProvider removes the Back-office's provider id, unless it changed since the caller read it, as its
 // fingerprint match says (* for any): then ErrStale. Its users keep their accounts. The values' providers refuse
 // (ErrLocked); it takes installation.manage.
 func (s *Service) RemoveProvider(ctx context.Context, v auth.User, id, match string) error {
-	stored, err := s.storedForChange(ctx, v, id, match)
+	storedProvider, err := s.storedForChange(ctx, v, id, match)
 	if err != nil {
 		return err
 	}
-	if err := s.store.DeleteIdentityProvider(ctx, v.ID, id, stored.Version); err != nil {
+	if err := s.store.DeleteIdentityProvider(ctx, v.ID, id, storedProvider.Version); err != nil {
 		return fmt.Errorf("removing identity provider %q: %w", id, err)
 	}
 	return nil
@@ -219,7 +219,7 @@ func (s *Service) storedForChange(ctx context.Context, v auth.User, id, match st
 	if err := s.require(ctx, v, PermManage); err != nil {
 		return auth.StoredProvider{}, err
 	}
-	stored, err := s.store.IdentityProvider(ctx, id)
+	storedProvider, err := s.store.IdentityProvider(ctx, id)
 	if errors.Is(err, orgs.ErrNotFound) {
 		if _, ok := s.valuesProvider(id); ok {
 			return auth.StoredProvider{}, fmt.Errorf("%w: identity provider %s", ErrLocked, id)
@@ -228,16 +228,16 @@ func (s *Service) storedForChange(ctx context.Context, v auth.User, id, match st
 	if err != nil {
 		return auth.StoredProvider{}, fmt.Errorf("reading identity provider %q: %w", id, err)
 	}
-	if match != "*" && s.listed(stored).Fingerprint() != match {
+	if match != "*" && s.listedProvider(storedProvider).Fingerprint() != match {
 		return auth.StoredProvider{}, ErrStale
 	}
-	return stored, nil
+	return storedProvider, nil
 }
 
 // apply makes change to a stored provider. Naming an issuer drops the preset, and the other way round; naming both
 // keeps both, which validate refuses.
-func apply(stored auth.StoredProvider, change ProviderChange) auth.StoredProvider {
-	next := stored
+func apply(storedProvider auth.StoredProvider, change ProviderChange) auth.StoredProvider {
+	next := storedProvider
 	if change.Name != nil {
 		next.Name = strings.TrimSpace(*change.Name)
 	}
@@ -342,8 +342,8 @@ func fromValues(p auth.ProviderConfig) Provider {
 	return out
 }
 
-// listed is how the Back-office lists a stored provider: shadowed when the values took its ID.
-func (s *Service) listed(p auth.StoredProvider) Provider {
+// listedProvider is how the Back-office lists a stored provider: shadowed when the values took its ID.
+func (s *Service) listedProvider(p auth.StoredProvider) Provider {
 	_, shadowed := s.valuesProvider(p.ID)
 	return Provider{ID: p.ID, Name: p.Name, Issuer: p.Issuer, Preset: p.Preset, ClientID: p.ClientID, Source: SourceBackOffice,
 		Shadowed: shadowed, Version: p.Version, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, UpdatedBy: p.UpdatedBy}

@@ -54,12 +54,12 @@ func seedOverview(t *testing.T, f *agentFixture) {
 
 // dayLine says what d is as "date: tasks, spent, minutes, jobs".
 func dayLine(d overview.Day) string {
-	return fmt.Sprintf("%s: %d tasks, %d spent, %d min, %d jobs", d.Date.Format("2006-01-02 MST"), d.Tasks, d.Spent, d.JobMinutes, d.Jobs)
+	return fmt.Sprintf("%s: %d tasks, %d spent, %d min, %d jobs", d.Date.Format("2006-01-02 MST"), d.TaskCount, d.Spend, d.JobMinutes, d.JobRunCount)
 }
 
 // repoLine says what r is as "repo: commits, merged, tasks, spent, minutes, jobs".
 func repoLine(r overview.RepositoryFigures) string {
-	return fmt.Sprintf("%s: %d commits, %d merged, %d tasks, %d spent, %d min, %d jobs", r.Repo, r.Commits, r.Merged, r.Tasks, r.Spent, r.JobMinutes, r.Jobs)
+	return fmt.Sprintf("%s: %d commits, %d merged, %d tasks, %d spent, %d min, %d jobs", r.RepoSlug, r.CommitCount, r.MergedBranchCount, r.TaskCount, r.Spend, r.JobMinutes, r.JobRunCount)
 }
 
 // TestOverviewStore checks that an organization's overview counts what stands and sums, by day in the period's zone
@@ -116,10 +116,10 @@ func TestOverviewStore(t *testing.T) {
 			if !slices.Equal(days, tt.wantDays) || !slices.Equal(repos, tt.wantRepo) {
 				t.Errorf("Overview() = days %q, repositories %q; want %q, %q", days, repos, tt.wantDays, tt.wantRepo)
 			}
-			if got.Members != members || got.Agents != agentCount || got.Working != 1 || got.Queued != 1 ||
-				[2]int64{got.Ready, got.Blocked} != tt.wantReady || got.Issues == nil || *got.Issues != (overview.Issues{Open: 1, Opened: tt.wantOpened}) {
+			if got.MemberCount != members || got.AgentCount != agentCount || got.WorkingAgents != 1 || got.QueuedTasks != 1 ||
+				[2]int64{got.ReadyBranches, got.BlockedBranches} != tt.wantReady || got.Issues == nil || *got.Issues != (overview.Issues{OpenCount: 1, OpenedCount: tt.wantOpened}) {
 				t.Errorf("Overview() counts = %d members, %d agents, %d working, %d queued, %d ready, %d blocked, issues %+v; want %d, %d, 1, 1, %v, {1 %d}",
-					got.Members, got.Agents, got.Working, got.Queued, got.Ready, got.Blocked, got.Issues, members, agentCount, tt.wantReady, tt.wantOpened)
+					got.MemberCount, got.AgentCount, got.WorkingAgents, got.QueuedTasks, got.ReadyBranches, got.BlockedBranches, got.Issues, members, agentCount, tt.wantReady, tt.wantOpened)
 			}
 		})
 	}

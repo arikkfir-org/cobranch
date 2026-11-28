@@ -148,16 +148,16 @@ func TestFilesWithoutGitServer(t *testing.T) {
 }
 
 // oliviaAfter is Olivia once setup has readied the fixture.
-func oliviaAfter(setup func(f *orgFixture)) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func oliviaAfter(setup func(f *orgFixture)) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		setup(f)
 		return &f.olivia
 	}
 }
 
 // failingFor is Olivia once the Git server fails every merge with err.
-func failingFor(err error) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func failingFor(err error) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.objects.Fail = err
 		return &f.olivia
 	}

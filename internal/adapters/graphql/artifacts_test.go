@@ -176,8 +176,8 @@ const (
 )
 
 // signedInAs is viewer signed in with a session, which sharing one's own artifacts takes.
-func signedInAs(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func signedInAs(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		v := *viewer(f)
 		v.Session = auth.Session{ID: uuid.New()}
 		return &v

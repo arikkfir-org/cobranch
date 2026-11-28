@@ -14,12 +14,12 @@ import (
 
 // withIssues is a viewer of a fixture with Acme's issues, Max a Developer of website: ACME-1, by Max, assigned to him
 // and about website, ACME-2 done, and ACME-3 in Todo, its description Markdown.
-func withIssues(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withIssues(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		ctx := context.Background()
 		f.store.Grant(f.max.User.ID, auth.RoleDeveloper, auth.ScopeRepository, f.website.ID)
 		for _, in := range []struct {
-			by *auth.Authenticated
+			by *auth.Authentication
 			in issues.Input
 		}{
 			{&f.max, issues.Input{Title: "Show pushes", AssigneeID: f.max.User.ID, RepositoryID: f.website.ID, Priority: issues.PriorityHigh}},
@@ -92,8 +92,8 @@ func TestIssues(t *testing.T) {
 }
 
 // withLinks is withIssues with website's live branches main, feature and fix, and feature linked to ACME-1 by Olivia.
-func withLinks(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return withIssues(func(f *orgFixture) *auth.Authenticated {
+func withLinks(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return withIssues(func(f *orgFixture) *auth.Authentication {
 		for _, name := range []string{"main", "feature", "fix"} {
 			f.issueStore.AddBranch(f.website.ID, name)
 		}
@@ -129,7 +129,7 @@ func TestBranchLinks(t *testing.T) {
 			document: fixed(`{ organization(slug: "acme") { issue(number: 1) { state branches { repository { slug } name deleted linkedBy } activity { kind branch { repository name linkedBy } } } } }`),
 			want: []string{`"state":"IN_PROGRESS"`, `"branches":[{"repository":{"slug":"website"},"name":"feature","deleted":false,"linkedBy":"HAND"}]`,
 				`{"kind":"issue.branch_linked","branch":{"repository":"website","name":"feature","linkedBy":"HAND"}}`}},
-		{name: "a task's start in an issue's activity", viewer: withIssues(func(f *orgFixture) *auth.Authenticated {
+		{name: "a task's start in an issue's activity", viewer: withIssues(func(f *orgFixture) *auth.Authentication {
 			for id := range f.issueStore.Events {
 				f.issueStore.Events[id] = append(f.issueStore.Events[id], issues.Event{ID: uuid.New(), Kind: "issue.task_started", At: time.Now(),
 					Task: &issues.EventTask{Number: 318, RepoID: f.website.ID, Branch: "feature/push-worker"}})

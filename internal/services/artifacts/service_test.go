@@ -84,7 +84,7 @@ func (f *fixture) seed(t *testing.T, owner uuid.UUID, title string, reach artifa
 
 // as is ctx with v signed in through credential.
 func as(ctx context.Context, v artifacts.Viewer, credential auth.Credential) context.Context {
-	return auth.WithViewer(ctx, auth.Authenticated{User: v, Credential: credential})
+	return auth.WithViewer(ctx, auth.Authentication{User: v, Credential: credential})
 }
 
 // onTask is ctx with Scout signed in through a token of the fixture's task, which assigner assigned.

@@ -19,7 +19,7 @@ func (f *orgFixture) addAgents(t *testing.T) {
 	t.Helper()
 	f.agentStore = agentstest.NewStore()
 	f.agentStore.Now = now
-	for _, v := range []auth.Authenticated{f.olivia, f.max, f.nia} {
+	for _, v := range []auth.Authentication{f.olivia, f.max, f.nia} {
 		f.agentStore.Names[v.User.ID] = v.User.DisplayName
 	}
 	f.agentStore.Repos[f.website.ID] = agentstest.Repository{Org: f.acme.ID, Slug: "website"}
@@ -30,7 +30,7 @@ func (f *orgFixture) addAgents(t *testing.T) {
 	f.scout = f.agentStore.AddAgent(agents.Agent{OrgID: f.acme.ID, Name: "Scout", Instructions: "Be brief.", CreatedBy: &agents.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}})
 	f.agentStore.AddAgent(agents.Agent{OrgID: f.acme.ID, Name: "Reviewer", BuiltIn: true})
 	for _, a := range []struct {
-		by *auth.Authenticated
+		by *auth.Authentication
 		in agents.TaskInput
 	}{
 		{&f.max, agents.TaskInput{Title: "Tidy up"}},
@@ -49,7 +49,7 @@ func scoutPath(f *orgFixture) string { return "/v1/orgs/acme/agents/" + f.scout.
 func matchHeader(tag string) http.Header { return http.Header{"If-Match": {tag}} }
 
 // held is a header that names, in If-None-Match, the ETag that viewer reads at path.
-func held(viewer func(*orgFixture) *auth.Authenticated, path func(*orgFixture) string) func(*orgFixture) http.Header {
+func held(viewer func(*orgFixture) *auth.Authentication, path func(*orgFixture) string) func(*orgFixture) http.Header {
 	return func(f *orgFixture) http.Header {
 		return http.Header{"If-None-Match": {f.call(viewer(f), "GET", path(f), "").Header().Get("Etag")}}
 	}

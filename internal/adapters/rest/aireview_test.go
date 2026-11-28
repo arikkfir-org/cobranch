@@ -10,8 +10,8 @@ import (
 )
 
 // reviewerOff is viewer with the organization's AI reviewer unable to review, for err.
-func reviewerOff(err error, viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func reviewerOff(err error, viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.codeStore.ReviewerOff = err
 		return viewer(f)
 	}
@@ -48,7 +48,7 @@ func TestRequestReviewAPI(t *testing.T) {
 }
 
 func TestBranchAIReviewAPI(t *testing.T) {
-	failed := func(f *orgFixture) *auth.Authenticated {
+	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "feature", func(b *code.Branch) {
 			b.AIReview = &code.AIReview{Task: 7, State: code.ReviewFailed, Reason: "The model's provider refused the credentials."}
 		})
@@ -73,7 +73,7 @@ func TestBranchAIReviewAPI(t *testing.T) {
 }
 
 func TestBranchAICheckAPI(t *testing.T) {
-	failed := func(f *orgFixture) *auth.Authenticated {
+	failed := func(f *orgFixture) *auth.Authentication {
 		f.codeStore.UpdateBranch(f.website.ID, "main", func(b *code.Branch) {
 			b.Requirements = &git.Requirements{Branch: "main", Reviews: &git.ReviewRequirements{Approvals: 1, AI: true}}
 		})

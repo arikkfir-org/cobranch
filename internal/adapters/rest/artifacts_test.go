@@ -70,8 +70,8 @@ func repoArtifacts(t *testing.T, query string) func(f *orgFixture) string {
 }
 
 // scoutOnTask is Scout signed in through a token of scoutTask, which Olivia assigned.
-func scoutOnTask(f *orgFixture) *auth.Authenticated {
-	return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: scoutAgent, Kind: auth.KindAgent, DisplayName: "Scout"}},
+func scoutOnTask(f *orgFixture) *auth.Authentication {
+	return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: scoutAgent, Kind: auth.KindAgent, DisplayName: "Scout"}},
 		Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: scoutAgent, Task: auth.TaskGrant{ID: scoutTask, AssignerID: f.olivia.User.ID}}}
 }
 
@@ -326,8 +326,8 @@ func TestOrganizationArtifactsAPI(t *testing.T) {
 }
 
 // withSession is viewer signed in with a session.
-func withSession(viewer func(f *orgFixture) *auth.Authenticated) func(f *orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withSession(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		a := *viewer(f)
 		a.Session = auth.Session{ID: uuid.New()}
 		return &a

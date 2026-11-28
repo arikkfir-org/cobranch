@@ -66,7 +66,7 @@ func ValidateToken(in TokenInput, now time.Time) (TokenInput, error) {
 // key's secret, so no credential makes another. The token keeps the session's identity but not the session: it lasts
 // until its end or its revocation, whatever becomes of the session. CreateToken returns it with its secret, which is
 // shown this once.
-func (s *Service) CreateToken(ctx context.Context, a Authenticated, in TokenInput) (Credential, string, error) {
+func (s *Service) CreateToken(ctx context.Context, a Authentication, in TokenInput) (Credential, string, error) {
 	if a.Session.ID == uuid.Nil || a.User.Kind != KindUser {
 		return Credential{}, "", fmt.Errorf("%w: only a signed-in user makes a personal token, never a token or a key", ErrForbidden)
 	}
@@ -109,23 +109,23 @@ func (s *Service) RevokeToken(ctx context.Context, userID, id uuid.UUID) error {
 
 // authenticateCredential resolves a credential whose secret hashes to hash, of kind, to whom it acts as: an API key's
 // secret to the key, a personal token or an SSH key to its user.
-func (s *Service) authenticateCredential(ctx context.Context, hash []byte, kind CredentialKind) (Authenticated, error) {
+func (s *Service) authenticateCredential(ctx context.Context, hash []byte, kind CredentialKind) (Authentication, error) {
 	credential, user, err := s.store.Credential(ctx, hash)
 	if errors.Is(err, ErrNotFound) {
-		return Authenticated{}, ErrUnauthenticated
+		return Authentication{}, ErrUnauthenticated
 	}
 	if err != nil {
-		return Authenticated{}, fmt.Errorf("finding the credential: %w", err)
+		return Authentication{}, fmt.Errorf("finding the credential: %w", err)
 	}
 	now := s.now()
 	if credential.Kind != kind || !credential.Live(now) || user.Suspended {
-		return Authenticated{}, ErrUnauthenticated
+		return Authentication{}, ErrUnauthenticated
 	}
 	if now.Sub(credential.LastUsedAt) >= touchEvery {
 		if err := s.store.TouchCredential(ctx, credential.ID, credential.Kind, now); err != nil {
-			return Authenticated{}, fmt.Errorf("marking the credential used: %w", err)
+			return Authentication{}, fmt.Errorf("marking the credential used: %w", err)
 		}
 		credential.LastUsedAt = now
 	}
-	return Authenticated{User: user, Credential: credential}, nil
+	return Authentication{User: user, Credential: credential}, nil
 }

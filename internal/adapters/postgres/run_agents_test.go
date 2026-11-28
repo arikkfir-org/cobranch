@@ -154,7 +154,7 @@ func (f *runFixture) checkRunGrant(t *testing.T, task agents.Task, run runner.Ru
 	cred, _, err := f.auths.TaskToken(ctx, auth.Hash(secret))
 	want := auth.RunGrant{RepoID: f.website.ID, Permissions: []string{"annotations.write", "repo.push", "repo.read"}}
 	if err != nil || cred.Task.Run.RepoID != want.RepoID || !slices.Equal(cred.Task.Run.Permissions, want.Permissions) ||
-		cred.Task.AssignerID != run.JobID || !cred.Task.Job {
+		cred.Task.AssignerID != run.JobID || !cred.Task.IsJob {
 		t.Errorf("TaskToken() = %+v, %v, want the run's grant %+v", cred.Task, err, want)
 	}
 }

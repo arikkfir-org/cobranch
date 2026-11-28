@@ -12,12 +12,12 @@ import (
 // Repositories is what the API needs of the repositories' service.
 type Repositories interface {
 	Create(ctx context.Context, v repos.Viewer, orgID uuid.UUID, in repos.Input) (repos.Repository, error)
-	List(ctx context.Context, v repos.Viewer, orgID uuid.UUID) ([]repos.Listed, error)
-	FollowList(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (<-chan []repos.Listed, error)
+	List(ctx context.Context, v repos.Viewer, orgID uuid.UUID) ([]repos.ListEntry, error)
+	FollowList(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (<-chan []repos.ListEntry, error)
 	Usage(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (repos.Usage, error)
 	FollowUsage(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (<-chan repos.Usage, error)
 	Get(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (repos.Repository, []string, error)
-	FollowRepository(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (<-chan repos.Shown, error)
+	FollowRepository(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (<-chan repos.View, error)
 	Locate(ctx context.Context, v repos.Viewer, orgSlug, slug string) (repos.Repository, []string, error)
 	ByID(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (repos.Repository, []string, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
@@ -79,13 +79,13 @@ func (a api) ListRepositories(ctx context.Context, req ListRepositoriesRequestOb
 	if err != nil {
 		return nil, err
 	}
-	return readList(ctx, waits, func(ctx context.Context) ([]repos.Listed, error) {
+	return readList(ctx, waits, func(ctx context.Context) ([]repos.ListEntry, error) {
 		list, err := a.repos.List(ctx, v, org.ID)
 		return list, fail(err, "organization")
-	}, func(ctx context.Context) (<-chan []repos.Listed, error) {
+	}, func(ctx context.Context) (<-chan []repos.ListEntry, error) {
 		lists, err := a.repos.FollowList(ctx, v, org.ID)
 		return lists, fail(err, "organization")
-	}, func(list []repos.Listed) (ListRepositoriesResponseObject, bool, error) {
+	}, func(list []repos.ListEntry) (ListRepositoriesResponseObject, bool, error) {
 		out := ListRepositories200JSONResponse{}
 		out.Body.Repositories = make([]Repository, 0, len(list))
 		for _, r := range list {
@@ -140,13 +140,13 @@ func (a api) GetRepository(ctx context.Context, req GetRepositoryRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	return readList(ctx, waits, func(ctx context.Context) (repos.Shown, error) {
+	return readList(ctx, waits, func(ctx context.Context) (repos.View, error) {
 		repo, held, err := a.repos.Get(ctx, v, org.ID, req.Repo)
-		return repos.Shown{Repository: repo, Held: held}, fail(err, "repository")
-	}, func(ctx context.Context) (<-chan repos.Shown, error) {
+		return repos.View{Repository: repo, Held: held}, fail(err, "repository")
+	}, func(ctx context.Context) (<-chan repos.View, error) {
 		shown, err := a.repos.FollowRepository(ctx, v, org.ID, req.Repo)
 		return shown, fail(err, "repository")
-	}, func(shown repos.Shown) (GetRepositoryResponseObject, bool, error) {
+	}, func(shown repos.View) (GetRepositoryResponseObject, bool, error) {
 		out := GetRepository200JSONResponse{Body: repository(shown.Repository, shown.Held)}
 		return listAnswer("repository", out.Body, req.Params.IfNoneMatch,
 			func(etag string) GetRepositoryResponseObject { out.Headers.ETag = etag; return out },

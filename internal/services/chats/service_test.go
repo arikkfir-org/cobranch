@@ -496,7 +496,7 @@ func TestAgentPosts(t *testing.T) {
 	task := uuid.New()
 	f.store.Tasks[task] = 17
 	working := func(principal uuid.UUID) context.Context {
-		return auth.WithViewer(context.Background(), auth.Authenticated{User: agent, Credential: auth.Credential{Kind: auth.CredentialTaskToken,
+		return auth.WithViewer(context.Background(), auth.Authentication{User: agent, Credential: auth.Credential{Kind: auth.CredentialTaskToken,
 			PrincipalID: principal, Task: auth.TaskGrant{ID: task, OrgID: f.feature.OrgID, AssignerID: f.dev.ID}}})
 	}
 	th, err := f.service.StartThread(working(agent.ID), agent, f.feature, chats.ThreadInput{Body: "Starting."})

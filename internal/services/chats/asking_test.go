@@ -215,7 +215,7 @@ func TestAskWithoutAgents(t *testing.T) {
 // working is a context whose credential is the token of a task of agent's, as the servers' middleware sets it.
 func working(agent uuid.UUID, g auth.TaskGrant) (context.Context, chats.Viewer) {
 	v := chats.Viewer{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent, DisplayName: "Builder"}}
-	ctx := auth.WithViewer(context.Background(), auth.Authenticated{User: v, Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent, Task: g}})
+	ctx := auth.WithViewer(context.Background(), auth.Authentication{User: v, Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent, Task: g}})
 	return ctx, v
 }
 

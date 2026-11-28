@@ -14,8 +14,8 @@ import (
 )
 
 func TestMyTokens(t *testing.T) {
-	underToken := func(alice auth.Authenticated) *auth.Authenticated {
-		return &auth.Authenticated{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
+	underToken := func(alice auth.Authentication) *auth.Authentication {
+		return &auth.Authentication{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
 	}
 	runTokenCases(t, []tokenCase{
 		{name: "list as anonymous", method: "GET", path: fixedPath("/v1/me/tokens"), wantStatus: 401, wantCode: "auth.unauthenticated"},
@@ -34,7 +34,7 @@ func TestMyTokens(t *testing.T) {
 			wantStatus: 403, wantCode: "token.session_required"},
 		{name: "revoke as anonymous", method: "DELETE", path: tokenPath, wantStatus: 401, wantCode: "auth.unauthenticated"},
 		{name: "revoke one", viewer: self, method: "DELETE", path: tokenPath, wantStatus: 204,
-			check: func(t *testing.T, service *auth.Service, alice auth.Authenticated, _ []byte) {
+			check: func(t *testing.T, service *auth.Service, alice auth.Authentication, _ []byte) {
 				if tokens, err := service.Tokens(context.Background(), alice.User.ID); err != nil || len(tokens) != 0 {
 					t.Errorf("Tokens() after the revocation = %+v, %v, want none", tokens, err)
 				}
@@ -48,18 +48,18 @@ func TestMyTokens(t *testing.T) {
 // already made.
 type tokenCase struct {
 	name       string
-	viewer     func(alice auth.Authenticated) *auth.Authenticated
+	viewer     func(alice auth.Authentication) *auth.Authentication
 	method     string
 	path       func(token uuid.UUID) string
 	body       string
 	wantStatus int
 	wantCode   string
-	check      func(t *testing.T, service *auth.Service, alice auth.Authenticated, body []byte)
+	check      func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte)
 }
 
 func runTokenCases(t *testing.T, tests []tokenCase) {
 	t.Helper()
-	runCredentialCases(t, func(t *testing.T, service *auth.Service, alice auth.Authenticated) uuid.UUID {
+	runCredentialCases(t, func(t *testing.T, service *auth.Service, alice auth.Authentication) uuid.UUID {
 		t.Helper()
 		token, _, err := service.CreateToken(context.Background(), alice, auth.TokenInput{Name: "Old laptop"})
 		if err != nil {
@@ -70,13 +70,13 @@ func runTokenCases(t *testing.T, tests []tokenCase) {
 }
 
 // runCredentialCases runs tests, each after seed made Alice's credential "Old laptop".
-func runCredentialCases(t *testing.T, seed func(t *testing.T, service *auth.Service, alice auth.Authenticated) uuid.UUID, tests []tokenCase) {
+func runCredentialCases(t *testing.T, seed func(t *testing.T, service *auth.Service, alice auth.Authentication) uuid.UUID, tests []tokenCase) {
 	t.Helper()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			service, alice, _ := signedIn(t)
 			id := seed(t, service, alice)
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(alice)
 			}
@@ -97,7 +97,7 @@ func runCredentialCases(t *testing.T, seed func(t *testing.T, service *auth.Serv
 	}
 }
 
-func self(alice auth.Authenticated) *auth.Authenticated { return &alice }
+func self(alice auth.Authentication) *auth.Authentication { return &alice }
 
 // fixedPath is a path that names no token.
 func fixedPath(path string) func(uuid.UUID) string { return func(uuid.UUID) string { return path } }
@@ -106,7 +106,7 @@ func fixedPath(path string) func(uuid.UUID) string { return func(uuid.UUID) stri
 func tokenPath(token uuid.UUID) string { return "/v1/me/tokens/" + token.String() }
 
 // checkTokens checks that body lists the token the case starts with, as its user sees it.
-func checkTokens(t *testing.T, _ *auth.Service, _ auth.Authenticated, body []byte) {
+func checkTokens(t *testing.T, _ *auth.Service, _ auth.Authentication, body []byte) {
 	t.Helper()
 	got := decode[struct{ Tokens []PersonalToken }](t, body)
 	if len(got.Tokens) != 1 || got.Tokens[0].Name != "Old laptop" || len(got.Tokens[0].Hint) != 4 || !slices.Equal(got.Tokens[0].Permissions, auth.DefaultTokenPermissions) ||
@@ -116,8 +116,8 @@ func checkTokens(t *testing.T, _ *auth.Service, _ auth.Authenticated, body []byt
 }
 
 // checkCreated checks that body is a new token with permissions, ending at expiresAt, whose secret signs Alice in.
-func checkCreated(permissions []string, expiresAt time.Time) func(t *testing.T, service *auth.Service, alice auth.Authenticated, body []byte) {
-	return func(t *testing.T, service *auth.Service, alice auth.Authenticated, body []byte) {
+func checkCreated(permissions []string, expiresAt time.Time) func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
+	return func(t *testing.T, service *auth.Service, alice auth.Authentication, body []byte) {
 		t.Helper()
 		got := decode[PersonalTokenCreated](t, body)
 		if !slices.Equal(got.Token.Permissions, permissions) || !got.Token.ExpiresAt.Equal(expiresAt) || !strings.HasSuffix(got.Secret, got.Token.Hint) {

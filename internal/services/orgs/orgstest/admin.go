@@ -41,7 +41,7 @@ func (s *Store) AllOrganizations(_ context.Context, page admin.Page) ([]admin.Or
 	for _, id := range newestFirst(ids, page.After) {
 		o := s.Orgs[id]
 		if holds(page.Query, o.Slug, o.Name) && len(out) < page.Limit {
-			out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Members: len(s.Memberships[id]),
+			out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, MemberCount: len(s.Memberships[id]),
 				Usage: limits.Usage{Repositories: s.repositories(id), GitData: s.GitData[id]}, Own: s.Limits[id].Overrides})
 		}
 	}
@@ -70,7 +70,7 @@ func (s *Store) AllUsers(_ context.Context, page admin.Page) ([]admin.User, erro
 		}
 		for _, users := range s.Memberships {
 			if slices.Contains(users, id) {
-				u.Organizations++
+				u.OrganizationCount++
 			}
 		}
 		out = append(out, u)
@@ -207,7 +207,7 @@ func (s *Store) ChangeIdentityProvider(_ context.Context, actor uuid.UUID, p aut
 	if s.Fail != nil {
 		return auth.StoredProvider{}, s.Fail
 	}
-	if stored, ok := s.Providers[p.ID]; !ok || stored.Version != p.Version {
+	if storedProvider, ok := s.Providers[p.ID]; !ok || storedProvider.Version != p.Version {
 		return auth.StoredProvider{}, admin.ErrStale
 	}
 	p.Version++
@@ -221,7 +221,7 @@ func (s *Store) DeleteIdentityProvider(_ context.Context, _ uuid.UUID, id string
 	if s.Fail != nil {
 		return s.Fail
 	}
-	if stored, ok := s.Providers[id]; !ok || stored.Version != version {
+	if storedProvider, ok := s.Providers[id]; !ok || storedProvider.Version != version {
 		return admin.ErrStale
 	}
 	delete(s.Providers, id)

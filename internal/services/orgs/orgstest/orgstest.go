@@ -164,17 +164,17 @@ func (s *Store) role(id uuid.UUID) (orgs.Role, bool) {
 // Permissions lists what principal's roles hold at the scope: at a repository, those of its grants there and of its
 // roles at the repository's organization, kept to the repository's own.
 func (s *Store) Permissions(_ context.Context, principal uuid.UUID, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
-	out := s.held(principal, scope, scopeID)
+	out := s.heldPermissions(principal, scope, scopeID)
 	switch scope {
 	case auth.ScopeRepository:
-		out = slices.DeleteFunc(append(out, s.held(principal, auth.ScopeOrganization, s.Repos[scopeID])...), func(p string) bool {
+		out = slices.DeleteFunc(append(out, s.heldPermissions(principal, auth.ScopeOrganization, s.Repos[scopeID])...), func(p string) bool {
 			return !slices.Contains(auth.RepositoryPermissions, p)
 		})
 	case auth.ScopeSecret:
 		at := s.Secrets[scopeID]
-		out = append(out, s.held(principal, auth.ScopeOrganization, at[0])...)
+		out = append(out, s.heldPermissions(principal, auth.ScopeOrganization, at[0])...)
 		if at[1] != uuid.Nil {
-			out = append(out, s.held(principal, auth.ScopeRepository, at[1])...)
+			out = append(out, s.heldPermissions(principal, auth.ScopeRepository, at[1])...)
 		}
 		out = slices.DeleteFunc(out, func(p string) bool { return !slices.Contains(auth.SecretPermissions, p) })
 	case auth.ScopeArtifact:
@@ -191,10 +191,10 @@ func (s *Store) Permissions(_ context.Context, principal uuid.UUID, scope auth.S
 // or the organization; and, for a principal reading the organization, artifacts.list and artifacts.read when it owns
 // the artifact or holds them on its owner.
 func (s *Store) artifactHeld(principal uuid.UUID, at ArtifactScope) []string {
-	atOrg := s.held(principal, auth.ScopeOrganization, at.OrgID)
+	atOrg := s.heldPermissions(principal, auth.ScopeOrganization, at.OrgID)
 	var out []string
 	if at.RepoID != uuid.Nil {
-		out = slices.Concat(s.held(principal, auth.ScopeRepository, at.RepoID), atOrg)
+		out = slices.Concat(s.heldPermissions(principal, auth.ScopeRepository, at.RepoID), atOrg)
 		if slices.Contains(out, "repo.read") {
 			out = append(out, reaches(at.RepositoryAccess)...)
 		}
@@ -206,7 +206,7 @@ func (s *Store) artifactHeld(principal uuid.UUID, at ArtifactScope) []string {
 	if at.OwnerID == uuid.Nil {
 		return out
 	}
-	own := s.held(principal, auth.ScopeUser, at.OwnerID)
+	own := s.heldPermissions(principal, auth.ScopeUser, at.OwnerID)
 	if at.OwnerID == principal {
 		own = append(own, auth.PersonPermissions...)
 	}
@@ -224,8 +224,8 @@ func reaches(access string) []string {
 	return nil
 }
 
-// held lists the permissions of principal's grants at exactly the scope.
-func (s *Store) held(principal uuid.UUID, scope auth.Scope, scopeID uuid.UUID) []string {
+// heldPermissions lists the permissions of principal's grants at exactly the scope.
+func (s *Store) heldPermissions(principal uuid.UUID, scope auth.Scope, scopeID uuid.UUID) []string {
 	var out []string
 	for _, g := range s.Grants {
 		if g.Principal == principal && g.Scope == scope && g.ScopeID == scopeID {
@@ -244,7 +244,7 @@ func (s *Store) Repositories(ctx context.Context, principal, orgID uuid.UUID, pe
 		if org != orgID {
 			continue
 		}
-		if held, _ := s.Permissions(ctx, principal, auth.ScopeRepository, repo); slices.Contains(held, permission) {
+		if permissions, _ := s.Permissions(ctx, principal, auth.ScopeRepository, repo); slices.Contains(permissions, permission) {
 			out = append(out, repo)
 		}
 	}
@@ -253,9 +253,9 @@ func (s *Store) Repositories(ctx context.Context, principal, orgID uuid.UUID, pe
 
 // Create records the organization with its creator as Owner, counted against them, unless they created limit already.
 func (s *Store) Create(ctx context.Context, actor uuid.UUID, org orgs.Organization, limit int64) error {
-	created, _ := s.Created(ctx, actor) // the fake's Created never fails
-	if limits.Exceeds(limit, created, 1) {
-		return &limits.ExceededError{Kind: limits.KindOrganizations, Limit: limit, Used: created, Adding: 1}
+	createdCount, _ := s.CreatedCount(ctx, actor) // the fake's Created never fails
+	if limits.Exceeds(limit, createdCount, 1) {
+		return &limits.ExceededError{Kind: limits.KindOrganizations, Limit: limit, Used: createdCount, Adding: 1}
 	}
 	if err := s.create(ctx, actor, org); err != nil {
 		return err
@@ -264,15 +264,15 @@ func (s *Store) Create(ctx context.Context, actor uuid.UUID, org orgs.Organizati
 	return nil
 }
 
-// Created counts the organizations the user created for themselves.
-func (s *Store) Created(_ context.Context, userID uuid.UUID) (int64, error) {
-	created := int64(0)
+// CreatedCount counts the organizations the user created for themselves.
+func (s *Store) CreatedCount(_ context.Context, userID uuid.UUID) (int64, error) {
+	createdCount := int64(0)
 	for _, by := range s.CreatedBy {
 		if by == userID {
-			created++
+			createdCount++
 		}
 	}
-	return created, nil
+	return createdCount, nil
 }
 
 // create records the organization with owner its first Owner.
@@ -583,7 +583,7 @@ func (s *Store) Roles(_ context.Context, org uuid.UUID) ([]orgs.Role, error) {
 					holders[g.Principal] = true
 				}
 			}
-			r.Holders = len(holders)
+			r.HolderCount = len(holders)
 			out = append(out, r)
 		}
 	}

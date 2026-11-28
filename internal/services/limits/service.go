@@ -85,14 +85,14 @@ func (s *Service) WeighPush(ctx context.Context, orgID uuid.UUID, size int64) (i
 	if limit == 0 {
 		return 0, nil
 	}
-	used, err := s.store.GitData(ctx, orgID)
+	usedBytes, err := s.store.GitData(ctx, orgID)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "summing the Git data")
 		return 0, fmt.Errorf("summing the Git data of organization %s: %w", orgID, err)
 	}
-	if Exceeds(limit, used, size) {
-		return limit, &ExceededError{Kind: KindGitData, Limit: limit, Used: used, Adding: size}
+	if Exceeds(limit, usedBytes, size) {
+		return limit, &ExceededError{Kind: KindGitData, Limit: limit, Used: usedBytes, Adding: size}
 	}
 	return limit, nil
 }

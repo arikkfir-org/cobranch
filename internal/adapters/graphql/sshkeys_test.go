@@ -14,17 +14,17 @@ import (
 )
 
 func TestSSHKeys(t *testing.T) {
-	underToken := func(alice auth.Authenticated) *auth.Authenticated {
-		return &auth.Authenticated{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
+	underToken := func(alice auth.Authentication) *auth.Authentication {
+		return &auth.Authentication{User: alice.User, Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"repo.read"}}}
 	}
-	self := func(alice auth.Authenticated) *auth.Authenticated { return &alice }
+	self := func(alice auth.Authentication) *auth.Authentication { return &alice }
 	old, key := authtest.NewSSHKey(t).PublicKey(), authtest.NewSSHKey(t).PublicKey()
 	add := func(name, publicKey string) func(uuid.UUID) string {
 		return fixedQuery(`mutation { addSSHKey(input: {name: ` + jsonString(name) + `, publicKey: ` + jsonString(publicKey) + `}) { name publicKey fingerprint } }`)
 	}
 	tests := []struct {
 		name     string
-		viewer   func(alice auth.Authenticated) *auth.Authenticated
+		viewer   func(alice auth.Authentication) *auth.Authentication
 		query    func(key uuid.UUID) string
 		wantBody []string
 	}{
@@ -54,7 +54,7 @@ func TestSSHKeys(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var viewer *auth.Authenticated
+			var viewer *auth.Authentication
 			if tt.viewer != nil {
 				viewer = tt.viewer(alice)
 			}

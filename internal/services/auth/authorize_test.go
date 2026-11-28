@@ -31,19 +31,19 @@ func (g grants) Repositories(_ context.Context, _, _ uuid.UUID, permission strin
 func TestAuthorizerUnderAToken(t *testing.T) {
 	user, other, repo := uuid.New(), uuid.New(), uuid.New()
 	g := grants{held: []string{"repo.push", "repo.read", "repo.manage", "org.read"}, repos: []uuid.UUID{repo}}
-	token := func(permissions ...string) *auth.Authenticated {
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
+	token := func(permissions ...string) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
 			Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: permissions}}
 	}
 	tests := []struct {
 		name      string
-		viewer    *auth.Authenticated
+		viewer    *auth.Authentication
 		principal uuid.UUID
 		wantHeld  []string
 		wantRepos []uuid.UUID
 		wantCan   map[string]bool
 	}{
-		{name: "a session holds every grant", viewer: &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: user}}, Session: auth.Session{ID: uuid.New()}},
+		{name: "a session holds every grant", viewer: &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user}}, Session: auth.Session{ID: uuid.New()}},
 			principal: user, wantHeld: []string{"org.read", "repo.manage", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{repo},
 			wantCan: map[string]bool{"repo.manage": true, "repo.push": true}},
 		{name: "no viewer holds every grant", principal: user, wantHeld: []string{"org.read", "repo.manage", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{repo},
@@ -111,12 +111,12 @@ func (g scoped) Repositories(_ context.Context, _, _ uuid.UUID, permission strin
 func TestAuthorizerUnderARunToken(t *testing.T) {
 	job, other, org, repo, elsewhere := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	g := scoped{repo: repo, held: []string{"secrets.read"}}
-	run := auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: job, Kind: auth.KindJob}},
+	run := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: job, Kind: auth.KindJob}},
 		Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialRunToken, PrincipalID: job, OrgID: org, RepoID: repo,
 			Permissions: []string{"annotations.write", "repo.read"}}}
 	tests := []struct {
 		name      string
-		viewer    *auth.Authenticated
+		viewer    *auth.Authentication
 		principal uuid.UUID
 		scope     auth.Scope
 		scopeID   uuid.UUID
@@ -149,7 +149,7 @@ func TestAuthorizerUnderARunToken(t *testing.T) {
 
 func TestRepositoriesUnderARunToken(t *testing.T) {
 	job, org, repo := uuid.New(), uuid.New(), uuid.New()
-	ctx := auth.WithViewer(context.Background(), auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: job, Kind: auth.KindJob}},
+	ctx := auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: job, Kind: auth.KindJob}},
 		Credential: auth.Credential{Kind: auth.CredentialRunToken, OrgID: org, RepoID: repo, Permissions: []string{"repo.read"}}})
 	a := auth.NewAuthorizer(scoped{repo: repo, held: []string{"secrets.read"}})
 	tests := []struct {
@@ -192,13 +192,13 @@ func TestAuthorizerUnderATaskToken(t *testing.T) {
 		alice: {held: []string{"org.read", "repo.manage", "repo.read"}, repos: []uuid.UUID{repo}},
 		bob:   {held: []string{"org.read"}},
 	}
-	token := func(assigner uuid.UUID) *auth.Authenticated {
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
+	token := func(assigner uuid.UUID) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
 			Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent, Task: auth.TaskGrant{ID: uuid.New(), AssignerID: assigner}}}
 	}
 	tests := []struct {
 		name      string
-		viewer    *auth.Authenticated
+		viewer    *auth.Authentication
 		principal uuid.UUID
 		wantHeld  []string
 		wantRepos []uuid.UUID
@@ -250,9 +250,9 @@ func TestAuthorizerUnderAJobsTaskToken(t *testing.T) {
 		job:   {held: []string{"secrets.read"}, repos: []uuid.UUID{repo}},
 	}
 	token := func(run auth.RunGrant) context.Context {
-		return auth.WithViewer(context.Background(), auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
+		return auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
 			Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent,
-				Task: auth.TaskGrant{ID: uuid.New(), OrgID: org, AssignerID: job, Job: true, Run: run}}})
+				Task: auth.TaskGrant{ID: uuid.New(), OrgID: org, AssignerID: job, IsJob: true, Run: run}}})
 	}
 	running := auth.RunGrant{RepoID: repo, Permissions: []string{"annotations.write", "repo.push", "repo.read"}}
 	tests := []struct {
@@ -293,14 +293,14 @@ func TestAuthorizerUnderAJobsTaskToken(t *testing.T) {
 func TestAuthorizerUnderADeliveryToken(t *testing.T) {
 	target, org, repo, delivery := uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	g := scoped{repo: repo, held: []string{"secrets.read"}}
-	token := auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: target, Kind: auth.KindTarget}},
+	token := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: target, Kind: auth.KindTarget}},
 		Credential: auth.Credential{ID: delivery, Kind: auth.CredentialDeliveryToken, PrincipalID: target, OrgID: org, RepoID: repo,
 			Permissions: []string{"repo.read"}}}
 	run := token
 	run.Credential.Kind = auth.CredentialRunToken
 	tests := []struct {
 		name       string
-		viewer     *auth.Authenticated
+		viewer     *auth.Authentication
 		scope      auth.Scope
 		scopeID    uuid.UUID
 		want       []string
@@ -344,17 +344,17 @@ func TestAmong(t *testing.T) {
 	list := func(_ context.Context, principalID uuid.UUID) ([]uuid.UUID, error) {
 		return slices.Clone(listed[principalID]), nil
 	}
-	task := func(assigner uuid.UUID) *auth.Authenticated {
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
+	task := func(assigner uuid.UUID) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
 			Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent, Task: auth.TaskGrant{ID: uuid.New(), AssignerID: assigner}}}
 	}
-	personal := func(permissions ...string) *auth.Authenticated {
-		return &auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
+	personal := func(permissions ...string) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
 			Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: permissions}}
 	}
 	tests := []struct {
 		name      string
-		viewer    *auth.Authenticated
+		viewer    *auth.Authentication
 		principal uuid.UUID
 		want      []uuid.UUID
 	}{

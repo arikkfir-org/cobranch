@@ -81,27 +81,27 @@ func runToken(ctx context.Context, principalID uuid.UUID) (Credential, bool) {
 // widened is held and what a run's or a delivery's token of principalID's lets it do at the scope besides: read the
 // organization, and do what its job declared, or read, on the repository. A job or a target holds no role but Secret
 // reader; the rest it may do only while a run of it runs, or a delivery to it renders, there.
-func widened(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID, held []string) []string {
+func widened(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID, permissions []string) []string {
 	run, ok := runToken(ctx, principalID)
 	switch {
 	case !ok:
-		return held
+		return permissions
 	case scope == ScopeOrganization && scopeID == run.OrgID:
-		return append(slices.Clone(held), "org.read")
+		return append(slices.Clone(permissions), "org.read")
 	case scope == ScopeRepository && scopeID == run.RepoID:
-		return append(slices.Clone(held), run.Permissions...)
+		return append(slices.Clone(permissions), run.Permissions...)
 	}
-	return held
+	return permissions
 }
 
 // narrowed is what of held principalID may use under the request's credential: all of it, unless the request comes
 // with a personal token of principalID's, which uses only the permissions it lists.
-func narrowed(ctx context.Context, principalID uuid.UUID, held []string) []string {
+func narrowed(ctx context.Context, principalID uuid.UUID, permissions []string) []string {
 	v, ok := Viewer(ctx)
 	if !ok || v.Credential.Kind != CredentialPersonalToken || v.User.ID != principalID {
-		return held
+		return permissions
 	}
-	return slices.DeleteFunc(slices.Clone(held), func(p string) bool { return !slices.Contains(v.Credential.Permissions, p) })
+	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(v.Credential.Permissions, p) })
 }
 
 // assignedBy reports whether the request comes with a task token of principalID's whose assigner caps what
@@ -120,38 +120,38 @@ var runWithholds = []string{"repo.push", "repo.merge", "repo.bypass"}
 
 // capped keeps of held what the task's assigner holds at the scope too: nothing once the assigner is gone. A job's
 // task is capped by what the job's run may do, as the run's own token is (widened), and pushes nothing.
-func (a *Authorizer) capped(ctx context.Context, task TaskGrant, held []string, scope Scope, scopeID uuid.UUID) ([]string, error) {
+func (a *Authorizer) capped(ctx context.Context, task TaskGrant, permissions []string, scope Scope, scopeID uuid.UUID) ([]string, error) {
 	if task.AssignerID == uuid.Nil || ended(task) {
 		return nil, nil
 	}
-	theirs, err := a.grants.Permissions(ctx, task.AssignerID, scope, scopeID)
+	assignerPermissions, err := a.grants.Permissions(ctx, task.AssignerID, scope, scopeID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the permissions of %s, who assigned the task: %w", task.AssignerID, err)
 	}
 	if run := task.Run; run.RepoID != uuid.Nil {
 		switch {
 		case scope == ScopeOrganization && scopeID == task.OrgID:
-			theirs = append(theirs, "org.read")
+			assignerPermissions = append(assignerPermissions, "org.read")
 		case scope == ScopeRepository && scopeID == run.RepoID:
-			theirs = append(theirs, run.Permissions...)
+			assignerPermissions = append(assignerPermissions, run.Permissions...)
 		}
-		theirs = slices.DeleteFunc(theirs, func(p string) bool { return slices.Contains(runWithholds, p) })
+		assignerPermissions = slices.DeleteFunc(assignerPermissions, func(p string) bool { return slices.Contains(runWithholds, p) })
 	}
-	return slices.DeleteFunc(slices.Clone(held), func(p string) bool { return !slices.Contains(theirs, p) }), nil
+	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(assignerPermissions, p) }), nil
 }
 
 // ended reports whether task is a job's run's whose run ended, which leaves it nothing to do.
 func ended(task TaskGrant) bool {
-	return task.Job && task.Run.RepoID == uuid.Nil
+	return task.IsJob && task.Run.RepoID == uuid.Nil
 }
 
 // Can reports whether principalID holds permission at the scope: nil when it does, ErrForbidden when it doesn't.
 func (a *Authorizer) Can(ctx context.Context, principalID uuid.UUID, permission string, scope Scope, scopeID uuid.UUID) error {
-	held, err := a.Holds(ctx, principalID, scope, scopeID)
+	permissions, err := a.Holds(ctx, principalID, scope, scopeID)
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(held, permission) {
+	if !slices.Contains(permissions, permission) {
 		return fmt.Errorf("%w: %s at the %s", ErrForbidden, permission, scope)
 	}
 	return nil
@@ -180,7 +180,7 @@ func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.U
 	case task.AssignerID == uuid.Nil, ended(task):
 		return nil, nil
 	}
-	theirs, err := a.grants.Repositories(ctx, task.AssignerID, orgID, permission)
+	assignerRepoIDs, err := a.grants.Repositories(ctx, task.AssignerID, orgID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories where %s, who assigned the task, holds %s: %w", task.AssignerID, permission, err)
 	}
@@ -189,16 +189,16 @@ func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.U
 			return nil, nil
 		}
 		if task.OrgID == orgID && slices.Contains(run.Permissions, permission) {
-			theirs = append(theirs, run.RepoID)
+			assignerRepoIDs = append(assignerRepoIDs, run.RepoID)
 		}
 	}
-	kept := make([]uuid.UUID, 0, len(ids))
+	keptIDs := make([]uuid.UUID, 0, len(ids))
 	for _, id := range ids {
-		if slices.Contains(theirs, id) {
-			kept = append(kept, id)
+		if slices.Contains(assignerRepoIDs, id) {
+			keptIDs = append(keptIDs, id)
 		}
 	}
-	return kept, nil
+	return keptIDs, nil
 }
 
 // Among lists those of the objects list answers where principalID holds permission, as Holds would answer for each:
@@ -220,11 +220,11 @@ func (a *Authorizer) Among(ctx context.Context, principalID uuid.UUID, permissio
 	case task.AssignerID == uuid.Nil, ended(task):
 		return nil, nil
 	}
-	theirs, err := list(ctx, task.AssignerID)
+	assignerIDs, err := list(ctx, task.AssignerID)
 	if err != nil {
 		return nil, fmt.Errorf("listing where %s, who assigned the task, holds %s: %w", task.AssignerID, permission, err)
 	}
-	return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return !slices.Contains(theirs, id) }), nil
+	return slices.DeleteFunc(ids, func(id uuid.UUID) bool { return !slices.Contains(assignerIDs, id) }), nil
 }
 
 // Renders reports whether the request comes with the token of delivery deliveryID, the one credential that may upload
@@ -239,9 +239,9 @@ func (a *Authorizer) Renders(ctx context.Context, deliveryID uuid.UUID) error {
 
 // Covers reports whether held includes every one of permissions: the grant rules, under which nobody grants or
 // revokes more than they hold.
-func Covers(held, permissions []string) bool {
+func Covers(heldPermissions, permissions []string) bool {
 	for _, p := range permissions {
-		if !slices.Contains(held, p) {
+		if !slices.Contains(heldPermissions, p) {
 			return false
 		}
 	}

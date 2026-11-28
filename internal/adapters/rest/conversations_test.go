@@ -22,9 +22,9 @@ func TestConversations(t *testing.T) {
 		// path is the conversation's path, of the agent's ID.
 		path func(f *orgFixture) string
 		// max is Max, holding what reads the conversation's subject.
-		max func(f *orgFixture) *auth.Authenticated
+		max func(f *orgFixture) *auth.Authentication
 		// outsider is who may not see the subject, and the refusal's code.
-		outsider func(f *orgFixture) *auth.Authenticated
+		outsider func(f *orgFixture) *auth.Authentication
 		gone     string
 	}{
 		{name: "organization", path: fixed("/v1/orgs/acme/conversation"), max: maxim, outsider: nia, gone: "organization.not_found"},

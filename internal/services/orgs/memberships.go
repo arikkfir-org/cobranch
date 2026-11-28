@@ -142,14 +142,14 @@ func (s *Service) memberships(ctx context.Context, v Viewer) ([]Membership, erro
 	}
 	out := make([]Membership, 0, len(list))
 	for _, o := range list {
-		held, err := s.read(ctx, v, o.ID)
+		permissions, err := s.requireRead(ctx, v, o.ID)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions at %s: %w", o.ID, err)
 		}
-		out = append(out, Membership{Organization: o, Permissions: held})
+		out = append(out, Membership{Organization: o, Permissions: permissions})
 	}
 	return out, nil
 }

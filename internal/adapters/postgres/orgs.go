@@ -292,8 +292,8 @@ func (s *OrgStore) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]org
 	return out, nil
 }
 
-// Created counts the organizations the user created for themselves that still exist.
-func (s *OrgStore) Created(ctx context.Context, userID uuid.UUID) (int64, error) {
+// CreatedCount counts the organizations the user created for themselves that still exist.
+func (s *OrgStore) CreatedCount(ctx context.Context, userID uuid.UUID) (int64, error) {
 	created, err := s.db.Everywhere(personal).CreatedOrganizations(ctx, userID)
 	if err != nil {
 		return 0, fmt.Errorf("counting the organizations the user created: %w", err)
@@ -644,7 +644,7 @@ func (s *OrgStore) Roles(ctx context.Context, orgID uuid.UUID) ([]orgs.Role, err
 	out := make([]orgs.Role, 0, len(rows))
 	for _, r := range rows {
 		each := role(r)
-		each.Holders = held[r.ID]
+		each.HolderCount = held[r.ID]
 		out = append(out, each)
 	}
 	return out, nil

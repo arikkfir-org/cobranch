@@ -116,14 +116,14 @@ func (s *Service) ChangeOrganizationLimits(ctx context.Context, v auth.User, slu
 		}
 		*l.to = l.change.Value
 	}
-	written, err := s.store.ChangeOwnLimits(ctx, v.ID, org.ID, next, s.now())
+	ownLimits, err := s.store.ChangeOwnLimits(ctx, v.ID, org.ID, next, s.now())
 	if errors.Is(err, ErrStale) {
 		return OrganizationLimits{}, ErrStale
 	}
 	if err != nil {
 		return OrganizationLimits{}, fmt.Errorf("changing the organization's limits: %w", err)
 	}
-	current.Own = written
+	current.Own = ownLimits
 	return current, nil
 }
 
@@ -142,9 +142,9 @@ func (s *Service) organizationLimits(ctx context.Context, org orgs.Organization)
 
 // installationLimits are the installation's limits: each the values', else the database's, else the built-in default.
 func (s *Service) installationLimits(ctx context.Context) (limits.Limits, error) {
-	stored, err := s.store.InstallationSettings(ctx)
+	storedSettings, err := s.store.InstallationSettings(ctx)
 	if err != nil {
 		return limits.Limits{}, fmt.Errorf("reading the installation's limits: %w", err)
 	}
-	return limits.Resolve(s.limitValues, stored.Limits), nil
+	return limits.Resolve(s.limitValues, storedSettings.Limits), nil
 }

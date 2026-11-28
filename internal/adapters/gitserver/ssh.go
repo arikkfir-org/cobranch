@@ -104,8 +104,8 @@ func (s *Server) serveSSHConn(ctx context.Context, conn net.Conn, hostKey ssh.Si
 
 // sshConfig is a connection's SSH configuration: its host key, and the SSH keys its users added, each of which
 // signedIn then maps, by its fingerprint, to who it acts as.
-func (s *Server) sshConfig(ctx context.Context, hostKey ssh.Signer) (*ssh.ServerConfig, map[string]auth.Authenticated) {
-	signedIn := map[string]auth.Authenticated{}
+func (s *Server) sshConfig(ctx context.Context, hostKey ssh.Signer) (*ssh.ServerConfig, map[string]auth.Authentication) {
+	signedIn := map[string]auth.Authentication{}
 	cfg := &ssh.ServerConfig{
 		ServerVersion: "SSH-2.0-Cobranch",
 		PublicKeyCallback: func(_ ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
@@ -127,7 +127,7 @@ func (s *Server) sshConfig(ctx context.Context, hostKey ssh.Signer) (*ssh.Server
 
 // serveSSHSession serves one session: its variable GIT_PROTOCOL, then one Git command, or a greeting for a shell. It
 // refuses whatever else its client asks.
-func (s *Server) serveSSHSession(ctx context.Context, viewer auth.Authenticated, ch ssh.Channel, requests <-chan *ssh.Request) {
+func (s *Server) serveSSHSession(ctx context.Context, viewer auth.Authentication, ch ssh.Channel, requests <-chan *ssh.Request) {
 	defer func() { _ = ch.Close() }() // the client is gone, or has its exit status
 	protocol := ""
 	for req := range requests {
@@ -170,7 +170,7 @@ func tell(ch ssh.Channel, message string) uint32 {
 
 // runSSHCommand runs a Git client's command, git-upload-pack or git-receive-pack '<org>/<repo>.git', for viewer, and
 // returns its exit status.
-func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authenticated, ch ssh.Channel, protocol, command string) uint32 {
+func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, ch ssh.Channel, protocol, command string) uint32 {
 	service, orgSlug, slug, ok := sshCommand(command)
 	if !ok {
 		return tell(ch, "Cobranch serves git-upload-pack and git-receive-pack for '<organization>/<repository>.git' over SSH")
@@ -209,7 +209,7 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authenticated, c
 }
 
 // receiveSSH serves a push over SSH as receivePack does over HTTPS: the hook records it before Git answers.
-func (s *Server) receiveSSH(ctx context.Context, ch ssh.Channel, viewer auth.Authenticated, repo repos.Repository, bypass bool, dir string) uint32 {
+func (s *Server) receiveSSH(ctx context.Context, ch ssh.Channel, viewer auth.Authentication, repo repos.Repository, bypass bool, dir string) uint32 {
 	id, err := uuid.NewV7()
 	if err != nil {
 		slog.ErrorContext(ctx, "Making a push's ID failed", "error", err)

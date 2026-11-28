@@ -21,8 +21,8 @@ func (a logArchive) Read(_ context.Context, _, runID uuid.UUID) (map[string][]by
 
 // withLogs keeps the steps and logs of #1, which withRuns adds, as it ended: its checkout's, its lines with their
 // times, and its script's, kept without them, which isn't UTF-8.
-func withLogs(viewer func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withRuns(func(f *orgFixture) *auth.Authenticated {
+func withLogs(viewer func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
 		first := &f.codeStore.RunList[f.website.ID][0]
 		started := first.QueuedAt
 		first.StartedAt = &started

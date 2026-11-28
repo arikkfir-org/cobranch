@@ -16,11 +16,11 @@ func themeOf(t auth.Theme) *auth.Theme {
 }
 
 func TestUpdatePreferences(t *testing.T) {
-	person := auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser}}}
+	person := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser}}}
 	dark := auth.Preferences{Theme: auth.ThemeDark, Version: 3, UpdatedAt: now}
 	tests := []struct {
 		name string
-		as   auth.Authenticated
+		as   auth.Authentication
 		// saved is what the person saved before, if anything, and racing the changes that land between a read and a
 		// save.
 		saved  *auth.Preferences
@@ -52,9 +52,9 @@ func TestUpdatePreferences(t *testing.T) {
 			want: dark},
 		{name: "an empty patch writes nothing", as: person, patch: auth.PreferencesPatch{Version: 0}, want: auth.DefaultPreferences},
 		{name: "a theme there isn't is refused", as: person, patch: auth.PreferencesPatch{Theme: themeOf("sepia"), Version: 0}, invalid: "theme"},
-		{name: "an agent has no preferences", as: auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}},
+		{name: "an agent has no preferences", as: auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAgent}}},
 			patch: auth.PreferencesPatch{Theme: themeOf(auth.ThemeDark)}, err: auth.ErrForbidden},
-		{name: "an API key has no preferences", as: auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAPIKey}}},
+		{name: "an API key has no preferences", as: auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindAPIKey}}},
 			patch: auth.PreferencesPatch{Theme: themeOf(auth.ThemeDark)}, err: auth.ErrForbidden},
 	}
 	for _, tt := range tests {
@@ -111,7 +111,7 @@ func TestPreferences(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _, _ := newService(auth.Settings{}, alice)
-			as := auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: tt.kind}}}
+			as := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: tt.kind}}}
 			got, err := s.Preferences(context.Background(), as)
 			if !errors.Is(err, tt.err) || got != tt.want {
 				t.Errorf("Preferences() = %+v, %v, want %+v, %v", got, err, tt.want, tt.err)

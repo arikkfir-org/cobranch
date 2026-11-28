@@ -72,7 +72,7 @@ func TestBegin(t *testing.T) {
 }
 
 // checkBegun checks that store holds got's flow, returning to wantReturn, and that got's redirect carries it.
-func checkBegun(t *testing.T, store *authtest.Store, got auth.Begun, wantReturn string) {
+func checkBegun(t *testing.T, store *authtest.Store, got auth.SignInStart, wantReturn string) {
 	t.Helper()
 	flow, ok := store.Flows[string(auth.Hash(stateOf(t, got.RedirectURL)))]
 	if !ok {
@@ -305,7 +305,7 @@ func checkTaken(t *testing.T, err error) {
 
 // checkCompleted checks that got signed Alice in: her session, her identity's email lowercased, and the roles she
 // was granted.
-func checkCompleted(t *testing.T, store *authtest.Store, got auth.Completed, wantName string, wantRoles []uuid.UUID) {
+func checkCompleted(t *testing.T, store *authtest.Store, got auth.SignInResult, wantName string, wantRoles []uuid.UUID) {
 	t.Helper()
 	if got.ReturnPath != "/orgs/acme" || !auth.ValidSecret(auth.PrefixSession, got.SessionToken) {
 		t.Errorf("Complete() = %+v", got)

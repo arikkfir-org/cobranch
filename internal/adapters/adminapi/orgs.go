@@ -75,7 +75,7 @@ func (a api) ListUsers(ctx context.Context, req ListUsersRequestObject) (ListUse
 	for _, u := range list.Items {
 		resp.Body.Users = append(resp.Body.Users, User{
 			Id: u.ID, DisplayName: u.DisplayName, Emails: emails(u.Emails), Issuers: nonNil(u.Issuers), Roles: nonNil(u.Roles),
-			Organizations: u.Organizations, Suspended: u.Suspended, CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt,
+			Organizations: u.OrganizationCount, Suspended: u.Suspended, CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt,
 		})
 	}
 	resp.Headers.Link = next(p, list.Next)
@@ -83,7 +83,7 @@ func (a api) ListUsers(ctx context.Context, req ListUsersRequestObject) (ListUse
 }
 
 func organization(o admin.Organization) Organization {
-	return Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Members: o.Members,
+	return Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Members: o.MemberCount,
 		Repositories: Usage{Used: o.Usage.Repositories, Limit: o.Limits.RepositoriesPerOrganization},
 		GitData:      Usage{Used: o.Usage.GitData, Limit: o.Limits.GitDataPerOrganization}}
 }

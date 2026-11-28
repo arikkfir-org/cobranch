@@ -16,8 +16,8 @@ import (
 
 // withRuns adds three runs to website before next's setup: #1 of ci/build at b, succeeded; #2 of ci/build at c,
 // waiting for a member; #3 of deploy, a pod, at c, queued.
-func withRuns(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		build := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
 			On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Timeout: jobs.Duration(30 * time.Minute)}
 		deploy := jobs.Job{Name: "deploy", Pod: json.RawMessage(`{"containers":[{"name":"main","image":"alpine"}]}`),
@@ -40,8 +40,8 @@ func withRuns(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *aut
 
 // withAgentRun adds a run of ai/check, which names agent checker, to website before next's setup: #1 at b, running as
 // task 12.
-func withAgentRun(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func withAgentRun(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		def := jobs.Job{Name: "ai/check", Permissions: jobs.DefaultPermissions, On: jobs.Triggers{Push: &jobs.PushTrigger{}},
 			Agent: &jobs.Agent{Name: "checker", Instructions: "Check the links."}}
 		f.codeStore.AddRun(f.website.ID, code.Run{SHA: shaOf("b"), Ref: "refs/heads/main", Definition: def, State: jobs.StateRunning, Task: 12,
@@ -129,8 +129,8 @@ func TestRunMutations(t *testing.T) {
 
 // withJobs gives website a main at c whose /cobranch.yaml declares release, which members start by hand or by event
 // release/requested, and ci/build, on pushes, before next's setup, with withRuns' runs.
-func withJobs(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withRuns(func(f *orgFixture) *auth.Authenticated {
+func withJobs(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
 		f.codeStore.BranchList[f.website.ID] = append(f.codeStore.BranchList[f.website.ID], code.Branch{Name: "main", Head: shaOf("c")})
 		f.codeStore.Defined[f.website.ID] = map[string][]jobs.Job{"main": {
 			{Name: "release", Script: "make release", On: jobs.Triggers{Manual: &jobs.ManualTrigger{}, Event: &jobs.EventTrigger{Names: []string{"release/requested"}}}},
@@ -179,8 +179,8 @@ func (a logArchive) Read(_ context.Context, _, runID uuid.UUID) (map[string][]by
 
 // withLogs keeps the steps and logs of #1, which withRuns adds, as it ended: its checkout's, its line with its time,
 // and its script's, kept without them, which isn't UTF-8.
-func withLogs(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return withRuns(func(f *orgFixture) *auth.Authenticated {
+func withLogs(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
 		first := &f.codeStore.RunList[f.website.ID][0]
 		started := first.QueuedAt
 		first.StartedAt = &started

@@ -100,26 +100,26 @@ func (s *Server) internal(read string, next func(w http.ResponseWriter, r *http.
 // token, or Anonymous when it sends none. A session's token works here, unlike on Git's port, since only Cobranch's
 // own workloads reach this one, and the API servers guard their cookies. It answers 401 for a credential that acts as
 // nobody or isn't a bearer token, and 500 when the credential can't be checked.
-func (s *Server) internalViewer(w http.ResponseWriter, r *http.Request) (auth.Authenticated, bool) {
+func (s *Server) internalViewer(w http.ResponseWriter, r *http.Request) (auth.Authentication, bool) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
-		return auth.Authenticated{User: auth.User{Principal: auth.Anonymous}}, true
+		return auth.Authentication{User: auth.User{Principal: auth.Anonymous}}, true
 	}
 	scheme, token, _ := strings.Cut(header, " ")
 	token = strings.TrimSpace(token)
 	if !strings.EqualFold(scheme, "Bearer") || token == "" {
 		problem(w, http.StatusUnauthorized, gitinternal.Problem{Message: "the internal call takes the viewer's token as a bearer token"})
-		return auth.Authenticated{}, false
+		return auth.Authentication{}, false
 	}
 	viewer, err := s.auth.Authenticate(r.Context(), token)
 	if errors.Is(err, auth.ErrUnauthenticated) {
 		problem(w, http.StatusUnauthorized, gitinternal.Problem{Message: "the credential acts as nobody: it is unknown, expired or revoked"})
-		return auth.Authenticated{}, false
+		return auth.Authentication{}, false
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "Checking the internal call's credential failed", "error", err)
 		problem(w, http.StatusInternalServerError, gitinternal.Problem{Message: "the credential could not be checked"})
-		return auth.Authenticated{}, false
+		return auth.Authentication{}, false
 	}
 	return viewer, true
 }

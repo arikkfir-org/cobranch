@@ -11,8 +11,8 @@ import (
 )
 
 // annotatedByOlivia is the viewer of next after Olivia set ci/build on main's head, c, Failed.
-func annotatedByOlivia(next func(*orgFixture) *auth.Authenticated) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func annotatedByOlivia(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.codeStore.Names[f.olivia.User.ID] = "Olivia"
 		in := code.AnnotationInput{Name: "ci/build", Status: code.AnnotationFailed, Summary: "2 tests failed"}
 		if _, err := f.codeStore.SetAnnotation(context.Background(), f.olivia.User.ID, f.website.ID, shaOf("c"), in); err != nil {
@@ -23,8 +23,8 @@ func annotatedByOlivia(next func(*orgFixture) *auth.Authenticated) func(*orgFixt
 }
 
 // maxHolding is Max holding role on website.
-func maxHolding(role uuid.UUID) func(*orgFixture) *auth.Authenticated {
-	return func(f *orgFixture) *auth.Authenticated {
+func maxHolding(role uuid.UUID) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
 		f.store.Grant(f.max.User.ID, role, auth.ScopeRepository, f.website.ID)
 		f.codeStore.Names[f.max.User.ID] = "Max"
 		return &f.max

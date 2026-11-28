@@ -18,16 +18,16 @@ import (
 // "cbs_down", and refuses the rest.
 type fakeAuthenticator struct{}
 
-func (fakeAuthenticator) Authenticate(_ context.Context, token string) (auth.Authenticated, error) {
+func (fakeAuthenticator) Authenticate(_ context.Context, token string) (auth.Authentication, error) {
 	switch token {
 	case "cbs_alice":
-		return auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.MustParse("00000000-0000-7000-8000-00000000aaaa"), DisplayName: "Alice"}}}, nil
+		return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.MustParse("00000000-0000-7000-8000-00000000aaaa"), DisplayName: "Alice"}}}, nil
 	case "cbk_deploy":
-		return auth.Authenticated{User: auth.User{Principal: auth.Principal{ID: uuid.MustParse("00000000-0000-7000-8000-00000000bbbb"), Kind: auth.KindAPIKey, DisplayName: "Deploy"}}}, nil
+		return auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.MustParse("00000000-0000-7000-8000-00000000bbbb"), Kind: auth.KindAPIKey, DisplayName: "Deploy"}}}, nil
 	case "cbs_down":
-		return auth.Authenticated{}, errors.New("down")
+		return auth.Authentication{}, errors.New("down")
 	default:
-		return auth.Authenticated{}, auth.ErrUnauthenticated
+		return auth.Authentication{}, auth.ErrUnauthenticated
 	}
 }
 
