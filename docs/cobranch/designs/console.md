@@ -293,6 +293,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Settings · Roles | Roles, with how many hold each | `roles`, `grants` |
 | Settings · API keys | API keys, with their roles and secrets | `principals`, `grants`, `credentials` |
 | Settings · Secrets, and a repository's | The secrets, and who reads each | `secrets`, `grants` |
+| A repository's Settings · Mirrors | Its mirrors, where each stands, and each one's plan and history | `mirrors`, `mirror_syncs` |
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
 | Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `job_runs` |
 | Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries` |

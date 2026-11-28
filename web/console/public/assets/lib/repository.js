@@ -3,6 +3,7 @@ import { repoPages } from "./assets.js";
 import { privateSubject } from "./chat.js";
 import { cloneMenu } from "./code.js";
 import { h } from "./dom.js";
+import { plural } from "./format.js";
 import { icon } from "./icons.js";
 import { frame, pageHeading } from "./layout.js";
 import { drawAgain, followLists } from "./live.js";
@@ -73,7 +74,11 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   const headed = pageModule.heading === undefined || (typeof pageModule.heading === "function" ? pageModule.heading(rest) : pageModule.heading);
   const clone = h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: () => cloneMenu(clone, org, repo, can("repo.push")) },
     "Clone", icon("chevron-down"));
-  const head = headed ? pageHeading({ title: repo.name, tag: h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name),
+  // The heading says how many mirrors the repository has, once it has any, and links to them; a count that fails to
+  // arrive leaves the heading without it.
+  const mirrored = h("a", { class: "tag tone-neutral", href: root + "/settings/mirrors", "data-nav": "", hidden: true, title: "Exact copies of this repository on other Git hosts" });
+  if (headed) api("GET", path + "/mirrors").then(({ mirrors }) => { mirrored.textContent = plural(mirrors.length, "mirror"); mirrored.hidden = !mirrors.length; }, () => {});
+  const head = headed ? pageHeading({ title: repo.name, tag: [h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name), mirrored],
     description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
   const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
     subject: subjectOf(pageModule, ctx, repoSubject(org, repo, orgCan)), head });

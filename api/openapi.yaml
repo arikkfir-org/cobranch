@@ -9206,7 +9206,7 @@ components:
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
             organization.secrets, organization.usage, organization.artifacts, repository.code, repository.file,
             repository.commits, repository.commit, repository.branches, repository.branch, repository.changes,
-            repository.runs, repository.environments, repository.issues, repository.secrets, repository.access, repository.settings, repository.artifacts,
+            repository.runs, repository.environments, repository.issues, repository.secrets, repository.mirrors, repository.access, repository.settings, repository.artifacts,
             repository.agents]
         navigation:
           type: string

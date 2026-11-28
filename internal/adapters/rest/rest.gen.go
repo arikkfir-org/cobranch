@@ -1138,6 +1138,7 @@ const (
 	PageViewPageRepositoryEnvironments     PageViewPage = "repository.environments"
 	PageViewPageRepositoryFile             PageViewPage = "repository.file"
 	PageViewPageRepositoryIssues           PageViewPage = "repository.issues"
+	PageViewPageRepositoryMirrors          PageViewPage = "repository.mirrors"
 	PageViewPageRepositoryRuns             PageViewPage = "repository.runs"
 	PageViewPageRepositorySecrets          PageViewPage = "repository.secrets"
 	PageViewPageRepositorySettings         PageViewPage = "repository.settings"
@@ -1208,6 +1209,8 @@ func (e PageViewPage) Valid() bool {
 	case PageViewPageRepositoryFile:
 		return true
 	case PageViewPageRepositoryIssues:
+		return true
+	case PageViewPageRepositoryMirrors:
 		return true
 	case PageViewPageRepositoryRuns:
 		return true
