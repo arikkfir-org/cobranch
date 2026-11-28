@@ -32,6 +32,10 @@ import (
 // hookEnv marks the test binary's run as a push's hook.
 const hookEnv = "COBRANCH_TEST_GIT_HOOK"
 
+// quickExit is the variable that stops the test binary, when built with -race, sleeping a second as it exits (the race
+// detector's atexit_sleep_ms) each time it runs as a push's hook or Git's SSH client: seven in eight of a push's time.
+const quickExit = "GORACE=atexit_sleep_ms=0"
+
 // TestMain runs the test binary as a push's pre-receive hook when the Git server's hook script runs it, as the
 // cobranch binary runs as git-hook, and as Git's SSH client when a test's core.sshCommand runs it.
 func TestMain(m *testing.M) {
@@ -44,7 +48,7 @@ func TestMain(m *testing.M) {
 			ObjectDirectory: os.Getenv("GIT_OBJECT_DIRECTORY"), Alternates: os.Getenv("GIT_ALTERNATE_OBJECT_DIRECTORIES"),
 		}, os.Stdin, os.Stderr))
 	}
-	os.Exit(m.Run())
+	os.Exit(postgrestest.Main(m))
 }
 
 // The seeds' principals and repositories the tests use: Olivia maintains Acme's website, Gwen reads it, and Max alone
@@ -93,9 +97,8 @@ func newStackIn(t *testing.T, store string) *stack {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("these tests drive the git CLI, which isn't installed")
 	}
-	databaseURL := postgrestest.Database(t)
+	databaseURL := postgrestest.FromTemplate(t, "Cobranch's schema and seeds", migrate)
 	pool := connect(t, databaseURL)
-	migrate(t, pool)
 	s := &stack{t: t, databaseURL: databaseURL, pool: pool, store: postgres.NewGitStore(pool)}
 	url := ""
 	if store == inFiles {
@@ -129,25 +132,30 @@ func openStore(t *testing.T, url string, pool *pgxpool.Pool) *gocloudblob.Bucket
 	return bucket
 }
 
-// migrate brings pool's database to the schema and adds the seeds.
-func migrate(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
+// migrate brings the database at url to the schema and adds the seeds.
+func migrate(ctx context.Context, url string) error {
+	pool, err := postgres.Connect(ctx, url)
+	if err != nil {
+		return fmt.Errorf("connecting to %s: %w", url, err)
+	}
+	defer pool.Close()
 	schema, err := postgres.NewSchema(pool, migrations.FS, migrations.Go...)
 	if err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("reading the schema's migrations: %w", err)
 	}
-	t.Cleanup(func() { _ = schema.Close() })
+	defer func() { _ = schema.Close() }() // holds nothing once migrated
 	demo, err := postgres.NewSeeds(pool, seeds.Go...)
 	if err != nil {
-		t.Fatal(err)
+		return fmt.Errorf("reading the seeds: %w", err)
 	}
-	t.Cleanup(func() { _ = demo.Close() })
-	if err := schema.Migrate(context.Background()); err != nil {
-		t.Fatal(err)
+	defer func() { _ = demo.Close() }() // holds nothing once seeded
+	if err := schema.Migrate(ctx); err != nil {
+		return fmt.Errorf("migrating: %w", err)
 	}
-	if err := demo.Migrate(context.Background()); err != nil {
-		t.Fatal(err)
+	if err := demo.Migrate(ctx); err != nil {
+		return fmt.Errorf("seeding: %w", err)
 	}
+	return nil
 }
 
 // serve starts a Git server with its own cache in dataDir, and returns its URL.
@@ -170,7 +178,7 @@ func (s *stack) server(dataDir string) *gitserver.Server {
 	if s.quotas != nil {
 		domain.WithQuotas(s.quotas)
 	}
-	srv, err := gitserver.New(context.Background(), gitserver.Config{DataDir: dataDir, CacheSize: 1 << 30, MaxPushSize: 1 << 30, Hook: []string{"env", hookEnv + "=1", self}, Meter: s.meter},
+	srv, err := gitserver.New(context.Background(), gitserver.Config{DataDir: dataDir, CacheSize: 1 << 30, MaxPushSize: 1 << 30, Hook: []string{"env", hookEnv + "=1", quickExit, self}, Meter: s.meter},
 		auth.NewService(postgres.NewAuthStore(s.pool), nil, auth.Settings{}), repos.NewService(postgres.NewRepoStore(s.pool), auth.NewAuthorizer(orgStore)),
 		domain, domain, s.bucket)
 	if err != nil {
