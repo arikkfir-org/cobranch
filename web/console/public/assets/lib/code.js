@@ -284,7 +284,7 @@ async function repositoryTree(repo, path, at, ref, dir) {
   const lastCommit = (name) => (last && last.entries[name] ? commits.get(last.entries[name]) : undefined);
   const up = dir ? h("li", { class: "file-entry" }, icon("folder"),
     h("a", { class: "file-entry-name file-entry-dir", href: at.tree(ref, dir.split("/").slice(0, -1).join("/")), "data-nav": "", "aria-label": "Up a directory" }, "..")) : null;
-  return [latestCommit(at, ref, dir, tree.commit, last, commits),
+  return [latestCommit(at, ref, dir, tree.commitSha, last, commits),
     h("section", { class: "card" }, entries.length || up ? h("ul", { class: "file-entries" }, up, entries.map((e) => entryRow(at, ref, e, lastCommit(e.name))))
       : h("div", { class: "card-body" }, h("p", { class: "muted" }, "This directory is empty."))),
     tree.readme ? readme(at, ref, tree.readme) : null].filter(Boolean);
@@ -294,7 +294,7 @@ async function repositoryTree(repo, path, at, ref, dir) {
 // short name, and how many commits changed the directory, which links to their history. Until a push records it, or
 // when the walk couldn't say, it names the commit the directory is at.
 function latestCommit(at, ref, dir, commit, last, commits) {
-  const c = last && last.latest ? commits.get(last.latest) : undefined;
+  const c = last && last.latestSha ? commits.get(last.latestSha) : undefined;
   const historyLink = h("a", { class: "last-commit-history", href: at.history(ref, false, dir), "data-nav": "" }, icon("clock"),
     last ? plural(last.count, "commit") : "History");
   const text = c ? h("div", { class: "last-commit-text" }, h("a", { class: "last-commit-title", href: at.commit(c.sha), "data-nav": "" }, subject(c.message)),
@@ -362,16 +362,16 @@ async function repositoryFile(repo, path, at, ref, file, branch, can) {
     const raw = h("a", { class: "btn btn-ghost btn-sm", href: at.raw(ref, file), target: "_blank", rel: "noopener" }, "Raw");
     return [card("file-code", [language(name)], [raw, historyLink], h("div", { class: "empty-centred" }, unreadable(err, repo, ref, file, true)))];
   }
-  const download = (cls, label) => h("a", { class: cls, href: at.raw(f.commit, f.path, true) }, label);
+  const download = (cls, label) => h("a", { class: cls, href: at.raw(f.commitSha, f.path, true) }, label);
   const type = f.name.includes(".") ? f.name.split(".").pop().toUpperCase() : null;
   if (f.kind === "symlink") {
     const target = f.path.split("/").slice(0, -1).concat(f.text.split("/")).reduce((p, n) => (n === ".." ? p.slice(0, -1) : n === "." || !n ? p : [...p, n]), []).join("/");
     return [card("link", ["symlink", plural(f.size, "byte")], [historyLink, copyIcon(f.text, "Copy the link's target")],
-      h("div", { class: "file-symlink" }, icon("arrow-right"), h("a", { class: "file-symlink-target", href: at.blob(f.commit, target), "data-nav": "" }, f.text),
+      h("div", { class: "file-symlink" }, icon("arrow-right"), h("a", { class: "file-symlink-target", href: at.blob(f.commitSha, target), "data-nav": "" }, f.text),
         h("span", { class: "file-symlink-hint" }, "Links to this file in the same commit")))];
   }
   if (imageFile(f.name)) {
-    const img = h("img", { src: at.raw(f.commit, f.path), alt: f.name });
+    const img = h("img", { src: at.raw(f.commitSha, f.path), alt: f.name });
     img.addEventListener("load", () => {
       if (img.naturalWidth) facts.textContent = [img.naturalWidth + " × " + img.naturalHeight, size(f.size), type].join(" · ");
     });
@@ -388,7 +388,7 @@ async function repositoryFile(repo, path, at, ref, file, branch, can) {
   const fileFacts = [plural(count, "line"), size(f.size), language(f.name), f.mode === "100755" ? "executable" : null];
   const fileView = f.html !== undefined ? markdownFile(f, code, lines) : { views: null, body: code, source: () => {} };
   const blame = count ? blameButton(path, at, f, code, fileView.source) : null;
-  const actions = [h("a", { class: "btn btn-ghost btn-sm", href: at.raw(f.commit, f.path), target: "_blank", rel: "noopener" }, "Raw"),
+  const actions = [h("a", { class: "btn btn-ghost btn-sm", href: at.raw(f.commitSha, f.path), target: "_blank", rel: "noopener" }, "Raw"),
     blame && blame.button, historyLink, copyIcon(f.text, "Copy the file's text")];
   return [card("file-code", fileFacts, [fileView.views, actions], blame && blame.banner, fileView.body), await lines.panel()].filter(Boolean);
 }
@@ -405,7 +405,7 @@ function blameButton(path, at, f, code, source) {
     if (want) {
       button.disabled = true;
       try {
-        blame ||= await api("GET", path + "/blame?" + new URLSearchParams({ ref: f.commit, path: f.path }));
+        blame ||= await api("GET", path + "/blame?" + new URLSearchParams({ ref: f.commitSha, path: f.path }));
       } catch (err) {
         return fail(err);
       } finally {
@@ -552,7 +552,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
   const row = (t) => h("li", { class: "file-thread" },
     h("a", { class: "file-thread-lines", href: at.branchPage(branch) + "#thread-" + t.id, "data-nav": "" }, lines(t.anchor)),
     h("span", { class: "file-thread-title" }, firstWords(t)),
-    t.anchor.sha !== f.commit ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSha(t.anchor.sha)) : null,
+    t.anchor.sha !== f.commitSha ? h("span", { class: "badge-quiet tone-neutral" }, "at " + shortSha(t.anchor.sha)) : null,
     t.resolvedAt ? h("span", { class: "badge-quiet tone-success" }, "Resolved") : null,
     t.startedBy ? h("span", { class: "file-thread-by" }, principalAvatar(t.startedBy), t.startedBy.displayName) : null,
     h("span", { class: "file-thread-when", title: whenExactly(t.createdAt) }, fromNow(t.createdAt)));
@@ -563,7 +563,7 @@ async function threadsCard(path, at, branch, f, can, start, end) {
     const startThread = (e) => {
       e.preventDefault();
       button.disabled = true;
-      api("POST", chat + "/threads", { body: body.value, anchor: { sha: f.commit, path: f.path, startLine: +start.value, endLine: +end.value } })
+      api("POST", chat + "/threads", { body: body.value, anchor: { sha: f.commitSha, path: f.path, startLine: +start.value, endLine: +end.value } })
         .then((t) => go(at.branchPage(branch).slice(base.length - 1) + "#thread-" + t.id))
         .catch((err) => { button.disabled = false; fail(err); });
     };

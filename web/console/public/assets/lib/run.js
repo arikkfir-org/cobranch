@@ -91,7 +91,7 @@ function metaLine(at, r, commit, first) {
   else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason ? "; " + r.reason : "")));
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
-    const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actor ? " by " + r.startedBy.displayName : "";
+    const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorId ? " by " + r.startedBy.displayName : "";
     parts.push(h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + starter), duration(r));
   }
   if (r.rerunOf) {
@@ -107,7 +107,7 @@ function metaLine(at, r, commit, first) {
 // member started that one, which hides who pushed.
 function cause(r, first) {
   const t = r.trigger;
-  const actor = first && first.causedBy && first.causedBy.id === t.actor ? first.causedBy.displayName : null;
+  const actor = first && first.causedBy && first.causedBy.id === t.actorId ? first.causedBy.displayName : null;
   const by = actor ? " by " + actor : "";
   return ({
     push: "pushed" + by,
@@ -156,8 +156,8 @@ function runBody(org, path, view, select) {
 // runTask is the task an agent's run started, as {t, transcript}, its transcript read; null for another run, one
 // that started none, or a task the viewer may not see.
 async function runTask(org, r) {
-  if (r.definition.kind !== "agent" || !r.task) return null;
-  const path = "/orgs/" + org.slug + "/tasks/" + r.task;
+  if (r.definition.kind !== "agent" || !r.taskNumber) return null;
+  const path = "/orgs/" + org.slug + "/tasks/" + r.taskNumber;
   const t = await api("GET", path).catch(() => null);
   if (!t) return null;
   const transcript = transcriptCard(t);
@@ -200,7 +200,7 @@ function noTask(r) {
     queued: "The run starts when the controller takes it; its agent's task appears here.",
   }[r.state];
   if (says) return noRuns("clock", "No task yet", says);
-  if (r.task) return noRuns("eye", "Not yours to read", "Its task's assigner, the organization's admins and whoever reads its repository see its task.");
+  if (r.taskNumber) return noRuns("eye", "Not yours to read", "Its task's assigner, the organization's admins and whoever reads its repository see its task.");
   return noRuns("ban", "No task", "The run ended before it started" + (r.reason ? ": " + r.reason : "") + ".");
 }
 

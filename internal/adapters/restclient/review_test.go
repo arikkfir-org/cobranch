@@ -37,16 +37,16 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET branches/feature/diff":
 		answer(w, http.StatusOK, Diff{Base: ptr("bbb"), BaseTip: ptr("ccc"), Head: reviewedSHA, Additions: 1, Deletions: 1, Files: []FileDiff{{Status: "renamed",
 			Path: "b.go", OldPath: ptr("a.go"), Additions: 1, Deletions: 1, Hunks: []Hunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1, Section: "func f()",
-				Lines: []DiffLine{{Kind: "removed", Old: ptr(1), Text: "x"}, {Kind: "added", New: ptr(1), Text: "y", NoNewline: ptr(true)}}}}}}})
+				Lines: []DiffLine{{Kind: "removed", OldLine: ptr(1), Text: "x"}, {Kind: "added", NewLine: ptr(1), Text: "y", NoNewline: ptr(true)}}}}}}})
 	case "GET blob":
 		if q.Get("ref") != "main" || q.Get("path") != "cobranch-review.yaml" {
 			problem(w, http.StatusNotFound, "path.not_found", "No such file.")
 			return
 		}
-		answer(w, http.StatusOK, File{Commit: "ddd", Path: "cobranch-review.yaml", Name: "cobranch-review.yaml", Kind: "blob", Mode: "100644", Sha: "eee",
+		answer(w, http.StatusOK, File{CommitSha: "ddd", Path: "cobranch-review.yaml", Name: "cobranch-review.yaml", Kind: "blob", Mode: "100644", Sha: "eee",
 			Size: 14, Text: ptr("maxDiffLines: 9")})
 	case "GET tree":
-		answer(w, http.StatusOK, Tree{Commit: "ddd", Path: q.Get("path"), Sha: "fff", Entries: []TreeEntry{{Name: "a.md", Path: q.Get("path") + "/a.md",
+		answer(w, http.StatusOK, Tree{CommitSha: "ddd", Path: q.Get("path"), Sha: "fff", Entries: []TreeEntry{{Name: "a.md", Path: q.Get("path") + "/a.md",
 			Kind: "blob", Mode: "100644", Sha: "111", Size: ptr(int64(3))}}})
 	case "GET commits/" + reviewedSHA + "/reviews":
 		a.reviews(w, q.Get("cursor"))
@@ -59,7 +59,7 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // reviews answers the commit's reviews in two pages.
 func (a *codeAPI) reviews(w http.ResponseWriter, cursor string) {
-	page := []Review{{Id: uuid.New(), Sha: reviewedSHA, State: "approved", Body: "One.", Person: true, SubmittedAt: time.Unix(1, 0).UTC()}}
+	page := []Review{{Id: uuid.New(), Sha: reviewedSHA, State: "approved", Body: "One.", ByPerson: true, SubmittedAt: time.Unix(1, 0).UTC()}}
 	if cursor == "" {
 		w.Header().Set("Link", `<?cursor=second&limit=100>; rel="next"`)
 	} else {

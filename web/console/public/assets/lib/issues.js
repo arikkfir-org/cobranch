@@ -124,7 +124,7 @@ export async function issueList({ org, can, tabs, repository }) {
       next = page.next;
       more.hidden = !next;
       const state = stateOf(params);
-      const of = (c, s = state) => (s === "all" ? c.open + c.closed : s === "open" ? c.open : c.closed);
+      const of = (c, s = state) => (s === "all" ? c.openCount + c.closedCount : s === "open" ? c.openCount : c.closedCount);
       const word = state === "all" ? "issues" : state;
       count.textContent = (filtered ? of(counts) + " of " + of(totals) : of(counts)) + " " + word;
       table.hidden = !tbody.children.length;
@@ -206,7 +206,7 @@ function noIssues(list, can, params, counts, choices) {
     ? ["circle-dot", "No issue matches", "No " + (state === "all" ? "" : state + " ") + "issue matches" + filterPhrase(params, choices) + ". Clear the filters, or widen the search.",
       h("a", { class: "btn", href: base + listPath(list.where, params, { repository: "", assignee: "", label: "", q: "" }).slice(1), "data-nav": "" }, "Clear filters")]
     : state === "closed" ? ["circle-x", "No closed issues", "Closing an issue moves it here, with the branch that did it and what changed.", null]
-      : counts.open + counts.closed ? ["circle-check", "No open issues", "Every issue is closed. New issue opens the next one; Closed shows what was done.", newIssue]
+      : counts.openCount + counts.closedCount ? ["circle-check", "No open issues", "Every issue is closed. New issue opens the next one; Closed shows what was done.", newIssue]
         : list.repository ? ["circle-dot", "No issues yet", "An issue says what should change in this repository and why. Assign one to an agent and it opens a branch here.", newIssue]
           : ["circle-dot", "No issues yet", "An issue says what should change and why. Assign one to an agent and it opens a branch for it.", newIssue];
   return h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title),

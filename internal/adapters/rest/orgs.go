@@ -237,7 +237,7 @@ func (a api) ListMyOrganizations(ctx context.Context, req ListMyOrganizationsReq
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -420,7 +420,7 @@ func (a api) ListPermissions(ctx context.Context, req ListPermissionsRequestObje
 // ListRoles lists the roles the organization grants, each with how many hold it; with If-None-Match and wait, it waits
 // up to wait seconds for the list to change before it answers 304.
 func (a api) ListRoles(ctx context.Context, req ListRolesRequestObject) (ListRolesResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -434,7 +434,7 @@ func (a api) ListRoles(ctx context.Context, req ListRolesRequestObject) (ListRol
 		out := ListRoles200JSONResponse{}
 		out.Body.Roles = mapAll(list, func(r orgs.Role) Role {
 			apiRole := role(r)
-			apiRole.Holders = &r.HolderCount
+			apiRole.HolderCount = &r.HolderCount
 			return apiRole
 		})
 		return listAnswer("roles", out.Body, req.Params.IfNoneMatch,
@@ -552,7 +552,7 @@ func (a api) RevokeRole(ctx context.Context, req RevokeRoleRequestObject) (Revok
 // ListMembers lists the organization's members with their roles; with If-None-Match and wait, it waits up to wait
 // seconds for the list to change before it answers 304.
 func (a api) ListMembers(ctx context.Context, req ListMembersRequestObject) (ListMembersResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +614,7 @@ func (a api) LeaveOrganization(ctx context.Context, req LeaveOrganizationRequest
 // ListInvitations lists the organization's pending invitations; with If-None-Match and wait, it waits up to wait
 // seconds for the list to change before it answers 304.
 func (a api) ListInvitations(ctx context.Context, req ListInvitationsRequestObject) (ListInvitationsResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -751,7 +751,7 @@ func (a api) RequestToJoin(ctx context.Context, req RequestToJoinRequestObject) 
 // ListJoinRequests lists the organization's pending requests to join; with If-None-Match and wait, it waits up to wait
 // seconds for the list to change before it answers 304.
 func (a api) ListJoinRequests(ctx context.Context, req ListJoinRequestsRequestObject) (ListJoinRequestsResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

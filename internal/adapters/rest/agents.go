@@ -89,7 +89,7 @@ func task(t agents.Task) Task {
 	out := Task{Id: t.ID, Number: t.Number, Agent: *agentPrincipal(&t.Agent), Kind: t.Kind, AssignedBy: agentPrincipal(t.AssignedBy),
 		Title: t.Title, Instructions: t.Instructions, RepositoryId: optionalID(t.RepoID), RepositorySlug: optional(t.RepoSlug),
 		BranchId: optionalID(t.BranchID), Branch: optional(t.Branch), ThreadId: optionalID(t.ThreadID), Sha: optional(t.SHA), State: TaskState(t.State),
-		Reason: t.Reason, Summary: t.Summary, CancelledBy: agentPrincipal(t.CancelledBy), Spent: usd(t.Spent), InputTokens: t.InputTokens,
+		Reason: t.Reason, Summary: t.Summary, CancelledBy: agentPrincipal(t.CancelledBy), SpentUsd: usd(t.Spent), InputTokens: t.InputTokens,
 		OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), CreatedAt: t.CreatedAt.UTC(), Version: t.Version, Private: &t.Private}
 	if t.RunNumber != 0 {
 		out.Run = &t.RunNumber
@@ -135,7 +135,7 @@ func (a api) ListAgents(ctx context.Context, req ListAgentsRequestObject) (ListA
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +299,7 @@ func (a api) ListTasks(ctx context.Context, req ListTasksRequestObject) (ListTas
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

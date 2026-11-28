@@ -39,7 +39,7 @@ func (a api) GetBranchDiffCounts(ctx context.Context, req GetBranchDiffCountsReq
 		return GetBranchDiffCounts304Response{Headers: GetBranchDiffCounts304ResponseHeaders{ETag: tag}}, nil
 	}
 	return GetBranchDiffCounts200JSONResponse{Body: DiffCounts{Base: optional(c.Base), BaseTip: optional(c.BaseTip), Head: c.Head,
-		Files: c.Files, Additions: c.Additions, Deletions: c.Deletions}, Headers: GetBranchDiffCounts200ResponseHeaders{ETag: tag}}, nil
+		FileCount: c.Files, Additions: c.Additions, Deletions: c.Deletions}, Headers: GetBranchDiffCounts200ResponseHeaders{ETag: tag}}, nil
 }
 
 // GetCommitDiff answers a commit's change against its first parent, or 304 while the caller holds it.
@@ -94,10 +94,10 @@ func hunk(h code.Hunk) Hunk {
 func diffLine(l code.DiffLine) DiffLine {
 	out := DiffLine{Kind: DiffLineKind(l.Kind), Text: l.Text}
 	if l.Kind != code.LineAdded {
-		out.Old = &l.Old
+		out.OldLine = &l.Old
 	}
 	if l.Kind != code.LineRemoved {
-		out.New = &l.New
+		out.NewLine = &l.New
 	}
 	if l.NoNewline {
 		out.NoNewline = &l.NoNewline

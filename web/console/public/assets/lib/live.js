@@ -10,7 +10,7 @@ import { config, follows } from "./state.js";
 export async function readTagged(path, tag = null, wait = 0, signal = undefined) {
   const headers = { Accept: "application/json" };
   if (tag) headers["If-None-Match"] = tag;
-  const query = wait ? (path.includes("?") ? "&" : "?") + "wait=" + wait : "";
+  const query = wait ? (path.includes("?") ? "&" : "?") + "waitSeconds=" + wait : "";
   const r = await fetch(config.restUrl + "/v1" + path + query, { credentials: "include", headers, signal });
   if (r.status === 304) return null;
   const etag = r.headers.get("ETag");

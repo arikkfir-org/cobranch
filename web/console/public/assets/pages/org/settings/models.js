@@ -39,9 +39,9 @@ async function showModels(org, main, can) {
   const lists = ["/orgs/" + org.slug + "/model-providers", "/orgs/" + org.slug + "/models"];
   const [providerList, modelList, keys] = await Promise.all([...lists.map((path) => readTagged(path)),
     can("secrets.manage") ? api("GET", "/orgs/" + org.slug + "/secrets").then((d) => d.secrets) : []]);
-  const { modelProviders: providers, available } = providerList.data;
+  const { modelProviders: providers, availableProviders } = providerList.data;
   const models = modelList.data.models;
-  const unconnected = available.filter((name) => !providers.some((p) => p.name === name));
+  const unconnected = availableProviders.filter((name) => !providers.some((p) => p.name === name));
   const connect = (name) => connectProvider(org, keys, unconnected, name, null, refresh);
   main.replaceChildren(error.el,
     sectionHeader("Providers", "A provider is reached with one of the organization's secrets. Its models become available to every agent; pick the default each new agent starts with.",

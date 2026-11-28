@@ -101,7 +101,7 @@ function statusLines(at, e, list, head) {
 
 // clusterName says which cluster a target delivers to: its secret's name, for a viewer who may see it, else that a
 // secret holds it, or this installation's own.
-const clusterName = (t, own) => t.clusterName ? t.clusterName + " (secret)" : t.cluster ? h("span", { class: "environment-quiet", title: t.cluster }, "A secret")
+const clusterName = (t, own) => t.clusterName ? t.clusterName + " (secret)" : t.clusterSecretId ? h("span", { class: "environment-quiet", title: t.clusterSecretId }, "A secret")
   : h("span", { class: own ? null : "environment-quiet" }, own || "This installation");
 
 // why is why an environment is torn down: its branch is gone, or, while the branch lives, main's targets no longer give
@@ -141,7 +141,7 @@ function objectsTable(objects) {
     h("td", { class: "cell-muted" }, o.kind),
     h("td", {}, healthBadge(o.health),
       o.message ? h("p", { class: "environment-message" + (o.health === "degraded" ? " tone-danger" : "") }, o.message) : null),
-    h("td", {}, o.ready || ""),
+    h("td", {}, o.readiness || ""),
     h("td", { class: "cell-muted", title: o.createdAt ? whenExactly(o.createdAt) : null }, o.createdAt ? ago(o.createdAt) : ""));
   return [section("Objects", objects.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")),
     h("table", { class: "table environment-objects" }, h("thead", {}, h("tr", {}, ["Object", "Kind", "Health", "Ready", "Age"].map((c) => h("th", {}, c)))),
@@ -250,7 +250,7 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
 
 // shortStanding is how e stands on the Delivery page's row, from its newest delivery of any kind.
 function shortStanding(e) {
-  const d = e.latest;
+  const d = e.latestDelivery;
   let text = d ? standing(d)[0] : "nothing delivered yet";
   if (d && d.state === "succeeded") text = text.replace(/ in .*$/, "");
   if (e.paused && e.sync === "out_of_sync" && (!d || ended(d))) text += " · a push since waits until resumed";
@@ -263,10 +263,10 @@ function shortStanding(e) {
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), syncBadge(e, e.latest), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch)),
+      healthBadge(e.health), syncBadge(e, e.latestDelivery), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch)),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
-      h("span", { class: e.latest && e.latest.state === "failed" ? "tone-danger" : null }, shortStanding(e)))),
-  h("div", { class: "card-row-actions" }, e.url && !(e.latest && e.latest.kind === "teardown" && !ended(e.latest))
+      h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(e)))),
+  h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))
     ? h("a", { class: "btn btn-sm", href: e.url, target: "_blank", rel: "noopener", title: "Open " + e.url }, icon("globe"), "Open") : null));
 
 // environmentsCard lists the repository's environments, by target and then branch.

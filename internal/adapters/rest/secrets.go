@@ -31,7 +31,7 @@ type Secrets interface {
 // secret is s as the API shows it, never with its value.
 func secret(s secrets.Secret) Secret {
 	out := Secret{Id: s.ID, OrgId: s.OrgID, Name: s.Name, Version: s.Version, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC()}
-	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepoId: s.RepoID, &out.CreatedBy: s.CreatedBy, &out.UpdatedBy: s.UpdatedBy} {
+	for to, from := range map[**uuid.UUID]uuid.UUID{&out.RepoId: s.RepoID, &out.CreatedById: s.CreatedBy, &out.UpdatedBy: s.UpdatedBy} {
 		if from != uuid.Nil {
 			*to = &from
 		}
@@ -88,7 +88,7 @@ func secretMatch(header *IfMatchSecret) (int64, error) {
 // ListSecrets lists the organization's own secrets; with If-None-Match and wait, it waits up to wait seconds for the
 // list to change before it answers 304.
 func (a api) ListSecrets(ctx context.Context, req ListSecretsRequestObject) (ListSecretsResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (a api) ListRepositorySecrets(ctx context.Context, req ListRepositorySecret
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +242,7 @@ func (a api) DeleteSecret(ctx context.Context, req DeleteSecretRequestObject) (D
 // ListSecretAccess lists who holds Secret reader on the secret itself, or 304 while the caller holds them, after
 // waiting for them to change as wait asks.
 func (a api) ListSecretAccess(ctx context.Context, req ListSecretAccessRequestObject) (ListSecretAccessResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

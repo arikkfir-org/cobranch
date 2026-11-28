@@ -14,7 +14,7 @@ func viewedFiles(marks []code.ViewedFile) *ViewedFiles {
 	for _, m := range marks {
 		files = append(files, &ViewedFile{Path: m.Path, Object: optional(m.Object), ViewedAt: m.ViewedAt})
 	}
-	return &ViewedFiles{Tag: code.ViewedTag(marks), Files: files}
+	return &ViewedFiles{Etag: code.ViewedTag(marks), Files: files}
 }
 
 // viewedChanges are the changes files name, in their order: a file viewed false takes its mark off, and any other

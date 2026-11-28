@@ -171,7 +171,7 @@ func (a api) ListArtifacts(ctx context.Context, req ListArtifactsRequestObject) 
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +195,7 @@ func (a api) ListArtifacts(ctx context.Context, req ListArtifactsRequestObject) 
 // ListOrganizationArtifacts lists the organization's artifacts that the caller may list or read, or, with
 // If-None-Match and wait, once they change.
 func (a api) ListOrganizationArtifacts(ctx context.Context, req ListOrganizationArtifactsRequestObject) (ListOrganizationArtifactsResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

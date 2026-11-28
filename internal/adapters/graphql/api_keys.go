@@ -15,7 +15,7 @@ func apiKey(k orgs.APIKey) *APIKey {
 		Roles: nonNil(mapAll(k.Roles, role)), Secrets: nonNil(mapAll(k.Secrets, apiKeySecret))}
 	if k.CreatedBy != uuid.Nil {
 		by := k.CreatedBy.String()
-		out.CreatedBy = &by
+		out.CreatedByID = &by
 	}
 	return out
 }

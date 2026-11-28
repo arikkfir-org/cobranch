@@ -19,16 +19,16 @@ func TestListProviders(t *testing.T) {
 	f.withOkta()
 	rec := f.call(&f.ada, "GET", "/v1/providers", "")
 	check(t, rec, 200, "")
-	got := decode[struct{ Items []Provider }](t, rec.Body.Bytes())
+	got := decode[struct{ Providers []Provider }](t, rec.Body.Bytes())
 	var listed []string
-	for _, p := range got.Items {
+	for _, p := range got.Providers {
 		listed = append(listed, p.Id+" "+string(p.Source)+" "+deref(p.Issuer)+" "+deref(p.Preset))
 	}
 	if want := []string{"google values  google", "okta backOffice https://acme.okta.com "}; !slices.Equal(listed, want) {
 		t.Errorf("GET /v1/providers = %q, want %q", listed, want)
 	}
-	if got.Items[0].UpdatedAt != nil || got.Items[1].UpdatedAt == nil || got.Items[1].UpdatedBy != nil {
-		t.Errorf("GET /v1/providers = %+v: want times only on Okta, and nobody named", got.Items)
+	if got.Providers[0].UpdatedAt != nil || got.Providers[1].UpdatedAt == nil || got.Providers[1].UpdatedBy != nil {
+		t.Errorf("GET /v1/providers = %+v: want times only on Okta, and nobody named", got.Providers)
 	}
 	check(t, f.call(&f.olivia, "GET", "/v1/providers", ""), 403, "auth.forbidden")
 	check(t, f.call(nil, "GET", "/v1/providers", ""), 401, "auth.unauthenticated")

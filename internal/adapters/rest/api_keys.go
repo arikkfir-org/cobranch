@@ -13,7 +13,7 @@ import (
 func apiKey(k orgs.APIKey) ApiKey {
 	out := ApiKey{Id: k.ID, OrgId: k.OrgID, Name: k.Name, CreatedAt: k.CreatedAt, Roles: nonNil(mapAll(k.Roles, role)), Secrets: nonNil(mapAll(k.Secrets, apiKeySecret))}
 	if k.CreatedBy != uuid.Nil {
-		out.CreatedBy = &k.CreatedBy
+		out.CreatedById = &k.CreatedBy
 	}
 	return out
 }
@@ -45,7 +45,7 @@ func expiry(expiresAt *time.Time, neverExpires *bool) orgs.Expiry {
 // ListAPIKeys lists the organization's API keys; with If-None-Match and wait, it waits up to wait seconds for the list
 // to change before it answers 304.
 func (a api) ListAPIKeys(ctx context.Context, req ListAPIKeysRequestObject) (ListAPIKeysResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

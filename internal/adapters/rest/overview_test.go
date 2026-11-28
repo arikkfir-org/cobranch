@@ -27,15 +27,15 @@ func TestOrganizationOverview(t *testing.T) {
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[OrganizationOverview](t, body)
 				if got.From != "2026-11-01" || got.To != "2026-11-03" || got.Zone != "Asia/Jerusalem" || len(got.Days) != 3 ||
-					got.Days[1] != (OverviewDay{Date: "2026-11-02", Tasks: 3, Spent: "1.75", JobMinutes: 12, Jobs: 2}) || got.Days[0].Spent != "0.00" {
+					got.Days[1] != (OverviewDay{Date: "2026-11-02", Tasks: 3, SpentUsd: "1.75", JobMinutes: 12, Jobs: 2}) || got.Days[0].SpentUsd != "0.00" {
 					t.Fatalf("overview = %s", body)
 				}
-				if got.Totals != (OverviewFigures{Tasks: 3, Spent: "1.75", JobMinutes: 12, Jobs: 2}) || got.Members != 2 || got.Repositories != 1 ||
+				if got.Totals != (OverviewFigures{Tasks: 3, SpentUsd: "1.75", JobMinutes: 12, Jobs: 2}) || got.Members != 2 || got.Repositories != 1 ||
 					got.ReadyBranches != 1 || got.BlockedBranches != 1 || got.WorkingAgents != 1 || got.QueuedTasks != 2 ||
-					got.Issues == nil || *got.Issues != (OverviewIssues{Open: 5, Opened: 1}) {
+					got.Issues == nil || *got.Issues != (OverviewIssues{OpenCount: 5, OpenedCount: 1}) {
 					t.Errorf("overview = %s", body)
 				}
-				want := OverviewRepository{Repository: "website", Commits: 4, Merged: 1, Tasks: 1, Spent: "1.50", JobMinutes: 12, Jobs: 2}
+				want := OverviewRepository{Repository: "website", Commits: 4, Merged: 1, Tasks: 1, SpentUsd: "1.50", JobMinutes: 12, Jobs: 2}
 				if len(got.ByRepository) != 1 || got.ByRepository[0] != want {
 					t.Errorf("by repository = %+v, want %+v", got.ByRepository, want)
 				}

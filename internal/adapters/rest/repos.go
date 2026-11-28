@@ -34,14 +34,14 @@ func repository(r repos.Repository, permissions []string) Repository {
 		ObjectFormat: RepositoryObjectFormat(r.ObjectFormat), Visibility: RepositoryVisibility(r.Visibility), CreatedAt: r.CreatedAt,
 		ViewerPermissions: nonNil(permissions)}
 	if r.CreatedBy != uuid.Nil {
-		out.CreatedBy = &r.CreatedBy
+		out.CreatedById = &r.CreatedBy
 	}
 	return out
 }
 
 // summary is s as the API shows it.
 func summary(s repos.Summary) *RepositorySummary {
-	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, Main: RepositorySummaryMain(s.Main)}
+	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: RepositorySummaryMainStatus(s.Main)}
 	if !s.LastPushAt.IsZero() {
 		out.LastPushAt = &s.LastPushAt
 	}
@@ -75,7 +75,7 @@ func (a api) repo(ctx context.Context, v repos.Viewer, orgSlug, slug string) (re
 // ListRepositories lists the organization's repositories the viewer reads, or, with If-None-Match and wait, once they
 // change.
 func (a api) ListRepositories(ctx context.Context, req ListRepositoriesRequestObject) (ListRepositoriesResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (a api) CreateRepository(ctx context.Context, req CreateRepositoryRequestOb
 // GetRepository answers the repository the slugs name, or 304 while the caller holds it, after waiting for it to change
 // as wait asks.
 func (a api) GetRepository(ctx context.Context, req GetRepositoryRequestObject) (GetRepositoryResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (a api) ListRepositoryAccess(ctx context.Context, req ListRepositoryAccessR
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

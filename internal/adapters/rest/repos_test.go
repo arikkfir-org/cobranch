@@ -32,7 +32,7 @@ func TestRepositoriesAPI(t *testing.T) {
 		{name: "a Member creates one", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/repos"), body: `{"slug":"tools","description":"Scripts"}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				r := decode[Repository](t, body)
-				if r.Slug != "tools" || r.Name != "tools" || r.ObjectFormat != "sha1" || r.CreatedBy == nil || *r.CreatedBy != f.max.User.ID ||
+				if r.Slug != "tools" || r.Name != "tools" || r.ObjectFormat != "sha1" || r.CreatedById == nil || *r.CreatedById != f.max.User.ID ||
 					!slices.Contains(r.ViewerPermissions, "repo.manage") {
 					t.Errorf("repository = %s", body)
 				}
@@ -138,8 +138,8 @@ func TestListRepositoriesSummary(t *testing.T) {
 		want    string
 	}{
 		{name: "a repository summed up", summary: &repos.Summary{OpenBranches: 4, ReadyBranches: 2, LastPushAt: pushed, Main: repos.MainFailing},
-			want: `{"lastPushAt":"` + pushed.Format(time.RFC3339) + `","main":"failing","openBranches":4,"readyBranches":2}`},
-		{name: "one never pushed", want: `{"main":"none","openBranches":0,"readyBranches":0}`},
+			want: `{"lastPushAt":"` + pushed.Format(time.RFC3339) + `","mainStatus":"failing","openBranches":4,"readyBranches":2}`},
+		{name: "one never pushed", want: `{"mainStatus":"none","openBranches":0,"readyBranches":0}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newOrgFixture(t)

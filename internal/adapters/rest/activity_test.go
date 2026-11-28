@@ -57,20 +57,20 @@ func TestOrganizationActivity(t *testing.T) {
 				list := decode[struct{ Activity []Activity }](t, body).Activity
 				reviewed, delivered, merged, pushed := list[0], list[1], list[2], list[3]
 				if reviewed.Actor.Id != f.max.User.ID || reviewed.Actor.Kind != "user" || reviewed.Repository != "website" || reviewed.Sha == nil ||
-					*reviewed.Sha != shaOf("d") || reviewed.Review == nil || *reviewed.Review != "approved" || reviewed.Branch == nil ||
+					*reviewed.Sha != shaOf("d") || reviewed.ReviewState == nil || *reviewed.ReviewState != "approved" || reviewed.Branch == nil ||
 					*reviewed.Branch != "feature" || reviewed.Refs != nil || reviewed.Delivery != nil {
 					t.Errorf("a review = %+v", reviewed)
 				}
-				if d := delivered.Delivery; d == nil || d.Number != 4 || d.Kind != "deliver" || d.Environment != "main" || d.State != "succeeded" ||
+				if d := delivered.Delivery; d == nil || d.Number != 4 || d.Kind != "deliver" || d.EnvironmentBranch != "main" || d.State != "succeeded" ||
 					delivered.Actor.DisplayName != "production" || delivered.Actor.Kind != "target" || delivered.Sha == nil || *delivered.Sha != shaOf("c") {
 					t.Errorf("a delivery = %+v", delivered)
 				}
-				if merged.Merged == nil || len(*merged.Merged) != 1 || (*merged.Merged)[0].Branch != "feature/login" || merged.Refs == nil ||
+				if merged.MergedHeads == nil || len(*merged.MergedHeads) != 1 || (*merged.MergedHeads)[0].Branch != "feature/login" || merged.Refs == nil ||
 					(*merged.Refs)[0].Name != "refs/heads/main" {
 					t.Errorf("a merge = %+v", merged)
 				}
-				if pushed.Refs == nil || len(*pushed.Refs) != 1 || (*pushed.Refs)[0].Old != git.ZeroSHA || pushed.Commits == nil || *pushed.Commits != 2 ||
-					pushed.Merged != nil || pushed.Review != nil || !pushed.At.Equal(now.Add(time.Minute)) {
+				if pushed.Refs == nil || len(*pushed.Refs) != 1 || (*pushed.Refs)[0].OldSha != git.ZeroSHA || pushed.Commits == nil || *pushed.Commits != 2 ||
+					pushed.MergedHeads != nil || pushed.ReviewState != nil || !pushed.At.Equal(now.Add(time.Minute)) {
 					t.Errorf("a push = %+v", pushed)
 				}
 			}},

@@ -18,16 +18,16 @@ type Overview interface {
 func organizationOverview(o overview.Overview) *OrganizationOverview {
 	out := &OrganizationOverview{From: day(o.Period.From), To: day(o.Period.To), Zone: o.Period.Zone, Members: o.MemberCount, Repositories: o.RepositoryCount,
 		Agents: o.AgentCount, ReadyBranches: o.ReadyBranches, BlockedBranches: o.BlockedBranches, WorkingAgents: o.WorkingAgents, QueuedTasks: o.QueuedTasks,
-		Totals: &OverviewFigures{Tasks: o.Totals.TaskCount, Spent: o.Totals.Spend.String(), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
+		Totals: &OverviewFigures{Tasks: o.Totals.TaskCount, SpentUsd: o.Totals.Spend.String(), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
 		Days: mapAll(o.Days, func(d overview.Day) *OverviewDay {
-			return &OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, Spent: d.Spend.String(), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
+			return &OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, SpentUsd: d.Spend.String(), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
 		}),
 		ByRepository: mapAll(o.ByRepository, func(r overview.RepositoryFigures) *OverviewRepository {
-			return &OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, Spent: r.Spend.String(),
+			return &OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, SpentUsd: r.Spend.String(),
 				JobMinutes: r.JobMinutes, Jobs: r.JobRunCount}
 		})}
 	if o.Issues != nil {
-		out.Issues = &OverviewIssues{Open: o.Issues.OpenCount, Opened: o.Issues.OpenedCount}
+		out.Issues = &OverviewIssues{OpenCount: o.Issues.OpenCount, OpenedCount: o.Issues.OpenedCount}
 	}
 	return out
 }

@@ -471,8 +471,8 @@ type ChatMessageInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// Ask One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
-	Ask *openapi_types.UUID `json:"ask,omitempty"`
+	// AskedAgentId One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
+	AskedAgentId *openapi_types.UUID `json:"askedAgentId,omitempty"`
 
 	// Body Its Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -518,8 +518,8 @@ type ChatThreadInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// Ask One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
-	Ask *openapi_types.UUID `json:"ask,omitempty"`
+	// AskedAgentId One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
+	AskedAgentId *openapi_types.UUID `json:"askedAgentId,omitempty"`
 
 	// Body Its first message's Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -572,15 +572,15 @@ type Diff struct {
 type DiffLine struct {
 	Kind DiffLineKind `json:"kind"`
 
-	// New Its number in the new file; absent for a removed line.
-	New *int `json:"new,omitempty"`
+	// NewLine Its number in the new file; absent for a removed line.
+	NewLine *int `json:"newLine,omitempty"`
 
 	// NoNewline Present and true when the file ends on it without a newline.
 	NoNewline *bool `json:"noNewline,omitempty"`
 
-	// Old Its number in the old file; absent for an added line.
-	Old  *int   `json:"old,omitempty"`
-	Text string `json:"text"`
+	// OldLine Its number in the old file; absent for an added line.
+	OldLine *int   `json:"oldLine,omitempty"`
+	Text    string `json:"text"`
 }
 
 // DiffLineKind defines model for DiffLine.Kind.
@@ -591,8 +591,8 @@ type File struct {
 	// Binary Whether it is binary, as Git judges a file (a NUL in its first 8000 bytes), or not UTF-8.
 	Binary bool `json:"binary"`
 
-	// Commit The commit the ref resolved to.
-	Commit string `json:"commit"`
+	// CommitSha The commit the ref resolved to.
+	CommitSha string `json:"commitSha"`
 
 	// Html A Markdown file's text rendered as GitHub-flavoured Markdown, sanitized: no scripts, styles, frames, forms or event handlers. Its relative links open the Console's pages at the same ref, its relative images load this API's raw bytes at the commit, images from elsewhere stay at their URLs for the browser to load, and its ids start with user-content-.
 	Html *string  `json:"html,omitempty"`
@@ -689,8 +689,8 @@ type MyTask struct {
 	IssueKey *string `json:"issueKey,omitempty"`
 
 	// IssueNumber The number of the issue the task works on, whose chat it talks in; absent for none.
-	IssueNumber  *int64 `json:"issueNumber,omitempty"`
-	Organization string `json:"organization"`
+	IssueNumber      *int64 `json:"issueNumber,omitempty"`
+	OrganizationSlug string `json:"organizationSlug"`
 
 	// Task A task of one of the organization's agents, which the organization numbers.
 	Task Task `json:"task"`
@@ -782,12 +782,12 @@ type Review struct {
 	// Body Its Markdown.
 	Body string `json:"body"`
 
+	// ByPerson Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
+	ByPerson bool `json:"byPerson"`
+
 	// Html Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the files of the commit it reviewed; empty when it has no body, or where the installation renders no Markdown.
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
-
-	// Person Whether its reviewer is a person, whose approvals count towards a branch's required approvals; agents' and API keys' don't.
-	Person bool `json:"person"`
 
 	// Reviewer Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Reviewer *Principal `json:"reviewer,omitempty"`
@@ -877,8 +877,8 @@ type Task struct {
 	// Sha The commit it works at, such as the head a review task reviews; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
-	// Spent What it spent so far, at its organization's prices, in US dollars such as 0.42.
-	Spent     string     `json:"spent"`
+	// SpentUsd What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	SpentUsd  string     `json:"spentUsd"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -905,8 +905,8 @@ type TaskSpend struct {
 	InputTokens  int64 `json:"inputTokens"`
 	OutputTokens int64 `json:"outputTokens"`
 
-	// Spent In US dollars, at its organization's prices, such as 0.42.
-	Spent string `json:"spent"`
+	// SpentUsd In US dollars, at its organization's prices, such as 0.42.
+	SpentUsd string `json:"spentUsd"`
 }
 
 // TaskState Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -952,8 +952,8 @@ type TranscriptEntryKind string
 
 // Tree A directory at a commit.
 type Tree struct {
-	// Commit The commit the ref resolved to, which every link to the directory's files may pin.
-	Commit string `json:"commit"`
+	// CommitSha The commit the ref resolved to, which every link to the directory's files may pin.
+	CommitSha string `json:"commitSha"`
 
 	// Entries Its directories and submodules first, then its files and symlinks, each by name.
 	Entries []TreeEntry `json:"entries"`
@@ -1052,11 +1052,11 @@ type GetAgentConversationThreadParams struct {
 
 // ListAgentConversationUpdatesParams defines parameters for ListAgentConversationUpdates.
 type ListAgentConversationUpdatesParams struct {
-	// After Where the updates start, as listAgentConversationThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listAgentConversationThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // GetArtifactParams defines parameters for GetArtifact.
@@ -1094,11 +1094,11 @@ type GetOrganizationConversationThreadParams struct {
 
 // ListOrganizationConversationUpdatesParams defines parameters for ListOrganizationConversationUpdates.
 type ListOrganizationConversationUpdatesParams struct {
-	// After Where the updates start, as listOrganizationConversationThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listOrganizationConversationThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // ListIssueChatThreadsParams defines parameters for ListIssueChatThreads.
@@ -1118,11 +1118,11 @@ type GetIssueChatThreadParams struct {
 
 // ListIssueChatUpdatesParams defines parameters for ListIssueChatUpdates.
 type ListIssueChatUpdatesParams struct {
-	// After Where the updates start, as listIssueChatThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listIssueChatThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // GetBlobParams defines parameters for GetBlob.
@@ -1154,11 +1154,11 @@ type GetChatThreadParams struct {
 
 // ListChatUpdatesParams defines parameters for ListChatUpdates.
 type ListChatUpdatesParams struct {
-	// After Where the updates start, as listChatThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listChatThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // GetBranchDiffParams defines parameters for GetBranchDiff.
@@ -1175,8 +1175,8 @@ type ListReviewsParams struct {
 	// Limit How many reviews the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -1199,11 +1199,11 @@ type GetRepositoryConversationThreadParams struct {
 
 // ListRepositoryConversationUpdatesParams defines parameters for ListRepositoryConversationUpdates.
 type ListRepositoryConversationUpdatesParams struct {
-	// After Where the updates start, as listRepositoryConversationThreads' after or a previous answer's names it. Opaque.
-	After string `form:"after" json:"after"`
+	// UpdatesCursor Where the updates start, as listRepositoryConversationThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
-	// Wait How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
-	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 }
 
 // GetTreeParams defines parameters for GetTree.
@@ -1235,8 +1235,8 @@ type ListTasksParams struct {
 	// Limit How many tasks the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
-	// Wait How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
-	Wait *WaitForChange `form:"wait,omitempty" json:"wait,omitempty"`
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
@@ -1392,7 +1392,7 @@ type ClientInterface interface {
 	// Corresponds with POST /me/task/spend (the `RecordMyTaskSpend` operationId).
 	RecordMyTaskSpend(ctx context.Context, body RecordMyTaskSpendJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
+	// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
 	//
 	// Corresponds with GET /orgs/{org}/agents/{agent}/conversation (the `ListAgentConversationThreads` operationId).
 	ListAgentConversationThreads(ctx context.Context, org Org, agentID AgentID, params *ListAgentConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1430,7 +1430,7 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/agents/{agent}/conversation/threads/{thread}/messages (the `PostAgentConversationMessage` operationId).
 	PostAgentConversationMessage(ctx context.Context, org Org, agentID AgentID, threadID ThreadID, body PostAgentConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	//
 	// Corresponds with GET /orgs/{org}/agents/{agent}/conversation/updates (the `ListAgentConversationUpdates` operationId).
 	ListAgentConversationUpdates(ctx context.Context, org Org, agentID AgentID, params *ListAgentConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1473,7 +1473,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
 	GetArtifactVersion(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
+	// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
 	// Corresponds with GET /orgs/{org}/conversation (the `ListOrganizationConversationThreads` operationId).
 	ListOrganizationConversationThreads(ctx context.Context, org Org, params *ListOrganizationConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1511,12 +1511,12 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/conversation/threads/{thread}/messages (the `PostOrganizationConversationMessage` operationId).
 	PostOrganizationConversationMessage(ctx context.Context, org Org, threadID ThreadID, body PostOrganizationConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	//
 	// Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 	ListOrganizationConversationUpdates(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its after is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat (the `ListIssueChatThreads` operationId).
 	ListIssueChatThreads(ctx context.Context, org Org, number Number, params *ListIssueChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1554,7 +1554,7 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages (the `PostIssueChatMessage` operationId).
 	PostIssueChatMessage(ctx context.Context, org Org, number Number, threadID ThreadID, body PostIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 	ListIssueChatUpdates(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1578,7 +1578,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/blob (the `GetBlob` operationId).
 	GetBlob(ctx context.Context, org Org, repo Repo, params *GetBlobParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
+	// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat (the `ListChatThreads` operationId).
 	ListChatThreads(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1616,7 +1616,7 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}/messages (the `PostChatMessage` operationId).
 	PostChatMessage(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, body PostChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 	ListChatUpdates(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1645,7 +1645,7 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `SubmitReview` operationId).
 	SubmitReview(ctx context.Context, org Org, repo Repo, sha SHA, body SubmitReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
+	// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation (the `ListRepositoryConversationThreads` operationId).
 	ListRepositoryConversationThreads(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1683,7 +1683,7 @@ type ClientInterface interface {
 	// Corresponds with POST /orgs/{org}/repos/{repo}/conversation/threads/{thread}/messages (the `PostRepositoryConversationMessage` operationId).
 	PostRepositoryConversationMessage(ctx context.Context, org Org, repo Repo, threadID ThreadID, body PostRepositoryConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 	ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1767,7 +1767,7 @@ func (c *Client) RecordMyTaskSpend(ctx context.Context, body RecordMyTaskSpendJS
 	return c.Client.Do(req)
 }
 
-// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
+// ListAgentConversationThreads A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
 //
 // Corresponds with GET /orgs/{org}/agents/{agent}/conversation (the `ListAgentConversationThreads` operationId).
 func (c *Client) ListAgentConversationThreads(ctx context.Context, org Org, agentID AgentID, params *ListAgentConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1865,7 +1865,7 @@ func (c *Client) PostAgentConversationMessage(ctx context.Context, org Org, agen
 	return c.Client.Do(req)
 }
 
-// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+// ListAgentConversationUpdates The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 //
 // Corresponds with GET /orgs/{org}/agents/{agent}/conversation/updates (the `ListAgentConversationUpdates` operationId).
 func (c *Client) ListAgentConversationUpdates(ctx context.Context, org Org, agentID AgentID, params *ListAgentConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1978,7 +1978,7 @@ func (c *Client) GetArtifactVersion(ctx context.Context, org Org, id Id, version
 	return c.Client.Do(req)
 }
 
-// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
+// ListOrganizationConversationThreads A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 //
 // Corresponds with GET /orgs/{org}/conversation (the `ListOrganizationConversationThreads` operationId).
 func (c *Client) ListOrganizationConversationThreads(ctx context.Context, org Org, params *ListOrganizationConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2076,7 +2076,7 @@ func (c *Client) PostOrganizationConversationMessage(ctx context.Context, org Or
 	return c.Client.Do(req)
 }
 
-// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+// ListOrganizationConversationUpdates The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 //
 // Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 func (c *Client) ListOrganizationConversationUpdates(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2091,7 +2091,7 @@ func (c *Client) ListOrganizationConversationUpdates(ctx context.Context, org Or
 	return c.Client.Do(req)
 }
 
-// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its after is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 //
 // Corresponds with GET /orgs/{org}/issues/{number}/chat (the `ListIssueChatThreads` operationId).
 func (c *Client) ListIssueChatThreads(ctx context.Context, org Org, number Number, params *ListIssueChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2189,7 +2189,7 @@ func (c *Client) PostIssueChatMessage(ctx context.Context, org Org, number Numbe
 	return c.Client.Do(req)
 }
 
-// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+// ListIssueChatUpdates The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 //
 // Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 func (c *Client) ListIssueChatUpdates(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2253,7 +2253,7 @@ func (c *Client) GetBlob(ctx context.Context, org Org, repo Repo, params *GetBlo
 	return c.Client.Do(req)
 }
 
-// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
+// ListChatThreads A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat (the `ListChatThreads` operationId).
 func (c *Client) ListChatThreads(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2351,7 +2351,7 @@ func (c *Client) PostChatMessage(ctx context.Context, org Org, repo Repo, branch
 	return c.Client.Do(req)
 }
 
-// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+// ListChatUpdates The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates (the `ListChatUpdates` operationId).
 func (c *Client) ListChatUpdates(ctx context.Context, org Org, repo Repo, branchName BranchName, params *ListChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2430,7 +2430,7 @@ func (c *Client) SubmitReview(ctx context.Context, org Org, repo Repo, sha SHA, 
 	return c.Client.Do(req)
 }
 
-// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
+// ListRepositoryConversationThreads A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/conversation (the `ListRepositoryConversationThreads` operationId).
 func (c *Client) ListRepositoryConversationThreads(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2528,7 +2528,7 @@ func (c *Client) PostRepositoryConversationMessage(ctx context.Context, org Org,
 	return c.Client.Do(req)
 }
 
-// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+// ListRepositoryConversationUpdates The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/conversation/updates (the `ListRepositoryConversationUpdates` operationId).
 func (c *Client) ListRepositoryConversationUpdates(ctx context.Context, org Org, repo Repo, params *ListRepositoryConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2989,7 +2989,7 @@ func NewListAgentConversationUpdatesRequest(server string, org Org, agentID Agen
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "updatesCursor", params.UpdatesCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
 			for _, qp := range strings.Split(queryFrag, "&") {
@@ -2997,9 +2997,9 @@ func NewListAgentConversationUpdatesRequest(server string, org Org, agentID Agen
 			}
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3523,7 +3523,7 @@ func NewListOrganizationConversationUpdatesRequest(server string, org Org, param
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "updatesCursor", params.UpdatesCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
 			for _, qp := range strings.Split(queryFrag, "&") {
@@ -3531,9 +3531,9 @@ func NewListOrganizationConversationUpdatesRequest(server string, org Org, param
 			}
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -3857,7 +3857,7 @@ func NewListIssueChatUpdatesRequest(server string, org Org, number Number, param
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "updatesCursor", params.UpdatesCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
 			for _, qp := range strings.Split(queryFrag, "&") {
@@ -3865,9 +3865,9 @@ func NewListIssueChatUpdatesRequest(server string, org Org, number Number, param
 			}
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -4371,7 +4371,7 @@ func NewListChatUpdatesRequest(server string, org Org, repo Repo, branchName Bra
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "updatesCursor", params.UpdatesCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
 			for _, qp := range strings.Split(queryFrag, "&") {
@@ -4379,9 +4379,9 @@ func NewListChatUpdatesRequest(server string, org Org, repo Repo, branchName Bra
 			}
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -4541,9 +4541,9 @@ func NewListReviewsRequest(server string, org Org, repo Repo, sha SHA, params *L
 
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -4943,7 +4943,7 @@ func NewListRepositoryConversationUpdatesRequest(server string, org Org, repo Re
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "updatesCursor", params.UpdatesCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 			return nil, err
 		} else {
 			for _, qp := range strings.Split(queryFrag, "&") {
@@ -4951,9 +4951,9 @@ func NewListRepositoryConversationUpdatesRequest(server string, org Org, repo Re
 			}
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -5167,9 +5167,9 @@ func NewListTasksRequest(server string, org Org, params *ListTasksParams) (*http
 
 		}
 
-		if params.Wait != nil {
+		if params.WaitSeconds != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -5407,7 +5407,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /me/task/spend (the `RecordMyTaskSpend` operationId).
 	RecordMyTaskSpendWithResponse(ctx context.Context, body RecordMyTaskSpendJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordMyTaskSpendResponse, error)
 
-	// ListAgentConversationThreadsWithResponse A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
+	// ListAgentConversationThreadsWithResponse A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5449,7 +5449,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/agents/{agent}/conversation/threads/{thread}/messages (the `PostAgentConversationMessage` operationId).
 	PostAgentConversationMessageWithResponse(ctx context.Context, org Org, agentID AgentID, threadID ThreadID, body PostAgentConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostAgentConversationMessageResponse, error)
 
-	// ListAgentConversationUpdatesWithResponse The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListAgentConversationUpdatesWithResponse The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5498,7 +5498,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/artifacts/{id}/versions/{version} (the `GetArtifactVersion` operationId).
 	GetArtifactVersionWithResponse(ctx context.Context, org Org, id Id, version ArtifactVersionNumber, params *GetArtifactVersionParams, reqEditors ...RequestEditorFn) (*GetArtifactVersionResponse, error)
 
-	// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
+	// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5540,14 +5540,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/conversation/threads/{thread}/messages (the `PostOrganizationConversationMessage` operationId).
 	PostOrganizationConversationMessageWithResponse(ctx context.Context, org Org, threadID ThreadID, body PostOrganizationConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostOrganizationConversationMessageResponse, error)
 
-	// ListOrganizationConversationUpdatesWithResponse The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListOrganizationConversationUpdatesWithResponse The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 	ListOrganizationConversationUpdatesWithResponse(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListOrganizationConversationUpdatesResponse, error)
 
-	// ListIssueChatThreadsWithResponse A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its after is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+	// ListIssueChatThreadsWithResponse A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5589,7 +5589,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/issues/{number}/chat/threads/{thread}/messages (the `PostIssueChatMessage` operationId).
 	PostIssueChatMessageWithResponse(ctx context.Context, org Org, number Number, threadID ThreadID, body PostIssueChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostIssueChatMessageResponse, error)
 
-	// ListIssueChatUpdatesWithResponse The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListIssueChatUpdatesWithResponse The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5617,7 +5617,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/blob (the `GetBlob` operationId).
 	GetBlobWithResponse(ctx context.Context, org Org, repo Repo, params *GetBlobParams, reqEditors ...RequestEditorFn) (*GetBlobResponse, error)
 
-	// ListChatThreadsWithResponse A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
+	// ListChatThreadsWithResponse A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5659,7 +5659,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}/messages (the `PostChatMessage` operationId).
 	PostChatMessageWithResponse(ctx context.Context, org Org, repo Repo, branchName BranchName, threadID ThreadID, body PostChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostChatMessageResponse, error)
 
-	// ListChatUpdatesWithResponse The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	// ListChatUpdatesWithResponse The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5694,7 +5694,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/repos/{repo}/commits/{sha}/reviews (the `SubmitReview` operationId).
 	SubmitReviewWithResponse(ctx context.Context, org Org, repo Repo, sha SHA, body SubmitReviewJSONRequestBody, reqEditors ...RequestEditorFn) (*SubmitReviewResponse, error)
 
-	// ListRepositoryConversationThreadsWithResponse A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
+	// ListRepositoryConversationThreadsWithResponse A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5736,7 +5736,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /orgs/{org}/repos/{repo}/conversation/threads/{thread}/messages (the `PostRepositoryConversationMessage` operationId).
 	PostRepositoryConversationMessageWithResponse(ctx context.Context, org Org, repo Repo, threadID ThreadID, body PostRepositoryConversationMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRepositoryConversationMessageResponse, error)
 
-	// ListRepositoryConversationUpdatesWithResponse The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+	// ListRepositoryConversationUpdatesWithResponse The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -5927,9 +5927,10 @@ type ListAgentConversationThreadsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -5947,9 +5948,10 @@ type ListAgentConversationThreadsResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListAgentConversationThreadsResponse) GetJSON200() *struct {
-	// After Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
-	After   string       `json:"after"`
 	Threads []ChatThread `json:"threads"`
+
+	// UpdatesCursor Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -6278,9 +6280,10 @@ type ListAgentConversationUpdatesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-		After   string       `json:"after"`
 		Updates []ChatUpdate `json:"updates"`
+
+		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -6296,9 +6299,10 @@ type ListAgentConversationUpdatesResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListAgentConversationUpdatesResponse) GetJSON200() *struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -6745,9 +6749,10 @@ type ListOrganizationConversationThreadsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -6765,9 +6770,10 @@ type ListOrganizationConversationThreadsResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListOrganizationConversationThreadsResponse) GetJSON200() *struct {
-	// After Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
-	After   string       `json:"after"`
 	Threads []ChatThread `json:"threads"`
+
+	// UpdatesCursor Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -7096,9 +7102,10 @@ type ListOrganizationConversationUpdatesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-		After   string       `json:"after"`
 		Updates []ChatUpdate `json:"updates"`
+
+		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -7114,9 +7121,10 @@ type ListOrganizationConversationUpdatesResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListOrganizationConversationUpdatesResponse) GetJSON200() *struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -7185,9 +7193,10 @@ type ListIssueChatThreadsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -7205,9 +7214,10 @@ type ListIssueChatThreadsResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListIssueChatThreadsResponse) GetJSON200() *struct {
-	// After Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
-	After   string       `json:"after"`
 	Threads []ChatThread `json:"threads"`
+
+	// UpdatesCursor Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -7536,9 +7546,10 @@ type ListIssueChatUpdatesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-		After   string       `json:"after"`
 		Updates []ChatUpdate `json:"updates"`
+
+		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -7554,9 +7565,10 @@ type ListIssueChatUpdatesResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListIssueChatUpdatesResponse) GetJSON200() *struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -7821,9 +7833,10 @@ type ListChatThreadsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -7839,9 +7852,10 @@ type ListChatThreadsResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListChatThreadsResponse) GetJSON200() *struct {
-	// After Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
-	After   string       `json:"after"`
 	Threads []ChatThread `json:"threads"`
+
+	// UpdatesCursor Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -8158,9 +8172,10 @@ type ListChatUpdatesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-		After   string       `json:"after"`
 		Updates []ChatUpdate `json:"updates"`
+
+		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -8174,9 +8189,10 @@ type ListChatUpdatesResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListChatUpdatesResponse) GetJSON200() *struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -8508,9 +8524,10 @@ type ListRepositoryConversationThreadsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
-		After   string       `json:"after"`
 		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -8528,9 +8545,10 @@ type ListRepositoryConversationThreadsResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListRepositoryConversationThreadsResponse) GetJSON200() *struct {
-	// After Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
-	After   string       `json:"after"`
 	Threads []ChatThread `json:"threads"`
+
+	// UpdatesCursor Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -8859,9 +8877,10 @@ type ListRepositoryConversationUpdatesResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-		After   string       `json:"after"`
 		Updates []ChatUpdate `json:"updates"`
+
+		// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
@@ -8877,9 +8896,10 @@ type ListRepositoryConversationUpdatesResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListRepositoryConversationUpdatesResponse) GetJSON200() *struct {
-	// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-	After   string       `json:"after"`
 	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
 } {
 	return r.JSON200
 }
@@ -9347,7 +9367,7 @@ func (c *ClientWithResponses) RecordMyTaskSpendWithResponse(ctx context.Context,
 	return ParseRecordMyTaskSpendResponse(rsp)
 }
 
-// ListAgentConversationThreadsWithResponse A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
+// ListAgentConversationThreadsWithResponse A page of the viewer's own conversation with the agent, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listAgentConversationUpdates after it answers every change the page may lack.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9425,7 +9445,7 @@ func (c *ClientWithResponses) PostAgentConversationMessageWithResponse(ctx conte
 	return ParsePostAgentConversationMessageResponse(rsp)
 }
 
-// ListAgentConversationUpdatesWithResponse The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+// ListAgentConversationUpdatesWithResponse The changes to the viewer's conversation with the agent after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9516,7 +9536,7 @@ func (c *ClientWithResponses) GetArtifactVersionWithResponse(ctx context.Context
 	return ParseGetArtifactVersionResponse(rsp)
 }
 
-// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its after is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
+// ListOrganizationConversationThreadsWithResponse A page of the viewer's own conversation about the organization, which only they read: its threads newest first, each with its messages in the order they were posted; takes org.read. Its updatesCursor is where the conversation's updates stood when the page was read: listOrganizationConversationUpdates after it answers every change the page may lack.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9594,7 +9614,7 @@ func (c *ClientWithResponses) PostOrganizationConversationMessageWithResponse(ct
 	return ParsePostOrganizationConversationMessageResponse(rsp)
 }
 
-// ListOrganizationConversationUpdatesWithResponse The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+// ListOrganizationConversationUpdatesWithResponse The changes to the viewer's conversation about the organization after a cursor, in order, each with its thread and message as they are now; takes org.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9607,7 +9627,7 @@ func (c *ClientWithResponses) ListOrganizationConversationUpdatesWithResponse(ct
 	return ParseListOrganizationConversationUpdatesResponse(rsp)
 }
 
-// ListIssueChatThreadsWithResponse A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its after is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
+// ListIssueChatThreadsWithResponse A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9685,7 +9705,7 @@ func (c *ClientWithResponses) PostIssueChatMessageWithResponse(ctx context.Conte
 	return ParsePostIssueChatMessageResponse(rsp)
 }
 
-// ListIssueChatUpdatesWithResponse The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+// ListIssueChatUpdatesWithResponse The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now; takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9737,7 +9757,7 @@ func (c *ClientWithResponses) GetBlobWithResponse(ctx context.Context, org Org, 
 	return ParseGetBlobResponse(rsp)
 }
 
-// ListChatThreadsWithResponse A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
+// ListChatThreadsWithResponse A page of the branch's chat, its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it answers every change the page may lack.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9815,7 +9835,7 @@ func (c *ClientWithResponses) PostChatMessageWithResponse(ctx context.Context, o
 	return ParsePostChatMessageResponse(rsp)
 }
 
-// ListChatUpdatesWithResponse The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+// ListChatUpdatesWithResponse The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9880,7 +9900,7 @@ func (c *ClientWithResponses) SubmitReviewWithResponse(ctx context.Context, org 
 	return ParseSubmitReviewResponse(rsp)
 }
 
-// ListRepositoryConversationThreadsWithResponse A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its after is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
+// ListRepositoryConversationThreadsWithResponse A page of the viewer's own conversation about the repository, which only they read: its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the conversation's updates stood when the page was read: listRepositoryConversationUpdates after it answers every change the page may lack.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -9958,7 +9978,7 @@ func (c *ClientWithResponses) PostRepositoryConversationMessageWithResponse(ctx 
 	return ParsePostRepositoryConversationMessageResponse(rsp)
 }
 
-// ListRepositoryConversationUpdatesWithResponse The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's after. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
+// ListRepositoryConversationUpdatesWithResponse The changes to the viewer's conversation about the repository after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the conversation by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the conversation as it is.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -10160,9 +10180,10 @@ func ParseListAgentConversationThreadsResponse(rsp *http.Response) (*ListAgentCo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
-			After   string       `json:"after"`
 			Threads []ChatThread `json:"threads"`
+
+			// UpdatesCursor Where the conversation's updates stood when the page was read, as listAgentConversationUpdates takes it. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -10494,9 +10515,10 @@ func ParseListAgentConversationUpdatesResponse(rsp *http.Response) (*ListAgentCo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-			After   string       `json:"after"`
 			Updates []ChatUpdate `json:"updates"`
+
+			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -10943,9 +10965,10 @@ func ParseListOrganizationConversationThreadsResponse(rsp *http.Response) (*List
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
-			After   string       `json:"after"`
 			Threads []ChatThread `json:"threads"`
+
+			// UpdatesCursor Where the conversation's updates stood when the page was read, as listOrganizationConversationUpdates takes it. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -11277,9 +11300,10 @@ func ParseListOrganizationConversationUpdatesResponse(rsp *http.Response) (*List
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-			After   string       `json:"after"`
 			Updates []ChatUpdate `json:"updates"`
+
+			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -11342,9 +11366,10 @@ func ParseListIssueChatThreadsResponse(rsp *http.Response) (*ListIssueChatThread
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
-			After   string       `json:"after"`
 			Threads []ChatThread `json:"threads"`
+
+			// UpdatesCursor Where the chat's updates stood when the page was read, as listIssueChatUpdates takes it. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -11676,9 +11701,10 @@ func ParseListIssueChatUpdatesResponse(rsp *http.Response) (*ListIssueChatUpdate
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-			After   string       `json:"after"`
 			Updates []ChatUpdate `json:"updates"`
+
+			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -11940,9 +11966,10 @@ func ParseListChatThreadsResponse(rsp *http.Response) (*ListChatThreadsResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
-			After   string       `json:"after"`
 			Threads []ChatThread `json:"threads"`
+
+			// UpdatesCursor Where the chat's updates stood when the page was read, as listChatUpdates takes it. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -12260,9 +12287,10 @@ func ParseListChatUpdatesResponse(rsp *http.Response) (*ListChatUpdatesResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-			After   string       `json:"after"`
 			Updates []ChatUpdate `json:"updates"`
+
+			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -12575,9 +12603,10 @@ func ParseListRepositoryConversationThreadsResponse(rsp *http.Response) (*ListRe
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
-			After   string       `json:"after"`
 			Threads []ChatThread `json:"threads"`
+
+			// UpdatesCursor Where the conversation's updates stood when the page was read, as listRepositoryConversationUpdates takes it. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -12909,9 +12938,10 @@ func ParseListRepositoryConversationUpdatesResponse(rsp *http.Response) (*ListRe
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			// After Where the next read starts, after the last update; the request's after when there is none. Opaque.
-			After   string       `json:"after"`
 			Updates []ChatUpdate `json:"updates"`
+
+			// UpdatesCursor Where the next read starts, after the last update; the request's after when there is none. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err

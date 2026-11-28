@@ -80,7 +80,7 @@ func TestListIssuesAPI(t *testing.T) {
 					list[1].Repository.Slug != "website" || list[0].DescriptionHtml != nil || list[0].Branch != nil {
 					t.Errorf("issues = %s", body)
 				}
-				if got.Counts != (IssueCounts{Open: 2, Closed: 1}) {
+				if got.Counts != (IssueCounts{OpenCount: 2, ClosedCount: 1}) {
 					t.Errorf("counts = %+v, want 2 open and 1 closed", got.Counts)
 				}
 			}},
@@ -110,7 +110,7 @@ func TestListIssuesAPI(t *testing.T) {
 					Issues []Issue
 					Counts IssueCounts
 				}](t, body)
-				if len(got.Issues) != 1 || got.Issues[0].Identifier != "ACME-2" || got.Counts != (IssueCounts{Open: 2, Closed: 1}) {
+				if len(got.Issues) != 1 || got.Issues[0].Identifier != "ACME-2" || got.Counts != (IssueCounts{OpenCount: 2, ClosedCount: 1}) {
 					t.Errorf("issues = %s", body)
 				}
 			}},
@@ -313,9 +313,9 @@ func TestIssueListsTagged(t *testing.T) {
 		t.Run(list, func(t *testing.T) {
 			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
-			wait := "&wait="
+			wait := "&waitSeconds="
 			if !strings.Contains(list, "?") {
-				wait = "?wait="
+				wait = "?waitSeconds="
 			}
 			runOrgCases(t, []orgCase{
 				{name: "tagged", viewer: withIssues(olivia), method: "GET", path: fixed(list), wantStatus: 200, wantTag: `"`},
@@ -336,7 +336,7 @@ func TestIssueListsTagged(t *testing.T) {
 
 func TestIssueWaitGone(t *testing.T) {
 	runOrgCases(t, []orgCase{
-		{name: "an issue there isn't", viewer: withIssues(olivia), method: "GET", path: fixed("/v1/orgs/acme/issues/9?wait=1"),
+		{name: "an issue there isn't", viewer: withIssues(olivia), method: "GET", path: fixed("/v1/orgs/acme/issues/9?waitSeconds=1"),
 			header: http.Header{"If-None-Match": {`"1-ACME"`}}, wantStatus: 404, wantCode: "issue.not_found"},
 	})
 }
@@ -427,7 +427,7 @@ func waitThrough(t *testing.T, f *orgFixture, viewer *auth.Authentication, path 
 	t.Helper()
 	tag := http.Header{"If-None-Match": {f.callWith(viewer, "GET", path, "", nil).Header().Get("Etag")}}
 	answered := make(chan *httptest.ResponseRecorder, 1)
-	go func() { answered <- f.callWith(viewer, "GET", path+"?wait=15", "", tag) }()
+	go func() { answered <- f.callWith(viewer, "GET", path+"?waitSeconds=15", "", tag) }()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	for notifier.Watching(id) < 2 && ctx.Err() == nil {

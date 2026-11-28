@@ -54,7 +54,7 @@ func (a api) GetMyTask(ctx context.Context, _ GetMyTaskRequestObject) (GetMyTask
 	if err != nil {
 		return nil, fail(err, "task")
 	}
-	out := GetMyTask200JSONResponse{Organization: w.OrgSlug, Task: task(w.Task), AgentInstructions: w.AgentInstructions, AgentEmail: w.AgentEmail}
+	out := GetMyTask200JSONResponse{OrganizationSlug: w.OrgSlug, Task: task(w.Task), AgentInstructions: w.AgentInstructions, AgentEmail: w.AgentEmail}
 	if w.IssueNumber != 0 {
 		out.IssueNumber, out.IssueKey = &w.IssueNumber, &w.IssueKey
 	}

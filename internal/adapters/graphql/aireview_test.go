@@ -19,12 +19,12 @@ func reviewerOff(err error, viewer func(f *orgFixture) *auth.Authentication) fun
 func TestRequestReviewMutation(t *testing.T) {
 	request := func(branch string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { requestReview(repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `") { task state reason } }`
+			return `mutation { requestReview(repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `") { taskNumber state reason } }`
 		}
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a Developer asks for another review", viewer: maxHolding(auth.RoleDeveloper), document: request("feature"),
-			want: []string{`"requestReview":{"task":1,"state":"QUEUED","reason":null}`}},
+			want: []string{`"requestReview":{"taskNumber":1,"state":"QUEUED","reason":null}`}},
 		{name: "a branch whose name holds a slash", viewer: olivia, document: request("feature/login"), want: []string{`"state":"QUEUED"`}},
 		{name: "a Reader may not", viewer: maxHolding(auth.RoleReader), document: request("feature"), wantCode: forbidden},
 		{name: "a branch the repository doesn't have", viewer: olivia, document: request("gone"), wantCode: notFound, wantReason: "branch.not_found"},
@@ -41,10 +41,10 @@ func TestBranchAIReview(t *testing.T) {
 		})
 		return &f.olivia
 	}
-	document := fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { aiReview { task state reason } } } } }`)
+	document := fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "feature") { aiReview { taskNumber state reason } } } } }`)
 	runOrgCases(t, []orgCase{
 		{name: "a branch shows its AI review", viewer: failed, document: document,
-			want: []string{`"aiReview":{"task":7,"state":"WAITING","reason":"Pushed from outside the organization."}`}},
+			want: []string{`"aiReview":{"taskNumber":7,"state":"WAITING","reason":"Pushed from outside the organization."}`}},
 		{name: "a branch without one", viewer: olivia, document: document, want: []string{`"aiReview":null`}},
 	})
 }
@@ -64,10 +64,10 @@ func TestBranchAICheck(t *testing.T) {
 		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { branch(name: "` + name + `") { ` + fields + ` } } } }`)
 	}
 	runOrgCases(t, []orgCase{
-		{name: "the AI reviewer's checks", viewer: cancelled, document: branch("feature", "checks { kind ai reason count met }"),
-			want: []string{`"checks":[{"kind":"AI","ai":"CANCELLED","reason":"A newer push to the branch superseded it.","count":null,"met":false},` +
-				`{"kind":"AI","ai":"APPROVED","reason":null,"count":null,"met":true}]`}},
-		{name: "main requires the AI reviewer's approval", viewer: cancelled, document: branch("main", "requirements { reviews { approvals ai } }"),
-			want: []string{`"reviews":{"approvals":0,"ai":true}`}},
+		{name: "the AI reviewer's checks", viewer: cancelled, document: branch("feature", "checks { kind aiState reason count met }"),
+			want: []string{`"checks":[{"kind":"AI","aiState":"CANCELLED","reason":"A newer push to the branch superseded it.","count":null,"met":false},` +
+				`{"kind":"AI","aiState":"APPROVED","reason":null,"count":null,"met":true}]`}},
+		{name: "main requires the AI reviewer's approval", viewer: cancelled, document: branch("main", "requirements { reviews { approvals requiresAiReview } }"),
+			want: []string{`"reviews":{"approvals":0,"requiresAiReview":true}`}},
 	})
 }

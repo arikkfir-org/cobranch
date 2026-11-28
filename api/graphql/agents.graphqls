@@ -37,7 +37,7 @@ type OrganizationSpend {
 
 "What one of an organization's agents spent in a month, with the model it runs on and the cap it puts on each task now."
 type AgentSpend {
-  agent: CommitPrincipal!
+  agent: PrincipalRef!
   "The model provider it runs on; null while it runs on none."
   provider: String
   "The model it runs on; null while it runs on none."
@@ -51,16 +51,16 @@ type AgentSpend {
   "Those of them still queued, running or waiting."
   active: Int!
   "What its calls in the month cost."
-  spent: String!
+  spentUsd: String!
   "The task of its queued in the month that spent most in all, of those the viewer sees; null for none."
-  costliest: TaskCost
+  costliestTask: TaskCost
 }
 
 "A task and what it spent in all."
 type TaskCost {
   number: Int!
   title: String!
-  spent: String!
+  spentUsd: String!
 }
 
 "What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote."
@@ -70,7 +70,7 @@ type ModelSpend {
   tasks: Int!
   inputTokens: Int64!
   outputTokens: Int64!
-  spent: String!
+  spentUsd: String!
 }
 
 "A model provider an organization added, one the installation knows, with the organization's own secret that holds its API key. An agent on one of its models must read that secret for its tasks to run."
@@ -84,7 +84,7 @@ type ModelProvider {
   "Whether it lost its secret, so that the tasks of agents on it can't run until an admin names another."
   broken: Boolean!
   "Who added it; null once they are gone."
-  createdBy: CommitPrincipal
+  createdBy: PrincipalRef
   createdAt: Time!
   updatedAt: Time!
   "Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile."
@@ -103,9 +103,9 @@ type Model {
   "Whether a new agent starts on it; the organization has at most one."
   default: Boolean!
   "The agents that run on it, by name."
-  agents: [CommitPrincipal!]!
+  agents: [PrincipalRef!]!
   "Who added it; null for one Cobranch added for the agents already on it, and once its adder is gone."
-  createdBy: CommitPrincipal
+  createdBy: PrincipalRef
   createdAt: Time!
   updatedAt: Time!
   "Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile."
@@ -129,7 +129,7 @@ type Agent {
   "Whether Cobranch made it for the organization; it is never deleted."
   builtIn: Boolean!
   "Who created it; null for a built-in agent, and once its creator is gone."
-  createdBy: CommitPrincipal
+  createdBy: PrincipalRef
   createdAt: Time!
   updatedAt: Time!
   "Counts its changes from 1: a change names it as expectedVersion to refuse one made meanwhile."
@@ -191,13 +191,13 @@ type Task {
   organizationId: ID!
   "Counts the organization's tasks from 1."
   number: Int!
-  agent: CommitPrincipal!
+  agent: PrincipalRef!
   "What it is for: assigned for a task a principal assigned, chat for one a message asked for in a branch's chat or a private conversation, issue_chat for one asked in an issue's, and job for a run of a job that names its agent."
   kind: String!
   "Whether its assigner asked for it in their private conversation. To anyone else such a task shows only its number, agent, kind, state and times, which place it in its agent's queue: its title, instructions, reason and summary are empty and nothing says who assigned it or where it works."
   private: Boolean!
   "Its assigner, whose permissions cap it; null once they are gone, when it may do nothing."
-  assignedBy: CommitPrincipal
+  assignedBy: PrincipalRef
   title: String!
   "Its instructions, in Markdown."
   instructions: String!
@@ -218,7 +218,7 @@ type Task {
   reason: String!
   "What the agent said it did, once it ended."
   summary: String!
-  cancelledBy: CommitPrincipal
+  cancelledBy: PrincipalRef
   createdAt: Time!
   "When it started; null until it does."
   startedAt: Time
@@ -227,7 +227,7 @@ type Task {
   "Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile."
   version: Int!
   "What it spent so far, at its organization's prices, in US dollars such as 0.42."
-  spent: String!
+  spentUsd: String!
   "The tokens its model read so far."
   inputTokens: Int64!
   "The tokens its model wrote so far."
@@ -240,7 +240,7 @@ type Task {
 
 "The task a task token works, the slug of its organization, which the harness's calls name, its agent's standing instructions, which the task starts from, and email, which its commits carry, and the issue or the private conversation whose chat it talks in."
 type MyTask {
-  organization: String!
+  organizationSlug: String!
   task: Task!
   "The standing instructions, in Markdown, of the task's agent; empty for none."
   agentInstructions: String!
@@ -341,7 +341,7 @@ input TaskUsageInput {
 "What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that."
 type TaskSpend {
   "In US dollars, at its organization's prices, such as 0.42."
-  spent: String!
+  spentUsd: String!
   inputTokens: Int64!
   outputTokens: Int64!
   "The most it may spend, in US dollars; null for none."

@@ -491,7 +491,7 @@ const plannedFile = `delivery:
       url: https://shop.example.com
     previews:
       branches: ["feature/**"]
-      cluster: %s
+      clusterSecretId: %s
       namespace: shop-${branch.slug}
       url: https://${branch.slug}.${repository}.${organization}.example.com
   roots:

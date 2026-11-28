@@ -31,7 +31,7 @@ func TestAPIKeysAPI(t *testing.T) {
 		{name: "make a key", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIds":["` + member + `"]}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[ApiKeyCreated](t, body)
-				if got.ApiKey.Name != "Deploy" || got.ApiKey.OrgId != f.acme.ID || got.ApiKey.CreatedBy == nil || len(got.ApiKey.Roles) != 1 || got.ApiKey.Roles[0].Name != "Member" ||
+				if got.ApiKey.Name != "Deploy" || got.ApiKey.OrgId != f.acme.ID || got.ApiKey.CreatedById == nil || len(got.ApiKey.Roles) != 1 || got.ApiKey.Roles[0].Name != "Member" ||
 					len(got.ApiKey.Secrets) != 1 || got.ApiKey.Secrets[0].ExpiresAt == nil || !strings.HasPrefix(got.Secret, "cbk_") || got.ApiKey.Secrets[0].Hint != got.Secret[len(got.Secret)-4:] {
 					t.Errorf("created = %s", body)
 				}

@@ -24,8 +24,8 @@ func (c *API) RecordSpend(ctx context.Context, u agents.Usage) (agents.Spend, er
 	}
 	s := resp.JSON200
 	out := agents.Spend{InputTokens: s.InputTokens, OutputTokens: s.OutputTokens, Ended: s.Ended}
-	if out.Spent, err = agents.ParseUSD(s.Spent); err != nil {
-		return agents.Spend{}, fmt.Errorf("reading what the task spent, %q: %w", s.Spent, err)
+	if out.Spent, err = agents.ParseUSD(s.SpentUsd); err != nil {
+		return agents.Spend{}, fmt.Errorf("reading what the task spent, %q: %w", s.SpentUsd, err)
 	}
 	if s.Cap != nil {
 		if out.Cap, err = agents.ParseUSD(*s.Cap); err != nil {

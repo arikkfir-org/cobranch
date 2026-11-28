@@ -359,7 +359,7 @@ func TestDeliveryStoreNamespaceLabels(t *testing.T) {
 	f := newDeliveryFixture(t)
 	ctx := context.Background()
 	file := func(level string) string {
-		return "delivery:\n  targets:\n    production:\n      branches: [main]\n      cluster: 0190a3a5-1111-7000-8000-000000000001\n" +
+		return "delivery:\n  targets:\n    production:\n      branches: [main]\n      clusterSecretId: 0190a3a5-1111-7000-8000-000000000001\n" +
 			"      namespace: shop\n      namespaceLabels:\n        pod-security.kubernetes.io/enforce: " + level + "\n"
 	}
 	steps := []struct {

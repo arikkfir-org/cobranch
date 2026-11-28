@@ -43,7 +43,7 @@ type Run {
   "Counts the repository's runs from 1."
   number: Int!
   "The job's principal, named as the job."
-  job: CommitPrincipal!
+  job: PrincipalRef!
   sha: String!
   "The branch or tag it runs on, in full."
   ref: String!
@@ -58,12 +58,12 @@ type Run {
   "The job as it was declared when the run was queued."
   definition: Job!
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, and until its task is assigned."
-  task: Int
+  taskNumber: Int
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise."
   reason: String!
   "Who started it from WAITING, or re-ran it; null for any other run."
-  startedBy: CommitPrincipal
+  startedBy: PrincipalRef
   "Who caused it, with their kind: who started or re-ran it, or else who pushed, annotated, reviewed or posted the event that queued it, such as a person, an agent, a job or an API key; null for a schedule's run, or once they are gone."
   causedBy: Actor
   queuedAt: Time!
@@ -147,7 +147,7 @@ type RunTrigger {
   "The annotation's status, or the review's state; empty for any other."
   state: String!
   "Who caused it: the pusher, the annotation's or the review's principal, the poster or the starter; null for a schedule."
-  actor: ID
+  actorId: ID
   "The push that caused it, for a push or a tag."
   push: ID
   "What a posted event carries; null for any other."

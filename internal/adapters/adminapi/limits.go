@@ -77,8 +77,8 @@ func (a api) ChangeOrganizationLimits(ctx context.Context, req ChangeOrganizatio
 func organizationLimits(l admin.OrganizationLimits) OrganizationLimits {
 	applies := l.Applies()
 	out := OrganizationLimits{OrgId: l.ID, Slug: l.Slug, Name: l.Name,
-		Repositories: OrganizationLimit{Own: l.Own.Repositories, Installation: l.Installation.RepositoriesPerOrganization, Applies: applies.RepositoriesPerOrganization},
-		GitData:      OrganizationLimit{Own: l.Own.GitData, Installation: l.Installation.GitDataPerOrganization, Applies: applies.GitDataPerOrganization}}
+		Repositories: OrganizationLimit{Own: l.Own.Repositories, Installation: l.Installation.RepositoriesPerOrganization, Effective: applies.RepositoriesPerOrganization},
+		GitData:      OrganizationLimit{Own: l.Own.GitData, Installation: l.Installation.GitDataPerOrganization, Effective: applies.GitDataPerOrganization}}
 	if l.Own.Version > 0 {
 		at := l.Own.UpdatedAt
 		out.UpdatedAt = &at

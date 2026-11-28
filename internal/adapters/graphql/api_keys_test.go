@@ -19,8 +19,8 @@ func TestAPIKeyMutations(t *testing.T) {
 	member := auth.RoleMember.String()
 	runOrgCases(t, []orgCase{
 		{name: "make a key", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { createApiKey(organizationId: "` + f.acme.ID.String() + `", input: {name: "Deploy", roleIds: ["` + member + `"]}) { apiKey { name createdBy roles { name } secrets { hint expiresAt } } secret } }`
-		}, want: []string{`"name":"Deploy","createdBy":"`, `"roles":[{"name":"Member"}]`, `"secret":"cbk_`}},
+			return `mutation { createApiKey(organizationId: "` + f.acme.ID.String() + `", input: {name: "Deploy", roleIds: ["` + member + `"]}) { apiKey { name createdById roles { name } secrets { hint expiresAt } } secret } }`
+		}, want: []string{`"name":"Deploy","createdById":"`, `"roles":[{"name":"Member"}]`, `"secret":"cbk_`}},
 		{name: "make a key that never expires", viewer: olivia, document: func(f *orgFixture) string {
 			return `mutation { createApiKey(organizationId: "` + f.acme.ID.String() + `", input: {name: "Deploy", roleIds: ["` + member + `"], neverExpires: true}) { apiKey { secrets { expiresAt } } } }`
 		}, want: []string{`"secrets":[{"expiresAt":null}]`}},

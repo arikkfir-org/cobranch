@@ -31,14 +31,14 @@ func repository(r repos.Repository) *Repository {
 		CreatedAt: r.CreatedAt}
 	if r.CreatedBy != uuid.Nil {
 		id := r.CreatedBy.String()
-		out.CreatedBy = &id
+		out.CreatedByID = &id
 	}
 	return out
 }
 
 // repositorySummary is s as the API shows it.
 func repositorySummary(s repos.Summary) *RepositorySummary {
-	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, Main: MainStatus(strings.ToUpper(string(s.Main)))}
+	out := &RepositorySummary{OpenBranches: s.OpenBranches, ReadyBranches: s.ReadyBranches, MainStatus: MainStatus(strings.ToUpper(string(s.Main)))}
 	if !s.LastPushAt.IsZero() {
 		at := s.LastPushAt.UTC()
 		out.LastPushAt = &at

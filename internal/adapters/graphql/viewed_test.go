@@ -14,12 +14,12 @@ func markedOnFeature(f *orgFixture) {
 
 func TestViewedFilesQuery(t *testing.T) {
 	viewed := func(branch string) func(*orgFixture) string {
-		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { viewedFiles(branch: "` + branch + `") { tag files { path object viewedAt } } } } }`)
+		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { viewedFiles(branch: "` + branch + `") { etag files { path object viewedAt } } } } }`)
 	}
 	tag := code.ViewedTag([]code.ViewedFile{{Path: "a.go", Object: shaOf("a"), ViewedAt: now}, {Path: "gone.go", ViewedAt: now}})
 	runOrgCases(t, []orgCase{
 		{name: "the viewer's marks, by path, with their tag", viewer: oliviaAfter(markedOnFeature), document: viewed("feature"),
-			want: []string{`"viewedFiles":{"tag":"` + tag + `","files":[{"path":"a.go","object":"` + shaOf("a") + `","viewedAt":"2026-10-30T12:00:00Z"},` +
+			want: []string{`"viewedFiles":{"etag":"` + tag + `","files":[{"path":"a.go","object":"` + shaOf("a") + `","viewedAt":"2026-10-30T12:00:00Z"},` +
 				`{"path":"gone.go","object":null,"viewedAt":"2026-10-30T12:00:00Z"}]}`}},
 		{name: "none yet", viewer: olivia, document: viewed("feature"), want: []string{`"files":[]`}},
 		{name: "a branch that doesn't live is null", viewer: olivia, document: viewed("gone"), want: []string{`"viewedFiles":null`}},
@@ -32,7 +32,7 @@ func TestUpdateViewedFilesMutation(t *testing.T) {
 		return func(f *orgFixture) string {
 			args := `repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `", files: ` + files
 			if expected != "" {
-				args += `, expectedTag: "` + expected + `"`
+				args += `, expectedEtag: "` + expected + `"`
 			}
 			return `mutation { updateViewedFiles(` + args + `) { files { path object } } }`
 		}

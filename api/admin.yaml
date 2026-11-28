@@ -359,9 +359,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [items]
+                required: [providers]
                 properties:
-                  items:
+                  providers:
                     type: array
                     items:
                       $ref: "#/components/schemas/Provider"
@@ -614,9 +614,9 @@ components:
     Usage:
       type: object
       description: What an organization takes of what a limit caps, against the limit that applies.
-      required: [used, limit]
+      required: [amount, limit]
       properties:
-        used:
+        amount:
           type: integer
           format: int64
           description: How many it holds, or the bytes it stores.
@@ -777,7 +777,7 @@ components:
     OrganizationLimit:
       type: object
       description: One of an organization's limits, 0 capping nothing; Git data's in bytes.
-      required: [installation, applies]
+      required: [installation, effective]
       properties:
         own:
           type: integer
@@ -787,7 +787,7 @@ components:
           type: integer
           format: int64
           description: The installation's limit.
-        applies:
+        effective:
           type: integer
           format: int64
           description: The limit that applies, its own else the installation's.

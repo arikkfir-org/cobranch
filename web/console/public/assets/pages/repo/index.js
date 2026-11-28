@@ -112,8 +112,8 @@ function branchMeta(b) {
 // clone the repository from.
 export function mergeCard({ org, repo }, main) {
   const r = main.requirements;
-  const requires = r && (r.annotations.length || (r.reviews && r.reviews.ai)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
-    r.reviews && r.reviews.ai ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
+  const requires = r && (r.annotations.length || (r.reviews && r.reviews.requiresAiReview)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
+    r.reviews && r.reviews.requiresAiReview ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
   const reviews = !r || !r.reviews ? "Not required" : (r.reviews.approvals ? plural(r.reviews.approvals, "approval") + ", no" : "No") + " open change requests";
   const url = config.gitUrl ? config.gitUrl + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSshUrl ? config.gitSshUrl + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("section", { class: "card" },
@@ -141,6 +141,6 @@ function environmentsCard(at, root, environments) {
 // while a delivery runs, else Synced or Out of sync.
 function environmentTag(e) {
   const [tone, word] = e.paused ? ["neutral", "Paused"] : e.health === "degraded" ? ["danger", "Degraded"] : e.health === "missing" ? ["danger", "Missing"]
-    : e.latest && ["queued", "rendering", "applying"].includes(e.latest.state) ? ["info", "Syncing"] : e.sync === "synced" ? ["success", "Synced"] : ["neutral", "Out of sync"];
+    : e.latestDelivery && ["queued", "rendering", "applying"].includes(e.latestDelivery.state) ? ["info", "Syncing"] : e.sync === "synced" ? ["success", "Synced"] : ["neutral", "Out of sync"];
   return h("span", { class: "tag tone-" + tone }, word);
 }

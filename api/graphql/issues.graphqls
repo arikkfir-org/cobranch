@@ -39,8 +39,8 @@ type IssuePage {
 
 "How many issues are open and how many closed."
 type IssueCounts {
-  open: Int!
-  closed: Int!
+  openCount: Int!
+  closedCount: Int!
 }
 
 "The live branch linked to an issue last: its repository, by ID and slug, and its name."

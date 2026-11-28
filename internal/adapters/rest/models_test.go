@@ -68,7 +68,7 @@ func TestModelProviders(t *testing.T) {
 		{name: "list", viewer: maxim, method: "GET", path: onProvider(t, fixed(providers)), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[ModelProviderList](t, body)
-				if !slices.Equal(got.Available, []string{"anthropic", "openai"}) || len(got.ModelProviders) != 1 || got.ModelProviders[0].SecretName != nil {
+				if !slices.Equal(got.AvailableProviders, []string{"anthropic", "openai"}) || len(got.ModelProviders) != 1 || got.ModelProviders[0].SecretName != nil {
 					t.Errorf("providers = %s", body)
 				}
 			}},

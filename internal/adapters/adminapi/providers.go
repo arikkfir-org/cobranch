@@ -25,7 +25,7 @@ func (a api) ListProviders(ctx context.Context, _ ListProvidersRequestObject) (L
 	for _, p := range storedProviders {
 		items = append(items, provider(p))
 	}
-	return ListProviders200JSONResponse{Items: items}, nil
+	return ListProviders200JSONResponse{Providers: items}, nil
 }
 
 // GetProvider answers a provider with its ETag, or 304 while If-None-Match names it.

@@ -33,11 +33,11 @@ extend type Mutation {
 type Environment {
   id: ID!
   "The target's principal, named as the target."
-  target: CommitPrincipal!
+  target: PrincipalRef!
   "The branch's short name."
   branch: String!
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
-  cluster: ID
+  clusterSecretId: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
   namespace: String!
@@ -56,7 +56,7 @@ type Environment {
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
   "Its newest delivery; null before one."
-  latest: Delivery
+  latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
   deliveries(first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage!
   createdAt: Time!
@@ -94,7 +94,7 @@ type EnvironmentObject {
   "Why it has its health, as kstatus words it; may be empty."
   message: String!
   "How many of its replicas, pods or completions are ready, as 2/2; null for a kind that counts none."
-  ready: String
+  readiness: String
   "When its cluster created it; null before a health read found it."
   createdAt: Time
   "The number of the delivery whose apply recorded it; null once that delivery is gone."
@@ -107,7 +107,7 @@ type DeliveryTarget {
   "The branch patterns it delivers."
   branches: [String!]!
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
-  cluster: ID
+  clusterSecretId: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
   namespace: String!
@@ -163,7 +163,7 @@ type Delivery {
   "Why it waits, failed or was cancelled; empty otherwise."
   reason: String!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
-  startedBy: CommitPrincipal
+  startedBy: PrincipalRef
   queuedAt: Time!
   startedAt: Time
   endedAt: Time

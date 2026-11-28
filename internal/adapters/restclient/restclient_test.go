@@ -52,7 +52,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Header.Get("Authorization") != "Bearer cba_valid":
 		problem(w, http.StatusUnauthorized, "auth.unauthenticated", "The token is not valid.")
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/me/task":
-		answer(w, http.StatusOK, MyTask{Organization: "acme", AgentInstructions: "Be brief.", AgentEmail: "scout@agents.example", IssueNumber: ptr(int64(12)), IssueKey: ptr("ACME"),
+		answer(w, http.StatusOK, MyTask{OrganizationSlug: "acme", AgentInstructions: "Be brief.", AgentEmail: "scout@agents.example", IssueNumber: ptr(int64(12)), IssueKey: ptr("ACME"),
 			Task: Task{Number: 7, Title: "Sweep", State: "running", Agent: Principal{Id: agentID, DisplayName: "Scout"},
 				AssignedBy: &Principal{Id: assignerID, DisplayName: "Olivia"}, RepositorySlug: ptr("website"), Branch: ptr("tidy"),
 				Sha: ptr("0123456789abcdef0123456789abcdef01234567"), CreatedAt: time.Unix(10, 0).UTC(), StartedAt: ptr(time.Unix(20, 0).UTC())},
@@ -236,12 +236,12 @@ func (a *api) chat(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(r.URL.Path, forbiddenID.String()):
 		problem(w, http.StatusForbidden, "auth.forbidden", "You may not post here.")
 	case strings.HasSuffix(r.URL.Path, "/chat") || strings.HasSuffix(r.URL.Path, "/conversation"):
-		answer(w, http.StatusOK, map[string]any{"after": "c1", "threads": []any{}})
-	case strings.HasSuffix(r.URL.Path, "/updates") && r.URL.Query().Get("after") == "gone":
+		answer(w, http.StatusOK, map[string]any{"updatesCursor": "c1", "threads": []any{}})
+	case strings.HasSuffix(r.URL.Path, "/updates") && r.URL.Query().Get("updatesCursor") == "gone":
 		problem(w, http.StatusBadRequest, "chat.cursor_invalid", "That cursor isn't one.")
 	case strings.HasSuffix(r.URL.Path, "/updates"):
 		other := uuid.MustParse("0190f1b2-0000-7000-8000-000000000074")
-		answer(w, http.StatusOK, map[string]any{"after": "c2", "updates": []map[string]any{
+		answer(w, http.StatusOK, map[string]any{"updatesCursor": "c2", "updates": []map[string]any{
 			{"cursor": "u1", "kind": "message.posted", "thread": map[string]any{"id": threadID}},
 			{"cursor": "u2", "kind": "message.posted", "thread": map[string]any{"id": other}},
 			{"cursor": "u3", "kind": "message.edited", "thread": map[string]any{"id": threadID}}}})

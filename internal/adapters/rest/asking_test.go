@@ -39,12 +39,12 @@ func TestAsk(t *testing.T) {
 	const branch = "/v1/orgs/acme/repos/website/branches/feature%2Flogin/chat"
 	steps := []chatStep{
 		{name: "Max asks Scout in a new thread", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads",
-			body: `{"body":"Have a look at the login","ask":"` + scout + `"}`, wantStatus: 201,
+			body: `{"body":"Have a look at the login","askedAgentId":"` + scout + `"}`, wantStatus: 201,
 			want: []string{`"askedTaskNumber":4`, `"askedAgent":{"displayName":"Scout"`, `"askedTaskId":"`}},
 		{name: "the thread's task still runs", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads/{thread}/messages",
-			body: `{"body":"And the signup","ask":"` + scout + `"}`, wantStatus: 400, wantCode: "ask.busy"},
+			body: `{"body":"And the signup","askedAgentId":"` + scout + `"}`, wantStatus: 400, wantCode: "ask.busy"},
 		{name: "no such agent", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads",
-			body: `{"body":"Anyone?","ask":"` + uuid.NewString() + `"}`, wantStatus: 400, wantCode: "ask.invalid"},
+			body: `{"body":"Anyone?","askedAgentId":"` + uuid.NewString() + `"}`, wantStatus: 400, wantCode: "ask.invalid"},
 		{name: "a reply that asks nobody", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads/{thread}/messages",
 			body: `{"body":"Thanks"}`, wantStatus: 201, want: []string{`"body":"Thanks"`}},
 	}

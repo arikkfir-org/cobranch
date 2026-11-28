@@ -23,12 +23,12 @@ func TestFollowedListsTagged(t *testing.T) {
 				{name: "tagged", viewer: olivia, method: "GET", path: fixed(list), wantStatus: 200, wantTag: `"`},
 				{name: "still the list the caller holds", viewer: olivia, method: "GET", path: fixed(list), wantStatus: 304, wantTag: `"`,
 					headerFor: held(olivia, fixed(list))},
-				{name: "a wait that sees no change", viewer: olivia, method: "GET", path: fixed(list + "?wait=1"), wantStatus: 304, wantTag: `"`,
+				{name: "a wait that sees no change", viewer: olivia, method: "GET", path: fixed(list + "?waitSeconds=1"), wantStatus: 304, wantTag: `"`,
 					headerFor: held(olivia, fixed(list))},
-				{name: "another list", viewer: olivia, method: "GET", path: fixed(list + "?wait=15"), header: stale, wantStatus: 200, wantTag: `"`},
-				{name: "a wait without a tag answers at once", viewer: olivia, method: "GET", path: fixed(list + "?wait=15"), wantStatus: 200},
-				{name: "a wait past 15 seconds", viewer: olivia, method: "GET", path: fixed(list + "?wait=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
-				{name: "a wait as an outsider", viewer: nia, method: "GET", path: fixed(list + "?wait=1"), header: stale, wantStatus: 404, wantCode: "organization.not_found"},
+				{name: "another list", viewer: olivia, method: "GET", path: fixed(list + "?waitSeconds=15"), header: stale, wantStatus: 200, wantTag: `"`},
+				{name: "a wait without a tag answers at once", viewer: olivia, method: "GET", path: fixed(list + "?waitSeconds=15"), wantStatus: 200},
+				{name: "a wait past 15 seconds", viewer: olivia, method: "GET", path: fixed(list + "?waitSeconds=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
+				{name: "a wait as an outsider", viewer: nia, method: "GET", path: fixed(list + "?waitSeconds=1"), header: stale, wantStatus: 404, wantCode: "organization.not_found"},
 			})
 		})
 	}

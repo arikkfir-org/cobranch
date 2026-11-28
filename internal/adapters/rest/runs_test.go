@@ -132,14 +132,14 @@ func TestRunAPI(t *testing.T) {
 		{name: "an agent's run, with its task", viewer: withAgentRun(maxReading), method: http.MethodGet, path: fixed(runsPath + "/4"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				r := decode[Run](t, body)
-				if r.Task == nil || *r.Task != 12 || r.Definition.Kind != "agent" || r.Definition.Agent == nil || r.Definition.Agent.Name != "checker" ||
+				if r.TaskNumber == nil || *r.TaskNumber != 12 || r.Definition.Kind != "agent" || r.Definition.Agent == nil || r.Definition.Agent.Name != "checker" ||
 					r.Definition.Agent.Instructions == nil || *r.Definition.Agent.Instructions != "Check the links." {
 					t.Errorf("run = %s, want ai/check's, task 12", body)
 				}
 			}},
 		{name: "a script's run names no task", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if r := decode[Run](t, body); r.Task != nil || r.Definition.Agent != nil {
+				if r := decode[Run](t, body); r.TaskNumber != nil || r.Definition.Agent != nil {
 					t.Errorf("run = %s, want no task and no agent", body)
 				}
 			}},

@@ -113,7 +113,7 @@ function branchTabBar({ path, at }, b, shownTab) {
     const tab = h("a", { class: "tab", href: at.branchPage(b.name, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label);
     const count = (n) => n && tab.append(h("span", { class: "tab-count" }, n));
     // A count that fails to arrive leaves the tab without one.
-    if (t === "changes") api("GET", path + "/branches/" + encodeURIComponent(b.name) + "/diff-counts").then((c) => count(c.files), () => {});
+    if (t === "changes") api("GET", path + "/branches/" + encodeURIComponent(b.name) + "/diff-counts").then((c) => count(c.fileCount), () => {});
     if (t === "jobs") api("GET", path + "/runs?" + new URLSearchParams({ sha: b.head, limit: "1" })).then((page) => count(page.total), () => {});
     return tab;
   }));
@@ -220,8 +220,8 @@ function checkRows({ org }, b, required) {
   if (requested.length) rows.push(checkRow("circle-alert", "warning", "No open change requests", requested.map((c) => c.name).join(", ") + " requested changes"));
   else if (required && required.reviews) rows.push(checkRow("circle-check", "success", "No open change requests", "None" + on));
   for (const c of of("ai")) {
-    const s = aiCheckStates[c.ai] || aiCheckStates.unreviewed;
-    const task = b.aiReview ? h("a", { href: base + org.slug + "/tasks/" + b.aiReview.task, "data-nav": "" }, "task #" + b.aiReview.task) : null;
+    const s = aiCheckStates[c.aiState] || aiCheckStates.unreviewed;
+    const task = b.aiReview ? h("a", { href: base + org.slug + "/tasks/" + b.aiReview.taskNumber, "data-nav": "" }, "task #" + b.aiReview.taskNumber) : null;
     rows.push(checkRow(s.icon, s.tone, "The AI reviewer approves", [s.word + (s.head ? on : ""), c.reason ? ": " + c.reason : "", task ? [" · ", task] : null]));
   }
   for (const c of of("up_to_date")) rows.push(checkRow(...met(c), ["Up to date with ", h("code", {}, b.base)], plural(c.count, "commit") + " behind"));
@@ -241,9 +241,9 @@ const checkRow = (iconName, tone, label, detail) => h("li", { class: "check-row"
 function whyNot(b) {
   if (b.status === "processing") {
     const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
-    const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.ai] && aiCheckStates[c.ai].pending);
+    const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
     if (running) return running.name + " is " + annotationStatuses[running.status].word.toLowerCase() + " on " + shortSha(b.head) + ".";
-    return reviewing ? "The AI reviewer's review of " + shortSha(b.head) + ": " + aiCheckStates[reviewing.ai].word.toLowerCase() + "."
+    return reviewing ? "The AI reviewer's review of " + shortSha(b.head) + ": " + aiCheckStates[reviewing.aiState].word.toLowerCase() + "."
       : "Cobranch is processing the push that last moved it.";
   }
   const c = b.checks.find((c) => !c.met);
@@ -253,7 +253,7 @@ function whyNot(b) {
   if (c.kind === "approvals") return b.base + " requires " + plural(c.required, "approval") + " of its head, and it has " + (c.count || "none") + ".";
   if (c.kind === "changes_requested") return c.name + " requested changes on " + shortSha(b.head) + ".";
   if (c.kind === "ai") {
-    const s = aiCheckStates[c.ai] || aiCheckStates.unreviewed;
+    const s = aiCheckStates[c.aiState] || aiCheckStates.unreviewed;
     return s.why + (c.reason || "");
   }
   return "It is " + plural(c.count, "commit") + " behind " + b.base + ": bring it up to date.";

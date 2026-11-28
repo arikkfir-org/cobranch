@@ -68,7 +68,7 @@ func (c *API) Work(ctx context.Context) (agents.Work, error) {
 		return agents.Work{}, refused("asking which task the token works", resp.StatusCode(), resp.Body)
 	}
 	my := resp.JSON200
-	w := agents.Work{Task: task(my.Task), OrgSlug: my.Organization, AgentInstructions: my.AgentInstructions, AgentEmail: my.AgentEmail,
+	w := agents.Work{Task: task(my.Task), OrgSlug: my.OrganizationSlug, AgentInstructions: my.AgentInstructions, AgentEmail: my.AgentEmail,
 		IssueNumber: deref(my.IssueNumber, 0), IssueKey: deref(my.IssueKey, "")}
 	if c := my.Conversation; c != nil {
 		w.Conversation = &agents.Conversation{RepoSlug: deref(c.RepositorySlug, ""), AgentID: deref(c.AgentId, uuid.Nil)}

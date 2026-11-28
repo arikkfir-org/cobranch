@@ -45,16 +45,16 @@ delivery:
   targets:                                    # read from main only
     production:
       branches: [main]
-      cluster: 0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90   # a secret holding a kubeconfig
+      clusterSecretId: 0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90   # a secret holding a kubeconfig
       namespace: acme-api
     staging:
       branches: [main]
-      cluster: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63
+      clusterSecretId: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63
       namespace: acme-api-staging
       namespaceLabels:                        # on the namespace Cobranch makes there
         pod-security.kubernetes.io/enforce: restricted
     preview:
-      branches: ["feature/**", "fix/**"]      # no cluster: this installation's own
+      branches: ["feature/**", "fix/**"]      # no clusterSecretId: this installation's own
       namespace: acme-api-${branch.slug}
       url: https://${branch.slug}.preview.example.com   # where its environments answer
   roots:                                      # read from the delivered branch's tip
@@ -83,14 +83,14 @@ The Git server records each tip’s parsed file in the push’s transaction
   becomes part of the target's principal, its annotation and often a namespace.
 - **`branches`** takes the patterns jobs' `branches` take: `*` within a segment, `**` across them. A branch may match
   several targets, and gets an environment in each.
-- **`cluster`** is a secret's ID, the secret holding a kubeconfig with one context ([Other clusters](#other-clusters)).
+- **`clusterSecretId`** is a secret's ID, the secret holding a kubeconfig with one context ([Other clusters](#other-clusters)).
   Without it, the target is this installation's own cluster ([This installation's
   cluster](#this-installations-cluster)).
 - **`namespace`** is required, and renders to a DNS label: an environment owns exactly one namespace.
 - **`url`** is optional: where the target's environments answer, an `http` or `https` address, which the Console shows
   and opens. Cobranch routes nothing to it; the render's own ingress does. It takes the variables but the commit's, since
   an environment keeps one address, and follows `main`'s file: changing it there moves every environment's at once.
-- **`namespaceLabels`** is optional, and only for a target with a `cluster`: the labels Cobranch writes on a namespace it
+- **`namespaceLabels`** is optional, and only for a target with a `clusterSecretId`: the labels Cobranch writes on a namespace it
   makes for one of the target's environments, beside its own, so the namespace meets that cluster's conventions (its Pod
   Security level, the labels its gateway or its policies select namespaces by). Keys and values are literal: they take no
   variables, and a `${…}` in one is refused. Keys under `cobranch.dev` and its subdomains, keys under exactly `kubernetes.io`
@@ -137,7 +137,7 @@ none.
 - **One namespace, one environment.** Two environments may not share a cluster and namespace: the second fails, naming
   the first. Two targets naming the same secret count as one cluster.
 - **Its cluster and namespace are set when it is made,** and kept for its life, so `namespace` takes no `${commit}`,
-  `${commit.short}` or `${namespace}`. A target whose `cluster` changes keeps delivering its environments where they
+  `${commit.short}` or `${namespace}`. A target whose `clusterSecretId` changes keeps delivering its environments where they
   are; to move them, rename the target, and `main`'s push tears the old environments down and makes new ones.
 - **Each target is a principal,** created on first use, kind `target`, owned by the repository, never signing in, as
   each job name is ([Who delivers](#who-delivers)).
@@ -306,7 +306,7 @@ completions) and when its cluster created it, which the Console shows as its Rea
 ## Who delivers
 
 - **A target is a principal,** one per name in a repository, so the audit log reads "target `production` of `acme/api`".
-- **It holds no role**, only Secret reader on the secret its `cluster` names, granted by a principal with
+- **It holds no role**, only Secret reader on the secret its `clusterSecretId` names, granted by a principal with
   `org.grants.manage`. A delivery whose target may not read its secret fails before rendering, naming the secret by its name and where it lives (the organization, or which repository), for every reader of the repository: a failure is how whoever must grant the secret finds it. A secret that is gone is named by the ID `cluster` gives.
 - **Its token** `cbd_…` reads its repository, to check the commit out, and uploads its delivery's manifests, once: the
   render pod can't set annotations, read another repository or call any other API.
@@ -338,7 +338,7 @@ renders none of it.
   them and off the controller's RoleBindings there, whatever the role grants.
 - **Namespaces outlive an uninstall:** an environment's namespace is the environment's, not the release's, and its
   teardown deletes it.
-- **`delivery.inCluster.enabled: false`,** the default, renders none of it, and targets without a `cluster` fail with
+- **`delivery.inCluster.enabled: false`,** the default, renders none of it, and targets without a `clusterSecretId` fail with
   `this installation delivers to no cluster of its own`. An installation that hosts many organizations, such as a hosted
   service, leaves it off: any organization's target could then make namespaces of any free name.
 
@@ -425,7 +425,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 
 | Value | Default | What it sets |
 | --- | --- | --- |
-| `delivery.inCluster.enabled` | `false` | Whether targets without a `cluster` deliver into this installation's cluster; needs `jobs.podsEnabled` |
+| `delivery.inCluster.enabled` | `false` | Whether targets without a `clusterSecretId` deliver into this installation's cluster; needs `jobs.podsEnabled` |
 | `delivery.inCluster.podSecurity` | `restricted` | The Pod Security level environment namespaces enforce |
 | `delivery.inCluster.namespaceLabels` | None | More labels for environment namespaces |
 | `delivery.inCluster.ingressFrom` | None | Namespace selectors admitted into environment namespaces, such as the Gateway's |
@@ -464,10 +464,10 @@ grants the chart’s delivery RBAC.
   branch's next push.
 - **The fourth delivers into this installation's cluster, with the operator's consent:** the controller renders,
   applies, prunes and follows health, and `delivery.inCluster.enabled: true` grants it namespaces, `bind` on the
-  delivery roles and impersonation. Off, the default, those deliveries fail, saying so, and targets with a `cluster`
+  delivery roles and impersonation. Off, the default, those deliveries fail, saying so, and targets with a `clusterSecretId`
   wait for the fifth.
 - **The fifth delivers into other clusters, tears down and resyncs,** and closes
-  [ENG-218](https://linear.app/arikkfir/issue/ENG-218): targets with a `cluster` deliver through their kubeconfigs;
+  [ENG-218](https://linear.app/arikkfir/issue/ENG-218): targets with a `clusterSecretId` deliver through their kubeconfigs;
   deleting a branch, or `main` dropping a target, tears its environments down; and the schedule re-applies every
   environment and tears down those an earlier version left behind. Migration `00047` adds the Deleting state and the
   schedule's trigger.

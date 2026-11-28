@@ -27,7 +27,7 @@ func run(r code.Run) (Run, error) {
 		out.RerunOf = &r.RerunOf
 	}
 	if r.TaskNumber != 0 {
-		out.Task = &r.TaskNumber
+		out.TaskNumber = &r.TaskNumber
 	}
 	if err := recode(r.Definition, &out.Definition); err != nil {
 		return Run{}, fmt.Errorf("encoding run #%d's definition: %w", r.Number, err)
@@ -59,7 +59,7 @@ func runTag(r code.Run) string {
 // ListRuns lists a page of the repository's runs, and links the next, or 304 while the caller holds that page, after
 // waiting for it to change as wait asks.
 func (a api) ListRuns(ctx context.Context, req ListRunsRequestObject) (ListRunsResponseObject, error) {
-	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.Wait, req.Params.IfNoneMatch)
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

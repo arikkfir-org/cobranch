@@ -11,7 +11,7 @@ import (
 
 // conversationOf is the viewer and the viewer's own conversation that a mutation or a subscription names: about the
 // organization, or one of its repositories, or with one of its agents.
-func (r *Resolver) conversationOf(ctx context.Context, s ConversationSubject) (chats.Viewer, chats.Subject, error) {
+func (r *Resolver) conversationOf(ctx context.Context, s ConversationScope) (chats.Viewer, chats.Subject, error) {
 	if s.RepositoryID != nil && s.AgentID != nil {
 		return chats.Viewer{}, chats.Subject{}, fail(ctx, &orgs.ValidationError{Field: "subject", Code: "conversation.invalid",
 			Message: "a conversation is about a repository or with an agent, not both"}, "", "")

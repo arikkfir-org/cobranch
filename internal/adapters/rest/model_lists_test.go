@@ -22,12 +22,12 @@ func TestModelListsTagged(t *testing.T) {
 				{name: "tagged", viewer: maxim, method: "GET", path: onProvider(t, fixed(list)), wantStatus: 200, wantTag: `"`},
 				{name: "still the list the caller holds", viewer: maxim, method: "GET", path: fixed(list), wantStatus: 304, wantTag: `"`,
 					headerFor: func(f *orgFixture) http.Header { f.withProvider(t); return held(maxim, fixed(list))(f) }},
-				{name: "a wait that sees no change", viewer: maxim, method: "GET", path: fixed(list + "?wait=1"), wantStatus: 304, wantTag: `"`,
+				{name: "a wait that sees no change", viewer: maxim, method: "GET", path: fixed(list + "?waitSeconds=1"), wantStatus: 304, wantTag: `"`,
 					headerFor: held(maxim, fixed(list))},
-				{name: "another list", viewer: maxim, method: "GET", path: fixed(list + "?wait=15"), header: stale, wantStatus: 200, wantTag: `"`},
-				{name: "a wait without a tag answers at once", viewer: maxim, method: "GET", path: fixed(list + "?wait=15"), wantStatus: 200},
-				{name: "a wait past 15 seconds", viewer: maxim, method: "GET", path: fixed(list + "?wait=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
-				{name: "a wait as an outsider", viewer: nia, method: "GET", path: fixed(list + "?wait=1"), header: stale, wantStatus: 404, wantCode: "organization.not_found"},
+				{name: "another list", viewer: maxim, method: "GET", path: fixed(list + "?waitSeconds=15"), header: stale, wantStatus: 200, wantTag: `"`},
+				{name: "a wait without a tag answers at once", viewer: maxim, method: "GET", path: fixed(list + "?waitSeconds=15"), wantStatus: 200},
+				{name: "a wait past 15 seconds", viewer: maxim, method: "GET", path: fixed(list + "?waitSeconds=16"), header: stale, wantStatus: 400, wantCode: "wait.invalid"},
+				{name: "a wait as an outsider", viewer: nia, method: "GET", path: fixed(list + "?waitSeconds=1"), header: stale, wantStatus: 404, wantCode: "organization.not_found"},
 			})
 		})
 	}
@@ -86,7 +86,7 @@ func waitForListChange(t *testing.T, path string, change func(*testing.T, *orgFi
 	f.agents.WithNotifier(notifier)
 	tag := held(maxim, fixed(path))(f)
 	answered := make(chan *httptest.ResponseRecorder, 1)
-	go func() { answered <- f.callWith(&f.max, "GET", path+"?wait=15", "", tag) }()
+	go func() { answered <- f.callWith(&f.max, "GET", path+"?waitSeconds=15", "", tag) }()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	for notifier.Watching(f.acme.ID) == 0 && ctx.Err() == nil {

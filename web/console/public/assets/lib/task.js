@@ -150,7 +150,7 @@ function factsCard(org, t) {
 // reached, which fails the task; then the tokens its model read and wrote, and the tools it called and the turns it took,
 // which only its transcript's readers know.
 function spendCard(t, turns, calls) {
-  const spentMicros = micros(t.spent);
+  const spentMicros = micros(t.spentUsd);
   const cap = t.cap ? micros(t.cap) : 0;
   const share = cap ? spentMicros / cap : 0;
   const tone = !cap ? "" : share >= 1 ? " meter-danger" : share >= 0.8 ? " meter-warning" : "";
@@ -158,7 +158,7 @@ function spendCard(t, turns, calls) {
   const count = (n) => n === null ? "–" : n.toLocaleString("en-US");
   return card("Spend", "",
     h("div", { class: "task-spend meter" + tone }, h("div", { class: "meter-head" }, h("span", { class: "meter-label" }, "Spend"),
-      h("span", { class: "meter-value" }, cap ? dollars(t.spent) + " of " + dollars(t.cap) : dollars(t.spent) + " · no cap")),
+      h("span", { class: "meter-value" }, cap ? dollars(t.spentUsd) + " of " + dollars(t.cap) : dollars(t.spentUsd) + " · no cap")),
     cap ? h("span", { class: "meter-track", title: Math.round(share * 100) + "% of its cap" }, h("span", { class: "meter-bar", style: "width: " + Math.min(100, share * 100).toFixed(1) + "%" })) : ""),
     h("dl", { class: "task-spend-facts" }, row("Input tokens", count(t.inputTokens)), row("Output tokens", count(t.outputTokens)),
       row("Tool calls", count(calls)), row("Turns", count(turns))));
@@ -190,7 +190,7 @@ export function transcriptCard(t) {
   const calls = () => readable ? entries.reduce((n, e) => n + (e.kind === "turn" && Array.isArray(e.body.calls) ? e.body.calls.length : 0), 0) : null;
   const redraw = (now) => {
     task = now;
-    const spend = task.cap ? dollars(task.spent) + " of " + dollars(task.cap) : dollars(task.spent);
+    const spend = task.cap ? dollars(task.spentUsd) + " of " + dollars(task.cap) : dollars(task.spentUsd);
     meta.textContent = readable ? [turnsOf(task, turns()), spend].join(" · ") : "";
     toggle.hidden = !activeTask(task) || !readable;
     if (readable === false) return body.replaceChildren(emptyState("eye", "Not yours to read", "Its assigner, the organization's admins and whoever reads its repository read its transcript."));

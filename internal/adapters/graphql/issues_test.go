@@ -41,13 +41,13 @@ func onAcme(document string) func(*orgFixture) string {
 func TestIssues(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "the open ones, newest first", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issueKey issues { issues { identifier state priority assignee { displayName } repository { slug } descriptionHtml branch { name } } nextCursor counts { open closed } } } }`),
+			document: fixed(`{ organization(slug: "acme") { issueKey issues { issues { identifier state priority assignee { displayName } repository { slug } descriptionHtml branch { name } } nextCursor counts { openCount closedCount } } } }`),
 			want: []string{`"issueKey":"ACME"`, `{"identifier":"ACME-3","state":"TODO","priority":"NONE","assignee":null,"repository":null,"descriptionHtml":null,"branch":null}`,
 				`{"identifier":"ACME-1","state":"BACKLOG","priority":"HIGH","assignee":{"displayName":"Max"},"repository":{"slug":"website"},"descriptionHtml":null,"branch":null}`,
-				`"nextCursor":null`, `"counts":{"open":2,"closed":1}`}},
+				`"nextCursor":null`, `"counts":{"openCount":2,"closedCount":1}`}},
 		{name: "the closed ones, counted with the open", viewer: withIssues(maxim),
-			document: fixed(`{ organization(slug: "acme") { issues(filter: {states: [DONE, CANCELED], text: "o"}) { issues { identifier } counts { open closed } } } }`),
-			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"counts":{"open":2,"closed":1}`}},
+			document: fixed(`{ organization(slug: "acme") { issues(filter: {states: [DONE, CANCELED], text: "o"}) { issues { identifier } counts { openCount closedCount } } } }`),
+			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"counts":{"openCount":2,"closedCount":1}`}},
 		{name: "a page and its cursor", viewer: withIssues(maxim),
 			document: fixed(`{ organization(slug: "acme") { issues(filter: {states: [BACKLOG, DONE]}, first: 1) { issues { identifier } nextCursor } } }`),
 			want:     []string{`"issues":[{"identifier":"ACME-2"}]`, `"nextCursor":"`}},

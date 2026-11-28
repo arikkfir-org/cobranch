@@ -43,11 +43,11 @@ type Agents interface {
 	Spend(ctx context.Context, v agents.Viewer, orgID uuid.UUID, since, until time.Time) (agents.Report, error)
 }
 
-func agentPrincipal(p *agents.Principal) *CommitPrincipal {
+func agentPrincipal(p *agents.Principal) *PrincipalRef {
 	if p == nil {
 		return nil
 	}
-	return &CommitPrincipal{ID: p.ID.String(), DisplayName: p.DisplayName}
+	return &PrincipalRef{ID: p.ID.String(), DisplayName: p.DisplayName}
 }
 
 // text is a pointer to s, or nil for empty.
@@ -137,7 +137,7 @@ func task(t agents.Task) *Task {
 	out := &Task{ID: t.ID.String(), OrganizationID: t.OrgID.String(), Number: int(t.Number), Agent: agentPrincipal(&t.Agent), Kind: t.Kind, AssignedBy: agentPrincipal(t.AssignedBy),
 		Title: t.Title, Instructions: t.Instructions, RepositoryID: idOf(t.RepoID), RepositorySlug: text(t.RepoSlug), BranchID: idOf(t.BranchID),
 		Branch: text(t.Branch), ThreadID: idOf(t.ThreadID), Sha: text(t.SHA), State: TaskState(strings.ToUpper(string(t.State))), Reason: t.Reason, Summary: t.Summary,
-		CancelledBy: agentPrincipal(t.CancelledBy), CreatedAt: t.CreatedAt.UTC(), Version: int(t.Version), Spent: t.Spent.String(),
+		CancelledBy: agentPrincipal(t.CancelledBy), CreatedAt: t.CreatedAt.UTC(), Version: int(t.Version), SpentUsd: t.Spent.String(),
 		InputTokens: t.InputTokens, OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), Private: t.Private}
 	if t.RunNumber != 0 {
 		run := int(t.RunNumber)

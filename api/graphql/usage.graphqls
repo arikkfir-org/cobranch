@@ -7,7 +7,7 @@ scalar Int64
 "What a user or an organization takes of what one limit caps, against the limit that applies."
 type Usage {
   "How many it holds, or the bytes it stores."
-  used: Int64!
+  amount: Int64!
   "The most it may hold or store; 0 caps nothing."
   limit: Int64!
 }
@@ -32,7 +32,7 @@ type OrganizationUsage {
 type RepositoryUsage {
   repository: Repository!
   "The bytes of its active packs."
-  gitData: Int64!
+  gitDataBytes: Int64!
 }
 
 extend type User {
@@ -84,15 +84,15 @@ type OrganizationOverview {
 
 "An organization's open issues, and those opened in a period."
 type OverviewIssues {
-  open: Int64!
-  opened: Int64!
+  openCount: Int64!
+  openedCount: Int64!
 }
 
 "What an organization did over a span: the tasks queued, what its tasks' calls of their models cost, and its job runs that ended, with the minutes they ran, each rounded up to a minute."
 type OverviewFigures {
   tasks: Int64!
   "In US dollars, such as 1.92."
-  spent: String!
+  spentUsd: String!
   jobMinutes: Int64!
   jobs: Int64!
 }
@@ -103,7 +103,7 @@ type OverviewDay {
   date: String!
   tasks: Int64!
   "In US dollars, such as 1.92."
-  spent: String!
+  spentUsd: String!
   jobMinutes: Int64!
   jobs: Int64!
 }
@@ -116,7 +116,7 @@ type OverviewRepository {
   merged: Int64!
   tasks: Int64!
   "In US dollars, such as 1.92."
-  spent: String!
+  spentUsd: String!
   jobMinutes: Int64!
   jobs: Int64!
 }

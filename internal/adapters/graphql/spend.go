@@ -29,7 +29,7 @@ func parseUSD(ctx context.Context, s, code string) (agents.USD, error) {
 // modelOf is m as the API shows it; SetModel's model parameter shadows a function named model.
 func modelOf(m agents.Model) *Model {
 	out := &Model{Provider: m.Provider, Name: m.Name, InputPrice: m.InputPrice.String(), OutputPrice: m.OutputPrice.String(),
-		Default: m.Default, Agents: make([]*CommitPrincipal, 0, len(m.Agents)), CreatedBy: agentPrincipal(m.CreatedBy), CreatedAt: m.CreatedAt.UTC(),
+		Default: m.Default, Agents: make([]*PrincipalRef, 0, len(m.Agents)), CreatedBy: agentPrincipal(m.CreatedBy), CreatedAt: m.CreatedAt.UTC(),
 		UpdatedAt: m.UpdatedAt.UTC(), Version: int(m.Version)}
 	for _, a := range m.Agents {
 		out.Agents = append(out.Agents, agentPrincipal(&a))
@@ -75,13 +75,13 @@ func organizationSpend(month agents.Month, r agents.Report) *OrganizationSpend {
 	return &OrganizationSpend{Month: month.Name, Zone: month.Zone, Since: r.Since.UTC(), Until: r.Until.UTC(),
 		Agents: mapAll(r.Agents, func(s agents.AgentSpend) *AgentSpend {
 			out := &AgentSpend{Agent: agentPrincipal(&s.Agent), Provider: optional(s.Provider), Model: optional(s.Model), Cap: optionalUSD(s.Cap),
-				Tasks: int(s.TaskCount), FailedOnCap: int(s.FailedOnCap), Active: int(s.ActiveTaskCount), Spent: s.Spent.String()}
+				Tasks: int(s.TaskCount), FailedOnCap: int(s.FailedOnCap), Active: int(s.ActiveTaskCount), SpentUsd: s.Spent.String()}
 			if s.Costliest != nil {
-				out.Costliest = &TaskCost{Number: int(s.Costliest.Number), Title: s.Costliest.Title, Spent: s.Costliest.Spent.String()}
+				out.CostliestTask = &TaskCost{Number: int(s.Costliest.Number), Title: s.Costliest.Title, SpentUsd: s.Costliest.Spent.String()}
 			}
 			return out
 		}),
 		Models: mapAll(r.Models, func(m agents.ModelSpend) *ModelSpend {
-			return &ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: int(m.TaskCount), InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, Spent: m.Spent.String()}
+			return &ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: int(m.TaskCount), InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, SpentUsd: m.Spent.String()}
 		})}
 }

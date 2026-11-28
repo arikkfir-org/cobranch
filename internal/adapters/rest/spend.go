@@ -68,7 +68,7 @@ func (a api) ListModels(ctx context.Context, req ListModelsRequestObject) (ListM
 	if err != nil {
 		return nil, err
 	}
-	waits, err := listWait(req.Params.Wait, req.Params.IfNoneMatch)
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +171,6 @@ func (a api) RecordMyTaskSpend(ctx context.Context, req RecordMyTaskSpendRequest
 	if err != nil {
 		return nil, fail(err, "task")
 	}
-	return RecordMyTaskSpend200JSONResponse{Spent: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
+	return RecordMyTaskSpend200JSONResponse{SpentUsd: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }

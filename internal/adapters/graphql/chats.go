@@ -126,7 +126,7 @@ func (r *Resolver) chatPage(ctx context.Context, v chats.Viewer, subj chats.Subj
 	if err != nil {
 		return nil, fail(ctx, err, subjectKind(subj), "reading the chat")
 	}
-	out := &ChatPage{Threads: mapAll(page.Threads, chatThread), After: strconv.FormatInt(page.After, 10)}
+	out := &ChatPage{Threads: mapAll(page.Threads, chatThread), UpdatesCursor: strconv.FormatInt(page.After, 10)}
 	if page.Next != uuid.Nil {
 		next := page.Next.String()
 		out.NextCursor = &next
@@ -164,7 +164,7 @@ func (r *Resolver) postMessage(ctx context.Context, v chats.Viewer, subj chats.S
 			return nil, err
 		}
 	}
-	if in.Ask, err = inputID(ctx, input.Ask, "ask.invalid"); err != nil {
+	if in.Ask, err = inputID(ctx, input.AskedAgentID, "ask.invalid"); err != nil {
 		return nil, err
 	}
 	if input.ArtifactID != nil {
@@ -247,7 +247,7 @@ func chatInput(ctx context.Context, in ChatThreadInput) (chats.ThreadInput, erro
 	if a := in.Anchor; a != nil {
 		out.Anchor = anchorOf(a)
 	}
-	ask, err := inputID(ctx, in.Ask, "ask.invalid")
+	ask, err := inputID(ctx, in.AskedAgentID, "ask.invalid")
 	if err != nil {
 		return chats.ThreadInput{}, err
 	}

@@ -236,7 +236,7 @@ sequenceDiagram
     participant PG as PostgreSQL
     Page->>REST: GET each list it shows
     REST-->>Page: 200, each list and its ETag
-    Page->>REST: each again, ?wait=15, If-None-Match: its ETag
+    Page->>REST: each again, ?waitSeconds=15, If-None-Match: its ETag
     REST->>REST: watch the organization on its LISTEN cobranch_changes, then read the list
     Note over PG: elsewhere: another member, an agent or the API changes a row the list shows
     PG-->>REST: NOTIFY naming the row's organization
@@ -257,7 +257,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
   grant the repository too, and a branch's link to an issue its branch's repository too (00076). A repository's pages
   watch the repository alone. A slice adds its tables'
   triggers in its own migration. Every REST server listens once, and wakes the requests that follow those IDs.
-- **A list waits on its ETag.** A list a page follows carries a strong ETag and, with `If-None-Match` and `wait` (at
+- **A list waits on its ETag.** A list a page follows carries a strong ETag and, with `If-None-Match` and `waitSeconds` (at
   most 15 seconds), answers once it differs, or 304 (`rest/lists.go`: `readList`). Each ask reads the list first, so a
   change no trigger names, a person's new display name, shows within one wait. Each read checks the viewer's
   permission again, so a viewer who loses it stops following.

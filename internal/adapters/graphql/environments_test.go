@@ -46,12 +46,12 @@ func TestEnvironmentQueries(t *testing.T) {
 	reader := withEnvironments(maxHolding(auth.RoleReader))
 	runOrgCases(t, []orgCase{
 		{name: "a Reader lists them, by target", viewer: reader,
-			document: repo(`environments { target { displayName } branch namespace cluster revision syncedAt sync health paused latest { number state } version }`),
+			document: repo(`environments { target { displayName } branch namespace clusterSecretId revision syncedAt sync health paused latestDelivery { number state } version }`),
 			want: []string{`"environments":[{"target":{"displayName":"previews"},"branch":"feature/login","namespace":"shop-feature-login",` +
-				`"cluster":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","revision":null,"syncedAt":null,"sync":"OUT_OF_SYNC","health":"UNKNOWN","paused":false,` +
-				`"latest":{"number":3,"state":"WAITING"},"version":1},{"target":{"displayName":"production"},"branch":"main","namespace":"shop","cluster":null,` +
+				`"clusterSecretId":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","revision":null,"syncedAt":null,"sync":"OUT_OF_SYNC","health":"UNKNOWN","paused":false,` +
+				`"latestDelivery":{"number":3,"state":"WAITING"},"version":1},{"target":{"displayName":"production"},"branch":"main","namespace":"shop","clusterSecretId":null,` +
 				`"revision":"` + shaOf("b") + `","syncedAt":"2026-11-02T07:00:00Z","sync":"OUT_OF_SYNC","health":"HEALTHY","paused":false,` +
-				`"latest":{"number":2,"state":"QUEUED"},"version":1}]`}},
+				`"latestDelivery":{"number":2,"state":"QUEUED"},"version":1}]`}},
 		{name: "a branch's", viewer: reader, document: repo(`branch(name: "feature/login") { environments { id } }`),
 			want: []string{`"environments":[{"id":"` + previewID.String() + `"}]`}},
 		{name: "a branch without any", viewer: reader, document: repo(`branch(name: "feature") { environments { id } }`), want: []string{`"environments":[]`}},
@@ -89,13 +89,13 @@ func TestEnvironmentMutations(t *testing.T) {
 		{name: "a Developer redelivers", viewer: developer, document: onEnvironment("redeliver", productionID, "number state trigger sha startedBy { displayName }"),
 			want: []string{`"redeliver":{"number":4,"state":"QUEUED","trigger":"REDELIVER","sha":"` + shaOf("c") + `","startedBy":{"displayName":"Max"}}`}},
 		{name: "a Reader may not redeliver", viewer: reader, document: onEnvironment("redeliver", productionID, "number"), wantCode: forbidden},
-		{name: "a Developer pauses one", viewer: developer, document: onEnvironment("pauseEnvironment", productionID, "paused latest { state reason } version"),
-			want: []string{`"pauseEnvironment":{"paused":true,"latest":{"state":"CANCELLED","reason":"paused by Max"},"version":2}`}},
+		{name: "a Developer pauses one", viewer: developer, document: onEnvironment("pauseEnvironment", productionID, "paused latestDelivery { state reason } version"),
+			want: []string{`"pauseEnvironment":{"paused":true,"latestDelivery":{"state":"CANCELLED","reason":"paused by Max"},"version":2}`}},
 		{name: "pausing a paused one", viewer: withEnvironments(paused(maxHolding(auth.RoleDeveloper))), document: onEnvironment("pauseEnvironment", productionID, "paused"),
 			wantCode: conflict, wantReason: "environment.paused"},
 		{name: "a Developer resumes one", viewer: withEnvironments(paused(maxHolding(auth.RoleDeveloper))),
-			document: onEnvironment("resumeEnvironment", productionID, "paused latest { number trigger }"),
-			want:     []string{`"resumeEnvironment":{"paused":false,"latest":{"number":4,"trigger":"RESUME"}}`}},
+			document: onEnvironment("resumeEnvironment", productionID, "paused latestDelivery { number trigger }"),
+			want:     []string{`"resumeEnvironment":{"paused":false,"latestDelivery":{"number":4,"trigger":"RESUME"}}`}},
 		{name: "resuming one that isn't paused", viewer: developer, document: onEnvironment("resumeEnvironment", productionID, "paused"),
 			wantCode: conflict, wantReason: "environment.not_paused"},
 		{name: "one that isn't there", viewer: developer, document: onEnvironment("pauseEnvironment", uuid.New(), "paused"), wantCode: notFound, wantReason: "environment.not_found"},
@@ -145,19 +145,19 @@ func TestEnvironmentPlanQueries(t *testing.T) {
 		{name: "a Maintainer sees its URL, renders and cluster's name", viewer: maintainer, document: repo(preview + ` { url clusterName renders { kind path } }`),
 			want: []string{`"environment":{"url":"https://feature-login.example.com","clusterName":"previews-gke",` +
 				`"renders":[{"kind":"HELM","path":"deploy/chart"},{"kind":"KUSTOMIZE","path":"deploy/previews"}]}`}},
-		{name: "a Reader sees no cluster's name", viewer: reader, document: repo(preview + ` { cluster clusterName }`),
-			want: []string{`"environment":{"cluster":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","clusterName":null}`}},
+		{name: "a Reader sees no cluster's name", viewer: reader, document: repo(preview + ` { clusterSecretId clusterName }`),
+			want: []string{`"environment":{"clusterSecretId":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b","clusterName":null}`}},
 		{name: "one without a URL or renders", viewer: reader, document: repo(production + ` { url renders { path } }`),
 			want: []string{`"environment":{"url":null,"renders":[]}`}},
-		{name: "what it holds", viewer: reader, document: repo(production + ` { objects { group version kind namespace name health message ready createdAt delivery } }`),
+		{name: "what it holds", viewer: reader, document: repo(production + ` { objects { group version kind namespace name health message readiness createdAt delivery } }`),
 			want: []string{`"objects":[{"group":"apps","version":"v1","kind":"Deployment","namespace":"shop","name":"api","health":"PROGRESSING",` +
-				`"message":"Ready: 1/2","ready":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1},` +
-				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","ready":null,"createdAt":null,"delivery":null}]`}},
+				`"message":"Ready: 1/2","readiness":"1/2","createdAt":"2026-11-02T07:00:00Z","delivery":1},` +
+				`{"group":"","version":"v1","kind":"Service","namespace":"shop","name":"api","health":"HEALTHY","message":"","readiness":null,"createdAt":null,"delivery":null}]`}},
 		{name: "its deliveries of some kinds", viewer: reader,
 			document: repo(production + ` { commits: deliveries(kinds: [DELIVER, TEARDOWN]) { deliveries { number } } resyncs: deliveries(kinds: [RESYNC]) { deliveries { number kind } } }`),
 			want:     []string{`"commits":{"deliveries":[{"number":2},{"number":1}]}`, `"resyncs":{"deliveries":[{"number":4,"kind":"RESYNC"}]}`}},
-		{name: "the targets", viewer: maintainer, document: repo(`deliveryTargets { name branches cluster clusterName namespace url }`),
-			want: []string{`"deliveryTargets":[{"name":"previews","branches":["feature/**"],"cluster":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b",` +
+		{name: "the targets", viewer: maintainer, document: repo(`deliveryTargets { name branches clusterSecretId clusterName namespace url }`),
+			want: []string{`"deliveryTargets":[{"name":"previews","branches":["feature/**"],"clusterSecretId":"6f1c2b8e-3d4a-4e5f-9a1b-2c3d4e5f6a7b",` +
 				`"clusterName":"previews-gke","namespace":"shop-${branch.slug}","url":"https://${branch.slug}.example.com"}]`}},
 		{name: "no targets yet", viewer: maxHolding(auth.RoleReader), document: repo(`deliveryTargets { name }`), want: []string{`"deliveryTargets":[]`}},
 	})

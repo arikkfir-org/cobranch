@@ -21,18 +21,18 @@ func onOverview(document func(*orgFixture) string) func(*orgFixture) string {
 }
 
 func TestOverviewQueries(t *testing.T) {
-	figures := `tasks spent jobMinutes jobs`
+	figures := `tasks spentUsd jobMinutes jobs`
 	ask := func(args string) func(*orgFixture) string {
-		return ofAcme(`overview` + args + ` { from to zone members repositories agents issues { open opened } readyBranches blockedBranches workingAgents ` +
+		return ofAcme(`overview` + args + ` { from to zone members repositories agents issues { openCount openedCount } readyBranches blockedBranches workingAgents ` +
 			`queuedTasks totals { ` + figures + ` } days { date ` + figures + ` } byRepository { repository commits merged ` + figures + ` } }`)
 	}
 	days := `(from: "2026-11-01", to: "2026-11-03", zone: "Asia/Jerusalem")`
 	runOrgCases(t, []orgCase{
 		{name: "every day of the period, in its zone", viewer: olivia, document: onOverview(ask(days)),
-			want: []string{`"from":"2026-11-01","to":"2026-11-03","zone":"Asia/Jerusalem","members":2,"repositories":1,"agents":2,"issues":{"open":5,"opened":1}`,
-				`"readyBranches":1,"blockedBranches":1,"workingAgents":1,"queuedTasks":2,"totals":{"tasks":3,"spent":"1.75","jobMinutes":12,"jobs":2}`,
-				`"days":[{"date":"2026-11-01","tasks":0,"spent":"0.00","jobMinutes":0,"jobs":0},{"date":"2026-11-02","tasks":3,"spent":"1.75","jobMinutes":12,"jobs":2},`,
-				`"byRepository":[{"repository":"website","commits":4,"merged":1,"tasks":1,"spent":"1.50","jobMinutes":12,"jobs":2}]`}},
+			want: []string{`"from":"2026-11-01","to":"2026-11-03","zone":"Asia/Jerusalem","members":2,"repositories":1,"agents":2,"issues":{"openCount":5,"openedCount":1}`,
+				`"readyBranches":1,"blockedBranches":1,"workingAgents":1,"queuedTasks":2,"totals":{"tasks":3,"spentUsd":"1.75","jobMinutes":12,"jobs":2}`,
+				`"days":[{"date":"2026-11-01","tasks":0,"spentUsd":"0.00","jobMinutes":0,"jobs":0},{"date":"2026-11-02","tasks":3,"spentUsd":"1.75","jobMinutes":12,"jobs":2},`,
+				`"byRepository":[{"repository":"website","commits":4,"merged":1,"tasks":1,"spentUsd":"1.50","jobMinutes":12,"jobs":2}]`}},
 		{name: "a period longer than a quarter", viewer: olivia, document: ask(`(from: "2026-08-01", to: "2026-12-01")`), wantCode: "BAD_USER_INPUT",
 			wantReason: "overview.period_invalid"},
 		{name: "a zone that isn't one", viewer: olivia, document: ask(`(zone: "Mars/Olympus")`), wantCode: "BAD_USER_INPUT", wantReason: "overview.zone_invalid"},

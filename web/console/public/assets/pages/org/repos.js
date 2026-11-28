@@ -23,7 +23,7 @@ const visibilityTags = { private: { icon: "lock", tone: "warning" }, internal: {
 export const nav = { label: "Repositories", order: 20, icon: "folder-git-2",
   items: ({ org }) => readTagged(reposPath(org)).then(({ data: d, tag }) => ({ whole: true, count: d.repositories.length,
     items: d.repositories.map((r) => {
-      const main = mainStatuses[r.summary?.main] || mainStatuses.none;
+      const main = mainStatuses[r.summary?.mainStatus] || mainStatuses.none;
       return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
         dot: main === mainStatuses.none ? null : main.tone, dotLabel: "main " + main.word.toLowerCase() };
     }), follow: [[reposPath(org), tag]] })) };
@@ -90,8 +90,8 @@ export function repositoriesTable(org, list) {
 // repositoryRow is one repository's row: its slug over its description, its visibility, its default branch, its open
 // branches and how many are ready, main's status and when its last push was recorded.
 function repositoryRow(org, r) {
-  const s = r.summary || { openBranches: 0, readyBranches: 0, main: "none" };
-  const main = mainStatuses[s.main] || mainStatuses.none;
+  const s = r.summary || { openBranches: 0, readyBranches: 0, mainStatus: "none" };
+  const main = mainStatuses[s.mainStatus] || mainStatuses.none;
   const tag = visibilityTags[r.visibility];
   return h("tr", {},
     h("td", { class: "cell-two-lines" }, icon("folder-git-2"), h("code", {}, h("a", { href: base + org.slug + "/" + r.slug, "data-nav": "" }, r.slug)),

@@ -15,14 +15,14 @@ func environment(repositoryID string, e code.Environment) *Environment {
 		Version: int(e.Version), RepositoryID: repositoryID}
 	if e.ClusterSecretID != nil {
 		cluster := e.ClusterSecretID.String()
-		out.Cluster = &cluster
+		out.ClusterSecretID = &cluster
 	}
 	out.ClusterName, out.URL = nonEmpty(e.ClusterName), nonEmpty(e.URL)
 	out.Renders = mapAll(e.Renders, func(r code.Render) *Render {
 		return &Render{Kind: RenderKind(strings.ToUpper(r.Kind)), Path: r.Path}
 	})
 	if e.Latest != nil {
-		out.Latest = delivery(*e.Latest)
+		out.LatestDelivery = delivery(*e.Latest)
 	}
 	return out
 }
@@ -30,7 +30,7 @@ func environment(repositoryID string, e code.Environment) *Environment {
 // environmentObject is o as the API shows it.
 func environmentObject(o code.EnvironmentObject) *EnvironmentObject {
 	out := &EnvironmentObject{Group: o.Group, Version: o.Version, Kind: o.Kind, Namespace: o.Namespace, Name: o.Name,
-		Health: EnvironmentHealth(strings.ToUpper(string(o.Health))), Message: o.Message, Ready: nonEmpty(o.Ready),
+		Health: EnvironmentHealth(strings.ToUpper(string(o.Health))), Message: o.Message, Readiness: nonEmpty(o.Ready),
 		CreatedAt: utc(o.CreatedAt)}
 	if o.DeliveryNumber != 0 {
 		number := int(o.DeliveryNumber)
@@ -45,7 +45,7 @@ func deliveryTarget(t code.DeliveryTarget) *DeliveryTarget {
 		URL: nonEmpty(t.URL)}
 	if t.ClusterSecretID != nil {
 		cluster := t.ClusterSecretID.String()
-		out.Cluster = &cluster
+		out.ClusterSecretID = &cluster
 	}
 	return out
 }

@@ -42,7 +42,7 @@ async function showActivity(org, main) {
     followLists([[newest(org), tag]], still, () => drawAgain(() => showActivity(org, main), still));
   };
   const ended = (e) => !["queued", "started"].includes(e.kind);
-  const total = all.filter(ended).reduce((sum, e) => sum + micros(e.task.spent), 0);
+  const total = all.filter(ended).reduce((sum, e) => sum + micros(e.task.spentUsd), 0);
   if (!all.length) {
     main.replaceChildren(h("div", { class: "card" }, emptyState("activity", "Nothing in the last 24 hours",
       "When an agent's task is queued, starts or ends, it shows here.")));
@@ -53,7 +53,7 @@ async function showActivity(org, main) {
     h("td", {}, h("a", { class: "activity-agent", href: agentPage(org, e.task.agent.id), "data-nav": "" }, whoAvatar(e.task.agent), e.task.agent.displayName)),
     h("td", {}, h("span", { class: "activity-event", title: eventText(e) }, eventIcon(e), h("span", {}, eventText(e)))),
     h("td", {}, taskLink(org, e.task, "activity-task", "#" + e.task.number + " " + taskTitle(e.task))),
-    h("td", { class: "cell-number cell-mono" }, ended(e) ? dollars(e.task.spent) : "–"));
+    h("td", { class: "cell-number cell-mono" }, ended(e) ? dollars(e.task.spentUsd) : "–"));
   const rows = all.map(row);
   const table = h("table", { class: "table activity-table" }, h("thead", {}, h("tr", {}, h("th", {}, "When"), h("th", {}, "Agent"), h("th", {}, "Event"),
     h("th", {}, "Task"), h("th", { class: "cell-number" }, "Spend"))), h("tbody", {}, rows));

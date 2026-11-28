@@ -359,8 +359,8 @@
       }).catch((err) => tr.after(h("tr", { class: "entering" }, h("td", { colspan: 7 }, h("div", { class: "row" }, h("p", { class: "alert" }, err.message),
         h("button", { class: "button small", type: "button", onclick: (e) => e.target.closest("tr").remove() }, "Close"))))));
       // usage writes what an organization takes against its limit, with fmt.
-      const usage = (u, fmt) => h("td", { class: "number" }, fmt(u.used), h("span", { class: "muted" }, u.limit ? " of " + fmt(u.limit) : " (no limit)"),
-        u.limit && u.used >= u.limit ? [" ", h("span", { class: "chip" }, "at its limit")] : null);
+      const usage = (u, fmt) => h("td", { class: "number" }, fmt(u.amount), h("span", { class: "muted" }, u.limit ? " of " + fmt(u.limit) : " (no limit)"),
+        u.limit && u.amount >= u.limit ? [" ", h("span", { class: "chip" }, "at its limit")] : null);
       const open = (fn, o, tr) => (e) => !e.target.closest("tr").nextElementSibling?.classList.contains("entering") && fn(o, tr);
       const row = (o) => {
         const tr = h("tr", {}, h("td", {}, h("strong", {}, o.name)), h("td", {}, h("code", {}, o.slug)), h("td", { class: "number" }, String(o.members)),
@@ -436,7 +436,7 @@
       const body = h("tbody");
       const fail = (alertLine) => (err) => { alertLine.textContent = err.message; alertLine.hidden = false; };
       const say = (text) => { notice.textContent = text; notice.hidden = false; error.hidden = true; };
-      const load = () => api("GET", "/providers").then(({ data }) => body.replaceChildren(...(data.items.length ? data.items.map(row)
+      const load = () => api("GET", "/providers").then(({ data }) => body.replaceChildren(...(data.providers.length ? data.providers.map(row)
         : [h("tr", {}, h("td", { colspan: 6 }, h("p", {}, "No identity provider yet: only seeded demo users can sign in.")))]))).catch(fail(error));
       // stale reloads the list after a change someone else made first, which closes the form: the page says so.
       const stale = (alertLine) => (err) => err.status === 412

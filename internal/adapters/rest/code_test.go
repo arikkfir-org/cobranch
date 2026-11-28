@@ -277,7 +277,7 @@ func asked(method code.MergeMethod, bypass bool) func(t *testing.T, f *orgFixtur
 		if len(f.objects.Merges) != 1 || f.objects.Merges[0] != want {
 			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Merges, want)
 		}
-		if got := decode[MergeResult](t, body); got != (MergeResult{Base: "main", Head: shaOf("d"), Commit: shaOf("d")}) {
+		if got := decode[MergeResult](t, body); got != (MergeResult{Base: "main", Head: shaOf("d"), CommitSha: shaOf("d")}) {
 			t.Errorf("merge = %s, want main at feature's head", body)
 		}
 	}
@@ -416,9 +416,9 @@ func TestRepositoryListsTagged(t *testing.T) {
 		t.Run(list, func(t *testing.T) {
 			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
-			wait := "&wait="
+			wait := "&waitSeconds="
 			if !strings.Contains(list, "?") {
-				wait = "?wait="
+				wait = "?waitSeconds="
 			}
 			runOrgCases(t, []orgCase{
 				{name: "tagged", viewer: withRuns(olivia), method: "GET", path: fixed(list), wantStatus: 200, wantTag: `"`},
@@ -439,7 +439,7 @@ func TestRepositoryListsTagged(t *testing.T) {
 
 func TestRepositoryWaitGone(t *testing.T) {
 	runOrgCases(t, []orgCase{
-		{name: "a branch that doesn't live", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/gone?wait=1"),
+		{name: "a branch that doesn't live", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/gone?waitSeconds=1"),
 			header: http.Header{"If-None-Match": {`"` + shaOf("d") + `-x"`}}, wantStatus: 404, wantCode: "branch.not_found"},
 	})
 }

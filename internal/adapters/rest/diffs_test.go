@@ -37,7 +37,7 @@ func TestDiffAPI(t *testing.T) {
 		{name: "a branch's, from its merge base with its base's tip", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature/diff"),
 			wantStatus: 200, check: files(shaOf("c"), shaOf("c"), shaOf("d"), []string{"modified:README.md:+1-1", "deleted:docs/deep/notes.txt:+0-1",
 				"deleted:docs/guide.md:+0-1", "added:feature.txt:+1-0", "deleted:latest.link:+0-1", "deleted:logo.png:+0-1", "deleted:vendor/lib.module:+0-1"},
-				`{"kind":"removed","old":1,"text":"# Website"},{"kind":"added","new":1,"text":"# First"}`, `"mode":"100644","oldMode":"100644"`)},
+				`{"kind":"removed","oldLine":1,"text":"# Website"},{"kind":"added","newLine":1,"text":"# First"}`, `"mode":"100644","oldMode":"100644"`)},
 		{name: "a branch with nothing to merge lists no files", viewer: olivia, method: "GET",
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature%2Flogin/diff"), wantStatus: 200,
 			check: files(shaOf("c"), shaOf("c"), shaOf("c"), nil, `"files":[]`, `"additions":0`)},
@@ -48,7 +48,7 @@ func TestDiffAPI(t *testing.T) {
 		{name: "a commit's, against its first parent", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("b") + "/diff"),
 			wantStatus: 200, check: files(shaOf("a"), "", shaOf("b"), []string{"modified:README.md:+1-1"})},
 		{name: "a root commit's, against the empty tree", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("a") + "/diff"),
-			wantStatus: 200, check: files("", "", shaOf("a"), []string{"added:README.md:+1-0"}, `"hunks":[{"lines":[{"kind":"added","new":1,"text":"# First"}]`)},
+			wantStatus: 200, check: files("", "", shaOf("a"), []string{"added:README.md:+1-0"}, `"hunks":[{"lines":[{"kind":"added","newLine":1,"text":"# First"}]`)},
 		{name: "a name that isn't a commit's", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/main/diff"),
 			wantStatus: 400, wantCode: "sha.invalid"},
 		{name: "a commit the repository doesn't hold", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("e") + "/diff"),
@@ -64,7 +64,7 @@ func TestDiffCountsAPI(t *testing.T) {
 	const feature = "/v1/orgs/acme/repos/website/branches/feature/diff-counts"
 	runOrgCases(t, []orgCase{
 		{name: "a branch's files and lines, without them", viewer: olivia, method: "GET", path: fixed(feature), wantStatus: 200,
-			check: diffCounted(DiffCounts{Base: optional(shaOf("c")), BaseTip: optional(shaOf("c")), Head: shaOf("d"), Files: 7, Additions: 2, Deletions: 6})},
+			check: diffCounted(DiffCounts{Base: optional(shaOf("c")), BaseTip: optional(shaOf("c")), Head: shaOf("d"), FileCount: 7, Additions: 2, Deletions: 6})},
 		{name: "a branch with nothing to merge counts none", viewer: olivia, method: "GET",
 			path: fixed("/v1/orgs/acme/repos/website/branches/feature%2Flogin/diff-counts"), wantStatus: 200,
 			check: diffCounted(DiffCounts{Base: optional(shaOf("c")), BaseTip: optional(shaOf("c")), Head: shaOf("c")})},
@@ -82,7 +82,7 @@ func TestDiffCountsAPI(t *testing.T) {
 func diffCounted(want DiffCounts) func(t *testing.T, f *orgFixture, body []byte) {
 	return func(t *testing.T, _ *orgFixture, body []byte) {
 		got := decode[DiffCounts](t, body)
-		if text(got.Base) != text(want.Base) || text(got.BaseTip) != text(want.BaseTip) || got.Head != want.Head || got.Files != want.Files ||
+		if text(got.Base) != text(want.Base) || text(got.BaseTip) != text(want.BaseTip) || got.Head != want.Head || got.FileCount != want.FileCount ||
 			got.Additions != want.Additions || got.Deletions != want.Deletions {
 			t.Errorf("counts = %s, want %+v", body, want)
 		}

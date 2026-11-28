@@ -120,7 +120,7 @@ func failIssue(err error) error {
 // ListIssues lists a page of the organization's issues, and links the next, or 304 while the caller holds that page,
 // after waiting for it to change as wait asks.
 func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListIssuesResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +137,7 @@ func (a api) ListIssues(ctx context.Context, req ListIssuesRequestObject) (ListI
 	}, func(page issues.Page) (ListIssuesResponseObject, bool, error) {
 		out := ListIssues200JSONResponse{}
 		out.Body.Issues = mapAll(page.Issues, issueOf)
-		out.Body.Counts = IssueCounts{Open: page.OpenCount, Closed: page.ClosedCount}
+		out.Body.Counts = IssueCounts{OpenCount: page.OpenCount, ClosedCount: page.ClosedCount}
 		if page.Next != "" {
 			link := `<?` + nextIssues(req.Params, page.Next).Encode() + `>; rel="next"`
 			out.Headers.Link = &link
@@ -269,7 +269,7 @@ func (a api) CreateIssue(ctx context.Context, req CreateIssueRequestObject) (Cre
 // GetIssue answers one of the organization's issues, or 304 while the caller holds it, after waiting for it to change
 // as wait asks.
 func (a api) GetIssue(ctx context.Context, req GetIssueRequestObject) (GetIssueResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +367,7 @@ func (a api) DeleteIssue(ctx context.Context, req DeleteIssueRequestObject) (Del
 // ListIssueActivity lists what happened to one of the organization's issues, or 304 while the caller holds that list,
 // after waiting for more to happen as wait asks.
 func (a api) ListIssueActivity(ctx context.Context, req ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -422,7 +422,7 @@ func issueChange(c issues.Change) IssueChange {
 // ListIssueBranches lists the branches linked to one of the organization's issues, or 304 while the caller holds that
 // list, after waiting for it to change as wait asks.
 func (a api) ListIssueBranches(ctx context.Context, req ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error) {
-	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.Wait, req.Params.IfNoneMatch)
+	v, org, waits, err := a.orgList(ctx, req.Org, req.Params.WaitSeconds, req.Params.IfNoneMatch)
 	if err != nil {
 		return nil, err
 	}

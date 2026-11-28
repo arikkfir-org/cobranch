@@ -80,7 +80,7 @@ jobs:
         branches: [main]
     webhook:
       url: https://deploy.example.com/hooks/cobranch
-      signingSecret: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63
+      signingSecretId: 0193a8c2-71d0-7a44-8e5f-0c2d9b1e4f63
   nightly:
     on:
       schedule:
@@ -340,7 +340,7 @@ A receiver that never reports leaves the run to its timeout. Webhooks receive no
 
 - **The controller posts** the run as JSON (the run, its job, repository, commit, ref and event, `event.json`'s data,
   the run's token and when it expires, and the REST URL), signed with HMAC-SHA256 over the body with the value of
-  `signingSecret`, a secret the job must be allowed to read, in `X-Cobranch-Signature: sha256=…`.
+  `signingSecretId`, a secret the job must be allowed to read, in `X-Cobranch-Signature: sha256=…`.
 - **Delivered once 2xx;** retried after a failure or a timeout of ten seconds, a second after the first and twice as
   long after each, for as long as the run's timeout allows. Redirects aren't followed.
 - **The receiver reports through the REST API,** with the run's token: it sets the job's annotation, In progress while
@@ -366,7 +366,7 @@ A grant can name one secret and reach only it, as a cloud’s IAM policy set on 
   has an ID, a name for people, and a value sealed with the installation's secrets key, bound to its row, as identity
   providers' client secrets already are. `secrets.manage` adds, replaces and deletes them from the Console's settings
   pages or the APIs; no API, page or log returns a value once written.
-- **Named by ID** in `secrets` and `signingSecret`, so renaming a secret, or an organization and a repository each
+- **Named by ID** in `secrets` and `signingSecretId`, so renaming a secret, or an organization and a repository each
   holding one of the same name, changes nothing.
 - **Granted with Secret reader,** a new built-in role of repositories holding `secrets.read` alone: on a repository it
   reaches the repository's secrets, and on one secret, which becomes a scope for secret permissions only as the
