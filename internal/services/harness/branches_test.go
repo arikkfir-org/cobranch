@@ -177,6 +177,8 @@ func filterBranchesCases() []chatCase {
 		}(),
 		branchesCall("branches by a malformed issue", `{"action":"find","issue":"ACME"}`,
 			answered(true, `issue "ACME" is neither an issue's key, such as ACME-42, nor its number`)),
+		branchesCall("branches by a number past any issue's", `{"action":"find","issue":"ACME-2147483648"}`,
+			answered(true, `issue "ACME-2147483648" is neither an issue's key, such as ACME-42, nor its number`)),
 		branchesCall("branches by a person's name", `{"action":"find","person":"olivia"}`, both(
 			answered(false, "Live branches, main first and then the latest pushed first:\n"+tidyLine+"\n\nArchived branches, the latest archived first:\n"+oldTidyLine),
 			missing("footer"))),

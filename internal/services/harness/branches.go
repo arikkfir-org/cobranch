@@ -136,7 +136,7 @@ func (r *run) branchQuery(ctx context.Context, a branchesArgs) (ArchivedBranchQu
 	q := ArchivedBranchQuery{Name: a.Name, Limit: branchesFound}
 	if a.Issue != "" {
 		key := a.Issue[strings.LastIndex(a.Issue, "-")+1:]
-		number, err := strconv.ParseInt(strings.TrimSpace(key), 10, 64)
+		number, err := strconv.ParseInt(strings.TrimSpace(key), 10, 32) // an issue's number is a 32-bit integer
 		if err != nil || number < 1 {
 			return q, fmt.Errorf("issue %q is neither an issue's key, such as ACME-42, nor its number", a.Issue)
 		}
