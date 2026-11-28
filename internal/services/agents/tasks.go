@@ -136,7 +136,7 @@ func (s *Service) Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUI
 	}
 	t := Task{OrgID: orgID, Agent: Principal{ID: agent.ID, DisplayName: agent.Name}, Kind: KindAssigned,
 		AssignedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName}, Title: in.Title, Instructions: in.Instructions, State: TaskQueued, Version: 1}
-	if err := s.where(ctx, v, orgID, in, &t); err != nil {
+	if err := s.placeTask(ctx, v, orgID, in, &t); err != nil {
 		return Task{}, err
 	}
 	if t.ID, err = uuid.NewV7(); err != nil {
@@ -145,8 +145,8 @@ func (s *Service) Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUI
 	return t, nil
 }
 
-// where fills in where the task works: the repository v reads, its live branch and the branch's thread that in names.
-func (s *Service) where(ctx context.Context, v Viewer, orgID uuid.UUID, in TaskInput, t *Task) error {
+// placeTask fills in where the task works: the repository v reads, its live branch and the branch's thread that in names.
+func (s *Service) placeTask(ctx context.Context, v Viewer, orgID uuid.UUID, in TaskInput, t *Task) error {
 	if in.RepoID == uuid.Nil {
 		return nil
 	}

@@ -112,15 +112,15 @@ func keyHeader(provider, key string) map[string]string {
 
 // adapter is a provider's adapter: it asks the model for its next turn in its provider's protocol.
 type adapter interface {
-	chat(ctx context.Context, r harness.Request) (harness.Turn, answered, error)
+	chat(ctx context.Context, r harness.Request) (harness.Turn, answerMeta, error)
 }
 
-// answered is what a provider's answer says beside the turn: the model that answered, the tokens it took in and gave
+// answerMeta is what a provider's answer says beside the turn: the model that answered, the tokens it took in and gave
 // out, and why the provider stopped the turn for its content, when it did.
-type answered struct {
+type answerMeta struct {
 	model         string
 	input, output int
-	blocked       string
+	blockReason   string
 }
 
 // genAIProviders are the providers as OpenTelemetry's GenAI conventions name them.
@@ -154,8 +154,8 @@ func (m model) Next(ctx context.Context, r harness.Request) (harness.Turn, error
 	if t.Stop != "" {
 		span.SetAttributes(genai.GenAIResponseFinishReasons(t.Stop))
 	}
-	if err == nil && meta.blocked != "" {
-		err = fmt.Errorf("%w (%s): it stopped the turn: %s", harness.ErrModelRefused, m.settings.Provider, meta.blocked)
+	if err == nil && meta.blockReason != "" {
+		err = fmt.Errorf("%w (%s): it stopped the turn: %s", harness.ErrModelRefused, m.settings.Provider, meta.blockReason)
 	}
 	if err != nil {
 		span.RecordError(err)

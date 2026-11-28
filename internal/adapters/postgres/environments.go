@@ -83,7 +83,7 @@ func (s *CodeStore) withPlans(ctx context.Context, repoID uuid.UUID, envs []code
 		c := delivery.Context{Branch: e.Branch, Commit: tip.head, Repository: slugs.RepoSlug, Organization: slugs.OrgSlug}
 		envs[i].URL, _ = delivery.URLFor(target, c, e.Namespace) // a URL that doesn't expand opens nothing
 		target.Namespace = e.Namespace
-		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.broken == "" {
+		if plan, err := delivery.PlanFor(tip.roots, target, c); err == nil && tip.settingsProblem == "" {
 			for _, r := range plan.Roots {
 				envs[i].Renders = append(envs[i].Renders, code.Render{Kind: string(r.Kind), Path: r.Path})
 			}
@@ -326,8 +326,8 @@ func deliverHead(ctx context.Context, q *queries.Queries, row queries.Environmen
 		return 0, repos.ErrNotFound
 	}
 	state, reason := code.DeliveryQueued, ""
-	if head.broken != "" {
-		state, reason = code.DeliveryFailed, head.broken
+	if head.settingsProblem != "" {
+		state, reason = code.DeliveryFailed, head.settingsProblem
 	}
 	number, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.DeliverCommit, sha: head.head, trigger: trigger,
 		startedBy: &actor, state: state, reason: reason})

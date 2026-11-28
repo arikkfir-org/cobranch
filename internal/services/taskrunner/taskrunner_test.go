@@ -195,7 +195,7 @@ func (v vault) Receive(_ context.Context, principalID uuid.UUID, ids []uuid.UUID
 }
 
 var settings = taskrunner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 24 * time.Hour,
-	Idle: 30 * time.Minute, VanishGrace: time.Minute, RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com", MaxTurns: 200,
+	IdleTimeout: 30 * time.Minute, VanishGrace: time.Minute, RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com", MaxTurns: 200,
 	ShellTimeout: 10 * time.Minute, MaxTokens: 8192}
 
 func task(change func(*taskrunner.Task)) taskrunner.Task {

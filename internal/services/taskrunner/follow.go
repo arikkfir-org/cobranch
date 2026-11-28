@@ -16,7 +16,7 @@ import (
 
 // Follow keeps the running tasks' pods: it renews each task's token every RenewEvery, fails a task that outlived its
 // timeout, starts a task's pod again when it died, vanished or ended while the task hadn't, failing the task once it
-// has had MaxPods, and stops the pod of a task that waited Idle for an answer, starting its next once one comes. A task
+// has had MaxPods, and stops the pod of a task that waited IdleTimeout for an answer, starting its next once one comes. A task
 // it fails to follow is followed again on the next pass; Follow goes on with the rest and answers what failed.
 func (s *Service) Follow(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "taskrunner.Service.Follow")
@@ -66,7 +66,7 @@ func (s *Service) follow(ctx context.Context, a ActiveTask, pod Pod) error {
 		return s.restart(ctx, a, pod.Reason)
 	case pod.Outcome == runner.Succeeded:
 		return s.restart(ctx, a, "its harness exited while the task hadn't ended")
-	case a.State == agents.TaskWaiting && !a.Answered && now.Sub(a.StateAt) >= s.settings.Idle:
+	case a.State == agents.TaskWaiting && !a.Answered && now.Sub(a.StateAt) >= s.settings.IdleTimeout:
 		return s.stop(ctx, a)
 	case now.Sub(a.TokenAt) >= RenewEvery:
 		return s.renew(ctx, a)
@@ -105,7 +105,7 @@ func (s *Service) replace(ctx context.Context, a ActiveTask) error {
 	return err
 }
 
-// stop stops the pod of a, which waited Idle for an answer: its next starts once someone posts in its thread. It stops
+// stop stops the pod of a, which waited IdleTimeout for an answer: its next starts once someone posts in its thread. It stops
 // only the pod it saw, so that a pass that read a before another controller woke it leaves the newer pod be.
 func (s *Service) stop(ctx context.Context, a ActiveTask) error {
 	stopped, err := s.store.Stop(ctx, a.ID, a.Pod)

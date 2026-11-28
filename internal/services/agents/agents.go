@@ -357,11 +357,11 @@ func ValidateTask(in TaskInput) (TaskInput, error) {
 		return in, err
 	}
 	in.Branch = strings.TrimPrefix(strings.TrimSpace(in.Branch), "refs/heads/")
-	branch := in.BranchID != uuid.Nil || in.Branch != ""
+	hasBranch := in.BranchID != uuid.Nil || in.Branch != ""
 	switch {
-	case branch && in.RepoID == uuid.Nil:
+	case hasBranch && in.RepoID == uuid.Nil:
 		return in, invalid("branch", "task.branch_invalid", "a branch takes its repository")
-	case in.ThreadID != uuid.Nil && !branch:
+	case in.ThreadID != uuid.Nil && !hasBranch:
 		return in, invalid("threadId", "task.thread_invalid", "a thread takes its branch")
 	}
 	return in, nil

@@ -44,11 +44,11 @@ func Worst(hs ...Health) Health {
 // ObjectHealth is one inventoried object's health, with kstatus's message saying why, how much of it is ready (2/2,
 // or empty for a kind that counts none) and when its cluster created it (nil when it couldn't be read).
 type ObjectHealth struct {
-	Ref     Ref
-	Health  Health
-	Message string
-	Ready   string
-	Created *time.Time
+	Ref       Ref
+	Health    Health
+	Message   string
+	Ready     string
+	CreatedAt *time.Time
 }
 
 // Health reads each of refs from the cluster and gives its health by the kstatus rules, which Kubernetes' own tools
@@ -88,7 +88,7 @@ func (c *Cluster) health(ctx context.Context, r Ref) ObjectHealth {
 	out := ObjectHealth{Ref: r, Health: h, Message: message, Ready: readyOf(u)}
 	if createdAt := u.GetCreationTimestamp(); !createdAt.IsZero() {
 		at := createdAt.UTC()
-		out.Created = &at
+		out.CreatedAt = &at
 	}
 	return out
 }

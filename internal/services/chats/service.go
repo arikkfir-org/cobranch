@@ -451,11 +451,11 @@ func (s *Service) validateThread(ctx context.Context, subj Subject, in ThreadInp
 	if err := ValidateAnchor(*in.Anchor); err != nil {
 		return err
 	}
-	held, err := s.store.HasCommit(ctx, subj.RepoID, in.Anchor.SHA)
+	hasCommit, err := s.store.HasCommit(ctx, subj.RepoID, in.Anchor.SHA)
 	if err != nil {
 		return fmt.Errorf("finding the anchor's commit: %w", err)
 	}
-	if !held {
+	if !hasCommit {
 		return &orgs.ValidationError{Field: "anchor.sha", Code: "anchor.commit_not_found", Message: "the repository holds no such commit"}
 	}
 	return nil

@@ -32,8 +32,8 @@ func NewDeliveryStore(pool *pgxpool.Pool) *DeliveryStore {
 
 var _ deliverer.Store = (*DeliveryStore)(nil)
 
-// targeted is a delivery whose state just changed: what its target's annotation needs.
-type targeted struct {
+// deliveryTarget is a delivery whose state just changed: what its target's annotation needs.
+type deliveryTarget struct {
 	OrgID, RepoID uuid.UUID
 	Sha           string
 	TargetID      uuid.UUID
@@ -43,7 +43,7 @@ type targeted struct {
 // annotate sets the delivery's target's annotation on its commit to in, as the target, and works out the status of
 // the branches there again. Another principal holding the annotation changes nothing: the delivery failed as it was
 // queued then. A teardown has no commit to annotate.
-func annotate(ctx context.Context, q *queries.Queries, d targeted, in code.AnnotationInput) error {
+func annotate(ctx context.Context, q *queries.Queries, d deliveryTarget, in code.AnnotationInput) error {
 	if d.Sha == "" {
 		return nil
 	}
@@ -85,7 +85,7 @@ func (s *DeliveryStore) Defer(ctx context.Context, deliveryID uuid.UUID, until t
 		if err != nil {
 			return fmt.Errorf("putting delivery %s off: %w", deliveryID, err)
 		}
-		return annotate(ctx, q, targeted(row), code.AnnotationInput{Status: code.AnnotationPending, Summary: capitalize(reason)})
+		return annotate(ctx, q, deliveryTarget(row), code.AnnotationInput{Status: code.AnnotationPending, Summary: capitalize(reason)})
 	})
 }
 
@@ -101,7 +101,7 @@ func (s *DeliveryStore) MarkRendering(ctx context.Context, deliveryID uuid.UUID)
 			return fmt.Errorf("marking delivery %s rendering: %w", deliveryID, err)
 		}
 		marked = true
-		return annotate(ctx, q, targeted(row), deliveryAnnotation(code.DeliveryRendering, ""))
+		return annotate(ctx, q, deliveryTarget(row), deliveryAnnotation(code.DeliveryRendering, ""))
 	})
 	return marked, err
 }
@@ -165,7 +165,7 @@ func (s *DeliveryStore) TakeApply(ctx context.Context, deliveryID uuid.UUID, lea
 		if kind != code.DeliverCommit {
 			return nil
 		}
-		return annotate(ctx, q, targeted{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName},
+		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName},
 			deliveryAnnotation(code.DeliveryApplying, ""))
 	})
 	return a, taken, err
@@ -223,7 +223,7 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 		if a.Kind != code.DeliverCommit {
 			return nil
 		}
-		return annotate(ctx, q, targeted{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName}, o.Report)
+		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName}, o.Report)
 	})
 }
 
@@ -312,7 +312,7 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 		if code.DeliveryKind(row.Kind) != code.DeliverCommit {
 			return nil
 		}
-		return annotate(ctx, q, targeted{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName},
+		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: row.Sha, TargetID: row.TargetID, TargetName: row.TargetName},
 			deliveryAnnotation(state, reason))
 	})
 	return finished, err
@@ -388,7 +388,7 @@ func (s *DeliveryStore) SetHealth(ctx context.Context, environmentID uuid.UUID, 
 		case row.Revision == nil:
 			return nil
 		}
-		return annotate(ctx, q, targeted{OrgID: row.OrgID, RepoID: row.RepoID, Sha: *row.Revision, TargetID: row.TargetID, TargetName: row.TargetName}, report)
+		return annotate(ctx, q, deliveryTarget{OrgID: row.OrgID, RepoID: row.RepoID, Sha: *row.Revision, TargetID: row.TargetID, TargetName: row.TargetName}, report)
 	})
 }
 

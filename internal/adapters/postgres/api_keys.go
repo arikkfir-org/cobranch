@@ -240,11 +240,11 @@ func (s *OrgStore) AddSecret(ctx context.Context, actor uuid.UUID, orgID, keyID 
 		if _, err := lockedKey(ctx, q, orgID, keyID); err != nil {
 			return err
 		}
-		live, err := q.CountLiveCredentials(ctx, keyID, at)
+		liveCount, err := q.CountLiveCredentials(ctx, keyID, at)
 		if err != nil {
 			return fmt.Errorf("counting the live secrets: %w", err)
 		}
-		if live >= 2 {
+		if liveCount >= 2 {
 			return orgs.ErrTwoSecrets
 		}
 		if err := insertSecret(ctx, q, actor, keyID, sec, hash); err != nil {

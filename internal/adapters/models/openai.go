@@ -63,7 +63,7 @@ type openAIResponse struct {
 }
 
 // chat asks the model for its next turn (adapter).
-func (o openAI) chat(ctx context.Context, r harness.Request) (harness.Turn, answered, error) {
+func (o openAI) chat(ctx context.Context, r harness.Request) (harness.Turn, answerMeta, error) {
 	req := openAIRequest{Model: o.settings.Model, Messages: []openAIMessage{{Role: "system", Content: &r.System}}}
 	for _, m := range r.Messages {
 		req.Messages = append(req.Messages, openAIMessagesOf(m)...)
@@ -73,15 +73,15 @@ func (o openAI) chat(ctx context.Context, r harness.Request) (harness.Turn, answ
 	}
 	var resp openAIResponse
 	if err := o.post(ctx, o.url+"/chat/completions", keyHeader(o.settings.Provider, o.settings.Key), req, &resp); err != nil {
-		return harness.Turn{}, answered{}, err
+		return harness.Turn{}, answerMeta{}, err
 	}
-	meta := answered{model: resp.Model, input: resp.Usage.PromptTokens, output: resp.Usage.CompletionTokens}
+	meta := answerMeta{model: resp.Model, input: resp.Usage.PromptTokens, output: resp.Usage.CompletionTokens}
 	if len(resp.Choices) == 0 {
 		return harness.Turn{}, meta, fmt.Errorf("%s answered no choice", o.provider)
 	}
 	choice := resp.Choices[0]
 	if choice.FinishReason == "content_filter" {
-		meta.blocked = choice.FinishReason
+		meta.blockReason = choice.FinishReason
 	}
 	t := harness.Turn{Stop: choice.FinishReason}
 	if choice.Message.Content != nil {

@@ -65,7 +65,7 @@ func mergedJSON(ctx context.Context, q *queries.Queries, push git.Push) ([]byte,
 // bypass them.
 func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[string][]string, error) {
 	broken := map[string][]string{}
-	first := ""
+	firstViolation := ""
 	for _, u := range push.Updates {
 		name, ok := git.Branch(u.Name)
 		if !ok {
@@ -77,13 +77,13 @@ func checkMerges(ctx context.Context, q *queries.Queries, push git.Push) (map[st
 		}
 		if len(violations) > 0 {
 			broken[name] = violations
-			if first == "" {
-				first = violations[0]
+			if firstViolation == "" {
+				firstViolation = violations[0]
 			}
 		}
 	}
-	if first != "" && !push.Bypass {
-		return nil, &git.RefusedError{Message: first}
+	if firstViolation != "" && !push.Bypass {
+		return nil, &git.RefusedError{Message: firstViolation}
 	}
 	return broken, nil
 }

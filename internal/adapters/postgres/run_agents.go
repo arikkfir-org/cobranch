@@ -31,7 +31,7 @@ func (s *RunStore) JobAgent(ctx context.Context, repoID uuid.UUID, name string) 
 	case err != nil:
 		return runner.JobAgent{}, fmt.Errorf("finding agent %s: %w", name, err)
 	}
-	return runner.JobAgent{ID: row.PrincipalID, Name: row.Name, Repository: row.OwnedByRepository}, nil
+	return runner.JobAgent{ID: row.PrincipalID, Name: row.Name, OwnedByRepository: row.OwnedByRepository}, nil
 }
 
 // StartTask marks a queued run running and assigns its agent the run's task, as its job, at its commit and on the
@@ -53,7 +53,7 @@ func (s *RunStore) StartTask(ctx context.Context, run runner.Run, t runner.RunTa
 			return err
 		}
 		started = true
-		return annotateRun(ctx, q, ranRun(row), annotationOfState(jobs.StateRunning, ""), true)
+		return annotateRun(ctx, q, runRef(row), annotationOfState(jobs.StateRunning, ""), true)
 	})
 	return started, err
 }

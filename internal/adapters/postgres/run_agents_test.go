@@ -75,7 +75,7 @@ func TestRunStoreFindsJobAgents(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := f.r.JobAgent(ctx, f.website.ID, tt.agent)
-			if !errors.Is(err, tt.wantErr) || (err == nil && (got.ID == uuid.Nil || got.Repository != tt.wantRepository)) {
+			if !errors.Is(err, tt.wantErr) || (err == nil && (got.ID == uuid.Nil || got.OwnedByRepository != tt.wantRepository)) {
 				t.Errorf("JobAgent(%q) = %+v, %v, want repository %t, error %v", tt.agent, got, err, tt.wantRepository, tt.wantErr)
 			}
 		})

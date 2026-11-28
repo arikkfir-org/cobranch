@@ -215,7 +215,7 @@ func (s *Server) receiveSSH(ctx context.Context, ch ssh.Channel, viewer auth.Aut
 		slog.ErrorContext(ctx, "Making a push's ID failed", "error", err)
 		return tell(ch, "The push could not start")
 	}
-	token := s.expect(&pending{ctx: ctx, id: id, repo: repo, pusher: viewer.User.ID, bypass: bypass, dir: dir, received: time.Now(),
+	token := s.expect(&pendingPush{ctx: ctx, id: id, repo: repo, pusher: viewer.User.ID, bypass: bypass, dir: dir, received: time.Now(),
 		transport: git.TransportSSH})
 	defer s.forget(token)
 	return s.runSSH(ctx, io.LimitReader(ch, s.cfg.MaxPushSize+pushOverhead), ch, []string{HookURLEnv + "=" + s.hookURL, HookTokenEnv + "=" + token},

@@ -78,7 +78,7 @@ func (r *run) state() agents.TaskState {
 
 // await answers the messages others posted in the task's thread after the question, once there are any: it reads the
 // thread, and while that holds none, waits for the chat's next change to it.
-func (r *run) await(ctx context.Context, question uuid.UUID) ([]ChatMessage, error) {
+func (r *run) await(ctx context.Context, questionID uuid.UUID) ([]ChatMessage, error) {
 	chat, _ := r.chat()
 	for {
 		after, err := r.cobranch.ChatCursor(ctx, r.work.OrgSlug, chat)
@@ -89,7 +89,7 @@ func (r *run) await(ctx context.Context, question uuid.UUID) ([]ChatMessage, err
 		if err != nil {
 			return nil, fmt.Errorf("reading the thread: %w", err)
 		}
-		answers, err := r.answers(messages, question)
+		answers, err := r.answers(messages, questionID)
 		if err != nil || len(answers) > 0 {
 			return answers, err
 		}

@@ -28,7 +28,7 @@ func agentRun(change func(*runner.Run)) runner.Run {
 }
 
 func TestDispatchAgentRuns(t *testing.T) {
-	repoAgent := runner.JobAgent{ID: id("a9e1"), Name: "site-checker", Repository: true}
+	repoAgent := runner.JobAgent{ID: id("a9e1"), Name: "site-checker", OwnedByRepository: true}
 	orgAgent := runner.JobAgent{ID: id("a9e2"), Name: "site-checker"}
 	tests := []struct {
 		name       string

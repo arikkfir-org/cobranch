@@ -70,12 +70,12 @@ func (s *Service) deliver(ctx context.Context, run Run) error {
 		return errors.Join(err, s.failIf(ctx, run.ID, refusal))
 	}
 	token := auth.NewSecret(auth.PrefixRunToken)
-	expires := s.now().Add(timeout + tokenSlack)
-	if err := s.store.Token(ctx, run.ID, auth.Hash(token), auth.Hint(token), expires); err != nil {
+	expiresAt := s.now().Add(timeout + tokenSlack)
+	if err := s.store.Token(ctx, run.ID, auth.Hash(token), auth.Hint(token), expiresAt); err != nil {
 		return fmt.Errorf("recording run %s's token: %w", run.ID, err)
 	}
 	body, err := json.Marshal(Webhook{Run: WebhookRun{ID: run.ID, Number: run.Number}, Job: run.JobName, Organization: run.OrgSlug,
-		Repository: run.RepoSlug, SHA: run.SHA, Ref: run.Ref, Event: eventOrNull(run.Event), Token: token, TokenExpiresAt: expires,
+		Repository: run.RepoSlug, SHA: run.SHA, Ref: run.Ref, Event: eventOrNull(run.Event), Token: token, TokenExpiresAt: expiresAt,
 		URL: s.settings.RESTURL})
 	if err != nil {
 		return fmt.Errorf("encoding run %s's webhook: %w", run.ID, err)

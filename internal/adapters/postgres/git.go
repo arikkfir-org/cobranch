@@ -94,14 +94,14 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	if err := q.LockLiveBranches(ctx, push.RepoID); err != nil {
 		return fmt.Errorf("locking the branches: %w", err)
 	}
-	broken, err := checkMerges(ctx, q, push)
+	violations, err := checkMerges(ctx, q, push)
 	if err != nil {
 		return err
 	}
 	if err := s.insertPush(ctx, q, orgID, push); err != nil {
 		return err
 	}
-	if err := recordBypasses(ctx, q, orgID, push, broken); err != nil {
+	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
 		return err
 	}
 	if err := moveRefs(ctx, q, orgID, push); err != nil {

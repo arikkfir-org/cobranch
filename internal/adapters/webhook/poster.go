@@ -55,7 +55,7 @@ func New(except, allowed []string) (*Poster, error) {
 }
 
 // Post posts body to an https target with headers, and answers nil once the receiver answers 2xx (runner.Poster).
-func (p *Poster) Post(ctx context.Context, target string, body []byte, headers map[string]string) (err error) {
+func (p *Poster) Post(ctx context.Context, targetURL string, body []byte, headers map[string]string) (err error) {
 	ctx, span := tracer.Start(ctx, "webhook.Poster.Post")
 	defer span.End()
 	defer func() {
@@ -64,12 +64,12 @@ func (p *Poster) Post(ctx context.Context, target string, body []byte, headers m
 			span.SetStatus(codes.Error, err.Error())
 		}
 	}()
-	u, err := url.Parse(target)
+	u, err := url.Parse(targetURL)
 	if err != nil || u.Scheme != "https" || u.Host == "" {
 		return fmt.Errorf("%w: not an https URL", runner.ErrUnreachable)
 	}
 	span.SetAttributes(attribute.String("server.address", u.Hostname()))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, targetURL, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("making the post: %w", err)
 	}

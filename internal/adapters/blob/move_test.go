@@ -267,13 +267,13 @@ func TestMove(t *testing.T) {
 		name      string
 		to, from  []string
 		conflict  string
-		wantMoved Moved
+		wantMoved MoveCounts
 		wantErr   bool
 	}{
 		{name: "nothing to move"},
-		{name: "everything", from: []string{"git/a.pack", "git/a.idx", "logs/b"}, wantMoved: Moved{Copied: 3}},
-		{name: "what the new store lacks", to: []string{"git/a.pack"}, from: []string{"git/a.pack", "git/a.idx"}, wantMoved: Moved{Copied: 1}},
-		{name: "a key the stores disagree on", from: []string{"git/a.pack", "git/b.pack"}, conflict: "git/b.pack", wantMoved: Moved{Copied: 1, Left: 1}, wantErr: true},
+		{name: "everything", from: []string{"git/a.pack", "git/a.idx", "logs/b"}, wantMoved: MoveCounts{Copied: 3}},
+		{name: "what the new store lacks", to: []string{"git/a.pack"}, from: []string{"git/a.pack", "git/a.idx"}, wantMoved: MoveCounts{Copied: 1}},
+		{name: "a key the stores disagree on", from: []string{"git/a.pack", "git/b.pack"}, conflict: "git/b.pack", wantMoved: MoveCounts{Copied: 1, Left: 1}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -292,7 +292,7 @@ func TestMove(t *testing.T) {
 				checkCopied(ctx, t, to, from, key)
 			}
 			again, err := Move(ctx, to, from)
-			if want := (Moved{Left: tt.wantMoved.Left}); again != want || (err != nil) != tt.wantErr {
+			if want := (MoveCounts{Left: tt.wantMoved.Left}); again != want || (err != nil) != tt.wantErr {
 				t.Errorf("Move() again = %+v, %v; want %+v", again, err, want)
 			}
 		})

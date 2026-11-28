@@ -71,8 +71,8 @@ func queueBranch(ctx context.Context, q *queries.Queries, e jobs.Event, branch s
 	for _, t := range targets {
 		plan, planErr := delivery.PlanFor(tip.roots, t, delivery.Context{Branch: branch, Commit: e.SHA,
 			Repository: slugs.RepoSlug, Organization: slugs.OrgSlug})
-		if tip.broken != "" {
-			planErr = errors.New(tip.broken)
+		if tip.settingsProblem != "" {
+			planErr = errors.New(tip.settingsProblem)
 		}
 		d := pushDelivery{orgID: orgID, event: e, branch: branch, target: t, namespace: plan.Namespace, planErr: planErr, wait: wait}
 		if err := queuePushDelivery(ctx, q, d); err != nil {
@@ -291,9 +291,9 @@ func lockDeliveries(ctx context.Context, q *queries.Queries, repoID uuid.UUID) e
 // branchTip is a live branch's head and the delivery roots of the /cobranch.yaml there: none without the file, and
 // the file's error when it doesn't parse.
 type branchTip struct {
-	head   string
-	roots  []code.Root
-	broken string
+	head            string
+	roots           []code.Root
+	settingsProblem string
 }
 
 // tipOf reads a live branch's tip; an empty head without the branch.
@@ -308,7 +308,7 @@ func tipOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID, branch str
 	t := branchTip{head: row.Head}
 	switch {
 	case row.Error != nil && *row.Error != "":
-		t.broken = *row.Error
+		t.settingsProblem = *row.Error
 	case row.Settings != nil:
 		var settings code.Settings
 		if err := json.Unmarshal(row.Settings, &settings); err != nil {
@@ -341,12 +341,12 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 	if err != nil {
 		return err
 	}
-	env, refused, err := environmentOf(ctx, q, d, targetID)
+	env, refusal, err := environmentOf(ctx, q, d, targetID)
 	switch {
 	case err != nil:
 		return err
-	case refused != "":
-		_, err := setJobAnnotation(ctx, q, d.orgID, targetID, d.event.RepoID, d.event.SHA, name, deliveryAnnotation(code.DeliveryFailed, refused))
+	case refusal != "":
+		_, err := setJobAnnotation(ctx, q, d.orgID, targetID, d.event.RepoID, d.event.SHA, name, deliveryAnnotation(code.DeliveryFailed, refusal))
 		return err
 	case env.Paused:
 		if err := q.MarkOutOfSync(ctx, env.ID); err != nil {
@@ -357,12 +357,12 @@ func queuePushDelivery(ctx context.Context, q *queries.Queries, d pushDelivery) 
 		return err
 	}
 	sha := d.event.SHA
-	active, err := q.ActiveDeliveryAt(ctx, env.ID, &sha)
+	activeDelivery, err := q.ActiveDeliveryAt(ctx, env.ID, &sha)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return fmt.Errorf("finding environment %s's deliveries at %s: %w", env.ID, sha, err)
-	case code.DeliveryState(active.State) != code.DeliveryWaiting || d.wait:
+	case code.DeliveryState(activeDelivery.State) != code.DeliveryWaiting || d.wait:
 		return nil
 	}
 	state, reason := code.DeliveryQueued, ""
@@ -438,15 +438,15 @@ func targetPrincipal(ctx context.Context, q *queries.Queries, orgID, repoID uuid
 	if id, err = uuid.NewV7(); err != nil {
 		return uuid.Nil, fmt.Errorf("making an ID: %w", err)
 	}
-	inserted := savepoint(ctx, "making target "+name+"'s principal", func(ctx context.Context, q *queries.Queries) error {
+	insertErr := savepoint(ctx, "making target "+name+"'s principal", func(ctx context.Context, q *queries.Queries) error {
 		return q.InsertTarget(ctx, queries.InsertTargetParams{ID: id, Name: name, OrgID: orgID, RepoID: repoID})
 	})
 	var conflict *ConflictError
-	if errors.As(inserted, &conflict) {
+	if errors.As(insertErr, &conflict) {
 		id, err = q.TargetPrincipal(ctx, repoID, name)
 		return id, wrapIf(err, "finding target "+name)
 	}
-	return id, inserted
+	return id, insertErr
 }
 
 // queuedDelivery is a delivery enqueue records: of kind, to env, its target's name, of commit sha (none for a
