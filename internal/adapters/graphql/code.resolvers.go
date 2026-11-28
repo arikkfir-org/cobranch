@@ -202,7 +202,11 @@ func (r *repositoryResolver) ArchivedBranches(ctx context.Context, obj *Reposito
 	if err != nil {
 		return nil, fail(ctx, err, "repository", "listing the archived branches")
 	}
-	out := &ArchivedBranchPage{Branches: mapAll(page.Branches, archivedBranch)}
+	shown, err := archivedBranchOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	out := &ArchivedBranchPage{Branches: mapAll(page.Branches, shown), ArchivedCount: page.ArchivedCount}
 	if page.Next != (code.ArchivedCursor{}) {
 		out.NextCursor = nextCursor(page.Next.At, page.Next.ID)
 	}
@@ -226,7 +230,11 @@ func (r *repositoryResolver) ArchivedBranch(ctx context.Context, obj *Repository
 	case err != nil:
 		return nil, fail(ctx, err, "branch", "reading the archived branch")
 	}
-	return archivedBranch(b), nil
+	shown, err := archivedBranchOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	return shown(b), nil
 }
 
 // DeletedBranch is the resolver for the deletedBranch field.
@@ -503,7 +511,13 @@ func (r *repositoryResolver) ViewedFiles(ctx context.Context, obj *Repository, b
 	return viewedFiles(marks), nil
 }
 
+// ArchivedBranch returns ArchivedBranchResolver implementation.
+func (r *Resolver) ArchivedBranch() ArchivedBranchResolver { return &archivedBranchResolver{r} }
+
 // Branch returns BranchResolver implementation.
 func (r *Resolver) Branch() BranchResolver { return &branchResolver{r} }
 
-type branchResolver struct{ *Resolver }
+type (
+	archivedBranchResolver struct{ *Resolver }
+	branchResolver         struct{ *Resolver }
+)

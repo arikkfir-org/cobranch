@@ -172,3 +172,41 @@ func TestCodeStoreArchivedBranch(t *testing.T) {
 		}
 	}
 }
+
+func TestCodeStoreArchivedBranchCount(t *testing.T) {
+	t.Parallel()
+	f := newArchivedFixture(t)
+	for name, tt := range map[string]struct {
+		repoID uuid.UUID
+		want   int
+	}{"a repository's archived branches, without its live ones": {f.website.ID, 3}, "a repository with none": {f.secret.ID, 0}} {
+		if got, err := f.c.ArchivedBranchCount(context.Background(), tt.repoID); err != nil || got != tt.want {
+			t.Errorf("%s: ArchivedBranchCount = %d, %v, want %d", name, got, err, tt.want)
+		}
+	}
+}
+
+func TestIssueStoreArchivedBranch(t *testing.T) {
+	t.Parallel()
+	f := newArchivedFixture(t)
+	ctx := context.Background()
+	is := NewIssueStore(f.pool)
+	got, err := is.ArchivedBranch(ctx, f.acme.ID, f.website.ID, f.feature.ID)
+	if err != nil || got.ID != f.feature.ID || got.Name != "feature" || got.Repository.ID != f.website.ID || got.IssueID == uuid.Nil ||
+		got.LinkedBy != issues.LinkedByHand {
+		t.Errorf("ArchivedBranch(feature) = %+v, %v, want it with the issue it was linked to by hand", got, err)
+	}
+	if got, err := is.ArchivedBranch(ctx, f.acme.ID, f.website.ID, f.stray.ID); err != nil || got.IssueID != uuid.Nil || got.LinkedBy != "" {
+		t.Errorf("ArchivedBranch(stray) = %+v, %v, want it with no link", got, err)
+	}
+	live, err := f.c.Branch(ctx, f.website.ID, git.DefaultBranch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, at := range map[string][2]uuid.UUID{"a live branch's ID": {f.website.ID, live.ID}, "another repository's": {f.secret.ID, f.feature.ID},
+		"an ID no branch has": {f.website.ID, uuid.New()}} {
+		if got, err := is.ArchivedBranch(ctx, f.acme.ID, at[0], at[1]); !errors.Is(err, issues.ErrBranchNotFound) {
+			t.Errorf("ArchivedBranch(%s) = %+v, %v, want %v", name, got, err, issues.ErrBranchNotFound)
+		}
+	}
+}

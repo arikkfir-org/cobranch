@@ -288,6 +288,9 @@ func TestArchivedBranches(t *testing.T) {
 			if !reflect.DeepEqual(names, tt.want) || page.Next != wantNext {
 				t.Errorf("listed %v, next %+v; want %v, next %+v", names, page.Next, tt.want, wantNext)
 			}
+			if wantCount := len(f.store.Archived[f.repo]); tt.wantErr == nil && page.ArchivedCount != wantCount {
+				t.Errorf("counted %d archived branches, want every one of the repository's %d", page.ArchivedCount, wantCount)
+			}
 		})
 	}
 }

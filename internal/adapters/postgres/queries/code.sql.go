@@ -64,6 +64,18 @@ func (q *Queries) ArchivedBranch(ctx context.Context, repoID uuid.UUID, iD uuid.
 	return i, err
 }
 
+const archivedBranchCount = `-- name: ArchivedBranchCount :one
+SELECT count(*) FROM branches b WHERE b.repo_id = $1 AND b.archived_at IS NOT NULL
+`
+
+// ArchivedBranchCount counts the repository's archived branches.
+func (q *Queries) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, archivedBranchCount, repoID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const archivedBranchNamed = `-- name: ArchivedBranchNamed :one
 SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
     b.archive_cause, b.archived_base, b.ahead,

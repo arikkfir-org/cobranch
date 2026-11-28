@@ -249,34 +249,11 @@ type AnnotationInput struct {
 	Link string `json:"link"`
 }
 
-// A branch whose ref was removed: out of Git, with its record kept.
-type ArchivedBranch struct {
-	// Its ID, which names it for good; its name only until a branch of that name is pushed again.
-	ID string `json:"id"`
-	// Its name, without refs/heads/.
-	Name string `json:"name"`
-	// The object it was at when archived.
-	Head string `json:"head"`
-	// The commit it was at; null while its head is no commit a push recorded.
-	Commit     *Commit   `json:"commit,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
-	ArchivedAt time.Time `json:"archivedAt"`
-	// Who archived it; null when no one was recorded, or once they are gone.
-	ArchivedBy *PrincipalRef `json:"archivedBy,omitempty"`
-	Cause      ArchiveCause  `json:"cause"`
-	// main's tip when it was archived, which one archived unmerged shows its changes against; null when the repository had no main then.
-	Base *string `json:"base,omitempty"`
-	// How many commits it had that main lacked when it was archived; null when no push worked it out.
-	AheadCount *int `json:"aheadCount,omitempty"`
-	// Whether it merged at the head it was archived at.
-	Merged bool `json:"merged"`
-	// The last merge recorded of it into its base; null when none was.
-	Merge *BranchMerge `json:"merge,omitempty"`
-}
-
 // A page of a repository's archived branches.
 type ArchivedBranchPage struct {
 	Branches []*ArchivedBranch `json:"branches"`
+	// How many archived branches the repository has, whatever the page's arguments keep.
+	ArchivedCount int `json:"archivedCount"`
 	// Where the next page starts; null after the last.
 	NextCursor *string `json:"nextCursor,omitempty"`
 }

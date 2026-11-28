@@ -17,7 +17,7 @@ import (
 )
 
 // Store is an issues.Store in memory. Repos are the repositories issues may be about, by ID, Live their live branches,
-// by ID, each with its link, which an issue shows the newest of, and Labels the organizations' labels, by ID. Agents are the organizations' agents, whom
+// by ID, each with its link, which an issue shows the newest of, Archived their archived ones, by ID, each with the link it kept, and Labels the organizations' labels, by ID. Agents are the organizations' agents, whom
 // issues may be assigned to too, by ID, each with its organization, and TaskOf, when set, finds the task an agent works
 // on an issue in. Fail, when set, fails every write.
 type Store struct {
@@ -26,10 +26,12 @@ type Store struct {
 	Issues []issues.Issue
 	Events map[uuid.UUID][]issues.Event
 	Live   map[uuid.UUID]issues.Branch
-	Kept   map[uuid.UUID]issues.Label
-	Agents map[uuid.UUID]uuid.UUID
-	TaskOf func(issueID, agentID uuid.UUID) *issues.Task
-	last   map[uuid.UUID]int
+	// Archived holds the repositories' archived branches, by ID.
+	Archived map[uuid.UUID]issues.Branch
+	Kept     map[uuid.UUID]issues.Label
+	Agents   map[uuid.UUID]uuid.UUID
+	TaskOf   func(issueID, agentID uuid.UUID) *issues.Task
+	last     map[uuid.UUID]int
 	// linkOrder orders the live branches' links, by branch ID, the higher the newer, up to links.
 	linkOrder map[uuid.UUID]int
 	links     int
@@ -41,7 +43,7 @@ var _ issues.Store = (*Store)(nil)
 // NewStore returns an empty Store over o.
 func NewStore(o *orgstest.Store) *Store {
 	return &Store{Orgs: o, Repos: map[uuid.UUID]repos.Repository{}, Events: map[uuid.UUID][]issues.Event{},
-		Live: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{}, linkOrder: map[uuid.UUID]int{}}
+		Live: map[uuid.UUID]issues.Branch{}, Archived: map[uuid.UUID]issues.Branch{}, Kept: map[uuid.UUID]issues.Label{}, Agents: map[uuid.UUID]uuid.UUID{}, last: map[uuid.UUID]int{}, linkOrder: map[uuid.UUID]int{}}
 }
 
 // TasksOf is a TaskOf over the tasks kept answers, oldest first, as an agents' fake keeps them: the newest task the
@@ -331,6 +333,14 @@ func (s *Store) Branch(_ context.Context, orgID, repoID uuid.UUID, name string) 
 		if b.OrgID == orgID && b.Repository.ID == repoID && b.Name == name {
 			return b, nil
 		}
+	}
+	return issues.Branch{}, issues.ErrBranchNotFound
+}
+
+// ArchivedBranch finds an archived branch by its ID.
+func (s *Store) ArchivedBranch(_ context.Context, orgID, repoID, branchID uuid.UUID) (issues.Branch, error) {
+	if b, ok := s.Archived[branchID]; ok && b.OrgID == orgID && b.Repository.ID == repoID {
+		return b, nil
 	}
 	return issues.Branch{}, issues.ErrBranchNotFound
 }

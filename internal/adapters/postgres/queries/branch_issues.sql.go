@@ -143,6 +143,43 @@ func (q *Queries) LinkBranchByName(ctx context.Context, branchID uuid.UUID, orgI
 	return result.RowsAffected(), nil
 }
 
+const linkedArchivedBranch = `-- name: LinkedArchivedBranch :one
+SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
+FROM branches b
+    JOIN repositories r ON r.id = b.repo_id
+    LEFT JOIN branch_issues l ON l.branch_id = b.id
+WHERE b.org_id = $1 AND b.repo_id = $2 AND b.id = $3 AND b.archived_at IS NOT NULL
+`
+
+type LinkedArchivedBranchRow struct {
+	ID         uuid.UUID
+	OrgID      uuid.UUID
+	Name       string
+	RepoID     uuid.UUID
+	RepoSlug   string
+	RepoName   string
+	IssueID    *uuid.UUID
+	LinkMethod *string
+}
+
+// LinkedArchivedBranch finds an archived branch of an organization's repository by its ID, with its repository and its
+// link, if any, as LinkedLiveBranch finds a live one.
+func (q *Queries) LinkedArchivedBranch(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID, iD uuid.UUID) (LinkedArchivedBranchRow, error) {
+	row := q.db.QueryRow(ctx, linkedArchivedBranch, orgID, repoID, iD)
+	var i LinkedArchivedBranchRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.Name,
+		&i.RepoID,
+		&i.RepoSlug,
+		&i.RepoName,
+		&i.IssueID,
+		&i.LinkMethod,
+	)
+	return i, err
+}
+
 const linkedLiveBranch = `-- name: LinkedLiveBranch :one
 SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
 FROM branches b

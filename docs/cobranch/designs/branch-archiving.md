@@ -209,8 +209,8 @@ Screens are drawn in Figma first: the switch, the archived row, the banner and t
 - **The switch is a segmented control on the Branches tab,** Active and Archived, each with its count, kept in the URL
   (`?state=archived`). A switch, not another tab: the repository's tabs name kinds of things, and these are the same
   kind in another state.
-- **The archived list** is paged, newest archived first. A row shows the name, Archived with Merged or Not merged, the
-  linked issue, who archived it and when, and ends in Restore for those who may.
+- **The archived list** is paged, newest archived first. A row shows the name, Merged or Not merged, who archived it
+  and when, and ends in Restore for those who may; its linked issue shows on its page, as a live branch's does.
 - **Filters:** name, the person who pushed or archived, the linked issue, merged or not, a date range.
 - **The archived branch's page** is the branch's page with a banner in place of its actions: Archived by whom, when and
   why, the head it was at, and Restore. Files changed, Jobs and Environment read as they did, without buttons;
@@ -302,8 +302,8 @@ No new permission and no change to any role.
 | Where | What |
 | --- | --- |
 | `DELETE …/repos/{repo}/branches/{branch}` | Archives, as it deletes today: `If-Match`, 204, now with the archived branch's `Location` |
-| `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes |
-| `GET …/archived-branches/{id}` | One archived branch, with its ETag; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
+| `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes. Beside the page, `archivedCount`: how many the repository has, whatever the filters keep, which the Branches tab's switch shows |
+| `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
 | `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |

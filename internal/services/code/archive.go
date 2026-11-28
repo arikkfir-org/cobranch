@@ -79,6 +79,8 @@ type ArchivedCursor struct {
 type ArchivedPage struct {
 	Branches []ArchivedBranch
 	Next     ArchivedCursor
+	// ArchivedCount is how many archived branches the repository has, whatever the page's filter keeps.
+	ArchivedCount int
 }
 
 // MaxArchivedPage is the most archived branches a page holds.
@@ -232,7 +234,11 @@ func (s *Service) ArchivedBranches(ctx context.Context, v Viewer, repoID uuid.UU
 	if err != nil {
 		return ArchivedPage{}, recordFailure(span, "listing the archived branches", err)
 	}
-	page := ArchivedPage{Branches: list}
+	archivedCount, err := s.store.ArchivedBranchCount(ctx, repoID)
+	if err != nil {
+		return ArchivedPage{}, recordFailure(span, "counting the archived branches", err)
+	}
+	page := ArchivedPage{Branches: list, ArchivedCount: archivedCount}
 	if len(list) > limit {
 		page.Branches = list[:limit]
 		page.Next = ArchivedCursor{At: list[limit-1].ArchivedAt, ID: list[limit-1].ID}

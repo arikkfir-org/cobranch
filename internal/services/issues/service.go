@@ -56,6 +56,9 @@ type Store interface {
 	Branches(ctx context.Context, issueID uuid.UUID) ([]LinkedBranch, error)
 	// Branch finds a live branch of the organization's repository by name, with its link, or ErrBranchNotFound.
 	Branch(ctx context.Context, orgID, repoID uuid.UUID, name string) (Branch, error)
+	// ArchivedBranch finds an archived branch of the organization's repository by its ID, with its link, or
+	// ErrBranchNotFound.
+	ArchivedBranch(ctx context.Context, orgID, repoID, branchID uuid.UUID) (Branch, error)
 	LabelStore
 	// Link links a live branch to an issue by hand, or unlinks it by hand for nil, in place of the issue it works on
 	// when the change applies, which may differ from branch's: it records event issue.branch_unlinked on that one and

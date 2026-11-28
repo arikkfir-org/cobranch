@@ -120,6 +120,11 @@ func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequest
 	if err != nil {
 		return nil, err
 	}
+	// An archived branch's link never changes, so it is read once and the branch alone is followed.
+	link, err := a.issues.OfArchivedBranch(ctx, v, repo.OrgID, repo.ID, req.Id)
+	if err != nil {
+		return nil, failIssue(err)
+	}
 	return readList(ctx, waits, func(ctx context.Context) (code.ArchivedBranch, error) {
 		b, err := a.code.ArchivedBranch(ctx, v, repo.ID, req.Id)
 		return b, fail(err, "branch")
@@ -128,6 +133,10 @@ func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequest
 		return followed, fail(err, "branch")
 	}, func(b code.ArchivedBranch) (GetArchivedBranchResponseObject, bool, error) {
 		out := archivedBranch(b)
+		if link != nil {
+			issue := branchIssue(*link)
+			out.Issue = &issue
+		}
 		return listAnswer("archived branch", out, req.Params.IfNoneMatch,
 			func(etag string) GetArchivedBranchResponseObject {
 				return GetArchivedBranch200JSONResponse{Body: out, Headers: GetArchivedBranch200ResponseHeaders{ETag: etag}}
@@ -158,6 +167,7 @@ func (a api) ListArchivedBranches(ctx context.Context, req ListArchivedBranchesR
 	}, func(page code.ArchivedPage) (ListArchivedBranchesResponseObject, bool, error) {
 		out := ListArchivedBranches200JSONResponse{}
 		out.Body.Branches = mapAll(page.Branches, archivedBranch)
+		out.Body.ArchivedCount = page.ArchivedCount
 		if page.Next != (code.ArchivedCursor{}) {
 			link := `<?` + archivedNext(req.Params, page.Next).Encode() + `>; rel="next"`
 			out.Headers.Link = &link

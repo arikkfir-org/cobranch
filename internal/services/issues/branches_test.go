@@ -349,3 +349,51 @@ func kinds(events []issues.Event) []string {
 	}
 	return out
 }
+
+func TestOfArchivedBranch(t *testing.T) {
+	f, issue := shipFixture(t)
+	ctx := context.Background()
+	archived := func(repoID uuid.UUID, name string, issueID uuid.UUID) uuid.UUID {
+		b := f.store.AddBranch(repoID, name)
+		delete(f.store.Live, b.ID)
+		if issueID != uuid.Nil {
+			b.IssueID, b.LinkedBy = issueID, issues.LinkedByName
+		}
+		f.store.Archived[b.ID] = b
+		return b.ID
+	}
+	shipped, secret := archived(f.website.ID, "shipped", issue.ID), archived(f.secret.ID, "shipped", issue.ID)
+	stray := archived(f.website.ID, "stray", uuid.Nil)
+	var live uuid.UUID
+	for id, b := range f.store.Live {
+		if b.Repository.ID == f.website.ID && b.Name == "ship" {
+			live = id
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		viewer issues.Viewer
+		repoID uuid.UUID
+		id     uuid.UUID
+		linked bool
+	}{
+		{"the owner", f.olivia, f.secret.ID, secret, true},
+		{"a member", f.max, f.website.ID, shipped, true},
+		{"one that worked on no issue", f.max, f.website.ID, stray, false},
+		{"a guest reads no issues", f.gwen, f.website.ID, shipped, false},
+		{"a repository the viewer doesn't read", f.max, f.secret.ID, secret, false},
+		{"another repository's", f.max, f.website.ID, secret, false},
+		{"a live branch's ID", f.max, f.website.ID, live, false},
+		{"an ID no branch has", f.max, f.website.ID, uuid.New(), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			link, err := f.service.OfArchivedBranch(ctx, tc.viewer, f.acme.ID, tc.repoID, tc.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (link != nil) != tc.linked || (link != nil && (link.Issue.ID != issue.ID || link.LinkedBy != issues.LinkedByName)) {
+				t.Fatalf("OfArchivedBranch = %+v, want linked %v", link, tc.linked)
+			}
+		})
+	}
+}

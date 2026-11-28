@@ -344,6 +344,25 @@ func (b *Branch) of(ctx context.Context, repo *Repository) error {
 	return err
 }
 
+// ArchivedBranch is one of a repository's archived branches as the schema shows it, with the organization and
+// repository it is of, from which its issue resolves.
+type ArchivedBranch struct {
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Head       string        `json:"head"`
+	Commit     *Commit       `json:"commit,omitempty"`
+	CreatedAt  time.Time     `json:"createdAt"`
+	ArchivedAt time.Time     `json:"archivedAt"`
+	ArchivedBy *PrincipalRef `json:"archivedBy,omitempty"`
+	Cause      ArchiveCause  `json:"cause"`
+	Base       *string       `json:"base,omitempty"`
+	AheadCount *int          `json:"aheadCount,omitempty"`
+	Merged     bool          `json:"merged"`
+	Merge      *BranchMerge  `json:"merge,omitempty"`
+
+	orgID, repoID uuid.UUID
+}
+
 // branch is b as the API shows it: every branch but main with its base, status, checks and facts, any branch
 // /cobranch.yaml names with what a merge into it needs, and any branch merged with its last merge.
 func branch(b code.Branch) *Branch {
@@ -400,6 +419,24 @@ func deletedBranch(b code.ArchivedBranch) *DeletedBranch {
 		out.Merge = &BranchMerge{Head: m.Head, By: commitPrincipal(m.By), At: m.At.UTC()}
 	}
 	return out
+}
+
+// archivedBranchOf is the mapping of a repository's archived branches to the API's, each with the organization and
+// repository it is of.
+func archivedBranchOf(ctx context.Context, repo *Repository) (func(code.ArchivedBranch) *ArchivedBranch, error) {
+	orgID, err := parseID(ctx, repo.OrganizationID, "organization")
+	if err != nil {
+		return nil, err
+	}
+	repoID, err := parseID(ctx, repo.ID, "repository")
+	if err != nil {
+		return nil, err
+	}
+	return func(b code.ArchivedBranch) *ArchivedBranch {
+		out := archivedBranch(b)
+		out.orgID, out.repoID = orgID, repoID
+		return out
+	}, nil
 }
 
 // archivedBranch is b as the API shows it.

@@ -141,6 +141,11 @@ extend type Branch {
   issue: BranchIssue
 }
 
+extend type ArchivedBranch {
+  "The issue it worked on, and how it was linked; null for none, and for a viewer who holds no issues.read."
+  issue: BranchIssue
+}
+
 "The issue a branch works on, and how the branch was linked to it."
 type BranchIssue {
   issue: Issue!

@@ -13,6 +13,7 @@ import (
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/code/codetest"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/issues"
 )
 
 func TestCodeQueries(t *testing.T) {
@@ -286,6 +287,17 @@ func ofArchived(fields func(f *orgFixture) string) func(*orgFixture) string {
 	}
 }
 
+// withArchivedLink is viewer with archived branch feature/two linked to ACME-1 by its name, as it was when archived.
+func withArchivedLink(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		b := f.issueStore.AddBranch(f.website.ID, "feature/two")
+		delete(f.issueStore.Live, b.ID)
+		b.ID, b.IssueID, b.LinkedBy = archivedID(2), f.issueStore.Issues[0].ID, issues.LinkedByName
+		f.issueStore.Archived[b.ID] = b
+		return viewer(f)
+	}
+}
+
 func TestArchivedBranchesQuery(t *testing.T) {
 	cursor := strconv.FormatInt(archivedAt(2).UnixMicro(), 10) + "." + archivedID(2).String()
 	list := func(args string) func(*orgFixture) string {
@@ -302,6 +314,9 @@ func TestArchivedBranchesQuery(t *testing.T) {
 		{name: "the latest archived first", viewer: olivia, document: list(""), want: names("null", "fix/three", "feature/two", "fix/one")},
 		{name: "a page and where the next starts", viewer: olivia, document: list("(first: 2)"), want: names(`"`+cursor+`"`, "fix/three", "feature/two")},
 		{name: "the next page", viewer: olivia, document: list(`(first: 2, after: "` + cursor + `")`), want: names("null", "fix/one")},
+		{name: "how many the repository has, whatever the arguments keep", viewer: olivia,
+			document: ofArchived(func(*orgFixture) string { return `archivedBranches(name: "two", first: 1) { archivedCount }` }),
+			want:     []string{`"archivedBranches":{"archivedCount":3}`}},
 		{name: "part of a name", viewer: olivia, document: list(`(name: "FIX")`), want: names("null", "fix/three", "fix/one")},
 		{name: "merged", viewer: olivia, document: list("(merged: true)"), want: names("null", "feature/two")},
 		{name: "an issue's", viewer: olivia, document: list("(issue: 7)"), want: names("null", "feature/two")},
@@ -329,6 +344,10 @@ func TestArchivedBranchQuery(t *testing.T) {
 				`","aheadCount":2,"merged":false,"merge":null}`}},
 		{name: "one a push archived after its merge", viewer: olivia, document: one(archivedID(2).String(), "cause merged merge { head } archivedBy { displayName }"),
 			want: []string{`"archivedBranch":{"cause":"PUSH","merged":true,"merge":{"head":"` + shaOf("d") + `"},"archivedBy":null}`}},
+		{name: "the issue it worked on", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(2).String(), "issue { issue { identifier } linkedBy }"),
+			want: []string{`"archivedBranch":{"issue":{"issue":{"identifier":"ACME-1"},"linkedBy":"NAME"}}`}},
+		{name: "one that worked on no issue", viewer: withIssues(withArchivedLink(olivia)), document: one(archivedID(1).String(), "issue { linkedBy }"),
+			want: []string{`"archivedBranch":{"issue":null}`}},
 		{name: "an ID no archived branch has is null", viewer: olivia, document: one(archivedID(9).String(), "name"), want: []string{`"archivedBranch":null`}},
 		{name: "an ID that is none is null", viewer: olivia, document: one("one", "name"), want: []string{`"archivedBranch":null`}},
 		{name: "a live branch names its ID, which its archived branch keeps", viewer: olivia, want: []string{`"branch":{"id":"`},

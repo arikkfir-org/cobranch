@@ -35,6 +35,15 @@ FROM branches b
     LEFT JOIN branch_issues l ON l.branch_id = b.id
 WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.archived_at IS NULL;
 
+-- LinkedArchivedBranch finds an archived branch of an organization's repository by its ID, with its repository and its
+-- link, if any, as LinkedLiveBranch finds a live one.
+-- name: LinkedArchivedBranch :one
+SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name, l.issue_id, l.link_method
+FROM branches b
+    JOIN repositories r ON r.id = b.repo_id
+    LEFT JOIN branch_issues l ON l.branch_id = b.id
+WHERE b.org_id = $1 AND b.repo_id = $2 AND b.id = $3 AND b.archived_at IS NOT NULL;
+
 -- LockBranchLink locks a live branch, so its link changes one change at a time, and reads the issue it works on, if
 -- any: no row once it was deleted. A link's insert waits for the lock, since its key refers to the branch.
 -- name: LockBranchLink :one
