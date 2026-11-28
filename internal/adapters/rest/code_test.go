@@ -411,8 +411,10 @@ var repositoryLists = []string{"/v1/orgs/acme/repos/website/branches", "/v1/orgs
 	"/v1/orgs/acme/repos/website/commits?branch=main", "/v1/orgs/acme/repos/website/runs"}
 
 func TestRepositoryListsTagged(t *testing.T) {
+	t.Parallel()
 	for _, list := range repositoryLists {
 		t.Run(list, func(t *testing.T) {
+			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
 			wait := "&wait="
 			if !strings.Contains(list, "?") {

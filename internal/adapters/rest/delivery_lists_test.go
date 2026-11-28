@@ -28,6 +28,7 @@ var deliveryLists = map[string]func(*orgFixture) string{
 }
 
 func TestDeliveryListsTagged(t *testing.T) {
+	t.Parallel()
 	viewer := withEnvironments(olivia)
 	for name, list := range deliveryLists {
 		at := func(query string) func(*orgFixture) string {
@@ -40,6 +41,7 @@ func TestDeliveryListsTagged(t *testing.T) {
 			}
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
 			runOrgCases(t, []orgCase{
 				{name: "tagged", viewer: viewer, method: "GET", path: list, wantStatus: 200, wantTag: `"`},
