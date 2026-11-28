@@ -62,7 +62,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 }
 
-// One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself.
+// One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
 type Activity struct {
 	ID    string       `json:"id"`
 	At    time.Time    `json:"at"`
@@ -82,6 +82,7 @@ type Activity struct {
 	// The live branch whose head a review is of, if any.
 	Branch   *string           `json:"branch,omitempty"`
 	Delivery *ActivityDelivery `json:"delivery,omitempty"`
+	Mirror   *ActivityMirror   `json:"mirror,omitempty"`
 }
 
 // A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed.
@@ -90,6 +91,17 @@ type ActivityDelivery struct {
 	Kind              DeliveryKind  `json:"kind"`
 	EnvironmentBranch string        `json:"environmentBranch"`
 	State             DeliveryState `json:"state"`
+}
+
+// What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and whether the sync put them back, or why it began to fail.
+type ActivityMirror struct {
+	URL string `json:"url"`
+	// How many refs a drift found that someone else wrote.
+	DriftedRefCount *int `json:"driftedRefCount,omitempty"`
+	// Whether the sync that found a drift put the refs back; false while the mirror waits for its plan to be confirmed.
+	Repaired *bool `json:"repaired,omitempty"`
+	// Why the mirror began to fail.
+	Reason *string `json:"reason,omitempty"`
 }
 
 type ActivityPage struct {
@@ -2454,6 +2466,10 @@ const (
 	ActivityKindDelivered ActivityKind = "DELIVERED"
 	// The repository's creation.
 	ActivityKindCreated ActivityKind = "CREATED"
+	// A mirror of the repository finding refs on its remote that someone else wrote.
+	ActivityKindMirrorDrifted ActivityKind = "MIRROR_DRIFTED"
+	// A mirror of the repository beginning to fail: once, not for each retry.
+	ActivityKindMirrorFailed ActivityKind = "MIRROR_FAILED"
 )
 
 var AllActivityKind = []ActivityKind{
@@ -2462,11 +2478,13 @@ var AllActivityKind = []ActivityKind{
 	ActivityKindReviewed,
 	ActivityKindDelivered,
 	ActivityKindCreated,
+	ActivityKindMirrorDrifted,
+	ActivityKindMirrorFailed,
 }
 
 func (e ActivityKind) IsValid() bool {
 	switch e {
-	case ActivityKindPushed, ActivityKindMerged, ActivityKindReviewed, ActivityKindDelivered, ActivityKindCreated:
+	case ActivityKindPushed, ActivityKindMerged, ActivityKindReviewed, ActivityKindDelivered, ActivityKindCreated, ActivityKindMirrorDrifted, ActivityKindMirrorFailed:
 		return true
 	}
 	return false

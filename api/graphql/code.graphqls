@@ -753,7 +753,7 @@ type ActivityPage {
   nextCursor: String
 }
 
-"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself."
+"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it."
 type Activity {
   id: ID!
   at: Time!
@@ -773,6 +773,7 @@ type Activity {
   "The live branch whose head a review is of, if any."
   branch: String
   delivery: ActivityDelivery
+  mirror: ActivityMirror
 }
 
 "What happened."
@@ -787,6 +788,10 @@ enum ActivityKind {
   DELIVERED
   "The repository's creation."
   CREATED
+  "A mirror of the repository finding refs on its remote that someone else wrote."
+  MIRROR_DRIFTED
+  "A mirror of the repository beginning to fail: once, not for each retry."
+  MIRROR_FAILED
 }
 
 "Who did something, by its principal; a principal deleted since keeps only its ID."
@@ -808,6 +813,17 @@ type RefUpdate {
 type MergedHead {
   branch: String!
   sha: String!
+}
+
+"What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote there and whether the sync put them back, or why it began to fail."
+type ActivityMirror {
+  url: String!
+  "How many refs a drift found that someone else wrote."
+  driftedRefCount: Int
+  "Whether the sync that found a drift put the refs back; false while the mirror waits for its plan to be confirmed."
+  repaired: Boolean
+  "Why the mirror began to fail."
+  reason: String
 }
 
 "A delivery that ended: its number, what it did, the branch of its environment and how it ended, succeeded or failed."

@@ -1,6 +1,7 @@
 package graphql
 
 import (
+	"encoding/json"
 	"strconv"
 	"testing"
 	"time"
@@ -69,4 +70,41 @@ func TestOrganizationAttention(t *testing.T) {
 				`{"repository":"website","need":"WATCH","branch":{"name":"feature/login","status":"PROCESSING","commit":{"sha":"` + shaOf("c") + `"}}}]`}},
 		{name: "none for one who reads no repository", viewer: maxim, document: ofAcme(`attention { need }`), want: []string{`"attention":[]`}},
 	})
+}
+
+// TestActivityOfMirrors checks that a mirror's drift shows its count and whether it was repaired, and its failure its
+// reason, each with the mirror's remote and nothing of the other.
+func TestActivityOfMirrors(t *testing.T) {
+	t.Parallel()
+	mirror := code.Actor{ID: uuid.New(), DisplayName: "git.example.com/acme/website.git", Kind: "mirror"}
+	remoteURL := "https://git.example.com/acme/website.git"
+	tests := []struct {
+		name     string
+		give     code.Activity
+		wantKind ActivityKind
+		want     string
+	}{
+		{name: "a drift repaired", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 2, Repaired: true}}, wantKind: ActivityKindMirrorDrifted,
+			want: `{"url":"` + remoteURL + `","driftedRefCount":2,"repaired":true}`},
+		{name: "a drift that waits", give: code.Activity{Kind: code.ActivityMirrorDrifted, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, DriftedRefCount: 1}}, wantKind: ActivityKindMirrorDrifted,
+			want: `{"url":"` + remoteURL + `","driftedRefCount":1,"repaired":false}`},
+		{name: "a failure", give: code.Activity{Kind: code.ActivityMirrorFailed, Actor: mirror, Repo: "website",
+			Mirror: &code.ActivityMirror{URL: remoteURL, Reason: "The remote hung up."}}, wantKind: ActivityKindMirrorFailed,
+			want: `{"url":"` + remoteURL + `","reason":"The remote hung up."}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := activity(tt.give)
+			encoded, err := json.Marshal(got.Mirror)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(encoded) != tt.want || got.Kind != tt.wantKind || got.Actor.Kind != "mirror" || got.Delivery != nil || got.Refs != nil {
+				t.Errorf("activity() = %s of kind %s by %+v, want %s of kind %s", encoded, got.Kind, got.Actor, tt.want, tt.wantKind)
+			}
+		})
+	}
 }

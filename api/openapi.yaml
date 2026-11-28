@@ -9698,7 +9698,8 @@ components:
       description: >-
         One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
-        its commit, verdict and the live branch at it; a delivery its commit and itself.
+        its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or
+        began to fail its mirror, which is also who did it.
       required: [id, at, kind, actor, repository]
       properties:
         id:
@@ -9709,8 +9710,8 @@ components:
           format: date-time
         kind:
           type: string
-          enum: [pushed, merged, reviewed, delivered, created]
-          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated]
+          enum: [pushed, merged, reviewed, delivered, created, mirror_drifted, mirror_failed]
+          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityMirrorDrifted, ActivityMirrorFailed]
         actor:
           $ref: "#/components/schemas/Actor"
         repository:
@@ -9739,6 +9740,8 @@ components:
           description: The live branch whose head a review is of, if any.
         delivery:
           $ref: "#/components/schemas/ActivityDelivery"
+        mirror:
+          $ref: "#/components/schemas/ActivityMirror"
     Actor:
       type: object
       description: Who did something, by its principal; a principal deleted since keeps only its ID.
@@ -9787,6 +9790,25 @@ components:
           description: The branch of the environment it delivered to.
         state:
           $ref: "#/components/schemas/DeliveryState"
+    ActivityMirror:
+      type: object
+      description: >-
+        What a mirror's drift or failure says of the mirror: its remote, and either how many refs someone else wrote
+        there and whether the sync put them back, or why it began to fail.
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: The mirror's remote.
+        driftedRefCount:
+          type: integer
+          description: How many refs a drift found that someone else wrote.
+        repaired:
+          type: boolean
+          description: Whether the sync that found a drift put the refs back; false while the mirror waits for its plan to be confirmed.
+        reason:
+          type: string
+          description: Why the mirror began to fail.
     Branch:
       type: object
       description: >-
