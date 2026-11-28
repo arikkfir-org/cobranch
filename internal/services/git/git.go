@@ -6,8 +6,10 @@
 package git
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -170,6 +172,51 @@ func (p Push) Merges() []Head {
 		}
 	}
 	return nil
+}
+
+// CommitBranches maps each commit the push brings to the branch it brings it to, by name, which the commit's record
+// keeps as the branch that brought it, so a line of code leads to the conversation behind it
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Finding archived
+// work"). A move of a branch to a commit brings it the push's commits that it reaches through their parents. A commit
+// several moves reach came with the default branch, when that is one of them, since a branch moved with it can't
+// change it any more; otherwise with the first of them the push makes. A commit only a tag reaches is absent.
+func (p Push) CommitBranches() map[string]string {
+	commits := make(map[string]Commit, len(p.Commits))
+	for _, c := range p.Commits {
+		commits[c.SHA] = c
+	}
+	moves := make([]RefUpdate, 0, len(p.Updates))
+	for _, u := range p.Updates {
+		if _, ok := Branch(u.Name); ok && u.New != ZeroSHA {
+			moves = append(moves, u)
+		}
+	}
+	slices.SortStableFunc(moves, func(a, b RefUpdate) int {
+		return cmp.Compare(boolRank(a.Name != "refs/heads/"+DefaultBranch), boolRank(b.Name != "refs/heads/"+DefaultBranch))
+	})
+	branches := make(map[string]string, len(p.Commits))
+	for _, u := range moves {
+		name, _ := Branch(u.Name)
+		for pending := []string{u.New}; len(pending) > 0; {
+			sha := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			c, ok := commits[sha]
+			if _, taken := branches[sha]; !ok || taken {
+				continue
+			}
+			branches[sha] = name
+			pending = append(pending, c.Parents...)
+		}
+	}
+	return branches
+}
+
+// boolRank orders false before true.
+func boolRank(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // MovesDefault reports whether the push moves the default branch: creates, moves or deletes it.

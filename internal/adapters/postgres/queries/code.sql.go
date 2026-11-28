@@ -237,21 +237,25 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 }
 
 const commitsAt = `-- name: CommitsAt :many
-SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, a.display_name AS author_display_name, m.display_name AS committer_display_name
+SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, m.display_name AS committer_display_name,
+    fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM commits c
 LEFT JOIN principals a ON a.id = c.author_id
 LEFT JOIN principals m ON m.id = c.committer_id
+LEFT JOIN branches fb ON fb.id = c.first_branch_id
 WHERE c.repo_id = $1 AND c.sha = ANY ($2::text[])
 `
 
 type CommitsAtRow struct {
-	Commit               Commit
-	AuthorDisplayName    *string
-	CommitterDisplayName *string
+	Commit                Commit
+	AuthorDisplayName     *string
+	CommitterDisplayName  *string
+	FirstBranchName       *string
+	FirstBranchArchivedAt *time.Time
 }
 
 // CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind
-// their authors and committers.
+// their authors and committers, and the name of the branch that brought each and when it was archived.
 func (q *Queries) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []string) ([]CommitsAtRow, error) {
 	rows, err := q.db.Query(ctx, commitsAt, repoID, shas)
 	if err != nil {
@@ -280,8 +284,11 @@ func (q *Queries) CommitsAt(ctx context.Context, repoID uuid.UUID, shas []string
 			&i.Commit.CommitterZone,
 			&i.Commit.Signature,
 			&i.Commit.FirstPushID,
+			&i.Commit.FirstBranchID,
 			&i.AuthorDisplayName,
 			&i.CommitterDisplayName,
+			&i.FirstBranchName,
+			&i.FirstBranchArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -324,11 +331,13 @@ WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower($2::text)) > 0 AS matched) m
     WHERE line.found < $4::int
 )
-SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, a.display_name AS author_display_name, m.display_name AS committer_display_name
+SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, m.display_name AS committer_display_name,
+    fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM line
 JOIN commits c ON c.repo_id = $1 AND c.sha = line.sha
 LEFT JOIN principals a ON a.id = c.author_id
 LEFT JOIN principals m ON m.id = c.committer_id
+LEFT JOIN branches fb ON fb.id = c.first_branch_id
 WHERE line.matched
 ORDER BY line.depth
 `
@@ -341,15 +350,17 @@ type FirstParentsParams struct {
 }
 
 type FirstParentsRow struct {
-	Commit               Commit
-	AuthorDisplayName    *string
-	CommitterDisplayName *string
+	Commit                Commit
+	AuthorDisplayName     *string
+	CommitterDisplayName  *string
+	FirstBranchName       *string
+	FirstBranchArchivedAt *time.Time
 }
 
 // FirstParents walks a repository's history from a commit along each commit's first parent, as git log
 // --first-parent does, for at most max commits whose message holds message_query, ignoring case (every commit's does when it
-// is empty), nearest first, with the display names of the principals behind their authors and committers. The walk
-// stops once it found max of them.
+// is empty), nearest first, with the display names of the principals behind their authors and committers, and the name
+// of the branch that brought each and when it was archived. The walk stops once it found max of them.
 func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]FirstParentsRow, error) {
 	rows, err := q.db.Query(ctx, firstParents,
 		arg.RepoID,
@@ -383,8 +394,11 @@ func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]F
 			&i.Commit.CommitterZone,
 			&i.Commit.Signature,
 			&i.Commit.FirstPushID,
+			&i.Commit.FirstBranchID,
 			&i.AuthorDisplayName,
 			&i.CommitterDisplayName,
+			&i.FirstBranchName,
+			&i.FirstBranchArchivedAt,
 		); err != nil {
 			return nil, err
 		}

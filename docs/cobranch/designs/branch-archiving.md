@@ -241,6 +241,11 @@ message. Search across branches is its own discussion, later.
 - **Trace.** Every commit knows the branch its first push brought it to. A commit's page, a file's blame and a line's
   history each link "Came in with `sso-retries`", live or archived, so a line of code leads to the discussion and the
   approvals behind it.
+- **Which branch brought a commit.** The push's transaction records it with the commit: a move of a branch to a commit
+  brings it the push's new commits its head reaches. One that several moves of one push reach came with `main`, when
+  `main` is one of them, since a branch moved with it no longer changes it, and otherwise with the first branch the
+  push moved. A commit pushed again later keeps the branch its first push gave it, so a branch pushed from a stale
+  clone doesn't take an archived branch's commits; one only a tag brought has none.
 - **Search is not in this plan.** Cobranch has no search today, and searching branches, conversations and code deserves
   a scope of its own ([phase 2](product.md#phase-2)). When it comes, it covers archived branches as it does live ones,
   with their state as a filter.
@@ -313,7 +318,7 @@ No new permission and no change to any role.
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
 | `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
-| `GET …/commits/{sha}` | Gains `branch`: the branch that brought the commit, live or archived |
+| `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
 | GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`; mutations `archiveBranch`, `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events | `branch.archived`, `branch.restored`, `branch.deleted` |
@@ -324,7 +329,7 @@ No new permission and no change to any role.
 | Table | Change |
 | --- | --- |
 | `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy)); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
-| `commits` | `first_branch`, the branch its first push brought it to, written by the push worker and backfilled from `pushes` |
+| `commits` | `first_branch_id`, the branch its first push brought it to, written with the commit by the push's transaction and, for commits pushed before, backfilled from `pushes` by migration 00089: the branch of the move's name that lived when the push was recorded. Commits the previous release's Git servers record while the new ones roll out have none |
 | `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
 | `merge_requirements`' sibling | The parsed `archive` policy, replaced by the push that moves `main`, as requirements are |
 

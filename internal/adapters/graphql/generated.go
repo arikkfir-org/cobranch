@@ -392,6 +392,7 @@ type ComplexityRoot struct {
 	Commit struct {
 		Annotations func(childComplexity int) int
 		Author      func(childComplexity int) int
+		Branch      func(childComplexity int) int
 		Committer   func(childComplexity int) int
 		Message     func(childComplexity int) int
 		Parents     func(childComplexity int) int
@@ -400,6 +401,12 @@ type ComplexityRoot struct {
 		Sha         func(childComplexity int) int
 		Signature   func(childComplexity int) int
 		Tree        func(childComplexity int) int
+	}
+
+	CommitBranch struct {
+		Archived func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Name     func(childComplexity int) int
 	}
 
 	CommitPage struct {
@@ -3181,6 +3188,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Commit.Author(childComplexity), true
+	case "Commit.branch":
+		if e.ComplexityRoot.Commit.Branch == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Commit.Branch(childComplexity), true
 	case "Commit.committer":
 		if e.ComplexityRoot.Commit.Committer == nil {
 			break
@@ -3229,6 +3242,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Commit.Tree(childComplexity), true
+
+	case "CommitBranch.archived":
+		if e.ComplexityRoot.CommitBranch.Archived == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommitBranch.Archived(childComplexity), true
+	case "CommitBranch.id":
+		if e.ComplexityRoot.CommitBranch.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommitBranch.ID(childComplexity), true
+	case "CommitBranch.name":
+		if e.ComplexityRoot.CommitBranch.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommitBranch.Name(childComplexity), true
 
 	case "CommitPage.commits":
 		if e.ComplexityRoot.CommitPage.Commits == nil {
@@ -10244,6 +10276,18 @@ type Commit {
   reviews: [Review!]!
   "The push that first brought it; Repository.commit alone answers it, and null elsewhere."
   push: Push
+  "The branch that brought it, live or archived; null when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good."
+  branch: CommitBranch
+}
+
+"The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read by its name (Repository.branch), an archived one by its ID (Repository.archivedBranch)."
+type CommitBranch {
+  "The branch's ID, which outlives its name."
+  id: ID!
+  "Its name, without refs/heads/; an archived branch's name may belong to a live one by now."
+  name: String!
+  "Whether it is archived."
+  archived: Boolean!
 }
 
 "A principal's verdict on a commit, such as ci/build passing. It belongs to the commit, so every branch at that commit shows it; a commit holds at most one of each name, which only its principal changes."
@@ -12785,8 +12829,22 @@ func (ec *executionContext) childFields_Commit(ctx context.Context, field graphq
 		return ec.fieldContext_Commit_reviews(ctx, field)
 	case "push":
 		return ec.fieldContext_Commit_push(ctx, field)
+	case "branch":
+		return ec.fieldContext_Commit_branch(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Commit", field.Name)
+}
+
+func (ec *executionContext) childFields_CommitBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_CommitBranch_id(ctx, field)
+	case "name":
+		return ec.fieldContext_CommitBranch_name(ctx, field)
+	case "archived":
+		return ec.fieldContext_CommitBranch_archived(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CommitBranch", field.Name)
 }
 
 func (ec *executionContext) childFields_CommitPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -25324,6 +25382,107 @@ func (ec *executionContext) fieldContext_Commit_push(_ context.Context, field gr
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Commit_branch(ctx context.Context, field graphql.CollectedField, obj *Commit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Commit_branch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branch, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommitBranch) graphql.Marshaler {
+			return ec.marshalOCommitBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐCommitBranch(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Commit_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Commit",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommitBranch(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CommitBranch_id(ctx context.Context, field graphql.CollectedField, obj *CommitBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommitBranch_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CommitBranch_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommitBranch", field, false, false, "ID")
+}
+
+func (ec *executionContext) _CommitBranch_name(ctx context.Context, field graphql.CollectedField, obj *CommitBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommitBranch_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CommitBranch_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommitBranch", field, false, false, "String")
+}
+
+func (ec *executionContext) _CommitBranch_archived(ctx context.Context, field graphql.CollectedField, obj *CommitBranch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommitBranch_archived(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Archived, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CommitBranch_archived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommitBranch", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _CommitPage_commits(ctx context.Context, field graphql.CollectedField, obj *CommitPage) (ret graphql.Marshaler) {
@@ -52713,6 +52872,54 @@ func (ec *executionContext) _Commit(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "branch":
+			out.Values[i] = ec._Commit_branch(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var commitBranchImplementors = []string{"CommitBranch"}
+
+func (ec *executionContext) _CommitBranch(ctx context.Context, sel ast.SelectionSet, obj *CommitBranch) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, commitBranchImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CommitBranch")
+		case "id":
+			out.Values[i] = ec._CommitBranch_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._CommitBranch_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "archived":
+			out.Values[i] = ec._CommitBranch_archived(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -63127,6 +63334,13 @@ func (ec *executionContext) marshalOCommit2ᚖcobranchᚗdevᚋinternalᚋadapte
 		return graphql.Null
 	}
 	return ec._Commit(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOCommitBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐCommitBranch(ctx context.Context, sel ast.SelectionSet, v *CommitBranch) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._CommitBranch(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalODeletedBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeletedBranch(ctx context.Context, sel ast.SelectionSet, v *DeletedBranch) graphql.Marshaler {

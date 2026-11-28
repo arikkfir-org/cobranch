@@ -2497,6 +2497,9 @@ type Commit struct {
 	// Author A commit's author or committer as the commit writes them.
 	Author Person `json:"author"`
 
+	// Branch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+	Branch *CommitBranch `json:"branch,omitempty"`
+
 	// Committer A commit's author or committer as the commit writes them.
 	Committer Person `json:"committer"`
 	Message   string `json:"message"`
@@ -2514,6 +2517,18 @@ type Commit struct {
 	// Signature Its signature as written, not checked yet; empty for an unsigned commit.
 	Signature string `json:"signature"`
 	Tree      string `json:"tree"`
+}
+
+// CommitBranch The branch that brought a commit, live or archived: the one the push that first brought the commit brought it to, where the conversation and the reviews behind it are. A live one is read at branches/{name}, an archived one at archived-branches/{id}. A commit leaves it out when its first push moved no branch to it, as a tag's commits, or when the branch was deleted for good.
+type CommitBranch struct {
+	// Archived Whether it is archived.
+	Archived bool `json:"archived"`
+
+	// Id The branch's ID, which outlives its name.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Its name, without refs/heads/; an archived branch's name may belong to a live one by now.
+	Name string `json:"name"`
 }
 
 // DeletedBranch The latest deletion of a branch of a name, which keeps what it was at and its merge.

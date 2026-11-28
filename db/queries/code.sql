@@ -109,18 +109,20 @@ LIMIT @lim;
 SELECT count(*) FROM branches b WHERE b.repo_id = @repo_id AND b.archived_at IS NOT NULL;
 
 -- CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind
--- their authors and committers.
+-- their authors and committers, and the name of the branch that brought each and when it was archived.
 -- name: CommitsAt :many
-SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name
+SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name,
+    fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM commits c
 LEFT JOIN principals a ON a.id = c.author_id
 LEFT JOIN principals m ON m.id = c.committer_id
+LEFT JOIN branches fb ON fb.id = c.first_branch_id
 WHERE c.repo_id = @repo_id AND c.sha = ANY (@shas::text[]);
 
 -- FirstParents walks a repository's history from a commit along each commit's first parent, as git log
 -- --first-parent does, for at most max commits whose message holds message_query, ignoring case (every commit's does when it
--- is empty), nearest first, with the display names of the principals behind their authors and committers. The walk
--- stops once it found max of them.
+-- is empty), nearest first, with the display names of the principals behind their authors and committers, and the name
+-- of the branch that brought each and when it was archived. The walk stops once it found max of them.
 -- name: FirstParents :many
 WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     SELECT s.sha, s.parents[1], 1, m.matched, m.matched::int
@@ -132,11 +134,13 @@ WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower(@message_query::text)) > 0 AS matched) m
     WHERE line.found < @max::int
 )
-SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name
+SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name,
+    fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
 FROM line
 JOIN commits c ON c.repo_id = @repo_id AND c.sha = line.sha
 LEFT JOIN principals a ON a.id = c.author_id
 LEFT JOIN principals m ON m.id = c.committer_id
+LEFT JOIN branches fb ON fb.id = c.first_branch_id
 WHERE line.matched
 ORDER BY line.depth;
 
