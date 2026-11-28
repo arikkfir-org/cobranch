@@ -108,7 +108,7 @@ func TestGetOrganizationLimits(t *testing.T) {
 				return
 			}
 			got := decode[OrganizationLimits](t, rec.Body.Bytes())
-			if got.OrgId != f.acme.ID || !sameLimit(got.Repositories, tt.want[0]) || !sameLimit(got.GitData, tt.want[1]) ||
+			if got.OrgID != f.acme.ID || !sameLimit(got.Repositories, tt.want[0]) || !sameLimit(got.GitData, tt.want[1]) ||
 				(got.UpdatedAt != nil) != (tt.own.Version > 0) {
 				t.Errorf("limits = %+v, want %+v", got, tt.want)
 			}

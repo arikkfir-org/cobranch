@@ -71,7 +71,7 @@ func (c *API) Work(ctx context.Context) (agents.Work, error) {
 	w := agents.Work{Task: task(my.Task), OrgSlug: my.OrganizationSlug, AgentInstructions: my.AgentInstructions, AgentEmail: my.AgentEmail,
 		IssueNumber: deref(my.IssueNumber, 0), IssueKey: deref(my.IssueKey, "")}
 	if c := my.Conversation; c != nil {
-		w.Conversation = &agents.Conversation{RepoSlug: deref(c.RepositorySlug, ""), AgentID: deref(c.AgentId, uuid.Nil)}
+		w.Conversation = &agents.Conversation{RepoSlug: deref(c.RepositorySlug, ""), AgentID: deref(c.AgentID, uuid.Nil)}
 	}
 	return w, nil
 }
@@ -192,8 +192,8 @@ func task(t Task) agents.Task {
 	if t.AssignedBy != nil {
 		out.AssignedBy = &agents.Principal{ID: t.AssignedBy.Id, DisplayName: t.AssignedBy.DisplayName}
 	}
-	out.RepoID, out.RepoSlug = deref(t.RepositoryId, uuid.Nil), deref(t.RepositorySlug, "")
-	out.BranchID, out.Branch = deref(t.BranchId, uuid.Nil), deref(t.Branch, "")
+	out.RepoID, out.RepoSlug = deref(t.RepositoryID, uuid.Nil), deref(t.RepositorySlug, "")
+	out.BranchID, out.Branch = deref(t.BranchID, uuid.Nil), deref(t.Branch, "")
 	out.ThreadID, out.SHA = deref(t.ThreadID, uuid.Nil), deref(t.Sha, "")
 	out.CreatedAt, out.StartedAt, out.EndedAt = t.CreatedAt, deref(t.StartedAt, time.Time{}), deref(t.EndedAt, time.Time{})
 	out.Private = deref(t.Private, false)

@@ -30,8 +30,8 @@ const sectionHeader = (title, description, action) => h("header", { class: "sect
 async function showAgents(org, main, can, editing, saved = false) {
   const path = "/orgs/" + org.slug + "/agents";
   const [list, report] = await Promise.all([readTagged(path), spendReport(org).catch(() => null)]);
-  const agents = list.data.agents.filter((a) => !a.repositoryId);
-  const declared = list.data.agents.filter((a) => a.repositoryId && !a.retiredAt);
+  const agents = list.data.agents.filter((a) => !a.repositoryID);
+  const declared = list.data.agents.filter((a) => a.repositoryID && !a.retiredAt);
   const monthly = new Map((report ? report.agents : []).map((s) => [s.agent.id, s.tasks]));
   const error = failure();
   const redraw = (id, ok) => showAgents(org, main, can, id, ok).catch(error.fail);
@@ -77,8 +77,8 @@ function rowMenu(org, a, can) {
   const items = [
     mayEdit(a, can) ? ["Edit", "pencil", () => go(tabPath(org, a.id))] : null,
     ["Open its page", "bot", () => go("/" + org.slug + "/agents/" + a.id)],
-    a.repositoryId ? ["Open its lines", "file", () => go(declaredIn(org, a).slice(base.length - 1))] : null,
-    can("org.principals.manage") && !a.builtIn && !a.repositoryId ? ["Delete " + a.name, "trash-2", () => remove(org, a), true] : null,
+    a.repositoryID ? ["Open its lines", "file", () => go(declaredIn(org, a).slice(base.length - 1))] : null,
+    can("org.principals.manage") && !a.builtIn && !a.repositoryID ? ["Delete " + a.name, "trash-2", () => remove(org, a), true] : null,
   ].filter(Boolean);
   const button = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "More for " + a.name, title: "More for " + a.name }, icon("ellipsis"));
   button.addEventListener("click", () => popover(button, "end", (close) => items.map(([word, glyph, run, danger]) =>
@@ -189,7 +189,7 @@ function secretLines(a, ownSecrets, manage) {
 // which a viewer who manages the organization's grants adds and removes; done draws the editor again.
 function grantsField(org, a, can, done) {
   const manage = can("org.grants.manage");
-  const revoke = (g) => api("DELETE", "/orgs/" + org.slug + "/repos/" + g.repositorySlug + "/access/" + a.id + "/roles/" + g.roleId).then(done);
+  const revoke = (g) => api("DELETE", "/orgs/" + org.slug + "/repos/" + g.repositorySlug + "/access/" + a.id + "/roles/" + g.roleID).then(done);
   const row = (g) => h("tr", {}, h("td", {}, g.repositorySlug || "The organization"), h("td", {}, g.roleName),
     h("td", { class: "cell-actions" }, manage && g.repositorySlug ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Revoke " + grantName(g), title: "Revoke",
       onclick: () => ask("Revoke " + g.roleName + " on " + g.repositorySlug + "?", a.name + "'s tasks lose what the role gives them there.", "Revoke", () => revoke(g)) }, icon("trash-2")) : ""));
@@ -209,5 +209,5 @@ async function addGrant(org, a, done) {
   if (repos.length) fill();
   openDialog({ title: "Give " + a.name + " a role", action: "Grant",
     body: [field("Repository", selectBox(repo)), field("Role", selectBox(role), "Only roles whose every permission you hold there.")],
-    submit: () => api("POST", "/orgs/" + org.slug + "/repos/" + repo.value + "/access/" + a.id + "/roles", { roleId: role.value }).then(done) });
+    submit: () => api("POST", "/orgs/" + org.slug + "/repos/" + repo.value + "/access/" + a.id + "/roles", { roleID: role.value }).then(done) });
 }

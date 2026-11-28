@@ -64,7 +64,7 @@ func agent(a agents.Agent) Agent {
 		CreatedBy: agentPrincipal(a.CreatedBy), CreatedAt: a.CreatedAt.UTC(), UpdatedAt: a.UpdatedAt.UTC(), Version: a.Version,
 		Grants: make([]AgentGrant, 0, len(a.Grants))}
 	for _, g := range a.Grants {
-		out.Grants = append(out.Grants, AgentGrant{RoleId: g.RoleID, RoleName: g.RoleName, RepositoryId: optionalID(g.RepoID),
+		out.Grants = append(out.Grants, AgentGrant{RoleID: g.RoleID, RoleName: g.RoleName, RepositoryID: optionalID(g.RepoID),
 			RepositorySlug: optional(g.RepoSlug)})
 	}
 	if a.Provider != "" {
@@ -76,7 +76,7 @@ func agent(a agents.Agent) Agent {
 	maps.Copy(out.Secrets, a.Secrets)
 	if a.Declared() {
 		permissions, line := append([]string{}, a.Permissions...), a.Line
-		out.RepositoryId, out.RepositorySlug, out.Permissions, out.Line = &a.RepoID, &a.RepoSlug, &permissions, &line
+		out.RepositoryID, out.RepositorySlug, out.Permissions, out.Line = &a.RepoID, &a.RepoSlug, &permissions, &line
 		if a.RetiredAt != nil {
 			at := a.RetiredAt.UTC()
 			out.RetiredAt = &at
@@ -87,8 +87,8 @@ func agent(a agents.Agent) Agent {
 
 func task(t agents.Task) Task {
 	out := Task{Id: t.ID, Number: t.Number, Agent: *agentPrincipal(&t.Agent), Kind: t.Kind, AssignedBy: agentPrincipal(t.AssignedBy),
-		Title: t.Title, Instructions: t.Instructions, RepositoryId: optionalID(t.RepoID), RepositorySlug: optional(t.RepoSlug),
-		BranchId: optionalID(t.BranchID), Branch: optional(t.Branch), ThreadID: optionalID(t.ThreadID), Sha: optional(t.SHA), State: TaskState(t.State),
+		Title: t.Title, Instructions: t.Instructions, RepositoryID: optionalID(t.RepoID), RepositorySlug: optional(t.RepoSlug),
+		BranchID: optionalID(t.BranchID), Branch: optional(t.Branch), ThreadID: optionalID(t.ThreadID), Sha: optional(t.SHA), State: TaskState(t.State),
 		Reason: t.Reason, Summary: t.Summary, CancelledBy: agentPrincipal(t.CancelledBy), SpentUSD: usd(t.Spent), InputTokens: t.InputTokens,
 		OutputTokens: t.OutputTokens, Cap: optionalUSD(t.Cap), CreatedAt: t.CreatedAt.UTC(), Version: t.Version, Private: &t.Private}
 	if t.RunNumber != 0 {
@@ -179,7 +179,7 @@ func (a api) CreateAgent(ctx context.Context, req CreateAgentRequestObject) (Cre
 	in := agents.Input{Name: req.Body.Name, Description: orEmpty(req.Body.Description), Instructions: orEmpty(req.Body.Instructions)}
 	if req.Body.Grants != nil {
 		for _, g := range *req.Body.Grants {
-			in.Grants = append(in.Grants, agents.Grant{RoleID: g.RoleId, RepoID: deref(g.RepositoryId)})
+			in.Grants = append(in.Grants, agents.Grant{RoleID: g.RoleID, RepoID: deref(g.RepositoryID)})
 		}
 	}
 	createdAgent, err := a.agents.CreateAgent(ctx, v, orgID, in)
@@ -328,7 +328,7 @@ func taskLink(p ListTasksParams, f agents.TaskFilter, limit int, next int64) *st
 		return nil
 	}
 	query := url.Values{"cursor": {strconv.FormatInt(next, 10)}}
-	for name, id := range map[string]uuid.UUID{"agent": f.AgentID, "repositoryId": f.RepoID} {
+	for name, id := range map[string]uuid.UUID{"agent": f.AgentID, "repositoryID": f.RepoID} {
 		if id != uuid.Nil {
 			query.Set(name, id.String())
 		}
@@ -350,9 +350,9 @@ func (a api) AssignTask(ctx context.Context, req AssignTaskRequestObject) (Assig
 		return nil, err
 	}
 	b := req.Body
-	in := agents.TaskInput{Title: b.Title, Instructions: orEmpty(b.Instructions), RepoID: deref(b.RepositoryId), BranchID: deref(b.BranchId),
+	in := agents.TaskInput{Title: b.Title, Instructions: orEmpty(b.Instructions), RepoID: deref(b.RepositoryID), BranchID: deref(b.BranchID),
 		Branch: orEmpty(b.Branch), ThreadID: deref(b.ThreadID)}
-	t, err := a.agents.Assign(ctx, v, orgID, b.AgentId, in)
+	t, err := a.agents.Assign(ctx, v, orgID, b.AgentID, in)
 	if err != nil {
 		return nil, fail(err, "organization")
 	}

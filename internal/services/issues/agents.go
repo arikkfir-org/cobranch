@@ -127,7 +127,7 @@ func (s *Service) readsFor(ctx context.Context, v Viewer, issue Issue) error {
 		return fmt.Errorf("reading the viewer's permissions on the repository: %w", err)
 	}
 	if !slices.Contains(permissions, repos.PermRead) {
-		return &orgs.ValidationError{Field: "assigneeId", Code: "assignee.invalid",
+		return &orgs.ValidationError{Field: "assigneeID", Code: "assignee.invalid",
 			Message: "an agent works in the issue's repository, within your permissions, and you don't read it"}
 	}
 	return nil

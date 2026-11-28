@@ -18,7 +18,7 @@ export function showCard(...children) {
 }
 
 export function signOut() {
-  fetch(config.authUrl + "/sign-out", { method: "POST", credentials: "include" }).finally(() => location.replace(base));
+  fetch(config.authURL + "/sign-out", { method: "POST", credentials: "include" }).finally(() => location.replace(base));
 }
 
 export function notFound(slug) {

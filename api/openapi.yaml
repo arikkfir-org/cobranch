@@ -1024,9 +1024,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [roleId]
+              required: [roleID]
               properties:
-                roleId:
+                roleID:
                   type: string
                   format: uuid
       responses:
@@ -1206,7 +1206,7 @@ paths:
                   apiKeys:
                     type: array
                     items:
-                      $ref: "#/components/schemas/ApiKey"
+                      $ref: "#/components/schemas/APIKey"
         "304":
           description: The list is still the one If-None-Match names, after waiting waitSeconds for a change.
           headers:
@@ -1232,14 +1232,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/ApiKeyInput"
+              $ref: "#/components/schemas/APIKeyInput"
       responses:
         "201":
           description: The key and its secret, which is shown here and never again.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiKeyCreated"
+                $ref: "#/components/schemas/APIKeyCreated"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1286,7 +1286,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiKeyCreated"
+                $ref: "#/components/schemas/APIKeyCreated"
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -1331,9 +1331,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [roleId]
+              required: [roleID]
               properties:
-                roleId:
+                roleID:
                   type: string
                   format: uuid
       responses:
@@ -1587,9 +1587,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [principalId]
+              required: [principalID]
               properties:
-                principalId:
+                principalID:
                   type: string
                   format: uuid
       responses:
@@ -1643,7 +1643,7 @@ paths:
           description: Only the artifacts of this kind.
           schema:
             $ref: "#/components/schemas/ArtifactKind"
-        - name: repositoryId
+        - name: repositoryID
           in: query
           description: Only the artifacts attached to this repository.
           schema:
@@ -2116,7 +2116,7 @@ paths:
               properties:
                 email:
                   type: string
-                roleId:
+                roleID:
                   type: string
                   format: uuid
                   description: The role the invitee gets; the organization's membership role when left out.
@@ -2241,7 +2241,7 @@ paths:
             schema:
               type: object
               properties:
-                roleId:
+                roleID:
                   type: string
                   format: uuid
                   description: The role the requester gets; the organization's membership role when left out.
@@ -3665,7 +3665,7 @@ paths:
             type: array
             items:
               $ref: "#/components/schemas/TaskState"
-        - name: repositoryId
+        - name: repositoryID
           in: query
           description: Only the tasks that work in this repository, by its ID.
           x-go-name: RepositoryID
@@ -4983,9 +4983,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [roleId]
+              required: [roleID]
               properties:
-                roleId:
+                roleID:
                   type: string
                   format: uuid
       responses:
@@ -8341,7 +8341,7 @@ components:
     Organization:
       type: object
       description: An organization, with what the viewer may do there.
-      required: [id, slug, name, membershipRoleId, acceptsJoinRequests, issueKey, createdAt, version, viewerPermissions]
+      required: [id, slug, name, membershipRoleID, acceptsJoinRequests, issueKey, createdAt, version, viewerPermissions]
       properties:
         id:
           type: string
@@ -8351,7 +8351,7 @@ components:
           description: The current slug; a request by an old one gets the organization with this one.
         name:
           type: string
-        membershipRoleId:
+        membershipRoleID:
           type: string
           format: uuid
           description: The role everyone who joins gets.
@@ -8385,7 +8385,7 @@ components:
           type: string
         name:
           type: string
-        membershipRoleId:
+        membershipRoleID:
           type: string
           format: uuid
         acceptsJoinRequests:
@@ -8416,7 +8416,7 @@ components:
             type: string
         builtIn:
           type: boolean
-        orgId:
+        orgID:
           type: string
           format: uuid
           description: The organization a custom role belongs to; absent on a built-in role.
@@ -8426,12 +8426,12 @@ components:
     Repository:
       type: object
       description: One of an organization's Git repositories, with what the viewer may do there. Every repository opens on main, its default branch, which nobody changes.
-      required: [id, orgId, slug, name, description, objectFormat, visibility, createdAt, viewerPermissions]
+      required: [id, orgID, slug, name, description, objectFormat, visibility, createdAt, viewerPermissions]
       properties:
         id:
           type: string
           format: uuid
-        orgId:
+        orgID:
           type: string
           format: uuid
         slug:
@@ -8561,9 +8561,9 @@ components:
     RepositoryAccess:
       type: object
       description: A principal's roles on a repository.
-      required: [principalId, kind, displayName, roles, grants]
+      required: [principalID, kind, displayName, roles, grants]
       properties:
-        principalId:
+        principalID:
           type: string
           format: uuid
         kind:
@@ -9181,7 +9181,7 @@ components:
         description:
           type: string
           description: Markdown.
-        descriptionHtml:
+        descriptionHTML:
           type: string
           description: The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
         state:
@@ -9279,15 +9279,15 @@ components:
           $ref: "#/components/schemas/IssueState"
         priority:
           $ref: "#/components/schemas/IssuePriority"
-        assigneeId:
+        assigneeID:
           type: string
           format: uuid
           description: One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
-        repositoryId:
+        repositoryID:
           type: string
           format: uuid
           description: One of the organization's repositories, which the viewer reads.
-        labelIds:
+        labelIDs:
           type: array
           description: The organization's labels it carries, at most 20.
           items:
@@ -9305,15 +9305,15 @@ components:
           $ref: "#/components/schemas/IssueState"
         priority:
           $ref: "#/components/schemas/IssuePriority"
-        assigneeId:
+        assigneeID:
           type: [string, "null"]
           format: uuid
           description: One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
-        repositoryId:
+        repositoryID:
           type: [string, "null"]
           format: uuid
           description: One of the organization's repositories, which the viewer reads, or null for none.
-        labelIds:
+        labelIDs:
           type: array
           description: The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
           items:
@@ -9517,7 +9517,7 @@ components:
           description: >-
             Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit
             the review reviewed, whose diff it may anchor at its base; false without an anchor.
-        reviewId:
+        reviewID:
           type: string
           format: uuid
           description: >-
@@ -9578,7 +9578,7 @@ components:
           description: When it was deleted; absent while it is there.
         deletedBy:
           $ref: "#/components/schemas/Principal"
-        taskId:
+        taskID:
           type: string
           format: uuid
           description: The task of the agent that posted it; absent for a person's message, and once the task is deleted.
@@ -9586,7 +9586,7 @@ components:
           type: integer
           format: int64
           description: That task's number in its organization.
-        askedTaskId:
+        askedTaskID:
           type: string
           format: uuid
           description: The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
@@ -9635,7 +9635,7 @@ components:
             One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned
             by the poster and capped by their permissions, that talks in the thread, private in a private conversation.
             Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
-        artifactId:
+        artifactID:
           type: string
           format: uuid
           description: An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
@@ -9666,7 +9666,7 @@ components:
             One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned
             by the poster and capped by their permissions, that talks in the thread, private in a private conversation.
             Refused with ask.busy while another task talks in the thread, which reads what is posted there.
-        artifactId:
+        artifactID:
           type: string
           format: uuid
           description: An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
@@ -10362,9 +10362,9 @@ components:
     Member:
       type: object
       description: A user who belongs to the organization, with the roles they hold there.
-      required: [userId, displayName, joinedAt, roles]
+      required: [userID, displayName, joinedAt, roles]
       properties:
-        userId:
+        userID:
           type: string
           format: uuid
         displayName:
@@ -10395,12 +10395,12 @@ components:
     Invitation:
       type: object
       description: An invitation to an email, which only a user holding it, verified, accepts.
-      required: [id, orgId, orgSlug, orgName, email, roleId, roleName, createdAt, expiresAt]
+      required: [id, orgID, orgSlug, orgName, email, roleID, roleName, createdAt, expiresAt]
       properties:
         id:
           type: string
           format: uuid
-        orgId:
+        orgID:
           type: string
           format: uuid
         orgSlug:
@@ -10409,7 +10409,7 @@ components:
           type: string
         email:
           type: string
-        roleId:
+        roleID:
           type: string
           format: uuid
         roleName:
@@ -10421,15 +10421,15 @@ components:
         expiresAt:
           type: string
           format: date-time
-    ApiKey:
+    APIKey:
       type: object
       description: An API key, a principal of the organization that a script acts as, with the roles it holds there and its secrets.
-      required: [id, orgId, name, createdAt, roles, secrets]
+      required: [id, orgID, name, createdAt, roles, secrets]
       properties:
         id:
           type: string
           format: uuid
-        orgId:
+        orgID:
           type: string
           format: uuid
         name:
@@ -10449,8 +10449,8 @@ components:
           type: array
           description: The key's secrets, oldest first, revoked and expired ones included.
           items:
-            $ref: "#/components/schemas/ApiKeySecret"
-    ApiKeySecret:
+            $ref: "#/components/schemas/APIKeySecret"
+    APIKeySecret:
       type: object
       description: One of an API key's secrets, as its manager sees it; the secret itself was shown once.
       required: [id, hint, createdAt]
@@ -10578,12 +10578,12 @@ components:
       description: >-
         A secret of the organization's or of one of its repositories, as its manager sees it: never with its value,
         which only the jobs it is granted to receive.
-      required: [id, orgId, name, version, createdAt, updatedAt]
+      required: [id, orgID, name, version, createdAt, updatedAt]
       properties:
         id:
           type: string
           format: uuid
-        orgId:
+        orgID:
           type: string
           format: uuid
         repoId:
@@ -10642,9 +10642,9 @@ components:
     Grantee:
       type: object
       description: A principal holding a grant, by name.
-      required: [principalId, kind, displayName]
+      required: [principalID, kind, displayName]
       properties:
-        principalId:
+        principalID:
           type: string
           format: uuid
         kind:
@@ -10673,13 +10673,13 @@ components:
       description: >-
         A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none,
         as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may
-        list it but not read it has only its id, orgId, title, kind, owner and permissions.
-      required: [id, orgId, title, kind]
+        list it but not read it has only its id, orgID, title, kind, owner and permissions.
+      required: [id, orgID, title, kind]
       properties:
         id:
           type: string
           format: uuid
-        orgId:
+        orgID:
           type: string
           format: uuid
         repository:
@@ -10801,12 +10801,12 @@ components:
     ArtifactVersion:
       type: object
       description: A version of an artifact, which never changes.
-      required: [id, artifactId, number, mediaType, size, note, createdAt]
+      required: [id, artifactID, number, mediaType, size, note, createdAt]
       properties:
         id:
           type: string
           format: uuid
-        artifactId:
+        artifactID:
           type: string
           format: uuid
         number:
@@ -10876,9 +10876,9 @@ components:
     ArtifactGrant:
       type: object
       description: A role a principal holds on an artifact itself.
-      required: [principalId, kind, displayName, role]
+      required: [principalID, kind, displayName, role]
       properties:
-        principalId:
+        principalID:
           type: string
           format: uuid
         kind:
@@ -10891,21 +10891,21 @@ components:
     ArtifactShare:
       type: object
       description: Who an artifact is shared with, and as what.
-      required: [principalId, role]
+      required: [principalID, role]
       properties:
-        principalId:
+        principalID:
           type: string
           format: uuid
         role:
           $ref: "#/components/schemas/ArtifactRole"
-    ApiKeyInput:
+    APIKeyInput:
       type: object
       description: What makes an API key; its first secret's expiry as SecretInput's.
-      required: [name, roleIds]
+      required: [name, roleIDs]
       properties:
         name:
           type: string
-        roleIds:
+        roleIDs:
           type: array
           description: The roles the key holds at the organization; at least one.
           items:
@@ -10916,32 +10916,32 @@ components:
           format: date-time
         neverExpires:
           type: boolean
-    ApiKeyCreated:
+    APIKeyCreated:
       type: object
       description: A key and a secret of its, which is shown here and never again.
       required: [apiKey, secret]
       properties:
         apiKey:
-          $ref: "#/components/schemas/ApiKey"
+          $ref: "#/components/schemas/APIKey"
         secret:
           type: string
           description: The secret, to put in the script's own secret store.
     JoinRequest:
       type: object
       description: A user's request to join an organization, waiting for a member manager.
-      required: [id, orgId, orgSlug, orgName, userId, userName, note, createdAt, expiresAt]
+      required: [id, orgID, orgSlug, orgName, userID, userName, note, createdAt, expiresAt]
       properties:
         id:
           type: string
           format: uuid
-        orgId:
+        orgID:
           type: string
           format: uuid
         orgSlug:
           type: string
         orgName:
           type: string
-        userId:
+        userID:
           type: string
           format: uuid
         userName:
@@ -11323,7 +11323,7 @@ components:
     Problem:
       type: object
       description: Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.
-      required: [type, title, status, code, requestId]
+      required: [type, title, status, code, requestID]
       properties:
         type:
           type: string
@@ -11340,7 +11340,7 @@ components:
         code:
           type: string
           description: The stable error code, such as route.not_found.
-        requestId:
+        requestID:
           type: string
           description: The request's ID, which the response's X-Request-Id header names too.
     Agent:
@@ -11399,7 +11399,7 @@ components:
           description: The roles it holds, those at the organization first.
           items:
             $ref: "#/components/schemas/AgentGrant"
-        repositoryId:
+        repositoryID:
           type: string
           format: uuid
           description: The repository whose main /cobranch.yaml declares it; absent for the organization's own.
@@ -11421,14 +11421,14 @@ components:
     AgentGrant:
       type: object
       description: A role an agent holds, at its organization or, with a repository, on that repository.
-      required: [roleId, roleName]
+      required: [roleID, roleName]
       properties:
-        roleId:
+        roleID:
           type: string
           format: uuid
         roleName:
           type: string
-        repositoryId:
+        repositoryID:
           type: string
           format: uuid
           description: The repository it holds the role on; absent at the organization.
@@ -11437,12 +11437,12 @@ components:
     AgentGrantInput:
       type: object
       description: A role a new agent starts with, at the organization or, with a repository, on that repository.
-      required: [roleId]
+      required: [roleID]
       properties:
-        roleId:
+        roleID:
           type: string
           format: uuid
-        repositoryId:
+        repositoryID:
           type: string
           format: uuid
     AgentInput:
@@ -11489,7 +11489,7 @@ components:
         name:
           type: string
           description: The provider's name, as the installation knows it.
-        secretId:
+        secretID:
           type: string
           format: uuid
           description: The organization's secret that holds its API key; absent once that secret is deleted.
@@ -11591,9 +11591,9 @@ components:
     ModelProviderInput:
       type: object
       description: The secret a provider's API key is in.
-      required: [secretId]
+      required: [secretID]
       properties:
-        secretId:
+        secretID:
           type: string
           format: uuid
           description: One of the organization's own secrets, not a repository's.
@@ -11665,13 +11665,13 @@ components:
           type: string
         instructions:
           type: string
-        repositoryId:
+        repositoryID:
           type: string
           format: uuid
           description: The repository it works in; absent for none.
         repositorySlug:
           type: string
-        branchId:
+        branchID:
           type: string
           format: uuid
           description: The branch of that repository it works on; absent for none.
@@ -11758,11 +11758,11 @@ components:
       type: object
       description: >-
         The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about
-        the organization, about the repository repositorySlug names, or with the agent agentId names.
+        the organization, about the repository repositorySlug names, or with the agent agentID names.
       properties:
         repositorySlug:
           type: string
-        agentId:
+        agentID:
           type: string
           format: uuid
     TaskUsage:
@@ -11945,9 +11945,9 @@ components:
       description: >-
         A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a
         thread of that branch's chat.
-      required: [agentId, title]
+      required: [agentID, title]
       properties:
-        agentId:
+        agentID:
           type: string
           format: uuid
         title:
@@ -11956,15 +11956,15 @@ components:
         instructions:
           type: string
           description: At most 20000 characters of Markdown.
-        repositoryId:
+        repositoryID:
           type: string
           format: uuid
-        branchId:
+        branchID:
           type: string
           format: uuid
         branch:
           type: string
-          description: The branch's name, without refs/heads/, when branchId doesn't name it.
+          description: The branch's name, without refs/heads/, when branchID doesn't name it.
         threadID:
           type: string
           format: uuid

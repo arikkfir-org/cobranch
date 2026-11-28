@@ -379,7 +379,7 @@ func (s *Service) grantable(ctx context.Context, v Viewer, repoID, principalID, 
 	}
 	i := slices.IndexFunc(roles, func(r orgs.Role) bool { return r.ID == roleID })
 	if i < 0 {
-		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleId", Code: "role.invalid", Message: "not a role this repository grants"}
+		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleID", Code: "role.invalid", Message: "not a role this repository grants"}
 	}
 	if !auth.Covers(permissions, roles[i].Permissions) {
 		return Repository{}, orgs.Role{}, fmt.Errorf("%w: granting %s takes every permission it gives on the repository", auth.ErrForbidden, roles[i].Name)
@@ -389,11 +389,11 @@ func (s *Service) grantable(ctx context.Context, v Viewer, repoID, principalID, 
 		return Repository{}, orgs.Role{}, wrap("finding the principal", err)
 	}
 	if !revoking && (p.Kind == auth.KindJob || p.Kind == auth.KindTarget) && roleID != auth.RoleSecretReader {
-		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleId", Code: "role.invalid",
+		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleID", Code: "role.invalid",
 			Message: "a " + string(p.Kind) + " holds no role but Secret reader"}
 	}
 	if !revoking && p.Declared && roleID != auth.RoleSecretReader {
-		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleId", Code: "role.invalid",
+		return Repository{}, orgs.Role{}, &orgs.ValidationError{Field: "roleID", Code: "role.invalid",
 			Message: "a repository's agent holds no role but Secret reader: its main's /cobranch.yaml declares the rest"}
 	}
 	return repo, roles[i], nil

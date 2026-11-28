@@ -30,7 +30,7 @@ type Repositories interface {
 
 // repository is r as the API shows it, with what the viewer holds there.
 func repository(r repos.Repository, permissions []string) Repository {
-	out := Repository{Id: r.ID, OrgId: r.OrgID, Slug: r.Slug, Name: r.Name, Description: r.Description,
+	out := Repository{Id: r.ID, OrgID: r.OrgID, Slug: r.Slug, Name: r.Name, Description: r.Description,
 		ObjectFormat: RepositoryObjectFormat(r.ObjectFormat), Visibility: RepositoryVisibility(r.Visibility), CreatedAt: r.CreatedAt,
 		ViewerPermissions: nonNil(permissions)}
 	if r.CreatedBy != uuid.Nil {
@@ -49,7 +49,7 @@ func summary(s repos.Summary) *RepositorySummary {
 }
 
 func access(a repos.Access) RepositoryAccess {
-	return RepositoryAccess{PrincipalId: a.Principal.ID, Kind: RepositoryAccessKind(a.Principal.Kind), DisplayName: a.Principal.DisplayName,
+	return RepositoryAccess{PrincipalID: a.Principal.ID, Kind: RepositoryAccessKind(a.Principal.Kind), DisplayName: a.Principal.DisplayName,
 		Roles: mapAll(a.Roles, role), Grants: mapAll(a.Grants, repositoryGrant)}
 }
 
@@ -243,7 +243,7 @@ func (a api) GrantRepositoryRole(ctx context.Context, req GrantRepositoryRoleReq
 	if err != nil {
 		return nil, err
 	}
-	if err := a.repos.Grant(ctx, v, repo.ID, req.PrincipalID, req.Body.RoleId); err != nil {
+	if err := a.repos.Grant(ctx, v, repo.ID, req.PrincipalID, req.Body.RoleID); err != nil {
 		return nil, fail(err, "principal")
 	}
 	return GrantRepositoryRole204Response{}, nil

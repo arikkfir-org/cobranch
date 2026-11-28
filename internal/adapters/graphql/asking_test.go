@@ -34,9 +34,9 @@ func TestAsk(t *testing.T) {
 	f := newOrgFixture()
 	f.addAsking(t)
 	scout := f.scout.ID.String()
-	const branch = `repositoryId: "{repo}", branch: "feature/login"`
-	conversation := `scope: {organizationId: "{org}", agentId: "` + scout + `"}`
-	asked := `askedTaskId askedTaskNumber askedAgent { displayName }`
+	const branch = `repositoryID: "{repo}", branch: "feature/login"`
+	conversation := `scope: {organizationID: "{org}", agentID: "` + scout + `"}`
+	asked := `askedTaskID askedTaskNumber askedAgent { displayName }`
 	steps := []chatStep{
 		{name: "Max asks Scout in a new thread", viewer: maxAs(auth.RoleDeveloper),
 			document: `mutation { startChatThread(` + branch + `, input: {body: "Have a look at the login", askedAgentID: "` + scout + `"}) { id messages { ` + asked + ` } } }`,
@@ -52,7 +52,7 @@ func TestAsk(t *testing.T) {
 			wantCode: badUserInput, wantReason: "ask.invalid"},
 		{name: "a reply that asks nobody", viewer: maxAs(auth.RoleDeveloper),
 			document: `mutation { postChatMessage(` + branch + `, threadID: "{thread}", input: {body: "Thanks"}) { id ` + asked + ` } }`,
-			want:     []string{`"askedTaskId":null,"askedTaskNumber":null,"askedAgent":null`}},
+			want:     []string{`"askedTaskID":null,"askedTaskNumber":null,"askedAgent":null`}},
 		{name: "Max talks with Scout", viewer: maxim,
 			document: `mutation { startConversationThread(` + conversation + `, input: {body: "Which tasks are waiting?"}) { id messages { ` + asked + ` } } }`,
 			want:     []string{`"askedTaskNumber":5,"askedAgent":{"displayName":"Scout"}`}},

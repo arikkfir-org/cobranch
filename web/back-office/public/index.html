@@ -158,7 +158,7 @@
     // config.json names, and which every directory serves. Every page's path is relative to it.
     let base = "/";
     const app = document.getElementById("app");
-    let config = { adminUrl: "", authUrl: "", backOfficeUrl: "", consoleUrl: "" };
+    let config = { adminURL: "", authURL: "", backOfficeURL: "", consoleURL: "" };
     let me = null;
     const can = (p) => me.permissions.includes(p);
 
@@ -171,7 +171,7 @@
         options.headers["Content-Type"] = method === "PATCH" ? "application/merge-patch+json" : "application/json";
         options.body = JSON.stringify(body);
       }
-      const url = new URL(path.startsWith("http") ? path : config.adminUrl + "/v1" + path, location.href);
+      const url = new URL(path.startsWith("http") ? path : config.adminURL + "/v1" + path, location.href);
       const r = await fetch(url, options);
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw Object.assign(new Error(data.detail || data.title || r.statusText), { status: r.status, code: data.code });
@@ -233,8 +233,8 @@
 
     // The first load: where the APIs are, and who the viewer is.
     fetch(new URL("config.json", location.origin + location.pathname.replace(/\/?$/, "/"))).then((r) => r.json()).then(async (c) => {
-      config = { adminUrl: c.adminUrl || "", authUrl: c.authUrl || "", backOfficeUrl: c.backOfficeUrl || location.origin + "/", consoleUrl: c.consoleUrl || location.origin };
-      if (c.backOfficeUrl) base = new URL(c.backOfficeUrl).pathname.replace(/\/?$/, "/");
+      config = { adminURL: c.adminURL || "", authURL: c.authURL || "", backOfficeURL: c.backOfficeURL || location.origin + "/", consoleURL: c.consoleURL || location.origin };
+      if (c.backOfficeURL) base = new URL(c.backOfficeURL).pathname.replace(/\/?$/, "/");
       try {
         me = (await api("GET", "/me")).data;
       } catch (err) {
@@ -252,7 +252,7 @@
       if (!me) return showSignIn();
       if (!can("installation.manage") && !can("installation.users.manage")) {
         return showCard(h("p", {}, "You're signed in as " + me.displayName + ", who doesn't administer this installation."),
-          h("div", { class: "buttons" }, h("a", { class: "button", href: config.consoleUrl }, "Open the Console"), h("button", { class: "button", type: "button", onclick: signOut }, "Sign out")));
+          h("div", { class: "buttons" }, h("a", { class: "button", href: config.consoleURL }, "Open the Console"), h("button", { class: "button", type: "button", onclick: signOut }, "Sign out")));
       }
       const page = route();
       if (!["", "users", "providers", "settings"].includes(page)) return go("/", true);
@@ -261,7 +261,7 @@
       if (!pages.some(([p]) => p === page)) return go("/" + pages[0][0], true);
       const bar = h("header", { class: "bar" }, h("a", { class: "brand", href: base, "data-nav": "" }, logo(), h("span", { class: "tag" }, "Back-office")),
         h("nav", {}, pages.map(([p, label]) => h("a", { href: base + p, "data-nav": "", class: p === page ? "current" : "" }, label))),
-        h("span", { class: "spacer" }), h("a", { href: config.consoleUrl }, "Console"), h("span", {}, me.displayName),
+        h("span", { class: "spacer" }), h("a", { href: config.consoleURL }, "Console"), h("span", {}, me.displayName),
         h("button", { class: "button small", type: "button", onclick: signOut }, "Sign out"));
       const main = h("main", { class: "page" });
       document.body.className = "";
@@ -271,18 +271,18 @@
 
     // showSignIn offers the installation's providers and, while seeding is on, its demo users; each returns here.
     async function showSignIn() {
-      if (!config.authUrl) {
+      if (!config.authURL) {
         return showCard(h("h2", {}, "Sign in"), h("p", {}, "Sign-in isn't set up yet: this installation lists no identity provider. Its operator adds one to the chart's ", h("code", {}, "auth.providers"), "."));
       }
       const card = [h("p", {}, "Sign in as one of this installation's administrators.")];
-      const back = config.backOfficeUrl;
+      const back = config.backOfficeURL;
       try {
-        const { providers, seeded } = await (await fetch(config.authUrl + "/providers", { headers: { Accept: "application/json" } })).json();
+        const { providers, seeded } = await (await fetch(config.authURL + "/providers", { headers: { Accept: "application/json" } })).json();
         if (providers.length === 0 && seeded.length === 0) card.push(h("p", {}, "Sign-in isn't set up yet: this installation lists no identity provider."));
-        card.push(h("div", { class: "buttons" }, providers.map((p) => h("a", { class: "button primary", href: config.authUrl + "/sign-in?" + new URLSearchParams({ provider: p.id, return: back }) }, "Sign in with " + p.name))));
+        card.push(h("div", { class: "buttons" }, providers.map((p) => h("a", { class: "button primary", href: config.authURL + "/sign-in?" + new URLSearchParams({ provider: p.id, return: back }) }, "Sign in with " + p.name))));
         if (seeded.length) {
           card.push(h("div", { class: "demo" }, h("p", {}, "Demo data is on: sign in as one of its users."),
-            h("div", { class: "buttons" }, seeded.map((u) => h("a", { class: "button", href: config.authUrl + "/sign-in?" + new URLSearchParams({ user: u.subject, return: back }) }, u.displayName + " (" + u.subject + ")")))));
+            h("div", { class: "buttons" }, seeded.map((u) => h("a", { class: "button", href: config.authURL + "/sign-in?" + new URLSearchParams({ user: u.subject, return: back }) }, u.displayName + " (" + u.subject + ")")))));
         }
       } catch {
         card.push(h("p", {}, "Sign-in isn't answering. Try again in a moment."));
@@ -291,7 +291,7 @@
     }
 
     function signOut() {
-      fetch(config.authUrl + "/sign-out", { method: "POST", credentials: "include" }).finally(() => location.replace(base));
+      fetch(config.authURL + "/sign-out", { method: "POST", credentials: "include" }).finally(() => location.replace(base));
     }
 
     // list draws a searchable, paged list into panel: rows renders one item, and the More button fetches the page
@@ -330,7 +330,7 @@
         const form = h("form", { onsubmit: (e) => {
           e.preventDefault();
           api("POST", "/orgs/" + encodeURIComponent(o.slug) + "/entries", { reason: reason.value })
-            .then(({ data }) => location.assign(config.consoleUrl.replace(/\/?$/, "/") + encodeURIComponent(data.slug)))
+            .then(({ data }) => location.assign(config.consoleURL.replace(/\/?$/, "/") + encodeURIComponent(data.slug)))
             .catch((err) => { error.textContent = err.message; error.hidden = false; });
         } }, h("label", {}, "Why you enter " + o.name, h("span", {}, "You become one of its Owners. Its Owners read this reason in its audit trail."), reason), error,
           h("div", {}, h("button", { class: "button primary", type: "submit" }, "Enter " + o.name), " ", h("button", { class: "button", type: "button", onclick: () => form.closest("tr").remove() }, "Cancel")));
@@ -483,7 +483,7 @@
         h("section", { class: "panel" }, h("p", {}, "People sign in with these. The chart's values list theirs, which only they change; the next sign-in uses any change made here."),
           notice, error, h("table", {}, h("thead", {}, h("tr", {}, ["Name", "ID", "Issuer", "Client ID", "From", ""].map((t) => h("th", {}, t)))), body)),
         h("section", { class: "panel" }, h("h3", {}, "Add an identity provider"),
-          h("p", {}, "Any OpenID Connect provider. Register a client there whose redirect URI is ", h("code", {}, config.authUrl + "/callback"), "."), addAlert,
+          h("p", {}, "Any OpenID Connect provider. Register a client there whose redirect URI is ", h("code", {}, config.authURL + "/callback"), "."), addAlert,
           h("form", { onsubmit: (e) => {
             e.preventDefault();
             addAlert.hidden = true;

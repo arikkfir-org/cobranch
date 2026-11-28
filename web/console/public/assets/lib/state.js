@@ -5,7 +5,7 @@
 // which config.json names, and which every directory serves. Every page's path is relative to it; the Auth
 // server sends a failed sign-in back to /sign-in.
 export let base = "/";
-export let config = { restUrl: "", authUrl: "", gitUrl: "", gitSshUrl: "" };
+export let config = { restURL: "", authURL: "", gitURL: "", gitSSHURL: "" };
 export let me = null;
 export let orgs = [];
 export let roles = []; // the roles the organization shown grants

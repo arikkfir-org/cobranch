@@ -123,7 +123,7 @@ func (s *Service) Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUI
 	}
 	agent, err := s.store.Agent(ctx, orgID, agentID)
 	if errors.Is(err, orgs.ErrNotFound) {
-		return Task{}, invalid("agentId", "agent.invalid", "not an agent of this organization")
+		return Task{}, invalid("agentID", "agent.invalid", "not an agent of this organization")
 	}
 	if err != nil {
 		return Task{}, fmt.Errorf("finding the agent: %w", err)
@@ -132,7 +132,7 @@ func (s *Service) Prepare(ctx context.Context, v Viewer, orgID, agentID uuid.UUI
 	case agent.RetiredAt != nil:
 		return Task{}, ErrRetired
 	case agent.Declared() && in.RepoID != agent.RepoID:
-		return Task{}, invalid("repositoryId", "agent.elsewhere", "a repository's agent works in its repository alone")
+		return Task{}, invalid("repositoryID", "agent.elsewhere", "a repository's agent works in its repository alone")
 	}
 	t := Task{OrgID: orgID, Agent: Principal{ID: agent.ID, DisplayName: agent.Name}, Kind: KindAssigned,
 		AssignedBy: &Principal{ID: v.ID, DisplayName: v.DisplayName}, Title: in.Title, Instructions: in.Instructions, State: TaskQueued, Version: 1}
@@ -161,7 +161,7 @@ func (s *Service) placeTask(ctx context.Context, v Viewer, orgID uuid.UUID, in T
 		}
 	}
 	if !ok {
-		return invalid("repositoryId", "repository.invalid", "not a repository of this organization")
+		return invalid("repositoryID", "repository.invalid", "not a repository of this organization")
 	}
 	t.RepoID, t.RepoSlug = in.RepoID, slug
 	if in.BranchID == uuid.Nil && in.Branch == "" {

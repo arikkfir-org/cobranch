@@ -34,23 +34,23 @@ func maxHolding(role uuid.UUID) func(*orgFixture) *auth.Authentication {
 func TestAnnotationMutations(t *testing.T) {
 	set := func(name, input string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { setAnnotation(repositoryId: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "` + name + `", input: ` + input +
+			return `mutation { setAnnotation(repositoryID: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "` + name + `", input: ` + input +
 				`) { name status summary link principal { displayName } completedAt version } }`
 		}
 	}
 	setFrom := func(version string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { setAnnotation(repositoryId: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "ci/build", input: {status: SUCCESSFUL}, expectedVersion: ` +
+			return `mutation { setAnnotation(repositoryID: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "ci/build", input: {status: SUCCESSFUL}, expectedVersion: ` +
 				version + `) { version } }`
 		}
 	}
 	delFrom := func(version string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { deleteAnnotation(repositoryId: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "ci/build", expectedVersion: ` + version + `) }`
+			return `mutation { deleteAnnotation(repositoryID: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "ci/build", expectedVersion: ` + version + `) }`
 		}
 	}
 	del := func(f *orgFixture) string {
-		return `mutation { deleteAnnotation(repositoryId: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "ci/build") }`
+		return `mutation { deleteAnnotation(repositoryID: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", name: "ci/build") }`
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a Developer sets one", viewer: maxHolding(auth.RoleDeveloper), document: set("ci/build", `{status: IN_PROGRESS, summary: "Building"}`),

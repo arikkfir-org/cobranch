@@ -187,14 +187,14 @@ func internalError(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	slog.ErrorContext(r.Context(), "An Admin API operation failed",
-		"path", r.URL.Path, "requestId", server.RequestID(r.Context()), "error", err)
+		"path", r.URL.Path, "requestID", server.RequestID(r.Context()), "error", err)
 	writeProblem(w, r, http.StatusInternalServerError, "internal", "")
 }
 
 // writeProblem answers status with problem details: code is the stable error code, detail what went wrong, if
 // anything more than the status says.
 func writeProblem(w http.ResponseWriter, r *http.Request, status int, code, detail string) {
-	p := Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Code: code, RequestId: server.RequestID(r.Context())}
+	p := Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Code: code, RequestID: server.RequestID(r.Context())}
 	if detail != "" {
 		p.Detail = &detail
 	}

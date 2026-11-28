@@ -313,7 +313,7 @@ func (r *mutationResolver) DeleteRole(ctx context.Context, organizationID string
 	}, "deleting the role")
 }
 
-// CreateAPIKey is the resolver for the createApiKey field.
+// CreateAPIKey is the resolver for the createAPIKey field.
 func (r *mutationResolver) CreateAPIKey(ctx context.Context, organizationID string, input APIKeyInput) (*APIKeyCreated, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -334,7 +334,7 @@ func (r *mutationResolver) CreateAPIKey(ctx context.Context, organizationID stri
 	return &APIKeyCreated{APIKey: apiKey(key), Secret: secret}, nil
 }
 
-// RotateAPIKey is the resolver for the rotateApiKey field.
+// RotateAPIKey is the resolver for the rotateAPIKey field.
 func (r *mutationResolver) RotateAPIKey(ctx context.Context, organizationID string, id string, input *SecretInput) (*APIKeyCreated, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -359,7 +359,7 @@ func (r *mutationResolver) RotateAPIKey(ctx context.Context, organizationID stri
 	return &APIKeyCreated{APIKey: apiKey(key), Secret: secret}, nil
 }
 
-// RevokeAPIKeySecret is the resolver for the revokeApiKeySecret field.
+// RevokeAPIKeySecret is the resolver for the revokeAPIKeySecret field.
 func (r *mutationResolver) RevokeAPIKeySecret(ctx context.Context, organizationID string, id string, secretID string) (bool, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -374,7 +374,7 @@ func (r *mutationResolver) RevokeAPIKeySecret(ctx context.Context, organizationI
 	}, "revoking the secret")
 }
 
-// DeleteAPIKey is the resolver for the deleteApiKey field.
+// DeleteAPIKey is the resolver for the deleteAPIKey field.
 func (r *mutationResolver) DeleteAPIKey(ctx context.Context, organizationID string, id string) (bool, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -385,12 +385,12 @@ func (r *mutationResolver) DeleteAPIKey(ctx context.Context, organizationID stri
 	}, "deleting the API key")
 }
 
-// GrantAPIKeyRole is the resolver for the grantApiKeyRole field.
+// GrantAPIKeyRole is the resolver for the grantAPIKeyRole field.
 func (r *mutationResolver) GrantAPIKeyRole(ctx context.Context, organizationID string, id string, roleID string) (bool, error) {
 	return r.changeGrant(ctx, organizationID, id, "api_key", roleID, r.Orgs.GrantKeyRole, "granting the key the role")
 }
 
-// RevokeAPIKeyRole is the resolver for the revokeApiKeyRole field.
+// RevokeAPIKeyRole is the resolver for the revokeAPIKeyRole field.
 func (r *mutationResolver) RevokeAPIKeyRole(ctx context.Context, organizationID string, id string, roleID string) (bool, error) {
 	return r.changeGrant(ctx, organizationID, id, "api_key", roleID, r.Orgs.RevokeKeyRole, "revoking the key's role")
 }

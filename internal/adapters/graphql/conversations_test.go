@@ -30,11 +30,11 @@ func TestConversations(t *testing.T) {
 		max           func(f *orgFixture) *auth.Authentication
 		gone          string
 	}{
-		{name: "organization", subject: `scope: {organizationId: "{org}"}`, read: `{ organization(slug: "acme") { ` + page + ` } }`, max: maxim,
+		{name: "organization", subject: `scope: {organizationID: "{org}"}`, read: `{ organization(slug: "acme") { ` + page + ` } }`, max: maxim,
 			gone: "organization.not_found"},
-		{name: "repository", subject: `scope: {organizationId: "{org}", repositoryId: "{repo}"}`,
+		{name: "repository", subject: `scope: {organizationID: "{org}", repositoryID: "{repo}"}`,
 			read: `{ organization(slug: "acme") { repository(slug: "website") { ` + page + ` } } }`, max: maxAs(auth.RoleReader), gone: "repository.not_found"},
-		{name: "agent", subject: `scope: {organizationId: "{org}", agentId: "{agent}"}`,
+		{name: "agent", subject: `scope: {organizationID: "{org}", agentID: "{agent}"}`,
 			read: `{ organization(slug: "acme") { agent(id: "{agent}") { ` + page + ` } } }`, max: maxim, gone: "agent.not_found"},
 	}
 	for _, tt := range tests {
@@ -88,13 +88,13 @@ func TestConversationSubjects(t *testing.T) {
 		name, subject        string
 		wantCode, wantReason string
 	}{
-		{name: "both a repository and an agent", subject: `{organizationId: "{org}", repositoryId: "{repo}", agentId: "{agent}"}`, wantCode: badUserInput,
+		{name: "both a repository and an agent", subject: `{organizationID: "{org}", repositoryID: "{repo}", agentID: "{agent}"}`, wantCode: badUserInput,
 			wantReason: "conversation.invalid"},
-		{name: "no such repository", subject: `{organizationId: "{org}", repositoryId: "` + f.acme.ID.String() + `"}`, wantCode: notFound,
+		{name: "no such repository", subject: `{organizationID: "{org}", repositoryID: "` + f.acme.ID.String() + `"}`, wantCode: notFound,
 			wantReason: "repository.not_found"},
-		{name: "a person as an agent", subject: `{organizationId: "{org}", agentId: "` + f.max.User.ID.String() + `"}`, wantCode: notFound,
+		{name: "a person as an agent", subject: `{organizationID: "{org}", agentID: "` + f.max.User.ID.String() + `"}`, wantCode: notFound,
 			wantReason: "agent.not_found"},
-		{name: "no ID", subject: `{organizationId: "acme"}`, wantCode: notFound, wantReason: "organization.not_found"},
+		{name: "no ID", subject: `{organizationID: "acme"}`, wantCode: notFound, wantReason: "organization.not_found"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -120,7 +120,7 @@ func TestConversationUpdatesSubscription(t *testing.T) {
 	}
 	defer func() { _ = conn.CloseNow() }() // the test is done with it
 	c := &wsClient{t: t, ctx: ctx, conn: conn}
-	subject := `scope: {organizationId: "` + f.acme.ID.String() + `", agentId: "` + f.scout.ID.String() + `"}`
+	subject := `scope: {organizationID: "` + f.acme.ID.String() + `", agentID: "` + f.scout.ID.String() + `"}`
 	c.subscribe(`subscription { conversationUpdates(` + subject + `, updatesCursor: "0") { cursor kind message { body } } }`)
 	if body := f.query(&f.olivia, `mutation { startConversationThread(`+subject+`, input: {body: "Hello"}) { id } }`); strings.Contains(body, `"errors"`) {
 		t.Fatal(body)

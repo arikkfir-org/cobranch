@@ -38,8 +38,8 @@ async function showRoles(org, main, can, actions, open = null) {
     onclick: () => defineRole(org, labels, (newRole) => redraw(newRole.id)) }, icon("plus"), "New role") : "");
 
   const row = (r) => {
-    const mayDelete = !r.holderCount && r.id !== org.membershipRoleId;
-    const reason = r.id === org.membershipRoleId ? "Everyone who joins gets it: pick another membership role first."
+    const mayDelete = !r.holderCount && r.id !== org.membershipRoleID;
+    const reason = r.id === org.membershipRoleID ? "Everyone who joins gets it: pick another membership role first."
       : r.holderCount ? "Revoke it from everyone who holds it first." : "Delete " + r.name;
     const ghost = (label, onclick, glyph, attrs = {}) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick, ...attrs }, glyph ? icon(glyph) : null, label);
     return h("div", { class: "card-row", "aria-selected": String(r.id === open) },

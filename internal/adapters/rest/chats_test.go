@@ -106,7 +106,7 @@ func TestChats(t *testing.T) {
 		{name: "a deleted reply takes no edit", viewer: maxAs(auth.RoleDeveloper), method: "PATCH", path: "/threads/{thread}/messages/{message}",
 			body: `{"body":"Back"}`, ifMatch: "*", wantStatus: 409, wantCode: "message.deleted"},
 		{name: "an agent posts through its task's token", viewer: agentOnTask(2), method: "POST", path: "/threads/{thread}/messages", body: `{"body":"Done."}`,
-			wantStatus: 201, want: []string{`"author":{"displayName":"Scout"`, `"taskId":"`, `"taskNumber":2`}},
+			wantStatus: 201, want: []string{`"author":{"displayName":"Scout"`, `"taskID":"`, `"taskNumber":2`}},
 		{name: "an agent follows the chat through its task's token", viewer: agentOnTask(2), method: "GET", path: "/updates?updatesCursor=4&waitSeconds=1", wantStatus: 200,
 			want: []string{`"updatesCursor":"6"`, `"kind":"message.deleted"`, `"kind":"message.posted"`, `"taskNumber":2`}},
 	}
@@ -248,7 +248,7 @@ func TestChatThreadNamesItsReview(t *testing.T) {
 		review *uuid.UUID
 		want   string
 	}{
-		{name: "a review's comment", review: &review, want: `"reviewId":"` + review.String() + `"`},
+		{name: "a review's comment", review: &review, want: `"reviewID":"` + review.String() + `"`},
 		{name: "a thread started in the chat"},
 	}
 	for _, tt := range tests {
@@ -257,7 +257,7 @@ func TestChatThreadNamesItsReview(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := string(body); tt.want != "" && !strings.Contains(got, tt.want) || tt.want == "" && strings.Contains(got, "reviewId") {
+			if got := string(body); tt.want != "" && !strings.Contains(got, tt.want) || tt.want == "" && strings.Contains(got, "reviewID") {
 				t.Errorf("chatThread() = %s, want %q", got, tt.want)
 			}
 		})
@@ -273,13 +273,13 @@ func TestChatCards(t *testing.T) {
 		OrganizationAccess: "none"}
 	card := `"artifact":{"id":"` + plan.String() + `","kind":"document","title":"Plan"}`
 	steps := []chatStep{
-		{name: "a thread whose first message is a card", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"Wrote the plan.","artifactId":"` + plan.String() + `"}`,
+		{name: "a thread whose first message is a card", viewer: olivia, method: "POST", path: "/threads", body: `{"body":"Wrote the plan.","artifactID":"` + plan.String() + `"}`,
 			wantStatus: 201, want: []string{card}},
 		{name: "a card one may not read", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads/{thread}/messages",
-			body: `{"body":"See this.","artifactId":"` + plan.String() + `"}`, wantStatus: 400, wantCode: "message.artifact_invalid"},
+			body: `{"body":"See this.","artifactID":"` + plan.String() + `"}`, wantStatus: 400, wantCode: "message.artifact_invalid"},
 		{name: "the card, read by one it doesn't open for", viewer: maxAs(auth.RoleDeveloper), method: "GET", path: "/threads/{thread}", wantStatus: 200,
 			want: []string{card}},
-		{name: "a card of nothing", viewer: olivia, method: "POST", path: "/threads/{thread}/messages", body: `{"body":"See this.","artifactId":"` + uuid.NewString() + `"}`,
+		{name: "a card of nothing", viewer: olivia, method: "POST", path: "/threads/{thread}/messages", body: `{"body":"See this.","artifactID":"` + uuid.NewString() + `"}`,
 			wantStatus: 400, wantCode: "message.artifact_invalid"},
 	}
 	var ids chatIDs

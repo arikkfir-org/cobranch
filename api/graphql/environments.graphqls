@@ -20,13 +20,13 @@ extend type Branch {
 
 extend type Mutation {
   "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
-  redeliver(repositoryId: ID!, environmentID: ID!): Delivery!
+  redeliver(repositoryID: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
-  pauseEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
+  pauseEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
-  resumeEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
+  resumeEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
-  startDelivery(repositoryId: ID!, number: Int!): Delivery!
+  startDelivery(repositoryID: ID!, number: Int!): Delivery!
 }
 
 "A target of the repository and one of its live branches, delivered to the target's cluster in a namespace of its own. Its sync and health are as the controller last read them."

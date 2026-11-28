@@ -48,7 +48,7 @@ func expiry(expiresAt *time.Time, neverExpires *bool) orgs.Expiry {
 // apiKeyInput is input as the domain takes it; a role ID that isn't one is a role not found.
 func apiKeyInput(ctx context.Context, input APIKeyInput) (orgs.APIKeyInput, error) {
 	in := orgs.APIKeyInput{Name: input.Name, Expiry: expiry(input.ExpiresAt, input.NeverExpires)}
-	for _, id := range input.RoleIds {
+	for _, id := range input.RoleIDs {
 		roleID, err := parseID(ctx, id, "role")
 		if err != nil {
 			return orgs.APIKeyInput{}, err

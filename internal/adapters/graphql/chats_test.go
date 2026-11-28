@@ -58,7 +58,7 @@ func agentOnTask(number int64) func(*orgFixture) *auth.Authentication {
 }
 
 func TestChats(t *testing.T) {
-	const target = `repositoryId: "{repo}", branch: "feature/login"`
+	const target = `repositoryID: "{repo}", branch: "feature/login"`
 	const chat = `{ organization(slug: "acme") { repository(slug: "website") { chat(branch: "feature/login") { updatesCursor nextCursor threads { id anchor { path startLine endLine } resolvedBy { displayName } messages { body deletedBy { displayName } } } } } } }`
 	anchor := `anchor: {sha: "` + shaOf("c") + `", path: "README.md", startLine: 1, endLine: 2}`
 	steps := []chatStep{
@@ -94,11 +94,11 @@ func TestChats(t *testing.T) {
 			document: `mutation { editChatMessage(` + target + `, threadID: "{thread}", messageID: "{message}", body: "Back") { body } }`,
 			wantCode: conflict, wantReason: "message.deleted"},
 		{name: "a person's message links no task", viewer: olivia,
-			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Thanks"}) { taskId taskNumber } }`,
-			want:     []string{`"taskId":null,"taskNumber":null`}},
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Thanks"}) { taskID taskNumber } }`,
+			want:     []string{`"taskID":null,"taskNumber":null`}},
 		{name: "an agent's links its task", viewer: agentOnTask(2),
-			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Done."}) { author { displayName } taskId taskNumber } }`,
-			want:     []string{`"author":{"displayName":"Scout"},"taskId":"`, `"taskNumber":2`}},
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Done."}) { author { displayName } taskID taskNumber } }`,
+			want:     []string{`"author":{"displayName":"Scout"},"taskID":"`, `"taskNumber":2`}},
 	}
 	f := newOrgFixture()
 	var ids chatIDs
@@ -108,23 +108,23 @@ func TestChats(t *testing.T) {
 }
 
 func TestChatCards(t *testing.T) {
-	const target = `repositoryId: "{repo}", branch: "feature/login"`
+	const target = `repositoryID: "{repo}", branch: "feature/login"`
 	const card = `artifact { id title kind }`
 	steps := []chatStep{
 		{name: "an Owner starts a thread with her plan's card", viewer: olivia,
-			document: `mutation { startChatThread(` + target + `, input: {body: "Wrote the plan.", artifactId: "` + planID.String() + `"}) { id messages { ` + card + ` } } }`,
+			document: `mutation { startChatThread(` + target + `, input: {body: "Wrote the plan.", artifactID: "` + planID.String() + `"}) { id messages { ` + card + ` } } }`,
 			want:     []string{`"artifact":{"id":"` + planID.String() + `","title":"Plan","kind":"DOCUMENT"}`}},
 		{name: "a Developer names the chart its readers view", viewer: maxim,
-			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "And this.", artifactId: "` + chartID.String() + `"}) { id ` + card + ` } }`,
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "And this.", artifactID: "` + chartID.String() + `"}) { id ` + card + ` } }`,
 			want:     []string{`"artifact":{"id":"` + chartID.String() + `","title":"Chart","kind":"DIAGRAM"}`}},
 		{name: "a message names no card", viewer: maxim,
 			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "Thanks."}) { ` + card + ` } }`,
 			want:     []string{`"artifact":null`}},
 		{name: "the plan doesn't open for the Developer", viewer: maxim,
-			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "See this.", artifactId: "` + planID.String() + `"}) { id } }`,
+			document: `mutation { postChatMessage(` + target + `, threadID: "{thread}", input: {body: "See this.", artifactID: "` + planID.String() + `"}) { id } }`,
 			wantCode: badUserInput, wantReason: "message.artifact_invalid"},
 		{name: "an ID that is no UUID", viewer: olivia,
-			document: `mutation { startChatThread(` + target + `, input: {body: "See this.", artifactId: "plan"}) { id } }`,
+			document: `mutation { startChatThread(` + target + `, input: {body: "See this.", artifactID: "plan"}) { id } }`,
 			wantCode: badUserInput, wantReason: "message.artifact_invalid"},
 	}
 	f := newOrgFixture()
@@ -168,7 +168,7 @@ func TestChatErrors(t *testing.T) {
 			return strings.ReplaceAll(`mutation { `+field+` }`, "{repo}", f.website.ID.String())
 		}
 	}
-	const target = `repositoryId: "{repo}", branch: "feature/login"`
+	const target = `repositoryID: "{repo}", branch: "feature/login"`
 	runOrgCases(t, []orgCase{
 		{name: "a blank thread", viewer: olivia, document: mutation(`startChatThread(` + target + `, input: {body: " "}) { id }`),
 			wantCode: badUserInput, wantReason: "body.empty"},
@@ -286,8 +286,8 @@ func TestChatUpdatesSubscription(t *testing.T) {
 	}
 	defer func() { _ = conn.CloseNow() }() // the test is done with it
 	c := &wsClient{t: t, ctx: ctx, conn: conn}
-	c.subscribe(`subscription { chatUpdates(repositoryId: "` + f.website.ID.String() + `", branch: "feature/login", updatesCursor: "0") { cursor kind thread { id } message { body } } }`)
-	if body := f.query(&f.olivia, `mutation { startChatThread(repositoryId: "`+f.website.ID.String()+`", branch: "feature/login", input: {body: "Hello"}) { id } }`); strings.Contains(body, `"errors"`) {
+	c.subscribe(`subscription { chatUpdates(repositoryID: "` + f.website.ID.String() + `", branch: "feature/login", updatesCursor: "0") { cursor kind thread { id } message { body } } }`)
+	if body := f.query(&f.olivia, `mutation { startChatThread(repositoryID: "`+f.website.ID.String()+`", branch: "feature/login", input: {body: "Hello"}) { id } }`); strings.Contains(body, `"errors"`) {
 		t.Fatal(body)
 	}
 	subj, err := f.chatStore.Subject(ctx, f.website.ID, "feature/login")

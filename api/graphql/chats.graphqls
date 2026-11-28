@@ -25,7 +25,7 @@ type ChatThread {
   "Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor."
   outdated: Boolean!
   "The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone."
-  reviewId: ID
+  reviewID: ID
   "Who started it; null once they are gone."
   startedBy: PrincipalRef
   createdAt: Time!
@@ -69,11 +69,11 @@ type ChatMessage {
   "Who deleted it; null while it is there, and once they are gone."
   deletedBy: PrincipalRef
   "The task of the agent that posted it; null for a person's message, and once the task is deleted."
-  taskId: ID
+  taskID: ID
   "That task's number in its organization."
   taskNumber: Int
   "The task it asked an agent for; null for a message that asked nobody, and once the task is deleted."
-  askedTaskId: ID
+  askedTaskID: ID
   "That task's number in its organization."
   askedTaskNumber: Int
   "The agent it asked."
@@ -134,7 +134,7 @@ input ChatThreadInput {
   "One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent."
   askedAgentID: ID
   "An artifact of the organization that the poster reads, which its first message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid)."
-  artifactId: ID
+  artifactID: ID
 }
 
 "A message to post."
@@ -146,25 +146,25 @@ input ChatMessageInput {
   "One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused (BAD_USER_INPUT, ask.busy) while another task talks in the thread, which reads what is posted there."
   askedAgentID: ID
   "An artifact of the organization that the poster reads, which the message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid)."
-  artifactId: ID
+  artifactID: ID
 }
 
 extend type Mutation {
   "Starts a thread on the chat of one of the repository's live branches for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. A deleted branch's chat is refused (CONFLICT, branch.deleted), as is every change to it. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
-  startChatThread(repositoryId: ID!, branch: String!, input: ChatThreadInput!): ChatThread!
+  startChatThread(repositoryID: ID!, branch: String!, input: ChatThreadInput!): ChatThread!
   "Posts a message to one of the threads of a branch's chat for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
-  postChatMessage(repositoryId: ID!, branch: String!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
+  postChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
   "Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  editChatMessage(repositoryId: ID!, branch: String!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
+  editChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  deleteChatMessage(repositoryId: ID!, branch: String!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
+  deleteChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
   "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  resolveChatThread(repositoryId: ID!, branch: String!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
+  resolveChatThread(repositoryID: ID!, branch: String!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 type Subscription {
   "The changes to the chat of one of the repository's branches after cursor updatesCursor, the live one or else the one of that name deleted last, which has none, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
-  chatUpdates(repositoryId: ID!, branch: String!, updatesCursor: String!): ChatUpdate!
+  chatUpdates(repositoryID: ID!, branch: String!, updatesCursor: String!): ChatUpdate!
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
@@ -176,18 +176,18 @@ extend type Issue {
 
 extend type Mutation {
   "Starts a thread on the chat of one of the organization's issues, its comments, for the viewer, with its first message; takes issues.write. An issue's threads point at no file (BAD_USER_INPUT, anchor.not_allowed). Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
-  startIssueChatThread(organizationId: ID!, number: Int!, input: ChatThreadInput!): ChatThread!
+  startIssueChatThread(organizationID: ID!, number: Int!, input: ChatThreadInput!): ChatThread!
   "Posts a message to one of the threads of an issue's chat for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
-  postIssueChatMessage(organizationId: ID!, number: Int!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
+  postIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
   "Changes the body of one of the viewer's messages on an issue; takes issues.write, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  editIssueChatMessage(organizationId: ID!, number: Int!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
+  editIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message on an issue, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes issues.write for the viewer's own and issues.manage for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  deleteIssueChatMessage(organizationId: ID!, number: Int!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
+  deleteIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
   "Resolves one of the threads of an issue's chat, or opens it again when resolved is false, and answers it; takes issues.write for a thread the viewer started and issues.manage for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  resolveIssueChatThread(organizationId: ID!, number: Int!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
+  resolveIssueChatThread(organizationID: ID!, number: Int!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 extend type Subscription {
   "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, checked at every read, and ends once the viewer no longer reads the organization's issues or the issue is deleted. Over WebSocket (graphql-transport-ws)."
-  issueChatUpdates(organizationId: ID!, number: Int!, updatesCursor: String!): ChatUpdate!
+  issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate!
 }

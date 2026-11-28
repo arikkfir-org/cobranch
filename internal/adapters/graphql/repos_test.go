@@ -39,17 +39,17 @@ func TestRepositoryMutations(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a Member creates one", viewer: maxim,
 			document: func(f *orgFixture) string {
-				return `mutation { createRepository(organizationId: "` + f.acme.ID.String() + `", input: {slug: "tools", description: "Scripts"}) { slug name description viewerPermissions } }`
+				return `mutation { createRepository(organizationID: "` + f.acme.ID.String() + `", input: {slug: "tools", description: "Scripts"}) { slug name description viewerPermissions } }`
 			},
 			want: []string{`"slug":"tools","name":"tools","description":"Scripts"`, `"repo.manage"`}},
 		{name: "a taken slug", viewer: olivia,
 			document: func(f *orgFixture) string {
-				return `mutation { createRepository(organizationId: "` + f.acme.ID.String() + `", input: {slug: "website"}) { slug } }`
+				return `mutation { createRepository(organizationID: "` + f.acme.ID.String() + `", input: {slug: "website"}) { slug } }`
 			},
 			wantCode: conflict, wantReason: "slug.taken"},
 		{name: "an outsider", viewer: nia,
 			document: func(f *orgFixture) string {
-				return `mutation { createRepository(organizationId: "` + f.acme.ID.String() + `", input: {slug: "tools"}) { slug } }`
+				return `mutation { createRepository(organizationID: "` + f.acme.ID.String() + `", input: {slug: "tools"}) { slug } }`
 			},
 			wantCode: notFound, wantReason: "organization.not_found"},
 		{name: "a Maintainer renames it", viewer: olivia,
@@ -64,27 +64,27 @@ func TestRepositoryMutations(t *testing.T) {
 			wantCode: notFound, wantReason: "repository.not_found"},
 		{name: "grant a Member Reader", viewer: olivia,
 			document: func(f *orgFixture) string {
-				return `mutation { grantRepositoryRole(repositoryId: "` + f.website.ID.String() + `", principalId: "` + f.max.User.ID.String() + `", roleId: "` + auth.RoleReader.String() + `") }`
+				return `mutation { grantRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.max.User.ID.String() + `", roleID: "` + auth.RoleReader.String() + `") }`
 			},
 			want: []string{`"grantRepositoryRole":true`}},
 		{name: "grant someone outside", viewer: olivia,
 			document: func(f *orgFixture) string {
-				return `mutation { grantRepositoryRole(repositoryId: "` + f.website.ID.String() + `", principalId: "` + f.nia.User.ID.String() + `", roleId: "` + auth.RoleReader.String() + `") }`
+				return `mutation { grantRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.nia.User.ID.String() + `", roleID: "` + auth.RoleReader.String() + `") }`
 			},
 			wantCode: notFound, wantReason: "principal.not_found"},
 		{name: "revoke a role not held", viewer: olivia,
 			document: func(f *orgFixture) string {
-				return `mutation { revokeRepositoryRole(repositoryId: "` + f.website.ID.String() + `", principalId: "` + f.max.User.ID.String() + `", roleId: "` + auth.RoleReader.String() + `") }`
+				return `mutation { revokeRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.max.User.ID.String() + `", roleID: "` + auth.RoleReader.String() + `") }`
 			},
 			wantCode: notFound, wantReason: "grant.not_found"},
 		{name: "grant on a repository the viewer doesn't read", viewer: maxim,
 			document: func(f *orgFixture) string {
-				return `mutation { grantRepositoryRole(repositoryId: "` + f.website.ID.String() + `", principalId: "` + f.olivia.User.ID.String() + `", roleId: "` + auth.RoleReader.String() + `") }`
+				return `mutation { grantRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.olivia.User.ID.String() + `", roleID: "` + auth.RoleReader.String() + `") }`
 			},
 			wantCode: notFound, wantReason: "repository.not_found"},
 		{name: "revoke the creator's Maintainer", viewer: olivia,
 			document: func(f *orgFixture) string {
-				return `mutation { revokeRepositoryRole(repositoryId: "` + f.website.ID.String() + `", principalId: "` + f.olivia.User.ID.String() + `", roleId: "` + auth.RoleMaintainer.String() + `") }`
+				return `mutation { revokeRepositoryRole(repositoryID: "` + f.website.ID.String() + `", principalID: "` + f.olivia.User.ID.String() + `", roleID: "` + auth.RoleMaintainer.String() + `") }`
 			},
 			want: []string{`"revokeRepositoryRole":true`}},
 	})

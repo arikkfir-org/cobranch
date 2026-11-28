@@ -69,7 +69,7 @@ func (s *Service) asking(ctx context.Context, v Viewer, subj Subject, agentID uu
 	}
 	t, err := s.agents.Prepare(ctx, v, subj.OrgID, agentID, in)
 	var verr *orgs.ValidationError
-	if errors.As(err, &verr) && verr.Field == "agentId" {
+	if errors.As(err, &verr) && verr.Field == "agentID" {
 		return nil, &orgs.ValidationError{Field: "ask", Code: "ask.invalid", Message: verr.Message}
 	}
 	if err != nil {

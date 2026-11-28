@@ -627,9 +627,9 @@ components:
     Entry:
       type: object
       description: An administrator's entry into an organization, whose Owner they now are.
-      required: [orgId, slug, name, reason]
+      required: [orgID, slug, name, reason]
       properties:
-        orgId:
+        orgID:
           type: string
           format: uuid
         slug:
@@ -753,9 +753,9 @@ components:
       description: >-
         An organization's limits: for its repositories and its Git data, its own where an administrator set one, which
         wins over the installation's.
-      required: [orgId, slug, name, repositories, gitData]
+      required: [orgID, slug, name, repositories, gitData]
       properties:
-        orgId:
+        orgID:
           type: string
           format: uuid
         slug:
@@ -898,7 +898,7 @@ components:
     Problem:
       type: object
       description: Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.
-      required: [type, title, status, code, requestId]
+      required: [type, title, status, code, requestID]
       properties:
         type:
           type: string
@@ -915,6 +915,6 @@ components:
         code:
           type: string
           description: The stable error code, such as route.not_found.
-        requestId:
+        requestID:
           type: string
           description: The request's ID, which the response's X-Request-Id header names too.

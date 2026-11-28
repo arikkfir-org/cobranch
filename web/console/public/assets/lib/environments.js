@@ -1,6 +1,6 @@
 import { api, apiPage } from "./api.js";
 import { h } from "./dom.js";
-import { ago, fromNow, plural, shortSha, whenExactly } from "./format.js";
+import { ago, fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { readTagged } from "./live.js";
 import { popover } from "./menu.js";
@@ -49,7 +49,7 @@ function took(from, to) {
 }
 
 // sha links a commit, in Code/Small.
-const sha = (at, commit) => h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSha(commit));
+const sha = (at, commit) => h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit));
 
 // standing says how a delivery stands, as an environment's status line says it, and whether it says a failure.
 function standing(d) {
@@ -58,8 +58,8 @@ function standing(d) {
   if (d.state === "failed") return [n + " failed " + fromNow(d.endedAt || d.queuedAt) + reason, true];
   if (d.state === "cancelled") return [n + " cancelled " + fromNow(d.endedAt || d.queuedAt) + reason, false];
   if (d.state === "waiting") return [n + " " + (d.reason || "waits to start"), false];
-  if (d.state === "queued") return [n + " queued" + (d.sha ? " for " + shortSha(d.sha) : ""), false];
-  if (running(d)) return [n + " " + d.state + (d.sha ? " " + shortSha(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
+  if (d.state === "queued") return [n + " queued" + (d.sha ? " for " + shortSHA(d.sha) : ""), false];
+  if (running(d)) return [n + " " + d.state + (d.sha ? " " + shortSHA(d.sha) : "") + " · " + took(d.startedAt || d.queuedAt), false];
   return [n + (d.kind === "resync" ? " resynced " : " delivered ") + fromNow(d.endedAt), false];
 }
 
@@ -79,7 +79,7 @@ function statusText(e, list, head) {
   } else if (last) text = "#" + last.number + " delivered " + fromNow(last.endedAt) + " in " + took(last.startedAt || last.queuedAt, last.endedAt);
   else text = "Nothing delivered yet";
   if (e.paused && e.sync === "out_of_sync" && !pending) {
-    text += " · " + (head && head !== e.revision ? shortSha(head) + " was pushed since and waits" : "a push since waits") + " until the environment resumes";
+    text += " · " + (head && head !== e.revision ? shortSHA(head) + " was pushed since and waits" : "a push since waits") + " until the environment resumes";
   }
   return [text, danger];
 }
@@ -168,7 +168,7 @@ function deliveryRow({ path, at, can, fail }, e, d, live) {
     : [sha(at, d.sha), h("span", { class: "delivery-subject", title: d.subject }, d.subject)];
   const [aside, danger] = deliveryAside(d);
   const start = d.state === "waiting" && can("delivery.run") ? h("button", { class: "btn btn-primary btn-sm", type: "button",
-    title: "Start #" + d.number + ", delivering " + shortSha(d.sha) + " to " + e.target.displayName, onclick: () => {
+    title: "Start #" + d.number + ", delivering " + shortSHA(d.sha) + " to " + e.target.displayName, onclick: () => {
       start.disabled = true;
       api("POST", path + "/deliveries/" + d.number + "/start").then(render).catch((err) => { start.disabled = false; fail(err); });
     } }, icon("play"), "Start") : null;

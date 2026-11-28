@@ -127,7 +127,7 @@ export function repoLinks(org, repo) {
     environment: (id) => root + "/environments/" + id,
     tree: (ref, path) => root + "/tree/" + parts(ref, path),
     blob: (ref, path) => root + "/blob/" + parts(ref, path),
-    raw: (commit, path, download) => config.restUrl + "/v1/orgs/" + org.slug + "/repos/" + repo.slug + "/raw?" +
+    raw: (commit, path, download) => config.restURL + "/v1/orgs/" + org.slug + "/repos/" + repo.slug + "/raw?" +
       new URLSearchParams(download ? { ref: commit, path, download: "true" } : { ref: commit, path }),
   };
 }

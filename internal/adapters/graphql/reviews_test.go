@@ -24,7 +24,7 @@ func reviewedByOlivia(next func(*orgFixture) *auth.Authentication) func(*orgFixt
 func TestSubmitReviewMutation(t *testing.T) {
 	submit := func(sha, input string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { submitReview(repositoryId: "` + f.website.ID.String() + `", sha: "` + sha + `", input: ` + input +
+			return `mutation { submitReview(repositoryID: "` + f.website.ID.String() + `", sha: "` + sha + `", input: ` + input +
 				`) { sha state body reviewer { displayName } byPerson } }`
 		}
 	}
@@ -47,7 +47,7 @@ func TestSubmitReviewMutation(t *testing.T) {
 func TestSubmitReviewCommentsMutation(t *testing.T) {
 	commented := func(branch, sha string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { submitReview(repositoryId: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", input: {state: CHANGES_REQUESTED, branch: "` +
+			return `mutation { submitReview(repositoryID: "` + f.website.ID.String() + `", sha: "` + shaOf("c") + `", input: {state: CHANGES_REQUESTED, branch: "` +
 				branch + `", comments: [{anchor: {sha: "` + sha + `", path: "src/main.go", startLine: 3, endLine: 4}, body: "Rename this"}]}) { state } }`
 		}
 	}

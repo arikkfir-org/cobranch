@@ -91,18 +91,18 @@ async function showNewIssue(org, main, can) {
   const error = failure();
   // A repository's Issues tab asks for one about it.
   const about = new URLSearchParams(location.search).get("repository");
-  const repository = h("select", { name: "repositoryId" }, h("option", { value: "" }, "No repository"),
+  const repository = h("select", { name: "repositoryID" }, h("option", { value: "" }, "No repository"),
     repositories.map((r) => h("option", { value: r.id, selected: r.id === about }, r.slug)));
   const title = input({ name: "title", required: true, maxlength: 200, placeholder: "Show pushes before the worker finishes" });
   const description = textarea({ name: "description", rows: 4, maxlength: 65536 });
   const assign = can("agents.assign");
   // offer lists who may take the issue: its members, and the agents that work in the repository it is about, drawn
   // again when that changes, keeping the choice while it is still offered.
-  const assignee = h("select", { name: "assigneeId" });
+  const assignee = h("select", { name: "assigneeID" });
   const offer = () => {
     const chosen = assignee.value;
     assignee.replaceChildren(h("option", { value: "" }, "Nobody yet"),
-      ...members.map((m) => h("option", { value: m.userId }, m.displayName + (m.userId === me.id ? " (you)" : ""))),
+      ...members.map((m) => h("option", { value: m.userID }, m.displayName + (m.userID === me.id ? " (you)" : ""))),
       ...(assign ? agents.filter((a) => worksIn(a, repository.value || undefined)).map((a) => h("option", { value: a.id }, a.name + (a.repositorySlug ? " · " + a.repositorySlug + "'s agent" : " · agent"))) : []));
     assignee.value = [...assignee.options].some((o) => o.value === chosen) ? chosen : "";
   };
@@ -114,9 +114,9 @@ async function showNewIssue(org, main, can) {
     e.preventDefault();
     create.disabled = true;
     try {
-      const labelIds = await labelsNamed(org, labels, labelsInput.value, can("issues.manage"));
+      const labelIDs = await labelsNamed(org, labels, labelsInput.value, can("issues.manage"));
       const i = await api("POST", "/orgs/" + org.slug + "/issues", { title: title.value, description: description.value,
-        assigneeId: assignee.value || undefined, repositoryId: repository.value || undefined, labelIds });
+        assigneeID: assignee.value || undefined, repositoryID: repository.value || undefined, labelIDs });
       go(issuePath(org, i));
     } catch (err) {
       error.fail(err);
@@ -183,7 +183,7 @@ async function showIssue(org, main, can, identifier, notice) {
     .then(() => refresh()).catch((err) => (err.status === 412 ? refresh("Someone changed it meanwhile: here it is as they left it. Make your change again.") : error.fail(err)));
   const page = { org, issue, can, choices, save, fail: error.fail, path, tag };
   main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionHtml ? renderedFrame(issue.descriptionHtml)
+    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionHTML ? renderedFrame(issue.descriptionHTML)
       : h("p", { class: "page-header-description" }, write ? "No description yet. Edit adds one." : "No description."),
     branchesCard(org, issue, branches), issueActivity(issue, events)),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
@@ -285,26 +285,26 @@ function issueFacts({ org, issue, can, choices, save }) {
     return fact(label, button);
   };
   const { members, agents, repositories, labels } = choices;
-  const labelIds = issue.labels.map((l) => l.id);
+  const labelIDs = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
     menu("Status", issueStates[issue.state].word, (choose) => Object.entries(issueStates).map(([s, st]) =>
       item(st.word, s === issue.state, () => choose(st.word, { state: s }), icon(st.icon)))),
     menu("Priority", issuePriorities[issue.priority].word, (choose) => Object.entries(issuePriorities).map(([p, pr]) =>
       item(pr.word, p === issue.priority, () => choose(pr.word, { priority: p }), icon(pr.icon)))),
-    menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (choose) => [item("Nobody", !issue.assignee, () => choose("Nobody yet", { assigneeId: null })),
-      members.map((m) => item(m.displayName + (m.userId === me.id ? " (you)" : ""), m.userId === issue.assignee?.id, () => choose(m.displayName, { assigneeId: m.userId }), avatar(m.displayName))),
-      offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeId: a.id }), avatar(a.name, true)))]),
+    menu("Assignee", issue.assignee ? issue.assignee.displayName : "Nobody yet", (choose) => [item("Nobody", !issue.assignee, () => choose("Nobody yet", { assigneeID: null })),
+      members.map((m) => item(m.displayName + (m.userID === me.id ? " (you)" : ""), m.userID === issue.assignee?.id, () => choose(m.displayName, { assigneeID: m.userID }), avatar(m.displayName))),
+      offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeID: a.id }), avatar(a.name, true)))]),
     issue.task && taskAtWork[issue.task.state] ? fact("Task", h("a", { class: "issue-task", href: taskPage(org, issue.task, issue.assignee.id), "data-nav": "" }, "#" + issue.task.number),
       h("span", { class: "badge-quiet tone-" + taskAtWork[issue.task.state].tone }, taskAtWork[issue.task.state].word)) : null,
-    write && labels.length ? fact("Labels", checkButton({ choices: labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: labelIds.includes(l.id) })),
-      save: (added, removed) => save({ labelIds: [...labelIds.filter((id) => !removed.some((l) => l.id === id)), ...added.map((l) => l.id)] }),
+    write && labels.length ? fact("Labels", checkButton({ choices: labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: labelIDs.includes(l.id) })),
+      save: (added, removed) => save({ labelIDs: [...labelIDs.filter((id) => !removed.some((l) => l.id === id)), ...added.map((l) => l.id)] }),
       empty: "None", "aria-label": "Labels: change them" }))
       : menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", () =>
         [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
     menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
-      item("No repository", !issue.repository, () => choose("No repository", { repositoryId: null })),
-      repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryId: r.id }), icon("folder-git-2")))]),
+      item("No repository", !issue.repository, () => choose("No repository", { repositoryID: null })),
+      repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryID: r.id }), icon("folder-git-2")))]),
     fact("Created", h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
@@ -318,7 +318,7 @@ const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 
 function assignToAgent({ issue, choices, save }) {
   const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, icon("sparkles"), "Assign to an agent");
   button.addEventListener("click", () => saving(button) || popover(button, "start", (close) => choices.agents.filter((a) => worksIn(a, issue.repository?.id)).map((a) =>
-    item(a.name, a.id === issue.assignee?.id, () => { close(); showSaving(button, [icon("sparkles"), "Assigning to " + a.name], save({ assigneeId: a.id })); }, avatar(a.name, true)))));
+    item(a.name, a.id === issue.assignee?.id, () => { close(); showSaving(button, [icon("sparkles"), "Assigning to " + a.name], save({ assigneeID: a.id })); }, avatar(a.name, true)))));
   return button;
 }
 

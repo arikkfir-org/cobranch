@@ -267,7 +267,7 @@ func chatInput(ctx context.Context, in ChatThreadInput) (chats.ThreadInput, erro
 func cardID(ctx context.Context, id string) (uuid.UUID, error) {
 	parsedID, err := uuid.Parse(id)
 	if err != nil {
-		return uuid.Nil, fail(ctx, &orgs.ValidationError{Field: "artifactId", Code: "message.artifact_invalid",
+		return uuid.Nil, fail(ctx, &orgs.ValidationError{Field: "artifactID", Code: "message.artifact_invalid",
 			Message: "a message names an artifact of its organization that its poster reads"}, "", "")
 	}
 	return parsedID, nil

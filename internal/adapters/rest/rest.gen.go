@@ -1346,6 +1346,54 @@ type AIReview struct {
 // AIReviewState waiting, for a member to ask for it, when the head was pushed from outside the organization; queued; running; succeeded, with its review submitted; failed, without one, for its reason; cancelled, superseded by a newer push, the branch's deletion or a request for another review.
 type AIReviewState string
 
+// APIKey An API key, a principal of the organization that a script acts as, with the roles it holds there and its secrets.
+type APIKey struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// CreatedByID Who made the key; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
+	Name        string              `json:"name"`
+	OrgID       openapi_types.UUID  `json:"orgID"`
+	Roles       []Role              `json:"roles"`
+
+	// Secrets The key's secrets, oldest first, revoked and expired ones included.
+	Secrets []APIKeySecret `json:"secrets"`
+}
+
+// APIKeyCreated A key and a secret of its, which is shown here and never again.
+type APIKeyCreated struct {
+	// ApiKey An API key, a principal of the organization that a script acts as, with the roles it holds there and its secrets.
+	ApiKey APIKey `json:"apiKey"`
+
+	// Secret The secret, to put in the script's own secret store.
+	Secret string `json:"secret"`
+}
+
+// APIKeyInput What makes an API key; its first secret's expiry as SecretInput's.
+type APIKeyInput struct {
+	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
+	Name         string     `json:"name"`
+	NeverExpires *bool      `json:"neverExpires,omitempty"`
+
+	// RoleIDs The roles the key holds at the organization; at least one.
+	RoleIDs []openapi_types.UUID `json:"roleIDs"`
+}
+
+// APIKeySecret One of an API key's secrets, as its manager sees it; the secret itself was shown once.
+type APIKeySecret struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// ExpiresAt When the secret stops working; absent for one that never expires.
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+
+	// Hint The secret's last four characters.
+	Hint       string             `json:"hint"`
+	Id         openapi_types.UUID `json:"id"`
+	LastUsedAt *time.Time         `json:"lastUsedAt,omitempty"`
+	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
+}
+
 // Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself.
 type Activity struct {
 	// Actor Who did something, by its principal; a principal deleted since keeps only its ID.
@@ -1442,8 +1490,8 @@ type Agent struct {
 	// Provider The model provider it runs on, one the organization added; absent while it runs on none.
 	Provider *string `json:"provider,omitempty"`
 
-	// RepositoryId The repository whose main /cobranch.yaml declares it; absent for the organization's own.
-	RepositoryId *openapi_types.UUID `json:"repositoryId,omitempty"`
+	// RepositoryID The repository whose main /cobranch.yaml declares it; absent for the organization's own.
+	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
 
 	// RepositorySlug That repository's slug; absent for the organization's own.
 	RepositorySlug *string `json:"repositorySlug,omitempty"`
@@ -1461,17 +1509,17 @@ type Agent struct {
 
 // AgentGrant A role an agent holds, at its organization or, with a repository, on that repository.
 type AgentGrant struct {
-	// RepositoryId The repository it holds the role on; absent at the organization.
-	RepositoryId   *openapi_types.UUID `json:"repositoryId,omitempty"`
+	// RepositoryID The repository it holds the role on; absent at the organization.
+	RepositoryID   *openapi_types.UUID `json:"repositoryID,omitempty"`
 	RepositorySlug *string             `json:"repositorySlug,omitempty"`
-	RoleId         openapi_types.UUID  `json:"roleId"`
+	RoleID         openapi_types.UUID  `json:"roleID"`
 	RoleName       string              `json:"roleName"`
 }
 
 // AgentGrantInput A role a new agent starts with, at the organization or, with a repository, on that repository.
 type AgentGrantInput struct {
-	RepositoryId *openapi_types.UUID `json:"repositoryId,omitempty"`
-	RoleId       openapi_types.UUID  `json:"roleId"`
+	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
+	RoleID       openapi_types.UUID  `json:"roleID"`
 }
 
 // AgentImage The container image an agent's tasks run in.
@@ -1588,55 +1636,7 @@ type AnnotationInput struct {
 // AnnotationStatus Where an annotation stands, in any order its principal sets them.
 type AnnotationStatus string
 
-// ApiKey An API key, a principal of the organization that a script acts as, with the roles it holds there and its secrets.
-type ApiKey struct {
-	CreatedAt time.Time `json:"createdAt"`
-
-	// CreatedByID Who made the key; absent once they are gone.
-	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
-	Id          openapi_types.UUID  `json:"id"`
-	Name        string              `json:"name"`
-	OrgId       openapi_types.UUID  `json:"orgId"`
-	Roles       []Role              `json:"roles"`
-
-	// Secrets The key's secrets, oldest first, revoked and expired ones included.
-	Secrets []ApiKeySecret `json:"secrets"`
-}
-
-// ApiKeyCreated A key and a secret of its, which is shown here and never again.
-type ApiKeyCreated struct {
-	// ApiKey An API key, a principal of the organization that a script acts as, with the roles it holds there and its secrets.
-	ApiKey ApiKey `json:"apiKey"`
-
-	// Secret The secret, to put in the script's own secret store.
-	Secret string `json:"secret"`
-}
-
-// ApiKeyInput What makes an API key; its first secret's expiry as SecretInput's.
-type ApiKeyInput struct {
-	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`
-	Name         string     `json:"name"`
-	NeverExpires *bool      `json:"neverExpires,omitempty"`
-
-	// RoleIds The roles the key holds at the organization; at least one.
-	RoleIds []openapi_types.UUID `json:"roleIds"`
-}
-
-// ApiKeySecret One of an API key's secrets, as its manager sees it; the secret itself was shown once.
-type ApiKeySecret struct {
-	CreatedAt time.Time `json:"createdAt"`
-
-	// ExpiresAt When the secret stops working; absent for one that never expires.
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-
-	// Hint The secret's last four characters.
-	Hint       string             `json:"hint"`
-	Id         openapi_types.UUID `json:"id"`
-	LastUsedAt *time.Time         `json:"lastUsedAt,omitempty"`
-	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
-}
-
-// Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgId, title, kind, owner and permissions.
+// Artifact A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it: its versions' bodies come from getArtifactVersion. One a list shows to a caller who may list it but not read it has only its id, orgID, title, kind, owner and permissions.
 type Artifact struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
@@ -1660,7 +1660,7 @@ type Artifact struct {
 
 	// MediaType The format a version is written in.
 	MediaType *ArtifactMediaType `json:"mediaType,omitempty"`
-	OrgId     openapi_types.UUID `json:"orgId"`
+	OrgID     openapi_types.UUID `json:"orgID"`
 
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
@@ -1708,7 +1708,7 @@ type ArtifactAccess struct {
 type ArtifactGrant struct {
 	DisplayName string             `json:"displayName"`
 	Kind        ArtifactGrantKind  `json:"kind"`
-	PrincipalId openapi_types.UUID `json:"principalId"`
+	PrincipalID openapi_types.UUID `json:"principalID"`
 
 	// Role A role an artifact grants, from viewing to managing, or one a person grants on themselves, lister or viewer, which lists or reads every artifact they own.
 	Role ArtifactRole `json:"role"`
@@ -1753,7 +1753,7 @@ type ArtifactRole string
 
 // ArtifactShare Who an artifact is shared with, and as what.
 type ArtifactShare struct {
-	PrincipalId openapi_types.UUID `json:"principalId"`
+	PrincipalID openapi_types.UUID `json:"principalID"`
 
 	// Role A role an artifact grants, from viewing to managing, or one a person grants on themselves, lister or viewer, which lists or reads every artifact they own.
 	Role ArtifactRole `json:"role"`
@@ -1761,7 +1761,7 @@ type ArtifactShare struct {
 
 // ArtifactVersion A version of an artifact, which never changes.
 type ArtifactVersion struct {
-	ArtifactId openapi_types.UUID `json:"artifactId"`
+	ArtifactID openapi_types.UUID `json:"artifactID"`
 
 	// Author Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Author *Principal `json:"author,omitempty"`
@@ -1972,8 +1972,8 @@ type ChatMessage struct {
 	// AskedAgent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	AskedAgent *Principal `json:"askedAgent,omitempty"`
 
-	// AskedTaskId The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
-	AskedTaskId *openapi_types.UUID `json:"askedTaskId,omitempty"`
+	// AskedTaskID The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
+	AskedTaskID *openapi_types.UUID `json:"askedTaskID,omitempty"`
 
 	// AskedTaskNumber That task's number in its organization.
 	AskedTaskNumber *int64 `json:"askedTaskNumber,omitempty"`
@@ -1998,8 +1998,8 @@ type ChatMessage struct {
 	Html string             `json:"html"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// TaskId The task of the agent that posted it; absent for a person's message, and once the task is deleted.
-	TaskId *openapi_types.UUID `json:"taskId,omitempty"`
+	// TaskID The task of the agent that posted it; absent for a person's message, and once the task is deleted.
+	TaskID *openapi_types.UUID `json:"taskID,omitempty"`
 
 	// TaskNumber That task's number in its organization.
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
@@ -2011,8 +2011,8 @@ type ChatMessage struct {
 
 // ChatMessageInput A message to post.
 type ChatMessageInput struct {
-	// ArtifactId An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
-	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
+	// ArtifactID An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
+	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
 	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
@@ -2049,8 +2049,8 @@ type ChatThread struct {
 	// ResolvedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	ResolvedBy *Principal `json:"resolvedBy,omitempty"`
 
-	// ReviewId The review the thread is a comment of, which opened it; absent for a thread started in the chat, and once its review is gone.
-	ReviewId *openapi_types.UUID `json:"reviewId,omitempty"`
+	// ReviewID The review the thread is a comment of, which opened it; absent for a thread started in the chat, and once its review is gone.
+	ReviewID *openapi_types.UUID `json:"reviewID,omitempty"`
 
 	// StartedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	StartedBy *Principal `json:"startedBy,omitempty"`
@@ -2064,8 +2064,8 @@ type ChatThreadInput struct {
 	// Anchor Points a thread at lines startLine to endLine of the file at path of a commit; it stays there when the branch moves on.
 	Anchor *ChatAnchor `json:"anchor,omitempty"`
 
-	// ArtifactId An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
-	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
+	// ArtifactID An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
+	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
 	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
@@ -2453,7 +2453,7 @@ type FileDiffStatus string
 type Grantee struct {
 	DisplayName string             `json:"displayName"`
 	Kind        GranteeKind        `json:"kind"`
-	PrincipalId openapi_types.UUID `json:"principalId"`
+	PrincipalID openapi_types.UUID `json:"principalID"`
 }
 
 // GranteeKind defines model for Grantee.Kind.
@@ -2481,10 +2481,10 @@ type Invitation struct {
 	Email     string             `json:"email"`
 	ExpiresAt time.Time          `json:"expiresAt"`
 	Id        openapi_types.UUID `json:"id"`
-	OrgId     openapi_types.UUID `json:"orgId"`
+	OrgID     openapi_types.UUID `json:"orgID"`
 	OrgName   string             `json:"orgName"`
 	OrgSlug   string             `json:"orgSlug"`
-	RoleId    openapi_types.UUID `json:"roleId"`
+	RoleID    openapi_types.UUID `json:"roleID"`
 
 	// RoleName The role's name; empty once a custom role it offered is gone.
 	RoleName string `json:"roleName"`
@@ -2508,8 +2508,8 @@ type Issue struct {
 	// Description Markdown.
 	Description string `json:"description"`
 
-	// DescriptionHtml The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
-	DescriptionHtml *string            `json:"descriptionHtml,omitempty"`
+	// DescriptionHTML The description rendered, as the Console shows it; getIssue, createIssue and updateIssue answer it, a list doesn't, nor an empty description.
+	DescriptionHTML *string            `json:"descriptionHTML,omitempty"`
 	Id              openapi_types.UUID `json:"id"`
 
 	// Identifier Its organization's issue key and its number, such as ACME-42; a changed key renames it.
@@ -2617,20 +2617,20 @@ type IssueEventTask struct {
 
 // IssueInput What creates an issue.
 type IssueInput struct {
-	// AssigneeId One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
-	AssigneeId *openapi_types.UUID `json:"assigneeId,omitempty"`
+	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads.
+	AssigneeID *openapi_types.UUID `json:"assigneeID,omitempty"`
 
 	// Description Markdown, at most 65536 characters.
 	Description *string `json:"description,omitempty"`
 
-	// LabelIds The organization's labels it carries, at most 20.
-	LabelIds *[]openapi_types.UUID `json:"labelIds,omitempty"`
+	// LabelIDs The organization's labels it carries, at most 20.
+	LabelIDs *[]openapi_types.UUID `json:"labelIDs,omitempty"`
 
 	// Priority How urgent an issue is.
 	Priority *IssuePriority `json:"priority,omitempty"`
 
-	// RepositoryId One of the organization's repositories, which the viewer reads.
-	RepositoryId *openapi_types.UUID `json:"repositoryId,omitempty"`
+	// RepositoryID One of the organization's repositories, which the viewer reads.
+	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
 
 	// State Where an issue stands; done and canceled close it.
 	State *IssueState `json:"state,omitempty"`
@@ -2658,18 +2658,18 @@ type IssueLiveBranch struct {
 
 // IssuePatch What changes an issue, as a merge patch; a field left out keeps its value.
 type IssuePatch struct {
-	// AssigneeId One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
-	AssigneeId  nullable.Nullable[openapi_types.UUID] `json:"assigneeId,omitempty"`
+	// AssigneeID One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended.
+	AssigneeID  nullable.Nullable[openapi_types.UUID] `json:"assigneeID,omitempty"`
 	Description *string                               `json:"description,omitempty"`
 
-	// LabelIds The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
-	LabelIds *[]openapi_types.UUID `json:"labelIds,omitempty"`
+	// LabelIDs The organization's labels it carries from now on, at most 20, in place of those it did; empty for none.
+	LabelIDs *[]openapi_types.UUID `json:"labelIDs,omitempty"`
 
 	// Priority How urgent an issue is.
 	Priority *IssuePriority `json:"priority,omitempty"`
 
-	// RepositoryId One of the organization's repositories, which the viewer reads, or null for none.
-	RepositoryId nullable.Nullable[openapi_types.UUID] `json:"repositoryId,omitempty"`
+	// RepositoryID One of the organization's repositories, which the viewer reads, or null for none.
+	RepositoryID nullable.Nullable[openapi_types.UUID] `json:"repositoryID,omitempty"`
 
 	// State Where an issue stands; done and canceled close it.
 	State *IssueState `json:"state,omitempty"`
@@ -2775,10 +2775,10 @@ type JoinRequest struct {
 	ExpiresAt time.Time          `json:"expiresAt"`
 	Id        openapi_types.UUID `json:"id"`
 	Note      string             `json:"note"`
-	OrgId     openapi_types.UUID `json:"orgId"`
+	OrgID     openapi_types.UUID `json:"orgID"`
 	OrgName   string             `json:"orgName"`
 	OrgSlug   string             `json:"orgSlug"`
-	UserId    openapi_types.UUID `json:"userId"`
+	UserID    openapi_types.UUID `json:"userID"`
 	UserName  string             `json:"userName"`
 }
 
@@ -2839,7 +2839,7 @@ type Member struct {
 	Email    *string            `json:"email,omitempty"`
 	JoinedAt time.Time          `json:"joinedAt"`
 	Roles    []Role             `json:"roles"`
-	UserId   openapi_types.UUID `json:"userId"`
+	UserID   openapi_types.UUID `json:"userID"`
 }
 
 // MergeInput How to merge a branch into its base.
@@ -2941,8 +2941,8 @@ type ModelProvider struct {
 	// Name The provider's name, as the installation knows it.
 	Name string `json:"name"`
 
-	// SecretId The organization's secret that holds its API key; absent once that secret is deleted.
-	SecretId *openapi_types.UUID `json:"secretId,omitempty"`
+	// SecretID The organization's secret that holds its API key; absent once that secret is deleted.
+	SecretID *openapi_types.UUID `json:"secretID,omitempty"`
 
 	// SecretName That secret's name, shown to a viewer holding secrets.manage at the organization.
 	SecretName *string   `json:"secretName,omitempty"`
@@ -2954,8 +2954,8 @@ type ModelProvider struct {
 
 // ModelProviderInput The secret a provider's API key is in.
 type ModelProviderInput struct {
-	// SecretId One of the organization's own secrets, not a repository's.
-	SecretId openapi_types.UUID `json:"secretId"`
+	// SecretID One of the organization's own secrets, not a repository's.
+	SecretID openapi_types.UUID `json:"secretID"`
 }
 
 // ModelProviderList defines model for ModelProviderList.
@@ -2985,7 +2985,7 @@ type MyTask struct {
 	// AgentInstructions The standing instructions, in Markdown, of the task's agent; empty for none.
 	AgentInstructions string `json:"agentInstructions"`
 
-	// Conversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names.
+	// Conversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 	Conversation *MyTaskConversation `json:"conversation,omitempty"`
 
 	// IssueKey The key of the organization's issues, which with issueNumber names the issue the task works on, such as ACME in ACME-42; absent for none.
@@ -2999,9 +2999,9 @@ type MyTask struct {
 	Task Task `json:"task"`
 }
 
-// MyTaskConversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names.
+// MyTaskConversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 type MyTaskConversation struct {
-	AgentId        *openapi_types.UUID `json:"agentId,omitempty"`
+	AgentID        *openapi_types.UUID `json:"agentID,omitempty"`
 	RepositorySlug *string             `json:"repositorySlug,omitempty"`
 }
 
@@ -3071,8 +3071,8 @@ type Organization struct {
 	// IssueKey The key its issues' identifiers start with, such as ACME in ACME-42.
 	IssueKey string `json:"issueKey"`
 
-	// MembershipRoleId The role everyone who joins gets.
-	MembershipRoleId openapi_types.UUID `json:"membershipRoleId"`
+	// MembershipRoleID The role everyone who joins gets.
+	MembershipRoleID openapi_types.UUID `json:"membershipRoleID"`
 	Name             string             `json:"name"`
 
 	// Providers The identity providers its members may sign in with; absent, all of the installation's.
@@ -3139,7 +3139,7 @@ type OrganizationSettings struct {
 
 	// IssueKey 1 to 10 uppercase letters and digits, starting with a letter; changing it renames every issue's identifier.
 	IssueKey         *string             `json:"issueKey,omitempty"`
-	MembershipRoleId *openapi_types.UUID `json:"membershipRoleId,omitempty"`
+	MembershipRoleID *openapi_types.UUID `json:"membershipRoleID,omitempty"`
 	Name             *string             `json:"name,omitempty"`
 
 	// Providers The identity providers members may sign in with, by ID. Empty, all of the installation's; left out or null, as before.
@@ -3352,8 +3352,8 @@ type Problem struct {
 	// Detail What went wrong with this request.
 	Detail *string `json:"detail,omitempty"`
 
-	// RequestId The request's ID, which the response's X-Request-Id header names too.
-	RequestId string `json:"requestId"`
+	// RequestID The request's ID, which the response's X-Request-Id header names too.
+	RequestID string `json:"requestID"`
 
 	// Status The HTTP status code.
 	Status int `json:"status"`
@@ -3422,7 +3422,7 @@ type Repository struct {
 
 	// ObjectFormat The hash its history's objects are named by.
 	ObjectFormat RepositoryObjectFormat `json:"objectFormat"`
-	OrgId        openapi_types.UUID     `json:"orgId"`
+	OrgID        openapi_types.UUID     `json:"orgID"`
 
 	// Slug The current slug; a request by an old one gets the repository with this one.
 	Slug string `json:"slug"`
@@ -3450,7 +3450,7 @@ type RepositoryAccess struct {
 	// Grants Every role that reaches the repository, how and since when; its grants on the repository first, then its roles at the organization.
 	Grants      []RepositoryGrant    `json:"grants"`
 	Kind        RepositoryAccessKind `json:"kind"`
-	PrincipalId openapi_types.UUID   `json:"principalId"`
+	PrincipalID openapi_types.UUID   `json:"principalID"`
 
 	// Roles The roles it holds on the repository itself, each with the permissions it gives there; none for a principal the organization's roles alone reach.
 	Roles []Role `json:"roles"`
@@ -3585,8 +3585,8 @@ type Role struct {
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
 
-	// OrgId The organization a custom role belongs to; absent on a built-in role.
-	OrgId       *openapi_types.UUID `json:"orgId,omitempty"`
+	// OrgID The organization a custom role belongs to; absent on a built-in role.
+	OrgID       *openapi_types.UUID `json:"orgID,omitempty"`
 	Permissions []string            `json:"permissions"`
 }
 
@@ -3764,7 +3764,7 @@ type Secret struct {
 
 	// Name The name it is listed under; jobs name it by its ID.
 	Name  string             `json:"name"`
-	OrgId openapi_types.UUID `json:"orgId"`
+	OrgID openapi_types.UUID `json:"orgID"`
 
 	// RepoId The repository it belongs to; absent for the organization's own.
 	RepoId    *openapi_types.UUID `json:"repoId,omitempty"`
@@ -3830,8 +3830,8 @@ type Task struct {
 	AssignedBy *Principal `json:"assignedBy,omitempty"`
 	Branch     *string    `json:"branch,omitempty"`
 
-	// BranchId The branch of that repository it works on; absent for none.
-	BranchId *openapi_types.UUID `json:"branchId,omitempty"`
+	// BranchID The branch of that repository it works on; absent for none.
+	BranchID *openapi_types.UUID `json:"branchID,omitempty"`
 
 	// CancelledBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	CancelledBy *Principal `json:"cancelledBy,omitempty"`
@@ -3861,8 +3861,8 @@ type Task struct {
 	// Reason Why it failed or was cancelled; empty otherwise.
 	Reason string `json:"reason"`
 
-	// RepositoryId The repository it works in; absent for none.
-	RepositoryId   *openapi_types.UUID `json:"repositoryId,omitempty"`
+	// RepositoryID The repository it works in; absent for none.
+	RepositoryID   *openapi_types.UUID `json:"repositoryID,omitempty"`
 	RepositorySlug *string             `json:"repositorySlug,omitempty"`
 
 	// Run The number of the job's run it is, in its repository, for a task of kind job; absent for any other, and once the run is gone.
@@ -3900,15 +3900,15 @@ type TaskCost struct {
 
 // TaskInput A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a thread of that branch's chat.
 type TaskInput struct {
-	AgentId openapi_types.UUID `json:"agentId"`
+	AgentID openapi_types.UUID `json:"agentID"`
 
-	// Branch The branch's name, without refs/heads/, when branchId doesn't name it.
+	// Branch The branch's name, without refs/heads/, when branchID doesn't name it.
 	Branch   *string             `json:"branch,omitempty"`
-	BranchId *openapi_types.UUID `json:"branchId,omitempty"`
+	BranchID *openapi_types.UUID `json:"branchID,omitempty"`
 
 	// Instructions At most 20000 characters of Markdown.
 	Instructions *string             `json:"instructions,omitempty"`
-	RepositoryId *openapi_types.UUID `json:"repositoryId,omitempty"`
+	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
 	ThreadID     *openapi_types.UUID `json:"threadID,omitempty"`
 
 	// Title 1 to 200 characters.
@@ -4397,7 +4397,7 @@ type ListAPIKeysParams struct {
 
 // GrantAPIKeyRoleJSONBody defines parameters for GrantAPIKeyRole.
 type GrantAPIKeyRoleJSONBody struct {
-	RoleId openapi_types.UUID `json:"roleId"`
+	RoleID openapi_types.UUID `json:"roleID"`
 }
 
 // ListOrganizationArtifactsParams defines parameters for ListOrganizationArtifacts.
@@ -4405,8 +4405,8 @@ type ListOrganizationArtifactsParams struct {
 	// Kind Only the artifacts of this kind.
 	Kind *ArtifactKind `form:"kind,omitempty" json:"kind,omitempty"`
 
-	// RepositoryId Only the artifacts attached to this repository.
-	RepositoryId *openapi_types.UUID `form:"repositoryId,omitempty" json:"repositoryId,omitempty"`
+	// RepositoryID Only the artifacts attached to this repository.
+	RepositoryID *openapi_types.UUID `form:"repositoryID,omitempty" json:"repositoryID,omitempty"`
 
 	// Mine Only the caller's own artifacts.
 	Mine *bool `form:"mine,omitempty" json:"mine,omitempty"`
@@ -4527,8 +4527,8 @@ type ListInvitationsParams struct {
 type InviteJSONBody struct {
 	Email string `json:"email"`
 
-	// RoleId The role the invitee gets; the organization's membership role when left out.
-	RoleId *openapi_types.UUID `json:"roleId,omitempty"`
+	// RoleID The role the invitee gets; the organization's membership role when left out.
+	RoleID *openapi_types.UUID `json:"roleID,omitempty"`
 }
 
 // ListIssuesParams defines parameters for ListIssues.
@@ -4665,8 +4665,8 @@ type RequestToJoinJSONBody struct {
 
 // ApproveJoinRequestJSONBody defines parameters for ApproveJoinRequest.
 type ApproveJoinRequestJSONBody struct {
-	// RoleId The role the requester gets; the organization's membership role when left out.
-	RoleId *openapi_types.UUID `json:"roleId,omitempty"`
+	// RoleID The role the requester gets; the organization's membership role when left out.
+	RoleID *openapi_types.UUID `json:"roleID,omitempty"`
 }
 
 // DeleteLabelParams defines parameters for DeleteLabel.
@@ -4698,7 +4698,7 @@ type ListMembersParams struct {
 
 // GrantRoleJSONBody defines parameters for GrantRole.
 type GrantRoleJSONBody struct {
-	RoleId openapi_types.UUID `json:"roleId"`
+	RoleID openapi_types.UUID `json:"roleID"`
 }
 
 // ListModelProvidersParams defines parameters for ListModelProviders.
@@ -4808,7 +4808,7 @@ type ListRepositoryAccessParams struct {
 
 // GrantRepositoryRoleJSONBody defines parameters for GrantRepositoryRole.
 type GrantRepositoryRoleJSONBody struct {
-	RoleId openapi_types.UUID `json:"roleId"`
+	RoleID openapi_types.UUID `json:"roleID"`
 }
 
 // ListArtifactsParams defines parameters for ListArtifacts.
@@ -5278,7 +5278,7 @@ type ListSecretAccessParams struct {
 
 // GrantSecretJSONBody defines parameters for GrantSecret.
 type GrantSecretJSONBody struct {
-	PrincipalId openapi_types.UUID `json:"principalId"`
+	PrincipalID openapi_types.UUID `json:"principalID"`
 }
 
 // GetOrganizationSpendParams defines parameters for GetOrganizationSpend.
@@ -5302,7 +5302,7 @@ type ListTasksParams struct {
 	State *[]TaskState `form:"state,omitempty" json:"state,omitempty"`
 
 	// RepositoryID Only the tasks that work in this repository, by its ID.
-	RepositoryID *openapi_types.UUID `form:"repositoryId,omitempty" json:"repositoryId,omitempty"`
+	RepositoryID *openapi_types.UUID `form:"repositoryID,omitempty" json:"repositoryID,omitempty"`
 
 	// Cursor Where the page starts, as the previous page's Link names it; the newest task when left out. Opaque.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -5418,7 +5418,7 @@ type SetAgentModelJSONRequestBody = AgentModel
 type SetAgentSecretsJSONRequestBody = AgentSecrets
 
 // CreateAPIKeyJSONRequestBody defines body for CreateAPIKey for application/json ContentType.
-type CreateAPIKeyJSONRequestBody = ApiKeyInput
+type CreateAPIKeyJSONRequestBody = APIKeyInput
 
 // GrantAPIKeyRoleJSONRequestBody defines body for GrantAPIKeyRole for application/json ContentType.
 type GrantAPIKeyRoleJSONRequestBody GrantAPIKeyRoleJSONBody
@@ -8332,15 +8332,15 @@ func (siw *ServerInterfaceWrapper) ListOrganizationArtifacts(w http.ResponseWrit
 		return
 	}
 
-	// ------------- Optional query parameter "repositoryId" -------------
+	// ------------- Optional query parameter "repositoryID" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "repositoryId", r.URL.Query(), &params.RepositoryId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repositoryID", r.URL.Query(), &params.RepositoryID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repositoryId"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repositoryID"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryId", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryID", Err: err})
 		}
 		return
 	}
@@ -17881,15 +17881,15 @@ func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// ------------- Optional query parameter "repositoryId" -------------
+	// ------------- Optional query parameter "repositoryID" -------------
 
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "repositoryId", r.URL.Query(), &params.RepositoryID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repositoryID", r.URL.Query(), &params.RepositoryID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
 	if err != nil {
 		var requiredError *runtime.RequiredParameterError
 		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repositoryId"})
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repositoryID"})
 		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryId", Err: err})
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryID", Err: err})
 		}
 		return
 	}
@@ -23037,7 +23037,7 @@ type ListAPIKeys200ResponseHeaders struct {
 
 type ListAPIKeys200JSONResponse struct {
 	Body struct {
-		ApiKeys []ApiKey `json:"apiKeys"`
+		ApiKeys []APIKey `json:"apiKeys"`
 	}
 	Headers ListAPIKeys200ResponseHeaders
 }
@@ -23153,7 +23153,7 @@ type CreateAPIKeyResponseObject interface {
 	VisitCreateAPIKeyResponse(w http.ResponseWriter) error
 }
 
-type CreateAPIKey201JSONResponse ApiKeyCreated
+type CreateAPIKey201JSONResponse APIKeyCreated
 
 func (response CreateAPIKey201JSONResponse) VisitCreateAPIKeyResponse(w http.ResponseWriter) error {
 
@@ -23530,7 +23530,7 @@ type RotateAPIKeyResponseObject interface {
 	VisitRotateAPIKeyResponse(w http.ResponseWriter) error
 }
 
-type RotateAPIKey201JSONResponse ApiKeyCreated
+type RotateAPIKey201JSONResponse APIKeyCreated
 
 func (response RotateAPIKey201JSONResponse) VisitRotateAPIKeyResponse(w http.ResponseWriter) error {
 

@@ -443,7 +443,7 @@ A waiting run’s Start button says whose push it would run, so a member reads t
 | `POST /repos/{repo}/branches/{branch}/jobs/{job}/runs` | `runJob` | `jobs.run`, the job declaring `manual` |
 | `POST /repos/{repo}/events` | `postEvent` | `jobs.run` |
 | `GET`, `POST /secrets`; `GET`, `PUT`, `DELETE /secrets/{id}` | `Organization.secrets`, `createSecret`, `updateSecret`, `deleteSecret` | `secrets.manage` where it lives; names, never values; a change names its ETag in `If-Match` |
-| `GET`, `POST /repos/{repo}/secrets` | `Repository.secrets`, `createSecret(repositoryId:)` | `secrets.manage` on the repository |
+| `GET`, `POST /repos/{repo}/secrets` | `Repository.secrets`, `createSecret(repositoryID:)` | `secrets.manage` on the repository |
 | `GET`, `POST /secrets/{id}/access`, `DELETE …/access/{principal}` | `Secret.access`, `grantSecret`, `revokeSecret` | reading: `secrets.manage` on it or `org.grants.manage`; granting: `org.grants.manage` and `secrets.read` on it |
 | `GET /repos/{repo}/jobs` | `Repository.jobPrincipals` | `repo.read` |
 

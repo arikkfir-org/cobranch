@@ -67,21 +67,21 @@ func TestAgents(t *testing.T) {
 			}},
 		{name: "list as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/agents"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "create", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"),
-			body: `{"name":"Helper","description":"Helps","grants":[{"roleId":"` + auth.RoleMember.String() + `"}]}`, wantStatus: 201,
+			body: `{"name":"Helper","description":"Helps","grants":[{"roleID":"` + auth.RoleMember.String() + `"}]}`, wantStatus: 201,
 			wantTag: `"1-`,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				a := decode[Agent](t, body)
-				if a.Name != "Helper" || a.Description != "Helps" || a.Version != 1 || len(a.Grants) != 1 || a.Grants[0].RoleName != "Member" || a.Grants[0].RepositoryId != nil {
+				if a.Name != "Helper" || a.Description != "Helps" || a.Version != 1 || len(a.Grants) != 1 || a.Grants[0].RoleName != "Member" || a.Grants[0].RepositoryID != nil {
 					t.Errorf("agent = %s", body)
 				}
 			}},
 		{name: "create with a name taken", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":"scout"}`, wantStatus: 409, wantCode: "agent.name_taken"},
 		{name: "create without a name", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":" "}`, wantStatus: 400, wantCode: "agent.name_invalid"},
 		{name: "create with a role beyond the creator's", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"),
-			body: `{"name":"Root","grants":[{"roleId":"` + auth.RoleOwner.String() + `"}]}`, wantStatus: 403, wantCode: "auth.forbidden"},
+			body: `{"name":"Root","grants":[{"roleID":"` + auth.RoleOwner.String() + `"}]}`, wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "create on a repository the creator doesn't read", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/agents"), wantStatus: 400, wantCode: "repository.invalid",
 			bodyOf: func(f *orgFixture) string {
-				return `{"name":"Peek","grants":[{"roleId":"` + auth.RoleReader.String() + `","repositoryId":"` + f.website.ID.String() + `"}]}`
+				return `{"name":"Peek","grants":[{"roleID":"` + auth.RoleReader.String() + `","repositoryID":"` + f.website.ID.String() + `"}]}`
 			}},
 		{name: "create as an outsider", viewer: nia, method: "POST", path: fixed("/v1/orgs/acme/agents"), body: `{"name":"Mine"}`, wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "get", viewer: maxim, method: "GET", path: scoutPath, wantStatus: 200, wantTag: `"1-`,
@@ -144,7 +144,7 @@ func TestTasks(t *testing.T) {
 		{name: "list the next page", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks?cursor=2&limit=1&state=queued"), wantStatus: 200, check: wantTasks(1)},
 		{name: "list a repository's and an agent's", viewer: olivia, method: "GET", wantStatus: 200, check: wantTasks(2),
 			path: func(f *orgFixture) string {
-				return "/v1/orgs/acme/tasks?repositoryId=" + f.website.ID.String() + "&agent=" + f.scout.ID.String()
+				return "/v1/orgs/acme/tasks?repositoryID=" + f.website.ID.String() + "&agent=" + f.scout.ID.String()
 			}},
 		{name: "list a state not there", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks?state=lost"), wantStatus: 400},
 		{name: "list from a bad cursor", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks?cursor=x"), wantStatus: 400, wantCode: "cursor.invalid"},
@@ -157,18 +157,18 @@ func TestTaskChanges(t *testing.T) {
 		{name: "assign", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 201,
 			wantTag: `"1-`, wantHeader: http.Header{"Location": {"/v1/orgs/acme/tasks/4"}},
 			bodyOf: func(f *orgFixture) string {
-				return `{"agentId":"` + f.scout.ID.String() + `","title":"Write the notes","instructions":"Short ones."}`
+				return `{"agentID":"` + f.scout.ID.String() + `","title":"Write the notes","instructions":"Short ones."}`
 			},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				task := decode[Task](t, body)
 				if task.Number != 4 || task.State != "queued" || task.Kind != "assigned" || task.AssignedBy == nil || task.AssignedBy.Id != f.max.User.ID ||
-					task.Agent.Id != f.scout.ID || task.RepositoryId != nil || task.StartedAt != nil {
+					task.Agent.Id != f.scout.ID || task.RepositoryID != nil || task.StartedAt != nil {
 					t.Errorf("task = %s", body)
 				}
 			}},
 		{name: "assign on a branch", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 201,
 			bodyOf: func(f *orgFixture) string {
-				return `{"agentId":"` + f.scout.ID.String() + `","title":"Fix it","repositoryId":"` + f.website.ID.String() + `","branch":"refs/heads/feature/login"}`
+				return `{"agentID":"` + f.scout.ID.String() + `","title":"Fix it","repositoryID":"` + f.website.ID.String() + `","branch":"refs/heads/feature/login"}`
 			},
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if task := decode[Task](t, body); task.Branch == nil || *task.Branch != "feature/login" || task.RepositorySlug == nil || *task.RepositorySlug != "website" {
@@ -177,15 +177,15 @@ func TestTaskChanges(t *testing.T) {
 			}},
 		{name: "assign on a repository the assigner doesn't read", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 400, wantCode: "repository.invalid",
 			bodyOf: func(f *orgFixture) string {
-				return `{"agentId":"` + f.scout.ID.String() + `","title":"Peek","repositoryId":"` + f.website.ID.String() + `"}`
+				return `{"agentID":"` + f.scout.ID.String() + `","title":"Peek","repositoryID":"` + f.website.ID.String() + `"}`
 			}},
 		{name: "assign to an agent not there", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 400, wantCode: "agent.invalid",
-			body: `{"agentId":"` + uuid.NewString() + `","title":"Lost"}`},
+			body: `{"agentID":"` + uuid.NewString() + `","title":"Lost"}`},
 		{name: "assign as an outsider", viewer: nia, method: "POST", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 404, wantCode: "organization.not_found",
-			bodyOf: func(f *orgFixture) string { return `{"agentId":"` + f.scout.ID.String() + `","title":"Mine"}` }},
+			bodyOf: func(f *orgFixture) string { return `{"agentID":"` + f.scout.ID.String() + `","title":"Mine"}` }},
 		{name: "get", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks/2"), wantStatus: 200, wantTag: `"1-`,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
-				if task := decode[Task](t, body); task.Number != 2 || task.Title != "Fix the login" || task.RepositoryId == nil || *task.RepositoryId != f.website.ID {
+				if task := decode[Task](t, body); task.Number != 2 || task.Title != "Fix the login" || task.RepositoryID == nil || *task.RepositoryID != f.website.ID {
 					t.Errorf("task = %s", body)
 				}
 			}},
@@ -261,7 +261,7 @@ func TestRepositoryAgents(t *testing.T) {
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				list := decode[struct{ Agents []Agent }](t, body).Agents
 				i := slices.IndexFunc(list, func(a Agent) bool { return a.Id == checkerID })
-				if i < 0 || list[i].RepositoryId == nil || *list[i].RepositoryId != f.website.ID || *list[i].RepositorySlug != "website" ||
+				if i < 0 || list[i].RepositoryID == nil || *list[i].RepositoryID != f.website.ID || *list[i].RepositorySlug != "website" ||
 					!slices.Equal(*list[i].Permissions, []string{"repo.read"}) || *list[i].Line != 4 || list[i].RetiredAt != nil {
 					t.Errorf("agents = %s", body)
 				}
@@ -273,6 +273,6 @@ func TestRepositoryAgents(t *testing.T) {
 			header: matchHeader("*"), body: `{"image":"python:3.14.0"}`, wantStatus: 409, wantCode: "agent.declared"},
 		{name: "not deleted", viewer: olivia, method: "DELETE", path: checkerPath, before: addChecker, header: matchHeader("*"), wantStatus: 409, wantCode: "agent.declared"},
 		{name: "assigned nowhere", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/tasks"), before: addChecker,
-			body: `{"agentId":"` + checkerID.String() + `","title":"Check"}`, wantStatus: 400, wantCode: "agent.elsewhere"},
+			body: `{"agentID":"` + checkerID.String() + `","title":"Check"}`, wantStatus: 400, wantCode: "agent.elsewhere"},
 	})
 }

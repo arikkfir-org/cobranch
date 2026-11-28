@@ -13,7 +13,7 @@ func TestRoleListing(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "roles", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/roles"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if got := decode[struct{ Roles []Role }](t, body); len(got.Roles) != 4 || got.Roles[0].Name != "Owner" || got.Roles[0].OrgId != nil ||
+				if got := decode[struct{ Roles []Role }](t, body); len(got.Roles) != 4 || got.Roles[0].Name != "Owner" || got.Roles[0].OrgID != nil ||
 					got.Roles[0].HolderCount == nil || *got.Roles[0].HolderCount != 1 {
 					t.Errorf("roles = %s, want Owner first, held by one", body)
 				}
@@ -45,7 +45,7 @@ func TestRolesAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "define a role", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/roles"), body: `{"name":"Releaser","description":"Merges.","permissions":["repo.merge","org.read"]}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
-				if r := decode[Role](t, body); r.Name != "Releaser" || r.BuiltIn || r.OrgId == nil || *r.OrgId != f.acme.ID || len(r.Permissions) != 2 || r.Permissions[0] != "org.read" {
+				if r := decode[Role](t, body); r.Name != "Releaser" || r.BuiltIn || r.OrgID == nil || *r.OrgID != f.acme.ID || len(r.Permissions) != 2 || r.Permissions[0] != "org.read" {
 					t.Errorf("role = %s", body)
 				}
 			}},
@@ -63,16 +63,16 @@ func TestRolesAPI(t *testing.T) {
 		{name: "change a role that isn't", viewer: olivia, method: "PATCH", path: fixed("/v1/orgs/acme/roles/00000000-0000-7000-8000-00000000ffff"), body: `{"name":"Visitor"}`, wantStatus: 404, wantCode: "role.not_found"},
 		{name: "delete a role", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/roles/" + manager), wantStatus: 204},
 		{name: "delete a built-in role", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/roles/" + auth.RoleMember.String()), wantStatus: 409, wantCode: "role.built_in"},
-		{name: "grant a role", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleId":"` + manager + `"}`, wantStatus: 204,
+		{name: "grant a role", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleID":"` + manager + `"}`, wantStatus: 204,
 			check: func(t *testing.T, f *orgFixture, _ []byte) {
 				if m, _ := f.store.Member(t.Context(), f.acme.ID, f.max.User.ID); len(m.Roles) != 2 {
 					t.Errorf("Max holds %+v, want Member and Manager", m.Roles)
 				}
 			}},
-		{name: "grant a held role", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleId":"` + auth.RoleMember.String() + `"}`, wantStatus: 409, wantCode: "grant.exists"},
-		{name: "grant as a Member", viewer: maxim, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleId":"` + manager + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
-		{name: "grant to an outsider", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.nia.User.ID.String() + "/roles" }, body: `{"roleId":"` + manager + `"}`, wantStatus: 404, wantCode: "member.not_found"},
-		{name: "grant a role that isn't", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleId":"00000000-0000-7000-8000-00000000ffff"}`, wantStatus: 400, wantCode: "role.invalid"},
+		{name: "grant a held role", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleID":"` + auth.RoleMember.String() + `"}`, wantStatus: 409, wantCode: "grant.exists"},
+		{name: "grant as a Member", viewer: maxim, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleID":"` + manager + `"}`, wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "grant to an outsider", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.nia.User.ID.String() + "/roles" }, body: `{"roleID":"` + manager + `"}`, wantStatus: 404, wantCode: "member.not_found"},
+		{name: "grant a role that isn't", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles" }, body: `{"roleID":"00000000-0000-7000-8000-00000000ffff"}`, wantStatus: 400, wantCode: "role.invalid"},
 		{name: "revoke a role", viewer: olivia, method: "DELETE", path: func(f *orgFixture) string {
 			return "/v1/orgs/acme/members/" + f.max.User.ID.String() + "/roles/" + auth.RoleMember.String()
 		}, wantStatus: 204},

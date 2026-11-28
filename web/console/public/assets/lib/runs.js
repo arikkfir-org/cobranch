@@ -1,7 +1,7 @@
 import { annotationStatuses } from "./annotations.js";
 import { api, apiPage } from "./api.js";
 import { h } from "./dom.js";
-import { capitalized, plural, shortSha, since, whenExactly } from "./format.js";
+import { capitalized, plural, shortSHA, since, whenExactly } from "./format.js";
 import { actorAvatar, icon, machineAvatar } from "./icons.js";
 import { go, render } from "./router.js";
 import { follows } from "./state.js";
@@ -152,7 +152,7 @@ async function pushCard(path, at, b, sha, can, fail) {
   runs.sort((x, y) => x.job.displayName.localeCompare(y.job.displayName));
   const manual = head ? (b.manualJobs || []).filter((job) => !runs.some((r) => r.job.displayName === job)) : [];
   const ended = runs.length && runs.every((r) => !["waiting", "queued", "running"].includes(r.state));
-  const rerun = head && ended && can("jobs.run") ? h("button", { class: "btn btn-sm", type: "button", title: "Run each job again at " + shortSha(sha) }, "Re-run all") : null;
+  const rerun = head && ended && can("jobs.run") ? h("button", { class: "btn btn-sm", type: "button", title: "Run each job again at " + shortSHA(sha) }, "Re-run all") : null;
   rerun?.addEventListener("click", async () => {
     rerun.disabled = true;
     try {
@@ -167,7 +167,7 @@ async function pushCard(path, at, b, sha, can, fail) {
   const when = head ? b.updatedAt : queuedAt;
   const countLabel = [runs.length ? plural(runs.length, "job") : "no jobs", manual.length ? manual.length + " manual" : null].filter(Boolean).join(" · ");
   return h("section", { class: "card push-card" },
-    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On " + shortSha(sha)),
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On " + shortSHA(sha)),
       h("span", { class: "card-meta", title: whenExactly(when) }, since(when) + " · " + countLabel), rerun),
     rows.length ? h("ul", { class: "list" }, rows)
       : h("p", { class: "card-body card-note" }, h("span", {}, "No jobs ran on this push: nothing in ", h("code", {}, "/cobranch.yaml"), " names it.")));
@@ -189,7 +189,7 @@ function jobRow(at, r, found) {
 // manualRow is a job b's head starts by hand, in its card: its name, and, for a viewer holding jobs.run, Run, which
 // starts it at the head and opens its run.
 function manualRow(path, at, b, job, can, fail) {
-  const run = can("jobs.run") ? h("button", { class: "btn btn-sm", type: "button", title: "Run " + job + " at " + shortSha(b.head) }, icon("play"), "Run") : null;
+  const run = can("jobs.run") ? h("button", { class: "btn btn-sm", type: "button", title: "Run " + job + " at " + shortSHA(b.head) }, icon("play"), "Run") : null;
   run?.addEventListener("click", () => {
     run.disabled = true;
     api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/jobs/" + encodeURIComponent(job) + "/runs")
@@ -211,7 +211,7 @@ const runRow = (at, r) => {
     h("td", { class: "cell-mono" }, h("a", { href: at.run(r.number), "data-nav": "" }, r.job.displayName + " #" + r.number)),
     h("td", { class: "cell-mono", title: r.ref.startsWith("refs/tags/") ? "Tag " + ref : ref },
       r.ref.startsWith("refs/heads/") ? h("a", { href: at.branchPage(ref), "data-nav": "" }, ref) : ref),
-    h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSha(r.sha))),
+    h("td", { class: "cell-mono" }, h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha))),
     h("td", {}, runStatus(r)),
     h("td", { class: "cell-muted", title: whenExactly(r.startedAt || r.queuedAt) }, since(r.startedAt || r.queuedAt)),
     h("td", {}, duration(r)),

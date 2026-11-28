@@ -56,8 +56,8 @@ func TestAgentRunQueries(t *testing.T) {
 	}
 	runOrgCases(t, []orgCase{
 		{name: "an agent's run names its task and its agent", viewer: withAgentRun(maxHolding(auth.RoleReader)),
-			document: repo(`run(number: 1) { taskNumber definition { kind agent agentInstructions script webhookUrl } logs { container } steps { name } }`),
-			want: []string{`"taskNumber":12`, `"definition":{"kind":"agent","agent":"checker","agentInstructions":"Check the links.","script":null,"webhookUrl":null}`,
+			document: repo(`run(number: 1) { taskNumber definition { kind agent agentInstructions script webhookURL } logs { container } steps { name } }`),
+			want: []string{`"taskNumber":12`, `"definition":{"kind":"agent","agent":"checker","agentInstructions":"Check the links.","script":null,"webhookURL":null}`,
 				`"logs":[]`, `"steps":[]`}},
 		{name: "a script's run names no task", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { taskNumber definition { agent } }`),
 			want: []string{`"taskNumber":null`, `"definition":{"agent":null}`}},
@@ -110,7 +110,7 @@ func TestRunQueries(t *testing.T) {
 func TestRunMutations(t *testing.T) {
 	change := func(mutation string, number string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { ` + mutation + `(repositoryId: "` + f.website.ID.String() + `", number: ` + number + `) { number state reason startedBy { displayName } version } }`
+			return `mutation { ` + mutation + `(repositoryID: "` + f.website.ID.String() + `", number: ` + number + `) { number state reason startedBy { displayName } version } }`
 		}
 	}
 	runOrgCases(t, []orgCase{
@@ -148,25 +148,25 @@ func TestRunTriggerMutations(t *testing.T) {
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a Developer re-runs an ended run", viewer: withRuns(maxHolding(auth.RoleDeveloper)),
-			document: on(`mutation { rerunRun(repositoryId: "REPO", number: 1) { number attempt rerunOf state startedBy { displayName } } }`),
+			document: on(`mutation { rerunRun(repositoryID: "REPO", number: 1) { number attempt rerunOf state startedBy { displayName } } }`),
 			want:     []string{`"rerunRun":{"number":4,"attempt":2,"rerunOf":1,"state":"QUEUED","startedBy":{"displayName":"Max"}}`}},
 		{name: "re-running one that hasn't ended", viewer: withRuns(maxHolding(auth.RoleDeveloper)),
-			document: on(`mutation { rerunRun(repositoryId: "REPO", number: 3) { number } }`), wantCode: conflict, wantReason: "run.active"},
+			document: on(`mutation { rerunRun(repositoryID: "REPO", number: 3) { number } }`), wantCode: conflict, wantReason: "run.active"},
 		{name: "a Reader may not re-run", viewer: withRuns(maxHolding(auth.RoleReader)),
-			document: on(`mutation { rerunRun(repositoryId: "REPO", number: 1) { number } }`), wantCode: forbidden},
+			document: on(`mutation { rerunRun(repositoryID: "REPO", number: 1) { number } }`), wantCode: forbidden},
 		{name: "a Developer starts a manual job", viewer: withJobs(maxHolding(auth.RoleDeveloper)),
-			document: on(`mutation { runJob(repositoryId: "REPO", branch: "main", job: "release") { number attempt trigger { kind name } } }`),
+			document: on(`mutation { runJob(repositoryID: "REPO", branch: "main", job: "release") { number attempt trigger { kind name } } }`),
 			want:     []string{`"runJob":{"number":4,"attempt":1,"trigger":{"kind":"manual","name":"release"}}`}},
 		{name: "a job without a manual trigger", viewer: withJobs(maxHolding(auth.RoleDeveloper)),
-			document: on(`mutation { runJob(repositoryId: "REPO", branch: "main", job: "ci/build") { number } }`), wantCode: conflict, wantReason: "job.not_manual"},
+			document: on(`mutation { runJob(repositoryID: "REPO", branch: "main", job: "ci/build") { number } }`), wantCode: conflict, wantReason: "job.not_manual"},
 		{name: "a Developer posts an event", viewer: withJobs(maxHolding(auth.RoleDeveloper)),
-			document: on(`mutation { postEvent(repositoryId: "REPO", name: "release/requested", data: {env: "production"}) { number trigger { kind name data } } }`),
+			document: on(`mutation { postEvent(repositoryID: "REPO", name: "release/requested", data: {env: "production"}) { number trigger { kind name data } } }`),
 			want:     []string{`"postEvent":[{"number":4,"trigger":{"kind":"event","name":"release/requested","data":{"env":"production"}}}]`}},
 		{name: "an event on a branch that isn't there", viewer: withJobs(maxHolding(auth.RoleDeveloper)),
-			document: on(`mutation { postEvent(repositoryId: "REPO", name: "release/requested", branch: "gone") { number } }`),
+			document: on(`mutation { postEvent(repositoryID: "REPO", name: "release/requested", branch: "gone") { number } }`),
 			wantCode: badUserInput, wantReason: "branch.unknown"},
 		{name: "a Reader may not post", viewer: withJobs(maxHolding(auth.RoleReader)),
-			document: on(`mutation { postEvent(repositoryId: "REPO", name: "release/requested") { number } }`), wantCode: forbidden},
+			document: on(`mutation { postEvent(repositoryID: "REPO", name: "release/requested") { number } }`), wantCode: forbidden},
 	})
 }
 

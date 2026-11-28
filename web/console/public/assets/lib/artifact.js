@@ -82,7 +82,7 @@ function origin(a, n) {
 const pathOf = (org, a) => "/" + org.slug + "/artifacts/" + a.id;
 
 // rawHref is the REST API's link to a version's body, which serves it sandboxed, as an attachment when download is set.
-const rawHref = (org, a, n, download) => config.restUrl + "/v1/orgs/" + org.slug + "/artifacts/" + a.id + "/versions/" + n + "/raw" + (download ? "?download=true" : "");
+const rawHref = (org, a, n, download) => config.restURL + "/v1/orgs/" + org.slug + "/artifacts/" + a.id + "/versions/" + n + "/raw" + (download ? "?download=true" : "");
 
 // body is a version as the page shows it, none of it running in the Console's origin: Markdown as the API rendered and
 // sanitized it, in a frame that runs nothing; an SVG as an image; an HTML page in a sandboxed frame, which the API also
@@ -126,8 +126,8 @@ function access(org, a, who, manage, share, refresh, fail) {
     h("span", { class: "row-aside" }, role),
     unshare ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Stop sharing with " + p.displayName,
       title: "Stop sharing", onclick: unshare }, icon("x")) : null);
-  const unshare = (g) => () => api("DELETE", "/orgs/" + org.slug + "/artifacts/" + a.id + "/access/" + g.principalId).then(refresh, fail);
-  const grants = who.grants.filter((g) => !a.owner || g.principalId !== a.owner.id)
+  const unshare = (g) => () => api("DELETE", "/orgs/" + org.slug + "/artifacts/" + a.id + "/access/" + g.principalID).then(refresh, fail);
+  const grants = who.grants.filter((g) => !a.owner || g.principalID !== a.owner.id)
     .map((g) => person(g, g.kind === "agent", roles[g.role], manage ? unshare(g) : null));
   const audience = (label, reach, glyph) => reach && reach !== "none"
     ? row(h("span", { class: "avatar avatar-24 avatar-machine", "aria-hidden": "true" }, icon(glyph)), h("span", { class: "row-title" }, label),
@@ -159,7 +159,7 @@ function shareDialog(org, a, who, people, refresh) {
   const reach = (name, value) => h("select", { name }, Object.entries(reachWords).map(([v, w]) => h("option", { value: v, selected: v === value }, w)));
   const repo = a.repository ? reach("repositoryAccess", who.repositoryAccess) : null;
   const orgReach = reach("organizationAccess", who.organizationAccess);
-  const principal = h("select", { name: "principalId" }, h("option", { value: "" }, "Nobody"),
+  const principal = h("select", { name: "principalID" }, h("option", { value: "" }, "Nobody"),
     people.map((p) => h("option", { value: p.id }, p.name + (p.agent ? " (agent)" : ""))));
   const role = h("select", { name: "role" }, ["viewer", "editor", "owner"].map((r) => h("option", { value: r }, roles[r])));
   openDialog({
@@ -176,7 +176,7 @@ function shareDialog(org, a, who, people, refresh) {
         await api("PATCH", "/orgs/" + org.slug + "/artifacts/" + a.id, patch, { "Content-Type": "application/merge-patch+json", "If-Match": '"' + a.version + '"' })
           .catch((err) => Promise.reject(err.status === 412 ? new Error("Someone changed it meanwhile. Close this and open Share again.") : err));
       }
-      if (principal.value) await api("POST", "/orgs/" + org.slug + "/artifacts/" + a.id + "/access", { principalId: principal.value, role: role.value });
+      if (principal.value) await api("POST", "/orgs/" + org.slug + "/artifacts/" + a.id + "/access", { principalID: principal.value, role: role.value });
       refresh();
     },
   });
@@ -217,7 +217,7 @@ function editDialog(org, a, v, refresh) {
 // people are the organization's members and agents, which Share offers, by name.
 const people = (org) => Promise.all([api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members, () => []),
   api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents.filter((a) => !a.retiredAt), () => [])])
-  .then(([members, agents]) => [...members.map((m) => ({ id: m.userId, name: m.displayName })), ...agents.map((g) => ({ id: g.id, name: g.name, agent: true }))]
+  .then(([members, agents]) => [...members.map((m) => ({ id: m.userID, name: m.displayName })), ...agents.map((g) => ({ id: g.id, name: g.name, agent: true }))]
     .sort((x, y) => x.name.localeCompare(y.name)));
 
 // gone is the page of an artifact that isn't there, or that the viewer may not read.

@@ -247,7 +247,7 @@ func TestEnterOrganization(t *testing.T) {
 		{name: "an organization the administrator isn't in", viewer: ada, method: "POST", path: fixed("/v1/orgs/acme/entries"), body: `{"reason":" Support ticket 42 "}`, wantStatus: 201,
 			check: func(t *testing.T, f *fixture, rec *httptest.ResponseRecorder) {
 				got := decode[Entry](t, rec.Body.Bytes())
-				if got != (Entry{OrgId: f.acme.ID, Slug: "acme", Name: "Acme", Reason: "Support ticket 42"}) {
+				if got != (Entry{OrgID: f.acme.ID, Slug: "acme", Name: "Acme", Reason: "Support ticket 42"}) {
 					t.Errorf("entry = %+v", got)
 				}
 				if want := []orgstest.Entry{{Org: f.acme.ID, User: f.ada.User.ID, Reason: "Support ticket 42"}}; !slices.Equal(f.store.Entered, want) {

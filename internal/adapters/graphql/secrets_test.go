@@ -29,32 +29,32 @@ func (f *orgFixture) withSecrets() (npm, deploy secrets.Secret) {
 func onNpm(field, args, selection string) func(f *orgFixture) string {
 	return func(f *orgFixture) string {
 		npm, _ := f.withSecrets()
-		return `mutation { ` + field + `(organizationId: "` + f.acme.ID.String() + `", id: "` + npm.ID.String() + `"` + args + `)` + selection + ` }`
+		return `mutation { ` + field + `(organizationID: "` + f.acme.ID.String() + `", id: "` + npm.ID.String() + `"` + args + `)` + selection + ` }`
 	}
 }
 
 func TestSecrets(t *testing.T) {
-	job := `, principalId: "` + buildJob.String() + `"`
+	job := `, principalID: "` + buildJob.String() + `"`
 	runOrgCases(t, []orgCase{
 		{name: "add one to the organization", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", input: {name: "npm", value: "npm-token"}) { name repositoryId version createdByID } }`
-		}, want: []string{`"name":"npm","repositoryId":null,"version":1,"createdByID":"`}},
+			return `mutation { createSecret(organizationID: "` + f.acme.ID.String() + `", input: {name: "npm", value: "npm-token"}) { name repositoryID version createdByID } }`
+		}, want: []string{`"name":"npm","repositoryID":null,"version":1,"createdByID":"`}},
 		{name: "add one to a repository", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", repositoryId: "` + f.website.ID.String() + `", input: {name: "deploy", value: "k"}) { name repositoryId } }`
-		}, want: []string{`"name":"deploy","repositoryId":"`}},
+			return `mutation { createSecret(organizationID: "` + f.acme.ID.String() + `", repositoryID: "` + f.website.ID.String() + `", input: {name: "deploy", value: "k"}) { name repositoryID } }`
+		}, want: []string{`"name":"deploy","repositoryID":"`}},
 		{name: "add one as a Member", viewer: maxim, document: func(f *orgFixture) string {
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", input: {name: "npm", value: "x"}) { name } }`
+			return `mutation { createSecret(organizationID: "` + f.acme.ID.String() + `", input: {name: "npm", value: "x"}) { name } }`
 		}, wantCode: forbidden},
 		{name: "add one under a taken name", viewer: olivia, document: func(f *orgFixture) string {
 			f.withSecrets()
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", input: {name: "npm", value: "x"}) { name } }`
+			return `mutation { createSecret(organizationID: "` + f.acme.ID.String() + `", input: {name: "npm", value: "x"}) { name } }`
 		}, wantCode: conflict, wantReason: "secret.name_taken"},
 		{name: "add one without a secrets key", viewer: olivia, document: func(f *orgFixture) string {
 			f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(f.store), nil)
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", input: {name: "npm", value: "x"}) { name } }`
+			return `mutation { createSecret(organizationID: "` + f.acme.ID.String() + `", input: {name: "npm", value: "x"}) { name } }`
 		}, wantCode: conflict, wantReason: "secrets_key.missing"},
 		{name: "add one to a repository that isn't", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", repositoryId: "x", input: {name: "npm", value: "x"}) { name } }`
+			return `mutation { createSecret(organizationID: "` + f.acme.ID.String() + `", repositoryID: "x", input: {name: "npm", value: "x"}) { name } }`
 		}, wantCode: notFound, wantReason: "repository.not_found"},
 		{name: "list the organization's and a repository's", viewer: olivia, document: func(f *orgFixture) string {
 			f.withSecrets()
@@ -71,7 +71,7 @@ func TestSecrets(t *testing.T) {
 			wantCode: badUserInput, wantReason: "version.invalid"},
 		{name: "delete one", viewer: olivia, document: onNpm("deleteSecret", ``, ``), want: []string{`"deleteSecret":true`}},
 		{name: "delete one that isn't", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { deleteSecret(organizationId: "` + f.acme.ID.String() + `", id: "` + uuid.NewString() + `") }`
+			return `mutation { deleteSecret(organizationID: "` + f.acme.ID.String() + `", id: "` + uuid.NewString() + `") }`
 		}, wantCode: notFound, wantReason: "secret.not_found"},
 		{name: "grant one to a job", viewer: olivia, document: onNpm("grantSecret", job, ``), want: []string{`"grantSecret":true`}},
 		{name: "grant one as a Member", viewer: maxim, document: onNpm("grantSecret", job, ``), wantCode: forbidden},
@@ -82,8 +82,8 @@ func TestSecrets(t *testing.T) {
 		}, want: []string{`"access":[{"kind":"job","displayName":"build"}]`}},
 		{name: "the repository's jobs", viewer: olivia, document: func(f *orgFixture) string {
 			f.withSecrets()
-			return `{ organization(slug: "acme") { repository(slug: "website") { jobPrincipals { principalId kind displayName } } } }`
-		}, want: []string{`"jobPrincipals":[{"principalId":"` + buildJob.String() + `","kind":"job","displayName":"build"}]`}},
+			return `{ organization(slug: "acme") { repository(slug: "website") { jobPrincipals { principalID kind displayName } } } }`
+		}, want: []string{`"jobPrincipals":[{"principalID":"` + buildJob.String() + `","kind":"job","displayName":"build"}]`}},
 		{name: "revoke one not granted", viewer: olivia, document: onNpm("revokeSecret", job, ``), wantCode: notFound, wantReason: "grant.not_found"},
 	})
 }

@@ -123,13 +123,13 @@ func TestInternalErrorLogsRequestID(t *testing.T) {
 				t.Fatal(err)
 			}
 			var logged struct {
-				RequestID string `json:"requestId"`
+				RequestID string `json:"requestID"`
 			}
 			if err := json.Unmarshal(logs.Bytes(), &logged); err != nil {
 				t.Fatalf("log %q: %v", logs.String(), err)
 			}
-			if p.RequestId != id || logged.RequestID != id {
-				t.Errorf("problem's requestId = %q, log's = %q, want %q", p.RequestId, logged.RequestID, id)
+			if p.RequestID != id || logged.RequestID != id {
+				t.Errorf("problem's requestID = %q, log's = %q, want %q", p.RequestID, logged.RequestID, id)
 			}
 		})
 	}

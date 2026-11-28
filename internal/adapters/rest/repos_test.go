@@ -88,7 +88,7 @@ func TestRepositoryAccessAPI(t *testing.T) {
 		{name: "who holds grants on it", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/access"), wantStatus: 200,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[struct{ Access []RepositoryAccess }](t, body)
-				if len(got.Access) != 1 || got.Access[0].PrincipalId != f.olivia.User.ID || got.Access[0].Kind != "user" || got.Access[0].Roles[0].Name != "Maintainer" ||
+				if len(got.Access) != 1 || got.Access[0].PrincipalID != f.olivia.User.ID || got.Access[0].Kind != "user" || got.Access[0].Roles[0].Name != "Maintainer" ||
 					len(got.Access[0].Grants) != 2 || got.Access[0].Grants[0].Through != "repository" || got.Access[0].Grants[1].Role.Name != "Owner" ||
 					got.Access[0].Grants[1].Through != "organization" {
 					t.Errorf("access = %s, want Olivia as Maintainer here, then as Owner at Acme", body)
@@ -98,7 +98,7 @@ func TestRepositoryAccessAPI(t *testing.T) {
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/repos/website/access/" + f.max.User.ID.String() + "/roles"
 			},
-			body: `{"roleId":"` + auth.RoleDeveloper.String() + `"}`, wantStatus: 204,
+			body: `{"roleID":"` + auth.RoleDeveloper.String() + `"}`, wantStatus: 204,
 			check: func(t *testing.T, f *orgFixture, _ []byte) {
 				if rec := f.call(&f.max, "GET", "/v1/orgs/acme/repos/website", ""); rec.Code != 200 || !slices.Contains(decode[Repository](t, rec.Body.Bytes()).ViewerPermissions, "repo.push") {
 					t.Errorf("Max gets %d: %s", rec.Code, rec.Body)
@@ -108,17 +108,17 @@ func TestRepositoryAccessAPI(t *testing.T) {
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/repos/website/access/" + f.olivia.User.ID.String() + "/roles"
 			},
-			body: `{"roleId":"` + auth.RoleMaintainer.String() + `"}`, wantStatus: 409, wantCode: "grant.exists"},
+			body: `{"roleID":"` + auth.RoleMaintainer.String() + `"}`, wantStatus: 409, wantCode: "grant.exists"},
 		{name: "grant someone outside the organization", viewer: olivia, method: "POST",
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/repos/website/access/" + f.nia.User.ID.String() + "/roles"
 			},
-			body: `{"roleId":"` + auth.RoleReader.String() + `"}`, wantStatus: 404, wantCode: "principal.not_found"},
+			body: `{"roleID":"` + auth.RoleReader.String() + `"}`, wantStatus: 404, wantCode: "principal.not_found"},
 		{name: "grant an organization role", viewer: olivia, method: "POST",
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/repos/website/access/" + f.max.User.ID.String() + "/roles"
 			},
-			body: `{"roleId":"` + auth.RoleOwner.String() + `"}`, wantStatus: 400, wantCode: "role.invalid"},
+			body: `{"roleID":"` + auth.RoleOwner.String() + `"}`, wantStatus: 400, wantCode: "role.invalid"},
 		{name: "revoke", viewer: olivia, method: "DELETE",
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/repos/website/access/" + f.olivia.User.ID.String() + "/roles/" + auth.RoleMaintainer.String()

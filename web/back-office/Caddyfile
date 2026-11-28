@@ -29,7 +29,7 @@
 	handle @config {
 		header Content-Type application/json
 		header Cache-Control no-store
-		respond `\{"adminUrl":"{env.COBRANCH_ADMIN_URL}","authUrl":"{env.COBRANCH_AUTH_URL}","backOfficeUrl":"{env.COBRANCH_BACK_OFFICE_URL}","consoleUrl":"{env.COBRANCH_CONSOLE_URL}"\}` 200
+		respond `\{"adminURL":"{env.COBRANCH_ADMIN_URL}","authURL":"{env.COBRANCH_AUTH_URL}","backOfficeURL":"{env.COBRANCH_BACK_OFFICE_URL}","consoleURL":"{env.COBRANCH_CONSOLE_URL}"\}` 200
 	}
 	# The Console's tokens, typefaces and marks, which the image takes from it (Dockerfile). Browsers check them again
 	# before they use them (no-cache), so a page never draws with an older release's.

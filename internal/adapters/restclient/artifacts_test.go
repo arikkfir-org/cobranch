@@ -38,13 +38,13 @@ func (a *api) artifact(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("ETag", `"4"`)
 		answer(w, http.StatusOK, plan)
 	case path == "artifacts/"+planID.String()+"/versions/0":
-		answer(w, http.StatusOK, ArtifactVersion{Id: uuid.New(), ArtifactId: planID, Number: 2, MediaType: "text/markdown", Body: ptr("# Plan\n"),
+		answer(w, http.StatusOK, ArtifactVersion{Id: uuid.New(), ArtifactID: planID, Number: 2, MediaType: "text/markdown", Body: ptr("# Plan\n"),
 			Note: "Added the rollout", CreatedAt: at})
 	case path == "artifacts/"+planID.String()+"/versions" && r.Header.Get("If-Match") != `"4"`:
 		problem(w, http.StatusPreconditionFailed, "precondition.failed", "The artifact changed.")
 	case path == "artifacts/"+planID.String()+"/versions":
 		w.Header().Set("ETag", `"5"`)
-		answer(w, http.StatusCreated, ArtifactVersion{Id: uuid.New(), ArtifactId: planID, Number: 3, MediaType: "text/markdown", CreatedAt: at})
+		answer(w, http.StatusCreated, ArtifactVersion{Id: uuid.New(), ArtifactID: planID, Number: 3, MediaType: "text/markdown", CreatedAt: at})
 	default:
 		problem(w, http.StatusNotFound, "artifact.not_found", "No such artifact.")
 	}

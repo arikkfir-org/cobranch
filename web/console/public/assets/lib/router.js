@@ -65,7 +65,7 @@ function pageOf(parts) {
 function reportViews() {
   while (views.length) {
     const body = JSON.stringify({ views: views.splice(0, 20) });
-    fetch(config.restUrl + "/v1/page-views", { method: "POST", credentials: "omit", keepalive: true, headers: { "Content-Type": "application/json" }, body }).catch(() => {});
+    fetch(config.restURL + "/v1/page-views", { method: "POST", credentials: "omit", keepalive: true, headers: { "Content-Type": "application/json" }, body }).catch(() => {});
   }
 }
 setInterval(reportViews, 30000);

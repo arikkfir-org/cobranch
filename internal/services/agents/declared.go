@@ -96,5 +96,5 @@ func SplitModel(s string) (string, string, error) {
 var ErrDeclared = errors.New("a repository agent changes only in its repository's main /cobranch.yaml")
 
 // ErrRetired is a task for a repository agent that main's /cobranch.yaml no longer declares.
-var ErrRetired = &orgs.ValidationError{Field: "agentId", Code: "agent.retired",
+var ErrRetired = &orgs.ValidationError{Field: "agentID", Code: "agent.retired",
 	Message: "the agent is retired: its repository's main /cobranch.yaml no longer declares it"}

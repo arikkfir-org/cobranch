@@ -19,11 +19,11 @@ extend type Agent {
 
 "Which of the viewer's own conversations a change or a subscription names: the one about the organization, about one of its repositories, or with one of its agents; naming both a repository and an agent is refused (BAD_USER_INPUT, conversation.invalid)."
 input ConversationScope {
-  organizationId: ID!
+  organizationID: ID!
   "The repository it is about; null for the organization's or an agent's."
-  repositoryId: ID
+  repositoryID: ID
   "The agent it is with, by its principal ID; null for the organization's or a repository's."
-  agentId: ID
+  agentID: ID
 }
 
 extend type Mutation {

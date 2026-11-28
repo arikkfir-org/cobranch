@@ -1,5 +1,5 @@
-const byId = (id) => document.getElementById(id);
-export const app = byId("app");
+const byID = (id) => document.getElementById(id);
+export const app = byID("app");
 export const h = (tag, attrs = {}, ...children) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {

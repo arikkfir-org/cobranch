@@ -7,7 +7,7 @@ import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { banner, checkbox, field, input } from "../../lib/forms.js";
 import { environmentsOf } from "../../lib/environments.js";
-import { fromNow, plural, shortSha, subject as messageSubject, whenExactly } from "../../lib/format.js";
+import { fromNow, plural, shortSHA, subject as messageSubject, whenExactly } from "../../lib/format.js";
 import { commitListRow } from "../../lib/history.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
 import { issueBadge } from "../../lib/issues.js";
@@ -144,7 +144,7 @@ function branchMeta({ org, at, orgCan }, b) {
   const author = b.commit && b.commit.author;
   const who = author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name)] : [];
   const into = [" into ", h("code", {}, b.base)];
-  const head = h("a", { href: at.commit(b.head), "data-nav": "" }, h("code", {}, shortSha(b.head)));
+  const head = h("a", { href: at.commit(b.head), "data-nav": "" }, h("code", {}, shortSHA(b.head)));
   let what;
   if (!b.status) what = [...who, author ? " pushed " : "At ", head, " · updated ", fromNow(b.updatedAt)];
   else if (b.status === "merged") what = ["Merged", ...into, b.merge && b.merge.by ? " by " + b.merge.by.displayName : "", " ", fromNow(b.merge ? b.merge.at : b.updatedAt)];
@@ -161,7 +161,7 @@ function branchMeta({ org, at, orgCan }, b) {
 function settingsError(b) {
   if (!b.settingsError) return null;
   return h("div", { class: "banner banner-danger", role: "alert" }, icon("octagon-alert"), h("div", { class: "banner-text" },
-    h("strong", { class: "banner-title" }, "/cobranch.yaml doesn't parse at " + shortSha(b.head)), h("p", {}, "Its jobs run nothing at this head until it does:"),
+    h("strong", { class: "banner-title" }, "/cobranch.yaml doesn't parse at " + shortSHA(b.head)), h("p", {}, "Its jobs run nothing at this head until it does:"),
     h("pre", { class: "settings-error" }, b.settingsError)));
 }
 
@@ -192,7 +192,7 @@ function statusReason({ at }, b, tab) {
   if (b.status === "merged") return ["Merged into " + b.base, ["By ", b.merge && b.merge.by ? b.merge.by.displayName : "a principal since gone", " · ",
     b.merge ? whenExactly(b.merge.at) : whenExactly(b.updatedAt), ". Delete the branch to tear down its environments."], go(at.history(b.base), "History")];
   if (b.status === "empty") return ["Nothing to merge", ["Every commit of it is in ", h("code", {}, b.base), " already."], null];
-  if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSha(b.head), "."], null];
+  if (b.status === "ready") return ["Ready to merge", ["It meets every requirement of ", h("code", {}, b.base), " at ", shortSHA(b.head), "."], null];
   const c = b.status === "blocked" ? b.checks.find((c) => !c.met) : null;
   if (b.status === "processing" || !c) return [s.word + ": " + processingWhat(b), [whyNot(b), " Every push checks the branch again."], null];
   const action = ["changes_requested", "ai", "approvals"].includes(c.kind) && (tab === "" || tab === "changes") ? go("#reviews", "View reviews")
@@ -204,7 +204,7 @@ function statusReason({ at }, b, tab) {
 // reviewer's approval, being up to date with its base and linear history, each with how it stands on b's head.
 // Where its base, by required, requires reviews and nobody requests changes, a row says so.
 function checkRows({ org }, b, required) {
-  const on = " on " + shortSha(b.head);
+  const on = " on " + shortSHA(b.head);
   const of = (kind) => b.checks.filter((c) => c.kind === kind);
   const rows = [];
   const annotations = of("annotation");
@@ -242,16 +242,16 @@ function whyNot(b) {
   if (b.status === "processing") {
     const running = b.checks.find((c) => c.kind === "annotation" && (c.status === "pending" || c.status === "in_progress"));
     const reviewing = b.checks.find((c) => c.kind === "ai" && aiCheckStates[c.aiState] && aiCheckStates[c.aiState].pending);
-    if (running) return running.name + " is " + annotationStatuses[running.status].word.toLowerCase() + " on " + shortSha(b.head) + ".";
-    return reviewing ? "The AI reviewer's review of " + shortSha(b.head) + ": " + aiCheckStates[reviewing.aiState].word.toLowerCase() + "."
+    if (running) return running.name + " is " + annotationStatuses[running.status].word.toLowerCase() + " on " + shortSHA(b.head) + ".";
+    return reviewing ? "The AI reviewer's review of " + shortSHA(b.head) + ": " + aiCheckStates[reviewing.aiState].word.toLowerCase() + "."
       : "Cobranch is processing the push that last moved it.";
   }
   const c = b.checks.find((c) => !c.met);
   if (!c) return "Cobranch works its requirements out once it has processed the push that last moved it.";
-  if (c.kind === "annotation") return c.name + (c.status === "failed" ? " failed on " : " isn't Successful on ") + shortSha(b.head) + ".";
+  if (c.kind === "annotation") return c.name + (c.status === "failed" ? " failed on " : " isn't Successful on ") + shortSHA(b.head) + ".";
   if (c.kind === "linear_history") return b.base + " requires linear history, and " + (c.count ? plural(c.count, "merge commit") + " are" : "a merge commit is") + " among its commits.";
   if (c.kind === "approvals") return b.base + " requires " + plural(c.required, "approval") + " of its head, and it has " + (c.count || "none") + ".";
-  if (c.kind === "changes_requested") return c.name + " requested changes on " + shortSha(b.head) + ".";
+  if (c.kind === "changes_requested") return c.name + " requested changes on " + shortSHA(b.head) + ".";
   if (c.kind === "ai") {
     const s = aiCheckStates[c.aiState] || aiCheckStates.unreviewed;
     return s.why + (c.reason || "");
@@ -297,7 +297,7 @@ async function deletedBranchPage({ path, at, root }, name) {
       h("p", { class: "empty-description" }, "No branch of this repository has had that name."), h("a", { class: "btn", href: root, "data-nav": "" }, "Branches"))];
   }
   const by = d.deletedBy ? d.deletedBy.displayName : "a principal since gone, or before Cobranch recorded who";
-  const head = h("a", { href: at.commit(d.head), "data-nav": "" }, h("code", {}, shortSha(d.head)));
+  const head = h("a", { href: at.commit(d.head), "data-nav": "" }, h("code", {}, shortSHA(d.head)));
   const mergedNote = d.merge ? ["Merged into ", h("code", {}, "main"), " by ", d.merge.by ? d.merge.by.displayName : "a principal since gone", " · ", whenExactly(d.merge.at),
     ": its commits are in ", h("a", { href: at.history("main"), "data-nav": "" }, "main's history"), "."]
     : ["Never merged into ", h("code", {}, "main"), ": no branch holds its commits any more, though its head's page still shows them."];

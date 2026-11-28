@@ -80,8 +80,8 @@ models:
   # A null clears an issue's assignee or repository; a field left out keeps it.
   IssuePatch:
     fields:
-      assigneeId: { omittable: true }
-      repositoryId: { omittable: true }
+      assigneeID: { omittable: true }
+      repositoryID: { omittable: true }
   # A null clears an agent's own cap; a field left out keeps it.
   AgentPatch:
     fields:

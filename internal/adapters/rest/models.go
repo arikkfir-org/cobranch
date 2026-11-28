@@ -34,7 +34,7 @@ type Models interface {
 }
 
 func modelProvider(p agents.ModelProvider) ModelProvider {
-	return ModelProvider{Name: p.Name, SecretId: optionalID(p.SecretID), SecretName: optional(p.SecretName), Broken: p.Broken(),
+	return ModelProvider{Name: p.Name, SecretID: optionalID(p.SecretID), SecretName: optional(p.SecretName), Broken: p.Broken(),
 		CreatedBy: agentPrincipal(p.CreatedBy), CreatedAt: p.CreatedAt.UTC(), UpdatedAt: p.UpdatedAt.UTC(), Version: p.Version}
 }
 
@@ -139,7 +139,7 @@ func (a api) SetModelProvider(ctx context.Context, req SetModelProviderRequestOb
 	if err != nil {
 		return nil, err
 	}
-	p, created, err := a.agents.SetModelProvider(ctx, v, orgID, req.Provider, req.Body.SecretId, version)
+	p, created, err := a.agents.SetModelProvider(ctx, v, orgID, req.Provider, req.Body.SecretID, version)
 	if err != nil {
 		return nil, fail(err, "model_provider")
 	}

@@ -47,7 +47,7 @@ func (f *orgFixture) withArtifacts() {
 func onArtifact(id uuid.UUID, field, args, selection string) func(f *orgFixture) string {
 	return func(f *orgFixture) string {
 		f.withArtifacts()
-		return `mutation { ` + field + `(organizationId: "` + f.acme.ID.String() + `", id: "` + id.String() + `"` + args + `)` + selection + ` }`
+		return `mutation { ` + field + `(organizationID: "` + f.acme.ID.String() + `", id: "` + id.String() + `"` + args + `)` + selection + ` }`
 	}
 }
 
@@ -63,7 +63,7 @@ func TestArtifacts(t *testing.T) {
 	create := func(input string) func(f *orgFixture) string {
 		return func(f *orgFixture) string {
 			f.withArtifacts()
-			return `mutation { createArtifact(organizationId: "` + f.acme.ID.String() + `", repositoryId: "` + f.website.ID.String() + `", input: {` + input +
+			return `mutation { createArtifact(organizationID: "` + f.acme.ID.String() + `", repositoryID: "` + f.website.ID.String() + `", input: {` + input +
 				`}) { title kind audience repository { slug } head version createdBy { displayName } owner { displayName } agent { id } permissions } }`
 		}
 	}
@@ -71,11 +71,11 @@ func TestArtifacts(t *testing.T) {
 		{name: "make one", viewer: maxim, document: create(`title: "Notes", kind: REPORT, repositoryAccess: VIEW, mediaType: "text/markdown", body: "# Notes"`),
 			want: []string{`"title":"Notes","kind":"REPORT","audience":"REPOSITORY","repository":{"slug":"website"},"head":1,"version":1,"createdBy":{"displayName":"Max"},"owner":{"displayName":"Max"},"agent":null,"permissions":null`}},
 		{name: "make one attached to no repository", viewer: maxim, document: func(f *orgFixture) string {
-			return `mutation { createArtifact(organizationId: "` + f.acme.ID.String() + `", input: {title: "Notes", kind: REPORT, mediaType: "text/markdown", body: "# Notes"}) { title audience repository { slug } owner { displayName } } }`
+			return `mutation { createArtifact(organizationID: "` + f.acme.ID.String() + `", input: {title: "Notes", kind: REPORT, mediaType: "text/markdown", body: "# Notes"}) { title audience repository { slug } owner { displayName } } }`
 		}, want: []string{`"title":"Notes","audience":"PRIVATE","repository":null,"owner":{"displayName":"Max"}`}},
 		{name: "make one attached to no repository that its readers view", viewer: maxim, wantCode: badUserInput, wantReason: "artifact.access_invalid",
 			document: func(f *orgFixture) string {
-				return `mutation { createArtifact(organizationId: "` + f.acme.ID.String() + `", input: {title: "Notes", kind: REPORT, repositoryAccess: VIEW, mediaType: "text/markdown", body: "# Notes"}) { title } }`
+				return `mutation { createArtifact(organizationID: "` + f.acme.ID.String() + `", input: {title: "Notes", kind: REPORT, repositoryAccess: VIEW, mediaType: "text/markdown", body: "# Notes"}) { title } }`
 			}},
 		{name: "make one under an ID another took", viewer: maxim, wantCode: conflict, wantReason: "artifact.exists",
 			document: create(`id: "` + planID.String() + `", title: "Notes", kind: REPORT, mediaType: "text/markdown", body: "# Notes"`)},
@@ -119,15 +119,15 @@ func TestArtifactChanges(t *testing.T) {
 		{name: "add a version as a viewer", viewer: maxim, document: onArtifact(chartID, "addArtifactVersion", `, input: {mediaType: "image/svg+xml", body: "<svg/>"}`, ` { number }`),
 			wantCode: forbidden},
 		{name: "share one", viewer: olivia, document: func(f *orgFixture) string {
-			return onArtifact(planID, "shareArtifact", `, principalId: "`+f.max.User.ID.String()+`", role: VIEWER`, ``)(f)
+			return onArtifact(planID, "shareArtifact", `, principalID: "`+f.max.User.ID.String()+`", role: VIEWER`, ``)(f)
 		}, want: []string{`"shareArtifact":true`}, check: func(t *testing.T, f *orgFixture, _ string) {
 			if body := f.query(&f.max, `{ organization(slug: "acme") { artifact(id: "`+planID.String()+`") { title } } }`); body != `{"data":{"organization":{"artifact":{"title":"Plan"}}}}` {
 				t.Errorf("Max reads %s", body)
 			}
 		}},
-		{name: "share one with a job", viewer: olivia, document: onArtifact(planID, "shareArtifact", `, principalId: "`+buildJob.String()+`", role: VIEWER`, ``),
+		{name: "share one with a job", viewer: olivia, document: onArtifact(planID, "shareArtifact", `, principalID: "`+buildJob.String()+`", role: VIEWER`, ``),
 			wantCode: badUserInput, wantReason: "artifact.grantee_invalid"},
-		{name: "unshare what nobody holds", viewer: olivia, document: onArtifact(planID, "unshareArtifact", `, principalId: "`+buildJob.String()+`"`, ``),
+		{name: "unshare what nobody holds", viewer: olivia, document: onArtifact(planID, "unshareArtifact", `, principalID: "`+buildJob.String()+`"`, ``),
 			wantCode: notFound, wantReason: "grant.not_found"},
 		{name: "delete one", viewer: olivia, document: onArtifact(planID, "deleteArtifact", `, expectedVersion: 1`, ``), want: []string{`"deleteArtifact":true`},
 			check: func(t *testing.T, f *orgFixture, _ string) {
@@ -153,9 +153,9 @@ func TestOrganizationArtifacts(t *testing.T) {
 			want: []string{`"artifacts":[{"title":"Chart","permissions":["artifacts.read"]}]`}},
 		{name: "mine", viewer: maxim, document: list(`(mine: true)`, `{ title }`), want: []string{`"artifacts":[]`}},
 		{name: "of a kind, attached to a repository", viewer: olivia, document: func(f *orgFixture) string {
-			return list(`(kind: DIAGRAM, repositoryId: "`+f.website.ID.String()+`")`, `{ title }`)(f)
+			return list(`(kind: DIAGRAM, repositoryID: "`+f.website.ID.String()+`")`, `{ title }`)(f)
 		}, want: []string{`"artifacts":[{"title":"Chart"}]`}},
-		{name: "attached to an ID that isn't one", viewer: olivia, document: list(`(repositoryId: "x")`, `{ title }`), want: []string{`"artifacts":[]`}},
+		{name: "attached to an ID that isn't one", viewer: olivia, document: list(`(repositoryID: "x")`, `{ title }`), want: []string{`"artifacts":[]`}},
 		{name: "one the viewer may only list, through its owner", viewer: maxim, document: func(f *orgFixture) string {
 			f.store.Grant(f.max.User.ID, auth.RoleArtifactLister, auth.ScopeUser, f.olivia.User.ID)
 			return list(``, listedFields)(f)
@@ -187,7 +187,7 @@ func signedInAs(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixt
 func TestMyArtifactAccess(t *testing.T) {
 	share := func(role string) func(f *orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { shareMyArtifacts(principalId: "` + f.max.User.ID.String() + `", role: ` + role + `) }`
+			return `mutation { shareMyArtifacts(principalID: "` + f.max.User.ID.String() + `", role: ` + role + `) }`
 		}
 	}
 	runOrgCases(t, []orgCase{
@@ -201,7 +201,7 @@ func TestMyArtifactAccess(t *testing.T) {
 		{name: "let a member edit one's artifacts", viewer: signedInAs(olivia), document: share("EDITOR"), wantCode: badUserInput, wantReason: "artifact.role_invalid"},
 		{name: "without a session", viewer: olivia, document: share("VIEWER"), wantCode: forbidden},
 		{name: "take back what nobody holds", viewer: signedInAs(olivia), wantCode: notFound, wantReason: "grant.not_found", document: func(f *orgFixture) string {
-			return `mutation { unshareMyArtifacts(principalId: "` + f.max.User.ID.String() + `") }`
+			return `mutation { unshareMyArtifacts(principalID: "` + f.max.User.ID.String() + `") }`
 		}},
 		{name: "who reads one's artifacts, when nobody does", viewer: maxim, document: fixed(`{ viewer { artifactAccess { displayName } } }`),
 			want: []string{`"artifactAccess":[]`}},

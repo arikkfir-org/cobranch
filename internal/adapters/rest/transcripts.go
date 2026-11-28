@@ -59,7 +59,7 @@ func (a api) GetMyTask(ctx context.Context, _ GetMyTaskRequestObject) (GetMyTask
 		out.IssueNumber, out.IssueKey = &w.IssueNumber, &w.IssueKey
 	}
 	if c := w.Conversation; c != nil {
-		out.Conversation = &MyTaskConversation{RepositorySlug: optional(c.RepoSlug), AgentId: optionalID(c.AgentID)}
+		out.Conversation = &MyTaskConversation{RepositorySlug: optional(c.RepoSlug), AgentID: optionalID(c.AgentID)}
 	}
 	return out, nil
 }

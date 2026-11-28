@@ -1,7 +1,7 @@
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
 import { h } from "./dom.js";
-import { capitalized, fromNow, shortSha, subject, whenExactly } from "./format.js";
+import { capitalized, fromNow, shortSHA, subject, whenExactly } from "./format.js";
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
@@ -99,7 +99,7 @@ function metaLine(at, r, commit, first) {
   }
   return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
     h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref),
-    h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSha(r.sha)),
+    h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)),
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }
 
@@ -244,7 +244,7 @@ function notStarted(r) {
 function stepLog(path, r, s, logs) {
   const log = Array.isArray(logs) ? logs.find((l) => l.container === s.name) : null;
   const failureNote = s.state === "failed" ? [s.reason || null, s.exitCode ? "exited " + s.exitCode : null].filter(Boolean).join(" · ") : null;
-  const raw = config.restUrl + "/v1" + path + "/runs/" + r.number + "/logs/" + encodeURIComponent(s.name);
+  const raw = config.restURL + "/v1" + path + "/runs/" + r.number + "/logs/" + encodeURIComponent(s.name);
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, s.name),
       s.startedAt || failureNote ? h("span", { class: "card-meta" }, [s.startedAt ? duration(s) : null, failureNote].filter(Boolean).join(" · ")) : null,
@@ -282,7 +282,7 @@ function clock(n, hours) {
 
 // definition is the card of a run's job as /cobranch.yaml declared it when the run was queued, its lines numbered.
 function definition(r) {
-  const lines = jobYaml(r.definition);
+  const lines = jobYAML(r.definition);
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Definition"), h("span", { class: "card-meta" }, "/cobranch.yaml · " + r.definition.name)),
     h("div", { class: "log" }, lines.map((text, i) => h("div", { class: "log-line" }, h("span", { class: "log-time" }, String(i + 1)), h("span", { class: "log-text" }, text)))));
@@ -349,9 +349,9 @@ async function followTask(org, r, view, signal) {
   await view.task.transcript.read(view.task.path);
 }
 
-// jobYaml is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, timeout,
+// jobYAML is a job's definition as /cobranch.yaml declares it, a line each, under its name: its triggers, timeout,
 // permissions and secrets, then its work: a pod spec, a script and its image, a webhook, or an agent.
-export function jobYaml(d) {
+export function jobYAML(d) {
   const job = { on: d.on };
   if (d.timeout) job.timeout = d.timeout.replace(/(\d)m0s$/, "$1m").replace(/(\d)h0m$/, "$1h");
   job.permissions = d.permissions;

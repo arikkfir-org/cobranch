@@ -70,7 +70,7 @@
 
 <script>
 seq("d1",[["Browser","act"],["Caddy (back-office)","sys"],["auth-server","adp","auth-server"],["admin-server","adp","admin-server"]],[
- [0,1,"GET any path → index.html"],[0,1,"GET config.json: adminUrl, authUrl, consoleUrl"],[0,3,"GET /v1/me, with the session cookie"],[3,0,"401: not signed in",1],
+ [0,1,"GET any path → index.html"],[0,1,"GET config.json: adminURL, authURL, consoleURL"],[0,3,"GET /v1/me, with the session cookie"],[3,0,"401: not signed in",1],
  [0,2,"GET /providers, then /sign-in?return=<Back-office URL>"],[2,0,"cookie set; back to the Back-office",1],[0,3,"GET /v1/me → the administrator and their permissions"],
  [0,3,"GET /v1/orgs?q=… and the rest, as screens open"]]);
 </script>

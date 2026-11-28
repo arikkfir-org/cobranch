@@ -74,7 +74,7 @@ func (c *API) thread(ctx context.Context, org string, chat harness.Chat, id uuid
 // StartThread starts thread id of one of the organization's chats with its first message, which names the artifact as
 // its card unless it is uuid.Nil; starting it again changes nothing (harness.Cobranch).
 func (c *API) StartThread(ctx context.Context, org string, chat harness.Chat, id uuid.UUID, body string, artifact uuid.UUID) error {
-	r, err := c.start(ctx, org, chat, ChatThreadInput{Id: &id, Body: body, ArtifactId: card(artifact)})
+	r, err := c.start(ctx, org, chat, ChatThreadInput{Id: &id, Body: body, ArtifactID: card(artifact)})
 	if err != nil {
 		return fmt.Errorf("starting thread %s: %w", id, err)
 	}
@@ -122,7 +122,7 @@ func (c *API) start(ctx context.Context, org string, chat harness.Chat, in ChatT
 // Post posts message id to a thread of one of the organization's chats, naming the artifact as its card unless it is
 // uuid.Nil; posting it again changes nothing (harness.Cobranch).
 func (c *API) Post(ctx context.Context, org string, chat harness.Chat, threadID, id uuid.UUID, body string, artifact uuid.UUID) error {
-	r, err := c.post(ctx, org, chat, threadID, ChatMessageInput{Id: &id, Body: body, ArtifactId: card(artifact)})
+	r, err := c.post(ctx, org, chat, threadID, ChatMessageInput{Id: &id, Body: body, ArtifactID: card(artifact)})
 	if err != nil {
 		return fmt.Errorf("posting message %s: %w", id, err)
 	}

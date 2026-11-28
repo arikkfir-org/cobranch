@@ -188,7 +188,7 @@ person’s private task shows as a place in the queue, nothing more.
 - **Refusals:** 404 `organization.not_found`, `repository.not_found` or `agent.not_found` for a subject the viewer can't
   read or that isn't there; 404 `thread.not_found` for a thread of another's conversation; 400 `anchor.not_allowed`.
 - **Asking** (second pull request) adds `askedAgentID`, an agent's ID, to `ChatThreadInput` and `ChatMessageInput` in every chat,
-  REST and GraphQL alike; `askedTaskId`, `askedTaskNumber` and `askedAgent` to the message that asked; `private` to
+  REST and GraphQL alike; `askedTaskID`, `askedTaskNumber` and `askedAgent` to the message that asked; `private` to
   `Task`; and `conversation` to the task token's `MyTask`, naming the conversation its task talks in for the harness.
   Refusals: 400 `ask.invalid`, `ask.unreadable`, `ask.readonly`, `ask.busy`, and `ask.unavailable` on an installation whose chats ask no
   agents.

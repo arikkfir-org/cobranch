@@ -1,7 +1,7 @@
 import { api } from "../../lib/api.js";
 import { branchSubject } from "../../lib/chat.js";
 import { h } from "../../lib/dom.js";
-import { shortSha } from "../../lib/format.js";
+import { shortSHA } from "../../lib/format.js";
 import { icon } from "../../lib/icons.js";
 import { popover } from "../../lib/menu.js";
 import { repositoryRun } from "../../lib/run.js";
@@ -42,7 +42,7 @@ function apiQuery(params) {
 // with follow(path, tag), until the viewer reads older runs, which a page drawn again would drop.
 async function jobsList(path, at, fail, follow) {
   const legacy = new URLSearchParams(location.search).get("sha");
-  if (legacy) history.replaceState(history.state, "", base + listPath({ sha: "", q: shortSha(legacy) }).slice(1));
+  if (legacy) history.replaceState(history.state, "", base + listPath({ sha: "", q: shortSHA(legacy) }).slice(1));
   const params = new URLSearchParams(location.search);
   const list = runsTable(path, at, fail);
   list.more.addEventListener("click", () => follows(null));

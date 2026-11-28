@@ -54,6 +54,30 @@ type ComplexityRoot struct {
 		TaskNumber func(childComplexity int) int
 	}
 
+	APIKey struct {
+		CreatedAt      func(childComplexity int) int
+		CreatedByID    func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Name           func(childComplexity int) int
+		OrganizationID func(childComplexity int) int
+		Roles          func(childComplexity int) int
+		Secrets        func(childComplexity int) int
+	}
+
+	APIKeyCreated struct {
+		APIKey func(childComplexity int) int
+		Secret func(childComplexity int) int
+	}
+
+	APIKeySecret struct {
+		CreatedAt  func(childComplexity int) int
+		ExpiresAt  func(childComplexity int) int
+		Hint       func(childComplexity int) int
+		ID         func(childComplexity int) int
+		LastUsedAt func(childComplexity int) int
+		RevokedAt  func(childComplexity int) int
+	}
+
 	Activity struct {
 		Actor       func(childComplexity int) int
 		At          func(childComplexity int) int
@@ -147,30 +171,6 @@ type ComplexityRoot struct {
 		Summary     func(childComplexity int) int
 		UpdatedAt   func(childComplexity int) int
 		Version     func(childComplexity int) int
-	}
-
-	ApiKey struct {
-		CreatedAt      func(childComplexity int) int
-		CreatedByID    func(childComplexity int) int
-		ID             func(childComplexity int) int
-		Name           func(childComplexity int) int
-		OrganizationID func(childComplexity int) int
-		Roles          func(childComplexity int) int
-		Secrets        func(childComplexity int) int
-	}
-
-	ApiKeyCreated struct {
-		APIKey func(childComplexity int) int
-		Secret func(childComplexity int) int
-	}
-
-	ApiKeySecret struct {
-		CreatedAt  func(childComplexity int) int
-		ExpiresAt  func(childComplexity int) int
-		Hint       func(childComplexity int) int
-		ID         func(childComplexity int) int
-		LastUsedAt func(childComplexity int) int
-		RevokedAt  func(childComplexity int) int
 	}
 
 	Artifact struct {
@@ -1608,6 +1608,99 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AIReview.TaskNumber(childComplexity), true
 
+	case "APIKey.createdAt":
+		if e.ComplexityRoot.APIKey.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.CreatedAt(childComplexity), true
+	case "APIKey.createdByID":
+		if e.ComplexityRoot.APIKey.CreatedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.CreatedByID(childComplexity), true
+	case "APIKey.id":
+		if e.ComplexityRoot.APIKey.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.ID(childComplexity), true
+	case "APIKey.name":
+		if e.ComplexityRoot.APIKey.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.Name(childComplexity), true
+	case "APIKey.organizationID":
+		if e.ComplexityRoot.APIKey.OrganizationID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.OrganizationID(childComplexity), true
+	case "APIKey.roles":
+		if e.ComplexityRoot.APIKey.Roles == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.Roles(childComplexity), true
+	case "APIKey.secrets":
+		if e.ComplexityRoot.APIKey.Secrets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKey.Secrets(childComplexity), true
+
+	case "APIKeyCreated.apiKey":
+		if e.ComplexityRoot.APIKeyCreated.APIKey == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeyCreated.APIKey(childComplexity), true
+	case "APIKeyCreated.secret":
+		if e.ComplexityRoot.APIKeyCreated.Secret == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeyCreated.Secret(childComplexity), true
+
+	case "APIKeySecret.createdAt":
+		if e.ComplexityRoot.APIKeySecret.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeySecret.CreatedAt(childComplexity), true
+	case "APIKeySecret.expiresAt":
+		if e.ComplexityRoot.APIKeySecret.ExpiresAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeySecret.ExpiresAt(childComplexity), true
+	case "APIKeySecret.hint":
+		if e.ComplexityRoot.APIKeySecret.Hint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeySecret.Hint(childComplexity), true
+	case "APIKeySecret.id":
+		if e.ComplexityRoot.APIKeySecret.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeySecret.ID(childComplexity), true
+	case "APIKeySecret.lastUsedAt":
+		if e.ComplexityRoot.APIKeySecret.LastUsedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeySecret.LastUsedAt(childComplexity), true
+	case "APIKeySecret.revokedAt":
+		if e.ComplexityRoot.APIKeySecret.RevokedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.APIKeySecret.RevokedAt(childComplexity), true
+
 	case "Activity.actor":
 		if e.ComplexityRoot.Activity.Actor == nil {
 			break
@@ -1833,7 +1926,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Agent.Provider(childComplexity), true
-	case "Agent.repositoryId":
+	case "Agent.repositoryID":
 		if e.ComplexityRoot.Agent.RepositoryID == nil {
 			break
 		}
@@ -1870,7 +1963,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Agent.Version(childComplexity), true
 
-	case "AgentGrant.repositoryId":
+	case "AgentGrant.repositoryID":
 		if e.ComplexityRoot.AgentGrant.RepositoryID == nil {
 			break
 		}
@@ -1882,7 +1975,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AgentGrant.RepositorySlug(childComplexity), true
-	case "AgentGrant.roleId":
+	case "AgentGrant.roleID":
 		if e.ComplexityRoot.AgentGrant.RoleID == nil {
 			break
 		}
@@ -1901,7 +1994,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AgentSecret.Name(childComplexity), true
-	case "AgentSecret.secretId":
+	case "AgentSecret.secretID":
 		if e.ComplexityRoot.AgentSecret.SecretID == nil {
 			break
 		}
@@ -2030,99 +2123,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Annotation.Version(childComplexity), true
 
-	case "ApiKey.createdAt":
-		if e.ComplexityRoot.ApiKey.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.CreatedAt(childComplexity), true
-	case "ApiKey.createdByID":
-		if e.ComplexityRoot.ApiKey.CreatedByID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.CreatedByID(childComplexity), true
-	case "ApiKey.id":
-		if e.ComplexityRoot.ApiKey.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.ID(childComplexity), true
-	case "ApiKey.name":
-		if e.ComplexityRoot.ApiKey.Name == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.Name(childComplexity), true
-	case "ApiKey.organizationId":
-		if e.ComplexityRoot.ApiKey.OrganizationID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.OrganizationID(childComplexity), true
-	case "ApiKey.roles":
-		if e.ComplexityRoot.ApiKey.Roles == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.Roles(childComplexity), true
-	case "ApiKey.secrets":
-		if e.ComplexityRoot.ApiKey.Secrets == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKey.Secrets(childComplexity), true
-
-	case "ApiKeyCreated.apiKey":
-		if e.ComplexityRoot.ApiKeyCreated.APIKey == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeyCreated.APIKey(childComplexity), true
-	case "ApiKeyCreated.secret":
-		if e.ComplexityRoot.ApiKeyCreated.Secret == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeyCreated.Secret(childComplexity), true
-
-	case "ApiKeySecret.createdAt":
-		if e.ComplexityRoot.ApiKeySecret.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeySecret.CreatedAt(childComplexity), true
-	case "ApiKeySecret.expiresAt":
-		if e.ComplexityRoot.ApiKeySecret.ExpiresAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeySecret.ExpiresAt(childComplexity), true
-	case "ApiKeySecret.hint":
-		if e.ComplexityRoot.ApiKeySecret.Hint == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeySecret.Hint(childComplexity), true
-	case "ApiKeySecret.id":
-		if e.ComplexityRoot.ApiKeySecret.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeySecret.ID(childComplexity), true
-	case "ApiKeySecret.lastUsedAt":
-		if e.ComplexityRoot.ApiKeySecret.LastUsedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeySecret.LastUsedAt(childComplexity), true
-	case "ApiKeySecret.revokedAt":
-		if e.ComplexityRoot.ApiKeySecret.RevokedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ApiKeySecret.RevokedAt(childComplexity), true
-
 	case "Artifact.access":
 		if e.ComplexityRoot.Artifact.Access == nil {
 			break
@@ -2189,7 +2189,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Artifact.OrganizationAccess(childComplexity), true
-	case "Artifact.organizationId":
+	case "Artifact.organizationID":
 		if e.ComplexityRoot.Artifact.OrganizationID == nil {
 			break
 		}
@@ -2304,7 +2304,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArtifactGrant.Kind(childComplexity), true
-	case "ArtifactGrant.principalId":
+	case "ArtifactGrant.principalID":
 		if e.ComplexityRoot.ArtifactGrant.PrincipalID == nil {
 			break
 		}
@@ -2343,7 +2343,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ArtifactRepository.Slug(childComplexity), true
 
-	case "ArtifactVersion.artifactId":
+	case "ArtifactVersion.artifactID":
 		if e.ComplexityRoot.ArtifactVersion.ArtifactID == nil {
 			break
 		}
@@ -2713,7 +2713,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ChatMessage.AskedAgent(childComplexity), true
-	case "ChatMessage.askedTaskId":
+	case "ChatMessage.askedTaskID":
 		if e.ComplexityRoot.ChatMessage.AskedTaskID == nil {
 			break
 		}
@@ -2773,7 +2773,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ChatMessage.ID(childComplexity), true
-	case "ChatMessage.taskId":
+	case "ChatMessage.taskID":
 		if e.ComplexityRoot.ChatMessage.TaskID == nil {
 			break
 		}
@@ -2859,7 +2859,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ChatThread.ResolvedBy(childComplexity), true
-	case "ChatThread.reviewId":
+	case "ChatThread.reviewID":
 		if e.ComplexityRoot.ChatThread.ReviewID == nil {
 			break
 		}
@@ -3643,7 +3643,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Grantee.Kind(childComplexity), true
-	case "Grantee.principalId":
+	case "Grantee.principalID":
 		if e.ComplexityRoot.Grantee.PrincipalID == nil {
 			break
 		}
@@ -3711,7 +3711,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Invitation.ID(childComplexity), true
-	case "Invitation.organizationId":
+	case "Invitation.organizationID":
 		if e.ComplexityRoot.Invitation.OrganizationID == nil {
 			break
 		}
@@ -3729,7 +3729,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Invitation.OrganizationSlug(childComplexity), true
-	case "Invitation.roleId":
+	case "Invitation.roleID":
 		if e.ComplexityRoot.Invitation.RoleID == nil {
 			break
 		}
@@ -3801,7 +3801,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Description(childComplexity), true
-	case "Issue.descriptionHtml":
+	case "Issue.descriptionHTML":
 		if e.ComplexityRoot.Issue.DescriptionHTML == nil {
 			break
 		}
@@ -3831,7 +3831,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Issue.Number(childComplexity), true
-	case "Issue.organizationId":
+	case "Issue.organizationID":
 		if e.ComplexityRoot.Issue.OrganizationID == nil {
 			break
 		}
@@ -4055,7 +4055,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.IssueLiveBranch.Name(childComplexity), true
-	case "IssueLiveBranch.repositoryId":
+	case "IssueLiveBranch.repositoryID":
 		if e.ComplexityRoot.IssueLiveBranch.RepositoryID == nil {
 			break
 		}
@@ -4204,7 +4204,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.Timeout(childComplexity), true
-	case "Job.webhookUrl":
+	case "Job.webhookURL":
 		if e.ComplexityRoot.Job.WebhookURL == nil {
 			break
 		}
@@ -4235,7 +4235,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.JoinRequest.Note(childComplexity), true
-	case "JoinRequest.organizationId":
+	case "JoinRequest.organizationID":
 		if e.ComplexityRoot.JoinRequest.OrganizationID == nil {
 			break
 		}
@@ -4253,7 +4253,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.JoinRequest.OrganizationSlug(childComplexity), true
-	case "JoinRequest.userId":
+	case "JoinRequest.userID":
 		if e.ComplexityRoot.JoinRequest.UserID == nil {
 			break
 		}
@@ -4333,7 +4333,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Member.Roles(childComplexity), true
-	case "Member.userId":
+	case "Member.userID":
 		if e.ComplexityRoot.Member.UserID == nil {
 			break
 		}
@@ -4476,7 +4476,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ModelProvider.Name(childComplexity), true
-	case "ModelProvider.secretId":
+	case "ModelProvider.secretID":
 		if e.ComplexityRoot.ModelProvider.SecretID == nil {
 			break
 		}
@@ -4559,7 +4559,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.AddArtifactVersion(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(NewArtifactVersion), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.AddArtifactVersion(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(NewArtifactVersion), args["expectedVersion"].(*int)), true
 	case "Mutation.addSSHKey":
 		if e.ComplexityRoot.Mutation.AddSSHKey == nil {
 			break
@@ -4581,7 +4581,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.AppendTranscriptEntry(childComplexity, args["organizationId"].(string), args["number"].(int), args["input"].(TranscriptEntryInput)), true
+		return e.ComplexityRoot.Mutation.AppendTranscriptEntry(childComplexity, args["organizationID"].(string), args["number"].(int), args["input"].(TranscriptEntryInput)), true
 	case "Mutation.approveJoinRequest":
 		if e.ComplexityRoot.Mutation.ApproveJoinRequest == nil {
 			break
@@ -4592,7 +4592,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ApproveJoinRequest(childComplexity, args["organizationId"].(string), args["id"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.ApproveJoinRequest(childComplexity, args["organizationID"].(string), args["id"].(string), args["roleID"].(string)), true
 	case "Mutation.assignTask":
 		if e.ComplexityRoot.Mutation.AssignTask == nil {
 			break
@@ -4603,7 +4603,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.AssignTask(childComplexity, args["organizationId"].(string), args["input"].(TaskInput)), true
+		return e.ComplexityRoot.Mutation.AssignTask(childComplexity, args["organizationID"].(string), args["input"].(TaskInput)), true
 	case "Mutation.cancelInvitation":
 		if e.ComplexityRoot.Mutation.CancelInvitation == nil {
 			break
@@ -4614,7 +4614,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CancelInvitation(childComplexity, args["organizationId"].(string), args["id"].(string)), true
+		return e.ComplexityRoot.Mutation.CancelInvitation(childComplexity, args["organizationID"].(string), args["id"].(string)), true
 	case "Mutation.cancelRun":
 		if e.ComplexityRoot.Mutation.CancelRun == nil {
 			break
@@ -4625,7 +4625,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CancelRun(childComplexity, args["repositoryId"].(string), args["number"].(int)), true
+		return e.ComplexityRoot.Mutation.CancelRun(childComplexity, args["repositoryID"].(string), args["number"].(int)), true
 	case "Mutation.cancelTask":
 		if e.ComplexityRoot.Mutation.CancelTask == nil {
 			break
@@ -4636,18 +4636,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CancelTask(childComplexity, args["organizationId"].(string), args["number"].(int), args["expectedVersion"].(*int)), true
-	case "Mutation.createApiKey":
+		return e.ComplexityRoot.Mutation.CancelTask(childComplexity, args["organizationID"].(string), args["number"].(int), args["expectedVersion"].(*int)), true
+	case "Mutation.createAPIKey":
 		if e.ComplexityRoot.Mutation.CreateAPIKey == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_createApiKey_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_createAPIKey_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateAPIKey(childComplexity, args["organizationId"].(string), args["input"].(APIKeyInput)), true
+		return e.ComplexityRoot.Mutation.CreateAPIKey(childComplexity, args["organizationID"].(string), args["input"].(APIKeyInput)), true
 	case "Mutation.createAgent":
 		if e.ComplexityRoot.Mutation.CreateAgent == nil {
 			break
@@ -4658,7 +4658,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateAgent(childComplexity, args["organizationId"].(string), args["input"].(AgentInput)), true
+		return e.ComplexityRoot.Mutation.CreateAgent(childComplexity, args["organizationID"].(string), args["input"].(AgentInput)), true
 	case "Mutation.createArtifact":
 		if e.ComplexityRoot.Mutation.CreateArtifact == nil {
 			break
@@ -4669,7 +4669,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateArtifact(childComplexity, args["organizationId"].(string), args["repositoryId"].(*string), args["input"].(NewArtifact)), true
+		return e.ComplexityRoot.Mutation.CreateArtifact(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["input"].(NewArtifact)), true
 	case "Mutation.createIssue":
 		if e.ComplexityRoot.Mutation.CreateIssue == nil {
 			break
@@ -4680,7 +4680,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateIssue(childComplexity, args["organizationId"].(string), args["input"].(IssueInput)), true
+		return e.ComplexityRoot.Mutation.CreateIssue(childComplexity, args["organizationID"].(string), args["input"].(IssueInput)), true
 	case "Mutation.createLabel":
 		if e.ComplexityRoot.Mutation.CreateLabel == nil {
 			break
@@ -4691,7 +4691,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateLabel(childComplexity, args["organizationId"].(string), args["input"].(LabelInput)), true
+		return e.ComplexityRoot.Mutation.CreateLabel(childComplexity, args["organizationID"].(string), args["input"].(LabelInput)), true
 	case "Mutation.createOrganization":
 		if e.ComplexityRoot.Mutation.CreateOrganization == nil {
 			break
@@ -4724,7 +4724,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateRepository(childComplexity, args["organizationId"].(string), args["input"].(RepositoryInput)), true
+		return e.ComplexityRoot.Mutation.CreateRepository(childComplexity, args["organizationID"].(string), args["input"].(RepositoryInput)), true
 	case "Mutation.createRole":
 		if e.ComplexityRoot.Mutation.CreateRole == nil {
 			break
@@ -4735,7 +4735,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateRole(childComplexity, args["organizationId"].(string), args["input"].(RoleInput)), true
+		return e.ComplexityRoot.Mutation.CreateRole(childComplexity, args["organizationID"].(string), args["input"].(RoleInput)), true
 	case "Mutation.createSecret":
 		if e.ComplexityRoot.Mutation.CreateSecret == nil {
 			break
@@ -4746,7 +4746,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.CreateSecret(childComplexity, args["organizationId"].(string), args["repositoryId"].(*string), args["input"].(NewSecret)), true
+		return e.ComplexityRoot.Mutation.CreateSecret(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["input"].(NewSecret)), true
 	case "Mutation.declineInvitation":
 		if e.ComplexityRoot.Mutation.DeclineInvitation == nil {
 			break
@@ -4768,18 +4768,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeclineJoinRequest(childComplexity, args["organizationId"].(string), args["id"].(string)), true
-	case "Mutation.deleteApiKey":
+		return e.ComplexityRoot.Mutation.DeclineJoinRequest(childComplexity, args["organizationID"].(string), args["id"].(string)), true
+	case "Mutation.deleteAPIKey":
 		if e.ComplexityRoot.Mutation.DeleteAPIKey == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_deleteApiKey_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_deleteAPIKey_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteAPIKey(childComplexity, args["organizationId"].(string), args["id"].(string)), true
+		return e.ComplexityRoot.Mutation.DeleteAPIKey(childComplexity, args["organizationID"].(string), args["id"].(string)), true
 	case "Mutation.deleteAgent":
 		if e.ComplexityRoot.Mutation.DeleteAgent == nil {
 			break
@@ -4790,7 +4790,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteAgent(childComplexity, args["organizationId"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteAgent(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteAnnotation":
 		if e.ComplexityRoot.Mutation.DeleteAnnotation == nil {
 			break
@@ -4801,7 +4801,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteAnnotation(childComplexity, args["repositoryId"].(string), args["sha"].(string), args["name"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteAnnotation(childComplexity, args["repositoryID"].(string), args["sha"].(string), args["name"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteArtifact":
 		if e.ComplexityRoot.Mutation.DeleteArtifact == nil {
 			break
@@ -4812,7 +4812,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteArtifact(childComplexity, args["organizationId"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteArtifact(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteBranch":
 		if e.ComplexityRoot.Mutation.DeleteBranch == nil {
 			break
@@ -4823,7 +4823,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteBranch(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["expectedHead"].(*string)), true
+		return e.ComplexityRoot.Mutation.DeleteBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["expectedHead"].(*string)), true
 	case "Mutation.deleteChatMessage":
 		if e.ComplexityRoot.Mutation.DeleteChatMessage == nil {
 			break
@@ -4834,7 +4834,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteChatMessage(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteConversationMessage":
 		if e.ComplexityRoot.Mutation.DeleteConversationMessage == nil {
 			break
@@ -4856,7 +4856,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteIssue(childComplexity, args["organizationId"].(string), args["number"].(int), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteIssue(childComplexity, args["organizationID"].(string), args["number"].(int), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteIssueChatMessage":
 		if e.ComplexityRoot.Mutation.DeleteIssueChatMessage == nil {
 			break
@@ -4867,7 +4867,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteIssueChatMessage(childComplexity, args["organizationId"].(string), args["number"].(int), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteIssueChatMessage(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["messageID"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteLabel":
 		if e.ComplexityRoot.Mutation.DeleteLabel == nil {
 			break
@@ -4878,7 +4878,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteLabel(childComplexity, args["organizationId"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteLabel(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.deleteOrganization":
 		if e.ComplexityRoot.Mutation.DeleteOrganization == nil {
 			break
@@ -4900,7 +4900,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteRole(childComplexity, args["organizationId"].(string), args["id"].(string)), true
+		return e.ComplexityRoot.Mutation.DeleteRole(childComplexity, args["organizationID"].(string), args["id"].(string)), true
 	case "Mutation.deleteSSHKey":
 		if e.ComplexityRoot.Mutation.DeleteSSHKey == nil {
 			break
@@ -4922,7 +4922,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DeleteSecret(childComplexity, args["organizationId"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DeleteSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.editChatMessage":
 		if e.ComplexityRoot.Mutation.EditChatMessage == nil {
 			break
@@ -4933,7 +4933,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.EditChatMessage(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.EditChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.editConversationMessage":
 		if e.ComplexityRoot.Mutation.EditConversationMessage == nil {
 			break
@@ -4955,18 +4955,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.EditIssueChatMessage(childComplexity, args["organizationId"].(string), args["number"].(int), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
-	case "Mutation.grantApiKeyRole":
+		return e.ComplexityRoot.Mutation.EditIssueChatMessage(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["messageID"].(string), args["body"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.grantAPIKeyRole":
 		if e.ComplexityRoot.Mutation.GrantAPIKeyRole == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_grantApiKeyRole_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_grantAPIKeyRole_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.GrantAPIKeyRole(childComplexity, args["organizationId"].(string), args["id"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.GrantAPIKeyRole(childComplexity, args["organizationID"].(string), args["id"].(string), args["roleID"].(string)), true
 	case "Mutation.grantRepositoryRole":
 		if e.ComplexityRoot.Mutation.GrantRepositoryRole == nil {
 			break
@@ -4977,7 +4977,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.GrantRepositoryRole(childComplexity, args["repositoryId"].(string), args["principalId"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.GrantRepositoryRole(childComplexity, args["repositoryID"].(string), args["principalID"].(string), args["roleID"].(string)), true
 	case "Mutation.grantRole":
 		if e.ComplexityRoot.Mutation.GrantRole == nil {
 			break
@@ -4988,7 +4988,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.GrantRole(childComplexity, args["organizationId"].(string), args["userId"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.GrantRole(childComplexity, args["organizationID"].(string), args["userID"].(string), args["roleID"].(string)), true
 	case "Mutation.grantSecret":
 		if e.ComplexityRoot.Mutation.GrantSecret == nil {
 			break
@@ -4999,7 +4999,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.GrantSecret(childComplexity, args["organizationId"].(string), args["id"].(string), args["principalId"].(string)), true
+		return e.ComplexityRoot.Mutation.GrantSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string)), true
 	case "Mutation.inviteMember":
 		if e.ComplexityRoot.Mutation.InviteMember == nil {
 			break
@@ -5010,7 +5010,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.InviteMember(childComplexity, args["organizationId"].(string), args["email"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.InviteMember(childComplexity, args["organizationID"].(string), args["email"].(string), args["roleID"].(string)), true
 	case "Mutation.leaveOrganization":
 		if e.ComplexityRoot.Mutation.LeaveOrganization == nil {
 			break
@@ -5032,7 +5032,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.LinkBranch(childComplexity, args["organizationId"].(string), args["repositoryId"].(string), args["branch"].(string), args["number"].(int)), true
+		return e.ComplexityRoot.Mutation.LinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string), args["number"].(int)), true
 	case "Mutation.mergeBranch":
 		if e.ComplexityRoot.Mutation.MergeBranch == nil {
 			break
@@ -5043,7 +5043,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.MergeBranch(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["input"].(*MergeInput)), true
+		return e.ComplexityRoot.Mutation.MergeBranch(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["input"].(*MergeInput)), true
 	case "Mutation.pauseEnvironment":
 		if e.ComplexityRoot.Mutation.PauseEnvironment == nil {
 			break
@@ -5054,7 +5054,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.PauseEnvironment(childComplexity, args["repositoryId"].(string), args["environmentID"].(string)), true
+		return e.ComplexityRoot.Mutation.PauseEnvironment(childComplexity, args["repositoryID"].(string), args["environmentID"].(string)), true
 	case "Mutation.postChatMessage":
 		if e.ComplexityRoot.Mutation.PostChatMessage == nil {
 			break
@@ -5065,7 +5065,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.PostChatMessage(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["threadID"].(string), args["input"].(ChatMessageInput)), true
+		return e.ComplexityRoot.Mutation.PostChatMessage(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["input"].(ChatMessageInput)), true
 	case "Mutation.postConversationMessage":
 		if e.ComplexityRoot.Mutation.PostConversationMessage == nil {
 			break
@@ -5087,7 +5087,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.PostEvent(childComplexity, args["repositoryId"].(string), args["name"].(string), args["branch"].(*string), args["data"].(any)), true
+		return e.ComplexityRoot.Mutation.PostEvent(childComplexity, args["repositoryID"].(string), args["name"].(string), args["branch"].(*string), args["data"].(any)), true
 	case "Mutation.postIssueChatMessage":
 		if e.ComplexityRoot.Mutation.PostIssueChatMessage == nil {
 			break
@@ -5098,7 +5098,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.PostIssueChatMessage(childComplexity, args["organizationId"].(string), args["number"].(int), args["threadID"].(string), args["input"].(ChatMessageInput)), true
+		return e.ComplexityRoot.Mutation.PostIssueChatMessage(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["input"].(ChatMessageInput)), true
 	case "Mutation.recordTaskSpend":
 		if e.ComplexityRoot.Mutation.RecordTaskSpend == nil {
 			break
@@ -5120,7 +5120,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.Redeliver(childComplexity, args["repositoryId"].(string), args["environmentID"].(string)), true
+		return e.ComplexityRoot.Mutation.Redeliver(childComplexity, args["repositoryID"].(string), args["environmentID"].(string)), true
 	case "Mutation.removeMember":
 		if e.ComplexityRoot.Mutation.RemoveMember == nil {
 			break
@@ -5131,7 +5131,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RemoveMember(childComplexity, args["organizationId"].(string), args["userId"].(string)), true
+		return e.ComplexityRoot.Mutation.RemoveMember(childComplexity, args["organizationID"].(string), args["userID"].(string)), true
 	case "Mutation.removeModel":
 		if e.ComplexityRoot.Mutation.RemoveModel == nil {
 			break
@@ -5142,7 +5142,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RemoveModel(childComplexity, args["organizationId"].(string), args["provider"].(string), args["model"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.RemoveModel(childComplexity, args["organizationID"].(string), args["provider"].(string), args["model"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.removeModelProvider":
 		if e.ComplexityRoot.Mutation.RemoveModelProvider == nil {
 			break
@@ -5153,7 +5153,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RemoveModelProvider(childComplexity, args["organizationId"].(string), args["provider"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.RemoveModelProvider(childComplexity, args["organizationID"].(string), args["provider"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.requestReview":
 		if e.ComplexityRoot.Mutation.RequestReview == nil {
 			break
@@ -5164,7 +5164,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RequestReview(childComplexity, args["repositoryId"].(string), args["branch"].(string)), true
+		return e.ComplexityRoot.Mutation.RequestReview(childComplexity, args["repositoryID"].(string), args["branch"].(string)), true
 	case "Mutation.requestToJoin":
 		if e.ComplexityRoot.Mutation.RequestToJoin == nil {
 			break
@@ -5186,7 +5186,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RerunRun(childComplexity, args["repositoryId"].(string), args["number"].(int)), true
+		return e.ComplexityRoot.Mutation.RerunRun(childComplexity, args["repositoryID"].(string), args["number"].(int)), true
 	case "Mutation.resolveChatThread":
 		if e.ComplexityRoot.Mutation.ResolveChatThread == nil {
 			break
@@ -5197,7 +5197,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ResolveChatThread(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.ResolveChatThread(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
 	case "Mutation.resolveConversationThread":
 		if e.ComplexityRoot.Mutation.ResolveConversationThread == nil {
 			break
@@ -5219,7 +5219,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ResolveIssueChatThread(childComplexity, args["organizationId"].(string), args["number"].(int), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.ResolveIssueChatThread(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
 	case "Mutation.resumeEnvironment":
 		if e.ComplexityRoot.Mutation.ResumeEnvironment == nil {
 			break
@@ -5230,29 +5230,29 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ResumeEnvironment(childComplexity, args["repositoryId"].(string), args["environmentID"].(string)), true
-	case "Mutation.revokeApiKeyRole":
+		return e.ComplexityRoot.Mutation.ResumeEnvironment(childComplexity, args["repositoryID"].(string), args["environmentID"].(string)), true
+	case "Mutation.revokeAPIKeyRole":
 		if e.ComplexityRoot.Mutation.RevokeAPIKeyRole == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_revokeApiKeyRole_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_revokeAPIKeyRole_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RevokeAPIKeyRole(childComplexity, args["organizationId"].(string), args["id"].(string), args["roleId"].(string)), true
-	case "Mutation.revokeApiKeySecret":
+		return e.ComplexityRoot.Mutation.RevokeAPIKeyRole(childComplexity, args["organizationID"].(string), args["id"].(string), args["roleID"].(string)), true
+	case "Mutation.revokeAPIKeySecret":
 		if e.ComplexityRoot.Mutation.RevokeAPIKeySecret == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_revokeApiKeySecret_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_revokeAPIKeySecret_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RevokeAPIKeySecret(childComplexity, args["organizationId"].(string), args["id"].(string), args["secretId"].(string)), true
+		return e.ComplexityRoot.Mutation.RevokeAPIKeySecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["secretID"].(string)), true
 	case "Mutation.revokePersonalToken":
 		if e.ComplexityRoot.Mutation.RevokePersonalToken == nil {
 			break
@@ -5274,7 +5274,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RevokeRepositoryRole(childComplexity, args["repositoryId"].(string), args["principalId"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.RevokeRepositoryRole(childComplexity, args["repositoryID"].(string), args["principalID"].(string), args["roleID"].(string)), true
 	case "Mutation.revokeRole":
 		if e.ComplexityRoot.Mutation.RevokeRole == nil {
 			break
@@ -5285,7 +5285,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RevokeRole(childComplexity, args["organizationId"].(string), args["userId"].(string), args["roleId"].(string)), true
+		return e.ComplexityRoot.Mutation.RevokeRole(childComplexity, args["organizationID"].(string), args["userID"].(string), args["roleID"].(string)), true
 	case "Mutation.revokeSecret":
 		if e.ComplexityRoot.Mutation.RevokeSecret == nil {
 			break
@@ -5296,7 +5296,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RevokeSecret(childComplexity, args["organizationId"].(string), args["id"].(string), args["principalId"].(string)), true
+		return e.ComplexityRoot.Mutation.RevokeSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string)), true
 	case "Mutation.revokeSession":
 		if e.ComplexityRoot.Mutation.RevokeSession == nil {
 			break
@@ -5308,17 +5308,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RevokeSession(childComplexity, args["id"].(string)), true
-	case "Mutation.rotateApiKey":
+	case "Mutation.rotateAPIKey":
 		if e.ComplexityRoot.Mutation.RotateAPIKey == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_rotateApiKey_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_rotateAPIKey_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RotateAPIKey(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(*SecretInput)), true
+		return e.ComplexityRoot.Mutation.RotateAPIKey(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(*SecretInput)), true
 	case "Mutation.runJob":
 		if e.ComplexityRoot.Mutation.RunJob == nil {
 			break
@@ -5329,7 +5329,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.RunJob(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["job"].(string)), true
+		return e.ComplexityRoot.Mutation.RunJob(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["job"].(string)), true
 	case "Mutation.setAgentImage":
 		if e.ComplexityRoot.Mutation.SetAgentImage == nil {
 			break
@@ -5340,7 +5340,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetAgentImage(childComplexity, args["organizationId"].(string), args["id"].(string), args["image"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.SetAgentImage(childComplexity, args["organizationID"].(string), args["id"].(string), args["image"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.setAgentModel":
 		if e.ComplexityRoot.Mutation.SetAgentModel == nil {
 			break
@@ -5351,7 +5351,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetAgentModel(childComplexity, args["organizationId"].(string), args["id"].(string), args["provider"].(*string), args["model"].(*string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.SetAgentModel(childComplexity, args["organizationID"].(string), args["id"].(string), args["provider"].(*string), args["model"].(*string), args["expectedVersion"].(*int)), true
 	case "Mutation.setAgentSecrets":
 		if e.ComplexityRoot.Mutation.SetAgentSecrets == nil {
 			break
@@ -5362,7 +5362,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetAgentSecrets(childComplexity, args["organizationId"].(string), args["id"].(string), args["secrets"].([]*AgentSecretInput), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.SetAgentSecrets(childComplexity, args["organizationID"].(string), args["id"].(string), args["secrets"].([]*AgentSecretInput), args["expectedVersion"].(*int)), true
 	case "Mutation.setAnnotation":
 		if e.ComplexityRoot.Mutation.SetAnnotation == nil {
 			break
@@ -5373,7 +5373,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetAnnotation(childComplexity, args["repositoryId"].(string), args["sha"].(string), args["name"].(string), args["input"].(AnnotationInput), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.SetAnnotation(childComplexity, args["repositoryID"].(string), args["sha"].(string), args["name"].(string), args["input"].(AnnotationInput), args["expectedVersion"].(*int)), true
 	case "Mutation.setModel":
 		if e.ComplexityRoot.Mutation.SetModel == nil {
 			break
@@ -5384,7 +5384,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetModel(childComplexity, args["organizationId"].(string), args["provider"].(string), args["model"].(string), args["input"].(ModelInput), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.SetModel(childComplexity, args["organizationID"].(string), args["provider"].(string), args["model"].(string), args["input"].(ModelInput), args["expectedVersion"].(*int)), true
 	case "Mutation.setModelProvider":
 		if e.ComplexityRoot.Mutation.SetModelProvider == nil {
 			break
@@ -5395,7 +5395,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SetModelProvider(childComplexity, args["organizationId"].(string), args["provider"].(string), args["secretId"].(string), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.SetModelProvider(childComplexity, args["organizationID"].(string), args["provider"].(string), args["secretID"].(string), args["expectedVersion"].(*int)), true
 	case "Mutation.shareArtifact":
 		if e.ComplexityRoot.Mutation.ShareArtifact == nil {
 			break
@@ -5406,7 +5406,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ShareArtifact(childComplexity, args["organizationId"].(string), args["id"].(string), args["principalId"].(string), args["role"].(ArtifactRole)), true
+		return e.ComplexityRoot.Mutation.ShareArtifact(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string), args["role"].(ArtifactRole)), true
 	case "Mutation.shareMyArtifacts":
 		if e.ComplexityRoot.Mutation.ShareMyArtifacts == nil {
 			break
@@ -5417,7 +5417,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.ShareMyArtifacts(childComplexity, args["principalId"].(string), args["role"].(ArtifactRole)), true
+		return e.ComplexityRoot.Mutation.ShareMyArtifacts(childComplexity, args["principalID"].(string), args["role"].(ArtifactRole)), true
 	case "Mutation.startChatThread":
 		if e.ComplexityRoot.Mutation.StartChatThread == nil {
 			break
@@ -5428,7 +5428,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.StartChatThread(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["input"].(ChatThreadInput)), true
+		return e.ComplexityRoot.Mutation.StartChatThread(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["input"].(ChatThreadInput)), true
 	case "Mutation.startConversationThread":
 		if e.ComplexityRoot.Mutation.StartConversationThread == nil {
 			break
@@ -5450,7 +5450,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.StartDelivery(childComplexity, args["repositoryId"].(string), args["number"].(int)), true
+		return e.ComplexityRoot.Mutation.StartDelivery(childComplexity, args["repositoryID"].(string), args["number"].(int)), true
 	case "Mutation.startIssueChatThread":
 		if e.ComplexityRoot.Mutation.StartIssueChatThread == nil {
 			break
@@ -5461,7 +5461,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.StartIssueChatThread(childComplexity, args["organizationId"].(string), args["number"].(int), args["input"].(ChatThreadInput)), true
+		return e.ComplexityRoot.Mutation.StartIssueChatThread(childComplexity, args["organizationID"].(string), args["number"].(int), args["input"].(ChatThreadInput)), true
 	case "Mutation.startRun":
 		if e.ComplexityRoot.Mutation.StartRun == nil {
 			break
@@ -5472,7 +5472,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.StartRun(childComplexity, args["repositoryId"].(string), args["number"].(int)), true
+		return e.ComplexityRoot.Mutation.StartRun(childComplexity, args["repositoryID"].(string), args["number"].(int)), true
 	case "Mutation.submitReview":
 		if e.ComplexityRoot.Mutation.SubmitReview == nil {
 			break
@@ -5483,7 +5483,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.SubmitReview(childComplexity, args["repositoryId"].(string), args["sha"].(string), args["input"].(ReviewInput)), true
+		return e.ComplexityRoot.Mutation.SubmitReview(childComplexity, args["repositoryID"].(string), args["sha"].(string), args["input"].(ReviewInput)), true
 	case "Mutation.unlinkBranch":
 		if e.ComplexityRoot.Mutation.UnlinkBranch == nil {
 			break
@@ -5494,7 +5494,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UnlinkBranch(childComplexity, args["organizationId"].(string), args["repositoryId"].(string), args["branch"].(string)), true
+		return e.ComplexityRoot.Mutation.UnlinkBranch(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["branch"].(string)), true
 	case "Mutation.unshareArtifact":
 		if e.ComplexityRoot.Mutation.UnshareArtifact == nil {
 			break
@@ -5505,7 +5505,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UnshareArtifact(childComplexity, args["organizationId"].(string), args["id"].(string), args["principalId"].(string)), true
+		return e.ComplexityRoot.Mutation.UnshareArtifact(childComplexity, args["organizationID"].(string), args["id"].(string), args["principalID"].(string)), true
 	case "Mutation.unshareMyArtifacts":
 		if e.ComplexityRoot.Mutation.UnshareMyArtifacts == nil {
 			break
@@ -5516,7 +5516,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UnshareMyArtifacts(childComplexity, args["principalId"].(string)), true
+		return e.ComplexityRoot.Mutation.UnshareMyArtifacts(childComplexity, args["principalID"].(string)), true
 	case "Mutation.updateAgent":
 		if e.ComplexityRoot.Mutation.UpdateAgent == nil {
 			break
@@ -5527,7 +5527,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateAgent(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(AgentPatch), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.UpdateAgent(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(AgentPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.updateArtifact":
 		if e.ComplexityRoot.Mutation.UpdateArtifact == nil {
 			break
@@ -5538,7 +5538,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateArtifact(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(ArtifactPatch), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.UpdateArtifact(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(ArtifactPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.updateIssue":
 		if e.ComplexityRoot.Mutation.UpdateIssue == nil {
 			break
@@ -5549,7 +5549,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateIssue(childComplexity, args["organizationId"].(string), args["number"].(int), args["input"].(IssuePatch), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.UpdateIssue(childComplexity, args["organizationID"].(string), args["number"].(int), args["input"].(IssuePatch), args["expectedVersion"].(*int)), true
 	case "Mutation.updateLabel":
 		if e.ComplexityRoot.Mutation.UpdateLabel == nil {
 			break
@@ -5560,7 +5560,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateLabel(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(LabelPatch), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.UpdateLabel(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(LabelPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.updateOrganization":
 		if e.ComplexityRoot.Mutation.UpdateOrganization == nil {
 			break
@@ -5604,7 +5604,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateRole(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(RoleInput)), true
+		return e.ComplexityRoot.Mutation.UpdateRole(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(RoleInput)), true
 	case "Mutation.updateSecret":
 		if e.ComplexityRoot.Mutation.UpdateSecret == nil {
 			break
@@ -5615,7 +5615,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateSecret(childComplexity, args["organizationId"].(string), args["id"].(string), args["input"].(SecretChange), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.UpdateSecret(childComplexity, args["organizationID"].(string), args["id"].(string), args["input"].(SecretChange), args["expectedVersion"].(*int)), true
 	case "Mutation.updateViewedFiles":
 		if e.ComplexityRoot.Mutation.UpdateViewedFiles == nil {
 			break
@@ -5626,7 +5626,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.UpdateViewedFiles(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["files"].([]*ViewedFileInput), args["expectedETag"].(*string)), true
+		return e.ComplexityRoot.Mutation.UpdateViewedFiles(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["files"].([]*ViewedFileInput), args["expectedETag"].(*string)), true
 
 	case "MyTask.agentEmail":
 		if e.ComplexityRoot.MyTask.AgentEmail == nil {
@@ -5671,7 +5671,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.MyTask.Task(childComplexity), true
 
-	case "MyTaskConversation.agentId":
+	case "MyTaskConversation.agentID":
 		if e.ComplexityRoot.MyTaskConversation.AgentID == nil {
 			break
 		}
@@ -5745,7 +5745,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.Artifacts(childComplexity, args["kind"].(*ArtifactKind), args["repositoryId"].(*string), args["mine"].(*bool)), true
+		return e.ComplexityRoot.Organization.Artifacts(childComplexity, args["kind"].(*ArtifactKind), args["repositoryID"].(*string), args["mine"].(*bool)), true
 	case "Organization.attention":
 		if e.ComplexityRoot.Organization.Attention == nil {
 			break
@@ -5833,7 +5833,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.Members(childComplexity), true
-	case "Organization.membershipRoleId":
+	case "Organization.membershipRoleID":
 		if e.ComplexityRoot.Organization.MembershipRoleID == nil {
 			break
 		}
@@ -5941,7 +5941,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Organization.Tasks(childComplexity, args["agent"].(*string), args["states"].([]TaskState), args["repositoryId"].(*string), args["first"].(int), args["after"].(*string)), true
+		return e.ComplexityRoot.Organization.Tasks(childComplexity, args["agent"].(*string), args["states"].([]TaskState), args["repositoryID"].(*string), args["first"].(int), args["after"].(*string)), true
 	case "Organization.usage":
 		if e.ComplexityRoot.Organization.Usage == nil {
 			break
@@ -6681,7 +6681,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.ObjectFormat(childComplexity), true
-	case "Repository.organizationId":
+	case "Repository.organizationID":
 		if e.ComplexityRoot.Repository.OrganizationID == nil {
 			break
 		}
@@ -6825,7 +6825,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RepositoryAccess.Kind(childComplexity), true
-	case "RepositoryAccess.principalId":
+	case "RepositoryAccess.principalID":
 		if e.ComplexityRoot.RepositoryAccess.PrincipalID == nil {
 			break
 		}
@@ -6981,7 +6981,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Role.Name(childComplexity), true
-	case "Role.organizationId":
+	case "Role.organizationID":
 		if e.ComplexityRoot.Role.OrganizationID == nil {
 			break
 		}
@@ -7324,13 +7324,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Secret.Name(childComplexity), true
-	case "Secret.organizationId":
+	case "Secret.organizationID":
 		if e.ComplexityRoot.Secret.OrganizationID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Secret.OrganizationID(childComplexity), true
-	case "Secret.repositoryId":
+	case "Secret.repositoryID":
 		if e.ComplexityRoot.Secret.RepositoryID == nil {
 			break
 		}
@@ -7408,7 +7408,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Subscription.ChatUpdates(childComplexity, args["repositoryId"].(string), args["branch"].(string), args["updatesCursor"].(string)), true
+		return e.ComplexityRoot.Subscription.ChatUpdates(childComplexity, args["repositoryID"].(string), args["branch"].(string), args["updatesCursor"].(string)), true
 	case "Subscription.conversationUpdates":
 		if e.ComplexityRoot.Subscription.ConversationUpdates == nil {
 			break
@@ -7430,7 +7430,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Subscription.IssueChatUpdates(childComplexity, args["organizationId"].(string), args["number"].(int), args["updatesCursor"].(string)), true
+		return e.ComplexityRoot.Subscription.IssueChatUpdates(childComplexity, args["organizationID"].(string), args["number"].(int), args["updatesCursor"].(string)), true
 	case "Subscription.organizations":
 		if e.ComplexityRoot.Subscription.Organizations == nil {
 			break
@@ -7469,7 +7469,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Branch(childComplexity), true
-	case "Task.branchId":
+	case "Task.branchID":
 		if e.ComplexityRoot.Task.BranchID == nil {
 			break
 		}
@@ -7529,7 +7529,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Number(childComplexity), true
-	case "Task.organizationId":
+	case "Task.organizationID":
 		if e.ComplexityRoot.Task.OrganizationID == nil {
 			break
 		}
@@ -7553,7 +7553,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Reason(childComplexity), true
-	case "Task.repositoryId":
+	case "Task.repositoryID":
 		if e.ComplexityRoot.Task.RepositoryID == nil {
 			break
 		}
@@ -7958,12 +7958,12 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 	ec := newExecutionContext(opCtx, e, make(chan graphql.DeferredResult))
 	inputUnmarshalers := func() *graphql.InputUnmarshalerIndex {
 		return graphql.NewInputUnmarshalerIndex(
+			graphql.NewInputUnmarshaler("APIKeyInput", ec.unmarshalInputAPIKeyInput),
 			graphql.NewInputUnmarshaler("AgentGrantInput", ec.unmarshalInputAgentGrantInput),
 			graphql.NewInputUnmarshaler("AgentInput", ec.unmarshalInputAgentInput),
 			graphql.NewInputUnmarshaler("AgentPatch", ec.unmarshalInputAgentPatch),
 			graphql.NewInputUnmarshaler("AgentSecretInput", ec.unmarshalInputAgentSecretInput),
 			graphql.NewInputUnmarshaler("AnnotationInput", ec.unmarshalInputAnnotationInput),
-			graphql.NewInputUnmarshaler("ApiKeyInput", ec.unmarshalInputApiKeyInput),
 			graphql.NewInputUnmarshaler("ArtifactPatch", ec.unmarshalInputArtifactPatch),
 			graphql.NewInputUnmarshaler("ChatAnchorInput", ec.unmarshalInputChatAnchorInput),
 			graphql.NewInputUnmarshaler("ChatMessageInput", ec.unmarshalInputChatMessageInput),
@@ -8095,8 +8095,8 @@ extend type Organization {
   agents: [Agent!]!
   "One of the organization's agents by ID: null unless it is there; takes org.read."
   agent(id: ID!): Agent
-  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryId when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
-  tasks(agent: ID, states: [TaskState!], repositoryId: ID, first: Int! = 30, after: String): TaskPage!
+  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryID when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  tasks(agent: ID, states: [TaskState!], repositoryID: ID, first: Int! = 30, after: String): TaskPage!
   "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read; takes org.read."
   task(number: Int!): Task
   "The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization."
@@ -8166,7 +8166,7 @@ type ModelProvider {
   "The provider's name, as the installation knows it."
   name: String!
   "The organization's secret that holds its API key; null once that secret is deleted."
-  secretId: ID
+  secretID: ID
   "That secret's name, shown to a viewer holding secrets.manage at the organization; null otherwise."
   secretName: String
   "Whether it lost its secret, so that the tasks of agents on it can't run until an admin names another."
@@ -8203,7 +8203,7 @@ type Model {
 "A secret an agent's tasks receive, in the environment variable name."
 type AgentSecret {
   name: String!
-  secretId: ID!
+  secretID: ID!
 }
 
 "One of an organization's agents, a principal it owns that takes tasks, with the roles it holds."
@@ -8235,7 +8235,7 @@ type Agent {
   "The secrets its tasks receive, by the environment variables they go in."
   secrets: [AgentSecret!]!
   "The repository whose main /cobranch.yaml declares it, which the API changes nothing of; null for the organization's own."
-  repositoryId: ID
+  repositoryID: ID
   "That repository's slug; null for the organization's own."
   repositorySlug: String
   "What a repository's agent declares it may do on its repository, sorted; null for the organization's own, whose grants say."
@@ -8248,10 +8248,10 @@ type Agent {
 
 "A role an agent holds, at its organization or, with a repository, on that repository."
 type AgentGrant {
-  roleId: ID!
+  roleID: ID!
   roleName: String!
   "The repository it holds the role on; null at the organization."
-  repositoryId: ID
+  repositoryID: ID
   repositorySlug: String
 }
 
@@ -8276,7 +8276,7 @@ type TaskPage {
 type Task {
   id: ID!
   "The organization whose agent it is."
-  organizationId: ID!
+  organizationID: ID!
   "Counts the organization's tasks from 1."
   number: Int!
   agent: PrincipalRef!
@@ -8290,10 +8290,10 @@ type Task {
   "Its instructions, in Markdown."
   instructions: String!
   "The repository it works in; null for none."
-  repositoryId: ID
+  repositoryID: ID
   repositorySlug: String
   "The branch of that repository it works on; null for none."
-  branchId: ID
+  branchID: ID
   branch: String
   "The thread of the chat it talks in, its branch's, its issue's or a private conversation; null for none."
   threadID: ID
@@ -8342,10 +8342,10 @@ type MyTask {
   conversation: MyTaskConversation
 }
 
-"The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names."
+"The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names."
 type MyTaskConversation {
   repositorySlug: String
-  agentId: ID
+  agentID: ID
 }
 
 "What a transcript entry records: INPUT, what the task began with or a message a person sent it since; TURN, a turn of the agent's model with the tool calls it asked for; RESULT, a tool's result; STATE, a change of the task's state."
@@ -8379,8 +8379,8 @@ extend type Query {
 
 "A role a new agent starts with, at the organization or, with a repository, on that repository."
 input AgentGrantInput {
-  roleId: ID!
-  repositoryId: ID
+  roleID: ID!
+  repositoryID: ID
 }
 
 "A new agent."
@@ -8441,52 +8441,52 @@ type TaskSpend {
 "A secret an agent's tasks receive: the environment variable it goes in, other than those the harness sets itself (PATH, HOME and those starting COBRANCH_, GIT_ or LD_), and one of the organization's secrets or its repositories'."
 input AgentSecretInput {
   name: String!
-  secretId: ID!
+  secretID: ID!
 }
 
 "A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a thread of that branch's chat."
 input TaskInput {
-  agentId: ID!
+  agentID: ID!
   "1 to 200 characters."
   title: String!
   "At most 20000 characters of Markdown."
   instructions: String
-  repositoryId: ID
-  branchId: ID
-  "The branch's name, without refs/heads/, when branchId doesn't name it."
+  repositoryID: ID
+  branchID: ID
+  "The branch's name, without refs/heads/, when branchID doesn't name it."
   branch: String
   threadID: ID
 }
 
 extend type Mutation {
   "Makes an agent of the organization, a principal it owns, with its first grants; takes agents.create, and every permission of each grant where it applies. An agent makes no agents. A name another of the organization's own agents has, in any case, is refused (CONFLICT, agent.name_taken); a repository's agent may share it."
-  createAgent(organizationId: ID!, input: AgentInput!): Agent!
+  createAgent(organizationID: ID!, input: AgentInput!): Agent!
   "Changes an agent's name, description, standing instructions or cap; takes being its creator, or org.principals.manage, and changing its cap takes a person holding org.principals.manage (FORBIDDEN otherwise). A repository's agent changes only in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  updateAgent(organizationId: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
+  updateAgent(organizationID: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
   "Deletes an agent with its grants and tasks, and answers true; takes org.principals.manage and every permission of the roles it holds where they apply. A built-in agent is refused (CONFLICT, agent.built_in), and so is a repository's, which its main /cobranch.yaml retires (CONFLICT, agent.declared); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  deleteAgent(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteAgent(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Puts an agent on one of the organization's models, or on none with neither given; takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model it hasn't (BAD_USER_INPUT, agent.model_invalid), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
-  setAgentModel(organizationId: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
+  setAgentModel(organizationID: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
   "Names the secrets an agent's tasks receive, at most 50, in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent names its secrets in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, an agent at another version is refused (CONFLICT, precondition.failed)."
-  setAgentSecrets(organizationId: ID!, id: ID!, secrets: [AgentSecretInput!]!, expectedVersion: Int): Agent!
+  setAgentSecrets(organizationID: ID!, id: ID!, secrets: [AgentSecretInput!]!, expectedVersion: Int): Agent!
   "Names the container image an agent's tasks run in, such as ghcr.io/acme/tools:1.4, or the installation's with an empty one; takes org.principals.manage, and a person. The image needs sh and git, and is pulled with the installation's image pull secrets. One that isn't a reference is refused (BAD_USER_INPUT, agent.image_invalid), and so is a repository's agent, which names its image in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
-  setAgentImage(organizationId: ID!, id: ID!, image: String!, expectedVersion: Int): Agent!
+  setAgentImage(organizationID: ID!, id: ID!, image: String!, expectedVersion: Int): Agent!
   "Adds a provider the installation knows to the organization, with the organization's own secret that holds its API key, or names another secret for the one it has, and answers it; takes org.manage. A provider the installation doesn't know is refused (NOT_FOUND, model_provider.not_found), and a secret that isn't the organization's own (BAD_USER_INPUT, model_provider.secret_invalid). expectedVersion 0 only adds it, and another only changes it at that version (CONFLICT, precondition.failed)."
-  setModelProvider(organizationId: ID!, provider: String!, secretId: ID!, expectedVersion: Int): ModelProvider!
+  setModelProvider(organizationID: ID!, provider: String!, secretID: ID!, expectedVersion: Int): ModelProvider!
   "Removes a provider from the organization, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model_provider.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  removeModelProvider(organizationId: ID!, provider: String!, expectedVersion: Int): Boolean!
+  removeModelProvider(organizationID: ID!, provider: String!, expectedVersion: Int): Boolean!
   "Adds a model of a provider the organization added to its models, with what it costs, or changes one of them, and answers it; takes org.manage. Making it the default, which a new agent starts on, makes the one before it no longer so. A provider the organization hasn't added is refused (BAD_USER_INPUT, model.provider_invalid), and a price past 10000 (BAD_USER_INPUT, model.price_invalid). expectedVersion 0 only adds it, and another only changes it at that version (CONFLICT, precondition.failed)."
-  setModel(organizationId: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
+  setModel(organizationID: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
   "Removes one of the organization's models, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  removeModel(organizationId: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean!
+  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean!
   "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
   recordTaskSpend(input: TaskUsageInput!): TaskSpend!
   "Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (BAD_USER_INPUT, agent.elsewhere), and a retired one takes none (BAD_USER_INPUT, agent.retired)."
-  assignTask(organizationId: ID!, input: TaskInput!): Task!
+  assignTask(organizationID: ID!, input: TaskInput!): Task!
   "Cancels one of the organization's tasks that hasn't ended, and answers it as it now is; takes being its assigner, or org.principals.manage. A task that has ended is refused (CONFLICT, task.ended); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  cancelTask(organizationId: ID!, number: Int!, expectedVersion: Int): Task!
+  cancelTask(organizationID: ID!, number: Int!, expectedVersion: Int): Task!
   "Appends the next entry to the transcript of one of the organization's tasks; only the task's own token appends (FORBIDDEN otherwise), while the task hasn't ended (CONFLICT, task.ended). An entry already numbered seq answers unchanged, so a harness that repeats an append records it once; a number past the next is refused (BAD_USER_INPUT, transcript.seq_invalid). A state entry moves the task too: a running task to waiting and back, one that runs or waits to succeeded or failed; another move is refused (CONFLICT, task.transition_invalid)."
-  appendTranscriptEntry(organizationId: ID!, number: Int!, input: TranscriptEntryInput!): TranscriptEntry!
+  appendTranscriptEntry(organizationID: ID!, number: Int!, input: TranscriptEntryInput!): TranscriptEntry!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/artifacts.graphqls", Input: `# The documents, diagrams, reports and pages that agents write when asked: each the person's who asked for it, attached
@@ -8497,8 +8497,8 @@ extend type Mutation {
 extend type Organization {
   "One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read."
   artifact(id: ID!): Artifact
-  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryId, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
-  artifacts(kind: ArtifactKind, repositoryId: ID, mine: Boolean): [Artifact!]!
+  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
+  artifacts(kind: ArtifactKind, repositoryID: ID, mine: Boolean): [Artifact!]!
 }
 
 extend type Repository {
@@ -8512,22 +8512,22 @@ extend type User {
 }
 
 extend type Mutation {
-  "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryId; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
-  createArtifact(organizationId: ID!, repositoryId: ID, input: NewArtifact!): Artifact!
+  "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryID; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
+  createArtifact(organizationID: ID!, repositoryID: ID, input: NewArtifact!): Artifact!
   "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
-  updateArtifact(organizationId: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
+  updateArtifact(organizationID: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
   "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
-  addArtifactVersion(organizationId: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
+  addArtifactVersion(organizationID: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
   "Deletes an artifact, its versions and every grant on it, and answers true; takes artifacts.manage on it. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
-  deleteArtifact(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteArtifact(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Gives one of the organization's members, API keys or agents a role on an artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives."
-  shareArtifact(organizationId: ID!, id: ID!, principalId: ID!, role: ArtifactRole!): Boolean!
+  shareArtifact(organizationID: ID!, id: ID!, principalID: ID!, role: ArtifactRole!): Boolean!
   "Takes every role a principal holds on an artifact itself; takes artifacts.manage on it and every permission those roles give. Grants on its repository and at its organization, and its audiences, still reach it."
-  unshareArtifact(organizationId: ID!, id: ID!, principalId: ID!): Boolean!
+  unshareArtifact(organizationID: ID!, id: ID!, principalID: ID!): Boolean!
   "Gives a member of one of the viewer's organizations, or an agent of one, LISTER or VIEWER on the viewer, in place of any role it held there: it then lists, or reads, every artifact the viewer owns in each organization both belong to. Only from a session, never from a token or an API key."
-  shareMyArtifacts(principalId: ID!, role: ArtifactRole!): Boolean!
+  shareMyArtifacts(principalID: ID!, role: ArtifactRole!): Boolean!
   "Takes every role a principal holds on the viewer; only from a session, never from a token or an API key."
-  unshareMyArtifacts(principalId: ID!): Boolean!
+  unshareMyArtifacts(principalID: ID!): Boolean!
 }
 
 "What an artifact is for, which picks its icon and its filter, never its format."
@@ -8560,10 +8560,10 @@ enum ArtifactRole {
   LISTER
 }
 
-"A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationId, title, kind, owner and permissions, the rest null."
+"A document, a diagram, a report or a page, the person's who asked for it, attached to a repository or to none, as its readers see it. One a list shows to a viewer who may list it but not read it has only its id, organizationID, title, kind, owner and permissions, the rest null."
 type Artifact {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   "The repository it is attached to; null for none."
   repository: ArtifactRepository
   "Whose it is: the person who asked for it, or the agent of a task Cobranch started; null once they are gone."
@@ -8622,7 +8622,7 @@ type ArtifactPrincipal {
 "A version of an artifact, which never changes."
 type ArtifactVersion {
   id: ID!
-  artifactId: ID!
+  artifactID: ID!
   "From 1, in the order they were added."
   number: Int!
   "text/markdown, image/svg+xml or text/html."
@@ -8651,7 +8651,7 @@ type ArtifactAccess {
 
 "A role a principal holds on an artifact itself, or on a person."
 type ArtifactGrant {
-  principalId: ID!
+  principalID: ID!
   "user, api_key or agent."
   kind: String!
   displayName: String!
@@ -8728,7 +8728,7 @@ type ChatThread {
   "Whether the branch has moved on from the commit its anchor names, or for a review's comment from the commit the review reviewed, whose diff it may anchor at its base; false without an anchor."
   outdated: Boolean!
   "The review the thread is a comment of, which opened it; null for a thread started in the chat, and once its review is gone."
-  reviewId: ID
+  reviewID: ID
   "Who started it; null once they are gone."
   startedBy: PrincipalRef
   createdAt: Time!
@@ -8772,11 +8772,11 @@ type ChatMessage {
   "Who deleted it; null while it is there, and once they are gone."
   deletedBy: PrincipalRef
   "The task of the agent that posted it; null for a person's message, and once the task is deleted."
-  taskId: ID
+  taskID: ID
   "That task's number in its organization."
   taskNumber: Int
   "The task it asked an agent for; null for a message that asked nobody, and once the task is deleted."
-  askedTaskId: ID
+  askedTaskID: ID
   "That task's number in its organization."
   askedTaskNumber: Int
   "The agent it asked."
@@ -8837,7 +8837,7 @@ input ChatThreadInput {
   "One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent."
   askedAgentID: ID
   "An artifact of the organization that the poster reads, which its first message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid)."
-  artifactId: ID
+  artifactID: ID
 }
 
 "A message to post."
@@ -8849,25 +8849,25 @@ input ChatMessageInput {
   "One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused (BAD_USER_INPUT, ask.busy) while another task talks in the thread, which reads what is posted there."
   askedAgentID: ID
   "An artifact of the organization that the poster reads, which the message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid)."
-  artifactId: ID
+  artifactID: ID
 }
 
 extend type Mutation {
   "Starts a thread on the chat of one of the repository's live branches for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. A deleted branch's chat is refused (CONFLICT, branch.deleted), as is every change to it. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
-  startChatThread(repositoryId: ID!, branch: String!, input: ChatThreadInput!): ChatThread!
+  startChatThread(repositoryID: ID!, branch: String!, input: ChatThreadInput!): ChatThread!
   "Posts a message to one of the threads of a branch's chat for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
-  postChatMessage(repositoryId: ID!, branch: String!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
+  postChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
   "Changes the body of one of the viewer's messages; takes messages.post, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  editChatMessage(repositoryId: ID!, branch: String!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
+  editChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes messages.post for the viewer's own and messages.moderate for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  deleteChatMessage(repositoryId: ID!, branch: String!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
+  deleteChatMessage(repositoryID: ID!, branch: String!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
   "Resolves one of the threads of a branch's chat, or opens it again when resolved is false, and answers it; takes messages.post for a thread the viewer started and messages.moderate for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  resolveChatThread(repositoryId: ID!, branch: String!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
+  resolveChatThread(repositoryID: ID!, branch: String!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 type Subscription {
   "The changes to the chat of one of the repository's branches after cursor updatesCursor, the live one or else the one of that name deleted last, which has none, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
-  chatUpdates(repositoryId: ID!, branch: String!, updatesCursor: String!): ChatUpdate!
+  chatUpdates(repositoryID: ID!, branch: String!, updatesCursor: String!): ChatUpdate!
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
@@ -8879,20 +8879,20 @@ extend type Issue {
 
 extend type Mutation {
   "Starts a thread on the chat of one of the organization's issues, its comments, for the viewer, with its first message; takes issues.write. An issue's threads point at no file (BAD_USER_INPUT, anchor.not_allowed). Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread is refused (CONFLICT, chat.id_taken)."
-  startIssueChatThread(organizationId: ID!, number: Int!, input: ChatThreadInput!): ChatThread!
+  startIssueChatThread(organizationID: ID!, number: Int!, input: ChatThreadInput!): ChatThread!
   "Posts a message to one of the threads of an issue's chat for the viewer; takes issues.write. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message is refused (CONFLICT, chat.id_taken)."
-  postIssueChatMessage(organizationId: ID!, number: Int!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
+  postIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, input: ChatMessageInput!): ChatMessage!
   "Changes the body of one of the viewer's messages on an issue; takes issues.write, and only a message's author edits it. A deleted message is refused (CONFLICT, message.deleted); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  editIssueChatMessage(organizationId: ID!, number: Int!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
+  editIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, body: String!, expectedVersion: Int): ChatMessage!
   "Deletes a message on an issue, which empties it and keeps its place in its thread, marked with who deleted it, and answers true; takes issues.write for the viewer's own and issues.manage for another's. With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  deleteIssueChatMessage(organizationId: ID!, number: Int!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
+  deleteIssueChatMessage(organizationID: ID!, number: Int!, threadID: ID!, messageID: ID!, expectedVersion: Int): Boolean!
   "Resolves one of the threads of an issue's chat, or opens it again when resolved is false, and answers it; takes issues.write for a thread the viewer started and issues.manage for another's. A thread already so is answered as it is; with expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  resolveIssueChatThread(organizationId: ID!, number: Int!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
+  resolveIssueChatThread(organizationID: ID!, number: Int!, threadID: ID!, resolved: Boolean!, expectedVersion: Int): ChatThread!
 }
 
 extend type Subscription {
   "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, checked at every read, and ends once the viewer no longer reads the organization's issues or the issue is deleted. Over WebSocket (graphql-transport-ws)."
-  issueChatUpdates(organizationId: ID!, number: Int!, updatesCursor: String!): ChatUpdate!
+  issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/code.graphqls", Input: `# A repository's code as pushes recorded it: its branches, its history and its commits
@@ -9199,19 +9199,19 @@ type DiffLine {
 
 extend type Mutation {
   "Sets an annotation on one of the repository's commits for the viewer, or changes the one the viewer set there before, and answers it as it now is; takes annotations.write. An annotation of that name that another principal set is refused (CONFLICT, annotation.taken), naming them, until it is deleted. With expectedVersion, an annotation at another version, or none, is refused (CONFLICT, precondition.failed)."
-  setAnnotation(repositoryId: ID!, sha: String!, name: String!, input: AnnotationInput!, expectedVersion: Int): Annotation!
+  setAnnotation(repositoryID: ID!, sha: String!, name: String!, input: AnnotationInput!, expectedVersion: Int): Annotation!
   "Deletes an annotation from one of the repository's commits, which frees its name there, and answers true; takes annotations.write for the viewer's own, and annotations.delete_any for another principal's. With expectedVersion, an annotation at another version, or none, is refused (CONFLICT, precondition.failed)."
-  deleteAnnotation(repositoryId: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
+  deleteAnnotation(repositoryID: ID!, sha: String!, name: String!, expectedVersion: Int): Boolean!
   "Merges one of the repository's branches into its base, main, for the viewer, and answers once Cobranch has recorded the merge as a push of main, which makes the branch MERGED once the push worker processes it; takes repo.merge for a READY branch, and repo.bypass for one that isn't, which also passes main's merge requirements. A head the branch has moved from, or a branch or a main that moved while Cobranch built the merge, is refused (CONFLICT, branch.moved); so are a branch with nothing to merge, one that isn't READY, a fast-forward of one behind main, a merge commit of one that conflicts with main and a push the merge requirements refuse, each with a reason of its own. It builds the merge on the Git server: an installation without one answers UNAVAILABLE."
-  mergeBranch(repositoryId: ID!, branch: String!, input: MergeInput): MergeResult!
+  mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
   "Deletes one of the repository's branches for the viewer, and answers true once Cobranch has recorded the deletion as a push that deletes its ref, as git push --delete does: the branch leaves branches, and its commits, their annotations and its merge stay; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the deletion, is refused (CONFLICT, branch.moved); without it, the branch is deleted wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never deleted (CONFLICT, branch.default), and a push the deletion breaks a rule of is refused (CONFLICT, branch.refused). It records the deletion on the Git server: an installation without one answers UNAVAILABLE."
-  deleteBranch(repositoryId: ID!, branch: String!, expectedHead: String): Boolean!
+  deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean!
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.deleted)."
-  submitReview(repositoryId: ID!, sha: String!, input: ReviewInput!): Review!
+  submitReview(repositoryID: ID!, sha: String!, input: ReviewInput!): Review!
   "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
-  requestReview(repositoryId: ID!, branch: String!): AIReview!
+  requestReview(repositoryID: ID!, branch: String!): AIReview!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedETag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
-  updateViewedFiles(repositoryId: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
+  updateViewedFiles(repositoryID: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
 }
 
 "The review a principal submits."
@@ -9681,11 +9681,11 @@ extend type Agent {
 
 "Which of the viewer's own conversations a change or a subscription names: the one about the organization, about one of its repositories, or with one of its agents; naming both a repository and an agent is refused (BAD_USER_INPUT, conversation.invalid)."
 input ConversationScope {
-  organizationId: ID!
+  organizationID: ID!
   "The repository it is about; null for the organization's or an agent's."
-  repositoryId: ID
+  repositoryID: ID
   "The agent it is with, by its principal ID; null for the organization's or a repository's."
-  agentId: ID
+  agentID: ID
 }
 
 extend type Mutation {
@@ -9728,13 +9728,13 @@ extend type Branch {
 
 extend type Mutation {
   "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
-  redeliver(repositoryId: ID!, environmentID: ID!): Delivery!
+  redeliver(repositoryID: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
-  pauseEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
+  pauseEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
-  resumeEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
+  resumeEnvironment(repositoryID: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
-  startDelivery(repositoryId: ID!, number: Int!): Delivery!
+  startDelivery(repositoryID: ID!, number: Int!): Delivery!
 }
 
 "A target of the repository and one of its live branches, delivered to the target's cluster in a namespace of its own. Its sync and health are as the controller last read them."
@@ -9935,11 +9935,11 @@ input IssueFilter {
   "The states it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW)."
   states: [IssueState!]
   "Those assigned to one principal, by ID, or to nobody, for none."
-  assigneeId: ID
+  assigneeID: ID
   "Those about one repository, by ID, or about none, for none."
-  repositoryId: ID
+  repositoryID: ID
   "Those that carry every one of these labels, by ID, at most 20."
-  labelIds: [ID!]
+  labelIDs: [ID!]
   "Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42."
   text: String
 }
@@ -9962,7 +9962,7 @@ type IssueCounts {
 
 "The live branch linked to an issue last: its repository, by ID and slug, and its name."
 type IssueLiveBranch {
-  repositoryId: ID!
+  repositoryID: ID!
   repositorySlug: String!
   name: String!
 }
@@ -9995,7 +9995,7 @@ enum IssuePriority {
 "A piece of an organization's work, named by its organization's issue key and its number."
 type Issue {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   "Its number in its organization, from 1, never given to another."
   number: Int!
   "Its organization's issue key and its number, such as ACME-42; a changed key renames it."
@@ -10004,7 +10004,7 @@ type Issue {
   "Markdown."
   description: String!
   "The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description."
-  descriptionHtml: String
+  descriptionHTML: String
   state: IssueState!
   priority: IssuePriority!
   "Who works on it; null for nobody, or once they are gone."
@@ -10183,11 +10183,11 @@ input IssueInput {
   "NONE when left out."
   priority: IssuePriority
   "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
-  assigneeId: ID
+  assigneeID: ID
   "One of the organization's repositories, which the viewer reads."
-  repositoryId: ID
+  repositoryID: ID
   "The organization's labels it carries, at most 20."
-  labelIds: [ID!]
+  labelIDs: [ID!]
 }
 
 "What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
@@ -10197,11 +10197,11 @@ input IssuePatch {
   state: IssueState
   priority: IssuePriority
   "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
-  assigneeId: ID
+  assigneeID: ID
   "One of the organization's repositories, which the viewer reads, or null for none."
-  repositoryId: ID
+  repositoryID: ID
   "The organization's labels it carries from now on, at most 20, in place of those it did; empty for none."
-  labelIds: [ID!]
+  labelIDs: [ID!]
 }
 
 extend input OrganizationSettings {
@@ -10211,21 +10211,21 @@ extend input OrganizationSettings {
 
 extend type Mutation {
   "Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
-  createIssue(organizationId: ID!, input: IssueInput!): Issue!
+  createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
-  updateIssue(organizationId: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
+  updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
-  deleteIssue(organizationId: ID!, number: Int!, expectedVersion: Int): Boolean!
+  deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
   "Links one of the organization's repository's live branches to one of its issues by hand, in place of any issue it works on, for the viewer, and answers the link; takes issues.write, and repo.read. An issue in BACKLOG or TODO moves to IN_PROGRESS. main works on no issue (BAD_USER_INPUT, branch.default), as for an issue the organization doesn't have (issue.invalid)."
-  linkBranch(organizationId: ID!, repositoryId: ID!, branch: String!, number: Int!): BranchIssue!
+  linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
-  createLabel(organizationId: ID!, input: LabelInput!): Label!
+  createLabel(organizationID: ID!, input: LabelInput!): Label!
   "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
-  updateLabel(organizationId: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
+  updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
   "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
-  deleteLabel(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Unlinks one of the organization's repository's live branches from its issue by hand, for the viewer, so its name never links it again, and answers true; takes issues.write, and repo.read."
-  unlinkBranch(organizationId: ID!, repositoryId: ID!, branch: String!): Boolean!
+  unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!): Boolean!
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/jobs.graphqls", Input: `# A repository's runs of the jobs its /cobranch.yaml declares, each at a commit for the event that queued it, and what
@@ -10247,15 +10247,15 @@ extend type Repository {
 
 extend type Mutation {
   "Cancels one of the repository's runs that hasn't ended, for the viewer, and answers it as it now is: its job's annotation on its commit fails, naming them; takes jobs.run. A run that has ended is refused (CONFLICT, run.ended)."
-  cancelRun(repositoryId: ID!, number: Int!): Run!
+  cancelRun(repositoryID: ID!, number: Int!): Run!
   "Queues one of the repository's runs that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes jobs.run. A run that doesn't wait is refused (CONFLICT, run.not_waiting)."
-  startRun(repositoryId: ID!, number: Int!): Run!
+  startRun(repositoryID: ID!, number: Int!): Run!
   "Runs one of the repository's ended runs again, for the viewer, as the next attempt of its definition at its commit and ref, and answers the new run; takes jobs.run. It supersedes nothing. A run that hasn't ended, or another run of its job at its commit that hasn't, is refused (CONFLICT, run.active)."
-  rerunRun(repositoryId: ID!, number: Int!): Run!
+  rerunRun(repositoryID: ID!, number: Int!): Run!
   "Starts a job that a branch's head declares with a manual trigger, at that head, for the viewer, and answers its run; takes jobs.run. A job without a manual trigger is refused (CONFLICT, job.not_manual), and one whose run at the head hasn't ended (CONFLICT, run.active)."
-  runJob(repositoryId: ID!, branch: String!, job: String!): Run!
+  runJob(repositoryID: ID!, branch: String!, job: String!): Run!
   "Posts an event to a repository for the viewer, which runs the default branch's jobs that follow its name at the head of the branch it names, the default branch when null, and answers the runs it queued; takes jobs.run. Its name is written as an annotation's, and data is any JSON of at most 64 KiB, which its runs read as event.json's data."
-  postEvent(repositoryId: ID!, name: String!, branch: String, data: Any): [Run!]!
+  postEvent(repositoryID: ID!, name: String!, branch: String, data: Any): [Run!]!
 }
 
 "A page of a repository's runs, newest first."
@@ -10400,7 +10400,7 @@ type Job {
   "The image a script runs in; null for the installation's."
   image: String
   "Where a webhook posts its runs."
-  webhookUrl: String
+  webhookURL: String
   "The agent a run is a task of, by its name, the repository's first and then the organization's, for an agent's job."
   agent: String
   "What each run asks of the agent, after its own instructions, for an agent's job."
@@ -10435,19 +10435,19 @@ extend type Organization {
 
 extend type Mutation {
   "Creates an empty repository in the organization, with the viewer its Maintainer, and answers it with the visibility its grants give it (Internal at once where an organization role reads every repository); takes repos.create. An organization that holds as many repositories as its limit allows is refused (CONFLICT, limit.repositories)."
-  createRepository(organizationId: ID!, input: RepositoryInput!): Repository!
+  createRepository(organizationID: ID!, input: RepositoryInput!): Repository!
   "Changes a repository's slug, name and description; takes repo.manage. A new slug keeps the old one as a redirect."
   updateRepository(id: ID!, input: RepositoryInput!): Repository!
   "Gives one of the organization's members or API keys a role on the repository, or one of its jobs Secret reader; takes org.grants.manage and every permission the role gives there."
-  grantRepositoryRole(repositoryId: ID!, principalId: ID!, roleId: ID!): Boolean!
+  grantRepositoryRole(repositoryID: ID!, principalID: ID!, roleID: ID!): Boolean!
   "Takes a role from a principal on the repository; takes org.grants.manage and every permission the role gives there."
-  revokeRepositoryRole(repositoryId: ID!, principalId: ID!, roleId: ID!): Boolean!
+  revokeRepositoryRole(repositoryID: ID!, principalID: ID!, roleID: ID!): Boolean!
 }
 
 "One of an organization's Git repositories: a slug for its URLs, unique in the organization, a name and a description. Every repository opens on main, its default branch, which nobody changes."
 type Repository {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   "The current slug; a lookup by an old one finds the repository with this one."
   slug: String!
   name: String!
@@ -10493,7 +10493,7 @@ enum MainStatus {
 
 "A principal's roles on a repository."
 type RepositoryAccess {
-  principalId: ID!
+  principalID: ID!
   "user, api_key, job or agent."
   kind: String!
   displayName: String!
@@ -10691,9 +10691,9 @@ extend type Mutation {
   "Deletes an organization with everything it holds, and answers true; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down, and its data deleted once they are, within a day. It can't be undone. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   deleteOrganization(id: ID!, expectedVersion: Int): Boolean!
   "Invites an email to the organization with a role; takes org.members.manage and the role's permissions."
-  inviteMember(organizationId: ID!, email: String!, roleId: ID!): Invitation!
+  inviteMember(organizationID: ID!, email: String!, roleID: ID!): Invitation!
   "Cancels a pending invitation; takes org.members.manage."
-  cancelInvitation(organizationId: ID!, id: ID!): Boolean!
+  cancelInvitation(organizationID: ID!, id: ID!): Boolean!
   "Accepts an invitation to one of the viewer's verified emails, and joins the organization."
   acceptInvitation(id: ID!): Organization!
   "Declines an invitation to one of the viewer's verified emails."
@@ -10701,35 +10701,35 @@ extend type Mutation {
   "Asks to join an organization that accepts join requests, by slug, with a note for its managers."
   requestToJoin(slug: String!, note: String): JoinRequest!
   "Approves a pending join request with a role; takes org.members.manage and the role's permissions."
-  approveJoinRequest(organizationId: ID!, id: ID!, roleId: ID!): Boolean!
+  approveJoinRequest(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
   "Declines a pending join request; takes org.members.manage."
-  declineJoinRequest(organizationId: ID!, id: ID!): Boolean!
+  declineJoinRequest(organizationID: ID!, id: ID!): Boolean!
   "Leaves an organization. Its last Owner can't."
   leaveOrganization(id: ID!): Boolean!
   "Removes a member; takes org.members.manage and every permission of the roles they hold. Oneself is leaving."
-  removeMember(organizationId: ID!, userId: ID!): Boolean!
+  removeMember(organizationID: ID!, userID: ID!): Boolean!
   "Gives a member a role; takes org.grants.manage and every permission of the role."
-  grantRole(organizationId: ID!, userId: ID!, roleId: ID!): Boolean!
+  grantRole(organizationID: ID!, userID: ID!, roleID: ID!): Boolean!
   "Takes a role from a member; takes org.grants.manage and every permission of the role. The last Owner keeps Owner."
-  revokeRole(organizationId: ID!, userId: ID!, roleId: ID!): Boolean!
+  revokeRole(organizationID: ID!, userID: ID!, roleID: ID!): Boolean!
   "Defines a custom role; takes org.grants.manage and every permission it lists."
-  createRole(organizationId: ID!, input: RoleInput!): Role!
+  createRole(organizationID: ID!, input: RoleInput!): Role!
   "Redefines a custom role, and with it every grant of it; takes org.grants.manage and every permission it listed or lists."
-  updateRole(organizationId: ID!, id: ID!, input: RoleInput!): Role!
+  updateRole(organizationID: ID!, id: ID!, input: RoleInput!): Role!
   "Deletes a custom role nobody holds, cancelling the invitations that offered it; takes org.grants.manage and every permission of the role."
-  deleteRole(organizationId: ID!, id: ID!): Boolean!
+  deleteRole(organizationID: ID!, id: ID!): Boolean!
   "Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules."
-  createApiKey(organizationId: ID!, input: ApiKeyInput!): ApiKeyCreated!
+  createAPIKey(organizationID: ID!, input: APIKeyInput!): APIKeyCreated!
   "Gives the key a new secret, shown once, beside the old one, which works until revoked or expired; a key with two live secrets takes no third. Takes org.principals.manage."
-  rotateApiKey(organizationId: ID!, id: ID!, input: SecretInput): ApiKeyCreated!
+  rotateAPIKey(organizationID: ID!, id: ID!, input: SecretInput): APIKeyCreated!
   "Revokes one of the key's secrets; a key with no live secret fails every call until rotated. Takes org.principals.manage."
-  revokeApiKeySecret(organizationId: ID!, id: ID!, secretId: ID!): Boolean!
+  revokeAPIKeySecret(organizationID: ID!, id: ID!, secretID: ID!): Boolean!
   "Deletes an API key with its secrets and grants; takes org.principals.manage and every permission of the roles it holds."
-  deleteApiKey(organizationId: ID!, id: ID!): Boolean!
+  deleteAPIKey(organizationID: ID!, id: ID!): Boolean!
   "Gives an API key another role at the organization, under the rules of making a key with it; takes org.principals.manage, org.grants.manage and every permission of the role. A person changes a key's roles, never a key."
-  grantApiKeyRole(organizationId: ID!, id: ID!, roleId: ID!): Boolean!
+  grantAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
   "Takes a role from an API key at the organization, under the same rules as granting it. A key's last role stays (api_key.last_role); delete the key instead."
-  revokeApiKeyRole(organizationId: ID!, id: ID!, roleId: ID!): Boolean!
+  revokeAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
 }
 
 "An organization: a slug for its URLs, a name, and its settings."
@@ -10738,7 +10738,7 @@ type Organization {
   slug: String!
   name: String!
   "The role everyone who joins gets: Member by default."
-  membershipRoleId: ID!
+  membershipRoleID: ID!
   "Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist."
   acceptsJoinRequests: Boolean!
   "The identity providers its members may sign in with, or null for all of the installation's."
@@ -10757,24 +10757,24 @@ type Organization {
   "The roles the organization grants: the built-in ones first, then its own; takes org.read."
   roles: [Role!]!
   "The API keys, with their roles and secrets, by name; takes org.read."
-  apiKeys: [ApiKey!]!
+  apiKeys: [APIKey!]!
 }
 
 "An API key: a principal of the organization that a script acts as, with the roles it holds there and its secrets."
-type ApiKey {
+type APIKey {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   name: String!
   "Who made the key; null once they are gone."
   createdByID: ID
   createdAt: Time!
   roles: [Role!]!
   "The key's secrets, oldest first, revoked and expired ones included."
-  secrets: [ApiKeySecret!]!
+  secrets: [APIKeySecret!]!
 }
 
 "One of an API key's secrets, as its manager sees it; the secret itself was shown once."
-type ApiKeySecret {
+type APIKeySecret {
   id: ID!
   "The secret's last four characters."
   hint: String!
@@ -10794,17 +10794,17 @@ input SecretInput {
 }
 
 "What makes an API key; its first secret's expiry as SecretInput's."
-input ApiKeyInput {
+input APIKeyInput {
   name: String!
   "The roles the key holds at the organization; at least one."
-  roleIds: [ID!]!
+  roleIDs: [ID!]!
   expiresAt: Time
   neverExpires: Boolean
 }
 
 "A key and a secret of its, which is shown here and never again."
-type ApiKeyCreated {
-  apiKey: ApiKey!
+type APIKeyCreated {
+  apiKey: APIKey!
   "The secret, to put in the script's own secret store."
   secret: String!
 }
@@ -10812,7 +10812,7 @@ type ApiKeyCreated {
 input OrganizationSettings {
   slug: String!
   name: String!
-  membershipRoleId: ID!
+  membershipRoleID: ID!
   acceptsJoinRequests: Boolean!
   "Null or empty lets members sign in with any of the installation's providers."
   providers: [String!]
@@ -10826,7 +10826,7 @@ type Role {
   permissions: [String!]!
   builtIn: Boolean!
   "The organization a custom role belongs to; null on a built-in role."
-  organizationId: ID
+  organizationID: ID
 }
 
 "A custom role's definition."
@@ -10839,7 +10839,7 @@ input RoleInput {
 
 "A user who belongs to an organization, with the roles they hold there."
 type Member {
-  userId: ID!
+  userID: ID!
   displayName: String!
   joinedAt: Time!
   roles: [Role!]!
@@ -10848,11 +10848,11 @@ type Member {
 "An invitation to an email; only a user who holds it, verified, accepts it."
 type Invitation {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   organizationSlug: String!
   organizationName: String!
   email: String!
-  roleId: ID!
+  roleID: ID!
   "The role's name; empty once a custom role it offered is gone."
   roleName: String!
   createdAt: Time!
@@ -10862,10 +10862,10 @@ type Invitation {
 "A user's request to join an organization, waiting for one of its member managers."
 type JoinRequest {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   organizationSlug: String!
   organizationName: String!
-  userId: ID!
+  userID: ID!
   userName: String!
   note: String!
   createdAt: Time!
@@ -10888,24 +10888,24 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Adds a secret to the organization's settings or, with repositoryId, to one of its repositories', sealed with the installation's secrets key, and answers it without its value; takes secrets.manage there. Without a secrets key, it is refused (CONFLICT, secrets_key.missing); a name taken there too (CONFLICT, secret.name_taken)."
-  createSecret(organizationId: ID!, repositoryId: ID, input: NewSecret!): Secret!
+  "Adds a secret to the organization's settings or, with repositoryID, to one of its repositories', sealed with the installation's secrets key, and answers it without its value; takes secrets.manage there. Without a secrets key, it is refused (CONFLICT, secrets_key.missing); a name taken there too (CONFLICT, secret.name_taken)."
+  createSecret(organizationID: ID!, repositoryID: ID, input: NewSecret!): Secret!
   "Renames one of the organization's secrets, its repositories' included, and, when the input gives one, replaces its value; takes secrets.manage on it. With expectedVersion, a secret at another version is refused (CONFLICT, precondition.failed)."
-  updateSecret(organizationId: ID!, id: ID!, input: SecretChange!, expectedVersion: Int): Secret!
+  updateSecret(organizationID: ID!, id: ID!, input: SecretChange!, expectedVersion: Int): Secret!
   "Deletes a secret and every grant on it, and answers true; takes secrets.manage on it. Jobs that still name it fail as they start. With expectedVersion, a secret at another version is refused (CONFLICT, precondition.failed)."
-  deleteSecret(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteSecret(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Lets one of the organization's members, API keys, jobs or agents receive a secret, granting it Secret reader on the secret alone; takes org.grants.manage and secrets.read on the secret."
-  grantSecret(organizationId: ID!, id: ID!, principalId: ID!): Boolean!
+  grantSecret(organizationID: ID!, id: ID!, principalID: ID!): Boolean!
   "Takes Secret reader on the secret from a principal; takes org.grants.manage and secrets.read on the secret. Grants on its repository or at the organization still reach it."
-  revokeSecret(organizationId: ID!, id: ID!, principalId: ID!): Boolean!
+  revokeSecret(organizationID: ID!, id: ID!, principalID: ID!): Boolean!
 }
 
 "A secret of the organization's or of one of its repositories, as its manager sees it: never with its value, which only the jobs it is granted to receive."
 type Secret {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   "The repository it belongs to; null for the organization's own."
-  repositoryId: ID
+  repositoryID: ID
   "The name it is listed under; jobs name it by its ID."
   name: String!
   "Counts its changes from 1."
@@ -10922,7 +10922,7 @@ type Secret {
 
 "A principal holding a grant, by name."
 type Grantee {
-  principalId: ID!
+  principalID: ID!
   "user, api_key, job or agent."
   kind: String!
   displayName: String!
@@ -11084,6 +11084,54 @@ func (ec *executionContext) childFields_AIReview(ctx context.Context, field grap
 	return nil, fmt.Errorf("no field named %q was found under type AIReview", field.Name)
 }
 
+func (ec *executionContext) childFields_APIKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_APIKey_id(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_APIKey_organizationID(ctx, field)
+	case "name":
+		return ec.fieldContext_APIKey_name(ctx, field)
+	case "createdByID":
+		return ec.fieldContext_APIKey_createdByID(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_APIKey_createdAt(ctx, field)
+	case "roles":
+		return ec.fieldContext_APIKey_roles(ctx, field)
+	case "secrets":
+		return ec.fieldContext_APIKey_secrets(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type APIKey", field.Name)
+}
+
+func (ec *executionContext) childFields_APIKeyCreated(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "apiKey":
+		return ec.fieldContext_APIKeyCreated_apiKey(ctx, field)
+	case "secret":
+		return ec.fieldContext_APIKeyCreated_secret(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type APIKeyCreated", field.Name)
+}
+
+func (ec *executionContext) childFields_APIKeySecret(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_APIKeySecret_id(ctx, field)
+	case "hint":
+		return ec.fieldContext_APIKeySecret_hint(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_APIKeySecret_createdAt(ctx, field)
+	case "expiresAt":
+		return ec.fieldContext_APIKeySecret_expiresAt(ctx, field)
+	case "lastUsedAt":
+		return ec.fieldContext_APIKeySecret_lastUsedAt(ctx, field)
+	case "revokedAt":
+		return ec.fieldContext_APIKeySecret_revokedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type APIKeySecret", field.Name)
+}
+
 func (ec *executionContext) childFields_Activity(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -11182,8 +11230,8 @@ func (ec *executionContext) childFields_Agent(ctx context.Context, field graphql
 		return ec.fieldContext_Agent_cap(ctx, field)
 	case "secrets":
 		return ec.fieldContext_Agent_secrets(ctx, field)
-	case "repositoryId":
-		return ec.fieldContext_Agent_repositoryId(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_Agent_repositoryID(ctx, field)
 	case "repositorySlug":
 		return ec.fieldContext_Agent_repositorySlug(ctx, field)
 	case "permissions":
@@ -11200,12 +11248,12 @@ func (ec *executionContext) childFields_Agent(ctx context.Context, field graphql
 
 func (ec *executionContext) childFields_AgentGrant(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "roleId":
-		return ec.fieldContext_AgentGrant_roleId(ctx, field)
+	case "roleID":
+		return ec.fieldContext_AgentGrant_roleID(ctx, field)
 	case "roleName":
 		return ec.fieldContext_AgentGrant_roleName(ctx, field)
-	case "repositoryId":
-		return ec.fieldContext_AgentGrant_repositoryId(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_AgentGrant_repositoryID(ctx, field)
 	case "repositorySlug":
 		return ec.fieldContext_AgentGrant_repositorySlug(ctx, field)
 	}
@@ -11216,8 +11264,8 @@ func (ec *executionContext) childFields_AgentSecret(ctx context.Context, field g
 	switch field.Name {
 	case "name":
 		return ec.fieldContext_AgentSecret_name(ctx, field)
-	case "secretId":
-		return ec.fieldContext_AgentSecret_secretId(ctx, field)
+	case "secretID":
+		return ec.fieldContext_AgentSecret_secretID(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AgentSecret", field.Name)
 }
@@ -11274,60 +11322,12 @@ func (ec *executionContext) childFields_Annotation(ctx context.Context, field gr
 	return nil, fmt.Errorf("no field named %q was found under type Annotation", field.Name)
 }
 
-func (ec *executionContext) childFields_ApiKey(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ApiKey_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_ApiKey_organizationId(ctx, field)
-	case "name":
-		return ec.fieldContext_ApiKey_name(ctx, field)
-	case "createdByID":
-		return ec.fieldContext_ApiKey_createdByID(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_ApiKey_createdAt(ctx, field)
-	case "roles":
-		return ec.fieldContext_ApiKey_roles(ctx, field)
-	case "secrets":
-		return ec.fieldContext_ApiKey_secrets(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ApiKey", field.Name)
-}
-
-func (ec *executionContext) childFields_ApiKeyCreated(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "apiKey":
-		return ec.fieldContext_ApiKeyCreated_apiKey(ctx, field)
-	case "secret":
-		return ec.fieldContext_ApiKeyCreated_secret(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ApiKeyCreated", field.Name)
-}
-
-func (ec *executionContext) childFields_ApiKeySecret(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ApiKeySecret_id(ctx, field)
-	case "hint":
-		return ec.fieldContext_ApiKeySecret_hint(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_ApiKeySecret_createdAt(ctx, field)
-	case "expiresAt":
-		return ec.fieldContext_ApiKeySecret_expiresAt(ctx, field)
-	case "lastUsedAt":
-		return ec.fieldContext_ApiKeySecret_lastUsedAt(ctx, field)
-	case "revokedAt":
-		return ec.fieldContext_ApiKeySecret_revokedAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ApiKeySecret", field.Name)
-}
-
 func (ec *executionContext) childFields_Artifact(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Artifact_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Artifact_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Artifact_organizationID(ctx, field)
 	case "repository":
 		return ec.fieldContext_Artifact_repository(ctx, field)
 	case "owner":
@@ -11390,8 +11390,8 @@ func (ec *executionContext) childFields_ArtifactAccess(ctx context.Context, fiel
 
 func (ec *executionContext) childFields_ArtifactGrant(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "principalId":
-		return ec.fieldContext_ArtifactGrant_principalId(ctx, field)
+	case "principalID":
+		return ec.fieldContext_ArtifactGrant_principalID(ctx, field)
 	case "kind":
 		return ec.fieldContext_ArtifactGrant_kind(ctx, field)
 	case "displayName":
@@ -11426,8 +11426,8 @@ func (ec *executionContext) childFields_ArtifactVersion(ctx context.Context, fie
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_ArtifactVersion_id(ctx, field)
-	case "artifactId":
-		return ec.fieldContext_ArtifactVersion_artifactId(ctx, field)
+	case "artifactID":
+		return ec.fieldContext_ArtifactVersion_artifactID(ctx, field)
 	case "number":
 		return ec.fieldContext_ArtifactVersion_number(ctx, field)
 	case "mediaType":
@@ -11618,12 +11618,12 @@ func (ec *executionContext) childFields_ChatMessage(ctx context.Context, field g
 		return ec.fieldContext_ChatMessage_deletedAt(ctx, field)
 	case "deletedBy":
 		return ec.fieldContext_ChatMessage_deletedBy(ctx, field)
-	case "taskId":
-		return ec.fieldContext_ChatMessage_taskId(ctx, field)
+	case "taskID":
+		return ec.fieldContext_ChatMessage_taskID(ctx, field)
 	case "taskNumber":
 		return ec.fieldContext_ChatMessage_taskNumber(ctx, field)
-	case "askedTaskId":
-		return ec.fieldContext_ChatMessage_askedTaskId(ctx, field)
+	case "askedTaskID":
+		return ec.fieldContext_ChatMessage_askedTaskID(ctx, field)
 	case "askedTaskNumber":
 		return ec.fieldContext_ChatMessage_askedTaskNumber(ctx, field)
 	case "askedAgent":
@@ -11656,8 +11656,8 @@ func (ec *executionContext) childFields_ChatThread(ctx context.Context, field gr
 		return ec.fieldContext_ChatThread_anchor(ctx, field)
 	case "outdated":
 		return ec.fieldContext_ChatThread_outdated(ctx, field)
-	case "reviewId":
-		return ec.fieldContext_ChatThread_reviewId(ctx, field)
+	case "reviewID":
+		return ec.fieldContext_ChatThread_reviewID(ctx, field)
 	case "startedBy":
 		return ec.fieldContext_ChatThread_startedBy(ctx, field)
 	case "createdAt":
@@ -12016,8 +12016,8 @@ func (ec *executionContext) childFields_FileDiff(ctx context.Context, field grap
 
 func (ec *executionContext) childFields_Grantee(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "principalId":
-		return ec.fieldContext_Grantee_principalId(ctx, field)
+	case "principalID":
+		return ec.fieldContext_Grantee_principalID(ctx, field)
 	case "kind":
 		return ec.fieldContext_Grantee_kind(ctx, field)
 	case "displayName":
@@ -12048,16 +12048,16 @@ func (ec *executionContext) childFields_Invitation(ctx context.Context, field gr
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Invitation_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Invitation_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Invitation_organizationID(ctx, field)
 	case "organizationSlug":
 		return ec.fieldContext_Invitation_organizationSlug(ctx, field)
 	case "organizationName":
 		return ec.fieldContext_Invitation_organizationName(ctx, field)
 	case "email":
 		return ec.fieldContext_Invitation_email(ctx, field)
-	case "roleId":
-		return ec.fieldContext_Invitation_roleId(ctx, field)
+	case "roleID":
+		return ec.fieldContext_Invitation_roleID(ctx, field)
 	case "roleName":
 		return ec.fieldContext_Invitation_roleName(ctx, field)
 	case "createdAt":
@@ -12072,8 +12072,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Issue_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Issue_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Issue_organizationID(ctx, field)
 	case "number":
 		return ec.fieldContext_Issue_number(ctx, field)
 	case "identifier":
@@ -12082,8 +12082,8 @@ func (ec *executionContext) childFields_Issue(ctx context.Context, field graphql
 		return ec.fieldContext_Issue_title(ctx, field)
 	case "description":
 		return ec.fieldContext_Issue_description(ctx, field)
-	case "descriptionHtml":
-		return ec.fieldContext_Issue_descriptionHtml(ctx, field)
+	case "descriptionHTML":
+		return ec.fieldContext_Issue_descriptionHTML(ctx, field)
 	case "state":
 		return ec.fieldContext_Issue_state(ctx, field)
 	case "priority":
@@ -12216,8 +12216,8 @@ func (ec *executionContext) childFields_IssueLabel(ctx context.Context, field gr
 
 func (ec *executionContext) childFields_IssueLiveBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "repositoryId":
-		return ec.fieldContext_IssueLiveBranch_repositoryId(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_IssueLiveBranch_repositoryID(ctx, field)
 	case "repositorySlug":
 		return ec.fieldContext_IssueLiveBranch_repositorySlug(ctx, field)
 	case "name":
@@ -12284,8 +12284,8 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_script(ctx, field)
 	case "image":
 		return ec.fieldContext_Job_image(ctx, field)
-	case "webhookUrl":
-		return ec.fieldContext_Job_webhookUrl(ctx, field)
+	case "webhookURL":
+		return ec.fieldContext_Job_webhookURL(ctx, field)
 	case "agent":
 		return ec.fieldContext_Job_agent(ctx, field)
 	case "agentInstructions":
@@ -12306,14 +12306,14 @@ func (ec *executionContext) childFields_JoinRequest(ctx context.Context, field g
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_JoinRequest_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_JoinRequest_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_JoinRequest_organizationID(ctx, field)
 	case "organizationSlug":
 		return ec.fieldContext_JoinRequest_organizationSlug(ctx, field)
 	case "organizationName":
 		return ec.fieldContext_JoinRequest_organizationName(ctx, field)
-	case "userId":
-		return ec.fieldContext_JoinRequest_userId(ctx, field)
+	case "userID":
+		return ec.fieldContext_JoinRequest_userID(ctx, field)
 	case "userName":
 		return ec.fieldContext_JoinRequest_userName(ctx, field)
 	case "note":
@@ -12350,8 +12350,8 @@ func (ec *executionContext) childFields_Label(ctx context.Context, field graphql
 
 func (ec *executionContext) childFields_Member(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "userId":
-		return ec.fieldContext_Member_userId(ctx, field)
+	case "userID":
+		return ec.fieldContext_Member_userID(ctx, field)
 	case "displayName":
 		return ec.fieldContext_Member_displayName(ctx, field)
 	case "joinedAt":
@@ -12426,8 +12426,8 @@ func (ec *executionContext) childFields_ModelProvider(ctx context.Context, field
 	switch field.Name {
 	case "name":
 		return ec.fieldContext_ModelProvider_name(ctx, field)
-	case "secretId":
-		return ec.fieldContext_ModelProvider_secretId(ctx, field)
+	case "secretID":
+		return ec.fieldContext_ModelProvider_secretID(ctx, field)
 	case "secretName":
 		return ec.fieldContext_ModelProvider_secretName(ctx, field)
 	case "broken":
@@ -12486,8 +12486,8 @@ func (ec *executionContext) childFields_MyTaskConversation(ctx context.Context, 
 	switch field.Name {
 	case "repositorySlug":
 		return ec.fieldContext_MyTaskConversation_repositorySlug(ctx, field)
-	case "agentId":
-		return ec.fieldContext_MyTaskConversation_agentId(ctx, field)
+	case "agentID":
+		return ec.fieldContext_MyTaskConversation_agentID(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type MyTaskConversation", field.Name)
 }
@@ -12500,8 +12500,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_slug(ctx, field)
 	case "name":
 		return ec.fieldContext_Organization_name(ctx, field)
-	case "membershipRoleId":
-		return ec.fieldContext_Organization_membershipRoleId(ctx, field)
+	case "membershipRoleID":
+		return ec.fieldContext_Organization_membershipRoleID(ctx, field)
 	case "acceptsJoinRequests":
 		return ec.fieldContext_Organization_acceptsJoinRequests(ctx, field)
 	case "providers":
@@ -12814,8 +12814,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Repository_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Repository_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Repository_organizationID(ctx, field)
 	case "slug":
 		return ec.fieldContext_Repository_slug(ctx, field)
 	case "name":
@@ -12898,8 +12898,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 
 func (ec *executionContext) childFields_RepositoryAccess(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
-	case "principalId":
-		return ec.fieldContext_RepositoryAccess_principalId(ctx, field)
+	case "principalID":
+		return ec.fieldContext_RepositoryAccess_principalID(ctx, field)
 	case "kind":
 		return ec.fieldContext_RepositoryAccess_kind(ctx, field)
 	case "displayName":
@@ -12992,8 +12992,8 @@ func (ec *executionContext) childFields_Role(ctx context.Context, field graphql.
 		return ec.fieldContext_Role_permissions(ctx, field)
 	case "builtIn":
 		return ec.fieldContext_Role_builtIn(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Role_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Role_organizationID(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Role", field.Name)
 }
@@ -13136,10 +13136,10 @@ func (ec *executionContext) childFields_Secret(ctx context.Context, field graphq
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Secret_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Secret_organizationId(ctx, field)
-	case "repositoryId":
-		return ec.fieldContext_Secret_repositoryId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Secret_organizationID(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_Secret_repositoryID(ctx, field)
 	case "name":
 		return ec.fieldContext_Secret_name(ctx, field)
 	case "version":
@@ -13192,8 +13192,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_Task_id(ctx, field)
-	case "organizationId":
-		return ec.fieldContext_Task_organizationId(ctx, field)
+	case "organizationID":
+		return ec.fieldContext_Task_organizationID(ctx, field)
 	case "number":
 		return ec.fieldContext_Task_number(ctx, field)
 	case "agent":
@@ -13208,12 +13208,12 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_title(ctx, field)
 	case "instructions":
 		return ec.fieldContext_Task_instructions(ctx, field)
-	case "repositoryId":
-		return ec.fieldContext_Task_repositoryId(ctx, field)
+	case "repositoryID":
+		return ec.fieldContext_Task_repositoryID(ctx, field)
 	case "repositorySlug":
 		return ec.fieldContext_Task_repositorySlug(ctx, field)
-	case "branchId":
-		return ec.fieldContext_Task_branchId(ctx, field)
+	case "branchID":
+		return ec.fieldContext_Task_branchID(ctx, field)
 	case "branch":
 		return ec.fieldContext_Task_branch(ctx, field)
 	case "threadID":
@@ -13647,14 +13647,14 @@ func (ec *executionContext) field_Mutation_acceptInvitation_args(ctx context.Con
 func (ec *executionContext) field_Mutation_addArtifactVersion_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -13699,14 +13699,14 @@ func (ec *executionContext) field_Mutation_addSSHKey_args(ctx context.Context, r
 func (ec *executionContext) field_Mutation_appendTranscriptEntry_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -13729,14 +13729,14 @@ func (ec *executionContext) field_Mutation_appendTranscriptEntry_args(ctx contex
 func (ec *executionContext) field_Mutation_approveJoinRequest_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -13745,28 +13745,28 @@ func (ec *executionContext) field_Mutation_approveJoinRequest_args(ctx context.C
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_assignTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (TaskInput, error) {
 			return ec.unmarshalNTaskInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐTaskInput(ctx, v)
@@ -13781,14 +13781,14 @@ func (ec *executionContext) field_Mutation_assignTask_args(ctx context.Context, 
 func (ec *executionContext) field_Mutation_cancelInvitation_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -13803,14 +13803,14 @@ func (ec *executionContext) field_Mutation_cancelInvitation_args(ctx context.Con
 func (ec *executionContext) field_Mutation_cancelRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -13825,14 +13825,14 @@ func (ec *executionContext) field_Mutation_cancelRun_args(ctx context.Context, r
 func (ec *executionContext) field_Mutation_cancelTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -13852,17 +13852,39 @@ func (ec *executionContext) field_Mutation_cancelTask_args(ctx context.Context, 
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_createAgent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_createAPIKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (APIKeyInput, error) {
+			return ec.unmarshalNAPIKeyInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_createAgent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (AgentInput, error) {
 			return ec.unmarshalNAgentInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAgentInput(ctx, v)
@@ -13874,47 +13896,25 @@ func (ec *executionContext) field_Mutation_createAgent_args(ctx context.Context,
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_createApiKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (APIKeyInput, error) {
-			return ec.unmarshalNApiKeyInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg1
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_createArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg1
+	args["repositoryID"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (NewArtifact, error) {
 			return ec.unmarshalNNewArtifact2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewArtifact(ctx, v)
@@ -13929,14 +13929,14 @@ func (ec *executionContext) field_Mutation_createArtifact_args(ctx context.Conte
 func (ec *executionContext) field_Mutation_createIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (IssueInput, error) {
 			return ec.unmarshalNIssueInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐIssueInput(ctx, v)
@@ -13951,14 +13951,14 @@ func (ec *executionContext) field_Mutation_createIssue_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_createLabel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (LabelInput, error) {
 			return ec.unmarshalNLabelInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLabelInput(ctx, v)
@@ -14009,14 +14009,14 @@ func (ec *executionContext) field_Mutation_createPersonalToken_args(ctx context.
 func (ec *executionContext) field_Mutation_createRepository_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (RepositoryInput, error) {
 			return ec.unmarshalNRepositoryInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositoryInput(ctx, v)
@@ -14031,14 +14031,14 @@ func (ec *executionContext) field_Mutation_createRepository_args(ctx context.Con
 func (ec *executionContext) field_Mutation_createRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (RoleInput, error) {
 			return ec.unmarshalNRoleInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRoleInput(ctx, v)
@@ -14053,22 +14053,22 @@ func (ec *executionContext) field_Mutation_createRole_args(ctx context.Context, 
 func (ec *executionContext) field_Mutation_createSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg1
+	args["repositoryID"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "input",
 		func(ctx context.Context, v any) (NewSecret, error) {
 			return ec.unmarshalNNewSecret2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐNewSecret(ctx, v)
@@ -14097,14 +14097,36 @@ func (ec *executionContext) field_Mutation_declineInvitation_args(ctx context.Co
 func (ec *executionContext) field_Mutation_declineJoinRequest_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteAPIKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14119,14 +14141,14 @@ func (ec *executionContext) field_Mutation_declineJoinRequest_args(ctx context.C
 func (ec *executionContext) field_Mutation_deleteAgent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14149,14 +14171,14 @@ func (ec *executionContext) field_Mutation_deleteAgent_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_deleteAnnotation_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sha",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14184,39 +14206,17 @@ func (ec *executionContext) field_Mutation_deleteAnnotation_args(ctx context.Con
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_deleteApiKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["id"] = arg1
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_deleteArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14239,14 +14239,14 @@ func (ec *executionContext) field_Mutation_deleteArtifact_args(ctx context.Conte
 func (ec *executionContext) field_Mutation_deleteBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14269,14 +14269,14 @@ func (ec *executionContext) field_Mutation_deleteBranch_args(ctx context.Context
 func (ec *executionContext) field_Mutation_deleteChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14353,14 +14353,14 @@ func (ec *executionContext) field_Mutation_deleteConversationMessage_args(ctx co
 func (ec *executionContext) field_Mutation_deleteIssueChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -14399,14 +14399,14 @@ func (ec *executionContext) field_Mutation_deleteIssueChatMessage_args(ctx conte
 func (ec *executionContext) field_Mutation_deleteIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -14429,14 +14429,14 @@ func (ec *executionContext) field_Mutation_deleteIssue_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_deleteLabel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14481,14 +14481,14 @@ func (ec *executionContext) field_Mutation_deleteOrganization_args(ctx context.C
 func (ec *executionContext) field_Mutation_deleteRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14517,14 +14517,14 @@ func (ec *executionContext) field_Mutation_deleteSSHKey_args(ctx context.Context
 func (ec *executionContext) field_Mutation_deleteSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14547,14 +14547,14 @@ func (ec *executionContext) field_Mutation_deleteSecret_args(ctx context.Context
 func (ec *executionContext) field_Mutation_editChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14647,14 +14647,14 @@ func (ec *executionContext) field_Mutation_editConversationMessage_args(ctx cont
 func (ec *executionContext) field_Mutation_editIssueChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -14698,17 +14698,17 @@ func (ec *executionContext) field_Mutation_editIssueChatMessage_args(ctx context
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_grantApiKeyRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_grantAPIKeyRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14717,88 +14717,88 @@ func (ec *executionContext) field_Mutation_grantApiKeyRole_args(ctx context.Cont
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_grantRepositoryRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	args["principalID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_grantRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["userId"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	args["userID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_grantSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14807,28 +14807,28 @@ func (ec *executionContext) field_Mutation_grantSecret_args(ctx context.Context,
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg2
+	args["principalID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_inviteMember_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "email",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14837,14 +14837,14 @@ func (ec *executionContext) field_Mutation_inviteMember_args(ctx context.Context
 		return nil, err
 	}
 	args["email"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
@@ -14865,22 +14865,22 @@ func (ec *executionContext) field_Mutation_leaveOrganization_args(ctx context.Co
 func (ec *executionContext) field_Mutation_linkBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg1
+	args["repositoryID"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14903,14 +14903,14 @@ func (ec *executionContext) field_Mutation_linkBranch_args(ctx context.Context, 
 func (ec *executionContext) field_Mutation_mergeBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -14933,14 +14933,14 @@ func (ec *executionContext) field_Mutation_mergeBranch_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_pauseEnvironment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "environmentID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -14955,14 +14955,14 @@ func (ec *executionContext) field_Mutation_pauseEnvironment_args(ctx context.Con
 func (ec *executionContext) field_Mutation_postChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15023,14 +15023,14 @@ func (ec *executionContext) field_Mutation_postConversationMessage_args(ctx cont
 func (ec *executionContext) field_Mutation_postEvent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "name",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15061,14 +15061,14 @@ func (ec *executionContext) field_Mutation_postEvent_args(ctx context.Context, r
 func (ec *executionContext) field_Mutation_postIssueChatMessage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -15113,14 +15113,14 @@ func (ec *executionContext) field_Mutation_recordTaskSpend_args(ctx context.Cont
 func (ec *executionContext) field_Mutation_redeliver_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "environmentID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15135,36 +15135,36 @@ func (ec *executionContext) field_Mutation_redeliver_args(ctx context.Context, r
 func (ec *executionContext) field_Mutation_removeMember_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["userId"] = arg1
+	args["userID"] = arg1
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_removeModelProvider_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "provider",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15187,14 +15187,14 @@ func (ec *executionContext) field_Mutation_removeModelProvider_args(ctx context.
 func (ec *executionContext) field_Mutation_removeModel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "provider",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15225,14 +15225,14 @@ func (ec *executionContext) field_Mutation_removeModel_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_requestReview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15269,14 +15269,14 @@ func (ec *executionContext) field_Mutation_requestToJoin_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_rerunRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -15291,14 +15291,14 @@ func (ec *executionContext) field_Mutation_rerunRun_args(ctx context.Context, ra
 func (ec *executionContext) field_Mutation_resolveChatThread_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15375,14 +15375,14 @@ func (ec *executionContext) field_Mutation_resolveConversationThread_args(ctx co
 func (ec *executionContext) field_Mutation_resolveIssueChatThread_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -15421,14 +15421,14 @@ func (ec *executionContext) field_Mutation_resolveIssueChatThread_args(ctx conte
 func (ec *executionContext) field_Mutation_resumeEnvironment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "environmentID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15440,17 +15440,17 @@ func (ec *executionContext) field_Mutation_resumeEnvironment_args(ctx context.Co
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_revokeApiKeyRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_revokeAPIKeyRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15459,28 +15459,28 @@ func (ec *executionContext) field_Mutation_revokeApiKeyRole_args(ctx context.Con
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_revokeApiKeySecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_revokeAPIKeySecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15489,14 +15489,14 @@ func (ec *executionContext) field_Mutation_revokeApiKeySecret_args(ctx context.C
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "secretId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "secretID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["secretId"] = arg2
+	args["secretID"] = arg2
 	return args, nil
 }
 
@@ -15517,74 +15517,74 @@ func (ec *executionContext) field_Mutation_revokePersonalToken_args(ctx context.
 func (ec *executionContext) field_Mutation_revokeRepositoryRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	args["principalID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_revokeRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "userID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["userId"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleId",
+	args["userID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "roleID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["roleId"] = arg2
+	args["roleID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_revokeSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15593,14 +15593,14 @@ func (ec *executionContext) field_Mutation_revokeSecret_args(ctx context.Context
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg2
+	args["principalID"] = arg2
 	return args, nil
 }
 
@@ -15618,17 +15618,17 @@ func (ec *executionContext) field_Mutation_revokeSession_args(ctx context.Contex
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_rotateApiKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_rotateAPIKey_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15651,14 +15651,14 @@ func (ec *executionContext) field_Mutation_rotateApiKey_args(ctx context.Context
 func (ec *executionContext) field_Mutation_runJob_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15681,14 +15681,14 @@ func (ec *executionContext) field_Mutation_runJob_args(ctx context.Context, rawA
 func (ec *executionContext) field_Mutation_setAgentImage_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15719,14 +15719,14 @@ func (ec *executionContext) field_Mutation_setAgentImage_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_setAgentModel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15765,14 +15765,14 @@ func (ec *executionContext) field_Mutation_setAgentModel_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_setAgentSecrets_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15803,14 +15803,14 @@ func (ec *executionContext) field_Mutation_setAgentSecrets_args(ctx context.Cont
 func (ec *executionContext) field_Mutation_setAnnotation_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sha",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15849,14 +15849,14 @@ func (ec *executionContext) field_Mutation_setAnnotation_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_setModelProvider_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "provider",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15865,14 +15865,14 @@ func (ec *executionContext) field_Mutation_setModelProvider_args(ctx context.Con
 		return nil, err
 	}
 	args["provider"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "secretId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "secretID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["secretId"] = arg2
+	args["secretID"] = arg2
 	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
 		func(ctx context.Context, v any) (*int, error) {
 			return ec.unmarshalOInt2ᚖint(ctx, v)
@@ -15887,14 +15887,14 @@ func (ec *executionContext) field_Mutation_setModelProvider_args(ctx context.Con
 func (ec *executionContext) field_Mutation_setModel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "provider",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -15933,14 +15933,14 @@ func (ec *executionContext) field_Mutation_setModel_args(ctx context.Context, ra
 func (ec *executionContext) field_Mutation_shareArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -15949,14 +15949,14 @@ func (ec *executionContext) field_Mutation_shareArtifact_args(ctx context.Contex
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg2
+	args["principalID"] = arg2
 	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "role",
 		func(ctx context.Context, v any) (ArtifactRole, error) {
 			return ec.unmarshalNArtifactRole2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactRole(ctx, v)
@@ -15971,14 +15971,14 @@ func (ec *executionContext) field_Mutation_shareArtifact_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_shareMyArtifacts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg0
+	args["principalID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "role",
 		func(ctx context.Context, v any) (ArtifactRole, error) {
 			return ec.unmarshalNArtifactRole2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactRole(ctx, v)
@@ -15993,14 +15993,14 @@ func (ec *executionContext) field_Mutation_shareMyArtifacts_args(ctx context.Con
 func (ec *executionContext) field_Mutation_startChatThread_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -16045,14 +16045,14 @@ func (ec *executionContext) field_Mutation_startConversationThread_args(ctx cont
 func (ec *executionContext) field_Mutation_startDelivery_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -16067,14 +16067,14 @@ func (ec *executionContext) field_Mutation_startDelivery_args(ctx context.Contex
 func (ec *executionContext) field_Mutation_startIssueChatThread_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -16097,14 +16097,14 @@ func (ec *executionContext) field_Mutation_startIssueChatThread_args(ctx context
 func (ec *executionContext) field_Mutation_startRun_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -16119,14 +16119,14 @@ func (ec *executionContext) field_Mutation_startRun_args(ctx context.Context, ra
 func (ec *executionContext) field_Mutation_submitReview_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "sha",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -16149,22 +16149,22 @@ func (ec *executionContext) field_Mutation_submitReview_args(ctx context.Context
 func (ec *executionContext) field_Mutation_unlinkBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg1
+	args["repositoryID"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -16179,14 +16179,14 @@ func (ec *executionContext) field_Mutation_unlinkBranch_args(ctx context.Context
 func (ec *executionContext) field_Mutation_unshareArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -16195,42 +16195,42 @@ func (ec *executionContext) field_Mutation_unshareArtifact_args(ctx context.Cont
 		return nil, err
 	}
 	args["id"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg2
+	args["principalID"] = arg2
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_unshareMyArtifacts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "principalId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "principalID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["principalId"] = arg0
+	args["principalID"] = arg0
 	return args, nil
 }
 
 func (ec *executionContext) field_Mutation_updateAgent_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -16261,14 +16261,14 @@ func (ec *executionContext) field_Mutation_updateAgent_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_updateArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -16299,14 +16299,14 @@ func (ec *executionContext) field_Mutation_updateArtifact_args(ctx context.Conte
 func (ec *executionContext) field_Mutation_updateIssue_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -16337,14 +16337,14 @@ func (ec *executionContext) field_Mutation_updateIssue_args(ctx context.Context,
 func (ec *executionContext) field_Mutation_updateLabel_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -16449,14 +16449,14 @@ func (ec *executionContext) field_Mutation_updateRepository_args(ctx context.Con
 func (ec *executionContext) field_Mutation_updateRole_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -16479,14 +16479,14 @@ func (ec *executionContext) field_Mutation_updateRole_args(ctx context.Context, 
 func (ec *executionContext) field_Mutation_updateSecret_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
@@ -16517,14 +16517,14 @@ func (ec *executionContext) field_Mutation_updateSecret_args(ctx context.Context
 func (ec *executionContext) field_Mutation_updateViewedFiles_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -16613,14 +16613,14 @@ func (ec *executionContext) field_Organization_artifacts_args(ctx context.Contex
 		return nil, err
 	}
 	args["kind"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg1
+	args["repositoryID"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "mine",
 		func(ctx context.Context, v any) (*bool, error) {
 			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -16797,14 +16797,14 @@ func (ec *executionContext) field_Organization_tasks_args(ctx context.Context, r
 		return nil, err
 	}
 	args["states"] = arg1
-	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg2
+	args["repositoryID"] = arg2
 	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "first",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -17329,14 +17329,14 @@ func (ec *executionContext) field_Repository_viewedFiles_args(ctx context.Contex
 func (ec *executionContext) field_Subscription_chatUpdates_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["repositoryId"] = arg0
+	args["repositoryID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "branch",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -17381,14 +17381,14 @@ func (ec *executionContext) field_Subscription_conversationUpdates_args(ctx cont
 func (ec *executionContext) field_Subscription_issueChatUpdates_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationId",
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNID2string(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["organizationId"] = arg0
+	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "number",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
@@ -17571,6 +17571,378 @@ func (ec *executionContext) _AIReview_reason(ctx context.Context, field graphql.
 }
 func (ec *executionContext) fieldContext_AIReview_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AIReview", field, false, false, "String")
+}
+
+func (ec *executionContext) _APIKey_id(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKey", field, false, false, "ID")
+}
+
+func (ec *executionContext) _APIKey_organizationID(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_organizationID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OrganizationID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKey", field, false, false, "ID")
+}
+
+func (ec *executionContext) _APIKey_name(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKey", field, false, false, "String")
+}
+
+func (ec *executionContext) _APIKey_createdByID(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_createdByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_createdByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKey", field, false, false, "ID")
+}
+
+func (ec *executionContext) _APIKey_createdAt(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKey", field, false, false, "Time")
+}
+
+func (ec *executionContext) _APIKey_roles(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_roles(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Roles, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*Role) graphql.Marshaler {
+			return ec.marshalNRole2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRoleᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_roles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "APIKey",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Role(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _APIKey_secrets(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKey_secrets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Secrets, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*APIKeySecret) graphql.Marshaler {
+			return ec.marshalNAPIKeySecret2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecretᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKey_secrets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "APIKey",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_APIKeySecret(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _APIKeyCreated_apiKey(ctx context.Context, field graphql.CollectedField, obj *APIKeyCreated) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeyCreated_apiKey(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.APIKey, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *APIKey) graphql.Marshaler {
+			return ec.marshalNAPIKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKey(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeyCreated_apiKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "APIKeyCreated",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_APIKey(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _APIKeyCreated_secret(ctx context.Context, field graphql.CollectedField, obj *APIKeyCreated) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeyCreated_secret(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Secret, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeyCreated_secret(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeyCreated", field, false, false, "String")
+}
+
+func (ec *executionContext) _APIKeySecret_id(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeySecret_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeySecret_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeySecret", field, false, false, "ID")
+}
+
+func (ec *executionContext) _APIKeySecret_hint(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeySecret_hint(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Hint, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeySecret_hint(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeySecret", field, false, false, "String")
+}
+
+func (ec *executionContext) _APIKeySecret_createdAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeySecret_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeySecret_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeySecret", field, false, false, "Time")
+}
+
+func (ec *executionContext) _APIKeySecret_expiresAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeySecret_expiresAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExpiresAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeySecret_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeySecret", field, false, false, "Time")
+}
+
+func (ec *executionContext) _APIKeySecret_lastUsedAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeySecret_lastUsedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastUsedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeySecret_lastUsedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeySecret", field, false, false, "Time")
+}
+
+func (ec *executionContext) _APIKeySecret_revokedAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_APIKeySecret_revokedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RevokedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_APIKeySecret_revokedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("APIKeySecret", field, false, false, "Time")
 }
 
 func (ec *executionContext) _Activity_id(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
@@ -18473,13 +18845,13 @@ func (ec *executionContext) fieldContext_Agent_secrets(_ context.Context, field 
 	return fc, nil
 }
 
-func (ec *executionContext) _Agent_repositoryId(ctx context.Context, field graphql.CollectedField, obj *Agent) (ret graphql.Marshaler) {
+func (ec *executionContext) _Agent_repositoryID(ctx context.Context, field graphql.CollectedField, obj *Agent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Agent_repositoryId(ctx, field)
+			return ec.fieldContext_Agent_repositoryID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RepositoryID, nil
@@ -18492,7 +18864,7 @@ func (ec *executionContext) _Agent_repositoryId(ctx context.Context, field graph
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Agent_repositoryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Agent_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Agent", field, false, false, "ID")
 }
 
@@ -18632,13 +19004,13 @@ func (ec *executionContext) fieldContext_Agent_conversation(ctx context.Context,
 	return fc, nil
 }
 
-func (ec *executionContext) _AgentGrant_roleId(ctx context.Context, field graphql.CollectedField, obj *AgentGrant) (ret graphql.Marshaler) {
+func (ec *executionContext) _AgentGrant_roleID(ctx context.Context, field graphql.CollectedField, obj *AgentGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_AgentGrant_roleId(ctx, field)
+			return ec.fieldContext_AgentGrant_roleID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RoleID, nil
@@ -18651,7 +19023,7 @@ func (ec *executionContext) _AgentGrant_roleId(ctx context.Context, field graphq
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_AgentGrant_roleId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_AgentGrant_roleID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AgentGrant", field, false, false, "ID")
 }
 
@@ -18678,13 +19050,13 @@ func (ec *executionContext) fieldContext_AgentGrant_roleName(_ context.Context, 
 	return graphql.NewScalarFieldContext("AgentGrant", field, false, false, "String")
 }
 
-func (ec *executionContext) _AgentGrant_repositoryId(ctx context.Context, field graphql.CollectedField, obj *AgentGrant) (ret graphql.Marshaler) {
+func (ec *executionContext) _AgentGrant_repositoryID(ctx context.Context, field graphql.CollectedField, obj *AgentGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_AgentGrant_repositoryId(ctx, field)
+			return ec.fieldContext_AgentGrant_repositoryID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RepositoryID, nil
@@ -18697,7 +19069,7 @@ func (ec *executionContext) _AgentGrant_repositoryId(ctx context.Context, field 
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_AgentGrant_repositoryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_AgentGrant_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AgentGrant", field, false, false, "ID")
 }
 
@@ -18747,13 +19119,13 @@ func (ec *executionContext) fieldContext_AgentSecret_name(_ context.Context, fie
 	return graphql.NewScalarFieldContext("AgentSecret", field, false, false, "String")
 }
 
-func (ec *executionContext) _AgentSecret_secretId(ctx context.Context, field graphql.CollectedField, obj *AgentSecret) (ret graphql.Marshaler) {
+func (ec *executionContext) _AgentSecret_secretID(ctx context.Context, field graphql.CollectedField, obj *AgentSecret) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_AgentSecret_secretId(ctx, field)
+			return ec.fieldContext_AgentSecret_secretID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.SecretID, nil
@@ -18766,7 +19138,7 @@ func (ec *executionContext) _AgentSecret_secretId(ctx context.Context, field gra
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_AgentSecret_secretId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_AgentSecret_secretID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AgentSecret", field, false, false, "ID")
 }
 
@@ -19257,378 +19629,6 @@ func (ec *executionContext) fieldContext_Annotation_version(_ context.Context, f
 	return graphql.NewScalarFieldContext("Annotation", field, false, false, "Int")
 }
 
-func (ec *executionContext) _ApiKey_id(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_id(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKey", field, false, false, "ID")
-}
-
-func (ec *executionContext) _ApiKey_organizationId(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_organizationId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.OrganizationID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKey", field, false, false, "ID")
-}
-
-func (ec *executionContext) _ApiKey_name(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_name(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Name, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKey", field, false, false, "String")
-}
-
-func (ec *executionContext) _ApiKey_createdByID(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_createdByID(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.CreatedByID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
-			return ec.marshalOID2ᚖstring(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_createdByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKey", field, false, false, "ID")
-}
-
-func (ec *executionContext) _ApiKey_createdAt(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_createdAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.CreatedAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
-			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKey", field, false, false, "Time")
-}
-
-func (ec *executionContext) _ApiKey_roles(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_roles(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Roles, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*Role) graphql.Marshaler {
-			return ec.marshalNRole2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRoleᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_roles(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "ApiKey",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_Role(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _ApiKey_secrets(ctx context.Context, field graphql.CollectedField, obj *APIKey) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKey_secrets(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Secrets, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*APIKeySecret) graphql.Marshaler {
-			return ec.marshalNApiKeySecret2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecretᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKey_secrets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "ApiKey",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ApiKeySecret(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _ApiKeyCreated_apiKey(ctx context.Context, field graphql.CollectedField, obj *APIKeyCreated) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeyCreated_apiKey(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.APIKey, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *APIKey) graphql.Marshaler {
-			return ec.marshalNApiKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKey(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeyCreated_apiKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "ApiKeyCreated",
-		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ApiKey(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _ApiKeyCreated_secret(ctx context.Context, field graphql.CollectedField, obj *APIKeyCreated) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeyCreated_secret(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Secret, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeyCreated_secret(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeyCreated", field, false, false, "String")
-}
-
-func (ec *executionContext) _ApiKeySecret_id(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeySecret_id(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeySecret_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeySecret", field, false, false, "ID")
-}
-
-func (ec *executionContext) _ApiKeySecret_hint(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeySecret_hint(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Hint, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeySecret_hint(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeySecret", field, false, false, "String")
-}
-
-func (ec *executionContext) _ApiKeySecret_createdAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeySecret_createdAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.CreatedAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
-			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeySecret_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeySecret", field, false, false, "Time")
-}
-
-func (ec *executionContext) _ApiKeySecret_expiresAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeySecret_expiresAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ExpiresAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
-			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeySecret_expiresAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeySecret", field, false, false, "Time")
-}
-
-func (ec *executionContext) _ApiKeySecret_lastUsedAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeySecret_lastUsedAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.LastUsedAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
-			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeySecret_lastUsedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeySecret", field, false, false, "Time")
-}
-
-func (ec *executionContext) _ApiKeySecret_revokedAt(ctx context.Context, field graphql.CollectedField, obj *APIKeySecret) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ApiKeySecret_revokedAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.RevokedAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
-			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
-		},
-		true,
-		false,
-	)
-}
-func (ec *executionContext) fieldContext_ApiKeySecret_revokedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ApiKeySecret", field, false, false, "Time")
-}
-
 func (ec *executionContext) _Artifact_id(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -19652,13 +19652,13 @@ func (ec *executionContext) fieldContext_Artifact_id(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Artifact", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Artifact_organizationId(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
+func (ec *executionContext) _Artifact_organizationID(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Artifact_organizationId(ctx, field)
+			return ec.fieldContext_Artifact_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -19671,7 +19671,7 @@ func (ec *executionContext) _Artifact_organizationId(ctx context.Context, field 
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Artifact_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Artifact_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Artifact", field, false, false, "ID")
 }
 
@@ -20343,13 +20343,13 @@ func (ec *executionContext) fieldContext_ArtifactAccess_grants(_ context.Context
 	return fc, nil
 }
 
-func (ec *executionContext) _ArtifactGrant_principalId(ctx context.Context, field graphql.CollectedField, obj *ArtifactGrant) (ret graphql.Marshaler) {
+func (ec *executionContext) _ArtifactGrant_principalID(ctx context.Context, field graphql.CollectedField, obj *ArtifactGrant) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ArtifactGrant_principalId(ctx, field)
+			return ec.fieldContext_ArtifactGrant_principalID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.PrincipalID, nil
@@ -20362,7 +20362,7 @@ func (ec *executionContext) _ArtifactGrant_principalId(ctx context.Context, fiel
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_ArtifactGrant_principalId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ArtifactGrant_principalID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ArtifactGrant", field, false, false, "ID")
 }
 
@@ -20550,13 +20550,13 @@ func (ec *executionContext) fieldContext_ArtifactVersion_id(_ context.Context, f
 	return graphql.NewScalarFieldContext("ArtifactVersion", field, false, false, "ID")
 }
 
-func (ec *executionContext) _ArtifactVersion_artifactId(ctx context.Context, field graphql.CollectedField, obj *ArtifactVersion) (ret graphql.Marshaler) {
+func (ec *executionContext) _ArtifactVersion_artifactID(ctx context.Context, field graphql.CollectedField, obj *ArtifactVersion) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ArtifactVersion_artifactId(ctx, field)
+			return ec.fieldContext_ArtifactVersion_artifactID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.ArtifactID, nil
@@ -20569,7 +20569,7 @@ func (ec *executionContext) _ArtifactVersion_artifactId(ctx context.Context, fie
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_ArtifactVersion_artifactId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ArtifactVersion_artifactID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ArtifactVersion", field, false, false, "ID")
 }
 
@@ -22203,13 +22203,13 @@ func (ec *executionContext) fieldContext_ChatMessage_deletedBy(_ context.Context
 	return fc, nil
 }
 
-func (ec *executionContext) _ChatMessage_taskId(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _ChatMessage_taskID(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ChatMessage_taskId(ctx, field)
+			return ec.fieldContext_ChatMessage_taskID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.TaskID, nil
@@ -22222,7 +22222,7 @@ func (ec *executionContext) _ChatMessage_taskId(ctx context.Context, field graph
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_ChatMessage_taskId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ChatMessage_taskID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ChatMessage", field, false, false, "ID")
 }
 
@@ -22249,13 +22249,13 @@ func (ec *executionContext) fieldContext_ChatMessage_taskNumber(_ context.Contex
 	return graphql.NewScalarFieldContext("ChatMessage", field, false, false, "Int")
 }
 
-func (ec *executionContext) _ChatMessage_askedTaskId(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
+func (ec *executionContext) _ChatMessage_askedTaskID(ctx context.Context, field graphql.CollectedField, obj *ChatMessage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ChatMessage_askedTaskId(ctx, field)
+			return ec.fieldContext_ChatMessage_askedTaskID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.AskedTaskID, nil
@@ -22268,7 +22268,7 @@ func (ec *executionContext) _ChatMessage_askedTaskId(ctx context.Context, field 
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_ChatMessage_askedTaskId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ChatMessage_askedTaskID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ChatMessage", field, false, false, "ID")
 }
 
@@ -22538,13 +22538,13 @@ func (ec *executionContext) fieldContext_ChatThread_outdated(_ context.Context, 
 	return graphql.NewScalarFieldContext("ChatThread", field, false, false, "Boolean")
 }
 
-func (ec *executionContext) _ChatThread_reviewId(ctx context.Context, field graphql.CollectedField, obj *ChatThread) (ret graphql.Marshaler) {
+func (ec *executionContext) _ChatThread_reviewID(ctx context.Context, field graphql.CollectedField, obj *ChatThread) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ChatThread_reviewId(ctx, field)
+			return ec.fieldContext_ChatThread_reviewID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.ReviewID, nil
@@ -22557,7 +22557,7 @@ func (ec *executionContext) _ChatThread_reviewId(ctx context.Context, field grap
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_ChatThread_reviewId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ChatThread_reviewID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ChatThread", field, false, false, "ID")
 }
 
@@ -25733,13 +25733,13 @@ func (ec *executionContext) fieldContext_FileDiff_hunks(_ context.Context, field
 	return fc, nil
 }
 
-func (ec *executionContext) _Grantee_principalId(ctx context.Context, field graphql.CollectedField, obj *Grantee) (ret graphql.Marshaler) {
+func (ec *executionContext) _Grantee_principalID(ctx context.Context, field graphql.CollectedField, obj *Grantee) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Grantee_principalId(ctx, field)
+			return ec.fieldContext_Grantee_principalID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.PrincipalID, nil
@@ -25752,7 +25752,7 @@ func (ec *executionContext) _Grantee_principalId(ctx context.Context, field grap
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Grantee_principalId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Grantee_principalID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Grantee", field, false, false, "ID")
 }
 
@@ -25972,13 +25972,13 @@ func (ec *executionContext) fieldContext_Invitation_id(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Invitation", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Invitation_organizationId(ctx context.Context, field graphql.CollectedField, obj *Invitation) (ret graphql.Marshaler) {
+func (ec *executionContext) _Invitation_organizationID(ctx context.Context, field graphql.CollectedField, obj *Invitation) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Invitation_organizationId(ctx, field)
+			return ec.fieldContext_Invitation_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -25991,7 +25991,7 @@ func (ec *executionContext) _Invitation_organizationId(ctx context.Context, fiel
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Invitation_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Invitation_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Invitation", field, false, false, "ID")
 }
 
@@ -26064,13 +26064,13 @@ func (ec *executionContext) fieldContext_Invitation_email(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Invitation", field, false, false, "String")
 }
 
-func (ec *executionContext) _Invitation_roleId(ctx context.Context, field graphql.CollectedField, obj *Invitation) (ret graphql.Marshaler) {
+func (ec *executionContext) _Invitation_roleID(ctx context.Context, field graphql.CollectedField, obj *Invitation) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Invitation_roleId(ctx, field)
+			return ec.fieldContext_Invitation_roleID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RoleID, nil
@@ -26083,7 +26083,7 @@ func (ec *executionContext) _Invitation_roleId(ctx context.Context, field graphq
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Invitation_roleId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Invitation_roleID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Invitation", field, false, false, "ID")
 }
 
@@ -26179,13 +26179,13 @@ func (ec *executionContext) fieldContext_Issue_id(_ context.Context, field graph
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Issue_organizationId(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+func (ec *executionContext) _Issue_organizationID(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Issue_organizationId(ctx, field)
+			return ec.fieldContext_Issue_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -26198,7 +26198,7 @@ func (ec *executionContext) _Issue_organizationId(ctx context.Context, field gra
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Issue_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Issue_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "ID")
 }
 
@@ -26294,13 +26294,13 @@ func (ec *executionContext) fieldContext_Issue_description(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
 }
 
-func (ec *executionContext) _Issue_descriptionHtml(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
+func (ec *executionContext) _Issue_descriptionHTML(ctx context.Context, field graphql.CollectedField, obj *Issue) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Issue_descriptionHtml(ctx, field)
+			return ec.fieldContext_Issue_descriptionHTML(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.DescriptionHTML, nil
@@ -26313,7 +26313,7 @@ func (ec *executionContext) _Issue_descriptionHtml(ctx context.Context, field gr
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Issue_descriptionHtml(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Issue_descriptionHTML(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Issue", field, false, false, "String")
 }
 
@@ -27421,13 +27421,13 @@ func (ec *executionContext) fieldContext_IssueLabel_color(_ context.Context, fie
 	return graphql.NewScalarFieldContext("IssueLabel", field, false, false, "LabelColor")
 }
 
-func (ec *executionContext) _IssueLiveBranch_repositoryId(ctx context.Context, field graphql.CollectedField, obj *IssueLiveBranch) (ret graphql.Marshaler) {
+func (ec *executionContext) _IssueLiveBranch_repositoryID(ctx context.Context, field graphql.CollectedField, obj *IssueLiveBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_IssueLiveBranch_repositoryId(ctx, field)
+			return ec.fieldContext_IssueLiveBranch_repositoryID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RepositoryID, nil
@@ -27440,7 +27440,7 @@ func (ec *executionContext) _IssueLiveBranch_repositoryId(ctx context.Context, f
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_IssueLiveBranch_repositoryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_IssueLiveBranch_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("IssueLiveBranch", field, false, false, "ID")
 }
 
@@ -27876,13 +27876,13 @@ func (ec *executionContext) fieldContext_Job_image(_ context.Context, field grap
 	return graphql.NewScalarFieldContext("Job", field, false, false, "String")
 }
 
-func (ec *executionContext) _Job_webhookUrl(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
+func (ec *executionContext) _Job_webhookURL(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Job_webhookUrl(ctx, field)
+			return ec.fieldContext_Job_webhookURL(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.WebhookURL, nil
@@ -27895,7 +27895,7 @@ func (ec *executionContext) _Job_webhookUrl(ctx context.Context, field graphql.C
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Job_webhookUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Job_webhookURL(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Job", field, false, false, "String")
 }
 
@@ -28060,13 +28060,13 @@ func (ec *executionContext) fieldContext_JoinRequest_id(_ context.Context, field
 	return graphql.NewScalarFieldContext("JoinRequest", field, false, false, "ID")
 }
 
-func (ec *executionContext) _JoinRequest_organizationId(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
+func (ec *executionContext) _JoinRequest_organizationID(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_JoinRequest_organizationId(ctx, field)
+			return ec.fieldContext_JoinRequest_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -28079,7 +28079,7 @@ func (ec *executionContext) _JoinRequest_organizationId(ctx context.Context, fie
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_JoinRequest_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_JoinRequest_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("JoinRequest", field, false, false, "ID")
 }
 
@@ -28129,13 +28129,13 @@ func (ec *executionContext) fieldContext_JoinRequest_organizationName(_ context.
 	return graphql.NewScalarFieldContext("JoinRequest", field, false, false, "String")
 }
 
-func (ec *executionContext) _JoinRequest_userId(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
+func (ec *executionContext) _JoinRequest_userID(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_JoinRequest_userId(ctx, field)
+			return ec.fieldContext_JoinRequest_userID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.UserID, nil
@@ -28148,7 +28148,7 @@ func (ec *executionContext) _JoinRequest_userId(ctx context.Context, field graph
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_JoinRequest_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_JoinRequest_userID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("JoinRequest", field, false, false, "ID")
 }
 
@@ -28428,13 +28428,13 @@ func (ec *executionContext) fieldContext_Label_version(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Label", field, false, false, "Int")
 }
 
-func (ec *executionContext) _Member_userId(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
+func (ec *executionContext) _Member_userID(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Member_userId(ctx, field)
+			return ec.fieldContext_Member_userID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.UserID, nil
@@ -28447,7 +28447,7 @@ func (ec *executionContext) _Member_userId(ctx context.Context, field graphql.Co
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Member_userId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Member_userID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Member", field, false, false, "ID")
 }
 
@@ -28993,13 +28993,13 @@ func (ec *executionContext) fieldContext_ModelProvider_name(_ context.Context, f
 	return graphql.NewScalarFieldContext("ModelProvider", field, false, false, "String")
 }
 
-func (ec *executionContext) _ModelProvider_secretId(ctx context.Context, field graphql.CollectedField, obj *ModelProvider) (ret graphql.Marshaler) {
+func (ec *executionContext) _ModelProvider_secretID(ctx context.Context, field graphql.CollectedField, obj *ModelProvider) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ModelProvider_secretId(ctx, field)
+			return ec.fieldContext_ModelProvider_secretID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.SecretID, nil
@@ -29012,7 +29012,7 @@ func (ec *executionContext) _ModelProvider_secretId(ctx context.Context, field g
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_ModelProvider_secretId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_ModelProvider_secretID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ModelProvider", field, false, false, "ID")
 }
 
@@ -29575,7 +29575,7 @@ func (ec *executionContext) _Mutation_createAgent(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateAgent(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(AgentInput))
+			return ec.Resolvers.Mutation().CreateAgent(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(AgentInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Agent) graphql.Marshaler {
@@ -29619,7 +29619,7 @@ func (ec *executionContext) _Mutation_updateAgent(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateAgent(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(AgentPatch), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().UpdateAgent(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(AgentPatch), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Agent) graphql.Marshaler {
@@ -29663,7 +29663,7 @@ func (ec *executionContext) _Mutation_deleteAgent(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteAgent(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteAgent(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -29707,7 +29707,7 @@ func (ec *executionContext) _Mutation_setAgentModel(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetAgentModel(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["provider"].(*string), fc.Args["model"].(*string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().SetAgentModel(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["provider"].(*string), fc.Args["model"].(*string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Agent) graphql.Marshaler {
@@ -29751,7 +29751,7 @@ func (ec *executionContext) _Mutation_setAgentSecrets(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetAgentSecrets(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["secrets"].([]*AgentSecretInput), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().SetAgentSecrets(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["secrets"].([]*AgentSecretInput), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Agent) graphql.Marshaler {
@@ -29795,7 +29795,7 @@ func (ec *executionContext) _Mutation_setAgentImage(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetAgentImage(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["image"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().SetAgentImage(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["image"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Agent) graphql.Marshaler {
@@ -29839,7 +29839,7 @@ func (ec *executionContext) _Mutation_setModelProvider(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetModelProvider(ctx, fc.Args["organizationId"].(string), fc.Args["provider"].(string), fc.Args["secretId"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().SetModelProvider(ctx, fc.Args["organizationID"].(string), fc.Args["provider"].(string), fc.Args["secretID"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ModelProvider) graphql.Marshaler {
@@ -29883,7 +29883,7 @@ func (ec *executionContext) _Mutation_removeModelProvider(ctx context.Context, f
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RemoveModelProvider(ctx, fc.Args["organizationId"].(string), fc.Args["provider"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().RemoveModelProvider(ctx, fc.Args["organizationID"].(string), fc.Args["provider"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -29927,7 +29927,7 @@ func (ec *executionContext) _Mutation_setModel(ctx context.Context, field graphq
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetModel(ctx, fc.Args["organizationId"].(string), fc.Args["provider"].(string), fc.Args["model"].(string), fc.Args["input"].(ModelInput), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().SetModel(ctx, fc.Args["organizationID"].(string), fc.Args["provider"].(string), fc.Args["model"].(string), fc.Args["input"].(ModelInput), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Model) graphql.Marshaler {
@@ -29971,7 +29971,7 @@ func (ec *executionContext) _Mutation_removeModel(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RemoveModel(ctx, fc.Args["organizationId"].(string), fc.Args["provider"].(string), fc.Args["model"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().RemoveModel(ctx, fc.Args["organizationID"].(string), fc.Args["provider"].(string), fc.Args["model"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30059,7 +30059,7 @@ func (ec *executionContext) _Mutation_assignTask(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().AssignTask(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(TaskInput))
+			return ec.Resolvers.Mutation().AssignTask(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(TaskInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Task) graphql.Marshaler {
@@ -30103,7 +30103,7 @@ func (ec *executionContext) _Mutation_cancelTask(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CancelTask(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().CancelTask(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Task) graphql.Marshaler {
@@ -30147,7 +30147,7 @@ func (ec *executionContext) _Mutation_appendTranscriptEntry(ctx context.Context,
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().AppendTranscriptEntry(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["input"].(TranscriptEntryInput))
+			return ec.Resolvers.Mutation().AppendTranscriptEntry(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["input"].(TranscriptEntryInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *TranscriptEntry) graphql.Marshaler {
@@ -30191,7 +30191,7 @@ func (ec *executionContext) _Mutation_createArtifact(ctx context.Context, field 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateArtifact(ctx, fc.Args["organizationId"].(string), fc.Args["repositoryId"].(*string), fc.Args["input"].(NewArtifact))
+			return ec.Resolvers.Mutation().CreateArtifact(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(*string), fc.Args["input"].(NewArtifact))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Artifact) graphql.Marshaler {
@@ -30235,7 +30235,7 @@ func (ec *executionContext) _Mutation_updateArtifact(ctx context.Context, field 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateArtifact(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(ArtifactPatch), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().UpdateArtifact(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(ArtifactPatch), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Artifact) graphql.Marshaler {
@@ -30279,7 +30279,7 @@ func (ec *executionContext) _Mutation_addArtifactVersion(ctx context.Context, fi
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().AddArtifactVersion(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(NewArtifactVersion), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().AddArtifactVersion(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(NewArtifactVersion), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ArtifactVersion) graphql.Marshaler {
@@ -30323,7 +30323,7 @@ func (ec *executionContext) _Mutation_deleteArtifact(ctx context.Context, field 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteArtifact(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteArtifact(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30367,7 +30367,7 @@ func (ec *executionContext) _Mutation_shareArtifact(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ShareArtifact(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["principalId"].(string), fc.Args["role"].(ArtifactRole))
+			return ec.Resolvers.Mutation().ShareArtifact(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["principalID"].(string), fc.Args["role"].(ArtifactRole))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30411,7 +30411,7 @@ func (ec *executionContext) _Mutation_unshareArtifact(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UnshareArtifact(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["principalId"].(string))
+			return ec.Resolvers.Mutation().UnshareArtifact(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["principalID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30455,7 +30455,7 @@ func (ec *executionContext) _Mutation_shareMyArtifacts(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ShareMyArtifacts(ctx, fc.Args["principalId"].(string), fc.Args["role"].(ArtifactRole))
+			return ec.Resolvers.Mutation().ShareMyArtifacts(ctx, fc.Args["principalID"].(string), fc.Args["role"].(ArtifactRole))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30499,7 +30499,7 @@ func (ec *executionContext) _Mutation_unshareMyArtifacts(ctx context.Context, fi
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UnshareMyArtifacts(ctx, fc.Args["principalId"].(string))
+			return ec.Resolvers.Mutation().UnshareMyArtifacts(ctx, fc.Args["principalID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30543,7 +30543,7 @@ func (ec *executionContext) _Mutation_startChatThread(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().StartChatThread(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["input"].(ChatThreadInput))
+			return ec.Resolvers.Mutation().StartChatThread(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["input"].(ChatThreadInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatThread) graphql.Marshaler {
@@ -30587,7 +30587,7 @@ func (ec *executionContext) _Mutation_postChatMessage(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PostChatMessage(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["input"].(ChatMessageInput))
+			return ec.Resolvers.Mutation().PostChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["input"].(ChatMessageInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatMessage) graphql.Marshaler {
@@ -30631,7 +30631,7 @@ func (ec *executionContext) _Mutation_editChatMessage(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().EditChatMessage(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["body"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().EditChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["body"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatMessage) graphql.Marshaler {
@@ -30675,7 +30675,7 @@ func (ec *executionContext) _Mutation_deleteChatMessage(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteChatMessage(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteChatMessage(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30719,7 +30719,7 @@ func (ec *executionContext) _Mutation_resolveChatThread(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ResolveChatThread(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["resolved"].(bool), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().ResolveChatThread(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["threadID"].(string), fc.Args["resolved"].(bool), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatThread) graphql.Marshaler {
@@ -30763,7 +30763,7 @@ func (ec *executionContext) _Mutation_startIssueChatThread(ctx context.Context, 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().StartIssueChatThread(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["input"].(ChatThreadInput))
+			return ec.Resolvers.Mutation().StartIssueChatThread(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["input"].(ChatThreadInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatThread) graphql.Marshaler {
@@ -30807,7 +30807,7 @@ func (ec *executionContext) _Mutation_postIssueChatMessage(ctx context.Context, 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PostIssueChatMessage(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["input"].(ChatMessageInput))
+			return ec.Resolvers.Mutation().PostIssueChatMessage(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["input"].(ChatMessageInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatMessage) graphql.Marshaler {
@@ -30851,7 +30851,7 @@ func (ec *executionContext) _Mutation_editIssueChatMessage(ctx context.Context, 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().EditIssueChatMessage(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["body"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().EditIssueChatMessage(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["body"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatMessage) graphql.Marshaler {
@@ -30895,7 +30895,7 @@ func (ec *executionContext) _Mutation_deleteIssueChatMessage(ctx context.Context
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteIssueChatMessage(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteIssueChatMessage(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["messageID"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -30939,7 +30939,7 @@ func (ec *executionContext) _Mutation_resolveIssueChatThread(ctx context.Context
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ResolveIssueChatThread(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["resolved"].(bool), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().ResolveIssueChatThread(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["threadID"].(string), fc.Args["resolved"].(bool), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatThread) graphql.Marshaler {
@@ -30983,7 +30983,7 @@ func (ec *executionContext) _Mutation_setAnnotation(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SetAnnotation(ctx, fc.Args["repositoryId"].(string), fc.Args["sha"].(string), fc.Args["name"].(string), fc.Args["input"].(AnnotationInput), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().SetAnnotation(ctx, fc.Args["repositoryID"].(string), fc.Args["sha"].(string), fc.Args["name"].(string), fc.Args["input"].(AnnotationInput), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Annotation) graphql.Marshaler {
@@ -31027,7 +31027,7 @@ func (ec *executionContext) _Mutation_deleteAnnotation(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteAnnotation(ctx, fc.Args["repositoryId"].(string), fc.Args["sha"].(string), fc.Args["name"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteAnnotation(ctx, fc.Args["repositoryID"].(string), fc.Args["sha"].(string), fc.Args["name"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -31071,7 +31071,7 @@ func (ec *executionContext) _Mutation_mergeBranch(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().MergeBranch(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["input"].(*MergeInput))
+			return ec.Resolvers.Mutation().MergeBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["input"].(*MergeInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *MergeResult) graphql.Marshaler {
@@ -31115,7 +31115,7 @@ func (ec *executionContext) _Mutation_deleteBranch(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteBranch(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["expectedHead"].(*string))
+			return ec.Resolvers.Mutation().DeleteBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["expectedHead"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -31159,7 +31159,7 @@ func (ec *executionContext) _Mutation_submitReview(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SubmitReview(ctx, fc.Args["repositoryId"].(string), fc.Args["sha"].(string), fc.Args["input"].(ReviewInput))
+			return ec.Resolvers.Mutation().SubmitReview(ctx, fc.Args["repositoryID"].(string), fc.Args["sha"].(string), fc.Args["input"].(ReviewInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Review) graphql.Marshaler {
@@ -31203,7 +31203,7 @@ func (ec *executionContext) _Mutation_requestReview(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RequestReview(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string))
+			return ec.Resolvers.Mutation().RequestReview(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *AIReview) graphql.Marshaler {
@@ -31247,7 +31247,7 @@ func (ec *executionContext) _Mutation_updateViewedFiles(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateViewedFiles(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["files"].([]*ViewedFileInput), fc.Args["expectedETag"].(*string))
+			return ec.Resolvers.Mutation().UpdateViewedFiles(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["files"].([]*ViewedFileInput), fc.Args["expectedETag"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ViewedFiles) graphql.Marshaler {
@@ -31511,7 +31511,7 @@ func (ec *executionContext) _Mutation_redeliver(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().Redeliver(ctx, fc.Args["repositoryId"].(string), fc.Args["environmentID"].(string))
+			return ec.Resolvers.Mutation().Redeliver(ctx, fc.Args["repositoryID"].(string), fc.Args["environmentID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Delivery) graphql.Marshaler {
@@ -31555,7 +31555,7 @@ func (ec *executionContext) _Mutation_pauseEnvironment(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PauseEnvironment(ctx, fc.Args["repositoryId"].(string), fc.Args["environmentID"].(string))
+			return ec.Resolvers.Mutation().PauseEnvironment(ctx, fc.Args["repositoryID"].(string), fc.Args["environmentID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Environment) graphql.Marshaler {
@@ -31599,7 +31599,7 @@ func (ec *executionContext) _Mutation_resumeEnvironment(ctx context.Context, fie
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ResumeEnvironment(ctx, fc.Args["repositoryId"].(string), fc.Args["environmentID"].(string))
+			return ec.Resolvers.Mutation().ResumeEnvironment(ctx, fc.Args["repositoryID"].(string), fc.Args["environmentID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Environment) graphql.Marshaler {
@@ -31643,7 +31643,7 @@ func (ec *executionContext) _Mutation_startDelivery(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().StartDelivery(ctx, fc.Args["repositoryId"].(string), fc.Args["number"].(int))
+			return ec.Resolvers.Mutation().StartDelivery(ctx, fc.Args["repositoryID"].(string), fc.Args["number"].(int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Delivery) graphql.Marshaler {
@@ -31687,7 +31687,7 @@ func (ec *executionContext) _Mutation_createIssue(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateIssue(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(IssueInput))
+			return ec.Resolvers.Mutation().CreateIssue(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(IssueInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Issue) graphql.Marshaler {
@@ -31731,7 +31731,7 @@ func (ec *executionContext) _Mutation_updateIssue(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateIssue(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["input"].(IssuePatch), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().UpdateIssue(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["input"].(IssuePatch), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Issue) graphql.Marshaler {
@@ -31775,7 +31775,7 @@ func (ec *executionContext) _Mutation_deleteIssue(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteIssue(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteIssue(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -31819,7 +31819,7 @@ func (ec *executionContext) _Mutation_linkBranch(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().LinkBranch(ctx, fc.Args["organizationId"].(string), fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["number"].(int))
+			return ec.Resolvers.Mutation().LinkBranch(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["number"].(int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *BranchIssue) graphql.Marshaler {
@@ -31863,7 +31863,7 @@ func (ec *executionContext) _Mutation_createLabel(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateLabel(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(LabelInput))
+			return ec.Resolvers.Mutation().CreateLabel(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(LabelInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Label) graphql.Marshaler {
@@ -31907,7 +31907,7 @@ func (ec *executionContext) _Mutation_updateLabel(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateLabel(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(LabelPatch), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().UpdateLabel(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(LabelPatch), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Label) graphql.Marshaler {
@@ -31951,7 +31951,7 @@ func (ec *executionContext) _Mutation_deleteLabel(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteLabel(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteLabel(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -31995,7 +31995,7 @@ func (ec *executionContext) _Mutation_unlinkBranch(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UnlinkBranch(ctx, fc.Args["organizationId"].(string), fc.Args["repositoryId"].(string), fc.Args["branch"].(string))
+			return ec.Resolvers.Mutation().UnlinkBranch(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["branch"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32039,7 +32039,7 @@ func (ec *executionContext) _Mutation_cancelRun(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CancelRun(ctx, fc.Args["repositoryId"].(string), fc.Args["number"].(int))
+			return ec.Resolvers.Mutation().CancelRun(ctx, fc.Args["repositoryID"].(string), fc.Args["number"].(int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Run) graphql.Marshaler {
@@ -32083,7 +32083,7 @@ func (ec *executionContext) _Mutation_startRun(ctx context.Context, field graphq
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().StartRun(ctx, fc.Args["repositoryId"].(string), fc.Args["number"].(int))
+			return ec.Resolvers.Mutation().StartRun(ctx, fc.Args["repositoryID"].(string), fc.Args["number"].(int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Run) graphql.Marshaler {
@@ -32127,7 +32127,7 @@ func (ec *executionContext) _Mutation_rerunRun(ctx context.Context, field graphq
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RerunRun(ctx, fc.Args["repositoryId"].(string), fc.Args["number"].(int))
+			return ec.Resolvers.Mutation().RerunRun(ctx, fc.Args["repositoryID"].(string), fc.Args["number"].(int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Run) graphql.Marshaler {
@@ -32171,7 +32171,7 @@ func (ec *executionContext) _Mutation_runJob(ctx context.Context, field graphql.
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RunJob(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["job"].(string))
+			return ec.Resolvers.Mutation().RunJob(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["job"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Run) graphql.Marshaler {
@@ -32215,7 +32215,7 @@ func (ec *executionContext) _Mutation_postEvent(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().PostEvent(ctx, fc.Args["repositoryId"].(string), fc.Args["name"].(string), fc.Args["branch"].(*string),
+			return ec.Resolvers.Mutation().PostEvent(ctx, fc.Args["repositoryID"].(string), fc.Args["name"].(string), fc.Args["branch"].(*string),
 				func() any {
 					if fc.Args["data"] == nil {
 						return nil
@@ -32265,7 +32265,7 @@ func (ec *executionContext) _Mutation_createRepository(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateRepository(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(RepositoryInput))
+			return ec.Resolvers.Mutation().CreateRepository(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(RepositoryInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Repository) graphql.Marshaler {
@@ -32353,7 +32353,7 @@ func (ec *executionContext) _Mutation_grantRepositoryRole(ctx context.Context, f
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GrantRepositoryRole(ctx, fc.Args["repositoryId"].(string), fc.Args["principalId"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().GrantRepositoryRole(ctx, fc.Args["repositoryID"].(string), fc.Args["principalID"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32397,7 +32397,7 @@ func (ec *executionContext) _Mutation_revokeRepositoryRole(ctx context.Context, 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RevokeRepositoryRole(ctx, fc.Args["repositoryId"].(string), fc.Args["principalId"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().RevokeRepositoryRole(ctx, fc.Args["repositoryID"].(string), fc.Args["principalID"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32573,7 +32573,7 @@ func (ec *executionContext) _Mutation_inviteMember(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().InviteMember(ctx, fc.Args["organizationId"].(string), fc.Args["email"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().InviteMember(ctx, fc.Args["organizationID"].(string), fc.Args["email"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Invitation) graphql.Marshaler {
@@ -32617,7 +32617,7 @@ func (ec *executionContext) _Mutation_cancelInvitation(ctx context.Context, fiel
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CancelInvitation(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string))
+			return ec.Resolvers.Mutation().CancelInvitation(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32793,7 +32793,7 @@ func (ec *executionContext) _Mutation_approveJoinRequest(ctx context.Context, fi
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().ApproveJoinRequest(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().ApproveJoinRequest(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32837,7 +32837,7 @@ func (ec *executionContext) _Mutation_declineJoinRequest(ctx context.Context, fi
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeclineJoinRequest(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string))
+			return ec.Resolvers.Mutation().DeclineJoinRequest(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32925,7 +32925,7 @@ func (ec *executionContext) _Mutation_removeMember(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RemoveMember(ctx, fc.Args["organizationId"].(string), fc.Args["userId"].(string))
+			return ec.Resolvers.Mutation().RemoveMember(ctx, fc.Args["organizationID"].(string), fc.Args["userID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -32969,7 +32969,7 @@ func (ec *executionContext) _Mutation_grantRole(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GrantRole(ctx, fc.Args["organizationId"].(string), fc.Args["userId"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().GrantRole(ctx, fc.Args["organizationID"].(string), fc.Args["userID"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33013,7 +33013,7 @@ func (ec *executionContext) _Mutation_revokeRole(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RevokeRole(ctx, fc.Args["organizationId"].(string), fc.Args["userId"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().RevokeRole(ctx, fc.Args["organizationID"].(string), fc.Args["userID"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33057,7 +33057,7 @@ func (ec *executionContext) _Mutation_createRole(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateRole(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(RoleInput))
+			return ec.Resolvers.Mutation().CreateRole(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(RoleInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Role) graphql.Marshaler {
@@ -33101,7 +33101,7 @@ func (ec *executionContext) _Mutation_updateRole(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateRole(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(RoleInput))
+			return ec.Resolvers.Mutation().UpdateRole(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(RoleInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Role) graphql.Marshaler {
@@ -33145,7 +33145,7 @@ func (ec *executionContext) _Mutation_deleteRole(ctx context.Context, field grap
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteRole(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string))
+			return ec.Resolvers.Mutation().DeleteRole(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33179,34 +33179,34 @@ func (ec *executionContext) fieldContext_Mutation_deleteRole(ctx context.Context
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_createApiKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_createAPIKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_createApiKey(ctx, field)
+			return ec.fieldContext_Mutation_createAPIKey(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateAPIKey(ctx, fc.Args["organizationId"].(string), fc.Args["input"].(APIKeyInput))
+			return ec.Resolvers.Mutation().CreateAPIKey(ctx, fc.Args["organizationID"].(string), fc.Args["input"].(APIKeyInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *APIKeyCreated) graphql.Marshaler {
-			return ec.marshalNApiKeyCreated2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyCreated(ctx, selections, v)
+			return ec.marshalNAPIKeyCreated2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyCreated(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_createApiKey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_createAPIKey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ApiKeyCreated(ctx, field)
+			return ec.childFields_APIKeyCreated(ctx, field)
 		},
 	}
 	defer func() {
@@ -33216,41 +33216,41 @@ func (ec *executionContext) fieldContext_Mutation_createApiKey(ctx context.Conte
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_createApiKey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_createAPIKey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_rotateApiKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_rotateAPIKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_rotateApiKey(ctx, field)
+			return ec.fieldContext_Mutation_rotateAPIKey(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RotateAPIKey(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(*SecretInput))
+			return ec.Resolvers.Mutation().RotateAPIKey(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(*SecretInput))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *APIKeyCreated) graphql.Marshaler {
-			return ec.marshalNApiKeyCreated2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyCreated(ctx, selections, v)
+			return ec.marshalNAPIKeyCreated2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyCreated(ctx, selections, v)
 		},
 		true,
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_rotateApiKey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_rotateAPIKey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ApiKeyCreated(ctx, field)
+			return ec.childFields_APIKeyCreated(ctx, field)
 		},
 	}
 	defer func() {
@@ -33260,24 +33260,24 @@ func (ec *executionContext) fieldContext_Mutation_rotateApiKey(ctx context.Conte
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_rotateApiKey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_rotateAPIKey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_revokeApiKeySecret(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_revokeAPIKeySecret(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_revokeApiKeySecret(ctx, field)
+			return ec.fieldContext_Mutation_revokeAPIKeySecret(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RevokeAPIKeySecret(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["secretId"].(string))
+			return ec.Resolvers.Mutation().RevokeAPIKeySecret(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["secretID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33287,7 +33287,7 @@ func (ec *executionContext) _Mutation_revokeApiKeySecret(ctx context.Context, fi
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_revokeApiKeySecret(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_revokeAPIKeySecret(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -33304,24 +33304,24 @@ func (ec *executionContext) fieldContext_Mutation_revokeApiKeySecret(ctx context
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_revokeApiKeySecret_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_revokeAPIKeySecret_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_deleteApiKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_deleteAPIKey(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_deleteApiKey(ctx, field)
+			return ec.fieldContext_Mutation_deleteAPIKey(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteAPIKey(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string))
+			return ec.Resolvers.Mutation().DeleteAPIKey(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33331,7 +33331,7 @@ func (ec *executionContext) _Mutation_deleteApiKey(ctx context.Context, field gr
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_deleteApiKey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_deleteAPIKey(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -33348,24 +33348,24 @@ func (ec *executionContext) fieldContext_Mutation_deleteApiKey(ctx context.Conte
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_deleteApiKey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_deleteAPIKey_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_grantApiKeyRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_grantAPIKeyRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_grantApiKeyRole(ctx, field)
+			return ec.fieldContext_Mutation_grantAPIKeyRole(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GrantAPIKeyRole(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().GrantAPIKeyRole(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33375,7 +33375,7 @@ func (ec *executionContext) _Mutation_grantApiKeyRole(ctx context.Context, field
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_grantApiKeyRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_grantAPIKeyRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -33392,24 +33392,24 @@ func (ec *executionContext) fieldContext_Mutation_grantApiKeyRole(ctx context.Co
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_grantApiKeyRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_grantAPIKeyRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
 	return fc, nil
 }
 
-func (ec *executionContext) _Mutation_revokeApiKeyRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+func (ec *executionContext) _Mutation_revokeAPIKeyRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_revokeApiKeyRole(ctx, field)
+			return ec.fieldContext_Mutation_revokeAPIKeyRole(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RevokeAPIKeyRole(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["roleId"].(string))
+			return ec.Resolvers.Mutation().RevokeAPIKeyRole(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["roleID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33419,7 +33419,7 @@ func (ec *executionContext) _Mutation_revokeApiKeyRole(ctx context.Context, fiel
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Mutation_revokeApiKeyRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Mutation_revokeAPIKeyRole(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	fc = &graphql.FieldContext{
 		Object:     "Mutation",
 		Field:      field,
@@ -33436,7 +33436,7 @@ func (ec *executionContext) fieldContext_Mutation_revokeApiKeyRole(ctx context.C
 		}
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_revokeApiKeyRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+	if fc.Args, err = ec.field_Mutation_revokeAPIKeyRole_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -33453,7 +33453,7 @@ func (ec *executionContext) _Mutation_createSecret(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().CreateSecret(ctx, fc.Args["organizationId"].(string), fc.Args["repositoryId"].(*string), fc.Args["input"].(NewSecret))
+			return ec.Resolvers.Mutation().CreateSecret(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(*string), fc.Args["input"].(NewSecret))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Secret) graphql.Marshaler {
@@ -33497,7 +33497,7 @@ func (ec *executionContext) _Mutation_updateSecret(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().UpdateSecret(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["input"].(SecretChange), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().UpdateSecret(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["input"].(SecretChange), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *Secret) graphql.Marshaler {
@@ -33541,7 +33541,7 @@ func (ec *executionContext) _Mutation_deleteSecret(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteSecret(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DeleteSecret(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33585,7 +33585,7 @@ func (ec *executionContext) _Mutation_grantSecret(ctx context.Context, field gra
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().GrantSecret(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["principalId"].(string))
+			return ec.Resolvers.Mutation().GrantSecret(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["principalID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33629,7 +33629,7 @@ func (ec *executionContext) _Mutation_revokeSecret(ctx context.Context, field gr
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().RevokeSecret(ctx, fc.Args["organizationId"].(string), fc.Args["id"].(string), fc.Args["principalId"].(string))
+			return ec.Resolvers.Mutation().RevokeSecret(ctx, fc.Args["organizationID"].(string), fc.Args["id"].(string), fc.Args["principalID"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -33865,13 +33865,13 @@ func (ec *executionContext) fieldContext_MyTaskConversation_repositorySlug(_ con
 	return graphql.NewScalarFieldContext("MyTaskConversation", field, false, false, "String")
 }
 
-func (ec *executionContext) _MyTaskConversation_agentId(ctx context.Context, field graphql.CollectedField, obj *MyTaskConversation) (ret graphql.Marshaler) {
+func (ec *executionContext) _MyTaskConversation_agentID(ctx context.Context, field graphql.CollectedField, obj *MyTaskConversation) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_MyTaskConversation_agentId(ctx, field)
+			return ec.fieldContext_MyTaskConversation_agentID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.AgentID, nil
@@ -33884,7 +33884,7 @@ func (ec *executionContext) _MyTaskConversation_agentId(ctx context.Context, fie
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_MyTaskConversation_agentId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_MyTaskConversation_agentID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("MyTaskConversation", field, false, false, "ID")
 }
 
@@ -33957,13 +33957,13 @@ func (ec *executionContext) fieldContext_Organization_name(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Organization", field, false, false, "String")
 }
 
-func (ec *executionContext) _Organization_membershipRoleId(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+func (ec *executionContext) _Organization_membershipRoleID(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Organization_membershipRoleId(ctx, field)
+			return ec.fieldContext_Organization_membershipRoleID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.MembershipRoleID, nil
@@ -33976,7 +33976,7 @@ func (ec *executionContext) _Organization_membershipRoleId(ctx context.Context, 
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Organization_membershipRoleId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Organization_membershipRoleID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Organization", field, false, false, "ID")
 }
 
@@ -34236,7 +34236,7 @@ func (ec *executionContext) _Organization_apiKeys(ctx context.Context, field gra
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*APIKey) graphql.Marshaler {
-			return ec.marshalNApiKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyᚄ(ctx, selections, v)
+			return ec.marshalNAPIKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyᚄ(ctx, selections, v)
 		},
 		true,
 		true,
@@ -34249,7 +34249,7 @@ func (ec *executionContext) fieldContext_Organization_apiKeys(_ context.Context,
 		IsMethod:   true,
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ApiKey(ctx, field)
+			return ec.childFields_APIKey(ctx, field)
 		},
 	}
 	return fc, nil
@@ -34341,7 +34341,7 @@ func (ec *executionContext) _Organization_tasks(ctx context.Context, field graph
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().Tasks(ctx, obj, fc.Args["agent"].(*string), fc.Args["states"].([]TaskState), fc.Args["repositoryId"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
+			return ec.Resolvers.Organization().Tasks(ctx, obj, fc.Args["agent"].(*string), fc.Args["states"].([]TaskState), fc.Args["repositoryID"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *TaskPage) graphql.Marshaler {
@@ -34604,7 +34604,7 @@ func (ec *executionContext) _Organization_artifacts(ctx context.Context, field g
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Organization().Artifacts(ctx, obj, fc.Args["kind"].(*ArtifactKind), fc.Args["repositoryId"].(*string), fc.Args["mine"].(*bool))
+			return ec.Resolvers.Organization().Artifacts(ctx, obj, fc.Args["kind"].(*ArtifactKind), fc.Args["repositoryID"].(*string), fc.Args["mine"].(*bool))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v []*Artifact) graphql.Marshaler {
@@ -37167,13 +37167,13 @@ func (ec *executionContext) fieldContext_Repository_id(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Repository", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Repository_organizationId(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+func (ec *executionContext) _Repository_organizationID(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Repository_organizationId(ctx, field)
+			return ec.fieldContext_Repository_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -37186,7 +37186,7 @@ func (ec *executionContext) _Repository_organizationId(ctx context.Context, fiel
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Repository_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Repository_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Repository", field, false, false, "ID")
 }
 
@@ -38586,13 +38586,13 @@ func (ec *executionContext) fieldContext_Repository_jobPrincipals(_ context.Cont
 	return fc, nil
 }
 
-func (ec *executionContext) _RepositoryAccess_principalId(ctx context.Context, field graphql.CollectedField, obj *RepositoryAccess) (ret graphql.Marshaler) {
+func (ec *executionContext) _RepositoryAccess_principalID(ctx context.Context, field graphql.CollectedField, obj *RepositoryAccess) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_RepositoryAccess_principalId(ctx, field)
+			return ec.fieldContext_RepositoryAccess_principalID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.PrincipalID, nil
@@ -38605,7 +38605,7 @@ func (ec *executionContext) _RepositoryAccess_principalId(ctx context.Context, f
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_RepositoryAccess_principalId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_RepositoryAccess_principalID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("RepositoryAccess", field, false, false, "ID")
 }
 
@@ -39298,13 +39298,13 @@ func (ec *executionContext) fieldContext_Role_builtIn(_ context.Context, field g
 	return graphql.NewScalarFieldContext("Role", field, false, false, "Boolean")
 }
 
-func (ec *executionContext) _Role_organizationId(ctx context.Context, field graphql.CollectedField, obj *Role) (ret graphql.Marshaler) {
+func (ec *executionContext) _Role_organizationID(ctx context.Context, field graphql.CollectedField, obj *Role) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Role_organizationId(ctx, field)
+			return ec.fieldContext_Role_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -39317,7 +39317,7 @@ func (ec *executionContext) _Role_organizationId(ctx context.Context, field grap
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Role_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Role_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Role", field, false, false, "ID")
 }
 
@@ -40543,13 +40543,13 @@ func (ec *executionContext) fieldContext_Secret_id(_ context.Context, field grap
 	return graphql.NewScalarFieldContext("Secret", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Secret_organizationId(ctx context.Context, field graphql.CollectedField, obj *Secret) (ret graphql.Marshaler) {
+func (ec *executionContext) _Secret_organizationID(ctx context.Context, field graphql.CollectedField, obj *Secret) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Secret_organizationId(ctx, field)
+			return ec.fieldContext_Secret_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -40562,17 +40562,17 @@ func (ec *executionContext) _Secret_organizationId(ctx context.Context, field gr
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Secret_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Secret_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Secret", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Secret_repositoryId(ctx context.Context, field graphql.CollectedField, obj *Secret) (ret graphql.Marshaler) {
+func (ec *executionContext) _Secret_repositoryID(ctx context.Context, field graphql.CollectedField, obj *Secret) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Secret_repositoryId(ctx, field)
+			return ec.fieldContext_Secret_repositoryID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RepositoryID, nil
@@ -40585,7 +40585,7 @@ func (ec *executionContext) _Secret_repositoryId(ctx context.Context, field grap
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Secret_repositoryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Secret_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Secret", field, false, false, "ID")
 }
 
@@ -40930,7 +40930,7 @@ func (ec *executionContext) _Subscription_chatUpdates(ctx context.Context, field
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Subscription().ChatUpdates(ctx, fc.Args["repositoryId"].(string), fc.Args["branch"].(string), fc.Args["updatesCursor"].(string))
+			return ec.Resolvers.Subscription().ChatUpdates(ctx, fc.Args["repositoryID"].(string), fc.Args["branch"].(string), fc.Args["updatesCursor"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatUpdate) graphql.Marshaler {
@@ -40974,7 +40974,7 @@ func (ec *executionContext) _Subscription_issueChatUpdates(ctx context.Context, 
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Subscription().IssueChatUpdates(ctx, fc.Args["organizationId"].(string), fc.Args["number"].(int), fc.Args["updatesCursor"].(string))
+			return ec.Resolvers.Subscription().IssueChatUpdates(ctx, fc.Args["organizationID"].(string), fc.Args["number"].(int), fc.Args["updatesCursor"].(string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *ChatUpdate) graphql.Marshaler {
@@ -41153,13 +41153,13 @@ func (ec *executionContext) fieldContext_Task_id(_ context.Context, field graphq
 	return graphql.NewScalarFieldContext("Task", field, false, false, "ID")
 }
 
-func (ec *executionContext) _Task_organizationId(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+func (ec *executionContext) _Task_organizationID(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Task_organizationId(ctx, field)
+			return ec.fieldContext_Task_organizationID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.OrganizationID, nil
@@ -41172,7 +41172,7 @@ func (ec *executionContext) _Task_organizationId(ctx context.Context, field grap
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Task_organizationId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Task_organizationID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, false, false, "ID")
 }
 
@@ -41355,13 +41355,13 @@ func (ec *executionContext) fieldContext_Task_instructions(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
 }
 
-func (ec *executionContext) _Task_repositoryId(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+func (ec *executionContext) _Task_repositoryID(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Task_repositoryId(ctx, field)
+			return ec.fieldContext_Task_repositoryID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.RepositoryID, nil
@@ -41374,7 +41374,7 @@ func (ec *executionContext) _Task_repositoryId(ctx context.Context, field graphq
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Task_repositoryId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Task_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, false, false, "ID")
 }
 
@@ -41401,13 +41401,13 @@ func (ec *executionContext) fieldContext_Task_repositorySlug(_ context.Context, 
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
 }
 
-func (ec *executionContext) _Task_branchId(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+func (ec *executionContext) _Task_branchID(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Task_branchId(ctx, field)
+			return ec.fieldContext_Task_branchID(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
 			return obj.BranchID, nil
@@ -41420,7 +41420,7 @@ func (ec *executionContext) _Task_branchId(ctx context.Context, field graphql.Co
 		false,
 	)
 }
-func (ec *executionContext) fieldContext_Task_branchId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+func (ec *executionContext) fieldContext_Task_branchID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, false, false, "ID")
 }
 
@@ -44244,6 +44244,69 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 // region    **************************** input.gotpl *****************************
 
+func (ec *executionContext) unmarshalInputAPIKeyInput(ctx context.Context, obj any) (APIKeyInput, error) {
+	var it APIKeyInput
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"name", "roleIDs", "expiresAt", "neverExpires"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "name":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
+			data, err := ec.unmarshalNString2string(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Name = data
+		case "roleIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleIDs"))
+			data, err := ec.unmarshalNID2ᚕstringᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.RoleIDs = data
+		case "expiresAt":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
+			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.ExpiresAt = data
+		case "neverExpires":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("neverExpires"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.NeverExpires = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalAPIKeyInput unmarshals raw into the APIKeyInput input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalAPIKeyInput(ctx context.Context, raw any) (APIKeyInput, error) {
+	var out APIKeyInput
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "APIKeyInput", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputAgentGrantInput(ctx context.Context, obj any) (AgentGrantInput, error) {
 	var it AgentGrantInput
 	if obj == nil {
@@ -44255,22 +44318,22 @@ func (ec *executionContext) unmarshalInputAgentGrantInput(ctx context.Context, o
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"roleId", "repositoryId"}
+	fieldsInOrder := [...]string{"roleID", "repositoryID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "roleId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleId"))
+		case "roleID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleID"))
 			data, err := ec.unmarshalNID2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.RoleID = data
-		case "repositoryId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryId"))
+		case "repositoryID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
@@ -44430,7 +44493,7 @@ func (ec *executionContext) unmarshalInputAgentSecretInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"name", "secretId"}
+	fieldsInOrder := [...]string{"name", "secretID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -44444,8 +44507,8 @@ func (ec *executionContext) unmarshalInputAgentSecretInput(ctx context.Context, 
 				return it, err
 			}
 			it.Name = data
-		case "secretId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("secretId"))
+		case "secretID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("secretID"))
 			data, err := ec.unmarshalNID2string(ctx, v)
 			if err != nil {
 				return it, err
@@ -44528,69 +44591,6 @@ func (ec *executionContext) unmarshalInputAnnotationInput(ctx context.Context, o
 func UnmarshalAnnotationInput(ctx context.Context, raw any) (AnnotationInput, error) {
 	var out AnnotationInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "AnnotationInput", raw, &out)
-	return out, err
-}
-
-func (ec *executionContext) unmarshalInputApiKeyInput(ctx context.Context, obj any) (APIKeyInput, error) {
-	var it APIKeyInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"name", "roleIds", "expiresAt", "neverExpires"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "name":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Name = data
-		case "roleIds":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("roleIds"))
-			data, err := ec.unmarshalNID2ᚕstringᚄ(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.RoleIds = data
-		case "expiresAt":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("expiresAt"))
-			data, err := ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ExpiresAt = data
-		case "neverExpires":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("neverExpires"))
-			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.NeverExpires = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalApiKeyInput unmarshals raw into the ApiKeyInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalApiKeyInput(ctx context.Context, raw any) (APIKeyInput, error) {
-	var out APIKeyInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "ApiKeyInput", raw, &out)
 	return out, err
 }
 
@@ -44731,7 +44731,7 @@ func (ec *executionContext) unmarshalInputChatMessageInput(ctx context.Context, 
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "body", "askedAgentID", "artifactId"}
+	fieldsInOrder := [...]string{"id", "body", "askedAgentID", "artifactID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -44759,8 +44759,8 @@ func (ec *executionContext) unmarshalInputChatMessageInput(ctx context.Context, 
 				return it, err
 			}
 			it.AskedAgentID = data
-		case "artifactId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("artifactId"))
+		case "artifactID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("artifactID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
@@ -44794,7 +44794,7 @@ func (ec *executionContext) unmarshalInputChatThreadInput(ctx context.Context, o
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"id", "anchor", "body", "askedAgentID", "artifactId"}
+	fieldsInOrder := [...]string{"id", "anchor", "body", "askedAgentID", "artifactID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -44829,8 +44829,8 @@ func (ec *executionContext) unmarshalInputChatThreadInput(ctx context.Context, o
 				return it, err
 			}
 			it.AskedAgentID = data
-		case "artifactId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("artifactId"))
+		case "artifactID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("artifactID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
@@ -44864,29 +44864,29 @@ func (ec *executionContext) unmarshalInputConversationScope(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"organizationId", "repositoryId", "agentId"}
+	fieldsInOrder := [...]string{"organizationID", "repositoryID", "agentID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "organizationId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("organizationId"))
+		case "organizationID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("organizationID"))
 			data, err := ec.unmarshalNID2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.OrganizationID = data
-		case "repositoryId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryId"))
+		case "repositoryID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.RepositoryID = data
-		case "agentId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentId"))
+		case "agentID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
@@ -44920,7 +44920,7 @@ func (ec *executionContext) unmarshalInputIssueFilter(ctx context.Context, obj a
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"states", "assigneeId", "repositoryId", "labelIds", "text"}
+	fieldsInOrder := [...]string{"states", "assigneeID", "repositoryID", "labelIDs", "text"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -44934,27 +44934,27 @@ func (ec *executionContext) unmarshalInputIssueFilter(ctx context.Context, obj a
 				return it, err
 			}
 			it.States = data
-		case "assigneeId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeId"))
+		case "assigneeID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.AssigneeID = data
-		case "repositoryId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryId"))
+		case "repositoryID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.RepositoryID = data
-		case "labelIds":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIds"))
+		case "labelIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIDs"))
 			data, err := ec.unmarshalOID2ᚕstringᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.LabelIds = data
+			it.LabelIDs = data
 		case "text":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("text"))
 			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
@@ -44990,7 +44990,7 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "description", "state", "priority", "assigneeId", "repositoryId", "labelIds"}
+	fieldsInOrder := [...]string{"title", "description", "state", "priority", "assigneeID", "repositoryID", "labelIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -45025,27 +45025,27 @@ func (ec *executionContext) unmarshalInputIssueInput(ctx context.Context, obj an
 				return it, err
 			}
 			it.Priority = data
-		case "assigneeId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeId"))
+		case "assigneeID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.AssigneeID = data
-		case "repositoryId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryId"))
+		case "repositoryID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.RepositoryID = data
-		case "labelIds":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIds"))
+		case "labelIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIDs"))
 			data, err := ec.unmarshalOID2ᚕstringᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.LabelIds = data
+			it.LabelIDs = data
 		}
 	}
 	return it, nil
@@ -45074,7 +45074,7 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "description", "state", "priority", "assigneeId", "repositoryId", "labelIds"}
+	fieldsInOrder := [...]string{"title", "description", "state", "priority", "assigneeID", "repositoryID", "labelIDs"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -45109,27 +45109,27 @@ func (ec *executionContext) unmarshalInputIssuePatch(ctx context.Context, obj an
 				return it, err
 			}
 			it.Priority = data
-		case "assigneeId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeId"))
+		case "assigneeID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("assigneeID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.AssigneeID = graphql.OmittableOf(data)
-		case "repositoryId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryId"))
+		case "repositoryID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.RepositoryID = graphql.OmittableOf(data)
-		case "labelIds":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIds"))
+		case "labelIDs":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("labelIDs"))
 			data, err := ec.unmarshalOID2ᚕstringᚄ(ctx, v)
 			if err != nil {
 				return it, err
 			}
-			it.LabelIds = data
+			it.LabelIDs = data
 		}
 	}
 	return it, nil
@@ -45592,7 +45592,7 @@ func (ec *executionContext) unmarshalInputOrganizationSettings(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"slug", "name", "membershipRoleId", "acceptsJoinRequests", "providers", "issueKey"}
+	fieldsInOrder := [...]string{"slug", "name", "membershipRoleID", "acceptsJoinRequests", "providers", "issueKey"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -45613,8 +45613,8 @@ func (ec *executionContext) unmarshalInputOrganizationSettings(ctx context.Conte
 				return it, err
 			}
 			it.Name = data
-		case "membershipRoleId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("membershipRoleId"))
+		case "membershipRoleID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("membershipRoleID"))
 			data, err := ec.unmarshalNID2string(ctx, v)
 			if err != nil {
 				return it, err
@@ -46145,15 +46145,15 @@ func (ec *executionContext) unmarshalInputTaskInput(ctx context.Context, obj any
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"agentId", "title", "instructions", "repositoryId", "branchId", "branch", "threadID"}
+	fieldsInOrder := [...]string{"agentID", "title", "instructions", "repositoryID", "branchID", "branch", "threadID"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
-		case "agentId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentId"))
+		case "agentID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("agentID"))
 			data, err := ec.unmarshalNID2string(ctx, v)
 			if err != nil {
 				return it, err
@@ -46173,15 +46173,15 @@ func (ec *executionContext) unmarshalInputTaskInput(ctx context.Context, obj any
 				return it, err
 			}
 			it.Instructions = data
-		case "repositoryId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryId"))
+		case "repositoryID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("repositoryID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
 			it.RepositoryID = data
-		case "branchId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branchId"))
+		case "branchID":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branchID"))
 			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
@@ -46428,6 +46428,165 @@ func (ec *executionContext) _AIReview(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "reason":
 			out.Values[i] = ec._AIReview_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var aPIKeyImplementors = []string{"APIKey"}
+
+func (ec *executionContext) _APIKey(ctx context.Context, sel ast.SelectionSet, obj *APIKey) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, aPIKeyImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("APIKey")
+		case "id":
+			out.Values[i] = ec._APIKey_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "organizationID":
+			out.Values[i] = ec._APIKey_organizationID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._APIKey_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdByID":
+			out.Values[i] = ec._APIKey_createdByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._APIKey_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "roles":
+			out.Values[i] = ec._APIKey_roles(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "secrets":
+			out.Values[i] = ec._APIKey_secrets(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var aPIKeyCreatedImplementors = []string{"APIKeyCreated"}
+
+func (ec *executionContext) _APIKeyCreated(ctx context.Context, sel ast.SelectionSet, obj *APIKeyCreated) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, aPIKeyCreatedImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("APIKeyCreated")
+		case "apiKey":
+			out.Values[i] = ec._APIKeyCreated_apiKey(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "secret":
+			out.Values[i] = ec._APIKeyCreated_secret(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var aPIKeySecretImplementors = []string{"APIKeySecret"}
+
+func (ec *executionContext) _APIKeySecret(ctx context.Context, sel ast.SelectionSet, obj *APIKeySecret) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, aPIKeySecretImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("APIKeySecret")
+		case "id":
+			out.Values[i] = ec._APIKeySecret_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "hint":
+			out.Values[i] = ec._APIKeySecret_hint(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._APIKeySecret_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "expiresAt":
+			out.Values[i] = ec._APIKeySecret_expiresAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "lastUsedAt":
+			out.Values[i] = ec._APIKeySecret_lastUsedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "revokedAt":
+			out.Values[i] = ec._APIKeySecret_revokedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -46751,8 +46910,8 @@ func (ec *executionContext) _Agent(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "repositoryId":
-			out.Values[i] = ec._Agent_repositoryId(ctx, field, obj)
+		case "repositoryID":
+			out.Values[i] = ec._Agent_repositoryID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -46810,8 +46969,8 @@ func (ec *executionContext) _AgentGrant(ctx context.Context, sel ast.SelectionSe
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("AgentGrant")
-		case "roleId":
-			out.Values[i] = ec._AgentGrant_roleId(ctx, field, obj)
+		case "roleID":
+			out.Values[i] = ec._AgentGrant_roleID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -46820,8 +46979,8 @@ func (ec *executionContext) _AgentGrant(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "repositoryId":
-			out.Values[i] = ec._AgentGrant_repositoryId(ctx, field, obj)
+		case "repositoryID":
+			out.Values[i] = ec._AgentGrant_repositoryID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -46863,8 +47022,8 @@ func (ec *executionContext) _AgentSecret(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "secretId":
-			out.Values[i] = ec._AgentSecret_secretId(ctx, field, obj)
+		case "secretID":
+			out.Values[i] = ec._AgentSecret_secretID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -47041,165 +47200,6 @@ func (ec *executionContext) _Annotation(ctx context.Context, sel ast.SelectionSe
 	return out
 }
 
-var apiKeyImplementors = []string{"ApiKey"}
-
-func (ec *executionContext) _ApiKey(ctx context.Context, sel ast.SelectionSet, obj *APIKey) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, apiKeyImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("ApiKey")
-		case "id":
-			out.Values[i] = ec._ApiKey_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "organizationId":
-			out.Values[i] = ec._ApiKey_organizationId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "name":
-			out.Values[i] = ec._ApiKey_name(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "createdByID":
-			out.Values[i] = ec._ApiKey_createdByID(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "createdAt":
-			out.Values[i] = ec._ApiKey_createdAt(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "roles":
-			out.Values[i] = ec._ApiKey_roles(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "secrets":
-			out.Values[i] = ec._ApiKey_secrets(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var apiKeyCreatedImplementors = []string{"ApiKeyCreated"}
-
-func (ec *executionContext) _ApiKeyCreated(ctx context.Context, sel ast.SelectionSet, obj *APIKeyCreated) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, apiKeyCreatedImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("ApiKeyCreated")
-		case "apiKey":
-			out.Values[i] = ec._ApiKeyCreated_apiKey(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "secret":
-			out.Values[i] = ec._ApiKeyCreated_secret(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var apiKeySecretImplementors = []string{"ApiKeySecret"}
-
-func (ec *executionContext) _ApiKeySecret(ctx context.Context, sel ast.SelectionSet, obj *APIKeySecret) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, apiKeySecretImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("ApiKeySecret")
-		case "id":
-			out.Values[i] = ec._ApiKeySecret_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "hint":
-			out.Values[i] = ec._ApiKeySecret_hint(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "createdAt":
-			out.Values[i] = ec._ApiKeySecret_createdAt(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "expiresAt":
-			out.Values[i] = ec._ApiKeySecret_expiresAt(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "lastUsedAt":
-			out.Values[i] = ec._ApiKeySecret_lastUsedAt(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		case "revokedAt":
-			out.Values[i] = ec._ApiKeySecret_revokedAt(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
 var artifactImplementors = []string{"Artifact"}
 
 func (ec *executionContext) _Artifact(ctx context.Context, sel ast.SelectionSet, obj *Artifact) graphql.Marshaler {
@@ -47216,8 +47216,8 @@ func (ec *executionContext) _Artifact(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "organizationId":
-			out.Values[i] = ec._Artifact_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Artifact_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -47405,8 +47405,8 @@ func (ec *executionContext) _ArtifactGrant(ctx context.Context, sel ast.Selectio
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("ArtifactGrant")
-		case "principalId":
-			out.Values[i] = ec._ArtifactGrant_principalId(ctx, field, obj)
+		case "principalID":
+			out.Values[i] = ec._ArtifactGrant_principalID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -47534,8 +47534,8 @@ func (ec *executionContext) _ArtifactVersion(ctx context.Context, sel ast.Select
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "artifactId":
-			out.Values[i] = ec._ArtifactVersion_artifactId(ctx, field, obj)
+		case "artifactID":
+			out.Values[i] = ec._ArtifactVersion_artifactID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -48146,8 +48146,8 @@ func (ec *executionContext) _ChatMessage(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
-		case "taskId":
-			out.Values[i] = ec._ChatMessage_taskId(ctx, field, obj)
+		case "taskID":
+			out.Values[i] = ec._ChatMessage_taskID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -48156,8 +48156,8 @@ func (ec *executionContext) _ChatMessage(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
-		case "askedTaskId":
-			out.Values[i] = ec._ChatMessage_askedTaskId(ctx, field, obj)
+		case "askedTaskID":
+			out.Values[i] = ec._ChatMessage_askedTaskID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -48267,8 +48267,8 @@ func (ec *executionContext) _ChatThread(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "reviewId":
-			out.Values[i] = ec._ChatThread_reviewId(ctx, field, obj)
+		case "reviewID":
+			out.Values[i] = ec._ChatThread_reviewID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -49390,8 +49390,8 @@ func (ec *executionContext) _Grantee(ctx context.Context, sel ast.SelectionSet, 
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Grantee")
-		case "principalId":
-			out.Values[i] = ec._Grantee_principalId(ctx, field, obj)
+		case "principalID":
+			out.Values[i] = ec._Grantee_principalID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -49496,8 +49496,8 @@ func (ec *executionContext) _Invitation(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "organizationId":
-			out.Values[i] = ec._Invitation_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Invitation_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -49516,8 +49516,8 @@ func (ec *executionContext) _Invitation(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "roleId":
-			out.Values[i] = ec._Invitation_roleId(ctx, field, obj)
+		case "roleID":
+			out.Values[i] = ec._Invitation_roleID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -49569,8 +49569,8 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "organizationId":
-			out.Values[i] = ec._Issue_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Issue_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -49594,8 +49594,8 @@ func (ec *executionContext) _Issue(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "descriptionHtml":
-			out.Values[i] = ec._Issue_descriptionHtml(ctx, field, obj)
+		case "descriptionHTML":
+			out.Values[i] = ec._Issue_descriptionHTML(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -50036,8 +50036,8 @@ func (ec *executionContext) _IssueLiveBranch(ctx context.Context, sel ast.Select
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("IssueLiveBranch")
-		case "repositoryId":
-			out.Values[i] = ec._IssueLiveBranch_repositoryId(ctx, field, obj)
+		case "repositoryID":
+			out.Values[i] = ec._IssueLiveBranch_repositoryID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -50271,8 +50271,8 @@ func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj 
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
-		case "webhookUrl":
-			out.Values[i] = ec._Job_webhookUrl(ctx, field, obj)
+		case "webhookURL":
+			out.Values[i] = ec._Job_webhookURL(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -50339,8 +50339,8 @@ func (ec *executionContext) _JoinRequest(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "organizationId":
-			out.Values[i] = ec._JoinRequest_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._JoinRequest_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -50354,8 +50354,8 @@ func (ec *executionContext) _JoinRequest(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "userId":
-			out.Values[i] = ec._JoinRequest_userId(ctx, field, obj)
+		case "userID":
+			out.Values[i] = ec._JoinRequest_userID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -50475,8 +50475,8 @@ func (ec *executionContext) _Member(ctx context.Context, sel ast.SelectionSet, o
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("Member")
-		case "userId":
-			out.Values[i] = ec._Member_userId(ctx, field, obj)
+		case "userID":
+			out.Values[i] = ec._Member_userID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -50730,8 +50730,8 @@ func (ec *executionContext) _ModelProvider(ctx context.Context, sel ast.Selectio
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "secretId":
-			out.Values[i] = ec._ModelProvider_secretId(ctx, field, obj)
+		case "secretID":
+			out.Values[i] = ec._ModelProvider_secretID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -51475,44 +51475,44 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "createApiKey":
+		case "createAPIKey":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_createApiKey(ctx, field)
+				return ec._Mutation_createAPIKey(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "rotateApiKey":
+		case "rotateAPIKey":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_rotateApiKey(ctx, field)
+				return ec._Mutation_rotateAPIKey(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "revokeApiKeySecret":
+		case "revokeAPIKeySecret":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_revokeApiKeySecret(ctx, field)
+				return ec._Mutation_revokeAPIKeySecret(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "deleteApiKey":
+		case "deleteAPIKey":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_deleteApiKey(ctx, field)
+				return ec._Mutation_deleteAPIKey(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "grantApiKeyRole":
+		case "grantAPIKeyRole":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_grantApiKeyRole(ctx, field)
+				return ec._Mutation_grantAPIKeyRole(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "revokeApiKeyRole":
+		case "revokeAPIKeyRole":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_revokeApiKeyRole(ctx, field)
+				return ec._Mutation_revokeAPIKeyRole(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -51648,8 +51648,8 @@ func (ec *executionContext) _MyTaskConversation(ctx context.Context, sel ast.Sel
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
-		case "agentId":
-			out.Values[i] = ec._MyTaskConversation_agentId(ctx, field, obj)
+		case "agentID":
+			out.Values[i] = ec._MyTaskConversation_agentID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -51696,8 +51696,8 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "membershipRoleId":
-			out.Values[i] = ec._Organization_membershipRoleId(ctx, field, obj)
+		case "membershipRoleID":
+			out.Values[i] = ec._Organization_membershipRoleID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -52815,8 +52815,8 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "organizationId":
-			out.Values[i] = ec._Repository_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Repository_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -53068,8 +53068,8 @@ func (ec *executionContext) _RepositoryAccess(ctx context.Context, sel ast.Selec
 		switch field.Name {
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("RepositoryAccess")
-		case "principalId":
-			out.Values[i] = ec._RepositoryAccess_principalId(ctx, field, obj)
+		case "principalID":
+			out.Values[i] = ec._RepositoryAccess_principalID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -53381,8 +53381,8 @@ func (ec *executionContext) _Role(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "organizationId":
-			out.Values[i] = ec._Role_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Role_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -53834,13 +53834,13 @@ func (ec *executionContext) _Secret(ctx context.Context, sel ast.SelectionSet, o
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "organizationId":
-			out.Values[i] = ec._Secret_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Secret_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "repositoryId":
-			out.Values[i] = ec._Secret_repositoryId(ctx, field, obj)
+		case "repositoryID":
+			out.Values[i] = ec._Secret_repositoryID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -54040,8 +54040,8 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "organizationId":
-			out.Values[i] = ec._Task_organizationId(ctx, field, obj)
+		case "organizationID":
+			out.Values[i] = ec._Task_organizationID(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -54080,8 +54080,8 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "repositoryId":
-			out.Values[i] = ec._Task_repositoryId(ctx, field, obj)
+		case "repositoryID":
+			out.Values[i] = ec._Task_repositoryID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -54090,8 +54090,8 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
-		case "branchId":
-			out.Values[i] = ec._Task_branchId(ctx, field, obj)
+		case "branchID":
+			out.Values[i] = ec._Task_branchID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -55179,6 +55179,67 @@ func (ec *executionContext) marshalNAIReviewState2cobranchᚗdevᚋinternalᚋad
 	return v
 }
 
+func (ec *executionContext) marshalNAPIKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyᚄ(ctx context.Context, sel ast.SelectionSet, v []*APIKey) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAPIKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKey(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAPIKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKey(ctx context.Context, sel ast.SelectionSet, v *APIKey) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "APIKey!")
+		return graphql.Null
+	}
+	return ec._APIKey(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNAPIKeyCreated2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyCreated(ctx context.Context, sel ast.SelectionSet, v *APIKeyCreated) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "APIKeyCreated!")
+		return graphql.Null
+	}
+	return ec._APIKeyCreated(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNAPIKeyInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyInput(ctx context.Context, v any) (APIKeyInput, error) {
+	res, err := ec.unmarshalInputAPIKeyInput(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAPIKeySecret2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecretᚄ(ctx context.Context, sel ast.SelectionSet, v []*APIKeySecret) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAPIKeySecret2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecret(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNAPIKeySecret2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecret(ctx context.Context, sel ast.SelectionSet, v *APIKeySecret) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "APIKeySecret!")
+		return graphql.Null
+	}
+	return ec._APIKeySecret(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNActivity2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐActivityᚄ(ctx context.Context, sel ast.SelectionSet, v []*Activity) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -55396,67 +55457,6 @@ func (ec *executionContext) unmarshalNAnnotationStatus2cobranchᚗdevᚋinternal
 
 func (ec *executionContext) marshalNAnnotationStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAnnotationStatus(ctx context.Context, sel ast.SelectionSet, v AnnotationStatus) graphql.Marshaler {
 	return v
-}
-
-func (ec *executionContext) marshalNApiKey2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyᚄ(ctx context.Context, sel ast.SelectionSet, v []*APIKey) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNApiKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKey(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNApiKey2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKey(ctx context.Context, sel ast.SelectionSet, v *APIKey) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "ApiKey!")
-		return graphql.Null
-	}
-	return ec._ApiKey(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNApiKeyCreated2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyCreated(ctx context.Context, sel ast.SelectionSet, v *APIKeyCreated) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "ApiKeyCreated!")
-		return graphql.Null
-	}
-	return ec._ApiKeyCreated(ctx, sel, v)
-}
-
-func (ec *executionContext) unmarshalNApiKeyInput2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeyInput(ctx context.Context, v any) (APIKeyInput, error) {
-	res, err := ec.unmarshalInputApiKeyInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
-func (ec *executionContext) marshalNApiKeySecret2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecretᚄ(ctx context.Context, sel ast.SelectionSet, v []*APIKeySecret) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNApiKeySecret2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecret(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNApiKeySecret2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐAPIKeySecret(ctx context.Context, sel ast.SelectionSet, v *APIKeySecret) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "ApiKeySecret!")
-		return graphql.Null
-	}
-	return ec._ApiKeySecret(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNArtifact2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactᚄ(ctx context.Context, sel ast.SelectionSet, v []*Artifact) graphql.Marshaler {

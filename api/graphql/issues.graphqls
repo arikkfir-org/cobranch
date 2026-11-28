@@ -18,11 +18,11 @@ input IssueFilter {
   "The states it shows; left out or empty, the open ones (BACKLOG, TODO, IN_PROGRESS, IN_REVIEW)."
   states: [IssueState!]
   "Those assigned to one principal, by ID, or to nobody, for none."
-  assigneeId: ID
+  assigneeID: ID
   "Those about one repository, by ID, or about none, for none."
-  repositoryId: ID
+  repositoryID: ID
   "Those that carry every one of these labels, by ID, at most 20."
-  labelIds: [ID!]
+  labelIDs: [ID!]
   "Those whose title or description holds this text, in any case, or whose identifier it is, such as ACME-42."
   text: String
 }
@@ -45,7 +45,7 @@ type IssueCounts {
 
 "The live branch linked to an issue last: its repository, by ID and slug, and its name."
 type IssueLiveBranch {
-  repositoryId: ID!
+  repositoryID: ID!
   repositorySlug: String!
   name: String!
 }
@@ -78,7 +78,7 @@ enum IssuePriority {
 "A piece of an organization's work, named by its organization's issue key and its number."
 type Issue {
   id: ID!
-  organizationId: ID!
+  organizationID: ID!
   "Its number in its organization, from 1, never given to another."
   number: Int!
   "Its organization's issue key and its number, such as ACME-42; a changed key renames it."
@@ -87,7 +87,7 @@ type Issue {
   "Markdown."
   description: String!
   "The description rendered, as the Console shows it, its relative links pointing at the organization's pages beside the issue's: issue, createIssue and updateIssue answer it, a list doesn't, nor an empty description."
-  descriptionHtml: String
+  descriptionHTML: String
   state: IssueState!
   priority: IssuePriority!
   "Who works on it; null for nobody, or once they are gone."
@@ -266,11 +266,11 @@ input IssueInput {
   "NONE when left out."
   priority: IssuePriority
   "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads."
-  assigneeId: ID
+  assigneeID: ID
   "One of the organization's repositories, which the viewer reads."
-  repositoryId: ID
+  repositoryID: ID
   "The organization's labels it carries, at most 20."
-  labelIds: [ID!]
+  labelIDs: [ID!]
 }
 
 "What changes an issue: a field left out keeps its value, and null clears an assignee or a repository."
@@ -280,11 +280,11 @@ input IssuePatch {
   state: IssueState
   priority: IssuePriority
   "One of the organization's members, or one of its agents, which takes agents.assign too and gives the agent a task of the issue, in its repository, which the viewer then reads; or null for nobody. Moving the issue from an agent cancels the agent's task, unless it has ended."
-  assigneeId: ID
+  assigneeID: ID
   "One of the organization's repositories, which the viewer reads, or null for none."
-  repositoryId: ID
+  repositoryID: ID
   "The organization's labels it carries from now on, at most 20, in place of those it did; empty for none."
-  labelIds: [ID!]
+  labelIDs: [ID!]
 }
 
 extend input OrganizationSettings {
@@ -294,19 +294,19 @@ extend input OrganizationSettings {
 
 extend type Mutation {
   "Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about."
-  createIssue(organizationId: ID!, input: IssueInput!): Issue!
+  createIssue(organizationID: ID!, input: IssueInput!): Issue!
   "Changes the fields input names of one of the organization's issues and answers it as it now is; takes issues.write, and repo.read on a repository it makes it about. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
-  updateIssue(organizationId: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
+  updateIssue(organizationID: ID!, number: Int!, input: IssuePatch!, expectedVersion: Int): Issue!
   "Deletes one of the organization's issues, with its activity, for a mistake, and answers true; work that won't be done is CANCELED instead. Takes issues.manage. With expectedVersion, an issue at another version is refused (CONFLICT, precondition.failed)."
-  deleteIssue(organizationId: ID!, number: Int!, expectedVersion: Int): Boolean!
+  deleteIssue(organizationID: ID!, number: Int!, expectedVersion: Int): Boolean!
   "Links one of the organization's repository's live branches to one of its issues by hand, in place of any issue it works on, for the viewer, and answers the link; takes issues.write, and repo.read. An issue in BACKLOG or TODO moves to IN_PROGRESS. main works on no issue (BAD_USER_INPUT, branch.default), as for an issue the organization doesn't have (issue.invalid)."
-  linkBranch(organizationId: ID!, repositoryId: ID!, branch: String!, number: Int!): BranchIssue!
+  linkBranch(organizationID: ID!, repositoryID: ID!, branch: String!, number: Int!): BranchIssue!
   "Creates a label in the organization, named unlike its others whatever their case (CONFLICT, label.taken); takes issues.manage."
-  createLabel(organizationId: ID!, input: LabelInput!): Label!
+  createLabel(organizationID: ID!, input: LabelInput!): Label!
   "Changes the fields input names of one of the organization's labels, which its issues then show, and answers it as it now is; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
-  updateLabel(organizationId: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
+  updateLabel(organizationID: ID!, id: ID!, input: LabelPatch!, expectedVersion: Int): Label!
   "Deletes one of the organization's labels, which takes it off every issue, and answers true; takes issues.manage. With expectedVersion, a label at another version is refused (CONFLICT, precondition.failed)."
-  deleteLabel(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteLabel(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Unlinks one of the organization's repository's live branches from its issue by hand, for the viewer, so its name never links it again, and answers true; takes issues.write, and repo.read."
-  unlinkBranch(organizationId: ID!, repositoryId: ID!, branch: String!): Boolean!
+  unlinkBranch(organizationID: ID!, repositoryID: ID!, branch: String!): Boolean!
 }

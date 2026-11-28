@@ -7,8 +7,8 @@ extend type Organization {
   agents: [Agent!]!
   "One of the organization's agents by ID: null unless it is there; takes org.read."
   agent(id: ID!): Agent
-  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryId when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
-  tasks(agent: ID, states: [TaskState!], repositoryId: ID, first: Int! = 30, after: String): TaskPage!
+  "A page of the organization's tasks, newest first, leaving out those on repositories the viewer doesn't read, and those of issues without issues.read: only agent's, those in states and those in repositoryID when they are given, from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  tasks(agent: ID, states: [TaskState!], repositoryID: ID, first: Int! = 30, after: String): TaskPage!
   "One of the organization's tasks by number: null unless it is there, the viewer reads the repository it names, and, for an issue's task, holds issues.read; takes org.read."
   task(number: Int!): Task
   "The model providers the organization added, by name; takes org.read. The names of their secrets show to a viewer holding secrets.manage at the organization."
@@ -78,7 +78,7 @@ type ModelProvider {
   "The provider's name, as the installation knows it."
   name: String!
   "The organization's secret that holds its API key; null once that secret is deleted."
-  secretId: ID
+  secretID: ID
   "That secret's name, shown to a viewer holding secrets.manage at the organization; null otherwise."
   secretName: String
   "Whether it lost its secret, so that the tasks of agents on it can't run until an admin names another."
@@ -115,7 +115,7 @@ type Model {
 "A secret an agent's tasks receive, in the environment variable name."
 type AgentSecret {
   name: String!
-  secretId: ID!
+  secretID: ID!
 }
 
 "One of an organization's agents, a principal it owns that takes tasks, with the roles it holds."
@@ -147,7 +147,7 @@ type Agent {
   "The secrets its tasks receive, by the environment variables they go in."
   secrets: [AgentSecret!]!
   "The repository whose main /cobranch.yaml declares it, which the API changes nothing of; null for the organization's own."
-  repositoryId: ID
+  repositoryID: ID
   "That repository's slug; null for the organization's own."
   repositorySlug: String
   "What a repository's agent declares it may do on its repository, sorted; null for the organization's own, whose grants say."
@@ -160,10 +160,10 @@ type Agent {
 
 "A role an agent holds, at its organization or, with a repository, on that repository."
 type AgentGrant {
-  roleId: ID!
+  roleID: ID!
   roleName: String!
   "The repository it holds the role on; null at the organization."
-  repositoryId: ID
+  repositoryID: ID
   repositorySlug: String
 }
 
@@ -188,7 +188,7 @@ type TaskPage {
 type Task {
   id: ID!
   "The organization whose agent it is."
-  organizationId: ID!
+  organizationID: ID!
   "Counts the organization's tasks from 1."
   number: Int!
   agent: PrincipalRef!
@@ -202,10 +202,10 @@ type Task {
   "Its instructions, in Markdown."
   instructions: String!
   "The repository it works in; null for none."
-  repositoryId: ID
+  repositoryID: ID
   repositorySlug: String
   "The branch of that repository it works on; null for none."
-  branchId: ID
+  branchID: ID
   branch: String
   "The thread of the chat it talks in, its branch's, its issue's or a private conversation; null for none."
   threadID: ID
@@ -254,10 +254,10 @@ type MyTask {
   conversation: MyTaskConversation
 }
 
-"The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentId names."
+"The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names."
 type MyTaskConversation {
   repositorySlug: String
-  agentId: ID
+  agentID: ID
 }
 
 "What a transcript entry records: INPUT, what the task began with or a message a person sent it since; TURN, a turn of the agent's model with the tool calls it asked for; RESULT, a tool's result; STATE, a change of the task's state."
@@ -291,8 +291,8 @@ extend type Query {
 
 "A role a new agent starts with, at the organization or, with a repository, on that repository."
 input AgentGrantInput {
-  roleId: ID!
-  repositoryId: ID
+  roleID: ID!
+  repositoryID: ID
 }
 
 "A new agent."
@@ -353,50 +353,50 @@ type TaskSpend {
 "A secret an agent's tasks receive: the environment variable it goes in, other than those the harness sets itself (PATH, HOME and those starting COBRANCH_, GIT_ or LD_), and one of the organization's secrets or its repositories'."
 input AgentSecretInput {
   name: String!
-  secretId: ID!
+  secretID: ID!
 }
 
 "A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a thread of that branch's chat."
 input TaskInput {
-  agentId: ID!
+  agentID: ID!
   "1 to 200 characters."
   title: String!
   "At most 20000 characters of Markdown."
   instructions: String
-  repositoryId: ID
-  branchId: ID
-  "The branch's name, without refs/heads/, when branchId doesn't name it."
+  repositoryID: ID
+  branchID: ID
+  "The branch's name, without refs/heads/, when branchID doesn't name it."
   branch: String
   threadID: ID
 }
 
 extend type Mutation {
   "Makes an agent of the organization, a principal it owns, with its first grants; takes agents.create, and every permission of each grant where it applies. An agent makes no agents. A name another of the organization's own agents has, in any case, is refused (CONFLICT, agent.name_taken); a repository's agent may share it."
-  createAgent(organizationId: ID!, input: AgentInput!): Agent!
+  createAgent(organizationID: ID!, input: AgentInput!): Agent!
   "Changes an agent's name, description, standing instructions or cap; takes being its creator, or org.principals.manage, and changing its cap takes a person holding org.principals.manage (FORBIDDEN otherwise). A repository's agent changes only in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, one at another version is refused (CONFLICT, precondition.failed)."
-  updateAgent(organizationId: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
+  updateAgent(organizationID: ID!, id: ID!, input: AgentPatch!, expectedVersion: Int): Agent!
   "Deletes an agent with its grants and tasks, and answers true; takes org.principals.manage and every permission of the roles it holds where they apply. A built-in agent is refused (CONFLICT, agent.built_in), and so is a repository's, which its main /cobranch.yaml retires (CONFLICT, agent.declared); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  deleteAgent(organizationId: ID!, id: ID!, expectedVersion: Int): Boolean!
+  deleteAgent(organizationID: ID!, id: ID!, expectedVersion: Int): Boolean!
   "Puts an agent on one of the organization's models, or on none with neither given; takes org.principals.manage, and a person. A provider the organization hasn't added is refused (BAD_USER_INPUT, agent.provider_invalid), and so is a model it hasn't (BAD_USER_INPUT, agent.model_invalid), and a repository's agent, which names its model in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
-  setAgentModel(organizationId: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
+  setAgentModel(organizationID: ID!, id: ID!, provider: String, model: String, expectedVersion: Int): Agent!
   "Names the secrets an agent's tasks receive, at most 50, in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent names its secrets in its main /cobranch.yaml (CONFLICT, agent.declared). With expectedVersion, an agent at another version is refused (CONFLICT, precondition.failed)."
-  setAgentSecrets(organizationId: ID!, id: ID!, secrets: [AgentSecretInput!]!, expectedVersion: Int): Agent!
+  setAgentSecrets(organizationID: ID!, id: ID!, secrets: [AgentSecretInput!]!, expectedVersion: Int): Agent!
   "Names the container image an agent's tasks run in, such as ghcr.io/acme/tools:1.4, or the installation's with an empty one; takes org.principals.manage, and a person. The image needs sh and git, and is pulled with the installation's image pull secrets. One that isn't a reference is refused (BAD_USER_INPUT, agent.image_invalid), and so is a repository's agent, which names its image in its main /cobranch.yaml (CONFLICT, agent.declared); with expectedVersion, so is an agent at another version (CONFLICT, precondition.failed)."
-  setAgentImage(organizationId: ID!, id: ID!, image: String!, expectedVersion: Int): Agent!
+  setAgentImage(organizationID: ID!, id: ID!, image: String!, expectedVersion: Int): Agent!
   "Adds a provider the installation knows to the organization, with the organization's own secret that holds its API key, or names another secret for the one it has, and answers it; takes org.manage. A provider the installation doesn't know is refused (NOT_FOUND, model_provider.not_found), and a secret that isn't the organization's own (BAD_USER_INPUT, model_provider.secret_invalid). expectedVersion 0 only adds it, and another only changes it at that version (CONFLICT, precondition.failed)."
-  setModelProvider(organizationId: ID!, provider: String!, secretId: ID!, expectedVersion: Int): ModelProvider!
+  setModelProvider(organizationID: ID!, provider: String!, secretID: ID!, expectedVersion: Int): ModelProvider!
   "Removes a provider from the organization, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model_provider.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  removeModelProvider(organizationId: ID!, provider: String!, expectedVersion: Int): Boolean!
+  removeModelProvider(organizationID: ID!, provider: String!, expectedVersion: Int): Boolean!
   "Adds a model of a provider the organization added to its models, with what it costs, or changes one of them, and answers it; takes org.manage. Making it the default, which a new agent starts on, makes the one before it no longer so. A provider the organization hasn't added is refused (BAD_USER_INPUT, model.provider_invalid), and a price past 10000 (BAD_USER_INPUT, model.price_invalid). expectedVersion 0 only adds it, and another only changes it at that version (CONFLICT, precondition.failed)."
-  setModel(organizationId: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
+  setModel(organizationID: ID!, provider: String!, model: String!, input: ModelInput!, expectedVersion: Int): Model!
   "Removes one of the organization's models, and answers true; takes org.manage. While agents run on it, it is refused (CONFLICT, model.in_use); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  removeModel(organizationId: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean!
+  removeModel(organizationID: ID!, provider: String!, model: String!, expectedVersion: Int): Boolean!
   "Records a call of the model of the task the request's task token works, as the model proxy of its pod reports it, and answers what the task spent so far; any other credential is refused (FORBIDDEN). Cobranch prices the call at the organization's prices for that model of its agent's provider, or for its agent's model when the organization has none for that one. A report that repeats a call's ID records nothing. The call that brings the task to its cap, its agent's, ends it Failed, saying so, and its token then acts no more; a task that has ended is refused (CONFLICT, task.ended)."
   recordTaskSpend(input: TaskUsageInput!): TaskSpend!
   "Assigns a task to one of the organization's agents, queued until the controller runs it; whatever it does is capped by the assigner's permissions as they are when it acts. Takes agents.assign, and repo.read on the repository it names. An agent assigns no tasks. A repository's agent works in its repository alone (BAD_USER_INPUT, agent.elsewhere), and a retired one takes none (BAD_USER_INPUT, agent.retired)."
-  assignTask(organizationId: ID!, input: TaskInput!): Task!
+  assignTask(organizationID: ID!, input: TaskInput!): Task!
   "Cancels one of the organization's tasks that hasn't ended, and answers it as it now is; takes being its assigner, or org.principals.manage. A task that has ended is refused (CONFLICT, task.ended); with expectedVersion, so is one at another version (CONFLICT, precondition.failed)."
-  cancelTask(organizationId: ID!, number: Int!, expectedVersion: Int): Task!
+  cancelTask(organizationID: ID!, number: Int!, expectedVersion: Int): Task!
   "Appends the next entry to the transcript of one of the organization's tasks; only the task's own token appends (FORBIDDEN otherwise), while the task hasn't ended (CONFLICT, task.ended). An entry already numbered seq answers unchanged, so a harness that repeats an append records it once; a number past the next is refused (BAD_USER_INPUT, transcript.seq_invalid). A state entry moves the task too: a running task to waiting and back, one that runs or waits to succeeded or failed; another move is refused (CONFLICT, task.transition_invalid)."
-  appendTranscriptEntry(organizationId: ID!, number: Int!, input: TranscriptEntryInput!): TranscriptEntry!
+  appendTranscriptEntry(organizationID: ID!, number: Int!, input: TranscriptEntryInput!): TranscriptEntry!
 }

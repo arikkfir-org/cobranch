@@ -185,7 +185,7 @@ func (s *Service) SetModelProvider(ctx context.Context, v Viewer, orgID uuid.UUI
 	}
 	repoID, err := s.store.SecretRepository(ctx, orgID, secretID)
 	if errors.Is(err, orgs.ErrNotFound) || (err == nil && repoID != uuid.Nil) {
-		err = invalid("secretId", "model_provider.secret_invalid", "a provider's key is one of the organization's own secrets")
+		err = invalid("secretID", "model_provider.secret_invalid", "a provider's key is one of the organization's own secrets")
 	}
 	if err != nil {
 		return ModelProvider{}, false, recordFailure(span, "setting the model provider", err)

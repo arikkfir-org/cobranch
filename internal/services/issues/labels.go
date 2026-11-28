@@ -269,14 +269,14 @@ func (s *Service) issueLabels(ctx context.Context, orgID uuid.UUID, ids []uuid.U
 		return nil, nil
 	}
 	if len(ids) > MaxIssueLabels {
-		return nil, &orgs.ValidationError{Field: "labelIds", Code: "labels.invalid", Message: "an issue carries at most 20 labels"}
+		return nil, &orgs.ValidationError{Field: "labelIDs", Code: "labels.invalid", Message: "an issue carries at most 20 labels"}
 	}
 	labels, err := s.labels.LabelsOf(ctx, orgID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("finding the labels: %w", err)
 	}
 	if len(labels) != len(ids) {
-		return nil, &orgs.ValidationError{Field: "labelIds", Code: "labels.invalid", Message: "not labels of this organization"}
+		return nil, &orgs.ValidationError{Field: "labelIDs", Code: "labels.invalid", Message: "not labels of this organization"}
 	}
 	return labels, nil
 }

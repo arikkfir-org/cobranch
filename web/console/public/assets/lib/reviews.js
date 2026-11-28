@@ -2,7 +2,7 @@ import { api } from "./api.js";
 import { messageBody } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
-import { fromNow, plural, shortSha, whenExactly } from "./format.js";
+import { fromNow, plural, shortSHA, whenExactly } from "./format.js";
 import { icon, principalAvatar } from "./icons.js";
 import { render } from "./router.js";
 import { agents } from "./state.js";
@@ -70,7 +70,7 @@ export function commitReviews(path, c, can, fail, drafting) {
     .map(([n, word]) => plural(n, word)).join(" · ");
   const card = h("section", { class: "card", id: "reviews" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Reviews"),
     tally ? h("span", { class: "card-meta" }, tally) : null));
-  if (!c.reviews.length) card.append(h("div", { class: "card-body" }, h("p", { class: "muted" }, "No reviews of " + shortSha(c.sha) + " yet.")));
+  if (!c.reviews.length) card.append(h("div", { class: "card-body" }, h("p", { class: "muted" }, "No reviews of " + shortSHA(c.sha) + " yet.")));
   else card.append(h("ul", { class: "list" }, latest.map((r) => reviewItem(c, r))));
   if (earlier.length) card.append(h("details", { class: "earlier-reviews" }, h("summary", {}, plural(earlier.length, "earlier review")),
     h("ul", { class: "list" }, earlier.map((r) => reviewItem(c, r, true)))));
@@ -88,7 +88,7 @@ function reviewItem(c, r, older) {
   return h("li", { class: "review" + (older ? " earlier" : "") },
     h("div", { class: "review-header" }, reviewer ? principalAvatar(reviewer, 24, !agent && !r.byPerson) : null,
       h("strong", { class: "review-who" }, reviewer ? reviewer.displayName : "A principal since gone"), kind,
-      h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on " + shortSha(c.sha) + " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
+      h("span", { class: "review-when", title: whenExactly(r.submittedAt) }, "on " + shortSHA(c.sha) + " · " + fromNow(r.submittedAt)), reviewBadge(r.state)),
     r.html ? h("div", { class: "review-body chat-message-body" }, messageBody(r.html)) : r.body ? h("pre", { class: "review-body" }, r.body) : null);
 }
 
@@ -120,7 +120,7 @@ function reviewForm(path, c, fail, drafting) {
       .catch((err) => { button.disabled = false; fail(err); });
   };
   return h("form", { class: "card-body review-form", onsubmit: submit },
-    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSha(c.sha)), markCode(body)),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, "Your review of " + shortSHA(c.sha)), markCode(body)),
     h("div", { class: "review-form-actions" }, h("div", { class: "review-states", role: "radiogroup", "aria-label": "Verdict" },
       states.map(([value, label], i) => h("label", { class: "radio" }, h("input", { type: "radio", name: "state", value, checked: i === 2, required: true }), label))),
     drafted, button));

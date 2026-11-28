@@ -76,12 +76,12 @@ func TestEnvironmentQueries(t *testing.T) {
 func TestEnvironmentMutations(t *testing.T) {
 	onEnvironment := func(mutation string, id uuid.UUID, fields string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { ` + mutation + `(repositoryId: "` + f.website.ID.String() + `", environmentID: "` + id.String() + `") { ` + fields + ` } }`
+			return `mutation { ` + mutation + `(repositoryID: "` + f.website.ID.String() + `", environmentID: "` + id.String() + `") { ` + fields + ` } }`
 		}
 	}
 	start := func(number string) func(*orgFixture) string {
 		return func(f *orgFixture) string {
-			return `mutation { startDelivery(repositoryId: "` + f.website.ID.String() + `", number: ` + number + `) { number state reason startedBy { displayName } version } }`
+			return `mutation { startDelivery(repositoryID: "` + f.website.ID.String() + `", number: ` + number + `) { number state reason startedBy { displayName } version } }`
 		}
 	}
 	developer, reader := withEnvironments(maxHolding(auth.RoleDeveloper)), withEnvironments(maxHolding(auth.RoleReader))

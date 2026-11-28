@@ -40,7 +40,7 @@ func TestAsk(t *testing.T) {
 	steps := []chatStep{
 		{name: "Max asks Scout in a new thread", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads",
 			body: `{"body":"Have a look at the login","askedAgentID":"` + scout + `"}`, wantStatus: 201,
-			want: []string{`"askedTaskNumber":4`, `"askedAgent":{"displayName":"Scout"`, `"askedTaskId":"`}},
+			want: []string{`"askedTaskNumber":4`, `"askedAgent":{"displayName":"Scout"`, `"askedTaskID":"`}},
 		{name: "the thread's task still runs", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads/{thread}/messages",
 			body: `{"body":"And the signup","askedAgentID":"` + scout + `"}`, wantStatus: 400, wantCode: "ask.busy"},
 		{name: "no such agent", viewer: maxAs(auth.RoleDeveloper), method: "POST", path: "/threads",
