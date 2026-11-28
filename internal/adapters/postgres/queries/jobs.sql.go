@@ -306,8 +306,8 @@ SELECT (max(attempt) + 1)::integer FROM job_runs WHERE id = $1 OR rerun_of = $1
 `
 
 // NextAttempt counts on the attempts of the runs that started from a first run: the run named and its re-runs.
-func (q *Queries) NextAttempt(ctx context.Context, first uuid.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, nextAttempt, first)
+func (q *Queries) NextAttempt(ctx context.Context, firstRunID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextAttempt, firstRunID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -369,7 +369,7 @@ func (q *Queries) RepositoryRolePermissions(ctx context.Context, name string) ([
 }
 
 const runByNumber = `-- name: RunByNumber :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
   t.number AS task_number
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
@@ -379,7 +379,7 @@ WHERE r.repo_id = $1 AND r.number = $2
 
 type RunByNumberRow struct {
 	JobRun        JobRun
-	Job           string
+	JobName       string
 	StartedByName *string
 	CausedByID    *uuid.UUID
 	CausedByName  *string
@@ -413,7 +413,7 @@ func (q *Queries) RunByNumber(ctx context.Context, repoID uuid.UUID, number int6
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
-		&i.Job,
+		&i.JobName,
 		&i.StartedByName,
 		&i.CausedByID,
 		&i.CausedByName,
@@ -442,15 +442,15 @@ func (q *Queries) RunChainHasJob(ctx context.Context, job uuid.UUID, causeRunID 
 }
 
 const runForUpdate = `-- name: RunForUpdate :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = $1 AND r.number = $2
 FOR UPDATE OF r
 `
 
 type RunForUpdateRow struct {
-	JobRun JobRun
-	Job    string
+	JobRun  JobRun
+	JobName string
 }
 
 // RunForUpdate finds a run by number with its job's name, and locks it until the transaction ends.
@@ -478,7 +478,7 @@ func (q *Queries) RunForUpdate(ctx context.Context, repoID uuid.UUID, number int
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
-		&i.Job,
+		&i.JobName,
 	)
 	return i, err
 }
@@ -529,7 +529,7 @@ func (q *Queries) RunSteps(ctx context.Context, runID uuid.UUID) ([]JobRunStep, 
 }
 
 const runsOf = `-- name: RunsOf :many
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind,
   t.number AS task_number
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
@@ -559,7 +559,7 @@ type RunsOfParams struct {
 
 type RunsOfRow struct {
 	JobRun        JobRun
-	Job           string
+	JobName       string
 	StartedByName *string
 	CausedByID    *uuid.UUID
 	CausedByName  *string
@@ -610,7 +610,7 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 			&i.JobRun.Version,
 			&i.JobRun.Attempt,
 			&i.JobRun.RerunOf,
-			&i.Job,
+			&i.JobName,
 			&i.StartedByName,
 			&i.CausedByID,
 			&i.CausedByName,

@@ -6,9 +6,9 @@ import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { visibilities } from "../../lib/organization.js";
 import { base } from "../../lib/state.js";
 
-// mains are how a repository's main stands by the annotations on its head, as its Status and its sidebar dot say it:
+// mainStatuses are how a repository's main stands by the annotations on its head, as its Status and its sidebar dot say it:
 // the word and the tone; one without pipelines has no dot.
-export const mains = {
+export const mainStatuses = {
   failing: { word: "Failing", tone: "danger" },
   running: { word: "Running", tone: "info" },
   passing: { word: "Passing", tone: "success" },
@@ -23,9 +23,9 @@ const visibilityTags = { private: { icon: "lock", tone: "warning" }, internal: {
 export const nav = { label: "Repositories", order: 20, icon: "folder-git-2",
   items: ({ org }) => readTagged(reposPath(org)).then(({ data: d, tag }) => ({ whole: true, count: d.repositories.length,
     items: d.repositories.map((r) => {
-      const main = mains[r.summary?.main] || mains.none;
+      const main = mainStatuses[r.summary?.main] || mainStatuses.none;
       return { key: r.slug, label: r.slug, href: base + org.slug + "/" + r.slug, code: true, icon: "folder-git-2",
-        dot: main === mains.none ? null : main.tone, dotLabel: "main " + main.word.toLowerCase() };
+        dot: main === mainStatuses.none ? null : main.tone, dotLabel: "main " + main.word.toLowerCase() };
     }), follow: [[reposPath(org), tag]] })) };
 
 // reposPath is the API's path of the organization's repositories.
@@ -76,11 +76,11 @@ export function repositoriesTable(org, list) {
   const filter = h("input", { type: "search", placeholder: "Filter repositories", "aria-label": "Filter repositories", oninput: () => draw() });
   const draw = () => {
     const q = filter.value.trim().toLowerCase();
-    const shown = [...rows.keys()].filter((r) => !q || [r.slug, r.name, r.description].some((t) => t.toLowerCase().includes(q))).sort(orders[order].compare);
-    tbody.replaceChildren(...shown.map((r) => rows.get(r)));
+    const shownRepos = [...rows.keys()].filter((r) => !q || [r.slug, r.name, r.description].some((t) => t.toLowerCase().includes(q))).sort(orders[order].compare);
+    tbody.replaceChildren(...shownRepos.map((r) => rows.get(r)));
     sort.replaceChildren(icon("arrow-up-down"), orders[order].label);
-    table.hidden = !shown.length;
-    none.hidden = !!shown.length;
+    table.hidden = !shownRepos.length;
+    none.hidden = !!shownRepos.length;
   };
   draw();
   return [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), sort, h("span", { class: "filters-count" }, plural(list.length, "repository").replace(/ys$/, "ies"))),
@@ -91,7 +91,7 @@ export function repositoriesTable(org, list) {
 // branches and how many are ready, main's status and when its last push was recorded.
 function repositoryRow(org, r) {
   const s = r.summary || { openBranches: 0, readyBranches: 0, main: "none" };
-  const main = mains[s.main] || mains.none;
+  const main = mainStatuses[s.main] || mainStatuses.none;
   const tag = visibilityTags[r.visibility];
   return h("tr", {},
     h("td", { class: "cell-two-lines" }, icon("folder-git-2"), h("code", {}, h("a", { href: base + org.slug + "/" + r.slug, "data-nav": "" }, r.slug)),

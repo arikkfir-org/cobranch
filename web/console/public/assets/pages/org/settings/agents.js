@@ -97,7 +97,7 @@ function remove(org, a) {
 // organization's principals changes the rest too, and one who manages its grants lets it read its provider's key.
 async function editor(org, a, can, redraw) {
   const manage = can("org.principals.manage");
-  const [models, owned] = await Promise.all([api("GET", "/orgs/" + org.slug + "/models").then((d) => d.models, () => []), manage ? ownedSecrets(org) : []]);
+  const [models, ownSecrets] = await Promise.all([api("GET", "/orgs/" + org.slug + "/models").then((d) => d.models, () => []), manage ? ownedSecrets(org) : []]);
   const error = failure();
   const key = (m) => m.provider + "\n" + m.name;
   const current = a.provider ? a.provider + "\n" + a.model : "";
@@ -111,7 +111,7 @@ async function editor(org, a, can, redraw) {
   const image = input({ maxlength: 512, value: a.image || "", placeholder: "The installation's image", disabled: !manage });
   const instructions = textarea({ maxlength: 20000, rows: 5 });
   instructions.value = a.instructions;
-  const secrets = secretLines(a, owned, manage);
+  const secrets = secretLines(a, ownSecrets, manage);
   const save = h("button", { class: "btn btn-primary", type: "submit" }, "Save");
   const changes = { name, description, image, instructions, cap, model, readKey, secrets };
   return h("form", { class: "card settings-agent", onsubmit: (e) => { e.preventDefault(); saveAgent(org, a, can, changes, current, save, error).then(() => redraw(a.id, true), () => {}); } },
@@ -166,12 +166,12 @@ async function ownedSecrets(org) {
 // secretLines is the editor of the secrets agent a's tasks receive: each an environment variable's name and one of the
 // secrets the viewer manages, added and removed in place; changed says whether they differ from the agent's and value
 // is them by name.
-function secretLines(a, owned, manage) {
+function secretLines(a, ownSecrets, manage) {
   const lines = h("div", { class: "settings-agent-secrets" });
   const line = (env = "", id = "") => {
     const name = input({ required: true, maxlength: 100, pattern: "[A-Za-z_][A-Za-z0-9_]*", value: env, placeholder: "NPM_TOKEN", "aria-label": "Environment variable", disabled: !manage });
-    const pick = h("select", { required: true, "aria-label": "Secret", disabled: !manage }, owned.map((s) => h("option", { value: s.id, selected: s.id === id }, s.label)),
-      id && !owned.some((s) => s.id === id) ? h("option", { value: id, selected: true }, "A secret you don't manage") : "");
+    const pick = h("select", { required: true, "aria-label": "Secret", disabled: !manage }, ownSecrets.map((s) => h("option", { value: s.id, selected: s.id === id }, s.label)),
+      id && !ownSecrets.some((s) => s.id === id) ? h("option", { value: id, selected: true }, "A secret you don't manage") : "");
     const el = h("div", { class: "settings-agent-secret" }, name, selectBox(pick),
       manage ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Remove", title: "Remove", onclick: () => el.remove() }, icon("x")) : "");
     el.named = () => [name.value.trim(), pick.value];
@@ -180,7 +180,7 @@ function secretLines(a, owned, manage) {
   lines.append(...Object.entries(a.secrets).map(([env, id]) => line(env, id)));
   const value = () => Object.fromEntries([...lines.children].map((el) => el.named()));
   const el = h("div", { class: "field" }, h("span", { class: "field-label" }, "Secrets"), lines,
-    manage && owned.length ? h("div", {}, h("button", { class: "btn btn-sm", type: "button", onclick: () => lines.append(line()) }, icon("plus"), "Add secret")) : "",
+    manage && ownSecrets.length ? h("div", {}, h("button", { class: "btn btn-sm", type: "button", onclick: () => lines.append(line()) }, icon("plus"), "Add secret")) : "",
     h("span", { class: "field-help" }, "From Settings · Secrets. Each goes in a task's environment under its name, if the agent may read it: grant it Secret reader on the secret."));
   return { el, value, changed: () => JSON.stringify(Object.entries(value()).sort()) !== JSON.stringify(Object.entries(a.secrets).sort()) };
 }

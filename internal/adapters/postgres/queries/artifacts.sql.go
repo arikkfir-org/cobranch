@@ -17,8 +17,8 @@ UPDATE artifacts SET head = $1, updated_by = $2::uuid, updated_at = now() WHERE 
 `
 
 // AdvanceArtifact makes number the artifact's newest version.
-func (q *Queries) AdvanceArtifact(ctx context.Context, number int32, actor uuid.UUID, iD uuid.UUID) error {
-	_, err := q.db.Exec(ctx, advanceArtifact, number, actor, iD)
+func (q *Queries) AdvanceArtifact(ctx context.Context, number int32, actorID uuid.UUID, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, advanceArtifact, number, actorID, iD)
 	return err
 }
 
@@ -540,7 +540,7 @@ type InsertArtifactParams struct {
 	AgentID            *uuid.UUID
 	TaskID             *uuid.UUID
 	Branch             string
-	Actor              uuid.UUID
+	ActorID            uuid.UUID
 }
 
 // InsertArtifact writes an artifact of its organization, attached to one of its repositories or to none, with its
@@ -559,7 +559,7 @@ func (q *Queries) InsertArtifact(ctx context.Context, arg InsertArtifactParams) 
 		arg.AgentID,
 		arg.TaskID,
 		arg.Branch,
-		arg.Actor,
+		arg.ActorID,
 	)
 	if err != nil {
 		return 0, err
@@ -647,7 +647,7 @@ type UpdateArtifactParams struct {
 	Summary            string
 	RepositoryAccess   string
 	OrganizationAccess string
-	Actor              uuid.UUID
+	ActorID            uuid.UUID
 	ID                 uuid.UUID
 }
 
@@ -657,7 +657,7 @@ func (q *Queries) UpdateArtifact(ctx context.Context, arg UpdateArtifactParams) 
 		arg.Summary,
 		arg.RepositoryAccess,
 		arg.OrganizationAccess,
-		arg.Actor,
+		arg.ActorID,
 		arg.ID,
 	)
 	return err

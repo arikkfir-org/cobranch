@@ -67,20 +67,20 @@ export async function showTask(org, main, can, agentID, number) {
   draw();
   await transcript.read(path);
   draw();
-  await follow(path, () => t, (got) => { t = got; }, transcript, head, draw);
+  await follow(path, () => t, (task) => { t = task; }, transcript, head, draw);
 }
 
 // follow reads task t and its transcript every few seconds while it hasn't ended and its page shows, and draws the page
 // again when either changed; it waits longer each time a read fails, up to a minute.
-async function follow(path, get, set, transcript, shown, draw) {
+async function follow(path, get, set, transcript, page, draw) {
   let delay = 3000;
-  while (activeTask(get()) && shown.isConnected) {
+  while (activeTask(get()) && page.isConnected) {
     await new Promise((resolve) => setTimeout(resolve, delay));
-    if (!shown.isConnected) return;
+    if (!page.isConnected) return;
     try {
-      const got = await api("GET", path);
+      const task = await api("GET", path);
       const more = await transcript.read(path);
-      if (got.version !== get().version || more) { set(got); draw(); }
+      if (task.version !== get().version || more) { set(task); draw(); }
       transcript.live("");
       delay = 3000;
     } catch {
@@ -104,7 +104,7 @@ function named(org, id, name, title) {
 function taskHeader(org, t, can, turns, cancel) {
   const at = t.kind === "job" && t.sha ? " at " + t.sha.slice(0, 7) : "";
   const where = t.repositorySlug && "on " + (at ? t.repositorySlug + at : [t.repositorySlug, t.branch].filter(Boolean).join(" "));
-  const said = [t.agent.displayName, originOf(t), where, ...whenOf(t), t.startedAt ? turnsOf(t, turns) : ""]
+  const facts = [t.agent.displayName, originOf(t), where, ...whenOf(t), t.startedAt ? turnsOf(t, turns) : ""]
     .filter(Boolean).join(" · ");
   const run = runOf(org, t);
   const branch = run ? h("a", { class: "btn", href: run, "data-nav": "" }, icon("bot"), "Open run")
@@ -114,7 +114,7 @@ function taskHeader(org, t, can, turns, cancel) {
     h("div", { class: "page-header-text" },
       h("div", { class: "app-page-heading-title" }, h("span", { class: "task-number" }, "#" + t.number),
         h("h1", { class: "page-header-title" }, t.title), badge(t)),
-      h("p", { class: "page-header-description task-meta" }, said)),
+      h("p", { class: "page-header-description task-meta" }, facts)),
     h("div", { class: "page-header-actions" }, branch,
       mayCancel(t, can) ? h("button", { class: "btn btn-danger", type: "button", onclick: cancel }, icon("x"), "Cancel task") : ""));
 }
@@ -150,9 +150,9 @@ function factsCard(org, t) {
 // reached, which fails the task; then the tokens its model read and wrote, and the tools it called and the turns it took,
 // which only its transcript's readers know.
 function spendCard(t, turns, calls) {
-  const spent = micros(t.spent);
+  const spentMicros = micros(t.spent);
   const cap = t.cap ? micros(t.cap) : 0;
-  const share = cap ? spent / cap : 0;
+  const share = cap ? spentMicros / cap : 0;
   const tone = !cap ? "" : share >= 1 ? " meter-danger" : share >= 0.8 ? " meter-warning" : "";
   const row = (key, value) => h("div", { class: "task-spend-row" }, h("dt", {}, key), h("dd", {}, value));
   const count = (n) => n === null ? "–" : n.toLocaleString("en-US");
@@ -202,9 +202,9 @@ export function transcriptCard(t) {
     body.replaceChildren(list);
     if (following) newest();
   };
-  // read appends the entries after the last one read, a page at a time, and answers whether there were any; once the
+  // readEntries appends the entries after the last one read, a page at a time, and answers whether there were any; once the
   // API refuses the viewer them, it reads no more.
-  const read = async (path) => {
+  const readEntries = async (path) => {
     if (readable === false) return false;
     let more = false;
     for (;;) {
@@ -222,7 +222,7 @@ export function transcriptCard(t) {
       if (page.entries.length < 500) return more;
     }
   };
-  return { el, read, redraw, turns, calls, live: (text) => { live.textContent = text; } };
+  return { el, read: readEntries, redraw, turns, calls, live: (text) => { live.textContent = text; } };
 }
 
 // steps are a transcript's entries as its page shows them: what the task was given, each move of its state, what the
@@ -288,8 +288,8 @@ function stepParts(s, t) {
     const [glyph, tone, word] = stateWords[b.state] || ["info", "neutral", capitalized(String(b.state))];
     const at = t.kind === "job" && t.sha ? t.repositorySlug + " at " + t.sha.slice(0, 7) : [t.repositorySlug, t.branch].filter(Boolean).join(" · ");
     const where = b.state === "running" && t.repositorySlug ? " on " + at : "";
-    const said = b.summary || (b.reason && capitalized(b.reason));
-    return [glyph, tone, "Task", "", word + where + (said ? ": " + said : "")];
+    const summary = b.summary || (b.reason && capitalized(b.reason));
+    return [glyph, tone, "Task", "", word + where + (summary ? ": " + summary : "")];
   }
   return ["info", "neutral", capitalized(s.kind), "", typeof b.text === "string" ? b.text : JSON.stringify(b)];
 }

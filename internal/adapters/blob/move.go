@@ -26,9 +26,9 @@ var (
 	errBadToken = errors.New("the page token is not this listing's")
 )
 
-// Moved counts what a move did: the objects it copied into the new store, and those the old store holds that the new
+// MoveCounts counts what a move did: the objects it copied into the new store, and those the old store holds that the new
 // one still lacks.
-type Moved struct {
+type MoveCounts struct {
 	Copied int
 	Left   int
 }
@@ -242,8 +242,8 @@ func checkCopy(ctx context.Context, to *blob.Bucket, dst string, size int64, sum
 // MD5, past the others' failures, and counts what it copied and what is left. An object both hold with different
 // sizes is left as it is and counted as left: objects never change, so the stores disagree, and the operator decides.
 // It deletes nothing from either store.
-func Move(ctx context.Context, to, from *blob.Bucket) (Moved, error) {
-	var moveResult Moved
+func Move(ctx context.Context, to, from *blob.Bucket) (MoveCounts, error) {
+	var moveResult MoveCounts
 	var errs []error
 	it := from.List(nil)
 	for {

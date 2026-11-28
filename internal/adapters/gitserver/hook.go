@@ -26,8 +26,8 @@ import (
 // hookPath is where a push's hook calls its Git server, on the loopback port.
 const hookPath = "/pre-receive"
 
-// pending is a push whose receive-pack runs: what its hook's call needs to record it.
-type pending struct {
+// pendingPush is a push whose receive-pack runs: what its hook's call needs to record it.
+type pendingPush struct {
 	// ctx is the push's request's, which carries its trace and ends when its client goes away.
 	ctx    context.Context
 	id     uuid.UUID
@@ -51,7 +51,7 @@ type hookRequest struct {
 }
 
 // expect registers a push whose hook will call, and returns the token its call bears.
-func (s *Server) expect(p *pending) string {
+func (s *Server) expect(p *pendingPush) string {
 	token := rand.Text()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -98,7 +98,7 @@ func (s *Server) hookHandler() http.Handler {
 
 // receive checks a push's refs, builds its manifest, with what its refs say of the branches, uploads its pack and
 // records the push, or refuses it with the reason. A failure of the bucket or the database refuses it, unchanged.
-func (s *Server) receive(p *pending, hr hookRequest) git.Answer {
+func (s *Server) receive(p *pendingPush, hr hookRequest) git.Answer {
 	ctx := p.ctx
 	updates, err := parseUpdates(hr.Updates)
 	if err != nil {
@@ -300,7 +300,7 @@ func (s *Server) output(ctx context.Context, env []string, stdin string, args ..
 // recorded, so a push that fails leaves files no row lists, which maintenance deletes. A pack the organization's Git
 // data limit leaves no room for, unless the repository lists it already, isn't uploaded: storePack returns the
 // refusal's message instead.
-func (s *Server) storePack(ctx context.Context, p *pending, quarantine string) (*git.Pack, string, error) {
+func (s *Server) storePack(ctx context.Context, p *pendingPush, quarantine string) (*git.Pack, string, error) {
 	if quarantine == "" {
 		return nil, "", nil
 	}

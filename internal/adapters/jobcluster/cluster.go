@@ -48,9 +48,9 @@ const (
 // fieldManager is the controller's name in what it applies.
 const fieldManager = "cobranch-controller"
 
-// prepared is how long a namespace the controller prepared stays prepared before the next run in it prepares it again,
+// preparedTTL is how long a namespace the controller prepared stays prepared before the next run in it prepares it again,
 // so that a change to the installation's settings reaches every namespace.
-const prepared = 10 * time.Minute
+const preparedTTL = 10 * time.Minute
 
 // Config is the installation's settings for the job namespaces and the pods in them, from the chart's jobs values.
 type Config struct {
@@ -129,8 +129,8 @@ type Cluster struct {
 	cfg    Config
 	now    func() time.Time
 
-	mu       sync.Mutex
-	prepared map[uuid.UUID]time.Time
+	mu         sync.Mutex
+	preparedAt map[uuid.UUID]time.Time
 }
 
 var (
@@ -140,7 +140,7 @@ var (
 
 // New returns a Cluster that runs pods through client, as cfg says.
 func New(client kubernetes.Interface, cfg Config) *Cluster {
-	return &Cluster{client: client, cfg: cfg, now: time.Now, prepared: map[uuid.UUID]time.Time{}}
+	return &Cluster{client: client, cfg: cfg, now: time.Now, preparedAt: map[uuid.UUID]time.Time{}}
 }
 
 // namespace is the name of the organization's job namespace.
@@ -183,22 +183,22 @@ func (c *Cluster) Drop(ctx context.Context, orgID uuid.UUID) (err error) {
 func (c *Cluster) fresh(orgID uuid.UUID) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	at, ok := c.prepared[orgID]
-	return ok && c.now().Sub(at) < prepared
+	at, ok := c.preparedAt[orgID]
+	return ok && c.now().Sub(at) < preparedTTL
 }
 
 // remember records that the organization's namespace was prepared now.
 func (c *Cluster) remember(orgID uuid.UUID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.prepared[orgID] = c.now()
+	c.preparedAt[orgID] = c.now()
 }
 
 // forget has the organization's next run prepare its namespace again: it was deleted, or a run found it missing.
 func (c *Cluster) forget(orgID uuid.UUID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	delete(c.prepared, orgID)
+	delete(c.preparedAt, orgID)
 }
 
 // orgAttr is a span's attribute naming the organization.

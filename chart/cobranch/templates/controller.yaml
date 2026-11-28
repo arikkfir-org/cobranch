@@ -1,6 +1,6 @@
 {{- include "cobranch.checkDatabase" . }}
-{{- $cluster := include "cobranch.cluster" . }}
-{{- $controller := include "cobranch.controller" . }}
+{{- $installation := include "cobranch.installation" . }}
+{{- $controllerAccount := include "cobranch.controllerAccount" . }}
 {{- $component := dict "root" . "component" "controller" }}
 {{- $jobs := .Values.jobs }}
 {{- $image := include "cobranch.image" (dict "root" . "image" .Values.images.cobranch) }}
@@ -20,15 +20,15 @@
   "MAX_TIMEOUT" $jobs.timeout.max
   "LOGS_MAX_BYTES" (toString $jobs.logs.maxBytes)
   "NAMESPACE_PREFIX" (include "cobranch.jobsPrefix" .)
-  "INSTALLATION" $cluster
+  "INSTALLATION" $installation
   "POD_SECURITY" $jobs.podSecurity
   "NAMESPACE_LABELS" (toJson $jobs.namespaceLabels)
   "HOME" .Release.Namespace
-  "SERVICE_ACCOUNT" $controller
+  "SERVICE_ACCOUNT" $controllerAccount
   "RELEASE" .Release.Name
-  "RUNNER_ROLE" (printf "%s-jobs-runner" $cluster)
-  "OWNER_ROLE" (printf "%s-controller" $cluster)
-  "LOGS_ROLE" (printf "%s-jobs-logs" $cluster)
+  "RUNNER_ROLE" (printf "%s-jobs-runner" $installation)
+  "OWNER_ROLE" (printf "%s-controller" $installation)
+  "LOGS_ROLE" (printf "%s-jobs-logs" $installation)
   "LOGS_READER" (include "cobranch.serviceAccount" .)
   "EGRESS_EXCEPT" (join "," $jobs.egress.except)
   "EGRESS_DNS" (toJson $jobs.egress.dns)
@@ -59,8 +59,8 @@ controller's defaults stand in for what is unset. */}}
   "POD_SECURITY" $deliveryInCluster.podSecurity
   "NAMESPACE_LABELS" (toJson $deliveryInCluster.namespaceLabels)
   "ACCOUNT" (include "cobranch.deliveryAccount" .)
-  "ROLE" (printf "%s-delivery" $cluster)
-  "FENCE_ROLE" (printf "%s-environments" $cluster)
+  "ROLE" (printf "%s-delivery" $installation)
+  "FENCE_ROLE" (printf "%s-environments" $installation)
   "INGRESS_FROM" (toJson $deliveryInCluster.ingressFrom)
   "RESOURCES" (toJson $deliveryInCluster.resources)
   "QUOTA" (toJson $deliveryInCluster.quota)) }}
@@ -90,14 +90,14 @@ controller's defaults stand in for what is unset. */}}
 {{- end }}
 {{- end }}
 {{- /* Without pods, the controller only delivers webhooks: it reaches no Kubernetes API, so it mounts no token. */}}
-{{- include "cobranch.server" (dict "root" . "component" "controller" "values" .Values.controller "bucket" true "service" false "serviceAccount" (ternary $controller "" $jobs.pods) "env" (join "\n" $vars)) }}
+{{- include "cobranch.server" (dict "root" . "component" "controller" "values" .Values.controller "readsBlobs" true "service" false "serviceAccount" (ternary $controllerAccount "" $jobs.pods) "env" (join "\n" $vars)) }}
 {{- if $jobs.pods }}
 ---
 # The controller's own ServiceAccount, the only one whose token a pod of the release mounts.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: {{ $controller }}
+  name: {{ $controllerAccount }}
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
   {{- with .Values.serviceAccount.annotations }}
@@ -112,7 +112,7 @@ metadata:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ $cluster }}-controller
+  name: {{ $installation }}-controller
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 rules:
@@ -126,30 +126,30 @@ rules:
     resources: [clusterroles]
     verbs: [get, bind]
     resourceNames:
-      - {{ $cluster }}-jobs-runner
-      - {{ $cluster }}-jobs-logs
+      - {{ $installation }}-jobs-runner
+      - {{ $installation }}-jobs-logs
       {{- if $inCluster }}
-      - {{ $cluster }}-delivery
-      - {{ $cluster }}-environments
+      - {{ $installation }}-delivery
+      - {{ $installation }}-environments
       {{- end }}
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
     verbs: [get]
-    resourceNames: [{{ $cluster }}-controller]
+    resourceNames: [{{ $installation }}-controller]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: {{ $cluster }}-controller
+  name: {{ $installation }}-controller
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
-  name: {{ $cluster }}-controller
+  name: {{ $installation }}-controller
 subjects:
   - kind: ServiceAccount
-    name: {{ $controller }}
+    name: {{ $controllerAccount }}
     namespace: {{ .Release.Namespace }}
 {{- with $pullSecrets }}
 ---
@@ -158,7 +158,7 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: {{ $controller }}-image-pull-secrets
+  name: {{ $controllerAccount }}-image-pull-secrets
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 rules:
@@ -171,16 +171,16 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: {{ $controller }}-image-pull-secrets
+  name: {{ $controllerAccount }}-image-pull-secrets
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
-  name: {{ $controller }}-image-pull-secrets
+  name: {{ $controllerAccount }}-image-pull-secrets
 subjects:
   - kind: ServiceAccount
-    name: {{ $controller }}
+    name: {{ $controllerAccount }}
     namespace: {{ $.Release.Namespace }}
 {{- end }}
 ---
@@ -189,7 +189,7 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ $cluster }}-jobs-runner
+  name: {{ $installation }}-jobs-runner
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 rules:
@@ -208,7 +208,7 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
-  name: {{ $cluster }}-jobs-logs
+  name: {{ $installation }}-jobs-logs
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 rules:
@@ -224,7 +224,7 @@ rules:
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
-  name: {{ $cluster }}-jobs
+  name: {{ $installation }}-jobs
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 spec:
@@ -241,7 +241,7 @@ spec:
         resources: [rolebindings]
   matchConditions:
     - name: controller
-      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:%s'" .Release.Namespace $controller | quote }}
+      expression: {{ printf "request.userInfo.username == 'system:serviceaccount:%s:%s'" .Release.Namespace $controllerAccount | quote }}
   variables:
     - name: prefix
       expression: {{ include "cobranch.jobsPrefix" . | squote | quote }}
@@ -249,9 +249,9 @@ spec:
       expression: "request.operation == 'DELETE' ? oldObject.metadata.name : object.metadata.name"
     {{- if $inCluster }}
     - name: installation
-      expression: {{ $cluster | squote | quote }}
+      expression: {{ $installation | squote | quote }}
     # Whether a namespace, as it is and as it was, is one of this installation's environments'.
-    - name: environment
+    - name: isEnvironment
       expression: >-
         request.operation != 'DELETE' && has(object.metadata.labels)
         && 'cobranch.dev/installation' in object.metadata.labels && object.metadata.labels['cobranch.dev/installation'] == variables.installation
@@ -269,7 +269,7 @@ spec:
         && namespaceObject.metadata.labels['cobranch.dev/installation'] == variables.installation
         && 'cobranch.dev/environment' in namespaceObject.metadata.labels
     # The one ServiceAccount of this release's namespace a RoleBinding binds, or none.
-    - name: account
+    - name: boundServiceAccount
       expression: >-
         has(object.subjects) && size(object.subjects) == 1 && object.subjects[0].kind == 'ServiceAccount'
         && has(object.subjects[0].namespace) && object.subjects[0].namespace == {{ .Release.Namespace | squote }} ? object.subjects[0].name : ''
@@ -282,7 +282,7 @@ spec:
       messageExpression: "'The controller changes and deletes only its own job namespaces, ' + variables.prefix + '…, and the namespaces of its environments.'"
     - expression: >-
         request.resource.resource != 'namespaces' || request.operation == 'DELETE' || variables.name.startsWith(variables.prefix)
-        || variables.environment
+        || variables.isEnvironment
       message: The controller's environments' namespaces carry its installation's label and their environment's.
     {{- else }}
     - expression: "request.resource.resource != 'namespaces' || variables.name.startsWith(variables.prefix)"
@@ -291,17 +291,17 @@ spec:
     - expression: >-
         request.resource.resource != 'namespaces' || request.operation == 'DELETE'
         || (has(object.metadata.labels) && 'cobranch.dev/installation' in object.metadata.labels
-          && object.metadata.labels['cobranch.dev/installation'] == {{ $cluster | squote }})
+          && object.metadata.labels['cobranch.dev/installation'] == {{ $installation | squote }})
       message: The controller's namespaces carry its installation's label.
     {{- if $inCluster }}
     - expression: "request.resource.resource != 'rolebindings' || request.namespace.startsWith(variables.prefix) || variables.inEnvironment"
       messageExpression: "'The controller binds roles only in its own job namespaces, ' + variables.prefix + '…, and the namespaces of its environments.'"
     - expression: >-
         request.resource.resource != 'rolebindings' || request.operation == 'DELETE' || request.namespace.startsWith(variables.prefix)
-        || (object.roleRef.kind == 'ClusterRole' && object.roleRef.name == {{ printf "%s-environments" $cluster | squote }}
-          && variables.account == {{ $controller | squote }})
-        || (object.roleRef.kind == 'ClusterRole' && object.roleRef.name == {{ printf "%s-delivery" $cluster | squote }}
-          && variables.account == {{ include "cobranch.deliveryAccount" . | squote }})
+        || (object.roleRef.kind == 'ClusterRole' && object.roleRef.name == {{ printf "%s-environments" $installation | squote }}
+          && variables.boundServiceAccount == {{ $controllerAccount | squote }})
+        || (object.roleRef.kind == 'ClusterRole' && object.roleRef.name == {{ printf "%s-delivery" $installation | squote }}
+          && variables.boundServiceAccount == {{ include "cobranch.deliveryAccount" . | squote }})
       message: The controller binds, in its environments' namespaces, only the fence role to itself and the delivery role to the delivery account.
     {{- else }}
     - expression: "request.resource.resource != 'rolebindings' || request.namespace.startsWith(variables.prefix)"
@@ -311,18 +311,18 @@ spec:
         request.resource.resource != 'rolebindings' || request.operation == 'DELETE' || !request.namespace.startsWith(variables.prefix)
         || (object.roleRef.kind == 'ClusterRole' && has(object.subjects) && size(object.subjects) > 0
           && object.subjects.all(s, s.kind == 'ServiceAccount' && has(s.namespace) && s.namespace == {{ .Release.Namespace | squote }}
-            && ((object.roleRef.name == {{ printf "%s-jobs-runner" $cluster | squote }} && s.name == {{ $controller | squote }})
-              || (object.roleRef.name == {{ printf "%s-jobs-logs" $cluster | squote }} && s.name == {{ include "cobranch.serviceAccount" . | squote }}))))
+            && ((object.roleRef.name == {{ printf "%s-jobs-runner" $installation | squote }} && s.name == {{ $controllerAccount | squote }})
+              || (object.roleRef.name == {{ printf "%s-jobs-logs" $installation | squote }} && s.name == {{ include "cobranch.serviceAccount" . | squote }}))))
       message: The controller binds, in its job namespaces, only the runner role to itself and the logs role to the servers.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding
 metadata:
-  name: {{ $cluster }}-jobs
+  name: {{ $installation }}-jobs
   labels:
     {{- include "cobranch.labels" $component | nindent 4 }}
 spec:
-  policyName: {{ $cluster }}-jobs
+  policyName: {{ $installation }}-jobs
   validationActions: [Deny]
 {{- end }}
 {{- end }}

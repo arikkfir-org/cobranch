@@ -41,4 +41,4 @@ INSERT INTO issue_labels (issue_id, label_id) SELECT @issue_id, unnest(@label_id
 
 -- UnlabelIssue takes every label but those named off an issue.
 -- name: UnlabelIssue :exec
-DELETE FROM issue_labels WHERE issue_id = @issue_id AND NOT (label_id = ANY (@keep::uuid[]));
+DELETE FROM issue_labels WHERE issue_id = @issue_id AND NOT (label_id = ANY (@label_ids::uuid[]));

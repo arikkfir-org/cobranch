@@ -24,7 +24,7 @@ UPDATE job_runs r SET lease_until = @lease_until::timestamptz
 FROM claimed, jobs j, repositories repo, organizations o
 WHERE r.id = claimed.id AND j.principal_id = r.job_id AND repo.id = r.repo_id AND o.id = r.org_id
 RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.definition, r.queued_at,
-    j.name AS job, repo.slug AS repo_slug, o.slug AS org_slug;
+    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug;
 
 -- DeferRun puts a queued run off until a time, with why: it waits for room. It answers the run's commit and its job's
 -- name; no row when the run is no longer queued.
@@ -32,7 +32,7 @@ RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger
 UPDATE job_runs r SET lease_until = @until::timestamptz, reason = @reason
 FROM jobs j
 WHERE r.id = @id AND r.state = 'queued' AND j.principal_id = r.job_id
-RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job;
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
 
 -- MarkRunRunning marks a queued run running, as its pod starts, and answers its commit and its job's name; no row when
 -- the run is no longer queued.
@@ -40,7 +40,7 @@ RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job;
 UPDATE job_runs r SET state = 'running', reason = '', started_at = now(), lease_until = NULL
 FROM jobs j
 WHERE r.id = @id AND r.state = 'queued' AND j.principal_id = r.job_id
-RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job;
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
 
 -- InsertRunToken records a run's token, replacing the one a controller that failed partway made.
 -- name: InsertRunToken :exec
@@ -54,7 +54,7 @@ ON CONFLICT (run_id) DO UPDATE SET token_hash = excluded.token_hash, hint = excl
 UPDATE job_runs r SET state = @state::text, reason = @reason, ended_at = now(), lease_until = NULL
 FROM jobs j
 WHERE r.id = @id AND r.state IN ('queued', 'running') AND j.principal_id = r.job_id
-RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job;
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name;
 
 -- FinishReportedRuns ends the webhook runs of a job at a commit that haven't ended as their receiver reported through
 -- the job's own annotation, Successful or Failed, and answers them. A queued one ends too: the controller records its
@@ -112,7 +112,7 @@ VALUES (@run_id, @position, @name, @state, @exit_code, @reason, @started_at, @en
 -- JobAgent finds the agent a job of the repository names, by its name in any case: the repository's own of that name
 -- unless it is retired, and otherwise the organization's own.
 -- name: JobAgent :one
-SELECT a.principal_id, a.name, (a.repo_id IS NOT NULL)::boolean AS repository
+SELECT a.principal_id, a.name, (a.repo_id IS NOT NULL)::boolean AS owned_by_repository
 FROM agents a JOIN repositories r ON r.org_id = a.org_id
 WHERE r.id = @repo_id AND lower(a.name) = lower(@name) AND a.retired_at IS NULL AND (a.repo_id = r.id OR a.repo_id IS NULL)
 ORDER BY a.repo_id IS NULL LIMIT 1;

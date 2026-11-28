@@ -17,7 +17,7 @@ else
     http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token |
     sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')"
 fi
-restored="$(($(date +%s) - 7200))"
+entry_mtime="$(($(date +%s) - 7200))"
 # restore NAME streams main/go/NAME.tar.gz into the cache NAME and dates its entries, or empties it.
 restore() {
   cache="${dir}/$1" archive="main/go/$1.tar.gz"
@@ -35,7 +35,7 @@ restore() {
       *) echo "${archive} unreadable (HTTP $(cat "/tmp/$1.status"))" ;;
     esac
   fi
-  [ "$1" = mod ] || find "${cache}" -path "${cache}/??/*" -type f -exec touch -d "@${restored}" {} + ||
+  [ "$1" = mod ] || find "${cache}" -path "${cache}/??/*" -type f -exec touch -d "@${entry_mtime}" {} + ||
     echo "Couldn't date ${cache}'s entries: go-cache-save.sh may drop entries this run uses"
 }
 # shellcheck disable=SC2048,SC2086 # The names may come as one argument, the StepAction's param, split at its spaces.

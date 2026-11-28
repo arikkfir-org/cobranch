@@ -37,7 +37,7 @@ UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND 
 -- NamespaceHolder finds the live environment, of any organization, in a cluster's namespace: the installation's own
 -- cluster with a null cluster.
 -- name: NamespaceHolder :one
-SELECT e.id, e.repo_id, e.branch, t.name AS target
+SELECT e.id, e.repo_id, e.branch, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.cluster IS NOT DISTINCT FROM sqlc.narg(cluster)::uuid AND e.namespace = @namespace AND e.deleted_at IS NULL;
 
@@ -50,10 +50,10 @@ UPDATE environments SET sync = 'out_of_sync' WHERE id = @id AND sync <> 'out_of_
 UPDATE environments SET paused = @paused WHERE id = @id;
 
 -- SupersedeDeliveries cancels an environment's deliveries that haven't started applying, with the reason, but its
--- queued teardown unless @teardowns, and answers the kind and commit of each.
+-- queued teardown unless @include_teardowns, and answers the kind and commit of each.
 -- name: SupersedeDeliveries :many
 UPDATE deliveries SET state = 'cancelled', reason = @reason, ended_at = now(), lease_until = NULL
-WHERE environment_id = @environment_id AND state IN ('waiting', 'queued', 'rendering') AND (kind <> 'teardown' OR @teardowns::boolean)
+WHERE environment_id = @environment_id AND state IN ('waiting', 'queued', 'rendering') AND (kind <> 'teardown' OR @include_teardowns::boolean)
 RETURNING id, kind, sha;
 
 -- ActiveDeliveryAt finds an environment's newest delivery of a commit that hasn't ended, locked until the transaction
@@ -90,19 +90,19 @@ VALUES (@id, @org_id, @repo_id, @number, @environment_id, @kind, @sha, @trigger,
 -- EnvironmentsOf lists a repository's live environments, by target and then branch, of one branch when it is named,
 -- with their targets' names.
 -- name: EnvironmentsOf :many
-SELECT sqlc.embed(e), t.name AS target
+SELECT sqlc.embed(e), t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = @repo_id AND e.deleted_at IS NULL AND (@branch::text = '' OR e.branch = @branch::text)
 ORDER BY t.name, e.branch;
 
 -- name: EnvironmentByID :one
-SELECT sqlc.embed(e), t.name AS target
+SELECT sqlc.embed(e), t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = @repo_id AND e.id = @id AND e.deleted_at IS NULL;
 
 -- EnvironmentForUpdate finds a live environment with its target's name, and locks it until the transaction ends.
 -- name: EnvironmentForUpdate :one
-SELECT sqlc.embed(e), t.name AS target
+SELECT sqlc.embed(e), t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = @repo_id AND e.id = @id AND e.deleted_at IS NULL
 FOR UPDATE OF e;
@@ -110,7 +110,7 @@ FOR UPDATE OF e;
 -- LatestDeliveries finds the newest delivery of each of some environments, with its environment's target and branch,
 -- the name of who started it and its commit's subject.
 -- name: LatestDeliveries :many
-SELECT DISTINCT ON (d.environment_id) sqlc.embed(d), t.name AS target, e.branch, p.display_name AS started_by_name,
+SELECT DISTINCT ON (d.environment_id) sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -120,7 +120,7 @@ ORDER BY d.environment_id, d.number DESC;
 -- DeliveriesOf lists a page of an environment's deliveries, newest first, from before a number (0 for the newest), of
 -- the kinds named, or of every kind when none is, each with its commit's subject.
 -- name: DeliveriesOf :many
-SELECT sqlc.embed(d), t.name AS target, e.branch, p.display_name AS started_by_name,
+SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -132,7 +132,7 @@ LIMIT @lim;
 -- InventoryOf lists what an environment holds, in the order its last apply applied it, each with the number of the
 -- delivery whose apply recorded it.
 -- name: InventoryOf :many
-SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.ready, o.created_at, d.number AS delivery
+SELECT o.api_group, o.version, o.kind, o.namespace, o.name, o.health, o.message, o.ready, o.created_at, d.number AS delivery_number
 FROM environment_objects o LEFT JOIN deliveries d ON d.id = o.delivery_id
 WHERE o.environment_id = @environment_id
 ORDER BY o.position;
@@ -145,7 +145,7 @@ FROM secrets s JOIN repositories r ON r.org_id = s.org_id
 WHERE r.id = @repo_id AND s.id = ANY (@ids::uuid[]);
 
 -- name: DeliveryByNumber :one
-SELECT sqlc.embed(d), t.name AS target, e.branch, p.display_name AS started_by_name,
+SELECT sqlc.embed(d), t.name AS target_name, e.branch, p.display_name AS started_by_name,
     coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
@@ -153,7 +153,7 @@ WHERE d.repo_id = @repo_id AND d.number = @number;
 
 -- DeliveryForUpdate finds a delivery by number with its environment's target, and locks it until the transaction ends.
 -- name: DeliveryForUpdate :one
-SELECT sqlc.embed(d), e.target_id, t.name AS target
+SELECT sqlc.embed(d), e.target_id, t.name AS target_name
 FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE d.repo_id = @repo_id AND d.number = @number
 FOR UPDATE OF d;

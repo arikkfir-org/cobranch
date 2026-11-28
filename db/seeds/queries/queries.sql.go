@@ -316,7 +316,7 @@ INSERT INTO organizations (id, slug, name, membership_role_id) VALUES ($1, $2, $
 type InsertSeedOrganizationParams struct {
 	ID               uuid.UUID
 	Slug             string
-	SlugName         string
+	Name             string
 	MembershipRoleID uuid.UUID
 }
 
@@ -324,7 +324,7 @@ func (q *Queries) InsertSeedOrganization(ctx context.Context, arg InsertSeedOrga
 	_, err := q.db.ExecContext(ctx, insertSeedOrganization,
 		arg.ID,
 		arg.Slug,
-		arg.SlugName,
+		arg.Name,
 		arg.MembershipRoleID,
 	)
 	return err

@@ -31,8 +31,8 @@ UPDATE model_providers SET secret_id = @secret_id, updated_at = now() WHERE org_
 -- name: DeleteModelProvider :exec
 DELETE FROM model_providers WHERE org_id = @org_id AND provider = @provider;
 
--- ProviderAgents counts an organization's agents that run on a provider.
--- name: ProviderAgents :one
+-- CountProviderAgents counts an organization's agents that run on a provider.
+-- name: CountProviderAgents :one
 SELECT count(*) FROM agents WHERE org_id = @org_id AND provider = @provider;
 
 -- SecretRepository finds one of an organization's secrets and answers the repository whose settings hold it: null for

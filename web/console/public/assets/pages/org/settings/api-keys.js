@@ -33,12 +33,12 @@ const newest = (k, at) => k.secrets.map(at).filter(Boolean).sort().pop() || null
 // rotated, whose secret this draw shows once, as the API never shows it again, and failed what went wrong when the
 // change of roles that drew it failed. It follows the keys while it shows, and draws itself again once they change,
 // here or elsewhere, still showing made.
-async function showApiKeys(org, main, can, actions, made = null, failed = null) {
+async function showApiKeys(org, main, can, actions, newKey = null, failureMessage = null) {
   const manage = can("org.principals.manage");
   const grants = manage && can("org.grants.manage");
   const error = failure();
-  if (failed) error.fail(failed);
-  const refresh = (created) => showApiKeys(org, main, can, actions, created || null);
+  if (failureMessage) error.fail(failureMessage);
+  const refresh = (createdKey) => showApiKeys(org, main, can, actions, createdKey || null);
   // saveRoles changes a key's roles, then draws the page again with what was saved and what failed, if anything, and
   // answers once it has; the page doesn't follow its keys meanwhile, as a draw then would replace the banner the
   // failure shows on.
@@ -56,52 +56,52 @@ async function showApiKeys(org, main, can, actions, made = null, failed = null) 
   const row = (k) => {
     const working = k.secrets.filter(live);
     const hint = (working.at(-1) || k.secrets.at(-1) || {}).hint;
-    const revoked = newest(k, (s) => s.revokedAt);
-    const used = newest(k, (s) => s.lastUsedAt);
-    const gone = !working.length;
-    return h("tr", { class: gone ? "row-muted" : "", "data-filter": k.name.toLowerCase() },
+    const revokedAt = newest(k, (s) => s.revokedAt);
+    const usedAt = newest(k, (s) => s.lastUsedAt);
+    const keyGone = !working.length;
+    return h("tr", { class: keyGone ? "row-muted" : "", "data-filter": k.name.toLowerCase() },
       h("td", { class: "cell-two-lines" }, h("span", {}, k.name), hint ? h("code", {}, "cbk_…" + hint) : null),
-      h("td", {}, gone ? h("span", { class: "tag" }, revoked ? "Revoked" : "Expired")
-        : grants ? rolesMenu(k.roles, "The roles " + k.name + " holds", (granted, revoked) =>
-          saveRoles(changeRoles(granted, revoked, (r) => api("POST", path + "/" + k.id + "/roles", { roleId: r.id }), (r) => api("DELETE", path + "/" + k.id + "/roles/" + r.id))), true)
+      h("td", {}, keyGone ? h("span", { class: "tag" }, revokedAt ? "Revoked" : "Expired")
+        : grants ? rolesMenu(k.roles, "The roles " + k.name + " holds", (grantedRoles, revokedRoles) =>
+          saveRoles(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path + "/" + k.id + "/roles", { roleId: r.id }), (r) => api("DELETE", path + "/" + k.id + "/roles/" + r.id))), true)
           : k.roles.length ? k.roles.map((r) => h("span", { class: "tag tone-info" }, r.name)) : h("span", { class: "cell-muted" }, "No role")),
       h("td", { class: "cell-muted" }, when(k.createdAt)),
-      h("td", { class: "cell-muted" }, gone ? (revoked ? "revoked " + ago(revoked) : "expired " + ago(newest(k, (s) => s.expiresAt))) : used ? ago(used) : "never"),
-      h("td", { class: "cell-actions" }, !manage ? null : gone
+      h("td", { class: "cell-muted" }, keyGone ? (revokedAt ? "revoked " + ago(revokedAt) : "expired " + ago(newest(k, (s) => s.expiresAt))) : usedAt ? ago(usedAt) : "never"),
+      h("td", { class: "cell-actions" }, !manage ? null : keyGone
         ? ghost("Delete", () => openDialog({ title: "Delete " + k.name + "?", action: "Delete", danger: true, body: h("p", {}, "No secret of it works any more; deleting it takes it off this list for good."),
           submit: () => api("DELETE", path + "/" + k.id).then(() => refresh()) }))
         : [ghost("Rotate", () => rotate(path + "/" + k.id, k, refresh), { disabled: working.length >= 2, title: working.length >= 2 ? "Two secrets already work; revoke the old one first." : "A new secret beside the one that works" }),
           ghost("Revoke", () => revoke(path + "/" + k.id, k, working[0], working.length, refresh))]));
   };
   const rows = keys.map(row);
-  const gone = keys.filter((k) => !k.secrets.some(live)).length;
-  const count = plural(keys.length, "key") + (gone ? " · " + gone + " revoked" : "");
-  const counted = h("span", { class: "filters-count" }, count);
+  const goneCount = keys.filter((k) => !k.secrets.some(live)).length;
+  const count = plural(keys.length, "key") + (goneCount ? " · " + goneCount + " revoked" : "");
+  const countLabel = h("span", { class: "filters-count" }, count);
   const none = h("p", { class: "cell-muted", hidden: true }, "No key matches.");
   const table = h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Role"), h("th", {}, "Created"), h("th", {}, "Last used"), h("th", { "aria-label": "Actions" }))),
     h("tbody", {}, rows));
   const filter = h("input", { type: "search", placeholder: "Filter keys", "aria-label": "Filter keys", oninput: () => {
     const q = filter.value.trim().toLowerCase();
-    const shown = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
-    table.hidden = !shown;
-    none.hidden = !!shown;
+    const visibleCount = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
+    table.hidden = !visibleCount;
+    none.hidden = !!visibleCount;
   } });
-  main.replaceChildren(error.el, made ? reveal(made, () => refresh()) : "",
+  main.replaceChildren(error.el, newKey ? reveal(newKey, () => refresh()) : "",
     h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "API keys"),
       h("p", { class: "section-header-description" }, "A key acts as the organization with the permissions of its roles. Its secret is shown once, when it is made or rotated."))),
-    ...(keys.length ? [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), counted), table, none]
+    ...(keys.length ? [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), countLabel), table, none]
       : [h("div", { class: "card" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("key-round")), h("h2", { class: "empty-title" }, "No API keys yet"),
         h("p", { class: "empty-description" }, "Make a key for a script that calls " + org.name + "'s API as itself.")))]));
-  followLists([[path, list.tag]], still, () => drawAgain(() => showApiKeys(org, main, can, actions, made), still));
+  followLists([[path, list.tag]], still, () => drawAgain(() => showApiKeys(org, main, can, actions, newKey), still));
 }
 
 // reveal announces a key just made or rotated in a Card (Tone=Success) with its secret in a Copy field, as the API
 // never shows it again; done hides it.
-function reveal(made, done) {
-  const roleNames = made.apiKey.roles.map((r) => r.name);
+function reveal(newKey, done) {
+  const roleNames = newKey.apiKey.roles.map((r) => r.name);
   return h("section", { class: "card card-success" },
-    h("header", { class: "card-header" }, icon("circle-check"), h("h2", { class: "card-title" }, "Key \"" + made.apiKey.name + "\" made. Copy its secret now: it is shown this once.")),
-    h("div", { class: "card-body" }, copyField("Secret", made.secret, "Shown once. Copy it now; Cobranch keeps only its hash."),
+    h("header", { class: "card-header" }, icon("circle-check"), h("h2", { class: "card-title" }, "Key \"" + newKey.apiKey.name + "\" made. Copy its secret now: it is shown this once.")),
+    h("div", { class: "card-body" }, copyField("Secret", newKey.secret, "Shown once. Copy it now; Cobranch keeps only its hash."),
       h("p", { class: "card-meta" }, (roleNames.length ? (roleNames.length > 1 ? "Roles " : "Role ") + roleNames.join(", ") : "No role") +
         " · scripts send it as a Bearer token; a lost secret can't be recovered, so rotate the key instead.")),
     h("footer", { class: "card-footer" }, h("button", { class: "btn btn-primary", type: "button", onclick: done }, "I copied it")));

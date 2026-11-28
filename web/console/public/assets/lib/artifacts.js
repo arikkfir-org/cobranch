@@ -41,8 +41,8 @@ export function audienceBadge(a) {
   return h("span", { class: "badge-quiet tone-" + s.tone }, s.word);
 }
 
-// updated is how long ago a moment was, as a list of artifacts says it: 14 minutes ago, yesterday, last week.
-export function updated(at) {
+// updatedLabel is how long ago a moment was, as a list of artifacts says it: 14 minutes ago, yesterday, last week.
+export function updatedLabel(at) {
   const words = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
   const seconds = (new Date(at).getTime() - Date.now()) / 1000;
   const units = [[60, "second"], [60, "minute"], [24, "hour"], [7, "day"], [4.35, "week"], [12, "month"]];

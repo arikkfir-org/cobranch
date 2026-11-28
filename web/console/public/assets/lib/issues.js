@@ -203,7 +203,7 @@ function noIssues(list, can, params, counts, choices) {
   const newIssue = can("issues.write") ? h("a", { class: "btn btn-primary", href: base + list.org.slug + "/issues/new" + (list.repository ? "?" + new URLSearchParams({ repository: list.repository.id }) : ""),
     "data-nav": "" }, "New issue") : null;
   const [glyph, title, text, action] = list.names.some((n) => params.get(n))
-    ? ["circle-dot", "No issue matches", "No " + (state === "all" ? "" : state + " ") + "issue matches" + asked(params, choices) + ". Clear the filters, or widen the search.",
+    ? ["circle-dot", "No issue matches", "No " + (state === "all" ? "" : state + " ") + "issue matches" + filterPhrase(params, choices) + ". Clear the filters, or widen the search.",
       h("a", { class: "btn", href: base + listPath(list.where, params, { repository: "", assignee: "", label: "", q: "" }).slice(1), "data-nav": "" }, "Clear filters")]
     : state === "closed" ? ["circle-x", "No closed issues", "Closing an issue moves it here, with the branch that did it and what changed.", null]
       : counts.open + counts.closed ? ["circle-check", "No open issues", "Every issue is closed. New issue opens the next one; Closed shows what was done.", newIssue]
@@ -213,14 +213,14 @@ function noIssues(list, can, params, counts, choices) {
     h("p", { class: "empty-description" }, text), action);
 }
 
-// asked says what the filters params name ask for, as No issue matches puts it: the text, the label, the repository
+// filterPhrase says what the filters params name ask for, as No issue matches puts it: the text, the label, the repository
 // and the assignee.
-function asked(params, { members, agents, repositories, labels }) {
+function filterPhrase(params, { members, agents, repositories, labels }) {
   const [q, repository, assignee, label] = ["q", "repository", "assignee", "label"].map((n) => params.get(n));
-  const named = (list, id, key) => list.find((x) => (x.userId || x.id) === id)?.[key];
-  const who = assignee === "none" ? "nobody" : assignee === me.id ? "you" : named(members, assignee, "displayName") || named(agents, assignee, "name");
-  return [q ? " “" + q + "”" : "", label ? " with label " + (named(labels, label, "name") || "that label") : "",
-    repository === "none" ? " in no repository" : repository ? " in " + (named(repositories, repository, "slug") || "that repository") : "",
+  const fieldOf = (list, id, key) => list.find((x) => (x.userId || x.id) === id)?.[key];
+  const who = assignee === "none" ? "nobody" : assignee === me.id ? "you" : fieldOf(members, assignee, "displayName") || fieldOf(agents, assignee, "name");
+  return [q ? " “" + q + "”" : "", label ? " with label " + (fieldOf(labels, label, "name") || "that label") : "",
+    repository === "none" ? " in no repository" : repository ? " in " + (fieldOf(repositories, repository, "slug") || "that repository") : "",
     assignee ? " assigned to " + (who || "them") : ""].join("");
 }
 

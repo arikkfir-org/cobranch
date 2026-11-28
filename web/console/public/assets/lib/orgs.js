@@ -3,7 +3,7 @@
 // deleted elsewhere, or a role granted or revoked), so the organization switcher lists them as they are. A tab out of
 // sight stops asking until it shows again, and its first ask then answers at once with what changed meanwhile.
 
-import { pause, readTagged, shown } from "./live.js";
+import { pause, readTagged, untilShown } from "./live.js";
 import { setOrgs } from "./state.js";
 
 // tag is the ETag of the list the Console holds, null before the first read.
@@ -12,10 +12,10 @@ let tag = null;
 // read reads the viewer's organizations into the Console's state, waiting up to wait seconds for them to change from
 // those it holds, and answers whether they changed.
 async function read(wait) {
-  const got = await readTagged("/me/organizations", tag, wait);
-  if (!got) return false;
-  setOrgs(got.data.organizations);
-  tag = got.tag;
+  const answer = await readTagged("/me/organizations", tag, wait);
+  if (!answer) return false;
+  setOrgs(answer.data.organizations);
+  tag = answer.tag;
   return true;
 }
 
@@ -27,7 +27,7 @@ export const readOrganizations = () => read(0);
 export async function followOrganizations() {
   let delay = 1000;
   for (;;) {
-    await shown();
+    await untilShown();
     try {
       await read(15);
       delay = 1000;

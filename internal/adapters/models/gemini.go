@@ -83,7 +83,7 @@ type geminiResponse struct {
 var geminiBlocks = []string{"SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII", "IMAGE_SAFETY"}
 
 // chat asks the model for its next turn (adapter).
-func (g gemini) chat(ctx context.Context, r harness.Request) (harness.Turn, answered, error) {
+func (g gemini) chat(ctx context.Context, r harness.Request) (harness.Turn, answerMeta, error) {
 	req := geminiRequest{GenerationConfig: geminiGeneration{MaxOutputTokens: g.settings.MaxTokens}}
 	if r.System != "" {
 		req.SystemInstruction = &geminiContent{Parts: []geminiPart{{Text: r.System}}}
@@ -101,15 +101,15 @@ func (g gemini) chat(ctx context.Context, r harness.Request) (harness.Turn, answ
 	var resp geminiResponse
 	endpoint := g.url + "/v1beta/models/" + url.PathEscape(g.settings.Model) + ":generateContent"
 	if err := g.post(ctx, endpoint, keyHeader(g.settings.Provider, g.settings.Key), req, &resp); err != nil {
-		return harness.Turn{}, answered{}, err
+		return harness.Turn{}, answerMeta{}, err
 	}
-	meta := answered{model: resp.ModelVersion, input: resp.UsageMetadata.PromptTokenCount, output: resp.UsageMetadata.CandidatesTokenCount}
+	meta := answerMeta{model: resp.ModelVersion, input: resp.UsageMetadata.PromptTokenCount, output: resp.UsageMetadata.CandidatesTokenCount}
 	if len(resp.Candidates) == 0 {
-		meta.blocked = "the prompt was blocked: " + cmp.Or(resp.PromptFeedback.BlockReason, "no reason given")
+		meta.blockReason = "the prompt was blocked: " + cmp.Or(resp.PromptFeedback.BlockReason, "no reason given")
 		return harness.Turn{Stop: "blocked"}, meta, nil
 	}
 	if stop := resp.Candidates[0].FinishReason; slices.Contains(geminiBlocks, stop) {
-		meta.blocked = stop
+		meta.blockReason = stop
 	}
 	return geminiTurn(resp.Candidates[0].Content, resp.Candidates[0].FinishReason), meta, nil
 }

@@ -21,8 +21,8 @@ async function recentTasks(org) {
   const tasks = [];
   let next = newest(org), tag = null;
   for (let pages = 0; next && pages < 5; pages++) {
-    const { data, next: after, tag: read } = await apiPage(next);
-    tag = tag || read;
+    const { data, next: after, tag: pageTag } = await apiPage(next);
+    tag = tag || pageTag;
     tasks.push(...data.tasks);
     const oldest = data.tasks[data.tasks.length - 1];
     next = oldest && Date.now() - new Date(oldest.createdAt).getTime() < 2 * day ? after : null;
@@ -60,9 +60,9 @@ async function showActivity(org, main) {
   const none = h("p", { class: "filters-count", hidden: true }, "No event matches.");
   const filter = h("input", { type: "search", "aria-label": "Filter events", placeholder: "Filter events", oninput: () => {
     const q = filter.value.trim().toLowerCase();
-    const shown = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
-    table.hidden = !shown;
-    none.hidden = !!shown;
+    const visibleCount = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
+    table.hidden = !visibleCount;
+    none.hidden = !!visibleCount;
   } });
   main.replaceChildren(h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter),
     h("span", { class: "filters-count", title: "What the tasks that ended in the last 24 hours spent in all" },

@@ -43,13 +43,13 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   }
   if (repo.slug !== slug) return go("/" + [org.slug, repo.slug, sub, ...rest].filter(Boolean).map(encodeURIComponent).join("/"), true);
   const can = (p) => repo.viewerPermissions.includes(p);
-  const shown = repoPages.get(sub);
+  const pageModule = repoPages.get(sub);
   const allowed = (m) => !m.allowed || m.allowed(can, orgCan);
   const tabs = [...repoPages].filter(([, m]) => m.nav && allowed(m)).sort(([, a], [, b]) => a.nav.order - b.nav.order);
   // A page shown under another's tab lights that tab, as a branch, a history and a commit light Branches and a file
   // Files.
-  const tabOf = shown && shown.under !== undefined ? shown.under : sub;
-  if (!tabs.some(([t]) => t === tabOf) || (shown.accepts && !shown.accepts(rest))) return go("/" + org.slug + "/" + repo.slug, true);
+  const tabOf = pageModule && pageModule.under !== undefined ? pageModule.under : sub;
+  if (!tabs.some(([t]) => t === tabOf) || (pageModule.accepts && !pageModule.accepts(rest))) return go("/" + org.slug + "/" + repo.slug, true);
   const root = base + org.slug + "/" + repo.slug;
   remember(org, "repos", { key: repo.slug, label: repo.slug, href: root, code: true, icon: "folder-git-2" });
   const path = "/orgs/" + org.slug + "/repos/" + repo.slug;
@@ -70,13 +70,13 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     return el;
   };
   const visibility = visibilities[repo.visibility];
-  const headed = shown.heading === undefined || (typeof shown.heading === "function" ? shown.heading(rest) : shown.heading);
+  const headed = pageModule.heading === undefined || (typeof pageModule.heading === "function" ? pageModule.heading(rest) : pageModule.heading);
   const clone = h("button", { class: "btn", type: "button", "aria-haspopup": "dialog", onclick: () => cloneMenu(clone, org, repo, can("repo.push")) },
     "Clone", icon("chevron-down"));
   const head = headed ? pageHeading({ title: repo.name, tag: h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name),
     description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
-  const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(shown, ctx)],
-    subject: subjectOf(shown, ctx, repoSubject(org, repo, orgCan)), head });
+  const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
+    subject: subjectOf(pageModule, ctx, repoSubject(org, repo, orgCan)), head });
   const error = h("p", { class: "alert", hidden: true });
   const fail = (err) => { error.textContent = err.message; error.hidden = false; };
   if (carried) {
@@ -90,19 +90,19 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
   // query, and the page follows them anew; one a page drawn since follows is no longer its own, and is dropped.
   let drawing = 0;
   const draw = async (again) => {
-    const mine = ++drawing;
+    const generation = ++drawing;
     const lists = new Map();
     let drawn = false;
     const followAll = () => followLists([...lists.values()], still,
       () => drawAgain(() => draw(true).catch((err) => { if (err.status !== 404) throw err; render(); }), still), { gone: true });
     const follow = (path, tag) => {
       const at = path.split("?")[0];
-      if (!tag || mine !== drawing || (lists.get(at)?.[0] === path && lists.get(at)[1] === tag)) return;
+      if (!tag || generation !== drawing || (lists.get(at)?.[0] === path && lists.get(at)[1] === tag)) return;
       lists.set(at, [path, tag]);
       if (drawn) followAll();
     };
-    const sections = await shown.default({ ...ctx, fail, follow });
-    if (!still() || mine !== drawing) return;
+    const sections = await pageModule.default({ ...ctx, fail, follow });
+    if (!still() || generation !== drawing) return;
     main.replaceChildren(error, ...sections);
     if (again) counts.forEach((count) => count());
     drawn = true;

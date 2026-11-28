@@ -15,16 +15,16 @@ import (
 
 const overviewCounts = `-- name: OverviewCounts :one
 SELECT
-    (SELECT count(*) FROM memberships m WHERE m.org_id = $1)::bigint AS members,
-    (SELECT count(*) FROM agents a WHERE a.org_id = $1)::bigint AS agents,
-    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.closed_at IS NULL)::bigint AS open_issues,
-    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issues,
+    (SELECT count(*) FROM memberships m WHERE m.org_id = $1)::bigint AS member_count,
+    (SELECT count(*) FROM agents a WHERE a.org_id = $1)::bigint AS agent_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.closed_at IS NULL)::bigint AS open_issue_count,
+    (SELECT count(*) FROM issues i WHERE i.org_id = $1 AND i.created_at >= $2 AND i.created_at < $3)::bigint AS opened_issue_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready,
+     WHERE b.repo_id = ANY ($4::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'ready')::bigint AS ready_branch_count,
     (SELECT count(*) FROM branches b
-     WHERE b.repo_id = ANY ($4::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked,
-    (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'running')::bigint AS working,
-    (SELECT count(*) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'queued')::bigint AS queued
+     WHERE b.repo_id = ANY ($4::uuid[]) AND b.deleted_at IS NULL AND b.name <> 'main' AND b.status = 'blocked')::bigint AS blocked_branch_count,
+    (SELECT count(DISTINCT t.agent_id) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'running')::bigint AS working_agent_count,
+    (SELECT count(*) FROM agent_tasks t WHERE t.org_id = $1 AND t.state = 'queued')::bigint AS queued_task_count
 `
 
 type OverviewCountsParams struct {
@@ -35,14 +35,14 @@ type OverviewCountsParams struct {
 }
 
 type OverviewCountsRow struct {
-	Members      int64
-	Agents       int64
-	OpenIssues   int64
-	OpenedIssues int64
-	Ready        int64
-	Blocked      int64
-	Working      int64
-	Queued       int64
+	MemberCount        int64
+	AgentCount         int64
+	OpenIssueCount     int64
+	OpenedIssueCount   int64
+	ReadyBranchCount   int64
+	BlockedBranchCount int64
+	WorkingAgentCount  int64
+	QueuedTaskCount    int64
 }
 
 // OverviewCounts counts, as they stand, the organization's members and agents, its open issues and those opened from
@@ -57,14 +57,14 @@ func (q *Queries) OverviewCounts(ctx context.Context, arg OverviewCountsParams) 
 	)
 	var i OverviewCountsRow
 	err := row.Scan(
-		&i.Members,
-		&i.Agents,
-		&i.OpenIssues,
-		&i.OpenedIssues,
-		&i.Ready,
-		&i.Blocked,
-		&i.Working,
-		&i.Queued,
+		&i.MemberCount,
+		&i.AgentCount,
+		&i.OpenIssueCount,
+		&i.OpenedIssueCount,
+		&i.ReadyBranchCount,
+		&i.BlockedBranchCount,
+		&i.WorkingAgentCount,
+		&i.QueuedTaskCount,
 	)
 	return i, err
 }

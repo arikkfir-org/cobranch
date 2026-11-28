@@ -80,13 +80,13 @@ func New(kube *rest.Config, cfg Config) (*Target, error) {
 	if err != nil {
 		return nil, fmt.Errorf("making the cluster's client: %w", err)
 	}
-	impersonated := rest.CopyConfig(kube)
-	impersonated.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + cfg.Home + ":" + cfg.Account}
-	account, err := kubernetes.NewForConfig(impersonated)
+	accountConfig := rest.CopyConfig(kube)
+	accountConfig.Impersonate = rest.ImpersonationConfig{UserName: "system:serviceaccount:" + cfg.Home + ":" + cfg.Account}
+	account, err := kubernetes.NewForConfig(accountConfig)
 	if err != nil {
 		return nil, fmt.Errorf("making the delivery account's client: %w", err)
 	}
-	c, err := cluster.New(impersonated)
+	c, err := cluster.New(accountConfig)
 	if err != nil {
 		return nil, fmt.Errorf("reaching the cluster as the delivery account: %w", err)
 	}

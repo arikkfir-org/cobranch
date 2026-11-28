@@ -101,7 +101,7 @@ type Server struct {
 	hookURL string
 	hooks   *http.Server
 	mu      sync.Mutex
-	pushes  map[string]*pending
+	pushes  map[string]*pendingPush
 }
 
 // New prepares a Git server: it empties cfg.DataDir, writes the hook there, and listens for hooks on a loopback
@@ -113,7 +113,7 @@ func New(ctx context.Context, cfg Config, a Authenticator, r Repositories, s Sna
 	if len(cfg.Hook) == 0 {
 		return nil, errors.New("the Git server needs a hook command")
 	}
-	srv := &Server{cfg: cfg, auth: a, repos: r, snaps: s, recorder: recorder, bucket: bucket, pushes: map[string]*pending{},
+	srv := &Server{cfg: cfg, auth: a, repos: r, snaps: s, recorder: recorder, bucket: bucket, pushes: map[string]*pendingPush{},
 		cache: newCache(filepath.Join(cfg.DataDir, cacheDir), cfg.CacheSize, bucket)}
 	m, err := newMetrics(cfg.Meter, srv.cache)
 	if err != nil {

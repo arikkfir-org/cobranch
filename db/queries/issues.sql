@@ -64,8 +64,8 @@ LIMIT @lim::integer;
 -- IssueCounts counts an organization's issues that ListIssues' filters but its states and page match: those open and
 -- those closed.
 -- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.state = ANY (@open::text[]))::integer AS open,
-       count(*) FILTER (WHERE NOT i.state = ANY (@open::text[]))::integer AS closed
+SELECT count(*) FILTER (WHERE i.state = ANY (@open_states::text[]))::integer AS open_count,
+       count(*) FILTER (WHERE NOT i.state = ANY (@open_states::text[]))::integer AS closed_count
 FROM issues i
 WHERE i.org_id = @org_id
   AND (sqlc.narg(assignee_id)::uuid IS NULL

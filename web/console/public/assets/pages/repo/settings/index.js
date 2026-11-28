@@ -28,8 +28,8 @@ const visibilityOf = (org, repo) => repo.visibility === "internal" ? "Internal Â
 // who reads it, which its grants decide (the Access tab); anyone else sees them as they are, with nothing to change.
 function showGeneral(org, repo, path, manage) {
   const error = failure();
-  const saved = banner("success", null, "Saved.");
-  saved.hidden = true;
+  const savedBanner = banner("success", null, "Saved.");
+  savedBanner.hidden = true;
   const name = input({ name: "name", required: true, maxlength: 100, value: repo.name, disabled: !manage });
   const slug = input({ name: "slug", required: true, value: repo.slug, placeholder: "website", pattern: "[a-z0-9][a-z0-9._\\-]*", maxlength: 100, disabled: !manage });
   const description = textarea({ name: "description", maxlength: 500, rows: 4, disabled: !manage });
@@ -37,11 +37,11 @@ function showGeneral(org, repo, path, manage) {
   const save = h("button", { class: "btn btn-primary", type: "submit" }, "Save");
   const submit = async (e) => {
     e.preventDefault();
-    error.el.hidden = saved.hidden = true;
+    error.el.hidden = savedBanner.hidden = true;
     save.disabled = true;
     try {
-      const updated = await api("PATCH", path, { slug: slug.value, name: name.value, description: description.value });
-      if (updated.slug !== repo.slug) return go("/" + org.slug + "/" + updated.slug + "/settings");
+      const updatedRepo = await api("PATCH", path, { slug: slug.value, name: name.value, description: description.value });
+      if (updatedRepo.slug !== repo.slug) return go("/" + org.slug + "/" + updatedRepo.slug + "/settings");
       // The whole page draws again, so the heading takes a new name and description too.
       await render();
       document.querySelector("main .banner-success").hidden = false;
@@ -50,7 +50,7 @@ function showGeneral(org, repo, path, manage) {
       save.disabled = false;
     }
   };
-  return [error.el, saved,
+  return [error.el, savedBanner,
     sectionHeader("General", "Name, URL name and description. Visibility follows who holds the repository's roles, under Access."),
     h("form", { class: "card repo-general", onsubmit: submit },
       h("div", { class: "card-body" },

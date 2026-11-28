@@ -33,8 +33,8 @@ func (s *OverviewStore) Overview(ctx context.Context, orgID uuid.UUID, repoIDs [
 	if err != nil {
 		return overview.Overview{}, fmt.Errorf("counting the figures of organization %s: %w", orgID, err)
 	}
-	out := overview.Overview{MemberCount: c.Members, AgentCount: c.Agents, Issues: &overview.Issues{OpenCount: c.OpenIssues, OpenedCount: c.OpenedIssues},
-		ReadyBranches: c.Ready, BlockedBranches: c.Blocked, WorkingAgents: c.Working, QueuedTasks: c.Queued}
+	out := overview.Overview{MemberCount: c.MemberCount, AgentCount: c.AgentCount, Issues: &overview.Issues{OpenCount: c.OpenIssueCount, OpenedCount: c.OpenedIssueCount},
+		ReadyBranches: c.ReadyBranchCount, BlockedBranches: c.BlockedBranchCount, WorkingAgents: c.WorkingAgentCount, QueuedTasks: c.QueuedTaskCount}
 	days, err := s.db.In(orgID).OverviewDays(ctx, queries.OverviewDaysParams{Zone: p.Zone, OrgID: orgID, Since: since, Until: until})
 	if err != nil {
 		return overview.Overview{}, fmt.Errorf("summing the days of organization %s: %w", orgID, err)

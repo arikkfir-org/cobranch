@@ -6,7 +6,7 @@
 import { api } from "./api.js";
 
 const key = "cobranch.theme";
-const changed = new Set();
+const listeners = new Set();
 export const themes = ["light", "dark", "system"];
 
 // theme is the person's choice, as this browser last drew it.
@@ -23,7 +23,7 @@ function draw(choice) {
   if (choice === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = choice;
   try { localStorage.setItem(key, choice); } catch { /* a convenience */ }
-  changed.forEach((f) => f());
+  listeners.forEach((f) => f());
 }
 
 // followPreferences reads the signed-in person's preferences and draws their theme when this browser's copy is
@@ -57,6 +57,6 @@ export function setTheme(choice) {
 // they follow it. What draws with the colours outside the page's stylesheets, such as a rendered document's frame,
 // draws again.
 export function onThemeChange(f) {
-  changed.add(f);
+  listeners.add(f);
 }
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => changed.forEach((f) => f()));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => listeners.forEach((f) => f()));

@@ -130,9 +130,9 @@ func (s *Stores) Check(ctx context.Context) error {
 
 // Move copies into the new store what the old one holds and it lacks (the package's Move); with no old store, there
 // is nothing to move.
-func (s *Stores) Move(ctx context.Context) (Moved, error) {
+func (s *Stores) Move(ctx context.Context) (MoveCounts, error) {
 	if s.from == nil {
-		return Moved{}, nil
+		return MoveCounts{}, nil
 	}
 	return Move(ctx, s.to, s.from)
 }

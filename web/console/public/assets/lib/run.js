@@ -141,11 +141,11 @@ function runBody(org, path, view, select) {
     return [h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Webhook")),
       h("p", { class: "card-body card-note" }, (r.startedAt ? "Posted to " + url : "Posts to " + url + " once it starts") + ". Its receiver keeps its own logs."))];
   }
-  const shown = steps.length ? steps : keptSteps(logs);
-  if (!shown.length) return [notStarted(r)];
+  const shownSteps = steps.length ? steps : keptSteps(logs);
+  if (!shownSteps.length) return [notStarted(r)];
   const params = new URLSearchParams(location.search);
-  const picked = params.has("definition") ? null : shown.find((s) => s.name === params.get("step")) || pick(shown);
-  const rows = shown.map((s) => stepRow(s, s === picked, () => select(s.name)));
+  const picked = params.has("definition") ? null : shownSteps.find((s) => s.name === params.get("step")) || pick(shownSteps);
+  const rows = shownSteps.map((s) => stepRow(s, s === picked, () => select(s.name)));
   rows.push(h("a", { class: "step-row step-row-quiet", href: "?definition", "aria-current": String(picked === null),
     onclick: (e) => { e.preventDefault(); select(null); } }, icon("file-code"), h("span", { class: "step-row-name" }, "Definition")));
   const card = h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Steps"),
@@ -243,11 +243,11 @@ function notStarted(r) {
 // run's end stopped failed without an exit code, which it doesn't say.
 function stepLog(path, r, s, logs) {
   const log = Array.isArray(logs) ? logs.find((l) => l.container === s.name) : null;
-  const ended = s.state === "failed" ? [s.reason || null, s.exitCode ? "exited " + s.exitCode : null].filter(Boolean).join(" · ") : null;
+  const failureNote = s.state === "failed" ? [s.reason || null, s.exitCode ? "exited " + s.exitCode : null].filter(Boolean).join(" · ") : null;
   const raw = config.restUrl + "/v1" + path + "/runs/" + r.number + "/logs/" + encodeURIComponent(s.name);
   return h("section", { class: "card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, s.name),
-      s.startedAt || ended ? h("span", { class: "card-meta" }, [s.startedAt ? duration(s) : null, ended].filter(Boolean).join(" · ")) : null,
+      s.startedAt || failureNote ? h("span", { class: "card-meta" }, [s.startedAt ? duration(s) : null, failureNote].filter(Boolean).join(" · ")) : null,
       log && log.live ? h("span", { class: "badge-quiet tone-info" }, "Live") : null,
       log && log.text ? h("a", { class: "btn btn-ghost btn-sm", href: raw, target: "_blank", rel: "noopener", title: "Open " + s.name + "'s log as text" }, "Raw") : null),
     h("div", { class: "log" }, log && log.text ? logLines(log, s) : h("p", { class: "log-note" }, noLog(r, s, logs, log))));

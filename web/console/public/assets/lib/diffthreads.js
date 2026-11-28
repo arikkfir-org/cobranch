@@ -51,13 +51,13 @@ function threadView(t, c) {
   let reply = null;
   // Its starter and a moderator resolve it and reopen it.
   const may = () => c.moderate || (c.post && t.startedBy && me && t.startedBy.id === me.id);
-  const changed = (next) => {
+  const setThread = (next) => {
     t = { ...next, messages: next.messages || t.messages };
     draw();
   };
   const toggle = (e) => {
     e.currentTarget.disabled = true;
-    api("PATCH", target, { resolved: !t.resolvedAt }, { "If-Match": `"${t.version}"` }).then(changed, (err) => { draw(); fail(err); });
+    api("PATCH", target, { resolved: !t.resolvedAt }, { "If-Match": `"${t.version}"` }).then(setThread, (err) => { draw(); fail(err); });
   };
   const replying = () => {
     if (reply) return reply.querySelector("textarea").focus();
@@ -76,7 +76,7 @@ function threadView(t, c) {
         draw();
         // A message counts as a change of its thread, which is read again for the version Resolve names; a read that
         // fails leaves the reply shown, posted, and Resolve then asks the viewer to try again.
-        api("GET", target).then(changed, () => {});
+        api("GET", target).then(setThread, () => {});
       }, (err) => { send.disabled = false; fail(err); });
     };
     text.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });

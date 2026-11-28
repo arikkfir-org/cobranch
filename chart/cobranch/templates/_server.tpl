@@ -1,6 +1,6 @@
 {{/*
 A server of one API: its Deployment, Service and budget. Pass a dict of the root context, the component, which names
-the subcommand too, and the server's values; and, for the Git workloads, bucket (true for the one that reads packs),
+the subcommand too, and the server's values; and, for the Git workloads, readsBlobs (true for the one that reads packs),
 service (false for one nobody calls), env (more of the container's variables, as YAML), volumes (more emptyDirs: a
 name, a mountPath and the emptyDir each) and ports (more of the container's: a name and a containerPort each); and,
 for the controller, serviceAccount (a ServiceAccount of its own, whose token it mounts). Values without replicas leave
@@ -12,7 +12,7 @@ the count to an autoscaler.
 {{- $name := printf "%s-%s" (include "cobranch.fullname" $root) .component }}
 {{- $values := .values }}
 {{- $api := ne .component "auth-server" }}
-{{- $bucket := .bucket | default false }}
+{{- $readsBlobs := .readsBlobs | default false }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -48,7 +48,7 @@ spec:
       serviceAccountName: {{ .serviceAccount }}
       automountServiceAccountToken: true
       {{- else }}
-      {{- if $bucket }}
+      {{- if $readsBlobs }}
       serviceAccountName: {{ include "cobranch.serviceAccount" $root }}
       {{- end }}
       automountServiceAccountToken: false
@@ -81,7 +81,7 @@ spec:
             - name: COBRANCH_HTTP_ADDR
               value: ":8080"
             {{- if $api }}
-            {{- if $bucket }}
+            {{- if $readsBlobs }}
             - name: COBRANCH_BLOB_URL
               value: {{ $root.Values.blob.url | quote }}
             {{- with $root.Values.blob.moveFrom }}
@@ -113,7 +113,7 @@ spec:
             {{- . | nindent 12 }}
             {{- end }}
           {{- with $root.Values.blob.envFromSecret }}
-          {{- if $bucket }}
+          {{- if $readsBlobs }}
           envFrom:
             - secretRef:
                 name: {{ . }}
@@ -139,7 +139,7 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if and $bucket $root.Values.blob.volume }}
+            {{- if and $readsBlobs $root.Values.blob.volume }}
             - name: blob
               mountPath: {{ $root.Values.blob.mountPath }}
             {{- end }}
@@ -150,7 +150,7 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        {{- if $bucket }}
+        {{- if $readsBlobs }}
         {{- with $root.Values.blob.volume }}
         - {{- toYaml (merge (dict "name" "blob") .) | nindent 10 }}
         {{- end }}

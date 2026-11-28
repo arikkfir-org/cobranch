@@ -29,8 +29,8 @@ type JobAgent struct {
 	// ID is the agent's principal.
 	ID   uuid.UUID
 	Name string
-	// Repository is whether it is the run's repository's own, which works there; an organization's must read it.
-	Repository bool
+	// OwnedByRepository is whether it is the run's repository's own, which works there; an organization's must read it.
+	OwnedByRepository bool
 }
 
 // RunTask is the task a run of a job that names an agent assigns it.
@@ -67,7 +67,7 @@ func (s *Service) assign(ctx context.Context, run Run) error {
 	case err != nil:
 		return fmt.Errorf("finding run %s's agent %s: %w", run.ID, name, err)
 	}
-	if !agent.Repository {
+	if !agent.OwnedByRepository {
 		switch err := s.authz.Can(ctx, agent.ID, repos.PermRead, auth.ScopeRepository, run.RepoID); {
 		case errors.Is(err, auth.ErrForbidden):
 			return s.fail(ctx, run.ID, fmt.Sprintf("agent %s may not read repository %s: grant it %s there", agent.Name, run.RepoSlug, repos.PermRead))

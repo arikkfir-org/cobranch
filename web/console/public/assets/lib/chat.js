@@ -119,25 +119,25 @@ export async function conversation(s, signal) {
   const empty = gone ? goneState(s) : emptyState(s);
   const more = h("button", { class: "btn btn-ghost btn-sm", type: "button", hidden: true }, "Older threads");
   const messages = h("div", { class: "app-pane-messages" }, more, empty, list);
-  const shown = new Map(); // each thread's view, by its ID: the thread as last read, its element, and its messages'
+  const threadViews = new Map(); // each thread's view, by its ID: the thread as last read, its element, and its messages'
   const org = chat.split("/")[2];
   // atBottom says whether the viewer reads the newest messages, which the list then keeps in view as more come.
   const atBottom = () => messages.scrollHeight - messages.scrollTop - messages.clientHeight < 24;
   const keepDown = (was) => { if (was) messages.scrollTop = messages.scrollHeight; };
   let roster = null; // the agents that work here, read once Ask first opens them or a status needs them
-  let rostered = null; // the same, once read
+  let agentRoster = null; // the same, once read
   // The agents asked here are the organization's, and a repository's own in its branches' chats; never a retired one.
   const worksHere = (a) => !a.retiredAt && (!a.repositorySlug || chat.includes("/repos/" + a.repositorySlug + "/"));
-  const agentsToAsk = () => roster || (roster = api("GET", "/orgs/" + org + "/agents").then((d) => (rostered = d.agents.filter(worksHere)),
+  const agentsToAsk = () => roster || (roster = api("GET", "/orgs/" + org + "/agents").then((d) => (agentRoster = d.agents.filter(worksHere)),
     (err) => { roster = null; throw err; }));
 
   // The tasks the conversation's messages asked for, by number: each task as last read, the badges on its asked rows
   // that show its state, and the threads whose status follows it. A task that has yet to end is read again every few
   // seconds while its row shows, until it ends or the conversation stops.
-  const asked = new Map();
+  const askedTasks = new Map();
   const ended = (t) => t.state === "succeeded" || t.state === "failed" || t.state === "cancelled";
   const readTask = (n) => api("GET", "/orgs/" + org + "/tasks/" + n, undefined, {}, signal).then((t) => {
-    const e = asked.get(n);
+    const e = askedTasks.get(n);
     const changed = !e.task || e.task.version !== t.version || e.task.state !== t.state;
     e.task = t;
     if (!changed) return;
@@ -145,9 +145,9 @@ export async function conversation(s, signal) {
     e.threads.forEach(settle);
   }, () => {});
   const follow = (n, v) => {
-    let e = asked.get(n);
+    let e = askedTasks.get(n);
     if (!e) {
-      asked.set(n, e = { task: null, badges: new Set(), threads: new Set() });
+      askedTasks.set(n, e = { task: null, badges: new Set(), threads: new Set() });
       readTask(n);
     }
     e.threads.add(v);
@@ -156,7 +156,7 @@ export async function conversation(s, signal) {
   (async () => {
     while (!signal.aborted) {
       await new Promise((resolve) => setTimeout(resolve, 5000));
-      for (const [n, e] of asked) {
+      for (const [n, e] of askedTasks) {
         e.badges.forEach((b) => { if (!b.isConnected) e.badges.delete(b); });
         if (e.task && !ended(e.task) && e.badges.size && !document.hidden) readTask(n);
       }
@@ -254,8 +254,8 @@ export async function conversation(s, signal) {
   // are being read.
   const nobody = () => {
     if (!s.ask) return ["Nobody will answer this: only you read this conversation, and asking an agent takes the Assign tasks permission."];
-    if (!rostered) return null;
-    if (!rostered.length) return ["Nobody will answer this: the organization has no agents yet. ",
+    if (!agentRoster) return null;
+    if (!agentRoster.length) return ["Nobody will answer this: the organization has no agents yet. ",
       orgPages.has("agents") ? h("a", { href: base + org + "/agents", "data-nav": "" }, "Create one") : "An admin creates one", " to ask it here."];
     return ["Nobody will answer this: it asks no agent. Pick one with Ask, or type @, to give it a task in this thread."];
   };
@@ -268,7 +268,7 @@ export async function conversation(s, signal) {
     if (!last) return null;
     const at = ms.findLastIndex((m) => m.askedTaskNumber);
     if (at >= 0) {
-      const e = asked.get(ms[at].askedTaskNumber), t = e && e.task;
+      const e = askedTasks.get(ms[at].askedTaskNumber), t = e && e.task;
       if (!t || !ended(t)) return null;
       // A task that failed or was cancelled says so whatever its agent posted first; one that succeeded, only when its
       // agent posted nothing after the ask.
@@ -276,7 +276,7 @@ export async function conversation(s, signal) {
       if (why) return statusRow(t.endedAt, why);
     }
     if (byAgent(last) || !s.alone || last.askedTaskNumber || !last.author || last.author.id !== me.id) return null;
-    if (s.ask && !rostered) agentsToAsk().then(() => settle(v), () => {});
+    if (s.ask && !agentRoster) agentsToAsk().then(() => settle(v), () => {});
     const why = nobody();
     return why ? statusRow(last.createdAt, why) : null;
   };
@@ -342,10 +342,10 @@ export async function conversation(s, signal) {
       title: "An agent posted it, working task #" + m.taskNumber + "." }, icon("sparkles"), "Agent") : h("span", { class: "tag tone-ai" }, icon("sparkles"), "Agent");
     // A message that asked an agent names it, links the task it asked for, and shows the task's state as it changes.
     const state = h("span", { class: "badge-quiet tone-neutral" });
-    const asked = m.askedTaskNumber ? h("p", { class: "chat-message-asked" }, icon("sparkles"), h("span", {}, "Asked " + (m.askedAgent ? m.askedAgent.displayName : "an agent since gone")),
+    const askedNote = m.askedTaskNumber ? h("p", { class: "chat-message-asked" }, icon("sparkles"), h("span", {}, "Asked " + (m.askedAgent ? m.askedAgent.displayName : "an agent since gone")),
       "·", h("a", { href: taskAt(m.askedAgent, m.askedTaskNumber), "data-nav": "" }, "#" + m.askedTaskNumber),
       h("span", { class: "chat-message-asked-state", hidden: true }, "·", state)) : null;
-    if (asked && !m.deletedAt) {
+    if (askedNote && !m.deletedAt) {
       const e = follow(m.askedTaskNumber, v);
       e.badges.add(state);
       if (e.task) taskState(state, e.task);
@@ -356,7 +356,7 @@ export async function conversation(s, signal) {
           h("time", { datetime: m.createdAt, title: whenExactly(m.createdAt) }, ago(m.createdAt)),
           m.editedAt ? h("span", { title: "Edited " + whenExactly(m.editedAt) }, "edited") : null,
           actions.length ? h("span", { class: "chat-message-actions" }, actions) : null),
-        content, asked),
+        content, askedNote),
       m.artifact && !m.deletedAt ? artifactCard(m.artifact) : null);
   };
   // head is a thread's anchor, when it has one: the lines it is on, whether a review opened it, and whether it is
@@ -396,7 +396,7 @@ export async function conversation(s, signal) {
     const may = moderate || (post && t.startedBy && t.startedBy.id === me.id);
     const toggle = (e) => {
       e.target.disabled = true;
-      api("PATCH", chat + "/threads/" + t.id, { resolved: !t.resolvedAt }, { "If-Match": `"${t.version}"` }).then((changed) => place(changed))
+      api("PATCH", chat + "/threads/" + t.id, { resolved: !t.resolvedAt }, { "If-Match": `"${t.version}"` }).then((updatedThread) => place(updatedThread))
         .catch((err) => { e.target.disabled = false; fail(err); });
     };
     if (!post && !may) return null;
@@ -445,14 +445,14 @@ export async function conversation(s, signal) {
   // place draws a thread, or draws it again as it is now, with the messages it comes with: one of an older page at the
   // top, and a new one at the bottom, by the composer.
   const place = (t, older) => {
-    let v = shown.get(t.id);
+    let v = threadViews.get(t.id);
     if (!v) {
       v = { t, list: h("div", { class: "app-thread-messages" }), status: h("div", { class: "app-thread-status" }), messages: new Map(), reply: null, open: false,
         row: h("span", { hidden: true }) };
       v.head = head(t) || h("span", { hidden: true });
       v.foot = foot(v) || h("span", { hidden: true });
       v.el = h("article", { class: "app-thread", id: "thread-" + t.id }, v.head, v.row, v.list, v.status, v.foot);
-      shown.set(t.id, v);
+      threadViews.set(t.id, v);
       if (older) list.prepend(v.el);
       else list.append(v.el);
     } else if (t.version >= v.t.version) {
@@ -467,15 +467,15 @@ export async function conversation(s, signal) {
     (t.messages || []).forEach((m) => message(v, m));
     if (location.hash === "#thread-" + t.id) v.open = true;
     fold(v);
-    empty.hidden = shown.size > 0;
+    empty.hidden = threadViews.size > 0;
   };
   // An update to a thread of a page not read yet shows when that page is.
   const apply = (u) => {
-    if (!shown.has(u.thread.id) && u.kind !== "thread.started") return;
+    if (!threadViews.has(u.thread.id) && u.kind !== "thread.started") return;
     const was = atBottom();
     place(u.thread);
-    if (u.message) message(shown.get(u.thread.id), u.message);
-    fold(shown.get(u.thread.id));
+    if (u.message) message(threadViews.get(u.thread.id), u.message);
+    fold(threadViews.get(u.thread.id));
     keepDown(was);
   };
   let next = null; // the page of older threads, while there is one
@@ -490,7 +490,7 @@ export async function conversation(s, signal) {
   // reveal opens thread id and scrolls to it, reading older pages until it shows, as a link to it from a page does
   // (lib/pane.js openThread); a thread the conversation doesn't have leaves it where it was.
   const reveal = async (id) => {
-    while (!shown.has(id) && next) {
+    while (!threadViews.has(id) && next) {
       more.disabled = true;
       try {
         show(await apiPage(next));
@@ -501,14 +501,14 @@ export async function conversation(s, signal) {
         more.disabled = false;
       }
     }
-    const v = shown.get(id);
+    const v = threadViews.get(id);
     if (!v) return;
     v.open = true;
     fold(v);
     v.el.scrollIntoView({ block: "start" });
   };
   show(page);
-  empty.hidden = shown.size > 0;
+  empty.hidden = threadViews.size > 0;
 
   let composer = gone ? h("div", { class: "app-pane-composer", "aria-disabled": "true" },
     h("textarea", { rows: 1, disabled: true, placeholder: "Read-only: the branch is gone", "aria-label": "New thread" })) : null;
@@ -519,7 +519,7 @@ export async function conversation(s, signal) {
     composer = composerBox(placeholder, "New thread", { ask: s.ask && !s.asks, button: s.asks ? null : "Send" }, (text, picker, done) =>
       api("POST", chat + "/threads", { body: text.value, ...asking(picker) }).then((t) => { place(t); keepDown(true); }).finally(done));
   }
-  const el = h("div", { class: "app-pane-conversation" }, error, gone && shown.size ? goneBanner(s) : null, gone ? null : live, messages, composer);
+  const el = h("div", { class: "app-pane-conversation" }, error, gone && threadViews.size ? goneBanner(s) : null, gone ? null : live, messages, composer);
   el.reveal = reveal;
   if (!gone) followChat(chat, page.data.after, apply, live, signal);
   // The newest messages show first, or the thread a link names.

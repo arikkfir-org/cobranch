@@ -148,7 +148,7 @@ UPDATE job_runs r SET lease_until = $1::timestamptz
 FROM claimed, jobs j, repositories repo, organizations o
 WHERE r.id = claimed.id AND j.principal_id = r.job_id AND repo.id = r.repo_id AND o.id = r.org_id
 RETURNING r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.definition, r.queued_at,
-    j.name AS job, repo.slug AS repo_slug, o.slug AS org_slug
+    j.name AS job_name, repo.slug AS repo_slug, o.slug AS org_slug
 `
 
 type ClaimRunRow struct {
@@ -162,7 +162,7 @@ type ClaimRunRow struct {
 	Trigger    []byte
 	Definition []byte
 	QueuedAt   time.Time
-	Job        string
+	JobName    string
 	RepoSlug   string
 	OrgSlug    string
 }
@@ -183,7 +183,7 @@ func (q *Queries) ClaimRun(ctx context.Context, leaseUntil time.Time) (ClaimRunR
 		&i.Trigger,
 		&i.Definition,
 		&i.QueuedAt,
-		&i.Job,
+		&i.JobName,
 		&i.RepoSlug,
 		&i.OrgSlug,
 	)
@@ -194,16 +194,16 @@ const deferRun = `-- name: DeferRun :one
 UPDATE job_runs r SET lease_until = $1::timestamptz, reason = $2
 FROM jobs j
 WHERE r.id = $3 AND r.state = 'queued' AND j.principal_id = r.job_id
-RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
 `
 
 type DeferRunRow struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	RepoID uuid.UUID
-	JobID  uuid.UUID
-	Sha    string
-	Job    string
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
 }
 
 // DeferRun puts a queued run off until a time, with why: it waits for room. It answers the run's commit and its job's
@@ -217,7 +217,7 @@ func (q *Queries) DeferRun(ctx context.Context, until time.Time, reason string, 
 		&i.RepoID,
 		&i.JobID,
 		&i.Sha,
-		&i.Job,
+		&i.JobName,
 	)
 	return i, err
 }
@@ -308,16 +308,16 @@ const finishRun = `-- name: FinishRun :one
 UPDATE job_runs r SET state = $1::text, reason = $2, ended_at = now(), lease_until = NULL
 FROM jobs j
 WHERE r.id = $3 AND r.state IN ('queued', 'running') AND j.principal_id = r.job_id
-RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
 `
 
 type FinishRunRow struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	RepoID uuid.UUID
-	JobID  uuid.UUID
-	Sha    string
-	Job    string
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
 }
 
 // FinishRun ends a run that hasn't ended, as it ended, and answers its commit and its job's name; no row when it had
@@ -331,7 +331,7 @@ func (q *Queries) FinishRun(ctx context.Context, state string, reason string, iD
 		&i.RepoID,
 		&i.JobID,
 		&i.Sha,
-		&i.Job,
+		&i.JobName,
 	)
 	return i, err
 }
@@ -361,16 +361,16 @@ func (q *Queries) InsertRunToken(ctx context.Context, arg InsertRunTokenParams) 
 }
 
 const jobAgent = `-- name: JobAgent :one
-SELECT a.principal_id, a.name, (a.repo_id IS NOT NULL)::boolean AS repository
+SELECT a.principal_id, a.name, (a.repo_id IS NOT NULL)::boolean AS owned_by_repository
 FROM agents a JOIN repositories r ON r.org_id = a.org_id
 WHERE r.id = $1 AND lower(a.name) = lower($2) AND a.retired_at IS NULL AND (a.repo_id = r.id OR a.repo_id IS NULL)
 ORDER BY a.repo_id IS NULL LIMIT 1
 `
 
 type JobAgentRow struct {
-	PrincipalID uuid.UUID
-	Name        string
-	Repository  bool
+	PrincipalID       uuid.UUID
+	Name              string
+	OwnedByRepository bool
 }
 
 // JobAgent finds the agent a job of the repository names, by its name in any case: the repository's own of that name
@@ -378,7 +378,7 @@ type JobAgentRow struct {
 func (q *Queries) JobAgent(ctx context.Context, repoID uuid.UUID, name string) (JobAgentRow, error) {
 	row := q.db.QueryRow(ctx, jobAgent, repoID, name)
 	var i JobAgentRow
-	err := row.Scan(&i.PrincipalID, &i.Name, &i.Repository)
+	err := row.Scan(&i.PrincipalID, &i.Name, &i.OwnedByRepository)
 	return i, err
 }
 
@@ -386,16 +386,16 @@ const markRunRunning = `-- name: MarkRunRunning :one
 UPDATE job_runs r SET state = 'running', reason = '', started_at = now(), lease_until = NULL
 FROM jobs j
 WHERE r.id = $1 AND r.state = 'queued' AND j.principal_id = r.job_id
-RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job
+RETURNING r.id, r.org_id, r.repo_id, r.job_id, r.sha, j.name AS job_name
 `
 
 type MarkRunRunningRow struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
-	RepoID uuid.UUID
-	JobID  uuid.UUID
-	Sha    string
-	Job    string
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	RepoID  uuid.UUID
+	JobID   uuid.UUID
+	Sha     string
+	JobName string
 }
 
 // MarkRunRunning marks a queued run running, as its pod starts, and answers its commit and its job's name; no row when
@@ -409,7 +409,7 @@ func (q *Queries) MarkRunRunning(ctx context.Context, id uuid.UUID) (MarkRunRunn
 		&i.RepoID,
 		&i.JobID,
 		&i.Sha,
-		&i.Job,
+		&i.JobName,
 	)
 	return i, err
 }

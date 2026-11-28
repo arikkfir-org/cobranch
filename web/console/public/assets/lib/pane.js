@@ -21,11 +21,11 @@ import { popover } from "./menu.js";
 const openKey = "cobranch.pane";
 const opened = () => { try { return localStorage.getItem(openKey) === "open"; } catch { return false; } };
 
-let shown = null; // the subject the pane shows, or will once it opens
+let shownSubject = null; // the subject the pane shows, or will once it opens
 let page = null; // the subject of the page on screen, which Following shows
 let pinned = false; // whether it stays on its subject while the viewer moves to another page's
 let drawn = null; // { key, stop } of the conversation drawn, while the pane is open
-let drafted = null; // the text compose leaves for the composer of the page's conversation, until the pane draws it
+let draft = null; // the text compose leaves for the composer of the page's conversation, until the pane draws it
 const pane = h("aside", { class: "app-pane", "aria-label": "Conversation", hidden: !opened() });
 const toggle = h("button", { class: "icon-btn app-pane-toggle", type: "button", "aria-label": "Conversation", title: "Conversation", "aria-pressed": String(opened()),
   onclick: () => setOpen(pane.hidden) }, icon("message-square"));
@@ -62,8 +62,8 @@ export function converse(subject, ask) {
   Promise.resolve(subject).catch(() => null).then((p) => (p && p.ask === undefined ? { ...p, ask: !!ask } : p)).then((s) => {
     if (n !== given || !s) return;
     page = s;
-    if (!pinned || !shown) shown = s;
-    if (pane.hidden && shown.chat && location.hash.startsWith("#thread-")) return setOpen(true);
+    if (!pinned || !shownSubject) shownSubject = s;
+    if (pane.hidden && shownSubject.chat && location.hash.startsWith("#thread-")) return setOpen(true);
     if (!pane.hidden) draw();
   });
 }
@@ -80,8 +80,8 @@ function header(s) {
     h("button", { class: "menu-item", type: "button", role: "menuitemradio", "aria-checked": String(pinned === (m === "pinned")), title, onclick: () => {
       close();
       pinned = m === "pinned";
-      if (!pinned && page) shown = page;
-      pane.querySelector(".app-pane-header").replaceWith(header(shown));
+      if (!pinned && page) shownSubject = page;
+      pane.querySelector(".app-pane-header").replaceWith(header(shownSubject));
       draw();
     } }, icon(m === "pinned" ? "pin" : "message-square"), h("span", {}, word)))));
   return h("header", { class: "app-pane-header" },
@@ -93,7 +93,7 @@ function header(s) {
 
 // draw draws the subject's conversation into the open pane, unless it shows it already.
 function draw() {
-  const s = shown;
+  const s = shownSubject;
   if (!s) return void pane.replaceChildren();
   if (drawn && drawn.key === s.key) return;
   stop();
@@ -102,7 +102,7 @@ function draw() {
   const body = h("div", { class: "app-pane-body" });
   pane.replaceChildren(header(s), body);
   if (!s.chat) {
-    drafted = null;
+    draft = null;
     return void body.append(h("div", { class: "app-pane-messages" }, emptyState(s)));
   }
   conversation(s, signal.signal).then((el) => { if (!signal.signal.aborted) { body.replaceWith(el); fill(); } },
@@ -112,10 +112,10 @@ function draw() {
 // compose opens the pane on the page's conversation with text in its composer, for the viewer to finish and send, and,
 // when pick is set, the menu of the agents to ask, as a page's "Ask an agent for one" does.
 export function compose(text, pick) {
-  drafted = { text, pick };
-  if (page && shown !== page) {
+  draft = { text, pick };
+  if (page && shownSubject !== page) {
     pinned = false;
-    shown = page;
+    shownSubject = page;
     if (!pane.hidden) draw();
   }
   if (pane.hidden) setOpen(true);
@@ -127,14 +127,14 @@ export function compose(text, pick) {
 // until it shows the thread.
 export function openThread(id) {
   history.replaceState(history.state, "", location.pathname + location.search + "#thread-" + id);
-  if (page && shown !== page) {
+  if (page && shownSubject !== page) {
     pinned = false;
-    shown = page;
+    shownSubject = page;
     const head = pane.hidden ? null : pane.querySelector(".app-pane-header");
-    if (head) head.replaceWith(header(shown));
+    if (head) head.replaceWith(header(shownSubject));
   }
   if (pane.hidden) return setOpen(true);
-  const open = drawn && shown && drawn.key === shown.key ? pane.querySelector(".app-pane-conversation") : null;
+  const open = drawn && shownSubject && drawn.key === shownSubject.key ? pane.querySelector(".app-pane-conversation") : null;
   // A conversation still loading, or drawn anew, opens the thread the address names itself.
   if (open) open.reveal(id);
   else draw();
@@ -142,10 +142,10 @@ export function openThread(id) {
 
 // fill puts the text compose left in the composer that starts a thread, once the pane shows one.
 function fill() {
-  const box = drafted === null ? null : pane.querySelector(".app-pane-conversation > .app-pane-composer textarea:not(:disabled)");
+  const box = draft === null ? null : pane.querySelector(".app-pane-conversation > .app-pane-composer textarea:not(:disabled)");
   if (!box) return;
-  const { text, pick } = drafted;
-  drafted = null;
+  const { text, pick } = draft;
+  draft = null;
   box.value = text;
   box.dispatchEvent(new Event("input"));
   box.focus();

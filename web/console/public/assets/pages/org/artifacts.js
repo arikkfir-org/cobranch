@@ -1,5 +1,5 @@
 import { artifactSubject, knowTitle, showArtifact, titleOf } from "../../lib/artifact.js";
-import { artifactHref, audienceBadge, emptyCard, filterMenu, formats, kindOptions, kinds, listedOnly, nameCell, producer, search, updated } from "../../lib/artifacts.js";
+import { artifactHref, audienceBadge, emptyCard, filterMenu, formats, kindOptions, kinds, listedOnly, nameCell, producer, search, updatedLabel } from "../../lib/artifacts.js";
 import { h } from "../../lib/dom.js";
 import { icon } from "../../lib/icons.js";
 import { pageHeader } from "../../lib/layout.js";
@@ -40,8 +40,8 @@ async function showArtifacts(org, main) {
   if (query.get("kind")) params.set("kind", query.get("kind"));
   if (query.get("mine")) params.set("mine", "true");
   const paths = ["/orgs/" + org.slug + "/artifacts" + (params.size ? "?" + params : ""), "/orgs/" + org.slug + "/repos"];
-  const read = await Promise.all(paths.map((path) => readTagged(path)));
-  const [list, repos] = [read[0].data.artifacts, read[1].data.repositories];
+  const answers = await Promise.all(paths.map((path) => readTagged(path)));
+  const [list, repos] = [answers[0].data.artifacts, answers[1].data.repositories];
   list.forEach(knowTitle);
   const repoCount = new Set(list.filter((a) => a.repository).map((a) => a.repository.id)).size;
   const description = list.length + (list.length === 1 ? " artifact" : " artifacts") + " across " + repoCount + (repoCount === 1 ? " repository" : " repositories") + " · what agents produced for you and your organization";
@@ -49,7 +49,7 @@ async function showArtifacts(org, main) {
   const follow = () => {
     const drawn = main.firstElementChild;
     const still = () => drawn.isConnected;
-    followLists(paths.map((path, i) => [path, read[i].tag]), still, () => drawAgain(() => showArtifacts(org, main), still));
+    followLists(paths.map((path, i) => [path, answers[i].tag]), still, () => drawAgain(() => showArtifacts(org, main), still));
   };
   if (!list.length && !query.size) {
     main.replaceChildren(header, emptyCard("No artifacts yet", "Ask an agent in a conversation for a document, a diagram, a report or a page, and it shows here."));
@@ -63,25 +63,25 @@ async function showArtifacts(org, main) {
   const row = (a) => h("tr", {}, nameCell(org, a, "file", [formats[a.mediaType], kinds[a.kind].word].filter(Boolean).join(" · ")),
     h("td", {}, a.repository ? h("a", { href: base + org.slug + "/" + a.repository.slug, "data-nav": "" }, h("code", { class: "cell-mono" }, a.repository.slug))
       : h("span", { class: "cell-muted" }, listedOnly(a) ? "" : "None")),
-    h("td", {}, producer(org, a)), h("td", {}, audienceBadge(a)), h("td", { class: "cell-muted" }, a.updatedAt ? updated(a.updatedAt) : ""));
+    h("td", {}, producer(org, a)), h("td", {}, audienceBadge(a)), h("td", { class: "cell-muted" }, a.updatedAt ? updatedLabel(a.updatedAt) : ""));
   const rows = new Map(list.map((a) => [a, row(a)]));
   const count = h("span", { class: "filters-count" });
   const draw = () => {
-    const shown = list.filter(filter.matches);
-    tbody.replaceChildren(...shown.map((a) => rows.get(a)));
-    table.hidden = !shown.length;
-    none.hidden = !!shown.length;
-    count.textContent = shown.length === 1 ? "1 artifact" : shown.length + " artifacts";
+    const shownArtifacts = list.filter(filter.matches);
+    tbody.replaceChildren(...shownArtifacts.map((a) => rows.get(a)));
+    table.hidden = !shownArtifacts.length;
+    none.hidden = !!shownArtifacts.length;
+    count.textContent = shownArtifacts.length === 1 ? "1 artifact" : shownArtifacts.length + " artifacts";
   };
-  const mine = (on) => {
+  const showMine = (on) => {
     const q = new URLSearchParams(location.search);
     if (on) q.set("mine", "1");
     else q.delete("mine");
     refilter(q);
   };
   const scope = h("div", { class: "segmented artifact-scope", role: "group", "aria-label": "Whose" },
-    h("button", { type: "button", "aria-pressed": String(!query.get("mine")), onclick: () => mine(false) }, "All"),
-    h("button", { type: "button", "aria-pressed": String(!!query.get("mine")), onclick: () => mine(true) }, "Mine"));
+    h("button", { type: "button", "aria-pressed": String(!query.get("mine")), onclick: () => showMine(false) }, "All"),
+    h("button", { type: "button", "aria-pressed": String(!!query.get("mine")), onclick: () => showMine(true) }, "Mine"));
   const repoOptions = [{ value: "", word: "Any repository" }, ...repos.map((r) => ({ value: r.id, word: r.slug, lead: icon("folder-git-2") }))];
   draw();
   main.replaceChildren(header, h("div", { class: "filters" }, filter.el, h("span", { class: "artifact-spacer" }),

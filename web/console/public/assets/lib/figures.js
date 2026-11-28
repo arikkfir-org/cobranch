@@ -16,8 +16,8 @@ const dayName = (date) => {
 export const stat = (label, glyph, value, sub, tone) => h("div", { class: "stat" }, h("span", { class: "stat-label" }, label, icon(glyph)),
   h("span", { class: "stat-value" }, value), h("span", { class: "badge-quiet tone-" + tone }, sub));
 
-// named is one of the API's days as a chart's axis or counter names it: Today when it is, else its day.
-const named = (date) => (date === day(new Date()) ? "Today" : dayName(date));
+// dayLabel is one of the API's days as a chart's axis or counter names it: Today when it is, else its day.
+const dayLabel = (date) => (date === day(new Date()) ? "Today" : dayName(date));
 
 // bars is a Chart/Bars titled title in tone, with total in its header: a bar for each of days, as tall beside the
 // highest as value makes it, which says "<day> · <says>" in its tooltip while pointed at or focused, and the first day
@@ -34,7 +34,7 @@ export function bars(title, tone, total, days, value, says) {
 // the span of days.
 function counter(one, days, says) {
   const first = days[0].date, last = days[days.length - 1].date;
-  const when = one ? named(one.date) : first === last ? named(first) : dayName(first) + " – " + named(last);
+  const when = one ? dayLabel(one.date) : first === last ? dayLabel(first) : dayName(first) + " – " + dayLabel(last);
   return h("div", { class: "chart-bars-counter" }, h("span", { class: "chart-bars-counter-value" }, says(one || days[0])), h("span", {}, when));
 }
 
@@ -57,5 +57,5 @@ function plot(days, value, says) {
   };
   const leave = () => { tip.hidden = true; };
   return [h("div", { class: "chart-bars-plot", onpointerover: point, onfocusin: point, onpointerleave: leave, onfocusout: leave }, all, tip),
-    h("div", { class: "chart-bars-axis" }, h("span", {}, days.length ? dayName(days[0].date) : ""), h("span", {}, days.length ? named(days[days.length - 1].date) : ""))];
+    h("div", { class: "chart-bars-axis" }, h("span", {}, days.length ? dayName(days[0].date) : ""), h("span", {}, days.length ? dayLabel(days[days.length - 1].date) : ""))];
 }

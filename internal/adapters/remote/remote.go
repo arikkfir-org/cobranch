@@ -46,15 +46,15 @@ type Clusters struct {
 	installation string
 	guard        egress.Guard
 	mu           sync.Mutex
-	open         map[[sha256.Size]byte]*Target
+	targets      map[[sha256.Size]byte]*Target
 }
 
 var _ deliverer.Clusters = (*Clusters)(nil)
 
 // New returns the Clusters that label the namespaces they make as installation's, and connect to no address in except,
 // the ranges runs may not reach, unless allowed holds it too.
-func New(installation string, except, allowed []string) (*Clusters, error) {
-	deny, err := egress.Prefixes(except)
+func New(installation string, denyCIDRs, allowed []string) (*Clusters, error) {
+	deny, err := egress.Prefixes(denyCIDRs)
 	if err != nil {
 		return nil, fmt.Errorf("reading the ranges other clusters may not be in: %w", err)
 	}
@@ -63,7 +63,7 @@ func New(installation string, except, allowed []string) (*Clusters, error) {
 		return nil, fmt.Errorf("reading the ranges other clusters may be in: %w", err)
 	}
 	return &Clusters{installation: installation, guard: egress.Guard{Deny: deny, Allow: allow, Refused: ErrUnreachable},
-		open: map[[sha256.Size]byte]*Target{}}, nil
+		targets: map[[sha256.Size]byte]*Target{}}, nil
 }
 
 // Open is the cluster kubeconfig reaches, refused (deliverer.ErrRefused) when the controller won't use it
@@ -74,7 +74,7 @@ func (c *Clusters) Open(ctx context.Context, kubeconfig []byte) (deliverer.Targe
 	key := sha256.Sum256(kubeconfig)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if t, ok := c.open[key]; ok {
+	if t, ok := c.targets[key]; ok {
 		return t, nil
 	}
 	cfg, err := c.config(kubeconfig)
@@ -85,10 +85,10 @@ func (c *Clusters) Open(ctx context.Context, kubeconfig []byte) (deliverer.Targe
 	if err != nil {
 		return nil, err
 	}
-	if len(c.open) >= kept {
-		clear(c.open)
+	if len(c.targets) >= kept {
+		clear(c.targets)
 	}
-	c.open[key] = t
+	c.targets[key] = t
 	return t, nil
 }
 

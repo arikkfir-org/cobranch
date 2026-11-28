@@ -164,8 +164,8 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 }
 
 const issueCounts = `-- name: IssueCounts :one
-SELECT count(*) FILTER (WHERE i.state = ANY ($1::text[]))::integer AS open,
-       count(*) FILTER (WHERE NOT i.state = ANY ($1::text[]))::integer AS closed
+SELECT count(*) FILTER (WHERE i.state = ANY ($1::text[]))::integer AS open_count,
+       count(*) FILTER (WHERE NOT i.state = ANY ($1::text[]))::integer AS closed_count
 FROM issues i
 WHERE i.org_id = $2
   AND ($3::uuid IS NULL
@@ -177,7 +177,7 @@ WHERE i.org_id = $2
 `
 
 type IssueCountsParams struct {
-	Open       []string
+	OpenStates []string
 	OrgID      uuid.UUID
 	AssigneeID *uuid.UUID
 	RepoID     *uuid.UUID
@@ -187,15 +187,15 @@ type IssueCountsParams struct {
 }
 
 type IssueCountsRow struct {
-	Open   int32
-	Closed int32
+	OpenCount   int32
+	ClosedCount int32
 }
 
 // IssueCounts counts an organization's issues that ListIssues' filters but its states and page match: those open and
 // those closed.
 func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (IssueCountsRow, error) {
 	row := q.db.QueryRow(ctx, issueCounts,
-		arg.Open,
+		arg.OpenStates,
 		arg.OrgID,
 		arg.AssigneeID,
 		arg.RepoID,
@@ -204,7 +204,7 @@ func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (Issue
 		arg.Number,
 	)
 	var i IssueCountsRow
-	err := row.Scan(&i.Open, &i.Closed)
+	err := row.Scan(&i.OpenCount, &i.ClosedCount)
 	return i, err
 }
 

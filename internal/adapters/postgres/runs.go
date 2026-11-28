@@ -124,7 +124,7 @@ func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery
 	}
 	out := make([]code.Run, 0, len(rows))
 	for _, r := range rows {
-		run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, r.JobRun, r.Job, r.StartedByName)
+		run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, r.JobRun, r.JobName, r.StartedByName)
 		if err != nil {
 			return nil, err
 		}
@@ -173,7 +173,7 @@ func (s *CodeStore) Run(ctx context.Context, repoID uuid.UUID, number int64) (co
 	if err != nil {
 		return code.Run{}, fmt.Errorf("finding run #%d: %w", number, err)
 	}
-	run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, row.JobRun, row.Job, row.StartedByName)
+	run, err := runOf(ctx, s.db.Of(Repositories, repoID).Queries, row.JobRun, row.JobName, row.StartedByName)
 	if err != nil {
 		return code.Run{}, err
 	}
@@ -222,7 +222,7 @@ func (s *CodeStore) CancelRun(ctx context.Context, actor uuid.UUID, repoID uuid.
 			return fmt.Errorf("cancelling run #%d: %w", number, err)
 		}
 		r := row.JobRun
-		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, repoID, r.Sha, row.Job, annotationOfState(jobs.StateCancelled, reason)); err != nil {
+		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, repoID, r.Sha, row.JobName, annotationOfState(jobs.StateCancelled, reason)); err != nil {
 			return err
 		}
 		if err := orgEvent(ctx, q, &r.OrgID, actor, "run.cancelled", r.ID, map[string]any{"repo": repoID, "number": number}); err != nil {
@@ -254,7 +254,7 @@ func (s *CodeStore) StartRun(ctx context.Context, actor uuid.UUID, repoID uuid.U
 		if err := q.StartWaitingRun(ctx, &actor, r.ID); err != nil {
 			return fmt.Errorf("starting run #%d: %w", number, err)
 		}
-		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, repoID, r.Sha, row.Job, annotationOfState(jobs.StateQueued, "")); err != nil {
+		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, repoID, r.Sha, row.JobName, annotationOfState(jobs.StateQueued, "")); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &r.OrgID, actor, "run.started", r.ID, map[string]any{"repo": repoID, "number": number})
@@ -320,7 +320,7 @@ func rerunOf(ctx context.Context, q *queries.Queries, row queries.RunForUpdateRo
 	case err == nil:
 		return newRun{}, code.ErrRunActive
 	case !errors.Is(err, pgx.ErrNoRows):
-		return newRun{}, fmt.Errorf("finding job %s's runs at %s: %w", row.Job, old.Sha, err)
+		return newRun{}, fmt.Errorf("finding job %s's runs at %s: %w", row.JobName, old.Sha, err)
 	}
 	r := newRun{orgID: old.OrgID, ceiling: jobs.DefaultCeiling, rerunOf: &old.ID, by: &actor}
 	if old.RerunOf != nil {

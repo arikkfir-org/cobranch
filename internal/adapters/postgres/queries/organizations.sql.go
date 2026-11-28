@@ -26,8 +26,8 @@ WHERE d.org_id = $2::uuid AND d.state IN ('waiting', 'queued', 'rendering')
 
 // CancelOrganizationWork cancels, with the reason, the organization's runs and tasks that haven't ended and its
 // deliveries that haven't started applying.
-func (q *Queries) CancelOrganizationWork(ctx context.Context, reason string, organization uuid.UUID, cancelledBy uuid.UUID) error {
-	_, err := q.db.Exec(ctx, cancelOrganizationWork, reason, organization, cancelledBy)
+func (q *Queries) CancelOrganizationWork(ctx context.Context, reason string, orgID uuid.UUID, cancelledBy uuid.UUID) error {
+	_, err := q.db.Exec(ctx, cancelOrganizationWork, reason, orgID, cancelledBy)
 	return err
 }
 
@@ -45,6 +45,18 @@ func (q *Queries) ClaimSlug(ctx context.Context, slug string, orgID uuid.UUID) (
 	return result.RowsAffected(), nil
 }
 
+const countCreatedOrganizations = `-- name: CountCreatedOrganizations :one
+SELECT count(*) FROM organizations WHERE created_by = $1::uuid AND deleting_at IS NULL
+`
+
+// CountCreatedOrganizations counts the organizations the user created for themselves that aren't being deleted.
+func (q *Queries) CountCreatedOrganizations(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countCreatedOrganizations, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRoleHolders = `-- name: CountRoleHolders :one
 SELECT count(*) FROM grants WHERE role_id = $1 AND scope = 'organization' AND scope_id = $2::uuid
 `
@@ -52,18 +64,6 @@ SELECT count(*) FROM grants WHERE role_id = $1 AND scope = 'organization' AND sc
 // CountRoleHolders counts the principals holding the role at the organization.
 func (q *Queries) CountRoleHolders(ctx context.Context, roleID uuid.UUID, orgID uuid.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countRoleHolders, roleID, orgID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const createdOrganizations = `-- name: CreatedOrganizations :one
-SELECT count(*) FROM organizations WHERE created_by = $1::uuid AND deleting_at IS NULL
-`
-
-// CreatedOrganizations counts the organizations the user created for themselves that aren't being deleted.
-func (q *Queries) CreatedOrganizations(ctx context.Context, userID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, createdOrganizations, userID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -93,8 +93,8 @@ DELETE FROM join_requests j WHERE j.org_id = $1::uuid
 `
 
 // DeleteOrganizationAccess frees the organization's slugs and deletes its memberships, invitations and join requests.
-func (q *Queries) DeleteOrganizationAccess(ctx context.Context, organization uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOrganizationAccess, organization)
+func (q *Queries) DeleteOrganizationAccess(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationAccess, orgID)
 	return err
 }
 
@@ -103,8 +103,8 @@ DELETE FROM credentials c USING principals p WHERE p.id = c.principal_id AND p.o
 `
 
 // DeleteOrganizationCredentials deletes the secrets of the organization's API keys.
-func (q *Queries) DeleteOrganizationCredentials(ctx context.Context, organization uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOrganizationCredentials, organization)
+func (q *Queries) DeleteOrganizationCredentials(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationCredentials, orgID)
 	return err
 }
 
@@ -131,8 +131,8 @@ WHERE p.id = g.principal_id AND p.org_id IS DISTINCT FROM $1::uuid
 // DeleteOrganizationGrants deletes every grant there of whoever isn't one of the organization's own principals: at the
 // organization, at its repositories, secrets and artifacts, and of its roles. Its own principals keep theirs until the
 // purge deletes them: its jobs, agents and API keys act no more, and its targets tear its environments down.
-func (q *Queries) DeleteOrganizationGrants(ctx context.Context, organization uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteOrganizationGrants, organization)
+func (q *Queries) DeleteOrganizationGrants(ctx context.Context, orgID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrganizationGrants, orgID)
 	return err
 }
 

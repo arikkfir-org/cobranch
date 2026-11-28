@@ -52,8 +52,8 @@ type api struct {
 	// follows is whether the API follows chats, people's organizations and the Console's live pages, which takes a
 	// connection of its own for each, listening for their changes.
 	follows bool
-	// logs is whether the API reads runs' logs, which takes the object store and, where runs execute pods, the cluster.
-	logs bool
+	// servesLogs is whether the API reads runs' logs, which takes the object store and, where runs execute pods, the cluster.
+	servesLogs bool
 }
 
 // services are the domain's services an API serves: sign-in's for the viewer's sessions, the organizations', the
@@ -78,12 +78,12 @@ func backOffice(u config.URLs) config.URL { return u.BackOffice }
 
 var (
 	// restServer serves the REST API, at every path but the health endpoints: an unknown one answers a problem.
-	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, logs: true, handler: func(version, _ string, s services) http.Handler {
+	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
 		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.artifacts, s.overview)
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
-	graphqlServer = api{workload: "graphql-server", pattern: "/{$}", pages: console, follows: true, logs: true, handler: func(version, pages string, s services) http.Handler {
+	graphqlServer = api{workload: "graphql-server", pattern: "/{$}", pages: console, follows: true, servesLogs: true, handler: func(version, pages string, s services) http.Handler {
 		return graphql.NewHandler(version, pages, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.artifacts, s.overview)
 	}}
 	// adminServer serves the Admin API, which the Back-office's pages call, at every path but the health endpoints.
@@ -161,7 +161,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL)
 	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer)
 	closeLogs := func() {}
-	if a.logs {
+	if a.servesLogs {
 		if closeLogs, err = withRunLogs(ctx, codeService, cfg.RunLogs, pool); err != nil {
 			return services{}, nil, err
 		}

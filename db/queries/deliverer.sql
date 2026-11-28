@@ -14,7 +14,7 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster, e.namespace, t.name AS target, repo.slug AS repo_slug, o.slug AS org_slug;
+    e.cluster, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug;
 
 -- DeferDelivery puts a queued delivery off until a time, with why: it waits for room. It answers its commit and its
 -- target; no row when it is no longer queued.
@@ -22,7 +22,7 @@ RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesc
 UPDATE deliveries d SET lease_until = @until::timestamptz, reason = @reason
 FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target;
+RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
 
 -- MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
 -- target; no row when it is no longer queued.
@@ -30,7 +30,7 @@ RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.
 UPDATE deliveries d SET state = 'rendering', reason = '', started_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target;
+RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
 
 -- MarkDeliveryDeleting marks a queued teardown deleting, for the controller to follow until what its environment holds
 -- is gone; false when it is no longer queued.
@@ -77,10 +77,10 @@ ON CONFLICT (delivery_id) DO NOTHING;
 -- name: DeleteOldRenders :execrows
 DELETE FROM delivery_renders r
 USING (
-    SELECT d.id, d.environment_id, d.state, row_number() OVER (PARTITION BY d.environment_id ORDER BY d.number DESC) AS newest
+    SELECT d.id, d.environment_id, d.state, row_number() OVER (PARTITION BY d.environment_id ORDER BY d.number DESC) AS recency_rank
     FROM deliveries d JOIN delivery_renders kept ON kept.delivery_id = d.id
 ) old
-WHERE r.delivery_id = old.id AND old.newest > @keep::int AND old.state IN ('succeeded', 'failed', 'cancelled')
+WHERE r.delivery_id = old.id AND old.recency_rank > @keep::int AND old.state IN ('succeeded', 'failed', 'cancelled')
   AND old.id IS DISTINCT FROM (SELECT s.id FROM deliveries s WHERE s.environment_id = old.environment_id
       AND s.kind = 'deliver' AND s.state = 'succeeded' ORDER BY s.number DESC LIMIT 1);
 
@@ -105,7 +105,7 @@ WHERE d.id = @id AND e.id = d.environment_id AND t.principal_id = e.target_id
     OR (d.state = 'queued' AND d.kind = 'resync')
     OR (d.state = 'applying' AND coalesce(d.lease_until, d.queued_at) <= now()))
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.cluster,
-    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target;
+    e.namespace, e.namespace_labels, e.revision, e.health AS environment_health, e.target_id, t.name AS target_name;
 
 -- name: DeliveryRender :one
 SELECT manifests FROM delivery_renders WHERE delivery_id = $1;
@@ -124,7 +124,7 @@ FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster, e.namespace, e.target_id, t.name AS target;
+    e.cluster, e.namespace, e.target_id, t.name AS target_name;
 
 -- LeaseTeardown holds a teardown that deletes until a time: when the controller looks at it again.
 -- name: LeaseTeardown :exec
@@ -137,7 +137,7 @@ UPDATE deliveries d SET state = @state::text, reason = @reason, ended_at = now()
 FROM environments e, delivery_targets t
 WHERE d.id = @id AND d.state IN ('queued', 'rendering', 'applying', 'deleting') AND e.id = d.environment_id
   AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target;
+RETURNING d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
 
 -- DeliveriesStanding finds where each of some deliveries stands.
 -- name: DeliveriesStanding :many
@@ -196,19 +196,19 @@ UPDATE environments SET revision = NULL, synced_at = NULL, sync = 'out_of_sync',
 UPDATE environments e SET health = @health::text
 FROM delivery_targets t
 WHERE e.id = @id AND e.health <> @health::text AND t.principal_id = e.target_id
-RETURNING e.org_id, e.repo_id, e.revision, e.target_id, t.name AS target;
+RETURNING e.org_id, e.repo_id, e.revision, e.target_id, t.name AS target_name;
 
 -- ProgressingEnvironments lists the live environments whose health is Progressing, with their clusters, namespaces and
 -- targets.
 -- name: ProgressingEnvironments :many
-SELECT e.id, e.org_id, e.repo_id, e.cluster, e.namespace, e.target_id, t.name AS target
+SELECT e.id, e.org_id, e.repo_id, e.cluster, e.namespace, e.target_id, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.deleted_at IS NULL AND e.health = 'progressing' AND e.revision IS NOT NULL
 ORDER BY e.id;
 
 -- DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 -- deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
--- down at once, and the others whose last delivery ended @every ago or longer, that hold a revision to resync and
+-- down at once, and the others whose last delivery ended @interval_seconds ago or longer, that hold a revision to resync and
 -- aren't paused, or whose branch is gone, which tears them down.
 -- name: DueEnvironments :many
 SELECT e.id, e.repo_id
@@ -219,7 +219,7 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE coalesce((SELECT max(d.ended_at) FROM deliveries d WHERE d.environment_id = e.id), e.created_at)
-          <= now() - make_interval(secs => @every::double precision)
+          <= now() - make_interval(secs => @interval_seconds::double precision)
         AND ((e.revision IS NOT NULL AND NOT e.paused)
           OR NOT EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.deleted_at IS NULL))
       END

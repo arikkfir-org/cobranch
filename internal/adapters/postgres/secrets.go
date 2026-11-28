@@ -91,7 +91,7 @@ func (s *SecretStore) Create(ctx context.Context, actor uuid.UUID, secret secret
 	var out secrets.Secret
 	err := s.transact(ctx, s.db.In(secret.OrgID), "creating the secret", actor, func(ctx context.Context, q *queries.Queries) error {
 		r, err := q.InsertSecret(ctx, queries.InsertSecretParams{ID: secret.ID, OrgID: secret.OrgID, RepoID: nullable(secret.RepoID),
-			Name: secret.Name, Value: sealed, Actor: actor})
+			Name: secret.Name, Value: sealed, ActorID: actor})
 		if err != nil {
 			return wrapSecret("inserting the secret", err)
 		}
@@ -121,7 +121,7 @@ func (s *SecretStore) Replace(ctx context.Context, actor uuid.UUID, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		r, err := q.ReplaceSecret(ctx, queries.ReplaceSecretParams{ID: id, Name: name, Value: sealed, Actor: actor})
+		r, err := q.ReplaceSecret(ctx, queries.ReplaceSecretParams{ID: id, Name: name, Value: sealed, ActorID: actor})
 		if err != nil {
 			return wrapSecret("updating the secret", err)
 		}

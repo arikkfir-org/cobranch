@@ -153,8 +153,8 @@ type Settings struct {
 	Lease, RoomRetry time.Duration
 	// Timeout is the longest a task may run.
 	Timeout time.Duration
-	// Idle is how long a task that waits for an answer keeps its pod.
-	Idle time.Duration
+	// IdleTimeout is how long a task that waits for an answer keeps its pod.
+	IdleTimeout time.Duration
 	// VanishGrace is how long a task's newest pod may not show before the controller counts it dead.
 	VanishGrace time.Duration
 	// RESTURL and GitURL are where the harness reaches the REST API and the Git server.

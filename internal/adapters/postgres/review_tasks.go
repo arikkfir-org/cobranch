@@ -144,7 +144,7 @@ func queueReview(ctx context.Context, q *queries.Queries, r reviewRequest) (code
 // default branch's /cobranch-review.yaml, or their defaults without one.
 type aiReviewer struct {
 	row      queries.ReviewerOfRow
-	off      error
+	offErr   error
 	settings git.ReviewSettings
 }
 
@@ -154,13 +154,13 @@ func reviewerOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (aiRe
 	row, err := q.ReviewerOf(ctx, repoID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		out.off = code.ErrNoReviewer
+		out.offErr = code.ErrNoReviewer
 	case err != nil:
 		return out, fmt.Errorf("finding the AI reviewer: %w", err)
 	case !row.HasModel:
-		out.off = code.ErrReviewerNoModel
+		out.offErr = code.ErrReviewerNoModel
 	case row.Suspended:
-		out.off = code.ErrReviewerSuspended
+		out.offErr = code.ErrReviewerSuspended
 	}
 	out.row = row
 	settings, err := q.ReviewSettingsOf(ctx, repoID)
@@ -177,8 +177,8 @@ func reviewerOf(ctx context.Context, q *queries.Queries, repoID uuid.UUID) (aiRe
 // leave the branch out (code.ErrReviewOff); nil when it reviews them.
 func (r aiReviewer) reviews(branch string) error {
 	switch {
-	case r.off != nil:
-		return r.off
+	case r.offErr != nil:
+		return r.offErr
 	case !r.settings.Enabled || !slices.ContainsFunc(r.settings.Branches, func(p string) bool { return jobs.Match(p, branch) }):
 		return code.ErrReviewOff
 	}

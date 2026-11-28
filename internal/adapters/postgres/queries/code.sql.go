@@ -80,10 +80,10 @@ SELECT count(*)::int FROM line WHERE strpos(lower(line.message), lower($1::text)
 `
 
 // CountFirstParents counts the commits of a repository's history from a commit along each commit's first parent whose
-// message holds grep, ignoring case (every commit's does when grep is empty), as git rev-list --first-parent --count
+// message holds message_query, ignoring case (every commit's does when it is empty), as git rev-list --first-parent --count
 // -i -F --grep does.
-func (q *Queries) CountFirstParents(ctx context.Context, grep string, repoID uuid.UUID, sha string) (int32, error) {
-	row := q.db.QueryRow(ctx, countFirstParents, grep, repoID, sha)
+func (q *Queries) CountFirstParents(ctx context.Context, messageQuery string, repoID uuid.UUID, sha string) (int32, error) {
+	row := q.db.QueryRow(ctx, countFirstParents, messageQuery, repoID, sha)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -159,10 +159,10 @@ ORDER BY line.depth
 `
 
 type FirstParentsParams struct {
-	RepoID uuid.UUID
-	Grep   string
-	Sha    string
-	Max    int32
+	RepoID       uuid.UUID
+	MessageQuery string
+	Sha          string
+	Max          int32
 }
 
 type FirstParentsRow struct {
@@ -172,13 +172,13 @@ type FirstParentsRow struct {
 }
 
 // FirstParents walks a repository's history from a commit along each commit's first parent, as git log
-// --first-parent does, for at most max commits whose message holds grep, ignoring case (every commit's does when grep
+// --first-parent does, for at most max commits whose message holds message_query, ignoring case (every commit's does when it
 // is empty), nearest first, with the display names of the principals behind their authors and committers. The walk
 // stops once it found max of them.
 func (q *Queries) FirstParents(ctx context.Context, arg FirstParentsParams) ([]FirstParentsRow, error) {
 	rows, err := q.db.Query(ctx, firstParents,
 		arg.RepoID,
-		arg.Grep,
+		arg.MessageQuery,
 		arg.Sha,
 		arg.Max,
 	)
@@ -227,7 +227,7 @@ SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task, coalesce(rt.state, '')::text AS review_state,
+    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
     coalesce(rt.reason, '')::text AS review_reason
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -259,7 +259,7 @@ type LiveBranchRow struct {
 	MergedAt            *time.Time
 	SettingsError       string
 	ManualJobs          []string
-	ReviewTask          int64
+	ReviewTaskNumber    int64
 	ReviewState         string
 	ReviewReason        string
 }
@@ -289,7 +289,7 @@ func (q *Queries) LiveBranch(ctx context.Context, repoID uuid.UUID, name string)
 		&i.MergedAt,
 		&i.SettingsError,
 		&i.ManualJobs,
-		&i.ReviewTask,
+		&i.ReviewTaskNumber,
 		&i.ReviewState,
 		&i.ReviewReason,
 	)
@@ -302,7 +302,7 @@ SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task, coalesce(rt.state, '')::text AS review_state,
+    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
     coalesce(rt.reason, '')::text AS review_reason
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -335,7 +335,7 @@ type LiveBranchesRow struct {
 	MergedAt            *time.Time
 	SettingsError       string
 	ManualJobs          []string
-	ReviewTask          int64
+	ReviewTaskNumber    int64
 	ReviewState         string
 	ReviewReason        string
 }
@@ -375,7 +375,7 @@ func (q *Queries) LiveBranches(ctx context.Context, repoID uuid.UUID) ([]LiveBra
 			&i.MergedAt,
 			&i.SettingsError,
 			&i.ManualJobs,
-			&i.ReviewTask,
+			&i.ReviewTaskNumber,
 			&i.ReviewState,
 			&i.ReviewReason,
 		); err != nil {
@@ -395,7 +395,7 @@ SELECT b.repo_id, rp.slug AS repo_slug, b.name, b.head, b.created_at, b.updated_
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task, coalesce(rt.state, '')::text AS review_state,
+    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
     coalesce(rt.reason, '')::text AS review_reason
 FROM branches b JOIN repositories rp ON rp.id = b.repo_id
 LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
@@ -433,7 +433,7 @@ type OpenBranchesInRow struct {
 	MergedAt            *time.Time
 	SettingsError       string
 	ManualJobs          []string
-	ReviewTask          int64
+	ReviewTaskNumber    int64
 	ReviewState         string
 	ReviewReason        string
 }
@@ -474,7 +474,7 @@ func (q *Queries) OpenBranchesIn(ctx context.Context, repoIds []uuid.UUID, lim i
 			&i.MergedAt,
 			&i.SettingsError,
 			&i.ManualJobs,
-			&i.ReviewTask,
+			&i.ReviewTaskNumber,
 			&i.ReviewState,
 			&i.ReviewReason,
 		); err != nil {
@@ -526,19 +526,19 @@ func (q *Queries) PushOf(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (P
 }
 
 const slugs = `-- name: Slugs :one
-SELECT o.slug AS org, r.slug AS repo FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1
+SELECT o.slug AS org_slug, r.slug AS repo_slug FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1
 `
 
 type SlugsRow struct {
-	Org  string
-	Repo string
+	OrgSlug  string
+	RepoSlug string
 }
 
 // Slugs finds a repository's slug and its organization's, which its rendered Markdown's links name.
 func (q *Queries) Slugs(ctx context.Context, id uuid.UUID) (SlugsRow, error) {
 	row := q.db.QueryRow(ctx, slugs, id)
 	var i SlugsRow
-	err := row.Scan(&i.Org, &i.Repo)
+	err := row.Scan(&i.OrgSlug, &i.RepoSlug)
 	return i, err
 }
 

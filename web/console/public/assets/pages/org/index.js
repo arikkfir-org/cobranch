@@ -36,10 +36,10 @@ export const heading = ({ org }) => {
 };
 
 // periodButton opens the Menu of the periods, the one shown checked; picking one shows the Overview over it.
-function periodButton(org, shown) {
-  const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, icon("calendar"), shown.label, icon("chevron-down"));
+function periodButton(org, period) {
+  const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, icon("calendar"), period.label, icon("chevron-down"));
   button.addEventListener("click", () => popover(button, "end", (close) => periods.map((p) => h("button", {
-    class: "menu-item", type: "button", role: "menuitemradio", "aria-checked": String(p === shown),
+    class: "menu-item", type: "button", role: "menuitemradio", "aria-checked": String(p === period),
     onclick: () => { close(); go("/" + org.slug + (p.key ? "?period=" + p.key : ""), true); } }, h("span", {}, p.label)))));
   return button;
 }

@@ -26,16 +26,16 @@ export default async function show({ org, main, can }) {
   const path = "/orgs/" + org.slug;
   const paths = [path + "/attention", path + "/repos", path + "/agents", path + "/tasks?state=running&state=waiting&limit=100",
     path + "/activity?limit=" + shownActivity];
-  const read = await Promise.all(paths.map((p, i) => i === 3 ? readTagged(p).catch(() => null) : readTagged(p)));
-  const [attention, repositories, agents, working, activity] = [read[0].data.branches, read[1].data.repositories, read[2].data.agents,
-    read[3] ? read[3].data.tasks : [], read[4].data.activity];
+  const answers = await Promise.all(paths.map((p, i) => i === 3 ? readTagged(p).catch(() => null) : readTagged(p)));
+  const [attention, repositories, agents, working, activity] = [answers[0].data.branches, answers[1].data.repositories, answers[2].data.agents,
+    answers[3] ? answers[3].data.tasks : [], answers[4].data.activity];
   const agentIds = new Set(agents.map((a) => a.id));
   main.replaceChildren(h("div", { class: "activity-columns" },
     h("div", { class: "activity-main" }, attentionCard(org, attention, agentIds), repositoriesCard(org, repositories, can)),
     h("div", { class: "activity-side" }, agentsCard(org, agents.filter((a) => !a.retiredAt), working, can), activityCard(activity))));
   const drawn = main.firstElementChild;
   const still = () => drawn.isConnected;
-  followLists(paths.map((p, i) => [p, read[i]?.tag]), still, () => drawAgain(() => show({ org, main, can }), still));
+  followLists(paths.map((p, i) => [p, answers[i]?.tag]), still, () => drawAgain(() => show({ org, main, can }), still));
 }
 
 // branches is how many branches n is, as a count says it.
@@ -114,7 +114,7 @@ function waiting(b) {
 // description, its branches and when it was last pushed to, and its visibility, with View all for the rest.
 function repositoriesCard(org, list, can) {
   const last = (r) => (r.summary?.lastPushAt ? Date.parse(r.summary.lastPushAt) : 0);
-  const shown = [...list].sort((a, b) => last(b) - last(a) || a.slug.localeCompare(b.slug)).slice(0, shownRepositories);
+  const shownRepos = [...list].sort((a, b) => last(b) - last(a) || a.slug.localeCompare(b.slug)).slice(0, shownRepositories);
   const meta = (s) => [branches(s?.openBranches || 0), s?.readyBranches ? s.readyBranches + " ready to merge" : null,
     s?.lastPushAt ? "updated " + since(s.lastPushAt) : "no pushes yet"].filter(Boolean).join(" · ");
   const row = (r) => h("li", { class: "repository-row" }, icon("folder-git-2"), h("div", { class: "row-text" },
@@ -122,7 +122,7 @@ function repositoriesCard(org, list, can) {
     r.description ? h("span", { class: "row-description" }, r.description) : null, h("span", { class: "row-meta" }, meta(r.summary))),
   h("span", { class: "tag", title: visibilities[r.visibility]?.title }, visibilities[r.visibility]?.name || capitalized(r.visibility)));
   return card("Repositories", list.length ? h("a", { href: base + org.slug + "/repos", "data-nav": "" }, "View all") : null,
-    list.length ? h("ul", { class: "list" }, shown.map(row)) : h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("folder-git-2")),
+    list.length ? h("ul", { class: "list" }, shownRepos.map(row)) : h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("folder-git-2")),
       h("h2", { class: "empty-title" }, "No repository yet"),
       h("p", { class: "empty-description" }, can("repos.create") ? "Make " + org.name + "'s first repository and push to it." : "None of " + org.name + "'s repositories is shared with you yet."),
       can("repos.create") ? h("a", { class: "btn btn-primary", href: base + org.slug + "/new", "data-nav": "" }, icon("plus"), "New repository") : null));
@@ -174,13 +174,13 @@ function happened(x) {
   case "merged": return "merged " + ((x.merged || []).map((m) => m.branch).join(", ") || "a branch") + " into main";
   case "reviewed": return { approved: "approved " + shortSha(x.sha) + (x.branch ? " on " + x.branch : ""),
     changes_requested: "requested changes on " + (x.branch || shortSha(x.sha)), neutral: "commented on " + (x.branch || shortSha(x.sha)) }[x.review];
-  case "delivered": return delivered(x.delivery, x.sha);
+  case "delivered": return deliveryPhrase(x.delivery, x.sha);
   default: return "created " + x.repository;
   }
 }
 
-// delivered says what a delivery that ended did to its environment.
-function delivered(d, sha) {
+// deliveryPhrase says what a delivery that ended did to its environment.
+function deliveryPhrase(d, sha) {
   const failed = d.state !== "succeeded";
   if (d.kind === "teardown") return (failed ? "failed to tear down" : "tore down") + " environment " + d.environment;
   return (failed ? "failed to sync" : "synced") + " environment " + d.environment + (sha ? " to " + shortSha(sha) : "");

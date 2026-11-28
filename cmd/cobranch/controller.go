@@ -99,7 +99,7 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.Vanished})
 	a := cfg.Agents
 	taskService := taskrunner.NewService(postgres.NewTaskPodStore(pool), c.tasks, vault, taskrunner.Settings{RunsPods: j.Pods, Lease: j.Lease,
-		RoomRetry: j.RoomRetry, Timeout: a.Timeout, Idle: a.Idle, VanishGrace: j.Vanished, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,
+		RoomRetry: j.RoomRetry, Timeout: a.Timeout, IdleTimeout: a.Idle, VanishGrace: j.Vanished, RESTURL: j.RESTURL, GitURL: j.GitURL, MaxTurns: a.MaxTurns,
 		ShellTimeout: a.ShellTimeout, MaxTokens: a.MaxTokens})
 	clusters, err := remote.New(j.Installation, j.EgressExcept, d.ClustersAllowedCIDRs)
 	if err != nil {

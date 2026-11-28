@@ -53,9 +53,9 @@ export const heading = ({ org, can, sub, root }) => {
 export default function show({ org, main, can, sub, rest, head }) {
   if (agentID(sub) && taskOf(rest)) return showTask(org, main, can, sub.toLowerCase(), taskOf(rest));
   if (agentID(sub)) return rest.length ? go("/" + org.slug + "/agents/" + sub.toLowerCase(), true) : showAgent(org, main, can, sub.toLowerCase());
-  const shown = tabsOf("org/agents", can).find(([p]) => p === (sub || ""));
-  if (!shown) return go("/" + org.slug + "/agents", true);
-  return shown[1].default({ org, main, can, rest, actions: head.querySelector(".page-header-actions") });
+  const tab = tabsOf("org/agents", can).find(([p]) => p === (sub || ""));
+  if (!tab) return go("/" + org.slug + "/agents", true);
+  return tab[1].default({ org, main, can, rest, actions: head.querySelector(".page-header-actions") });
 }
 
 // agentItems are the organization's agents as the sidebar lists them, but the retired, each marked while one of its tasks runs, and

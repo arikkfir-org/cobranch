@@ -11,7 +11,7 @@ import { avatar, icon } from "../../lib/icons.js";
 import { branchHref, issueChoices, issueList, issuePath, issueStates, item, labelTag, labelTones, listTabLinks } from "../../lib/issues.js";
 import { pageHeading } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
-import { rendered } from "../../lib/markdown.js";
+import { renderedFrame } from "../../lib/markdown.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
@@ -108,13 +108,13 @@ async function showNewIssue(org, main, can) {
   };
   offer();
   repository.addEventListener("change", offer);
-  const named = input({ name: "labels", placeholder: labels.slice(0, 2).map((l) => l.name).join(", ") || "bug, docs", autocomplete: "off" });
+  const labelsInput = input({ name: "labels", placeholder: labels.slice(0, 2).map((l) => l.name).join(", ") || "bug, docs", autocomplete: "off" });
   const create = h("button", { class: "btn btn-primary", type: "submit" }, "Create issue");
   main.replaceChildren(error.el, h("form", { class: "card new-issue", onsubmit: async (e) => {
     e.preventDefault();
     create.disabled = true;
     try {
-      const labelIds = await labelsNamed(org, labels, named.value, can("issues.manage"));
+      const labelIds = await labelsNamed(org, labels, labelsInput.value, can("issues.manage"));
       const i = await api("POST", "/orgs/" + org.slug + "/issues", { title: title.value, description: description.value,
         assigneeId: assignee.value || undefined, repositoryId: repository.value || undefined, labelIds });
       go(issuePath(org, i));
@@ -128,7 +128,7 @@ async function showNewIssue(org, main, can) {
     field("Title", title),
     field("Description", markCode(description), "Markdown. Evidence and \"Done when\" help an agent act on it."),
     field("Assignee", selectBox(assignee), assign ? "Nobody yet, a member, or an agent, which starts on it." : "Nobody yet, or a member."),
-    field("Labels", named, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
+    field("Labels", labelsInput, can("issues.manage") ? "Comma-separated; new ones are created." : "Comma-separated, of the organization's labels.")),
   h("footer", { class: "card-footer" }, h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Cancel"), create)));
   title.focus();
 }
@@ -139,12 +139,12 @@ async function labelsNamed(org, labels, text, manage) {
   const names = [...new Set(text.split(",").map((n) => n.trim()).filter(Boolean))];
   const ids = [];
   for (const name of names) {
-    const known = labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
-    if (known) { ids.push(known.id); continue; }
+    const knownLabel = labels.find((l) => l.name.toLowerCase() === name.toLowerCase());
+    if (knownLabel) { ids.push(knownLabel.id); continue; }
     if (!manage) throw new Error("There is no label " + name + ", and making one takes issues.manage.");
-    const made = await api("POST", "/orgs/" + org.slug + "/labels", { name, color: "gray", description: "" });
-    labels.push(made);
-    ids.push(made.id);
+    const newLabel = await api("POST", "/orgs/" + org.slug + "/labels", { name, color: "gray", description: "" });
+    labels.push(newLabel);
+    ids.push(newLabel.id);
   }
   return ids;
 }
@@ -159,21 +159,21 @@ async function showIssue(org, main, can, identifier, notice) {
   const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(identifier);
   if (!number) return go("/" + org.slug + "/issues", true);
   const path = "/orgs/" + org.slug + "/issues/" + number[1];
-  let read;
+  let answer;
   try {
-    read = await readTagged(path);
+    answer = await readTagged(path);
   } catch (err) {
     if (err.status !== 404) throw err;
     return main.replaceChildren(h("div", { class: "card" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("circle-dot")),
       h("h2", { class: "empty-title" }, "No such issue"), h("p", { class: "empty-description" }, "There is no issue " + identifier + " in " + org.name + "."),
       h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Back to the issues"))));
   }
-  const issue = read.data;
+  const issue = answer.data;
   if (issue.identifier !== identifier) return go(issuePath(org, issue), true);
   const write = can("issues.write");
   remember(org, "issues", issueItem(org, issue));
-  const [activity, linked, choices] = await Promise.all([readTagged(path + "/activity"), readTagged(path + "/branches"), issueChoices(org)]);
-  const [events, branches] = [activity.data.events, linked.data.branches];
+  const [activity, linkedBranches, choices] = await Promise.all([readTagged(path + "/activity"), readTagged(path + "/branches"), issueChoices(org)]);
+  const [events, branches] = [activity.data.events, linkedBranches.data.branches];
   const error = failure();
   const refresh = (message) => showIssue(org, main, can, issue.identifier, message);
   const tag = '"' + issue.version + '"';
@@ -183,13 +183,13 @@ async function showIssue(org, main, can, identifier, notice) {
     .then(() => refresh()).catch((err) => (err.status === 412 ? refresh("Someone changed it meanwhile: here it is as they left it. Make your change again.") : error.fail(err)));
   const page = { org, issue, can, choices, save, fail: error.fail, path, tag };
   main.replaceChildren(notice ? banner("warning", null, notice) : "", error.el, h("div", { class: "issue-columns" },
-    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionHtml ? rendered(issue.descriptionHtml)
+    h("div", { class: "issue-main" }, issueHeader(page), issue.descriptionHtml ? renderedFrame(issue.descriptionHtml)
       : h("p", { class: "page-header-description" }, write ? "No description yet. Edit adds one." : "No description."),
     branchesCard(org, issue, branches), issueActivity(issue, events)),
     h("aside", { class: "issue-side" }, h("section", { class: "card" }, h("div", { class: "facts" }, issueFacts(page))),
       write && can("agents.assign") && choices.agents.some((a) => worksIn(a, issue.repository?.id)) ? assignToAgent(page) : null)));
   const still = () => error.el.isConnected;
-  followLists([[path, read.tag], [path + "/activity", activity.tag], [path + "/branches", linked.tag]], still,
+  followLists([[path, answer.tag], [path + "/activity", activity.tag], [path + "/branches", linkedBranches.tag]], still,
     () => drawAgain(() => showIssue(org, main, can, issue.identifier), still), { gone: true });
 }
 
@@ -285,7 +285,7 @@ function issueFacts({ org, issue, can, choices, save }) {
     return fact(label, button);
   };
   const { members, agents, repositories, labels } = choices;
-  const held = issue.labels.map((l) => l.id);
+  const labelIds = issue.labels.map((l) => l.id);
   const offered = agents.filter((a) => (can("agents.assign") && worksIn(a, issue.repository?.id)) || a.id === issue.assignee?.id);
   return [
     menu("Status", issueStates[issue.state].word, (choose) => Object.entries(issueStates).map(([s, st]) =>
@@ -297,21 +297,21 @@ function issueFacts({ org, issue, can, choices, save }) {
       offered.map((a) => item(a.name, a.id === issue.assignee?.id, () => choose(a.name, { assigneeId: a.id }), avatar(a.name, true)))]),
     issue.task && taskAtWork[issue.task.state] ? fact("Task", h("a", { class: "issue-task", href: taskPage(org, issue.task, issue.assignee.id), "data-nav": "" }, "#" + issue.task.number),
       h("span", { class: "badge-quiet tone-" + taskAtWork[issue.task.state].tone }, taskAtWork[issue.task.state].word)) : null,
-    write && labels.length ? fact("Labels", checkButton({ choices: labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: held.includes(l.id) })),
-      save: (added, removed) => save({ labelIds: [...held.filter((id) => !removed.some((l) => l.id === id)), ...added.map((l) => l.id)] }),
+    write && labels.length ? fact("Labels", checkButton({ choices: labels.map((l) => ({ id: l.id, name: l.name, title: l.description, lead: labelTag(l), checked: labelIds.includes(l.id) })),
+      save: (added, removed) => save({ labelIds: [...labelIds.filter((id) => !removed.some((l) => l.id === id)), ...added.map((l) => l.id)] }),
       empty: "None", "aria-label": "Labels: change them" }))
       : menu("Labels", issue.labels.length ? issue.labels.map((l) => l.name).join(", ") : "None", () =>
         [h("a", { class: "menu-item", href: base + org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, h("span", {}, "No labels yet: make one"))]),
     menu("Repository", issue.repository ? issue.repository.slug : "No repository", (choose) => [
       item("No repository", !issue.repository, () => choose("No repository", { repositoryId: null })),
       repositories.map((r) => item(r.slug, r.id === issue.repository?.id, () => choose(r.slug, { repositoryId: r.id }), icon("folder-git-2")))]),
-    fact("Created", h("span", { title: whenExactly(issue.createdAt) }, created(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
+    fact("Created", h("span", { title: whenExactly(issue.createdAt) }, createdLabel(issue.createdAt) + " by " + (issue.createdBy ? issue.createdBy.displayName : "someone since gone"))),
     issue.closedAt ? fact("Closed", h("span", { title: whenExactly(issue.closedAt) }, when(issue.closedAt))) : null,
   ];
 }
 
-// created is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
-const created = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);
+// createdLabel is when an issue was opened, as its properties say it: how long ago on its first day, its date after.
+const createdLabel = (at) => Date.now() - new Date(at).getTime() < 24 * 60 * 60 * 1000 ? capitalized(since(at)) : when(at);
 
 // assignToAgent is Assign to an agent, which opens a Menu of the organization's agents and assigns the issue to the
 // one picked, which takes it as a task, showing it saving (showSaving) meanwhile.

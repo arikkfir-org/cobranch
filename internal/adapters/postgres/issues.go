@@ -125,12 +125,12 @@ func (s *IssueStore) Counts(ctx context.Context, orgID uuid.UUID, q issues.Query
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
-	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{Open: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, LabelIds: labels,
+	row, err := s.db.In(orgID).IssueCounts(ctx, queries.IssueCountsParams{OpenStates: open, OrgID: orgID, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, LabelIds: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number)})
 	if err != nil {
 		return 0, 0, fmt.Errorf("counting the issues: %w", err)
 	}
-	return int(row.Open), int(row.Closed), nil
+	return int(row.OpenCount), int(row.ClosedCount), nil
 }
 
 // narrow is a number of the list's query as the query's integer, or 0 when it is no issue's number: a text's number

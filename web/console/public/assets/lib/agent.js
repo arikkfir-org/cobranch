@@ -179,7 +179,7 @@ export async function showAgent(org, main, can, id) {
     spendReport(org).catch(() => null),
     api("GET", "/orgs/" + org.slug + "/model-providers").then((d) => d.modelProviders, () => []),
   ]);
-  named(org, a);
+  showName(org, a);
   const refresh = () => showAgent(org, main, can, id);
   const working = tasks.filter(workingTask);
   main.replaceChildren(agentHeader(org, a, can, tasks, refresh),
@@ -195,9 +195,9 @@ export async function showAgent(org, main, can, id) {
   followLists([[queue, tag]], still, () => drawAgain(refresh, still));
 }
 
-// named shows agent a's name in the breadcrumbs and the window's title once its page has read it, and puts it first
+// showName shows agent a's name in the breadcrumbs and the window's title once its page has read it, and puts it first
 // among the sidebar's agents unless it is retired.
-function named(org, a) {
+function showName(org, a) {
   const last = document.querySelector(".app-crumbs [aria-current] code");
   if (last) last.textContent = a.name;
   document.title = a.name + " · Cobranch";
@@ -229,17 +229,17 @@ function agentHeader(org, a, can, tasks, refresh) {
 // and the latest ten it ended; a retired agent's, which works on nothing, the latest ten alone.
 function taskCards(org, a, can, tasks, working, refresh) {
   const rows = (list) => h("div", { class: "agent-tasks" }, list.map((t) => taskRow(org, t)));
-  const queued = tasks.filter((t) => t.state === "queued").sort((x, y) => x.number - y.number);
-  const ended = tasks.filter((t) => !activeTask(t)).slice(0, 10);
-  const history = card("History", ended.length ? "latest " + ended.length : "",
-    ended.length ? rows(ended) : emptyState("circle-check", "Nothing ended yet", "The tasks " + a.name + " finished, failed or had cancelled show here."));
+  const queuedTasks = tasks.filter((t) => t.state === "queued").sort((x, y) => x.number - y.number);
+  const endedTasks = tasks.filter((t) => !activeTask(t)).slice(0, 10);
+  const history = card("History", endedTasks.length ? "latest " + endedTasks.length : "",
+    endedTasks.length ? rows(endedTasks) : emptyState("circle-check", "Nothing ended yet", "The tasks " + a.name + " finished, failed or had cancelled show here."));
   if (a.retiredAt) return [history];
   const give = can("agents.assign") && a.model ? h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: () => assignTask(org, [a], a, refresh) }, "Give it work") : "";
   return [
     card("Working on", working.length && working[0].startedAt ? "started " + since(working[0].startedAt) : "",
       working.length ? rows(working) : emptyState("sparkles", "Nothing right now", "Give " + a.name + " a task, and it shows here while " + a.name + " works on it.", give)),
-    card("Queue", queued.length ? plural(queued.length, "task") : "",
-      queued.length ? rows(queued) : emptyState("clock", "No tasks queued", "Tasks wait here until " + a.name + " starts them.")),
+    card("Queue", queuedTasks.length ? plural(queuedTasks.length, "task") : "",
+      queuedTasks.length ? rows(queuedTasks) : emptyState("clock", "No tasks queued", "Tasks wait here until " + a.name + " starts them.")),
     history,
   ];
 }
@@ -346,10 +346,10 @@ export async function newAgent(org, can = () => false) {
     submit: async () => {
       const grants = picks.map((l) => l.querySelector("input")).filter((c) => c.checked).map((c) => ({ roleId: c.value }));
       if (repo.value && repoRole.value) grants.push({ roleId: repoRole.value, repositoryId: repo.value });
-      const made = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, description: description.value, instructions: instructions.value, grants });
+      const createdAgent = await api("POST", "/orgs/" + org.slug + "/agents", { name: name.value, description: description.value, instructions: instructions.value, grants });
       // Best effort: the agent is made either way, and a task that can't read the key says so in its chat.
-      if (made.provider && can("org.grants.manage") && can("secrets.read")) await readProviderKey(org, made, made.provider).catch(() => {});
-      go("/" + org.slug + "/agents/" + made.id);
+      if (createdAgent.provider && can("org.grants.manage") && can("secrets.read")) await readProviderKey(org, createdAgent, createdAgent.provider).catch(() => {});
+      go("/" + org.slug + "/agents/" + createdAgent.id);
     } });
   name.focus();
 }

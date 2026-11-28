@@ -13,14 +13,14 @@ import { popover } from "./menu.js";
 import { go } from "./router.js";
 import { base, orgs } from "./state.js";
 
-// shown is how many sub items a section shows.
-const shown = 5;
-// fresh is how long a section's items stay as the sidebar last read them, in milliseconds, before a page that draws it
+// subItemCount is how many sub items a section shows.
+const subItemCount = 5;
+// freshMillis is how long a section's items stay as the sidebar last read them, in milliseconds, before a page that draws it
 // reads them again.
-const fresh = 60000;
-// read holds each section's items as last read, with the lists they came from, by the organization's slug and the
+const freshMillis = 60000;
+// sectionItems holds each section's items as last read, with the lists they came from, by the organization's slug and the
 // section's part.
-const read = new Map();
+const sectionItems = new Map();
 // watching stops the followers of the sections the sidebar follows, by the organization's slug and the section's part.
 const watching = new Map();
 // drawn is the slug of the organization whose sidebar was drawn last, so a section read for another starts no follower.
@@ -44,7 +44,7 @@ function recent(org, part) {
 // pages, an issue's. An item is { key, label, href, code, icon }, with avatar "agent" for an agent's, and the sidebar
 // draws it again at once when it shows the section.
 export function remember(org, part, item) {
-  const list = [item, ...recent(org, part).filter((i) => i.key !== item.key)].slice(0, shown * 2);
+  const list = [item, ...recent(org, part).filter((i) => i.key !== item.key)].slice(0, subItemCount * 2);
   try {
     localStorage.setItem(recentKey(org, part), JSON.stringify(list));
   } catch { /* a convenience: the section shows its own items instead */ }
@@ -56,19 +56,19 @@ export function remember(org, part, item) {
 // now, then the section's items. A section whose items are all of them (whole) drops what the viewer opened that is
 // gone; one that reads only its newest keeps them.
 function subItems(org, part) {
-  const got = read.get(org.slug + "/" + part);
-  const items = got ? got.items : [];
+  const entry = sectionItems.get(org.slug + "/" + part);
+  const items = entry ? entry.items : [];
   const byKey = new Map(items.map((i) => [i.key, i]));
-  const mine = recent(org, part).filter((i) => !got || !got.whole || byKey.has(i.key)).map((i) => byKey.get(i.key) || i);
-  const keys = new Set(mine.map((i) => i.key));
-  return [...mine, ...items.filter((i) => !keys.has(i.key))].slice(0, shown);
+  const recentItems = recent(org, part).filter((i) => !entry || !entry.whole || byKey.has(i.key)).map((i) => byKey.get(i.key) || i);
+  const keys = new Set(recentItems.map((i) => i.key));
+  return [...recentItems, ...items.filter((i) => !keys.has(i.key))].slice(0, subItemCount);
 }
 
 // current is whether a link's path is the page shown, or a page under it, with every parameter its query names.
 function current(href) {
   const link = new URL(href, location.origin);
-  const shown = new URLSearchParams(location.search);
-  return (location.pathname === link.pathname || location.pathname.startsWith(link.pathname + "/")) && [...link.searchParams].every(([k, v]) => shown.get(k) === v);
+  const params = new URLSearchParams(location.search);
+  return (location.pathname === link.pathname || location.pathname.startsWith(link.pathname + "/")) && [...link.searchParams].every(([k, v]) => params.get(k) === v);
 }
 
 // subItem is a section's row (Nav/Sub item): its leading icon or an agent's avatar, its label, and its status dot.
@@ -81,9 +81,9 @@ function subItem(i) {
 
 // drawItems draws a section's sub items, and its count when its items know it.
 function drawItems(org, part, section) {
-  const got = read.get(org.slug + "/" + part);
+  const entry = sectionItems.get(org.slug + "/" + part);
   const count = section.querySelector(".nav-item-count");
-  if (count) count.textContent = got && got.count !== undefined && got.count !== null ? String(got.count) : "";
+  if (count) count.textContent = entry && entry.count !== undefined && entry.count !== null ? String(entry.count) : "";
   section.querySelector(".nav-sub-items").replaceChildren(...subItems(org, part).map(subItem));
 }
 
@@ -93,15 +93,15 @@ function drawItems(org, part, section) {
 // they came from (follow), each an API path and the ETag of what it read.
 async function readItems(org, can, part, m, again = false) {
   const key = org.slug + "/" + part;
-  const got = read.get(key);
-  if (!again && got && Date.now() - got.at < fresh) return;
-  read.set(key, { ...(got || { items: [] }), at: Date.now() });
+  const entry = sectionItems.get(key);
+  if (!again && entry && Date.now() - entry.at < freshMillis) return;
+  sectionItems.set(key, { ...(entry || { items: [] }), at: Date.now() });
   try {
     const r = await m.nav.items({ org, can });
-    read.set(key, { items: r.items, count: r.count, whole: !!r.whole, follow: r.follow || [], at: Date.now() });
+    sectionItems.set(key, { items: r.items, count: r.count, whole: !!r.whole, follow: r.follow || [], at: Date.now() });
   } catch {
     // The section keeps what it showed, and stops following what it read; the next page reads and follows it again.
-    read.set(key, { ...read.get(key), follow: [] });
+    sectionItems.set(key, { ...sectionItems.get(key), follow: [] });
     return;
   }
   const section = document.querySelector('.app-sidebar [data-section="' + part + '"]');
@@ -109,9 +109,9 @@ async function readItems(org, can, part, m, again = false) {
 }
 
 // stopWatching stops following the sections of every organization but the one whose slug is kept.
-function stopWatching(kept) {
+function stopWatching(keptOrgSlug) {
   for (const [key, stop] of watching) {
-    if (key.startsWith(kept + "/")) continue;
+    if (key.startsWith(keptOrgSlug + "/")) continue;
     stop.abort();
     watching.delete(key);
   }
@@ -126,7 +126,7 @@ async function watch(org, can, part, m) {
   if (watching.has(key)) return;
   const stop = new AbortController();
   watching.set(key, stop);
-  while (!stop.signal.aborted && await watchLists(read.get(key)?.follow || [], () => true, stop.signal)) await readItems(org, can, part, m, true);
+  while (!stop.signal.aborted && await watchLists(sectionItems.get(key)?.follow || [], () => true, stop.signal)) await readItems(org, can, part, m, true);
   if (watching.get(key) === stop) watching.delete(key);
 }
 

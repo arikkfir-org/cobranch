@@ -260,9 +260,9 @@ func (s *Service) Agent(ctx context.Context, v Viewer, orgID, id uuid.UUID) (Age
 	return a, nil
 }
 
-// organizations finds one of the organization's own agents, which its settings pages define: ErrDeclared for one a
+// orgAgent finds one of the organization's own agents, which its settings pages define: ErrDeclared for one a
 // repository declares, which the API changes nothing of.
-func (s *Service) organizations(ctx context.Context, orgID, id uuid.UUID) (Agent, error) {
+func (s *Service) orgAgent(ctx context.Context, orgID, id uuid.UUID) (Agent, error) {
 	a, err := s.store.Agent(ctx, orgID, id)
 	switch {
 	case err != nil:
@@ -344,10 +344,10 @@ func (s *Service) grant(ctx context.Context, v Viewer, orgID uuid.UUID, knownRol
 	return g, nil
 }
 
-// seeing is grants with Guest at the organization added unless one of them already reads it: every agent sees its
+// withReadGrants is grants with Guest at the organization added unless one of them already reads it: every agent sees its
 // organization, as its members do, or it couldn't read the conversations it is asked in. Its creator holds org.read,
 // so Guest is always theirs to give.
-func seeing(ctx context.Context, knownRoles *roles, grants []Grant) ([]Grant, error) {
+func withReadGrants(ctx context.Context, knownRoles *roles, grants []Grant) ([]Grant, error) {
 	for _, g := range grants {
 		if g.RepoID != uuid.Nil {
 			continue
@@ -389,7 +389,7 @@ func (s *Service) CreateAgent(ctx context.Context, v Viewer, orgID uuid.UUID, in
 		}
 		a.Grants = append(a.Grants, g)
 	}
-	if a.Grants, err = seeing(ctx, knownRoles, a.Grants); err != nil {
+	if a.Grants, err = withReadGrants(ctx, knownRoles, a.Grants); err != nil {
 		return Agent{}, recordFailure(span, "checking the agent's grants", err)
 	}
 	if a.ID, err = uuid.NewV7(); err != nil {
@@ -419,7 +419,7 @@ func (s *Service) UpdateAgent(ctx context.Context, v Viewer, orgID, id uuid.UUID
 	if err != nil {
 		return Agent{}, recordFailure(span, "changing the agent", err)
 	}
-	a, err := s.organizations(ctx, orgID, id)
+	a, err := s.orgAgent(ctx, orgID, id)
 	if err != nil {
 		return Agent{}, recordFailure(span, "finding the agent", err)
 	}
@@ -448,7 +448,7 @@ func (s *Service) DeleteAgent(ctx context.Context, v Viewer, orgID, id uuid.UUID
 	if err != nil {
 		return recordFailure(span, "deleting the agent", err)
 	}
-	a, err := s.organizations(ctx, orgID, id)
+	a, err := s.orgAgent(ctx, orgID, id)
 	if err != nil {
 		return recordFailure(span, "finding the agent", err)
 	}

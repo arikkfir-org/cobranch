@@ -65,7 +65,7 @@ type anthropicResponse struct {
 }
 
 // chat asks the model for its next turn (adapter).
-func (a anthropic) chat(ctx context.Context, r harness.Request) (harness.Turn, answered, error) {
+func (a anthropic) chat(ctx context.Context, r harness.Request) (harness.Turn, answerMeta, error) {
 	req := anthropicRequest{Model: a.settings.Model, MaxTokens: a.settings.MaxTokens, System: r.System}
 	for _, m := range r.Messages {
 		req.Messages = append(req.Messages, anthropicMessageOf(m))
@@ -77,11 +77,11 @@ func (a anthropic) chat(ctx context.Context, r harness.Request) (harness.Turn, a
 	headers := keyHeader(a.settings.Provider, a.settings.Key)
 	headers["anthropic-version"] = anthropicVersion
 	if err := a.post(ctx, a.url+"/v1/messages", headers, req, &resp); err != nil {
-		return harness.Turn{}, answered{}, err
+		return harness.Turn{}, answerMeta{}, err
 	}
-	meta := answered{model: resp.Model, input: resp.Usage.InputTokens, output: resp.Usage.OutputTokens}
+	meta := answerMeta{model: resp.Model, input: resp.Usage.InputTokens, output: resp.Usage.OutputTokens}
 	if resp.StopReason == "refusal" {
-		meta.blocked = resp.StopReason
+		meta.blockReason = resp.StopReason
 	}
 	t := harness.Turn{Stop: resp.StopReason}
 	var text []string

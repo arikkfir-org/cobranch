@@ -93,7 +93,7 @@ func TestPrepare(t *testing.T) {
 	if err := c.Prepare(ctx, org); err != nil || writes(client) != before {
 		t.Errorf("Prepare() again = %v after %d writes, want none", err, writes(client)-before)
 	}
-	c.now = func() time.Time { return time.Now().Add(prepared) }
+	c.now = func() time.Time { return time.Now().Add(preparedTTL) }
 	cfg := config()
 	cfg.Quota = nil
 	c.cfg = cfg

@@ -4,8 +4,8 @@
 INSERT INTO organizations (id, slug, name, membership_role_id, accepts_join_requests, providers, issue_key, created_at, created_by)
 VALUES (@id, @slug, @name, @membership_role_id, @accepts_join_requests, @providers, @issue_key, @created_at, @created_by);
 
--- CreatedOrganizations counts the organizations the user created for themselves that aren't being deleted.
--- name: CreatedOrganizations :one
+-- CountCreatedOrganizations counts the organizations the user created for themselves that aren't being deleted.
+-- name: CountCreatedOrganizations :one
 SELECT count(*) FROM organizations WHERE created_by = @user_id::uuid AND deleting_at IS NULL;
 
 -- InsertSlug claims a slug for an organization; the primary key refuses one another organization has or had.
@@ -127,42 +127,42 @@ UPDATE organizations SET deleting_at = @deleting_at::timestamptz, deleted_by = @
 -- DeleteOrganizationAccess frees the organization's slugs and deletes its memberships, invitations and join requests.
 -- name: DeleteOrganizationAccess :exec
 WITH slugs AS (
-    DELETE FROM organization_slugs s WHERE s.org_id = @organization::uuid
+    DELETE FROM organization_slugs s WHERE s.org_id = @org_id::uuid
 ), members AS (
-    DELETE FROM memberships m WHERE m.org_id = @organization::uuid
+    DELETE FROM memberships m WHERE m.org_id = @org_id::uuid
 ), invited AS (
-    DELETE FROM invitations i WHERE i.org_id = @organization::uuid
+    DELETE FROM invitations i WHERE i.org_id = @org_id::uuid
 )
-DELETE FROM join_requests j WHERE j.org_id = @organization::uuid;
+DELETE FROM join_requests j WHERE j.org_id = @org_id::uuid;
 
 -- DeleteOrganizationGrants deletes every grant there of whoever isn't one of the organization's own principals: at the
 -- organization, at its repositories, secrets and artifacts, and of its roles. Its own principals keep theirs until the
 -- purge deletes them: its jobs, agents and API keys act no more, and its targets tear its environments down.
 -- name: DeleteOrganizationGrants :exec
 DELETE FROM grants g USING principals p
-WHERE p.id = g.principal_id AND p.org_id IS DISTINCT FROM @organization::uuid
-  AND ((g.scope = 'organization' AND g.scope_id = @organization::uuid)
-    OR (g.scope = 'repository' AND g.scope_id IN (SELECT r.id FROM repositories r WHERE r.org_id = @organization::uuid))
-    OR (g.scope = 'secret' AND g.scope_id IN (SELECT s.id FROM secrets s WHERE s.org_id = @organization::uuid))
-    OR (g.scope = 'artifact' AND g.scope_id IN (SELECT a.id FROM artifacts a WHERE a.org_id = @organization::uuid))
-    OR g.role_id IN (SELECT r.id FROM roles r WHERE r.org_id = @organization::uuid));
+WHERE p.id = g.principal_id AND p.org_id IS DISTINCT FROM @org_id::uuid
+  AND ((g.scope = 'organization' AND g.scope_id = @org_id::uuid)
+    OR (g.scope = 'repository' AND g.scope_id IN (SELECT r.id FROM repositories r WHERE r.org_id = @org_id::uuid))
+    OR (g.scope = 'secret' AND g.scope_id IN (SELECT s.id FROM secrets s WHERE s.org_id = @org_id::uuid))
+    OR (g.scope = 'artifact' AND g.scope_id IN (SELECT a.id FROM artifacts a WHERE a.org_id = @org_id::uuid))
+    OR g.role_id IN (SELECT r.id FROM roles r WHERE r.org_id = @org_id::uuid));
 
 -- DeleteOrganizationCredentials deletes the secrets of the organization's API keys.
 -- name: DeleteOrganizationCredentials :exec
-DELETE FROM credentials c USING principals p WHERE p.id = c.principal_id AND p.org_id = @organization::uuid;
+DELETE FROM credentials c USING principals p WHERE p.id = c.principal_id AND p.org_id = @org_id::uuid;
 
 -- CancelOrganizationWork cancels, with the reason, the organization's runs and tasks that haven't ended and its
 -- deliveries that haven't started applying.
 -- name: CancelOrganizationWork :exec
 WITH runs AS (
     UPDATE job_runs r SET state = 'cancelled', reason = @reason::text, ended_at = now(), lease_until = NULL
-    WHERE r.org_id = @organization::uuid AND r.state IN ('waiting', 'queued', 'running')
+    WHERE r.org_id = @org_id::uuid AND r.state IN ('waiting', 'queued', 'running')
 ), tasks AS (
     UPDATE agent_tasks t SET state = 'cancelled', cancelled_by = @cancelled_by::uuid, reason = @reason::text, ended_at = now()
-    WHERE t.org_id = @organization::uuid AND t.state IN ('queued', 'running', 'waiting')
+    WHERE t.org_id = @org_id::uuid AND t.state IN ('queued', 'running', 'waiting')
 )
 UPDATE deliveries d SET state = 'cancelled', reason = @reason::text, ended_at = now(), lease_until = NULL
-WHERE d.org_id = @organization::uuid AND d.state IN ('waiting', 'queued', 'rendering');
+WHERE d.org_id = @org_id::uuid AND d.state IN ('waiting', 'queued', 'rendering');
 
 -- OrganizationsToPurge lists, the earliest deleted first, the organizations being deleted whose rows may go: nothing of
 -- theirs delivers and each of their live environments had its teardown since, or they were deleted before @before,

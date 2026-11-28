@@ -224,7 +224,7 @@ func (s *Service) SetModel(ctx context.Context, v Viewer, orgID, id uuid.UUID, p
 	if err != nil {
 		return Agent{}, recordFailure(span, "picking the agent's model", err)
 	}
-	if _, err := s.organizations(ctx, orgID, id); err != nil {
+	if _, err := s.orgAgent(ctx, orgID, id); err != nil {
 		return Agent{}, recordFailure(span, "picking the agent's model", err)
 	}
 	a, err := s.store.SetModel(ctx, v.ID, orgID, id, version, provider, model)
@@ -248,7 +248,7 @@ func (s *Service) SetImage(ctx context.Context, v Viewer, orgID, id uuid.UUID, i
 	if err != nil {
 		return Agent{}, recordFailure(span, "naming the agent's image", err)
 	}
-	if _, err := s.organizations(ctx, orgID, id); err != nil {
+	if _, err := s.orgAgent(ctx, orgID, id); err != nil {
 		return Agent{}, recordFailure(span, "naming the agent's image", err)
 	}
 	a, err := s.store.SetImage(ctx, v.ID, orgID, id, version, image)
@@ -271,7 +271,7 @@ func (s *Service) SetSecrets(ctx context.Context, v Viewer, orgID, id uuid.UUID,
 	if err := ValidateSecrets(secretIDsByEnv); err != nil {
 		return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 	}
-	if _, err := s.organizations(ctx, orgID, id); err != nil {
+	if _, err := s.orgAgent(ctx, orgID, id); err != nil {
 		return Agent{}, recordFailure(span, "naming the agent's secrets", err)
 	}
 	for name, secretID := range secretIDsByEnv {

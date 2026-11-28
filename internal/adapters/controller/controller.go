@@ -39,19 +39,19 @@ func Run(ctx context.Context, what string, r Runner, poll, sweep time.Duration) 
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	scheduler, schedules := r.(Scheduler)
-	var swept, scheduled time.Time
+	var sweptAt, scheduledAt time.Time
 	for {
-		if time.Since(swept) >= sweep {
+		if time.Since(sweptAt) >= sweep {
 			if err := r.Sweep(ctx); err != nil {
 				slog.ErrorContext(ctx, "Sweeping failed", "work", what, "error", err)
 			}
-			swept = time.Now()
+			sweptAt = time.Now()
 		}
-		if schedules && time.Since(scheduled) >= scheduleEvery {
+		if schedules && time.Since(scheduledAt) >= scheduleEvery {
 			if err := scheduler.Schedule(ctx); err != nil {
 				slog.ErrorContext(ctx, "Queueing the schedules' runs failed", "work", what, "error", err)
 			}
-			scheduled = time.Now()
+			scheduledAt = time.Now()
 		}
 		pass(ctx, what, r)
 		select {

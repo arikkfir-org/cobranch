@@ -32,10 +32,10 @@ func NewRunStore(pool *pgxpool.Pool) *RunStore {
 
 var _ runner.Store = (*RunStore)(nil)
 
-// ranRun is a run whose state just changed: what its job's annotation needs.
-type ranRun struct {
+// runRef is a run whose state just changed: what its job's annotation needs.
+type runRef struct {
 	ID, OrgID, RepoID, JobID uuid.UUID
-	Sha, Job                 string
+	Sha, JobName             string
 }
 
 // Claim claims the queued run that waited longest and that no controller holds, until leaseUntil
@@ -56,7 +56,7 @@ func (s *RunStore) Claim(ctx context.Context, leaseUntil time.Time) (runner.Run,
 		}
 		return runner.Run{}, false, fmt.Errorf("decoding run %s's definition: %w", row.ID, err)
 	}
-	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, JobName: row.Job,
+	return runner.Run{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, JobID: row.JobID, Number: row.Number, JobName: row.JobName,
 		OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, SHA: row.Sha, Ref: row.Ref, Event: row.Trigger, Definition: job, QueuedAt: row.QueuedAt}, true, nil
 }
 
@@ -80,7 +80,7 @@ func (s *RunStore) Defer(ctx context.Context, runID uuid.UUID, until time.Time, 
 			return fmt.Errorf("putting run %s off: %w", runID, err)
 		}
 		in := code.AnnotationInput{Status: code.AnnotationPending, Summary: capitalize(reason)}
-		return annotateRun(ctx, q, ranRun(row), in, false)
+		return annotateRun(ctx, q, runRef(row), in, false)
 	})
 }
 
@@ -99,7 +99,7 @@ func (s *RunStore) MarkRunning(ctx context.Context, runID uuid.UUID) (bool, erro
 			return fmt.Errorf("marking run %s running: %w", runID, err)
 		}
 		marked = true
-		return annotateRun(ctx, q, ranRun(row), annotationOfState(jobs.StateRunning, ""), true)
+		return annotateRun(ctx, q, runRef(row), annotationOfState(jobs.StateRunning, ""), true)
 	})
 	return marked, err
 }
@@ -123,7 +123,7 @@ func (s *RunStore) Finish(ctx context.Context, runID uuid.UUID, state jobs.State
 			return fmt.Errorf("ending run %s: %w", runID, err)
 		}
 		finished = true
-		return annotateRun(ctx, q, ranRun(row), annotationOfState(state, reason), true)
+		return annotateRun(ctx, q, runRef(row), annotationOfState(state, reason), true)
 	})
 	return finished, err
 }
@@ -131,15 +131,15 @@ func (s *RunStore) Finish(ctx context.Context, runID uuid.UUID, state jobs.State
 // annotateRun sets the run's job's annotation on its commit to in, as the job, and when moved says the run started or
 // ended, works out the status of the branches there again and queues the runs the annotation triggers, the run their
 // cause. Another principal holding the annotation changes nothing: the run failed as it was queued then.
-func annotateRun(ctx context.Context, q *queries.Queries, r ranRun, in code.AnnotationInput, moved bool) error {
-	takenBy, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, r.RepoID, r.Sha, r.Job, in)
+func annotateRun(ctx context.Context, q *queries.Queries, r runRef, in code.AnnotationInput, moved bool) error {
+	takenBy, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, r.RepoID, r.Sha, r.JobName, in)
 	if err != nil || !moved {
 		return err
 	}
 	if err := restatusAt(ctx, q, r.RepoID, r.Sha); err != nil || takenBy != "" {
 		return err
 	}
-	e := jobs.Event{Kind: jobs.EventAnnotation, RepoID: r.RepoID, SHA: r.Sha, Name: r.Job, State: string(in.Status), ActorID: r.JobID,
+	e := jobs.Event{Kind: jobs.EventAnnotation, RepoID: r.RepoID, SHA: r.Sha, Name: r.JobName, State: string(in.Status), ActorID: r.JobID,
 		CauseRunID: r.ID}
 	return queueBranchRuns(ctx, q, e)
 }

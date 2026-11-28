@@ -80,8 +80,8 @@ VALUES (@id, @org_id, @number, @agent_id, @kind, sqlc.narg(assigned_by), @title,
 SELECT number FROM agent_tasks WHERE thread_id = $1 AND state IN ('queued', 'running', 'waiting') ORDER BY number LIMIT 1;
 
 -- Tasks lists at most lim of an organization's tasks, newest first, numbered below before when it isn't null, of the
--- agent, the states and the repository when they're given, naming no repository or one of readable, and of none of
--- the kinds in hidden, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
+-- agent, the states and the repository when they're given, naming no repository or one of readable_repo_ids, and of none of
+-- the kinds in hidden_kinds, with the names of their agents, assigners, cancellers, repositories and branches, their runs'
 -- numbers, what each spent and the most it may spend: its agent's cap, or 0 for none.
 -- name: Tasks :many
 SELECT sqlc.embed(t), ag.name AS agent_name, asg.display_name AS assigner_name, cn.display_name AS canceller_name,
@@ -100,8 +100,8 @@ WHERE t.org_id = @org_id
     AND (sqlc.narg(agent_id)::uuid IS NULL OR t.agent_id = sqlc.narg(agent_id)::uuid)
     AND (cardinality(@states::text[]) = 0 OR t.state = ANY (@states::text[]))
     AND (sqlc.narg(repo_id)::uuid IS NULL OR t.repo_id = sqlc.narg(repo_id)::uuid)
-    AND (t.repo_id IS NULL OR t.repo_id = ANY (@readable::uuid[]))
-    AND NOT (t.kind = ANY (@hidden::text[]))
+    AND (t.repo_id IS NULL OR t.repo_id = ANY (@readable_repo_ids::uuid[]))
+    AND NOT (t.kind = ANY (@hidden_kinds::text[]))
     AND (sqlc.narg(before)::bigint IS NULL OR t.number < sqlc.narg(before)::bigint)
 ORDER BY t.number DESC LIMIT @lim;
 
@@ -155,7 +155,7 @@ WHERE principal_id = @id AND repo_id = @repo_id
 -- use; declaring it again puts it back on the file's.
 -- name: RetireRepositoryAgents :many
 UPDATE agents SET retired_at = now(), provider = NULL, model = NULL, updated_at = now()
-WHERE repo_id = @repo_id AND retired_at IS NULL AND NOT (name = ANY (@declared::text[]))
+WHERE repo_id = @repo_id AND retired_at IS NULL AND NOT (name = ANY (@declared_names::text[]))
 RETURNING principal_id;
 
 -- CancelAgentTasks cancels the active tasks of the agents ids names, for reason, by nobody, and answers them.

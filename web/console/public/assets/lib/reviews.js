@@ -37,8 +37,8 @@ function draftsOf(path, branch, head) {
   if (!reviewDrafts.has(key)) {
     let comments = [];
     try {
-      const stored = JSON.parse(sessionStorage.getItem(key) || "[]");
-      if (Array.isArray(stored)) comments = stored;
+      const storedComments = JSON.parse(sessionStorage.getItem(key) || "[]");
+      if (Array.isArray(storedComments)) comments = storedComments;
     } catch {
       comments = []; // a tab without storage, or drafts it can't read, starts afresh
     }

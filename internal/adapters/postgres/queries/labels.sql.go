@@ -181,8 +181,8 @@ DELETE FROM issue_labels WHERE issue_id = $1 AND NOT (label_id = ANY ($2::uuid[]
 `
 
 // UnlabelIssue takes every label but those named off an issue.
-func (q *Queries) UnlabelIssue(ctx context.Context, issueID uuid.UUID, keep []uuid.UUID) error {
-	_, err := q.db.Exec(ctx, unlabelIssue, issueID, keep)
+func (q *Queries) UnlabelIssue(ctx context.Context, issueID uuid.UUID, labelIds []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unlabelIssue, issueID, labelIds)
 	return err
 }
 

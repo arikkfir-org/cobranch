@@ -180,8 +180,8 @@ func TestPktLine(t *testing.T) {
 }
 
 func TestHookHandler(t *testing.T) {
-	s := &Server{pushes: map[string]*pending{}}
-	token := s.expect(&pending{ctx: context.Background()})
+	s := &Server{pushes: map[string]*pendingPush{}}
+	token := s.expect(&pendingPush{ctx: context.Background()})
 	tests := []struct {
 		name, token, body string
 		want              int

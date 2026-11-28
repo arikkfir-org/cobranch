@@ -52,7 +52,7 @@ SELECT @id, @org_id, sqlc.narg(repo_id)::uuid, sqlc.narg(owner_id)::uuid, @title
        sqlc.narg(agent_id)::uuid, sqlc.narg(task_id)::uuid,
        coalesce(nullif(@branch::text, ''), (SELECT b.name FROM agent_tasks t JOIN branches b ON b.id = t.branch_id
                                             WHERE t.id = sqlc.narg(task_id)::uuid), ''),
-       @actor::uuid, @actor::uuid
+       @actor_id::uuid, @actor_id::uuid
 WHERE sqlc.narg(repo_id)::uuid IS NULL OR EXISTS (SELECT 1 FROM repositories WHERE id = sqlc.narg(repo_id)::uuid AND org_id = @org_id);
 
 -- name: InsertArtifactVersion :exec
@@ -65,12 +65,12 @@ SELECT id, org_id, repo_id, title, head, version, created_by FROM artifacts WHER
 
 -- name: UpdateArtifact :exec
 UPDATE artifacts SET title = @title, summary = @summary, repository_access = @repository_access,
-    organization_access = @organization_access, updated_by = @actor::uuid, updated_at = now()
+    organization_access = @organization_access, updated_by = @actor_id::uuid, updated_at = now()
 WHERE id = @id;
 
 -- AdvanceArtifact makes number the artifact's newest version.
 -- name: AdvanceArtifact :exec
-UPDATE artifacts SET head = @number, updated_by = @actor::uuid, updated_at = now() WHERE id = @id;
+UPDATE artifacts SET head = @number, updated_by = @actor_id::uuid, updated_at = now() WHERE id = @id;
 
 -- DeleteArtifact deletes an artifact and its versions; trigger delete_grants takes the grants on it.
 -- name: DeleteArtifact :exec

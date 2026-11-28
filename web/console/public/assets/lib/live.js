@@ -13,12 +13,12 @@ export async function readTagged(path, tag = null, wait = 0, signal = undefined)
   const query = wait ? (path.includes("?") ? "&" : "?") + "wait=" + wait : "";
   const r = await fetch(config.restUrl + "/v1" + path + query, { credentials: "include", headers, signal });
   if (r.status === 304) return null;
-  const next = r.headers.get("ETag");
-  return { data: await answer(r), tag: next };
+  const etag = r.headers.get("ETag");
+  return { data: await answer(r), tag: etag };
 }
 
-// shown waits until the tab shows.
-export async function shown() {
+// untilShown waits until the tab shows.
+export async function untilShown() {
   while (document.hidden) await new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { once: true }));
 }
 
@@ -57,7 +57,7 @@ export async function watchLists(lists, still, signal, { gone = false } = {}) {
   const watch = async ([path, tag]) => {
     let delay = 1000;
     while (!stop.signal.aborted) {
-      await shown();
+      await untilShown();
       if (stop.signal.aborted || !still()) return false;
       try {
         if (await readTagged(path, tag, 15, stop.signal)) return true;
@@ -73,11 +73,11 @@ export async function watchLists(lists, still, signal, { gone = false } = {}) {
   };
   const tagged = lists.filter(([, tag]) => tag);
   const changed = await new Promise((resolve) => {
-    let left = tagged.length;
-    if (!left) resolve(false);
+    let pendingCount = tagged.length;
+    if (!pendingCount) resolve(false);
     tagged.forEach((list) => watch(list).then((change) => {
-      left--;
-      if (change || !left) resolve(change);
+      pendingCount--;
+      if (change || !pendingCount) resolve(change);
     }));
   });
   stop.abort();
@@ -91,11 +91,11 @@ export async function watchLists(lists, still, signal, { gone = false } = {}) {
 // say a list gone is a change (watchLists), and so does the Console drawing another page, or the page following anew,
 // which abandon the reads in flight. It starts a task later, once the draw that called it has put its elements in the
 // page, so that a part of a page may follow what it read before the page that awaits it shows it.
-export async function followLists(lists, still, changed, options = {}) {
+export async function followLists(lists, still, onChange, options = {}) {
   const stop = new AbortController();
   follows(stop);
   await new Promise((resolve) => setTimeout(resolve));
-  if (await watchLists(lists, still, stop.signal, options) && still()) changed();
+  if (await watchLists(lists, still, stop.signal, options) && still()) onChange();
 }
 
 // typed are the kinds of the page's fields that take text, its filter aside.

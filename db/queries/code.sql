@@ -8,7 +8,7 @@ SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task, coalesce(rt.state, '')::text AS review_state,
+    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
     coalesce(rt.reason, '')::text AS review_reason
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -24,7 +24,7 @@ SELECT b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task, coalesce(rt.state, '')::text AS review_state,
+    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
     coalesce(rt.reason, '')::text AS review_reason
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
@@ -42,7 +42,7 @@ SELECT b.repo_id, rp.slug AS repo_slug, b.name, b.head, b.created_at, b.updated_
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
      WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task, coalesce(rt.state, '')::text AS review_state,
+    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
     coalesce(rt.reason, '')::text AS review_reason
 FROM branches b JOIN repositories rp ON rp.id = b.repo_id
 LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
@@ -78,18 +78,18 @@ LEFT JOIN principals m ON m.id = c.committer_id
 WHERE c.repo_id = @repo_id AND c.sha = ANY (@shas::text[]);
 
 -- FirstParents walks a repository's history from a commit along each commit's first parent, as git log
--- --first-parent does, for at most max commits whose message holds grep, ignoring case (every commit's does when grep
+-- --first-parent does, for at most max commits whose message holds message_query, ignoring case (every commit's does when it
 -- is empty), nearest first, with the display names of the principals behind their authors and committers. The walk
 -- stops once it found max of them.
 -- name: FirstParents :many
 WITH RECURSIVE line (sha, next, depth, matched, found) AS (
     SELECT s.sha, s.parents[1], 1, m.matched, m.matched::int
-    FROM commits s CROSS JOIN LATERAL (SELECT strpos(lower(s.message), lower(@grep::text)) > 0 AS matched) m
+    FROM commits s CROSS JOIN LATERAL (SELECT strpos(lower(s.message), lower(@message_query::text)) > 0 AS matched) m
     WHERE s.repo_id = @repo_id AND s.sha = @sha
     UNION ALL
     SELECT p.sha, p.parents[1], line.depth + 1, m.matched, line.found + m.matched::int
     FROM line JOIN commits p ON p.repo_id = @repo_id AND p.sha = line.next
-    CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower(@grep::text)) > 0 AS matched) m
+    CROSS JOIN LATERAL (SELECT strpos(lower(p.message), lower(@message_query::text)) > 0 AS matched) m
     WHERE line.found < @max::int
 )
 SELECT sqlc.embed(c), a.display_name AS author_display_name, m.display_name AS committer_display_name
@@ -101,7 +101,7 @@ WHERE line.matched
 ORDER BY line.depth;
 
 -- CountFirstParents counts the commits of a repository's history from a commit along each commit's first parent whose
--- message holds grep, ignoring case (every commit's does when grep is empty), as git rev-list --first-parent --count
+-- message holds message_query, ignoring case (every commit's does when it is empty), as git rev-list --first-parent --count
 -- -i -F --grep does.
 -- name: CountFirstParents :one
 WITH RECURSIVE line (sha, next, message) AS (
@@ -110,7 +110,7 @@ WITH RECURSIVE line (sha, next, message) AS (
     SELECT p.sha, p.parents[1], p.message
     FROM line JOIN commits p ON p.repo_id = @repo_id AND p.sha = line.next
 )
-SELECT count(*)::int FROM line WHERE strpos(lower(line.message), lower(@grep::text)) > 0;
+SELECT count(*)::int FROM line WHERE strpos(lower(line.message), lower(@message_query::text)) > 0;
 
 -- PushOf finds one of a repository's pushes, with its pusher's display name and the branches it moved, without
 -- refs/heads/, in the order it moved them; a branch it deleted isn't one.
@@ -133,4 +133,4 @@ ORDER BY name COLLATE "C";
 
 -- Slugs finds a repository's slug and its organization's, which its rendered Markdown's links name.
 -- name: Slugs :one
-SELECT o.slug AS org, r.slug AS repo FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1;
+SELECT o.slug AS org_slug, r.slug AS repo_slug FROM repositories r JOIN organizations o ON o.id = r.org_id WHERE r.id = $1;
