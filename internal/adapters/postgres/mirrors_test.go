@@ -538,16 +538,16 @@ func (f *mirrorFixture) history(t *testing.T, id uuid.UUID) history {
 	return h
 }
 
-// claim claims the mirror for a sync, making it due first.
+// claim claims the mirror for a sync, making it the one due longest first.
 func (f *mirrorFixture) claim(t *testing.T, id uuid.UUID) mirrors.Claimed {
 	t.Helper()
 	ctx := context.Background()
-	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET due_at = now() WHERE id = $1 AND state = 'active'", id); err != nil {
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET due_at = now() - interval '1 hour' WHERE id = $1 AND state = 'active'", id); err != nil {
 		t.Fatal(err)
 	}
 	claimed, found, err := f.store.Claim(ctx, time.Minute)
-	if err != nil || !found {
-		t.Fatalf("Claim() = %v, %v", found, err)
+	if err != nil || !found || claimed.ID != id {
+		t.Fatalf("Claim() = %s, %v, %v, want mirror %s", claimed.ID, found, err, id)
 	}
 	return claimed
 }
@@ -685,5 +685,49 @@ func unconfirmedActivations(f *mirrorFixture, waiting mirrors.Mirror) map[string
 		"signing in as someone else": func(t *testing.T) mirrors.Mirror {
 			return change(t, mirrors.GrantRevoked, func(m *mirrors.Mirror) { m.Username = "deploy" })
 		},
+	}
+}
+
+// TestMirrorStoreStandings counts the mirrors by where they stand, and how long the one furthest behind has been.
+func TestMirrorStoreStandings(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	inSync, failed := f.add(t, "https://git.example.com/acme/in-sync.git", true), f.add(t, "https://git.example.com/acme/failed.git", true)
+	paused := f.add(t, "https://git.example.com/acme/paused.git", true)
+	f.add(t, "https://git.example.com/acme/new.git", true)
+	paused.State = mirrors.StatePaused
+	if _, err := f.store.Change(ctx, f.olivia, mirrors.AnyVersion, paused, mirrors.GrantKept); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Finish(ctx, f.claim(t, inSync.ID), mirrors.Outcome{Synced: true, Checked: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Finish(ctx, f.claim(t, failed.ID), mirrors.Outcome{Reason: "the remote refused the token"}); err != nil {
+		t.Fatal(err)
+	}
+	// The paused mirror has been behind for a day, which is nobody's lag; the failed one for an hour.
+	if _, err := f.pool.Exec(ctx, `UPDATE mirrors SET behind_since = now() - CASE WHEN id = $1 THEN interval '1 day' ELSE interval '1 hour' END
+		WHERE id IN ($1, $2)`, paused.ID, failed.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.store.Standings(ctx)
+	want := map[mirrors.Standing]int64{mirrors.StandingInSync: 1, mirrors.StandingFailed: 1, mirrors.StandingPaused: 1, mirrors.StandingPending: 1}
+	if err != nil || !maps.Equal(got.MirrorCounts, want) || got.Lag < time.Hour || got.Lag > time.Hour+time.Minute {
+		t.Errorf("Standings() = %+v, %v, want %v and an hour's lag", got, err, want)
+	}
+	// A push leaves the mirror in sync behind from then on, and the sync that carries it leaves it behind no longer.
+	var behind bool
+	if err := f.pool.QueryRow(ctx, "SELECT behind_since IS NOT NULL FROM mirrors WHERE id = $1", inSync.ID).Scan(&behind); err != nil || behind {
+		t.Fatalf("a mirror in sync is behind: %v, %v", behind, err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE mirrors SET wanted_generation = wanted_generation + 1, behind_since = coalesce(behind_since, now()) WHERE id = $1`, inSync.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Finish(ctx, f.claim(t, inSync.ID), mirrors.Outcome{Synced: true, Checked: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.pool.QueryRow(ctx, "SELECT behind_since IS NOT NULL FROM mirrors WHERE id = $1", inSync.ID).Scan(&behind); err != nil || behind {
+		t.Errorf("a mirror whose sync carried the push is behind: %v, %v", behind, err)
 	}
 }

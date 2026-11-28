@@ -516,3 +516,24 @@ func (s *Syncer) failed(ctx context.Context, c Claimed, checked bool, err error)
 	o.DueAt = s.now().Add(wait)
 	return o
 }
+
+// Standing is where a mirror stands for whoever operates the installation: a waiting or paused one by its state, an
+// active one by its sync.
+type Standing string
+
+// The standings of a mirror.
+const (
+	StandingInSync  Standing = "in_sync"
+	StandingPending Standing = "pending"
+	StandingSyncing Standing = "syncing"
+	StandingFailed  Standing = "failed"
+	StandingWaiting Standing = "waiting"
+	StandingPaused  Standing = "paused"
+)
+
+// Standings is the installation's mirrors, counted by where they stand, and how long the active one furthest behind
+// its repository has been: zero when none is behind.
+type Standings struct {
+	MirrorCounts map[Standing]int64
+	Lag          time.Duration
+}
