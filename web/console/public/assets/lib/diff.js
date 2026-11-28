@@ -220,10 +220,10 @@ function splitLines(hunks, drafter, below) {
         i++;
         continue;
       }
-      const removed = [], added = [];
-      while (i < hk.lines.length && hk.lines[i].kind === "removed") removed.push(hk.lines[i++]);
-      while (i < hk.lines.length && hk.lines[i].kind === "added") added.push(hk.lines[i++]);
-      for (let j = 0; j < Math.max(removed.length, added.length); j++) out.push(row(removed[j], added[j]));
+      const removedLines = [], addedLines = [];
+      while (i < hk.lines.length && hk.lines[i].kind === "removed") removedLines.push(hk.lines[i++]);
+      while (i < hk.lines.length && hk.lines[i].kind === "added") addedLines.push(hk.lines[i++]);
+      for (let j = 0; j < Math.max(removedLines.length, addedLines.length); j++) out.push(row(removedLines[j], addedLines[j]));
     }
     return out;
   });

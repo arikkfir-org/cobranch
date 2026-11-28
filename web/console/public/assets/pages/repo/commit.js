@@ -23,8 +23,8 @@ async function repositoryCommit(path, at, sha, can, fail, follow) {
   const commit = path + "/commits/" + encodeURIComponent(sha);
   let c;
   try {
-    const [read, annotations, reviews] = await Promise.all([api("GET", commit), readTagged(commit + "/annotations"), readTagged(commit + "/reviews")]);
-    c = read;
+    const [commitData, annotations, reviews] = await Promise.all([api("GET", commit), readTagged(commit + "/annotations"), readTagged(commit + "/reviews")]);
+    c = commitData;
     follow(commit + "/annotations", annotations.tag);
     follow(commit + "/reviews", reviews.tag);
   } catch (err) {

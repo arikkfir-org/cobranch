@@ -31,12 +31,12 @@ const fileOf = (org, repo) => org.slug + "/" + repo.slug + "/blob/main/cobranch.
 async function showAgents(org, repo, box) {
   const path = "/orgs/" + org.slug + "/agents";
   const [list, report] = await Promise.all([readTagged(path), spendReport(org).catch(() => null)]);
-  const mine = list.data.agents.filter((a) => a.repositoryId === repo.id)
+  const repoAgents = list.data.agents.filter((a) => a.repositoryId === repo.id)
     .sort((x, y) => (x.retiredAt ? 1 : 0) - (y.retiredAt ? 1 : 0) || x.name.localeCompare(y.name));
   const open = h("a", { class: "btn btn-sm", href: base + fileOf(org, repo), "data-nav": "" }, icon("file"), "Open /cobranch.yaml");
-  box.replaceChildren(...(mine.length ? [h("div", { class: "filters" }, h("p", { class: "repo-agents-note" },
+  box.replaceChildren(...(repoAgents.length ? [h("div", { class: "filters" }, h("p", { class: "repo-agents-note" },
     "Declared in main's /cobranch.yaml, and changed only by a push to main. Each works in this repository alone, within its jobs' ceiling."), open),
-  table(org, mine, report)]
+  table(org, repoAgents, report)]
     : [h("div", { class: "card" }, emptyState("bot", "No agents yet", "Declare one under agents: in main's /cobranch.yaml, and it shows here once main has it.", open))]));
   const still = () => box.isConnected;
   followLists([[path, list.tag]], still, () => drawAgain(() => showAgents(org, repo, box), still));

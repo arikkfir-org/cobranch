@@ -16,11 +16,11 @@ export default (ctx) => repositoryBranches(ctx);
 // listBranches reads the repository's branches at path, and their ETag, once for a page and its tab's count: the one
 // that reads second within two seconds takes what the first read, and leaves nothing to take after it, so that a page
 // drawn again reads them afresh.
-let listed = null;
+let cachedBranches = null;
 function listBranches(path) {
-  const taken = listed && listed.path === path && Date.now() - listed.at <= 2000 ? listed.read : null;
-  listed = taken ? null : { path, at: Date.now(), read: readTagged(path + "/branches").then(({ data, tag }) => ({ branches: data.branches, tag })) };
-  return taken || listed.read;
+  const cachedRead = cachedBranches && cachedBranches.path === path && Date.now() - cachedBranches.at <= 2000 ? cachedBranches.read : null;
+  cachedBranches = cachedRead ? null : { path, at: Date.now(), read: readTagged(path + "/branches").then(({ data, tag }) => ({ branches: data.branches, tag })) };
+  return cachedRead || cachedBranches.read;
 }
 
 // repositoryBranches is the repository's first tab, as the Repository screen draws it: its branches, filtered by
@@ -55,12 +55,12 @@ function branchFilters(rows, none) {
     ["Mine", (b) => !!(b.commit && b.commit.author.principal && b.commit.author.principal.id === me.id)]];
   let group = groups[0], text = "";
   const apply = () => {
-    let shown = 0;
+    let visibleCount = 0;
     for (const [b, el] of rows) {
       el.hidden = !(group[1](b) && b.name.toLowerCase().includes(text));
-      if (!el.hidden) shown++;
+      if (!el.hidden) visibleCount++;
     }
-    none.hidden = shown > 0 || !rows.length;
+    none.hidden = visibleCount > 0 || !rows.length;
   };
   const buttons = groups.map((g) => h("button", { class: "btn btn-sm" + (g === group ? "" : " btn-ghost"), type: "button", "aria-pressed": String(g === group),
     onclick: () => {

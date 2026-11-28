@@ -28,18 +28,18 @@ const installationProviders = () => config.authUrl
 async function showGeneral(org, main, can) {
   const manage = can("org.manage");
   const error = failure();
-  const saved = banner("success", null, "Saved.");
-  saved.hidden = true;
+  const savedBanner = banner("success", null, "Saved.");
+  savedBanner.hidden = true;
   const providers = await installationProviders();
 
   // change sends one card's fields, and draws the tab again with what the API answers; a new slug opens its address.
   const change = async (fields, button) => {
-    error.el.hidden = saved.hidden = true;
+    error.el.hidden = savedBanner.hidden = true;
     button.disabled = true;
     try {
-      const updated = await api("PATCH", "/orgs/" + org.slug, fields, { "If-Match": `"${org.version}"` });
+      const updatedOrg = await api("PATCH", "/orgs/" + org.slug, fields, { "If-Match": `"${org.version}"` });
       await readOrganizations();
-      if (updated.slug !== org.slug) return go("/" + updated.slug + "/settings");
+      if (updatedOrg.slug !== org.slug) return go("/" + updatedOrg.slug + "/settings");
       // The whole page draws again, so the sidebar, breadcrumb and heading take a new name too.
       await render();
       document.querySelector("main .banner-success").hidden = false;
@@ -61,9 +61,9 @@ async function showGeneral(org, main, can) {
     oninput: (e) => { e.target.value = e.target.value.toUpperCase(); } });
   const role = roleSelect(org.membershipRoleId);
   role.disabled = !manage;
-  const accepts = h("input", { name: "acceptsJoinRequests", type: "checkbox", checked: org.acceptsJoinRequests, disabled: !manage });
+  const acceptsInput = h("input", { name: "acceptsJoinRequests", type: "checkbox", checked: org.acceptsJoinRequests, disabled: !manage });
 
-  main.replaceChildren(error.el, saved,
+  main.replaceChildren(error.el, savedBanner,
     sectionHeader("Organization", "How the organization appears across Cobranch."),
     card(h("div", { class: "general-fields" },
       field("Name", name),
@@ -72,8 +72,8 @@ async function showGeneral(org, main, can) {
     () => ({ name: name.value, slug: slug.value, issueKey: issueKey.value })),
     sectionHeader("Membership", "Who gets in, and what they can do when they do."),
     card([h("div", { class: "general-fields" }, field("Default role", selectBox(role), "Given to everyone who joins, by invitation or request.")),
-      h("div", { class: "field" }, checkbox(accepts, "Anyone signed in may request to join"), h("span", { class: "field-help" }, "Anyone who manages members approves the requests, on the Members tab."))],
-    () => ({ membershipRoleId: role.value, acceptsJoinRequests: accepts.checked })),
+      h("div", { class: "field" }, checkbox(acceptsInput, "Anyone signed in may request to join"), h("span", { class: "field-help" }, "Anyone who manages members approves the requests, on the Members tab."))],
+    () => ({ membershipRoleId: role.value, acceptsJoinRequests: acceptsInput.checked })),
     ...(providers.length ? [sectionHeader("Identity providers", "How members sign in. At least one stays enabled."), providerRows(org, providers, manage, change)] : []),
     ...(manage ? [sectionHeader("Danger zone", "These cannot be undone."), dangerZone(org)] : []));
 }

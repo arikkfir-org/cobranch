@@ -33,10 +33,10 @@ async function repositoryHistory(path, at, ref, fail, follow) {
   const file = params.get("path") || "";
   let first = !file && params.get("parents") === "first";
   let query = params.get("q") || "";
-  const named = /^[0-9a-f]{40,64}$/.test(ref) ? shortSha(ref) : ref;
+  const refLabel = /^[0-9a-f]{40,64}$/.test(ref) ? shortSha(ref) : ref;
   const link = (r, firstOnly) => {
-    const kept = new URLSearchParams({ ...(firstOnly ? { parents: "first" } : {}), ...(file ? { path: file } : {}), ...(query ? { q: query } : {}) });
-    return at.history(r) + (kept.size ? "?" + kept : "");
+    const keptParams = new URLSearchParams({ ...(firstOnly ? { parents: "first" } : {}), ...(file ? { path: file } : {}), ...(query ? { q: query } : {}) });
+    return at.history(r) + (keptParams.size ? "?" + keptParams : "");
   };
   const parents = h("div", { class: "segmented commits-parents", role: "group", "aria-label": "Parents" },
     [[false, "Every parent"], [true, "First parent"]].map(([firstOnly, label]) => h("button", { type: "button", "aria-pressed": String(first === firstOnly),
@@ -46,7 +46,7 @@ async function repositoryHistory(path, at, ref, fail, follow) {
   const toolbar = h("div", { class: "commits-toolbar" }, refPicker(branches, tags, ref, (r) => link(r, first)), parents, h("span", { class: "spacer" }),
     h("label", { class: "input commits-filter" }, icon("search"), input), count);
   const heading = file ? h("div", { class: "commits-path" }, h("h2", { class: "commits-path-title" }, icon("folder"), "History of", h("code", {}, file)),
-    h("p", { class: "commits-path-description" }, "Commits on " + named + " that changed it, newest first. Every parent is followed.")) : null;
+    h("p", { class: "commits-path-description" }, "Commits on " + refLabel + " that changed it, newest first. Every parent is followed.")) : null;
   const note = h("div", { hidden: true });
   const days = h("div", { class: "commits-days" });
   const older = h("button", { class: "btn", type: "button", hidden: true }, "Older");
@@ -87,7 +87,7 @@ async function repositoryHistory(path, at, ref, fail, follow) {
       add(page.data.commits);
       next = page.next;
       older.hidden = !next;
-      if (page.data.total !== undefined) count.textContent = plural(page.data.total, "commit") + " on " + named + (query ? (page.data.total === 1 ? " matches" : " match") : "");
+      if (page.data.total !== undefined) count.textContent = plural(page.data.total, "commit") + " on " + refLabel + (query ? (page.data.total === 1 ? " matches" : " match") : "");
     } finally {
       older.disabled = false;
     }
@@ -126,10 +126,10 @@ async function repositoryHistory(path, at, ref, fail, follow) {
       return;
     }
     if (drawing !== generation || shown || next) return;
-    if (query) days.append(none("search", "No commit matches “" + query + "”", "Nothing on " + named + " says that in its message. Try fewer words, or clear the filter.",
+    if (query) days.append(none("search", "No commit matches “" + query + "”", "Nothing on " + refLabel + " says that in its message. Try fewer words, or clear the filter.",
       h("button", { class: "btn", type: "button", onclick: () => { input.value = ""; input.dispatchEvent(new Event("input")); } }, "Clear filter")));
-    else if (file) days.append(none("folder", "No commit changed " + file, "Nothing on " + named + " touched this path. Pick another ref, or a directory above it."));
-    else days.append(none("git-commit-horizontal", "No commits yet", [h("code", {}, named), " is at no commit a push recorded."]));
+    else if (file) days.append(none("folder", "No commit changed " + file, "Nothing on " + refLabel + " touched this path. Pick another ref, or a directory above it."));
+    else days.append(none("git-commit-horizontal", "No commits yet", [h("code", {}, refLabel), " is at no commit a push recorded."]));
   };
 
   // Typing filters the history once the viewer pauses, keeping the filter in the page's address.
@@ -139,10 +139,10 @@ async function repositoryHistory(path, at, ref, fail, follow) {
     typing = setTimeout(() => {
       if (input.value.trim() === query) return;
       query = input.value.trim();
-      const kept = new URLSearchParams(location.search);
-      if (query) kept.set("q", query);
-      else kept.delete("q");
-      history.replaceState(null, "", location.pathname + (kept.size ? "?" + kept : ""));
+      const keptParams = new URLSearchParams(location.search);
+      if (query) keptParams.set("q", query);
+      else keptParams.delete("q");
+      history.replaceState(null, "", location.pathname + (keptParams.size ? "?" + keptParams : ""));
       show().catch(fail);
     }, 300);
   });

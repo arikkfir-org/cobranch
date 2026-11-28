@@ -43,25 +43,25 @@ function showPreferences(main) {
     h("div", { class: "banner-text" }, h("span", { class: "banner-title" }, "Your theme wasn't saved"),
       h("p", {}, "Cobranch could not keep the theme with your account. It stays as you set it here; choose it again to retry.")),
     h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Dismiss", title: "Dismiss", onclick: () => { error.hidden = true; } }, icon("x")));
-  const saved = (err) => { error.hidden = !err; };
+  const showSaveError = (err) => { error.hidden = !err; };
   main.replaceChildren(pageHeader({ title: "Preferences", description: "How Cobranch looks for you, in every browser you sign in from." }), error,
     card("Appearance", null, null, h("div", { class: "preference" },
       h("div", { class: "row-text" }, h("span", { class: "row-title" }, "Theme"),
         h("span", { class: "row-meta" }, "System follows your device; Light and Dark override it. The same switch is in the avatar menu.")),
-      themeSwitch(saved))));
+      themeSwitch(showSaveError))));
 }
 
 // showAccount draws the viewer's account: who they are, their personal tokens, which act as them wherever a password
 // or a bearer token goes, their SSH keys, which act as them over SSH, and who lists or reads all their artifacts. made
 // is a token just made, whose secret it shows once.
-async function showAccount(main, made = null) {
+async function showAccount(main, createdToken = null) {
   const error = h("div", { class: "banner banner-danger", role: "alert", hidden: true }, icon("circle-x"), h("div", { class: "banner-text" }, h("p", {})));
   const fail = (err) => { error.querySelector("p").textContent = err.message; error.hidden = false; };
-  const refresh = (created) => showAccount(main, created || null).catch(fail);
+  const refresh = (freshToken) => showAccount(main, freshToken || null).catch(fail);
   const [tokens, keys, access] = await Promise.all([api("GET", "/me/tokens").then((d) => d.tokens), api("GET", "/me/ssh-keys").then((d) => d.sshKeys),
     api("GET", "/me/artifact-access").then((d) => d.grants)]);
   main.replaceChildren(pageHeader({ title: "Account", description: "Who you are to Cobranch, the tokens that act as you, the keys that push as you, and who sees all your artifacts. Your name and email come from sign-in." }),
-    ...[error, made ? revealToken(made) : null, profile(), tokensCard(tokens, refresh, fail), keysCard(keys, refresh, fail),
+    ...[error, createdToken ? revealToken(createdToken) : null, profile(), tokensCard(tokens, refresh, fail), keysCard(keys, refresh, fail),
       accessCard(access, refresh, fail)].filter(Boolean));
 }
 
@@ -81,8 +81,8 @@ function profile() {
 function tokensCard(tokens, refresh, fail) {
   const scope = (t) => permissions.length && permissions.every((p) => t.permissions.includes(p)) ? "full access" : t.permissions.join(", ");
   const ends = (t) => {
-    const left = new Date(t.expiresAt).getTime() - Date.now();
-    return left <= 0 ? h("span", { class: "badge-quiet tone-danger" }, "Expired") : left < day ? "within a day" : "in " + Math.floor(left / day) + " days";
+    const remainingMillis = new Date(t.expiresAt).getTime() - Date.now();
+    return remainingMillis <= 0 ? h("span", { class: "badge-quiet tone-danger" }, "Expired") : remainingMillis < day ? "within a day" : "in " + Math.floor(remainingMillis / day) + " days";
   };
   const revoke = (t) => ask("Revoke " + t.name + "?", "Whatever uses it stops working at once. This can't be undone.", "Revoke",
     () => api("DELETE", "/me/tokens/" + t.id).then(() => refresh()));
@@ -136,15 +136,15 @@ async function shareArtifacts(refresh, fail) {
     members.filter((m) => m.userId !== me.id).forEach((m) => people.set(m.userId, m.displayName));
     agents.forEach((a) => people.set(a.id, a.name + " (agent of " + o.name + ")"));
   }))).catch(fail);
-  const who = h("select", { id: "access-who" }, [...people].sort((x, y) => x[1].localeCompare(y[1])).map(([id, name]) => h("option", { value: id }, name)));
+  const principalSelect = h("select", { id: "access-who" }, [...people].sort((x, y) => x[1].localeCompare(y[1])).map(([id, name]) => h("option", { value: id }, name)));
   const role = h("select", { id: "access-role" }, Object.entries(accessRoles).map(([r, w]) => h("option", { value: r }, w.replace("your", "all your"))));
   dialog("Share your artifacts", [
     h("p", {}, "They reach every artifact you own in each organization you share with them, those agents write for you later included."),
-    field("With", h("div", { class: "select" }, who)),
+    field("With", h("div", { class: "select" }, principalSelect)),
     field("Access", h("div", { class: "select" }, role), "Listing shows their titles; reading opens them."),
   ], "Share", "btn-primary", () => {
-    if (!who.value) throw new Error("Pick a member or an agent to share with.");
-    return api("POST", "/me/artifact-access", { principalId: who.value, role: role.value }).then(() => refresh());
+    if (!principalSelect.value) throw new Error("Pick a member or an agent to share with.");
+    return api("POST", "/me/artifact-access", { principalId: principalSelect.value, role: role.value }).then(() => refresh());
   });
 }
 
@@ -190,13 +190,13 @@ function addKey(refresh) {
 }
 
 // revealToken shows a personal token just made, which the API never shows again.
-function revealToken(created) {
-  const code = h("code", {}, created.secret);
+function revealToken(createdToken) {
+  const code = h("code", {}, createdToken.secret);
   const copy = h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: () => {
-    navigator.clipboard.writeText(created.secret).then(() => { copy.textContent = "Copied"; }).catch(() => { getSelection().selectAllChildren(code); });
+    navigator.clipboard.writeText(createdToken.secret).then(() => { copy.textContent = "Copied"; }).catch(() => { getSelection().selectAllChildren(code); });
   } }, "Copy");
   return h("div", { class: "banner banner-success", role: "status" }, icon("circle-check"),
-    h("div", { class: "banner-text" }, h("span", { class: "banner-title" }, "Copy " + created.token.name + " now"),
+    h("div", { class: "banner-text" }, h("span", { class: "banner-title" }, "Copy " + createdToken.token.name + " now"),
       h("p", {}, "It is shown here and never again. Give it to Git as your password, with any user name: ", code)), copy);
 }
 

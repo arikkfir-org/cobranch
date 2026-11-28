@@ -15,18 +15,18 @@ export const count = ({ org }) => api("GET", "/orgs/" + org.slug + "/members").t
 export const view = "organization.members";
 export default ({ org, main, can, actions }) => showMembers(org, main, can, actions);
 
-// joined is the month a member joined, as their row says it.
-const joined = (at) => "Joined " + new Date(at).toLocaleDateString(undefined, { month: "short", year: "numeric" });
+// joinedLabel is the month a member joined, as their row says it.
+const joinedLabel = (at) => "Joined " + new Date(at).toLocaleDateString(undefined, { month: "short", year: "numeric" });
 
 // showMembers lists the organization's members, and, for a viewer with org.members.manage, the people it invited, who
 // show among them until they accept, and the requests to join above them; with org.grants.manage each member's roles
 // change from their row. It follows those lists while it shows, and draws itself again once one changes, here or
 // elsewhere; failed is what went wrong when the change that drew it failed.
-async function showMembers(org, main, can, actions, failed = null) {
+async function showMembers(org, main, can, actions, failureMessage = null) {
   const manage = can("org.members.manage");
   const grants = can("org.grants.manage");
   const error = failure();
-  if (failed) error.fail(failed);
+  if (failureMessage) error.fail(failureMessage);
   const refresh = () => showMembers(org, main, can, actions);
   // act makes a change, then draws the page again with what was saved and what failed, if anything, and answers once
   // it has; the page doesn't follow its lists meanwhile, as a draw then would replace the banner the failure shows on.
@@ -37,9 +37,9 @@ async function showMembers(org, main, can, actions, failed = null) {
     return call.then(() => null, (err) => err).then((err) => showMembers(org, main, can, actions, err)).catch(error.fail);
   };
   const lists = ["/orgs/" + org.slug + "/members", ...(manage ? ["/orgs/" + org.slug + "/invitations", "/orgs/" + org.slug + "/join-requests"] : [])];
-  const read = await Promise.all(lists.map((path) => readTagged(path)));
-  const members = read[0].data.members;
-  const [invitations, requests] = manage ? [read[1].data.invitations, read[2].data.joinRequests] : [[], []];
+  const answers = await Promise.all(lists.map((path) => readTagged(path)));
+  const members = answers[0].data.members;
+  const [invitations, requests] = manage ? [answers[1].data.invitations, answers[2].data.joinRequests] : [[], []];
   recount("members", members.length);
   actions.replaceChildren(manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => invite(org, refresh) }, icon("plus"), "Invite people") : "");
   const membership = roles.find((r) => r.id === org.membershipRoleId);
@@ -49,8 +49,8 @@ async function showMembers(org, main, can, actions, failed = null) {
   const rolesButton = (m) => {
     if (!grants) return h("span", { class: "row-aside" }, m.roles.map((r) => r.name).join(", ") || "No role");
     const path = "/orgs/" + org.slug + "/members/" + m.userId + "/roles";
-    return rolesMenu(m.roles, "The roles " + m.displayName + " holds", (granted, revoked) =>
-      act(changeRoles(granted, revoked, (r) => api("POST", path, { roleId: r.id }), (r) => api("DELETE", path + "/" + r.id))));
+    return rolesMenu(m.roles, "The roles " + m.displayName + " holds", (grantedRoles, revokedRoles) =>
+      act(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path, { roleId: r.id }), (r) => api("DELETE", path + "/" + r.id))));
   };
   // more is a row's menu of what else the viewer may do with it, or nothing when there is none.
   const more = (label, items) => {
@@ -62,7 +62,7 @@ async function showMembers(org, main, can, actions, failed = null) {
   };
   const text = (title, meta) => h("div", { class: "row-text" }, h("span", { class: "row-title" }, title), meta ? h("span", { class: "row-meta" }, meta) : null);
   const memberRow = (m) => h("li", { class: "member-row", "data-filter": (m.displayName + " " + (m.email || "")).toLowerCase() },
-    avatar(m.displayName, false, 32), text(m.displayName, [m.email, m.userId === me.id ? "You" : null].filter(Boolean).join(" · ") || null), h("span", { class: "row-aside" }, joined(m.joinedAt)), rolesButton(m),
+    avatar(m.displayName, false, 32), text(m.displayName, [m.email, m.userId === me.id ? "You" : null].filter(Boolean).join(" · ") || null), h("span", { class: "row-aside" }, joinedLabel(m.joinedAt)), rolesButton(m),
     more("More for " + m.displayName, m.userId === me.id
       ? [["Leave " + org.name, "log-out", () => leave(org), true]]
       : manage ? [["Remove from " + org.name, "trash-2", () => remove(org, m, refresh), true]] : []));
@@ -81,20 +81,20 @@ async function showMembers(org, main, can, actions, failed = null) {
       "Approve as " + (membership ? membership.name : "a member")));
 
   const rows = [...members.map(memberRow), ...invitations.map(invitationRow)];
-  const counted = h("span", { class: "filters-count" });
+  const countLabel = h("span", { class: "filters-count" });
   const list = h("ul", { class: "list" }, rows);
   const none = h("p", { class: "filters-count", hidden: true }, "Nobody matches.");
   const filter = h("input", { type: "search", "aria-label": "Filter by name or email", placeholder: "Filter by name or email", oninput: () => {
     const q = filter.value.trim().toLowerCase();
-    const shown = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
-    list.hidden = !shown;
-    none.hidden = !!shown;
+    const visibleCount = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
+    list.hidden = !visibleCount;
+    none.hidden = !!visibleCount;
   } });
-  counted.textContent = members.length + (members.length === 1 ? " member" : " members") + (invitations.length ? " · " + invitations.length + " invited" : "");
+  countLabel.textContent = members.length + (members.length === 1 ? " member" : " members") + (invitations.length ? " · " + invitations.length + " invited" : "");
   main.replaceChildren(error.el, ...requests.map(requestBanner),
-    h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), counted),
+    h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), countLabel),
     list, none);
-  followLists(lists.map((path, i) => [path, read[i].tag]), still, () => drawAgain(refresh, still));
+  followLists(lists.map((path, i) => [path, answers[i].tag]), still, () => drawAgain(refresh, still));
 }
 
 // invite asks for an email and a role, and invites them: the invitee accepts it once they sign in with that email,

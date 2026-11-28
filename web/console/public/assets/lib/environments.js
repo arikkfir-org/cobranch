@@ -135,7 +135,7 @@ const section = (title, meta, cls) => h("div", { class: "environment-section" + 
 // its age.
 function objectsTable(objects) {
   if (!objects.length) return [section("Objects"), h("p", { class: "card-body card-note environment-note" }, "Nothing applied yet.")];
-  const by = Math.max(...objects.map((o) => o.delivery || 0));
+  const latestDelivery = Math.max(...objects.map((o) => o.delivery || 0));
   const row = (o) => h("tr", {},
     h("td", { class: "cell-mono", title: (o.namespace ? o.namespace + "/" : "") + o.name }, o.name),
     h("td", { class: "cell-muted" }, o.kind),
@@ -143,7 +143,7 @@ function objectsTable(objects) {
       o.message ? h("p", { class: "environment-message" + (o.health === "degraded" ? " tone-danger" : "") }, o.message) : null),
     h("td", {}, o.ready || ""),
     h("td", { class: "cell-muted", title: o.createdAt ? whenExactly(o.createdAt) : null }, o.createdAt ? ago(o.createdAt) : ""));
-  return [section("Objects", objects.length + " applied" + (by ? " by #" + by : "")),
+  return [section("Objects", objects.length + " applied" + (latestDelivery ? " by #" + latestDelivery : "")),
     h("table", { class: "table environment-objects" }, h("thead", {}, h("tr", {}, ["Object", "Kind", "Health", "Ready", "Age"].map((c) => h("th", {}, c)))),
       h("tbody", {}, objects.map(row)))];
 }
@@ -235,10 +235,10 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   const { path, at, follow } = ctx;
   const base = path + "/environments/" + e.id;
   const deliveries = base + "/deliveries?" + new URLSearchParams([["kind", "deliver"], ["kind", "teardown"]]);
-  const [held, first] = await Promise.all([readTagged(base + "/objects"), apiPage(deliveries)]);
-  follow(base + "/objects", held.tag);
+  const [objectsAnswer, first] = await Promise.all([readTagged(base + "/objects"), apiPage(deliveries)]);
+  follow(base + "/objects", objectsAnswer.tag);
   follow(deliveries, first.tag);
-  const objects = held.data.objects;
+  const objects = objectsAnswer.data.objects;
   const list = first.data.deliveries;
   const title = h("h2", { class: "card-title" }, e.target.displayName, page ? [icon("git-branch"),
     h("a", { class: "environment-branch", href: at.branchPage(e.branch), "data-nav": "" }, e.branch)] : null);

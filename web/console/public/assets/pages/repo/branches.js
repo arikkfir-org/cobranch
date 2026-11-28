@@ -51,9 +51,9 @@ const branchView = () => branchTabs[tabShown()].view;
 async function repositoryBranch(ctx, name) {
   let b;
   try {
-    const read = await readTagged(ctx.path + "/branches/" + encodeURIComponent(name));
-    b = read.data;
-    ctx.follow(ctx.path + "/branches/" + encodeURIComponent(name), read.tag);
+    const answer = await readTagged(ctx.path + "/branches/" + encodeURIComponent(name));
+    b = answer.data;
+    ctx.follow(ctx.path + "/branches/" + encodeURIComponent(name), answer.tag);
   } catch (err) {
     if (err.status !== 404) throw err;
     return deletedBranchPage(ctx, name);
@@ -107,10 +107,10 @@ async function annotationPages({ path, at }, b, envs) {
 
 // branchTabBar is b's tabs (Tab), each a link to its page, Files changed with the files its diff changes and Jobs with
 // the runs of its head, once counted.
-function branchTabBar({ path, at }, b, shown) {
+function branchTabBar({ path, at }, b, shownTab) {
   const tabs = Object.entries(branchTabs).filter(([t]) => b.base || t !== "changes");
   return h("nav", { class: "tab-bar", "aria-label": b.name }, tabs.map(([t, { label }]) => {
-    const tab = h("a", { class: "tab", href: at.branchPage(b.name, t), "data-nav": "", "aria-current": t === shown ? "page" : null }, label);
+    const tab = h("a", { class: "tab", href: at.branchPage(b.name, t), "data-nav": "", "aria-current": t === shownTab ? "page" : null }, label);
     const count = (n) => n && tab.append(h("span", { class: "tab-count" }, n));
     // A count that fails to arrive leaves the tab without one.
     if (t === "changes") api("GET", path + "/branches/" + encodeURIComponent(b.name) + "/diff-counts").then((c) => count(c.files), () => {});
@@ -298,14 +298,14 @@ async function deletedBranchPage({ path, at, root }, name) {
   }
   const by = d.deletedBy ? d.deletedBy.displayName : "a principal since gone, or before Cobranch recorded who";
   const head = h("a", { href: at.commit(d.head), "data-nav": "" }, h("code", {}, shortSha(d.head)));
-  const merged = d.merge ? ["Merged into ", h("code", {}, "main"), " by ", d.merge.by ? d.merge.by.displayName : "a principal since gone", " · ", whenExactly(d.merge.at),
+  const mergedNote = d.merge ? ["Merged into ", h("code", {}, "main"), " by ", d.merge.by ? d.merge.by.displayName : "a principal since gone", " · ", whenExactly(d.merge.at),
     ": its commits are in ", h("a", { href: at.history("main"), "data-nav": "" }, "main's history"), "."]
     : ["Never merged into ", h("code", {}, "main"), ": no branch holds its commits any more, though its head's page still shows them."];
   return [h("header", { class: "page-header branch-header" }, h("div", { class: "page-header-text" },
     h("div", { class: "branch-title" }, icon("trash-2"), h("h1", {}, d.name), h("span", { class: "tag" }, "Deleted")),
     h("p", { class: "branch-meta" }, "Deleted by ", by, " · ", whenExactly(d.deletedAt)))),
   h("div", { class: "banner banner-" + (d.merge ? "success" : "warning") }, icon(d.merge ? "git-merge" : "triangle-alert"), h("div", { class: "banner-text" },
-    h("p", {}, "It was at ", head, d.commit ? [" · ", messageSubject(d.commit.message)] : null, "."), h("p", {}, merged)))];
+    h("p", {}, "It was at ", head, d.commit ? [" · ", messageSubject(d.commit.message)] : null, "."), h("p", {}, mergedNote)))];
 }
 
 // mayMerge reports whether the viewer may merge b, Ready, into its base: with repo.merge, while it has commits to merge.

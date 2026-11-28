@@ -6,14 +6,14 @@ import { h } from "./dom.js";
 import { failure } from "./forms.js";
 import { icon } from "./icons.js";
 
-let made = 0; // numbers the dialogs, for the ids their labels and forms refer to
+let dialogCount = 0; // numbers the dialogs, for the ids their labels and forms refer to
 
 // openDialog opens a dialog titled title over the page, holding body (its fields, or a sentence for a question), whose
 // action button, labelled action and in the danger style when danger is set, calls submit once the fields are valid;
 // once submit's promise resolves the dialog closes, and when it fails the dialog shows why. It answers the dialog,
 // which fires close when it goes, done or cancelled, and then leaves the page.
 export function openDialog({ title, body, action, danger, submit }) {
-  const id = "dialog-" + ++made;
+  const id = "dialog-" + ++dialogCount;
   const error = failure();
   const close = () => el.close();
   const button = h("button", { class: "btn " + (danger ? "btn-danger" : "btn-primary"), type: "submit", form: id + "-form" }, action);

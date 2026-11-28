@@ -18,16 +18,16 @@ const stat = (label, value, meta) => h("div", { class: "quotas-stat" }, h("span"
 async function showQuotas(org, main) {
   const report = await spendReport(org);
   const month = new Date(report.since).toLocaleDateString(undefined, { month: "long", timeZone: report.zone });
-  const spent = report.agents.reduce((sum, a) => sum + micros(a.spent), 0);
+  const spentMicros = report.agents.reduce((sum, a) => sum + micros(a.spent), 0);
   const tasks = report.agents.reduce((sum, a) => sum + a.tasks, 0);
-  const failed = report.agents.reduce((sum, a) => sum + a.failedOnCap, 0);
+  const failedOnCap = report.agents.reduce((sum, a) => sum + a.failedOnCap, 0);
   const active = report.agents.reduce((sum, a) => sum + a.active, 0);
   const top = report.agents.filter((a) => a.costliest).sort((x, y) => micros(y.costliest.spent) - micros(x.costliest.spent))[0];
   const highest = top ? micros(top.costliest.spent) : 0;
   main.replaceChildren(
     h("div", { class: "quotas-stats" },
-      stat("Spent this month", usd(spent), month + ", so far · " + plural(report.agents.length, "agent")),
-      stat("Tasks", String(tasks), (tasks - failed - active) + " finished · " + failed + " failed on their cap · " + active + " active"),
+      stat("Spent this month", usd(spentMicros), month + ", so far · " + plural(report.agents.length, "agent")),
+      stat("Tasks", String(tasks), (tasks - failedOnCap - active) + " finished · " + failedOnCap + " failed on their cap · " + active + " active"),
       top ? stat("Highest task", usd(highest), [top.cap ? "of a $" + top.cap + " cap" : "uncapped", "#" + top.costliest.number + " " + top.costliest.title].join(" · "))
         : stat("Highest task", "None yet", "No task you see spent anything this month."),
       stat("Monthly limit", "None", "A task stops only at its agent's cap.")),
@@ -44,10 +44,10 @@ function costliestMeter(org, a, highest) {
   const cap = a.cap ? micros(a.cap) : 0;
   const share = cap ? cost / cap : highest ? cost / highest : 0;
   const tone = !cap ? "" : share >= 1 ? " meter-danger" : share >= 0.8 ? " meter-warning" : "";
-  const said = !cap ? usd(cost) : share >= 1 ? usd(cost) + " · cap reached, task failed" : usd(cost) + " · " + Math.round(share * 100) + "%";
+  const costLabel = !cap ? usd(cost) : share >= 1 ? usd(cost) + " · cap reached, task failed" : usd(cost) + " · " + Math.round(share * 100) + "%";
   return h("a", { class: "quota" + tone, href: taskPage(org, a.costliest, a.agent.id), "data-nav": "", title: "#" + a.costliest.number + " " + a.costliest.title },
     h("span", { class: "meter-track" }, h("span", { class: "meter-bar", style: "width: " + Math.min(100, share * 100).toFixed(1) + "%" })),
-    h("span", { class: "quota-said" }, said));
+    h("span", { class: "quota-said" }, costLabel));
 }
 
 // agentTable is each agent's month: its tasks, what they spent in all and each on average, its cap, and its costliest.

@@ -17,7 +17,7 @@ export function closeMenu() {
 // class for it, if any, and answers it; the anchor's button opens it again once closed, and a second click on it
 // closes it (answering null). It reports itself to assistive technology through the anchor's aria-expanded. closed,
 // when given, runs once the menu closes, however it does, told whether Escape closed it.
-export function popover(anchor, align, build, kind = "", closed = null) {
+export function popover(anchor, align, build, kind = "", onClose = null) {
   const again = open && open.anchor === anchor;
   closeMenu();
   if (again) return null;
@@ -29,7 +29,7 @@ export function popover(anchor, align, build, kind = "", closed = null) {
     anchor.setAttribute("aria-expanded", "false");
     document.removeEventListener("pointerdown", outside, true);
     document.removeEventListener("keydown", keys, true);
-    if (closed) closed(escaped === true);
+    if (onClose) onClose(escaped === true);
   };
   const outside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) close(); };
   const items = () => [...el.querySelectorAll(".menu-item:not([disabled]), .segmented button")];
@@ -65,22 +65,22 @@ export function popover(anchor, align, build, kind = "", closed = null) {
 // anchor again, or focus moving out of it) calls save(added, removed) with the choices whose check changed, if any;
 // Escape closes it without saving. With keepOne, the last choice still checked can't be unchecked, and says why in why.
 export function checkMenu(anchor, align, choices, save, { keepOne = false, why = "" } = {}) {
-  const checked = new Set(choices.filter((c) => c.checked).map((c) => c.id));
+  const checkedIDs = new Set(choices.filter((c) => c.checked).map((c) => c.id));
   const items = choices.map((c) => h("button", { class: "menu-item", type: "button", role: "menuitemcheckbox", title: c.title || null,
-    onclick: () => { checked.has(c.id) ? checked.delete(c.id) : checked.add(c.id); mark(); } }, c.lead || null, h("span", {}, c.name)));
+    onclick: () => { checkedIDs.has(c.id) ? checkedIDs.delete(c.id) : checkedIDs.add(c.id); mark(); } }, c.lead || null, h("span", {}, c.name)));
   // mark shows each choice as it stands, and locks the last one checked when one must stay.
   const mark = () => items.forEach((item, i) => {
-    const on = checked.has(choices[i].id);
-    const locked = keepOne && on && checked.size === 1;
+    const on = checkedIDs.has(choices[i].id);
+    const locked = keepOne && on && checkedIDs.size === 1;
     item.setAttribute("aria-checked", String(on));
     item.disabled = locked;
     item.title = locked ? why : choices[i].title || "";
   });
   mark();
   const el = popover(anchor, align, () => items, "", (escaped) => {
-    const added = choices.filter((c) => !c.checked && checked.has(c.id));
-    const removed = choices.filter((c) => c.checked && !checked.has(c.id));
-    if (!escaped && (added.length || removed.length)) save(added, removed, choices.filter((c) => checked.has(c.id)));
+    const addedChoices = choices.filter((c) => !c.checked && checkedIDs.has(c.id));
+    const removedChoices = choices.filter((c) => c.checked && !checkedIDs.has(c.id));
+    if (!escaped && (addedChoices.length || removedChoices.length)) save(addedChoices, removedChoices, choices.filter((c) => checkedIDs.has(c.id)));
   });
   // Focus leaving it closes it too. Tab hands focus back to the anchor first, so the browser moves on from there, as
   // from the button that opened it; focus that moves elsewhere on the page closes it as it goes, while a click inside
@@ -96,12 +96,12 @@ export function checkMenu(anchor, align, choices, save, { keepOne = false, why =
 // Every menu that saves its pick by itself shows it, as Menu says; one inside a form that saves as a whole doesn't,
 // as the form's action saves it.
 export function showSaving(button, content, done) {
-  const shown = [...button.childNodes];
+  const buttonNodes = [...button.childNodes];
   button.replaceChildren(...[content].flat(), icon("loader-circle", "Saving"));
   button.ariaBusy = "true";
   Promise.resolve(done).catch(() => null).finally(() => {
     if (!button.isConnected) return;
-    button.replaceChildren(...shown);
+    button.replaceChildren(...buttonNodes);
     button.ariaBusy = null;
   });
 }

@@ -47,23 +47,23 @@ export function runsTable(path, at, fail) {
     h("thead", {}, h("tr", {}, ["Job", "Branch", "Commit", "Status", "Started", "Duration", "By"].map((t) => h("th", {}, t)))), rows);
   const more = h("button", { class: "btn btn-sm", type: "button", hidden: true }, "Older runs");
   let next = null;
-  let asked = 0;
+  let loadCount = 0;
   async function load(from, adding) {
-    const mine = ++asked;
+    const generation = ++loadCount;
     more.disabled = true;
     try {
       const page = await apiPage(from);
-      if (mine !== asked) return null;
+      if (generation !== loadCount) return null;
       if (!adding) rows.replaceChildren();
       rows.append(...page.data.runs.map((r) => runRow(at, r)));
       next = page.next;
       more.hidden = !next;
       return page;
     } catch (err) {
-      if (mine === asked) fail(err);
+      if (generation === loadCount) fail(err);
       return null;
     } finally {
-      if (mine === asked) more.disabled = false;
+      if (generation === loadCount) more.disabled = false;
     }
   }
   more.addEventListener("click", () => load(next, true));
@@ -95,10 +95,10 @@ export async function branchJobs(path, at, b, can, fail, follow) {
         const p = await apiPage(from);
         const shas = pushesIn(p.data.runs, seen);
         if (shas.length || !p.next) {
-          const shown = await cards(shas);
+          const pushCards = await cards(shas);
           // Only pushes shown are seen, so that a card that fails to load is read again when the line is retried.
           for (const sha of shas) seen.add(sha);
-          return [...shown, ...(p.next ? [earlierLine("Older pushes", looking(() => older(p.next)), fail)] : [])];
+          return [...pushCards, ...(p.next ? [earlierLine("Older pushes", looking(() => older(p.next)), fail)] : [])];
         }
         from = p.next;
       }
@@ -165,10 +165,10 @@ async function pushCard(path, at, b, sha, can, fail) {
   });
   const rows = [...runs.map((r) => jobRow(at, r, found.get(r.job.displayName))), ...manual.map((job) => manualRow(path, at, b, job, can, fail))];
   const when = head ? b.updatedAt : queuedAt;
-  const counted = [runs.length ? plural(runs.length, "job") : "no jobs", manual.length ? manual.length + " manual" : null].filter(Boolean).join(" · ");
+  const countLabel = [runs.length ? plural(runs.length, "job") : "no jobs", manual.length ? manual.length + " manual" : null].filter(Boolean).join(" · ");
   return h("section", { class: "card push-card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On " + shortSha(sha)),
-      h("span", { class: "card-meta", title: whenExactly(when) }, since(when) + " · " + counted), rerun),
+      h("span", { class: "card-meta", title: whenExactly(when) }, since(when) + " · " + countLabel), rerun),
     rows.length ? h("ul", { class: "list" }, rows)
       : h("p", { class: "card-body card-note" }, h("span", {}, "No jobs ran on this push: nothing in ", h("code", {}, "/cobranch.yaml"), " names it.")));
 }

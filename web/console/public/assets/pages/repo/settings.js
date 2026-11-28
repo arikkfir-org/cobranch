@@ -20,10 +20,10 @@ export default async (ctx) => {
   const { org, repo, root, rest, can } = ctx;
   const tabs = tabsOf("repo/settings", can);
   const part = rest[0] || "";
-  const shown = tabs.find(([p]) => p === part);
-  if (!shown) {
+  const tab = tabs.find(([p]) => p === part);
+  if (!tab) {
     go("/" + org.slug + "/" + repo.slug + "/settings" + (tabs[0][0] ? "/" + tabs[0][0] : ""), true);
     return [];
   }
-  return [tabBar(tabs, part, (p) => root + "/settings" + (p ? "/" + p : ""), ctx, "Settings"), ...await shown[1].default(ctx)];
+  return [tabBar(tabs, part, (p) => root + "/settings" + (p ? "/" + p : ""), ctx, "Settings"), ...await tab[1].default(ctx)];
 };

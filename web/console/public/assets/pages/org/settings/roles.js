@@ -15,8 +15,8 @@ export default ({ org, main, can, actions }) => showRoles(org, main, can, action
 const sectionHeader = (title, description, action) => h("header", { class: "section-header" },
   h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, title), h("p", { class: "section-header-description" }, description)), action || null);
 
-// held is how many hold a role at the organization, as its row says it.
-const held = (r) => r.holders ? plural(r.holders, "holder") : "Nobody yet";
+// holdersLabel is how many hold a role at the organization, as its row says it.
+const holdersLabel = (r) => r.holders ? plural(r.holders, "holder") : "Nobody yet";
 
 // byWeight orders the built-in roles first, those that hold most first, then the organization's own by name.
 const byWeight = (a, b) => b.builtIn - a.builtIn || (a.builtIn ? b.permissions.length - a.permissions.length : 0) || a.name.localeCompare(b.name);
@@ -35,7 +35,7 @@ async function showRoles(org, main, can, actions, open = null) {
   const redraw = (pick) => showRoles(org, main, can, actions, pick === undefined ? open : pick);
   const editable = (r) => manage && !r.builtIn;
   actions.replaceChildren(manage ? h("button", { class: "btn btn-primary", type: "button",
-    onclick: () => defineRole(org, labels, (made) => redraw(made.id)) }, icon("plus"), "New role") : "");
+    onclick: () => defineRole(org, labels, (newRole) => redraw(newRole.id)) }, icon("plus"), "New role") : "");
 
   const row = (r) => {
     const mayDelete = !r.holders && r.id !== org.membershipRoleId;
@@ -46,7 +46,7 @@ async function showRoles(org, main, can, actions, open = null) {
       icon("users"),
       h("div", { class: "card-row-text" },
         h("span", { class: "card-row-title" }, r.name, h("span", { class: "tag" + (r.builtIn ? "" : " tone-info") }, r.builtIn ? "Built-in" : "Custom")),
-        h("span", { class: "card-row-meta" }, (r.permissions.length === labels.length ? "Everything" : plural(r.permissions.length, "permission")) + " · " + held(r))),
+        h("span", { class: "card-row-meta" }, (r.permissions.length === labels.length ? "Everything" : plural(r.permissions.length, "permission")) + " · " + holdersLabel(r))),
       h("div", { class: "card-row-actions" }, editable(r)
         ? [ghost("Edit", () => redraw(r.id), "pencil"),
           ghost("Delete", () => openDialog({ title: "Delete " + r.name + "?", action: "Delete", danger: true,
@@ -85,7 +85,7 @@ function editor(org, r, labels, editable, error, redraw) {
   [...groups].map(([group, perms]) => h("div", { class: "card-row" }, h("span", { class: "card-row-label" }, group),
     h("div", { class: "card-row-picks" }, perms.map((p) => checkbox(box(p.id), p.label))))),
   editable ? h("footer", { class: "card-footer" }, h("button", { class: "btn", type: "button", onclick: () => redraw() }, "Discard"), save) : null);
-  const line = r.builtIn ? "Built-in role · " + held(r) + ". It cannot change." : "Custom role · " + held(r) + "." + (editable ? " Tick what it may do: only what you hold here yourself." : "");
+  const line = r.builtIn ? "Built-in role · " + holdersLabel(r) + ". It cannot change." : "Custom role · " + holdersLabel(r) + "." + (editable ? " Tick what it may do: only what you hold here yourself." : "");
   return [
     h("header", { class: "section-header" },
       h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, r.name), h("p", { class: "section-header-description" }, [r.description, line].filter(Boolean).join(" "))),

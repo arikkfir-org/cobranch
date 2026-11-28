@@ -59,15 +59,15 @@ async function jobsList(path, at, fail, follow) {
     } });
   // show draws the runs the address's filters keep, and counts them, of every run once they keep fewer. A later show
   // overtakes it: what it reads after one started draws nothing.
-  let shown = 0;
+  let loadCount = 0;
   async function show() {
-    const mine = ++shown;
+    const generation = ++loadCount;
     const now = new URLSearchParams(location.search);
     const filtered = filterNames.some((n) => now.get(n));
     const first = path + "/runs?" + apiQuery(now);
     const [page, all] = await Promise.all([list.load(first, false),
       filtered ? api("GET", path + "/runs?limit=1").then((d) => d.total, () => undefined) : undefined]);
-    if (!page || mine !== shown) return;
+    if (!page || generation !== loadCount) return;
     follow(first, page.tag);
     const n = page.data.total;
     const runs = (k) => k.toLocaleString() + (k === 1 ? " run" : " runs");
@@ -89,11 +89,11 @@ function jobFilters(path) {
   const pick = (name, any, glyph, choices, word = (value) => value) => {
     const current = params.get(name) || "";
     const button = h("button", { class: "btn", type: "button", "aria-haspopup": "menu" }, icon(glyph), current ? word(current) : any, icon("chevron-down"));
-    let read = null;
+    let choicesRead = null;
     button.addEventListener("click", async () => {
-      read ||= choices().catch((err) => { read = null; throw err; });
+      choicesRead ||= choices().catch((err) => { choicesRead = null; throw err; });
       // A list that fails to arrive leaves Any alone in the menu, and the next click asks again.
-      const options = await read.catch(() => []);
+      const options = await choicesRead.catch(() => []);
       popover(button, menuAlign(button), (close) => {
         const item = ([value, label]) => h("button", { class: "menu-item", type: "button", role: "menuitemradio", "aria-checked": String(value === current),
           onclick: () => { close(); go(listPath({ [name]: value }), true); } }, h("span", {}, label));
@@ -123,7 +123,7 @@ function noneShown(params) {
   }
   const [q, job, branch, status] = filterNames.map((n) => params.get(n));
   const run = "No run" + (job ? " of " + job : "") + (branch ? " on " + branch : "");
-  const asked = statusPhrases[status] ? run + " " + statusPhrases[status] + (q ? ", matching “" + q + "”" : "") : q ? run + " matches “" + q + "”" : run + " yet";
-  return noRuns("list-filter", "No run matches", asked + ". Clear the filters to see every run.",
+  const filterPhrase = statusPhrases[status] ? run + " " + statusPhrases[status] + (q ? ", matching “" + q + "”" : "") : q ? run + " matches “" + q + "”" : run + " yet";
+  return noRuns("list-filter", "No run matches", filterPhrase + ". Clear the filters to see every run.",
     h("a", { class: "btn", href: base + listPath({ q: "", job: "", branch: "", status: "" }).slice(1), "data-nav": "" }, "Clear filters"));
 }

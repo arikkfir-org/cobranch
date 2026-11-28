@@ -39,11 +39,11 @@ function tokens() {
   return ":root{" + frameTokens.map((t) => t + ":" + style.getPropertyValue(t)).join(";") + ";color-scheme:" + style.colorScheme + "}";
 }
 
-// rendered shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
+// renderedFrame shows a document's HTML, which the API rendered and sanitized, in a frame that runs nothing and loads
 // only images, the REST API's and other hosts', and the Console's typefaces: sandboxed without scripts and under its
 // own Content Security Policy, as a second guard behind the sanitizer. The Console sizes the frame to its content and
 // follows its links: its own pages within the Console, anchors by scrolling to them, anything else in a new tab.
-export function rendered(html) {
+export function renderedFrame(html) {
   const policy = "default-src 'none'; img-src * data:; style-src 'unsafe-inline' " + fonts.origin + "; font-src " + fonts.origin;
   const frame = h("iframe", { class: "markdown", sandbox: "allow-same-origin", title: "Rendered document",
     srcdoc: '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="' + policy + '">' +

@@ -24,7 +24,7 @@ export const heading = ({ org, can, sub, root }) => {
 // The tab the route names draws under the heading, given its actions' slot; a tab the viewer may not open, or none,
 // opens General.
 export default function show({ org, main, can, sub, rest, head }) {
-  const shown = tabsOf("org/settings", can).find(([p]) => p === (sub || ""));
-  if (!shown) return go("/" + org.slug + "/settings", true);
-  return shown[1].default({ org, main, can, rest, actions: head.querySelector(".page-header-actions") });
+  const tab = tabsOf("org/settings", can).find(([p]) => p === (sub || ""));
+  if (!tab) return go("/" + org.slug + "/settings", true);
+  return tab[1].default({ org, main, can, rest, actions: head.querySelector(".page-header-actions") });
 }

@@ -16,8 +16,8 @@ import { render } from "./router.js";
 // ETag of each list it read, the secrets and who reads each, for a page that follows them once it shows the sections.
 export async function secretsSections(org, path, grants, fail, repos, actions, { readers = true, description, follow } = {}) {
   const item = (s) => "/orgs/" + org.slug + "/secrets/" + s.id;
-  const read = await readTagged(path);
-  const list = read.data.secrets;
+  const answer = await readTagged(path);
+  const list = answer.data.secrets;
   const [readsOf, members, keys, agents, jobs] = await Promise.all([
     Promise.all(list.map((s) => readTagged(item(s) + "/access"))),
     grants ? api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members) : [],
@@ -46,14 +46,14 @@ export async function secretsSections(org, path, grants, fail, repos, actions, {
   const none = h("p", { class: "cell-muted", hidden: true }, "No secret matches.");
   const filter = h("input", { type: "search", placeholder: "Filter secrets", "aria-label": "Filter secrets", oninput: () => {
     const q = filter.value.trim().toLowerCase();
-    const shown = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
-    table.hidden = !shown;
-    none.hidden = !!shown;
+    const visibleCount = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
+    table.hidden = !visibleCount;
+    none.hidden = !!visibleCount;
   } });
   const header = h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Secrets"),
     h("p", { class: "section-header-description" }, description || ["Values jobs and agents read by ID, from ", h("code", {}, "/cobranch.yaml"), ". A value is sealed as it arrives, never shown again; change it to replace it."])),
   actions ? null : add);
-  if (follow) [[path, read.tag], ...list.map((s, i) => [item(s) + "/access", readsOf[i].tag])].forEach(([p, tag]) => follow(p, tag));
+  if (follow) [[path, answer.tag], ...list.map((s, i) => [item(s) + "/access", readsOf[i].tag])].forEach(([p, tag]) => follow(p, tag));
   return [
     header,
     ...(list.length ? [h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter), h("span", { class: "filters-count" }, plural(list.length, "secret"))), table, none]

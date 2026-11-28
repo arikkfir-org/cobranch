@@ -40,9 +40,9 @@ async function environmentPage(ctx, id) {
   const at = ctx.path + "/environments/" + encodeURIComponent(id);
   let e;
   try {
-    const read = await readTagged(at);
-    e = read.data;
-    ctx.follow(at, read.tag);
+    const answer = await readTagged(at);
+    e = answer.data;
+    ctx.follow(at, answer.tag);
   } catch (err) {
     if (err.status !== 404 && err.status !== 400) throw err;
     return [h("div", { class: "environment-page" }, back, emptyCentred("globe", "No such environment", "This repository has no such environment, or it was torn down."))];

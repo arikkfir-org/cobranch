@@ -16,12 +16,12 @@ export default ({ org, main }) => showAgents(org, main);
 // their tasks at work while it shows.
 async function showAgents(org, main) {
   const paths = ["/orgs/" + org.slug + "/agents", "/orgs/" + org.slug + "/tasks?" + new URLSearchParams([["state", "running"], ["state", "waiting"], ["limit", "100"]])];
-  const [read, report] = await Promise.all([Promise.all([readTagged(paths[0]), readTagged(paths[1]).catch(() => null)]), spendReport(org).catch(() => null)]);
-  const agents = read[0].data.agents.filter((a) => !a.retiredAt), working = read[1] ? read[1].data.tasks : [];
+  const [answers, report] = await Promise.all([Promise.all([readTagged(paths[0]), readTagged(paths[1]).catch(() => null)]), spendReport(org).catch(() => null)]);
+  const agents = answers[0].data.agents.filter((a) => !a.retiredAt), working = answers[1] ? answers[1].data.tasks : [];
   const follow = () => {
     const drawn = main.firstElementChild;
     const still = () => drawn.isConnected;
-    followLists(paths.map((path, i) => [path, read[i]?.tag]), still, () => drawAgain(() => showAgents(org, main), still));
+    followLists(paths.map((path, i) => [path, answers[i]?.tag]), still, () => drawAgain(() => showAgents(org, main), still));
   };
   recount("", agents.length);
   // on is the task each agent works on now, the newest when it works on more than one.
@@ -48,9 +48,9 @@ async function showAgents(org, main) {
   const none = h("p", { class: "filters-count", hidden: true }, "No agent matches.");
   const filter = h("input", { type: "search", "aria-label": "Filter agents", placeholder: "Filter agents", oninput: () => {
     const q = filter.value.trim().toLowerCase();
-    const shown = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
-    table.hidden = !shown;
-    none.hidden = !!shown;
+    const visibleCount = rows.filter((r) => { r.hidden = !!q && !r.dataset.filter.includes(q); return !r.hidden; }).length;
+    table.hidden = !visibleCount;
+    none.hidden = !!visibleCount;
   } });
   main.replaceChildren(h("div", { class: "filters" }, h("div", { class: "input" }, icon("search"), filter),
     h("span", { class: "filters-count" }, plural(agents.length, "agent") + " · " + on.size + " working")),

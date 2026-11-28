@@ -15,16 +15,16 @@ export const roleSelect = (selected) => h("select", { name: "roleId" }, roles.ma
 // hands save(granted, revoked) the roles to grant and those to revoke, showing them saving until the promise it
 // answers settles; title names whose roles they are. With keepOne, the principal's last role can't be unchecked, as an
 // API key's can't.
-export function rolesMenu(held, title, save, keepOne = false) {
-  return checkButton({ choices: roles.map((r) => ({ id: r.id, name: r.name, title: r.description, checked: held.some((x) => x.id === r.id) })),
+export function rolesMenu(heldRoles, title, save, keepOne = false) {
+  return checkButton({ choices: roles.map((r) => ({ id: r.id, name: r.name, title: r.description, checked: heldRoles.some((x) => x.id === r.id) })),
     save, empty: "No role", align: "end", keepOne, why: "A key holds at least one role; grant another first.", title });
 }
 
 // changeRoles grants the roles granted, then revokes those revoked, one call each through grant(role) and
 // revoke(role), and answers once every call has; granting first keeps a principal that must hold a role holding one.
-export async function changeRoles(granted, revoked, grant, revoke) {
-  for (const r of granted) await grant(r);
-  for (const r of revoked) await revoke(r);
+export async function changeRoles(grantedRoles, revokedRoles, grant, revoke) {
+  for (const r of grantedRoles) await grant(r);
+  for (const r of revokedRoles) await revoke(r);
 }
 
 // What a repository's visibility means, as the API names it.
@@ -83,16 +83,16 @@ export async function showOrganization(slug, page, sub, rest) {
   try { localStorage.setItem("cobranch.org", org.slug); } catch { /* a convenience */ }
   setRoles((await api("GET", "/orgs/" + org.slug + "/roles")).roles);
   const can = (p) => org.viewerPermissions.includes(p);
-  const shown = orgPages.get(page);
-  if (shown && shown.allowed && !shown.allowed(can)) return go("/" + org.slug);
+  const pageModule = orgPages.get(page);
+  if (pageModule && pageModule.allowed && !pageModule.allowed(can)) return go("/" + org.slug);
   const crumb = { label: org.name, href: base + org.slug };
-  if (!shown) return showRepository(org, can, crumb, orgSubject(org, can), page, sub, rest);
+  if (!pageModule) return showRepository(org, can, crumb, orgSubject(org, can), page, sub, rest);
   const ctx = { org, can, sub, rest, root: base + org.slug };
-  const tabs = tabsOf(org, can, page, shown);
+  const tabs = tabsOf(org, can, page, pageModule);
   const part = tabs ? tabs.parent : page;
-  const head = tabs ? pageHeading({ title: tabs.title, description: tabs.description, tabs: tabs.tabs }) : shown.heading ? shown.heading(ctx) : null;
-  const main = frame({ org, can, part, crumbs: [crumb, ...crumbsOf(shown, ctx)], subject: subjectOf(shown, ctx, orgSubject(org, can)), head });
-  return shown.default({ org, main, can, sub, rest, head });
+  const head = tabs ? pageHeading({ title: tabs.title, description: tabs.description, tabs: tabs.tabs }) : pageModule.heading ? pageModule.heading(ctx) : null;
+  const main = frame({ org, can, part, crumbs: [crumb, ...crumbsOf(pageModule, ctx)], subject: subjectOf(pageModule, ctx, orgSubject(org, can)), head });
+  return pageModule.default({ org, main, can, sub, rest, head });
 }
 
 // showConsolePage draws one of the Console's own pages (consolePages, pages/<part>.js) in the app shell, with the
@@ -102,8 +102,8 @@ export async function showOrganization(slug, page, sub, rest) {
 export async function showConsolePage(part, rest) {
   const m = consolePages.get(part);
   const last = (() => { try { return localStorage.getItem("cobranch.org"); } catch { return null; } })();
-  const known = orgs.find((o) => o.slug === last) || orgs[0];
-  const org = known ? await api("GET", "/orgs/" + encodeURIComponent(known.slug)).catch(() => null) : null;
+  const lastOrg = orgs.find((o) => o.slug === last) || orgs[0];
+  const org = lastOrg ? await api("GET", "/orgs/" + encodeURIComponent(lastOrg.slug)).catch(() => null) : null;
   const can = (p) => !!org && org.viewerPermissions.includes(p);
   const ctx = { org, rest, root: base + part };
   const none = { key: "console:" + part, title: "", scope: "Nothing to follow on this page", chat: null };

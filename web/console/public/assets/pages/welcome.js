@@ -33,16 +33,16 @@ export async function showWelcome() {
 // createOrganization is the form that creates an organization, with how many the viewer created against the most a
 // user may create; once they reach it, the reason takes the button's place.
 async function createOrganization(fail) {
-  const created = (await api("GET", "/me/usage")).organizations;
+  const orgUsage = (await api("GET", "/me/usage")).organizations;
   const count = (n) => n + (n === 1 ? " organization" : " organizations");
-  const reached = created.limit > 0 && created.used >= created.limit;
+  const reached = orgUsage.limit > 0 && orgUsage.used >= orgUsage.limit;
   const slug = h("input", { name: "slug", required: true, placeholder: "acme", pattern: "[a-z0-9]+(-[a-z0-9]+)*", minlength: 2, maxlength: 39, disabled: reached });
   const name = h("input", { name: "name", required: true, placeholder: "Acme", disabled: reached });
   const submit = reached
-    ? h("p", { class: "muted" }, "You created " + count(created.used) + ", and a user may create at most " + created.limit + " here. An administrator can create more for you.")
+    ? h("p", { class: "muted" }, "You created " + count(orgUsage.used) + ", and a user may create at most " + orgUsage.limit + " here. An administrator can create more for you.")
     : h("div", {}, h("button", { class: "button primary", type: "submit" }, "Create"));
   return h("section", { class: "panel" }, h("div", { class: "row" }, h("h3", {}, "Create an organization"),
-    created.limit > 0 && !reached ? h("span", { class: "muted" }, "You created " + created.used + " of " + count(created.limit)) : null),
+    orgUsage.limit > 0 && !reached ? h("span", { class: "muted" }, "You created " + orgUsage.used + " of " + count(orgUsage.limit)) : null),
     h("form", { onsubmit: (e) => { e.preventDefault(); if (!reached) api("POST", "/orgs", { slug: slug.value, name: name.value }).then(reloadTo).catch(fail); } },
       h("label", {}, "Name", name), h("label", {}, "Slug", h("span", {}, "Its URL: 2 to 39 lowercase letters, digits and hyphens."), slug), submit));
 }

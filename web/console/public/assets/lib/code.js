@@ -6,7 +6,7 @@ import { fromNow, plural, shortSha, size, subject, whenExactly } from "./format.
 import { failure, field, input, textarea } from "./forms.js";
 import { authorAvatar, icon, principalAvatar } from "./icons.js";
 import { readTagged } from "./live.js";
-import { rendered } from "./markdown.js";
+import { renderedFrame } from "./markdown.js";
 import { popover } from "./menu.js";
 import { go } from "./router.js";
 import { base, config } from "./state.js";
@@ -25,8 +25,8 @@ export async function repositoryFiles(org, repo, path, at, isFile, rest, can, fo
     filePath(repo, at, ref, file), goToFile(path, at, ref, isFile ? file.split("/").slice(0, -1).join("/") : file));
   const onBranch = branches.some((b) => b.name === ref) ? ref : null;
   if (onBranch) follow(path + "/branches", tag);
-  const shown = isFile ? await repositoryFile(repo, path, at, ref, file, onBranch, can) : await repositoryTree(repo, path, at, ref, file);
-  return [toolbar, ...shown];
+  const content = isFile ? await repositoryFile(repo, path, at, ref, file, onBranch, can) : await repositoryTree(repo, path, at, ref, file);
+  return [toolbar, ...content];
 }
 
 // refs reads the repository's branches, with their ETag, and its tags.
@@ -83,7 +83,7 @@ function goToFile(path, at, ref, dir) {
     "aria-expanded": "false", autocomplete: "off", spellcheck: "false" });
   const field = h("div", { class: "input goto" }, icon("search"), box);
   let paths = null, list = null, results = [], at0 = 0;
-  const read = () => (paths ||= api("GET", path + "/paths?" + new URLSearchParams({ ref })).catch((err) => { paths = null; throw err; }));
+  const readPaths = () => (paths ||= api("GET", path + "/paths?" + new URLSearchParams({ ref })).catch((err) => { paths = null; throw err; }));
   const close = () => {
     if (!list) return;
     list.remove();
@@ -122,7 +122,7 @@ function goToFile(path, at, ref, dir) {
     if (!typed) return close();
     let all;
     try {
-      all = await read();
+      all = await readPaths();
     } catch (err) {
       return show([h("div", { class: "goto-none" }, "Can't read this ref's files: " + err.message), footer("esc close")]);
     }
@@ -135,7 +135,7 @@ function goToFile(path, at, ref, dir) {
     pick(0);
   };
   box.addEventListener("input", update);
-  box.addEventListener("focus", () => { read().catch(() => {}); if (box.value.trim()) update(); });
+  box.addEventListener("focus", () => { readPaths().catch(() => {}); if (box.value.trim()) update(); });
   box.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (list) { e.preventDefault(); close(); } else box.blur();
@@ -281,11 +281,11 @@ async function repositoryTree(repo, path, at, ref, dir) {
   const group = (e) => (e.kind === "tree" || e.kind === "submodule" ? 0 : 1);
   const entries = tree.entries.slice().sort((a, b) => group(a) - group(b) || a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   const commits = new Map((last ? last.commits : []).map((c) => [c.sha, c]));
-  const changed = (name) => (last && last.entries[name] ? commits.get(last.entries[name]) : undefined);
+  const lastCommit = (name) => (last && last.entries[name] ? commits.get(last.entries[name]) : undefined);
   const up = dir ? h("li", { class: "file-entry" }, icon("folder"),
     h("a", { class: "file-entry-name file-entry-dir", href: at.tree(ref, dir.split("/").slice(0, -1).join("/")), "data-nav": "", "aria-label": "Up a directory" }, "..")) : null;
   return [latestCommit(at, ref, dir, tree.commit, last, commits),
-    h("section", { class: "card" }, entries.length || up ? h("ul", { class: "file-entries" }, up, entries.map((e) => entryRow(at, ref, e, changed(e.name))))
+    h("section", { class: "card" }, entries.length || up ? h("ul", { class: "file-entries" }, up, entries.map((e) => entryRow(at, ref, e, lastCommit(e.name))))
       : h("div", { class: "card-body" }, h("p", { class: "muted" }, "This directory is empty."))),
     tree.readme ? readme(at, ref, tree.readme) : null].filter(Boolean);
 }
@@ -324,7 +324,7 @@ function entryRow(at, ref, e, c) {
 function readme(at, ref, f) {
   return h("section", { class: "card readme" }, h("div", { class: "card-header" },
     h("h2", { class: "card-title" }, h("a", { href: at.blob(ref, f.path), "data-nav": "" }, f.name)), f.truncated ? h("span", { class: "card-meta" }, "Its first 1 MiB") : null),
-  h("div", { class: "readme-body" }, f.html !== undefined ? rendered(f.html) : h("pre", { class: "readme-text" }, f.text)));
+  h("div", { class: "readme-body" }, f.html !== undefined ? renderedFrame(f.html) : h("pre", { class: "readme-text" }, f.text)));
 }
 
 // imageFile reports whether a file's name is an image's, which its page shows from its bytes.
@@ -350,8 +350,8 @@ async function repositoryFile(repo, path, at, ref, file, branch, can) {
   const name = file.split("/").pop();
   const historyLink = h("a", { class: "btn btn-ghost btn-sm", href: at.history(ref, false, file), "data-nav": "" }, icon("clock"), "History");
   const facts = h("span", { class: "file-facts" });
-  const card = (glyph, said, actions, ...body) => {
-    facts.textContent = said.filter(Boolean).join(" · ");
+  const card = (glyph, factList, actions, ...body) => {
+    facts.textContent = factList.filter(Boolean).join(" · ");
     return h("section", { class: "card file" }, h("div", { class: "card-header file-header" }, icon(glyph), h("h2", { class: "file-name" }, name), facts, actions), body);
   };
   let f;
@@ -385,12 +385,12 @@ async function repositoryFile(repo, path, at, ref, file, branch, can) {
   const lines = linePicker(path, at, branch, f, can);
   const count = f.text === "" ? 0 : f.text.replace(/\n$/, "").split("\n").length;
   const code = count ? fileLines(f.text, lines) : h("div", { class: "card-body" }, h("p", { class: "muted" }, "This file is empty."));
-  const said = [plural(count, "line"), size(f.size), language(f.name), f.mode === "100755" ? "executable" : null];
-  const shown = f.html !== undefined ? markdownFile(f, code, lines) : { views: null, body: code, source: () => {} };
-  const blame = count ? blameButton(path, at, f, code, shown.source) : null;
+  const fileFacts = [plural(count, "line"), size(f.size), language(f.name), f.mode === "100755" ? "executable" : null];
+  const fileView = f.html !== undefined ? markdownFile(f, code, lines) : { views: null, body: code, source: () => {} };
+  const blame = count ? blameButton(path, at, f, code, fileView.source) : null;
   const actions = [h("a", { class: "btn btn-ghost btn-sm", href: at.raw(f.commit, f.path), target: "_blank", rel: "noopener" }, "Raw"),
     blame && blame.button, historyLink, copyIcon(f.text, "Copy the file's text")];
-  return [card("file-code", said, [shown.views, actions], blame && blame.banner, shown.body), await lines.panel()].filter(Boolean);
+  return [card("file-code", fileFacts, [fileView.views, actions], blame && blame.banner, fileView.body), await lines.panel()].filter(Boolean);
 }
 
 // blameButton is a text file's Blame button, which shows beside each of its lines, as File · Blame draws them, the
@@ -440,10 +440,10 @@ function annotate(code, blame, at) {
       const row = rows[run.start - 1 + i];
       if (!row) continue;
       const age = h("span", { class: "blame-age", style: "opacity: " + strength(c).toFixed(2) });
-      const said = i ? [] : c ? [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
+      const blameCells = i ? [] : c ? [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
         h("span", { class: "blame-when", title: whenExactly(c.author.at) }, fromNow(c.author.at))]
         : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSha(run.sha))];
-      row.prepend(h("span", { class: "blame" }, age, said));
+      row.prepend(h("span", { class: "blame" }, age, blameCells));
       row.classList.toggle("blame-start", i === 0);
     }
   }
@@ -460,7 +460,7 @@ function unannotate(code) {
 // markdownFile is a Markdown file's views: rendered, or its lines, which it shows first when the page's anchor names
 // lines, and the segmented control that picks between them.
 function markdownFile(f, code, lines) {
-  const preview = h("div", { class: "file-markdown" }, rendered(f.html));
+  const preview = h("div", { class: "file-markdown" }, renderedFrame(f.html));
   const atLines = lines.picked() !== null;
   (atLines ? preview : code).hidden = true;
   const view = (label, shown) => h("button", { type: "button", "aria-pressed": String(shown), onclick: (e) => {
@@ -488,8 +488,8 @@ function fileLines(text, lines) {
 // thread of the branch's chat on the lines picked, at the commit the page shows, and lists the chat's threads on
 // the file; elsewhere there is none.
 function linePicker(path, at, branch, f, can) {
-  const named = /^#L(\d+)(?:-L(\d+))?$/.exec(location.hash);
-  let range = named ? [Math.min(+named[1], +(named[2] || named[1])), Math.max(+named[1], +(named[2] || named[1]))] : null;
+  const lineHash = /^#L(\d+)(?:-L(\d+))?$/.exec(location.hash);
+  let range = lineHash ? [Math.min(+lineHash[1], +(lineHash[2] || lineHash[1])), Math.max(+lineHash[1], +(lineHash[2] || lineHash[1]))] : null;
   let rows = [], from = range ? range[0] : 0;
   const start = input({ type: "number", name: "startLine", min: 1, required: true, value: range ? range[0] : "" });
   const end = input({ type: "number", name: "endLine", min: 1, required: true, value: range ? range[1] : "" });

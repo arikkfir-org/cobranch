@@ -41,13 +41,13 @@ async function showModels(org, main, can) {
     can("secrets.manage") ? api("GET", "/orgs/" + org.slug + "/secrets").then((d) => d.secrets) : []]);
   const { modelProviders: providers, available } = providerList.data;
   const models = modelList.data.models;
-  const left = available.filter((name) => !providers.some((p) => p.name === name));
-  const connect = (name) => connectProvider(org, keys, left, name, null, refresh);
+  const unconnected = available.filter((name) => !providers.some((p) => p.name === name));
+  const connect = (name) => connectProvider(org, keys, unconnected, name, null, refresh);
   main.replaceChildren(error.el,
     sectionHeader("Providers", "A provider is reached with one of the organization's secrets. Its models become available to every agent; pick the default each new agent starts with.",
-      left.length ? h("button", { class: "btn", type: "button", onclick: () => connect(left[0]) }, icon("plus"), "Add provider") : ""),
-    providers.length || left.length ? h("div", { class: "card" }, ...providers.map((p) => providerRow(org, p, models, keys, refresh)),
-      ...left.map((name) => h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, providerName(name)),
+      unconnected.length ? h("button", { class: "btn", type: "button", onclick: () => connect(unconnected[0]) }, icon("plus"), "Add provider") : ""),
+    providers.length || unconnected.length ? h("div", { class: "card" }, ...providers.map((p) => providerRow(org, p, models, keys, refresh)),
+      ...unconnected.map((name) => h("div", { class: "card-row" }, h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, providerName(name)),
         h("span", { class: "card-row-meta" }, "Secret — · not configured")), h("span", { class: "badge-quiet tone-neutral" }, "Not configured"),
       h("button", { class: "btn btn-sm", type: "button", onclick: () => connect(name) }, "Connect"))))
       : h("div", { class: "card" }, emptyState("key-round", "No providers", "This installation knows no model providers, so its agents run on none.")),
@@ -73,8 +73,8 @@ function providerRow(org, p, models, keys, refresh) {
 
 // connectProvider asks for the secret that holds a provider's key: connecting one of left, the providers not yet
 // connected, starting at name, or naming another for p, which it may also remove once no agent runs on it.
-function connectProvider(org, keys, left, name, p, refresh) {
-  const provider = h("select", { required: true, disabled: !!p }, (p ? [name] : left).map((n) => h("option", { value: n, selected: n === name }, providerName(n))));
+function connectProvider(org, keys, unconnected, name, p, refresh) {
+  const provider = h("select", { required: true, disabled: !!p }, (p ? [name] : unconnected).map((n) => h("option", { value: n, selected: n === name }, providerName(n))));
   const key = h("select", { required: true }, keys.map((s) => h("option", { value: s.id, selected: p && s.id === p.secretId }, s.name)));
   const body = [field("Provider", selectBox(provider)),
     keys.length ? field("Secret", selectBox(key), "One of the organization's secrets, which holds the provider's API key. An agent's tasks run only while the agent may read it.")
@@ -118,13 +118,13 @@ function modelDialog(org, providers, m, refresh) {
   const price = (value, placeholder) => input({ required: true, inputmode: "decimal", pattern: "\\d{1,5}(\\.\\d{1,6})?", value: value || "", placeholder });
   const inputPrice = price(m && m.inputPrice, "3.00");
   const outputPrice = price(m && m.outputPrice, "15.00");
-  const preferred = h("input", { type: "checkbox", checked: m ? m.default : false });
+  const defaultInput = h("input", { type: "checkbox", checked: m ? m.default : false });
   openDialog({ title: m ? m.name : "Add model", action: m ? "Save" : "Add model",
     body: [field("Provider", selectBox(provider), "Connected in Providers above; its secret reaches the model."), field("Model", name, "As the provider names it."),
       h("div", { class: "settings-models-prices" }, field("Input price", inputPrice, "$ per million input tokens"), field("Output price", outputPrice, "$ per million output tokens")),
-      checkbox(preferred, "Default model for new agents")],
+      checkbox(defaultInput, "Default model for new agents")],
     submit: () => api("PUT", modelPath(org, { provider: provider.value, name: name.value.trim() }),
-      { inputPrice: inputPrice.value, outputPrice: outputPrice.value, ...(preferred.checked ? { default: true } : {}) },
+      { inputPrice: inputPrice.value, outputPrice: outputPrice.value, ...(defaultInput.checked ? { default: true } : {}) },
       m ? { "If-Match": `"${m.version}"` } : { "If-None-Match": "*" }).then(refresh) });
   (m ? inputPrice : name).focus();
 }

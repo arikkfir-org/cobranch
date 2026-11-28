@@ -29,9 +29,9 @@ const grantsOf = (a) => a.grants || a.roles.map((role) => ({ role, through: "rep
 // manages the organization's grants grants roles here, and revokes those granted here, but their own; the
 // organization's roles change on its Members page. It follows them with follow(path, tag).
 async function showAccess(org, repo, path, manage, fail, follow) {
-  const read = await readTagged(path + "/access");
-  const access = read.data.access;
-  follow(path + "/access", read.tag);
+  const answer = await readTagged(path + "/access");
+  const access = answer.data.access;
+  follow(path + "/access", answer.tag);
   const through = (g) => g.through === "repository" ? "Direct" : org.name + " · " + (g.role.id === org.membershipRoleId ? "default role" : g.role.name);
   const revoke = (a, g) => h("button", { class: "btn btn-ghost btn-sm", type: "button",
     onclick: () => api("DELETE", path + "/access/" + a.principalId + "/roles/" + g.role.id).then(render).catch(fail) }, "Revoke");
