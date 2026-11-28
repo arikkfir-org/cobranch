@@ -303,6 +303,35 @@ pushWorker:
   affinity: {}
   podAnnotations: {}
 
+# The mirror worker, with urls.git: it pushes each repository to the remotes it mirrors to, whenever one falls behind
+# (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md). It claims the mirrors
+# that are due from the database, so nobody calls it and its replicas never sync one mirror at once. It reads packs from
+# the object store, as the Git server does, and each mirror's credential with the installation's secrets key.
+mirrorWorker:
+  replicas: 2
+  cache:
+    # How much of the bucket's packs a pod keeps, such as 10Gi; it evicts the least recently used repositories' first.
+    size: 10Gi
+  # The pod's disk, an emptyDir that holds the cache and the repositories of the syncs in flight: keep it above
+  # cache.size by a few of your largest repositories.
+  storage:
+    sizeLimit: 20Gi
+  # How long one push to a remote may take, such as 30m, before the sync fails and tries again later.
+  pushTimeout: 30m
+  # Ranges of jobs.egress.except where remotes may be all the same, such as a Git host on your own network: the worker
+  # checks each address it connects to, so a mirror reaches only what a job pod could, and these.
+  allowedCIDRs: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 1Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
 # The controller (cobranch controller), which runs the jobs repositories declare in /cobranch.yaml, each
 # organization's in a namespace of its own that it creates
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The chart"). It is the only

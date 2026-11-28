@@ -105,7 +105,13 @@ func TestMirrorsChange(t *testing.T) {
 		{name: "change one with a version that isn't", viewer: olivia, document: onOrigin("updateMirror", `, input: {state: PAUSED}, expectedVersion: 0`, ` { id }`),
 			wantCode: badUserInput, wantReason: "version.invalid"},
 		{name: "change one to a secret that is no ID", viewer: olivia, document: onOrigin("updateMirror", `, input: {secretID: "npm"}`, ` { id }`),
-			wantCode: badUserInput, wantReason: "mirror.secret_required"},
+			wantCode: badUserInput, wantReason: "mirror.secret_invalid"},
+		{name: "change one whose secret was deleted to a secret that is no ID", viewer: olivia,
+			document: func(f *orgFixture) string {
+				document := onOrigin("updateMirror", `, input: {secretID: "npm", state: PAUSED}`, ` { id }`)(f)
+				f.mirrorStore.Mirrors[0].SecretID = uuid.Nil
+				return document
+			}, wantCode: badUserInput, wantReason: "mirror.secret_invalid"},
 		{name: "change one as a Reader", viewer: maxim, document: onOrigin("updateMirror", `, input: {state: PAUSED}`, ` { id }`), wantCode: forbidden},
 		{name: "change one that isn't there", viewer: olivia, document: mirroring("updateMirror", `, id: "`+uuid.NewString()+`", input: {state: PAUSED}`, ` { id }`),
 			wantCode: notFound, wantReason: "mirror.not_found"},

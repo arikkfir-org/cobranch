@@ -54,16 +54,19 @@ func newMirror(input NewMirror, secretID uuid.UUID) mirrors.Input {
 	return in
 }
 
-// mirrorPatch is what an input sets of a mirror: a secret that is no ID is none, which the service refuses.
-func mirrorPatch(input MirrorChange) mirrors.Patch {
+// mirrorPatch is what an input sets of a mirror; it refuses a secret that is no ID.
+func mirrorPatch(ctx context.Context, input MirrorChange) (mirrors.Patch, error) {
 	p := mirrors.Patch{URL: input.URL, Username: input.Username, SSHHostKey: input.SSHHostKey, CACertificate: input.CaCertificate,
 		Visibility: lowered[MirrorVisibility, mirrors.Visibility](input.Visibility), OnDrift: lowered[MirrorOnDrift, mirrors.OnDrift](input.OnDrift),
 		State: lowered[MirrorState, mirrors.State](input.State)}
 	if input.SecretID != nil {
-		secretID, _ := uuid.Parse(*input.SecretID) // no ID names no secret, and uuid.Nil says so
+		secretID, err := uuid.Parse(*input.SecretID)
+		if err != nil {
+			return mirrors.Patch{}, refuse(ctx, badUserInput, "mirror.secret_invalid", "a mirror's secret is one of the organization's own or of the repository's")
+		}
 		p.SecretID = &secretID
 	}
-	return p
+	return p, nil
 }
 
 // mirrorFail maps the mirrors' errors to a field's, and leaves the rest to fail.
