@@ -18,14 +18,17 @@ func activityID(n int) uuid.UUID {
 	return uuid.MustParse("00000000-0000-7000-8000-00000000a00" + strconv.Itoa(n))
 }
 
-// websiteActivity is what happened in website, oldest first, a minute apart: Olivia pushed feature/login, then merged
-// it, then a target delivered main, then Max reviewed feature's head.
+// restoredID is the ID of the archived branch the push of website's activity restored.
+var restoredID = uuid.MustParse("00000000-0000-4000-8000-0000000000ad")
+
+// websiteActivity is what happened in website, oldest first, a minute apart: Olivia restored archived branch
+// feature/login, then merged it, then a target delivered main, then Max reviewed feature's head.
 func websiteActivity(f *orgFixture) []code.Activity {
 	olivia := code.Actor{ID: f.olivia.User.ID, DisplayName: "Olivia", Kind: "user"}
 	at := func(minutes int) time.Time { return now.Add(time.Duration(minutes) * time.Minute) }
 	return []code.Activity{
 		{ID: activityID(1), At: at(1), Kind: code.ActivityPushed, Actor: olivia, RepoID: f.website.ID, Repo: "website", CommitCount: 2,
-			Refs: []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaOf("c")}}},
+			Refs: []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaOf("c")}}, RestoredBranchID: restoredID},
 		{ID: activityID(2), At: at(2), Kind: code.ActivityMerged, Actor: olivia, RepoID: f.website.ID, Repo: "website", CommitCount: 0,
 			Refs:        []git.RefUpdate{{Name: "refs/heads/main", Old: shaOf("b"), New: shaOf("c")}},
 			MergedHeads: []git.Head{{Branch: "feature/login", SHA: shaOf("c")}}},
@@ -66,11 +69,12 @@ func TestOrganizationActivity(t *testing.T) {
 					t.Errorf("a delivery = %+v", delivered)
 				}
 				if merged.MergedHeads == nil || len(*merged.MergedHeads) != 1 || (*merged.MergedHeads)[0].Branch != "feature/login" || merged.Refs == nil ||
-					(*merged.Refs)[0].Name != "refs/heads/main" {
+					(*merged.Refs)[0].Name != "refs/heads/main" || merged.RestoredBranchID != nil {
 					t.Errorf("a merge = %+v", merged)
 				}
 				if pushed.Refs == nil || len(*pushed.Refs) != 1 || (*pushed.Refs)[0].OldSHA != git.ZeroSHA || pushed.Commits == nil || *pushed.Commits != 2 ||
-					pushed.MergedHeads != nil || pushed.ReviewState != nil || !pushed.At.Equal(now.Add(time.Minute)) {
+					pushed.MergedHeads != nil || pushed.ReviewState != nil || !pushed.At.Equal(now.Add(time.Minute)) || pushed.RestoredBranchID == nil ||
+					*pushed.RestoredBranchID != restoredID {
 					t.Errorf("a push = %+v", pushed)
 				}
 			}},

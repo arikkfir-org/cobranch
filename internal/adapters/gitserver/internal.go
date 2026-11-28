@@ -47,6 +47,7 @@ func (s *Server) InternalHandler() http.Handler {
 	mux.HandleFunc("GET "+gitinternal.ReposPath+"{id}/diff", s.internal("diff", s.readDiff))
 	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/merge", s.mergeHandler())
 	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/delete", s.deleteHandler())
+	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/restore", s.restoreHandler())
 	return mux
 }
 

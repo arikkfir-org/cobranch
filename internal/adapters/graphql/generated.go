@@ -81,18 +81,19 @@ type ComplexityRoot struct {
 	}
 
 	Activity struct {
-		Actor       func(childComplexity int) int
-		At          func(childComplexity int) int
-		Branch      func(childComplexity int) int
-		Commits     func(childComplexity int) int
-		Delivery    func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Kind        func(childComplexity int) int
-		MergedHeads func(childComplexity int) int
-		Refs        func(childComplexity int) int
-		Repository  func(childComplexity int) int
-		ReviewState func(childComplexity int) int
-		Sha         func(childComplexity int) int
+		Actor            func(childComplexity int) int
+		At               func(childComplexity int) int
+		Branch           func(childComplexity int) int
+		Commits          func(childComplexity int) int
+		Delivery         func(childComplexity int) int
+		ID               func(childComplexity int) int
+		Kind             func(childComplexity int) int
+		MergedHeads      func(childComplexity int) int
+		Refs             func(childComplexity int) int
+		Repository       func(childComplexity int) int
+		RestoredBranchID func(childComplexity int) int
+		ReviewState      func(childComplexity int) int
+		Sha              func(childComplexity int) int
 	}
 
 	ActivityDelivery struct {
@@ -901,6 +902,7 @@ type ComplexityRoot struct {
 		ResolveChatThread         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
 		ResolveConversationThread func(childComplexity int, scope ConversationScope, threadID string, resolved bool, expectedVersion *int) int
 		ResolveIssueChatThread    func(childComplexity int, organizationID string, number int, threadID string, resolved bool, expectedVersion *int) int
+		RestoreBranch             func(childComplexity int, repositoryID string, id string, name *string) int
 		ResumeEnvironment         func(childComplexity int, repositoryID string, environmentID string) int
 		RevokeAPIKeyRole          func(childComplexity int, organizationID string, id string, roleID string) int
 		RevokeAPIKeySecret        func(childComplexity int, organizationID string, id string, secretID string) int
@@ -1524,6 +1526,7 @@ type MutationResolver interface {
 	DeleteAnnotation(ctx context.Context, repositoryID string, sha string, name string, expectedVersion *int) (bool, error)
 	MergeBranch(ctx context.Context, repositoryID string, branch string, input *MergeInput) (*MergeResult, error)
 	ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (string, error)
+	RestoreBranch(ctx context.Context, repositoryID string, id string, name *string) (string, error)
 	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error)
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
 	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
@@ -1884,6 +1887,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Activity.Repository(childComplexity), true
+	case "Activity.restoredBranchID":
+		if e.ComplexityRoot.Activity.RestoredBranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Activity.RestoredBranchID(childComplexity), true
 	case "Activity.reviewState":
 		if e.ComplexityRoot.Activity.ReviewState == nil {
 			break
@@ -5785,6 +5794,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ResolveIssueChatThread(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
+	case "Mutation.restoreBranch":
+		if e.ComplexityRoot.Mutation.RestoreBranch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_restoreBranch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RestoreBranch(childComplexity, args["repositoryID"].(string), args["id"].(string), args["name"].(*string)), true
 	case "Mutation.resumeEnvironment":
 		if e.ComplexityRoot.Mutation.ResumeEnvironment == nil {
 			break
@@ -9876,6 +9896,8 @@ extend type Mutation {
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
   "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). It records the push on the Git server: an installation without one answers UNAVAILABLE."
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String): ID!
+  "Restores one of the repository's archived branches for the viewer as the same branch, live again, and answers the name it lives under once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has is refused (CONFLICT, branch.name_taken). Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of is refused (CONFLICT, branch.refused). It records the push on the Git server: an installation without one answers UNAVAILABLE."
+  restoreBranch(repositoryID: ID!, id: ID!, name: String): String!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
@@ -10325,6 +10347,8 @@ type Activity {
   commits: Int
   "The branches a merge brought into main, each at the head it brought."
   mergedHeads: [MergedHead!]
+  "The archived branch a push brought back to life, as the branch its ref names; null for a push that restored none."
+  restoredBranchID: ID
   "The commit a review is of, or a delivery delivered; none for a teardown."
   sha: String
   reviewState: ReviewState
@@ -12108,6 +12132,8 @@ func (ec *executionContext) childFields_Activity(ctx context.Context, field grap
 		return ec.fieldContext_Activity_commits(ctx, field)
 	case "mergedHeads":
 		return ec.fieldContext_Activity_mergedHeads(ctx, field)
+	case "restoredBranchID":
+		return ec.fieldContext_Activity_restoredBranchID(ctx, field)
 	case "sha":
 		return ec.fieldContext_Activity_sha(ctx, field)
 	case "reviewState":
@@ -16722,6 +16748,36 @@ func (ec *executionContext) field_Mutation_resolveIssueChatThread_args(ctx conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_restoreBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "name",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["name"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_resumeEnvironment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -19738,6 +19794,29 @@ func (ec *executionContext) fieldContext_Activity_mergedHeads(_ context.Context,
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Activity_restoredBranchID(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Activity_restoredBranchID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RestoredBranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Activity_restoredBranchID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Activity", field, false, false, "ID")
 }
 
 func (ec *executionContext) _Activity_sha(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
@@ -34347,6 +34426,50 @@ func (ec *executionContext) fieldContext_Mutation_archiveBranch(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_archiveBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_restoreBranch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_restoreBranch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RestoreBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["id"].(string), fc.Args["name"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_restoreBranch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_restoreBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -50553,6 +50676,11 @@ func (ec *executionContext) _Activity(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "restoredBranchID":
+			out.Values[i] = ec._Activity_restoredBranchID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "sha":
 			out.Values[i] = ec._Activity_sha(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -55601,6 +55729,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "archiveBranch":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_archiveBranch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "restoreBranch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_restoreBranch(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

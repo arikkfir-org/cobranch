@@ -1691,7 +1691,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
 }
 
-// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself.
+// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself. A push that restored an archived branch names it.
 type Activity struct {
 	// Actor Who did something, by its principal; a principal deleted since keeps only its ID.
 	Actor Actor     `json:"actor"`
@@ -1716,6 +1716,9 @@ type Activity struct {
 
 	// Repository The repository's slug.
 	Repository string `json:"repository"`
+
+	// RestoredBranchID The archived branch a push brought back to life, as the branch its ref names; left out for a push that restored none.
+	RestoredBranchID *openapi_types.UUID `json:"restoredBranchID,omitempty"`
 
 	// ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 	ReviewState *ReviewState `json:"reviewState,omitempty"`
@@ -4098,6 +4101,21 @@ type RepositoryUsage struct {
 	Slug         string             `json:"slug"`
 }
 
+// RestoreInput How to restore an archived branch.
+type RestoreInput struct {
+	// Name The name it lives under; left out, the name it was archived with.
+	Name *string `json:"name,omitempty"`
+}
+
+// RestoredBranch An archived branch brought back to life.
+type RestoredBranch struct {
+	// Id The branch's ID, which it had while archived and before.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name it lives under.
+	Name string `json:"name"`
+}
+
 // Review A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
 type Review struct {
 	// Body Its Markdown.
@@ -6263,6 +6281,9 @@ type PostArchivedChatMessageJSONRequestBody = ChatMessageInput
 // EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody defines body for EditArchivedChatMessage for application/merge-patch+json ContentType.
 type EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody = ChatMessagePatch
 
+// RestoreBranchJSONRequestBody defines body for RestoreBranch for application/json ContentType.
+type RestoreBranchJSONRequestBody = RestoreInput
+
 // CreateArtifactJSONRequestBody defines body for CreateArtifact for application/json ContentType.
 type CreateArtifactJSONRequestBody = NewArtifact
 
@@ -6754,6 +6775,9 @@ type ServerInterface interface {
 	// GetArchivedBranchDiffCounts How much the archived branch's diff changes, without its files: the files and lines it adds and removes, counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts)
 	GetArchivedBranchDiffCounts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchDiffCountsParams)
+	// RestoreBranch Restores the archived branch for the viewer as the same branch, live again, and answers once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of answers 409 branch.refused. It records the push on the Git server: an installation without one answers 503.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/restore)
+	RestoreBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArtifactsParams)
@@ -14328,6 +14352,50 @@ func (siw *ServerInterfaceWrapper) GetArchivedBranchDiffCounts(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreBranch operation middleware
+func (siw *ServerInterfaceWrapper) RestoreBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreBranch(w, r, org, repo, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListArtifacts operation middleware
 func (siw *ServerInterfaceWrapper) ListArtifacts(w http.ResponseWriter, r *http.Request) {
 
@@ -21249,6 +21317,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/deleted-branches/{branch}", wrapper.GetDeletedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches", wrapper.ListArchivedBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}", wrapper.GetArchivedBranch)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/restore", wrapper.RestoreBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff", wrapper.GetArchivedBranchDiff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts", wrapper.GetArchivedBranchDiffCounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries", wrapper.ListArchivedBranchDeliveries)
@@ -35803,6 +35872,142 @@ func (response GetArchivedBranchDiffCountsdefaultApplicationProblemPlusJSONRespo
 	return err
 }
 
+type RestoreBranchRequestObject struct {
+	Org  Org              `json:"org"`
+	Repo Repo             `json:"repo"`
+	Id   ArchivedBranchID `json:"id"`
+	Body *RestoreBranchJSONRequestBody
+}
+
+type RestoreBranchResponseObject interface {
+	VisitRestoreBranchResponse(w http.ResponseWriter) error
+}
+
+type RestoreBranch201ResponseHeaders struct {
+	Location string
+}
+
+type RestoreBranch201JSONResponse struct {
+	Body    RestoredBranch
+	Headers RestoreBranch201ResponseHeaders
+}
+
+func (response RestoreBranch201JSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreBranch400ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch401ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch401ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch403ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch403ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch404ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch404ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch409ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch409ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch503ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch503ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RestoreBranchdefaultApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListArtifactsRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -47926,6 +48131,9 @@ type StrictServerInterface interface {
 	// GetArchivedBranchDiffCounts How much the archived branch's diff changes, without its files: the files and lines it adds and removes, counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts)
 	GetArchivedBranchDiffCounts(ctx context.Context, request GetArchivedBranchDiffCountsRequestObject) (GetArchivedBranchDiffCountsResponseObject, error)
+	// RestoreBranch Restores the archived branch for the viewer as the same branch, live again, and answers once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of answers 409 branch.refused. It records the push on the Git server: an installation without one answers 503.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/restore)
+	RestoreBranch(ctx context.Context, request RestoreBranchRequestObject) (RestoreBranchResponseObject, error)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(ctx context.Context, request ListArtifactsRequestObject) (ListArtifactsResponseObject, error)
@@ -52350,6 +52558,44 @@ func (sh *strictHandler) GetArchivedBranchDiffCounts(w http.ResponseWriter, r *h
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetArchivedBranchDiffCountsResponseObject); ok {
 		if err := validResponse.VisitGetArchivedBranchDiffCountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreBranch operation middleware
+func (sh *strictHandler) RestoreBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID) {
+	var request RestoreBranchRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+
+	var body RestoreBranchJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreBranch(ctx, request.(RestoreBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreBranchResponseObject); ok {
+		if err := validResponse.VisitRestoreBranchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

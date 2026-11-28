@@ -196,7 +196,15 @@ archive:
 - **Under its own name, or another** when a live branch has taken the name: the Console asks for one, and the API
   answers 409 `branch.name_taken` until given one.
 - **Takes `repo.push`,** and `repo.bypass` for a name `/cobranch.yaml` protects, as creating that branch by a push does.
+  Without it, the push that restores is refused as that push would be: 409 `branch.refused`.
 - **A merged branch may be restored too;** it comes back Merged, or Empty, as a branch that was never archived would be.
+- **Recorded as a push over the API** (`POST …/archived-branches/{id}/restore`, GraphQL `restoreBranch`), which names the
+  branch it brings back. Event `branch.restored` names the branch's ID, the name it lives under, its head and the name it
+  was archived under; the push's activity says which archived branch it restored (`restoredBranchID`). A branch already
+  restored, or archived again at another head meanwhile, is refused (409 `branch.refused`).
+- **Its past runs and deliveries are found by name and time,** as an archived branch's are: those on its name since it
+  was created and before another branch took the name. Restored under another name, or after a namesake held its name,
+  it lists them incompletely until runs and environments name their branch by ID.
 
 ## In the Console
 
@@ -305,7 +313,7 @@ No new permission and no change to any role.
 | `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes. Beside the page, `archivedCount`: how many the repository has, whatever the filters keep, which the Branches tab's switch shows |
 | `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
-| `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
+| `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`, its ID and name; 409 `branch.name_taken`, or `branch.refused` for a push the restoring breaks a rule of |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
 | `GET …/commits/{sha}` | Gains `branch`: the branch that brought the commit, live or archived |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |

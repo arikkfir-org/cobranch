@@ -70,6 +70,16 @@ UPDATE branches SET archived_at = @at::timestamptz, updated_at = @at::timestampt
 WHERE repo_id = @repo_id AND name = @name AND archived_at IS NULL
 RETURNING id, head;
 
+-- RestoreBranch brings an archived branch back as the live branch of a name, at the head it was archived at: its row
+-- lives again, with nothing of its archiving, and without a status until the push's facts give it one. It answers the
+-- name it was archived under; no row for a branch that isn't archived at that head.
+-- name: RestoreBranch :one
+WITH archived AS (SELECT b.id, b.name FROM branches b WHERE b.id = @id AND b.repo_id = @repo_id AND b.head = @head AND b.archived_at IS NOT NULL FOR UPDATE)
+UPDATE branches b SET name = @name, archived_at = NULL, archived_by = NULL, archive_cause = NULL, archived_base = NULL,
+    updated_at = @at::timestamptz, status = NULL, checks = NULL, pending_push_id = NULL
+FROM archived WHERE b.id = archived.id
+RETURNING archived.name AS archived_name;
+
 -- NotifyPush wakes the push workers that listen, once the push's transaction commits.
 -- name: NotifyPush :exec
 SELECT pg_notify('cobranch_pushes', @push_id::text);

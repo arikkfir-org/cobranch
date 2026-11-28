@@ -119,15 +119,23 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	if err := recordFacts(ctx, q, orgID, push); err != nil {
 		return err
 	}
-	if err := orgEvent(ctx, q, &orgID, push.PusherID, "repo.pushed", push.RepoID, map[string]any{
-		"push": push.ID, "refs": updatesJSON(push.Updates), "commits": len(push.Commits),
-	}); err != nil {
+	if err := orgEvent(ctx, q, &orgID, push.PusherID, "repo.pushed", push.RepoID, pushedDetails(push)); err != nil {
 		return err
 	}
 	if err := q.NotifyPush(ctx, push.ID.String()); err != nil {
 		return fmt.Errorf("notifying the push workers: %w", err)
 	}
 	return nil
+}
+
+// pushedDetails are what event repo.pushed says of the push: its refs, how many commits it brought, and the archived
+// branch it restored, if any.
+func pushedDetails(push git.Push) map[string]any {
+	details := map[string]any{"push": push.ID, "refs": updatesJSON(push.Updates), "commits": len(push.Commits)}
+	if push.RestoredBranchID != uuid.Nil {
+		details["restoredBranchID"] = push.RestoredBranchID
+	}
+	return details
 }
 
 // checkRefs returns a *git.StaleError for the first ref the push would move from a value it no longer has, and
@@ -512,6 +520,8 @@ func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 	defaultTip string) error {
 	repoID := push.RepoID
 	switch {
+	case u.Old == git.ZeroSHA && push.RestoredBranchID != uuid.Nil:
+		return restoreBranch(ctx, q, orgID, push, name, u.New, at)
 	case u.Old == git.ZeroSHA:
 		id, err := uuid.NewV7()
 		if err != nil {
@@ -550,6 +560,23 @@ func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, pus
 	}
 	return orgEvent(ctx, q, &orgID, push.PusherID, "branch.archived", push.RepoID, map[string]any{
 		"push": push.ID, "branch": name, "branchID": archived.ID, "head": archived.Head, "cause": cause,
+	})
+}
+
+// restoreBranch brings the archived branch the push restores back as the live branch of name, at head, the head it
+// was archived at, and event branch.restored says so, with the name it was archived under
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Restoring"). A branch
+// that isn't archived at head any more refuses the push.
+func restoreBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name, head string, at time.Time) error {
+	archivedName, err := q.RestoreBranch(ctx, queries.RestoreBranchParams{Name: name, At: at, ID: push.RestoredBranchID, RepoID: push.RepoID, Head: head})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return &git.RefusedError{Message: "the branch is no longer archived at " + head}
+	}
+	if err != nil {
+		return fmt.Errorf("restoring branch %s as %s: %w", push.RestoredBranchID, name, err)
+	}
+	return orgEvent(ctx, q, &orgID, push.PusherID, "branch.restored", push.RepoID, map[string]any{
+		"push": push.ID, "branch": name, "branchID": push.RestoredBranchID, "head": head, "archivedName": archivedName,
 	})
 }
 

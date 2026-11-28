@@ -163,6 +163,21 @@ func (c *Client) ArchiveBranch(ctx context.Context, repoID uuid.UUID, req code.A
 	return nil
 }
 
+// RestoreBranch asks the Git server to record the restoring req asks for in the repository, on the viewer's token the
+// context carries (code.Objects).
+func (c *Client) RestoreBranch(ctx context.Context, repoID uuid.UUID, req code.RestoreRequest) error {
+	body, err := json.Marshal(RestoreRequestOf(req))
+	if err != nil {
+		return fmt.Errorf("asking the Git server for a restoring in repository %s: %w", repoID, err)
+	}
+	resp, err := c.do(ctx, http.MethodPost, repoID, opRestore, nil, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close() // a 204 has no body; nothing left to tell
+	return nil
+}
+
 // getJSON reads the answer of the internal call's read into out.
 func (c *Client) getJSON(ctx context.Context, repoID uuid.UUID, read string, query url.Values, out any) error {
 	resp, err := c.get(ctx, repoID, read, query)
@@ -189,8 +204,12 @@ func (c *Client) get(ctx context.Context, repoID uuid.UUID, read string, query u
 // opDelete is the internal call's archiving of a branch, whose refusals are *code.ArchiveError.
 const opDelete = "delete"
 
+// opRestore is the internal call's restoring of an archived branch, whose refusals are *code.RestoreError.
+const opRestore = "restore"
+
 // do asks the Git server for op of the repository, and returns its answer when it is 200 or 204; the domain's error
-// when it is a 404 with one of answers' codes, a 403, or a 409 of a merge or a deletion; or an error naming what it
+// when it is a 404 with one of answers' codes, a 403, or a 409 of a merge, a deletion or a restoring; or an error
+// naming what it
 // said. The request that asks names the call in its answer's Server-Timing, timed to the Git server's answer.
 func (c *Client) do(ctx context.Context, method string, repoID uuid.UUID, op string, query url.Values, body io.Reader) (*http.Response, error) {
 	defer telemetry.Time(ctx, TimingName)()
@@ -226,6 +245,8 @@ func (c *Client) do(ctx context.Context, method string, repoID uuid.UUID, op str
 		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, code.ErrBranchMoved)
 	case resp.StatusCode == http.StatusConflict && problem.Code != "" && op == opDelete:
 		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, &code.ArchiveError{Code: problem.Code, Message: problem.Message})
+	case resp.StatusCode == http.StatusConflict && problem.Code != "" && op == opRestore:
+		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, &code.RestoreError{Code: problem.Code, Message: problem.Message})
 	case resp.StatusCode == http.StatusConflict && problem.Code != "":
 		return nil, fmt.Errorf("asking for the %s in repository %s: %w", op, repoID, &code.MergeError{Code: problem.Code, Message: problem.Message})
 	}

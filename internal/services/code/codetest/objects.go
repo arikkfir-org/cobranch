@@ -33,6 +33,8 @@ type Objects struct {
 	Merges     []code.MergeRequest
 	Archivings []code.ArchiveRequest
 	OnArchive  func(req code.ArchiveRequest) error
+	Restorings []code.RestoreRequest
+	OnRestore  func(req code.RestoreRequest) error
 	Diffs      []code.DiffRequest
 	diffsMu    sync.Mutex // GraphQL resolves a query's fields at once, and two of them may ask for a diff
 	Earlier    bool       // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
@@ -369,5 +371,19 @@ func (o *Objects) ArchiveBranch(_ context.Context, _ uuid.UUID, req code.Archive
 		}
 	}
 	o.Archivings = append(o.Archivings, req)
+	return nil
+}
+
+// RestoreBranch records the restoring asked for.
+func (o *Objects) RestoreBranch(_ context.Context, _ uuid.UUID, req code.RestoreRequest) error {
+	if o.Fail != nil {
+		return o.Fail
+	}
+	if o.OnRestore != nil {
+		if err := o.OnRestore(req); err != nil {
+			return err
+		}
+	}
+	o.Restorings = append(o.Restorings, req)
 	return nil
 }
