@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the maintenance CronJob once on the throwaway cluster, after the tests pushed into Acme's website twice, so it
-# compacts the website's two packs (the install sets maintenance.compaction.packs to 2), and fails unless it did.
+# compacts the website's two packs (the install sets maintenance.compaction.minPacks to 2), and fails unless it did.
 set -eu
 ns=cobranch
 job=maintenance-ci

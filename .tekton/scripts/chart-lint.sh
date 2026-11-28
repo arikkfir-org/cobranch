@@ -28,7 +28,7 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=gs://cobranc
   --set-json 'delivery.inCluster.ingressFrom=[{"matchLabels":{"kubernetes.io/metadata.name":"gateway"}}]' \
   --set-json 'delivery.inCluster.rules=[{"apiGroups":["cert-manager.io"],"resources":["certificates"],"verbs":["*"]}]' \
   >"$out/routes.yaml"
-helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranch-objects --set blob.moveFrom=postgres:// \
+helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranch-objects --set blob.moveFromUrl=postgres:// \
   --set postgresql.enabled=false --set externalDatabase.existingSecret=cobranch-database \
   --set urls.console=https://cobranch.example.com --set urls.rest=https://cobranch.example.com/api \
   --set urls.graphql=https://cobranch.example.com/graphql --set urls.auth=https://cobranch.example.com/auth \
@@ -38,10 +38,10 @@ helm template cobranch "$chart" --namespace cobranch --set blob.url=s3://cobranc
   --set gitServer.ssh.hostKey.existingSecret=cobranch-ssh-host-key \
   --set 'auth.providers[0].id=my-idp' --set 'auth.providers[0].issuer=https://idp.example.com' \
   --set 'auth.providers[0].clientId=cobranch' --set 'auth.providers[0].clientSecret.secretName=cobranch-idp' \
-  --set 'auth.providers[0].clientSecret.key=secret' --set auth.signUp=domains --set 'auth.signUpDomains[0]=example.com' \
+  --set 'auth.providers[0].clientSecret.key=secret' --set auth.signUpPolicy=domains --set 'auth.signUpDomains[0]=example.com' \
   --set organizations.selfServe=false --set limits.organizationsPerUser=0 --set limits.repositoriesPerOrganization=500 \
   --set limits.gitDataPerOrganization=20Gi --set seed.enabled=true \
-  --set jobs.admissionPolicy=false --set jobs.quota.pods=10 --set-string 'jobs.namespaceLabels.example\.com/jobs=true' \
+  --set jobs.admissionPoliciesEnabled=false --set jobs.quota.pods=10 --set-string 'jobs.namespaceLabels.example\.com/jobs=true' \
   --set jobs.nodeSelector.pool=jobs --set-json 'jobs.tolerations=[{"key":"pool","value":"jobs","effect":"NoSchedule"}]' \
   --set-json 'jobs.egress.dns=[{"namespaceSelector":{},"podSelector":{"matchLabels":{"k8s-app":"kube-dns"}}}]' \
   --set agents.image=registry.example.com/agents:1.0 --set-json 'agents.resources={"requests":{"cpu":"1","memory":"2Gi"}}' \

@@ -388,7 +388,7 @@ The chart adds one workload and the Kubernetes access it needs.
 
 Cluster-scoped names start with the release’s namespace, so two installations of one release name never share them; the
 job namespaces name the controller’s role as their owner, so uninstalling deletes them; the servers mount a token for
-`jobs-logs`. `jobs.pods: false` renders none of it: the controller still delivers webhooks and assigns agents’ tasks;
+`jobs-logs`. `jobs.podsEnabled: false` renders none of it: the controller still delivers webhooks and assigns agents’ tasks;
 pods and scripts don’t run.
 
 | Object | What it allows |
@@ -403,15 +403,15 @@ pods and scripts don’t run.
 - **No cluster-wide reach beyond namespaces.** The controller reads and writes pods and Secrets only where it bound
   itself, and the admission policy keeps it from binding itself anywhere else. It needs Kubernetes 1.30 or later.
   Cluster-scoped objects carry the release's namespace in their names, so two installations of one release name never
-  share them; `jobs.admissionPolicy: false` leaves the holding to the cluster's own policies.
-- **`jobs.pods: false`** renders none of the RBAC and no policy, for an operator who can't grant it: the controller
+  share them; `jobs.admissionPoliciesEnabled: false` leaves the holding to the cluster's own policies.
+- **`jobs.podsEnabled: false`** renders none of the RBAC and no policy, for an operator who can't grant it: the controller
   still runs, without a Kubernetes token, delivers webhooks and assigns agents' tasks; pod and script runs fail with
   `this installation runs no pods`, and no server mounts a token.
 
 | Value | Default | What it sets |
 | --- | --- | --- |
 | `controller.replicas`, `resources`, placement | 2 | The controller workload |
-| `jobs.pods` | `true` | Whether runs execute pods at all |
+| `jobs.podsEnabled` | `true` | Whether runs execute pods at all |
 | `jobs.namespacePrefix` | `<namespace>-jobs-` | Job namespaces' names |
 | `jobs.namespaceLabels` | None | More labels on job namespaces, for the cluster's own policies |
 | `jobs.podSecurity` | `restricted` | The Pod Security level job namespaces enforce |
@@ -425,7 +425,7 @@ pods and scripts don’t run.
 | `jobs.timeout.default`, `max` | 1h, 24h | Runs' timeouts |
 | `jobs.logs.maxBytes`, `retention` | 10 MiB, `720h` (30 days) | The most of each container's log kept or read live; how long maintenance keeps them |
 | `jobs.webhooks.allowedCIDRs` | None | Private ranges a webhook may reach |
-| `jobs.admissionPolicy` | `true` | Whether the chart ships its admission policy |
+| `jobs.admissionPoliciesEnabled` | `true` | Whether the chart ships its admission policy |
 
 ## The Console and APIs
 
@@ -466,7 +466,7 @@ so they don’t. Every new row carries `org_id`.
 
 ![Six pull requests, each keeping main working](jobs/rollout.svg)
 
-Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs.pods: false`.
+Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs.podsEnabled: false`.
 
 - **Each pull request keeps `main` working** and is Part of [ENG-214](https://linear.app/arikkfir/issue/ENG-214); the
   sixth closes it. Runs queued by the first wait for the controller the fourth brings; nothing requires a job's
@@ -480,7 +480,7 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
   their cluster needs before the controller arrives: the values schema refuses keys the chart doesn't know.
 - **The fourth needs the operator's consent:** the chart starts installing cluster-scoped RBAC and an admission policy,
   and the controller runs pods and scripts, with the checkout, secrets and archived logs. An operator who can't grant
-  them sets `jobs.pods: false`.
+  them sets `jobs.podsEnabled: false`.
 - **The fifth brings the remaining triggers:** annotations, reviews, posted events, manual starts and schedules, and
   re-runs, through the APIs and the Console.
 - **The sixth** delivers webhooks and adds the logs API, with its `jobs-logs` role, and the archived logs' retention.
@@ -528,7 +528,7 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
 | Scripts run in Cobranch's own image by default, which carries Bash and Git | One image the installation already pulls, pinned to its version | Changed |
 | Runs reach the installation's REST, GraphQL and Git servers in the cluster, through an egress rule for those pods alone | Inside a cluster, its public URL may not resolve or may route through a gateway runs can't reach | Changed |
 | The LimitRange sets containers' defaults only; the quota bounds an organization | A maximum would refuse a job that declares more; the quota already caps the whole | Changed |
-| The controller binds itself per job namespace, held there by an admission policy the chart ships; `jobs.pods: false` turns pods off | The narrowest RBAC Kubernetes can express for namespaces made at run time | Proposed |
+| The controller binds itself per job namespace, held there by an admission policy the chart ships; `jobs.podsEnabled: false` turns pods off | The narrowest RBAC Kubernetes can express for namespaces made at run time | Proposed |
 | Job namespaces enforce Pod Security `restricted` by default | Least privilege by default; the operator may lower it | Proposed |
 | Job namespaces name the installation's controller ClusterRole as their owner | Uninstalling deletes them and their runs through Kubernetes's garbage collector; a cleanup the controller ran would never run once it is uninstalled | Changed |
 | A script is a pod of one container; the checkout is an init container; secrets come as environment variables | One way to run code; scripts need the code | Proposed |

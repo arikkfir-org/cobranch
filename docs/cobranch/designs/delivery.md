@@ -207,7 +207,7 @@ objects that still carry the environment’s label, and never a CRD.
   order, if they still carry the label and the UID it recorded. An apply that fails partway adds what it applied to the
   previous inventory and prunes nothing, so nothing it applied is forgotten. CRDs are never pruned: deleting one deletes
   every object of its kind in the cluster.
-- **Resync.** Every `delivery.resync` (10 minutes by default) the controller's schedule queues a resync of each
+- **Resync.** Every `delivery.resyncInterval` (10 minutes by default) the controller's schedule queues a resync of each
   environment no delivery works on, whose last delivery ended that long ago, unless it is paused or holds no revision. A
   resync applies the render of the environment's last delivery of a commit to succeed, which the controller's sweep
   always keeps, prunes against the inventory, and reads its health again, so a change made by hand is put back. It
@@ -262,7 +262,7 @@ one that times out fails, naming what remains.
 
 - **Queued with the change.** The push that deletes a branch queues a teardown of each of its environments, superseding
   what they had queued; `main`'s push that drops a target, or stops matching a branch, queues those of the environments
-  it no longer gives. The controller's schedule, every `delivery.resync`, queues one for any environment left without
+  it no longer gives. The controller's schedule, every `delivery.resyncInterval`, queues one for any environment left without
   its branch or its target, such as one made before teardowns, or one whose teardown failed.
 - **What it deletes:** every object of the inventory still carrying the environment's label and the UID it recorded, in
   reverse install order, and then the namespace if Cobranch created it, which carries the environment's label. It looks
@@ -425,7 +425,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 
 | Value | Default | What it sets |
 | --- | --- | --- |
-| `delivery.inCluster.enabled` | `false` | Whether targets without a `cluster` deliver into this installation's cluster; needs `jobs.pods` |
+| `delivery.inCluster.enabled` | `false` | Whether targets without a `cluster` deliver into this installation's cluster; needs `jobs.podsEnabled` |
 | `delivery.inCluster.podSecurity` | `restricted` | The Pod Security level environment namespaces enforce |
 | `delivery.inCluster.namespaceLabels` | None | More labels for environment namespaces |
 | `delivery.inCluster.ingressFrom` | None | Namespace selectors admitted into environment namespaces, such as the Gateway's |
@@ -433,10 +433,10 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.inCluster.rules` | None | More rules for the delivery role: the kinds of the cluster's CRDs renders may hold |
 | `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods |
 | `delivery.healthInterval` | 15s | How often a Progressing environment's health is read again |
-| `delivery.resync` | 10m | How often each environment no delivery works on is re-applied, or torn down once its branch or target is gone |
+| `delivery.resyncInterval` | 10m | How often each environment no delivery works on is re-applied, or torn down once its branch or target is gone |
 | `delivery.teardownTimeout` | 10m | How long a teardown waits for objects to go |
 | `delivery.clusters.allowedCIDRs` | None | Ranges of `jobs.egress.except` where other clusters' API servers may be all the same |
-| `delivery.renders.keep` | 10 per environment | Renders kept; the controller deletes older ones, but those of deliveries still working and the environment's last to succeed |
+| `delivery.renders.maxKept` | 10 per environment | Renders kept; the controller deletes older ones, but those of deliveries still working and the environment's last to succeed |
 
 ## Data model
 

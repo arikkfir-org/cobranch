@@ -127,7 +127,7 @@ spec:
           # Its history through every parent, which the Git server walks, holds the commit.
           wget -qO- --header "Cookie: $cookie" "$rest/v1/orgs/acme/repos/website/commits?parents=all" | tee /dev/stderr \
             | grep -q "\"sha\":\"$(git -C website rev-parse HEAD)\""
-          {{- if .Values.jobs.pods }}
+          {{- if .Values.jobs.podsEnabled }}
           # A job the website's /cobranch.yaml declares runs on the next push, as a script in Acme's job namespace: it
           # finds its commit checked out, and reads the repository through the REST API with its run's token.
           cat >website/cobranch.yaml <<'YAML'

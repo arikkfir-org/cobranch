@@ -207,7 +207,7 @@ func withRunLogs(ctx context.Context, svc *code.Service, cfg config.RunLogs, poo
 		return nil, fmt.Errorf("opening the object store: %w", err)
 	}
 	closeBucket := func() { _ = bucket.Close() } // the servers only read it: nothing to flush
-	if !cfg.JobsPods {
+	if !cfg.JobsPodsEnabled {
 		svc.WithRunLogs(blob.Logs{Bucket: bucket}, nil, int64(cfg.JobsLogsMaxBytes))
 		return closeBucket, nil
 	}

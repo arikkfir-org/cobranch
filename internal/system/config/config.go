@@ -109,7 +109,7 @@ type RunLogs struct {
 	BlobURL string `envconfig:"BLOB_URL"`
 	// JobsPods is whether runs execute pods, whose logs the servers then read from the cluster they run in, in the job
 	// namespaces JobsNamespacePrefix starts; JobsLogsMaxBytes is the most of each container's log they read.
-	JobsPods            bool   `envconfig:"JOBS_PODS"`
+	JobsPodsEnabled     bool   `envconfig:"JOBS_PODS_ENABLED"`
 	JobsNamespacePrefix string `envconfig:"JOBS_NAMESPACE_PREFIX"`
 	JobsLogsMaxBytes    Size   `envconfig:"JOBS_LOGS_MAX_BYTES" default:"10Mi"`
 }
@@ -140,7 +140,7 @@ func (l Limits) check() error {
 // the database.
 type SignUpSettings struct {
 	// SignUp is the sign-up policy: anyone, domains or invited; empty, the Back-office's.
-	SignUp string `envconfig:"AUTH_SIGN_UP"`
+	SignUpPolicy string `envconfig:"AUTH_SIGN_UP_POLICY"`
 	// SignUpDomains are the email domains the domains policy admits.
 	SignUpDomains []string `envconfig:"AUTH_SIGN_UP_DOMAINS"`
 	// SelfServe grants every new user Installation user, which creates organizations; unset, the Back-office's.
@@ -275,12 +275,12 @@ type Maintenance struct {
 	// BlobURL names the object store, as the Git server's.
 	BlobURL string `envconfig:"BLOB_URL"`
 	// BlobMoveFrom names the store objects move from, as the Git server's; maintenance copies it over each run.
-	BlobMoveFrom string `envconfig:"BLOB_MOVE_FROM"`
+	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
 	// GitDataDir holds the throwaway repositories it compacts in.
 	GitDataDir string `envconfig:"GIT_DATA_DIR" default:"/var/lib/cobranch/git"`
 	// CompactAt is how many active packs make a repository due for compaction, 2 or more; 0, unset, leaves every pack
 	// alone, as in an installation whose Git servers each keep their packs on a disk of their own.
-	CompactAt int `envconfig:"GIT_COMPACT_AT"`
+	CompactMinPacks int `envconfig:"GIT_COMPACT_MIN_PACKS"`
 	// LogsRetention is how long the store keeps runs' logs after the controller archived them; 0, unset, keeps them.
 	LogsRetention time.Duration `envconfig:"JOBS_LOGS_RETENTION"`
 }
@@ -291,8 +291,8 @@ func LoadMaintenance() (Maintenance, error) {
 	if err := envconfig.Process(Prefix, &c); err != nil {
 		return Maintenance{}, fmt.Errorf("reading the maintenance job's configuration from the COBRANCH_ variables: %w", err)
 	}
-	if c.CompactAt != 0 && c.CompactAt < 2 {
-		return Maintenance{}, fmt.Errorf("COBRANCH_GIT_COMPACT_AT is %d: compacting takes 2 packs or more", c.CompactAt)
+	if c.CompactMinPacks != 0 && c.CompactMinPacks < 2 {
+		return Maintenance{}, fmt.Errorf("COBRANCH_GIT_COMPACT_MIN_PACKS is %d: compacting takes 2 packs or more", c.CompactMinPacks)
 	}
 	if c.LogsRetention < 0 {
 		return Maintenance{}, fmt.Errorf("COBRANCH_JOBS_LOGS_RETENTION is %s: a retention is 0, to keep the logs, or more", c.LogsRetention)
@@ -310,7 +310,7 @@ type GitServer struct {
 	BlobURL string `envconfig:"BLOB_URL"`
 	// BlobMoveFrom names the store objects move from, in BlobURL's terms, while an installation moves them to BlobURL's;
 	// empty when nothing moves. Reads fall back to it, and deletes reach it too.
-	BlobMoveFrom string `envconfig:"BLOB_MOVE_FROM"`
+	BlobMoveFromURL string `envconfig:"BLOB_MOVE_FROM_URL"`
 	// DataDir holds the pack cache and the throwaway repositories, on one filesystem.
 	DataDir string `envconfig:"GIT_DATA_DIR" default:"/var/lib/cobranch/git"`
 	// CacheSize is how much of the bucket's packs the pod keeps, such as 10Gi.
@@ -385,7 +385,7 @@ type Agent struct {
 	REST URL `envconfig:"REST_URL"`
 	// Git is the Git server's URL as the pod reaches it, which the harness clones the task's repository from; empty
 	// when the installation gives its agents none, when it clones nothing.
-	Git string `envconfig:"GIT_URL"`
+	GitURL string `envconfig:"GIT_URL"`
 	// TokenFile holds the task's token, which the controller renews in place.
 	TokenFile string `envconfig:"TOKEN_FILE"`
 	// ModelProvider and Model name the agent's model, and ModelKeyFile holds its provider's API key, which a proxy at

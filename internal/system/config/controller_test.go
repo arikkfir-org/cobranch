@@ -11,7 +11,7 @@ import (
 // controllerEnv is what the chart renders for a controller, with changes; an empty value unsets its variable.
 func controllerEnv(changes map[string]string) map[string]string {
 	env := map[string]string{"COBRANCH_JOBS_SCRIPT_IMAGE": "cobranch:v1", "COBRANCH_JOBS_CHECKOUT_IMAGE": "cobranch:v1",
-		"COBRANCH_JOBS_NAMESPACE_PREFIX": "cobranch-jobs-", "COBRANCH_JOBS_INSTALLATION": "cobranch-cobranch", "COBRANCH_JOBS_HOME": "cobranch",
+		"COBRANCH_JOBS_NAMESPACE_PREFIX": "cobranch-jobs-", "COBRANCH_JOBS_INSTALLATION": "cobranch-cobranch", "COBRANCH_JOBS_RELEASE_NAMESPACE": "cobranch",
 		"COBRANCH_JOBS_SERVICE_ACCOUNT": "cobranch-controller", "COBRANCH_JOBS_RELEASE": "cobranch", "COBRANCH_JOBS_RUNNER_ROLE": "cobranch-cobranch-jobs-runner",
 		"COBRANCH_JOBS_OWNER_ROLE": "cobranch-cobranch-controller"}
 	maps.Copy(env, changes)
@@ -30,13 +30,13 @@ type controllerCase struct {
 func TestLoadController(t *testing.T) {
 	checkControllers(t, []controllerCase{
 		{name: "defaults", env: controllerEnv(nil), check: func(c Controller) bool {
-			return c.PollInterval == 5*time.Second && c.SweepInterval == 5*time.Minute && c.Pods && c.Lease == 2*time.Minute &&
+			return c.PollInterval == 5*time.Second && c.SweepInterval == 5*time.Minute && c.PodsEnabled && c.Lease == 2*time.Minute &&
 				c.Timeout == time.Hour && c.MaxTimeout == 24*time.Hour && c.LogsMaxBytes == 10<<20 && c.PodSecurity == "restricted" &&
 				c.Quota.Value == nil && c.Affinity.Value == nil && c.OwnerRole == "cobranch-cobranch-controller" && c.Agents.Image == "cobranch:v1" &&
-				c.Agents.Timeout == 24*time.Hour && c.Agents.Idle == 30*time.Minute && c.Agents.MaxTurns == 200 && c.Agents.ShellTimeout == 10*time.Minute &&
+				c.Agents.Timeout == 24*time.Hour && c.Agents.IdleTimeout == 30*time.Minute && c.Agents.MaxTurns == 200 && c.Agents.ShellTimeout == 10*time.Minute &&
 				c.Agents.MaxTokens == 8192 && c.Agents.Resources.Value.Limits == nil && !c.InCluster &&
 				c.RenderTimeout == 10*time.Minute && c.HealthInterval == 15*time.Second && c.DeliveryPodSecurity == "restricted" &&
-				c.RendersKeep == 10 && c.Resync == 10*time.Minute && c.TeardownTimeout == 10*time.Minute && len(c.ClustersAllowedCIDRs) == 0
+				c.MaxKeptRenders == 10 && c.ResyncInterval == 10*time.Minute && c.TeardownTimeout == 10*time.Minute && len(c.ClustersAllowedCIDRs) == 0
 		}},
 		{name: "the chart's maps and lists", env: controllerEnv(map[string]string{
 			"COBRANCH_JOBS_NAMESPACE_LABELS": `{"example.com/team":"ci"}`, "COBRANCH_JOBS_EGRESS_EXCEPT": "10.0.0.0/8,fc00::/7",
@@ -61,13 +61,13 @@ func TestLoadController(t *testing.T) {
 func TestLoadControllerAgents(t *testing.T) {
 	checkControllers(t, []controllerCase{
 		{name: "agents' own", env: controllerEnv(map[string]string{"COBRANCH_AGENTS_IMAGE": "tools:v2", "COBRANCH_AGENTS_TIMEOUT": "2h",
-			"COBRANCH_AGENTS_IDLE": "5m", "COBRANCH_AGENTS_MAX_TURNS": "50", "COBRANCH_AGENTS_RESOURCES": `{"limits":{"memory":"4Gi"}}`}),
+			"COBRANCH_AGENTS_IDLE_TIMEOUT": "5m", "COBRANCH_AGENTS_MAX_TURNS": "50", "COBRANCH_AGENTS_RESOURCES": `{"limits":{"memory":"4Gi"}}`}),
 			check: func(c Controller) bool {
-				return c.Agents.Image == "tools:v2" && c.Agents.Timeout == 2*time.Hour && c.Agents.Idle == 5*time.Minute && c.Agents.MaxTurns == 50 &&
+				return c.Agents.Image == "tools:v2" && c.Agents.Timeout == 2*time.Hour && c.Agents.IdleTimeout == 5*time.Minute && c.Agents.MaxTurns == 50 &&
 					c.Agents.Resources.Value.Limits.Memory().String() == "4Gi"
 			}},
 		{name: "no turns", env: controllerEnv(map[string]string{"COBRANCH_AGENTS_MAX_TURNS": "0"}), wantErr: "COBRANCH_AGENTS_MAX_TURNS"},
-		{name: "no idle time", env: controllerEnv(map[string]string{"COBRANCH_AGENTS_IDLE": "0s"}), wantErr: "COBRANCH_AGENTS_IDLE"},
+		{name: "no idle time", env: controllerEnv(map[string]string{"COBRANCH_AGENTS_IDLE_TIMEOUT": "0s"}), wantErr: "COBRANCH_AGENTS_IDLE_TIMEOUT"},
 		{name: "a provider's gateway", env: controllerEnv(map[string]string{"COBRANCH_AGENTS_PROVIDER_URLS": `{"anthropic":"https://gateway.example.com/anthropic"}`}),
 			check: func(c Controller) bool {
 				return c.Agents.ProviderURLs.Value["anthropic"] == "https://gateway.example.com/anthropic"
@@ -93,14 +93,14 @@ func TestLoadControllerDelivery(t *testing.T) {
 		{name: "delivery into this cluster without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER": "true"}),
 			wantErr: "COBRANCH_DELIVERY_ACCOUNT"},
 		{name: "no render timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "0s"}), wantErr: "must be positive"},
-		{name: "other clusters", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RESYNC": "1h", "COBRANCH_DELIVERY_TEARDOWN_TIMEOUT": "30m",
+		{name: "other clusters", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RESYNC_INTERVAL": "1h", "COBRANCH_DELIVERY_TEARDOWN_TIMEOUT": "30m",
 			"COBRANCH_DELIVERY_CLUSTERS_ALLOWED_CIDRS": "10.20.0.0/16,fd00:20::/64"}),
 			check: func(c Controller) bool {
-				return c.Resync == time.Hour && c.TeardownTimeout == 30*time.Minute && slices.Equal(c.ClustersAllowedCIDRs, []string{"10.20.0.0/16", "fd00:20::/64"})
+				return c.ResyncInterval == time.Hour && c.TeardownTimeout == 30*time.Minute && slices.Equal(c.ClustersAllowedCIDRs, []string{"10.20.0.0/16", "fd00:20::/64"})
 			}},
-		{name: "no resync", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RESYNC": "0s"}), wantErr: "COBRANCH_DELIVERY_RESYNC"},
+		{name: "no resync", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RESYNC_INTERVAL": "0s"}), wantErr: "COBRANCH_DELIVERY_RESYNC_INTERVAL"},
 		{name: "no teardown timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT": "-1m"}), wantErr: "COBRANCH_DELIVERY_TEARDOWN_TIMEOUT"},
-		{name: "no renders kept", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDERS_KEEP": "0"}), wantErr: "COBRANCH_DELIVERY_RENDERS_KEEP"},
+		{name: "no renders kept", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDERS_MAX_KEPT": "0"}), wantErr: "COBRANCH_DELIVERY_RENDERS_MAX_KEPT"},
 	})
 }
 

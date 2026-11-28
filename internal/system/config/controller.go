@@ -58,7 +58,7 @@ type Agents struct {
 	// Timeout is the longest a task may run.
 	Timeout time.Duration `envconfig:"TIMEOUT" default:"24h"`
 	// Idle is how long a task that waits for an answer keeps its pod.
-	Idle time.Duration `envconfig:"IDLE" default:"30m"`
+	IdleTimeout time.Duration `envconfig:"IDLE_TIMEOUT" default:"30m"`
 	// MaxTurns, ShellTimeout and MaxTokens bound the harness: its model's turns, a shell command, and a turn's tokens.
 	MaxTurns     int           `envconfig:"MAX_TURNS" default:"200"`
 	ShellTimeout time.Duration `envconfig:"SHELL_TIMEOUT" default:"10m"`
@@ -95,10 +95,10 @@ type Delivery struct {
 	// HealthInterval is how often a Progressing environment's health is read again.
 	HealthInterval time.Duration `envconfig:"DELIVERY_HEALTH_INTERVAL" default:"15s"`
 	// RendersKeep is how many renders each environment keeps; the controller's sweep deletes older ones.
-	RendersKeep int `envconfig:"DELIVERY_RENDERS_KEEP" default:"10"`
+	MaxKeptRenders int `envconfig:"DELIVERY_RENDERS_MAX_KEPT" default:"10"`
 	// Resync is how often each environment's last render is applied again; TeardownTimeout how long a teardown waits
 	// for what it deleted to go.
-	Resync          time.Duration `envconfig:"DELIVERY_RESYNC" default:"10m"`
+	ResyncInterval  time.Duration `envconfig:"DELIVERY_RESYNC_INTERVAL" default:"10m"`
 	TeardownTimeout time.Duration `envconfig:"DELIVERY_TEARDOWN_TIMEOUT" default:"10m"`
 	// ClustersAllowedCIDRs are ranges of the jobs' EgressExcept where other clusters' API servers may be all the same:
 	// private clusters'.
@@ -108,7 +108,7 @@ type Delivery struct {
 // Jobs are the installation's settings for runs, from the chart's jobs values.
 type Jobs struct {
 	// Pods is whether runs execute pods at all.
-	Pods bool `envconfig:"JOBS_PODS" default:"true"`
+	PodsEnabled bool `envconfig:"JOBS_PODS_ENABLED" default:"true"`
 	// Lease is how long a claim holds a queued run; RoomRetry how long a run the quota refused waits.
 	Lease     time.Duration `envconfig:"JOBS_LEASE" default:"2m"`
 	RoomRetry time.Duration `envconfig:"JOBS_ROOM_RETRY" default:"30s"`
@@ -116,7 +116,7 @@ type Jobs struct {
 	Timeout    time.Duration `envconfig:"JOBS_TIMEOUT" default:"1h"`
 	MaxTimeout time.Duration `envconfig:"JOBS_MAX_TIMEOUT" default:"24h"`
 	// Vanished is how long a running run may show no pod before it fails.
-	Vanished time.Duration `envconfig:"JOBS_VANISHED" default:"1m"`
+	VanishGrace time.Duration `envconfig:"JOBS_VANISH_GRACE" default:"1m"`
 	// ScriptImage runs a script whose job names no image; CheckoutImage, Cobranch's own, checks a run's commit out.
 	ScriptImage   string `envconfig:"JOBS_SCRIPT_IMAGE" required:"true"`
 	CheckoutImage string `envconfig:"JOBS_CHECKOUT_IMAGE" required:"true"`
@@ -141,11 +141,11 @@ type Namespaces struct {
 	// Home is the installation's namespace, ServiceAccount the controller's there, Release the chart's release, whose
 	// servers runs may reach, RunnerRole the ClusterRole the controller binds itself to in each namespace, and
 	// OwnerRole its own ClusterRole, which owns them.
-	Home           string `envconfig:"JOBS_HOME" required:"true"`
-	ServiceAccount string `envconfig:"JOBS_SERVICE_ACCOUNT" required:"true"`
-	Release        string `envconfig:"JOBS_RELEASE" required:"true"`
-	RunnerRole     string `envconfig:"JOBS_RUNNER_ROLE" required:"true"`
-	OwnerRole      string `envconfig:"JOBS_OWNER_ROLE" required:"true"`
+	ReleaseNamespace string `envconfig:"JOBS_RELEASE_NAMESPACE" required:"true"`
+	ServiceAccount   string `envconfig:"JOBS_SERVICE_ACCOUNT" required:"true"`
+	Release          string `envconfig:"JOBS_RELEASE" required:"true"`
+	RunnerRole       string `envconfig:"JOBS_RUNNER_ROLE" required:"true"`
+	OwnerRole        string `envconfig:"JOBS_OWNER_ROLE" required:"true"`
 	// LogsRole is the ClusterRole it binds the servers' ServiceAccount, LogsReader, to in each namespace, so that the
 	// REST and GraphQL servers read the runs' logs; none without it.
 	LogsRole   string `envconfig:"JOBS_LOGS_ROLE"`
@@ -179,13 +179,13 @@ func LoadController() (Controller, error) {
 		return Controller{}, fmt.Errorf("COBRANCH_JOBS_TIMEOUT is %s and COBRANCH_JOBS_MAX_TIMEOUT %s: a run's default must be positive and within the most", c.Timeout, c.MaxTimeout)
 	case c.LogsMaxBytes <= 0:
 		return Controller{}, errors.New("COBRANCH_JOBS_LOGS_MAX_BYTES must be positive")
-	case c.Agents.Timeout <= 0 || c.Agents.Idle <= 0 || c.Agents.MaxTurns <= 0 || c.Agents.ShellTimeout <= 0 || c.Agents.MaxTokens <= 0:
-		return Controller{}, errors.New("COBRANCH_AGENTS_TIMEOUT, COBRANCH_AGENTS_IDLE, COBRANCH_AGENTS_MAX_TURNS, COBRANCH_AGENTS_SHELL_TIMEOUT and COBRANCH_AGENTS_MODEL_MAX_TOKENS must be positive")
-	case c.RenderTimeout <= 0 || c.HealthInterval <= 0 || c.Resync <= 0 || c.TeardownTimeout <= 0:
-		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDER_TIMEOUT, COBRANCH_DELIVERY_HEALTH_INTERVAL, COBRANCH_DELIVERY_RESYNC and " +
+	case c.Agents.Timeout <= 0 || c.Agents.IdleTimeout <= 0 || c.Agents.MaxTurns <= 0 || c.Agents.ShellTimeout <= 0 || c.Agents.MaxTokens <= 0:
+		return Controller{}, errors.New("COBRANCH_AGENTS_TIMEOUT, COBRANCH_AGENTS_IDLE_TIMEOUT, COBRANCH_AGENTS_MAX_TURNS, COBRANCH_AGENTS_SHELL_TIMEOUT and COBRANCH_AGENTS_MODEL_MAX_TOKENS must be positive")
+	case c.RenderTimeout <= 0 || c.HealthInterval <= 0 || c.ResyncInterval <= 0 || c.TeardownTimeout <= 0:
+		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDER_TIMEOUT, COBRANCH_DELIVERY_HEALTH_INTERVAL, COBRANCH_DELIVERY_RESYNC_INTERVAL and " +
 			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT must be positive")
-	case c.RendersKeep < 1:
-		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDERS_KEEP must be positive: an environment keeps the render it delivered")
+	case c.MaxKeptRenders < 1:
+		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDERS_MAX_KEPT must be positive: an environment keeps the render it delivered")
 	case c.InCluster && (c.Account == "" || c.DeliveryRole == "" || c.FenceRole == ""):
 		return Controller{}, errors.New("delivering into this installation's cluster needs COBRANCH_DELIVERY_ACCOUNT, COBRANCH_DELIVERY_ROLE and COBRANCH_DELIVERY_FENCE_ROLE")
 	}

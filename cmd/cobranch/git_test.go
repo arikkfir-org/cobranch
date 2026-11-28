@@ -137,10 +137,10 @@ func TestWorkloadsStopWhenTheyCantServe(t *testing.T) {
 			env:     map[string]string{"COBRANCH_HTTP_ADDR": freeAddr(t), "COBRANCH_GIT_SSH_ADDR": freeAddr(t), "COBRANCH_GIT_SSH_HOST_KEY": "nope"},
 			wantErr: "reading COBRANCH_GIT_SSH_HOST_KEY"},
 		{name: "a Git server moving its store to itself", run: runGitServer,
-			env:     map[string]string{"COBRANCH_HTTP_ADDR": freeAddr(t), "COBRANCH_BLOB_URL": "", "COBRANCH_BLOB_MOVE_FROM": "postgres://"},
+			env:     map[string]string{"COBRANCH_HTTP_ADDR": freeAddr(t), "COBRANCH_BLOB_URL": "", "COBRANCH_BLOB_MOVE_FROM_URL": "postgres://"},
 			wantErr: "objects can't move from the database to itself"},
 		{name: "maintenance moving its store to itself", run: runMaintenance,
-			env:     map[string]string{"COBRANCH_BLOB_URL": "postgres://", "COBRANCH_BLOB_MOVE_FROM": "postgres://"},
+			env:     map[string]string{"COBRANCH_BLOB_URL": "postgres://", "COBRANCH_BLOB_MOVE_FROM_URL": "postgres://"},
 			wantErr: "objects can't move from the database to itself"},
 	}
 	for _, tt := range tests {
@@ -191,7 +191,7 @@ func TestRunMaintenanceMoves(t *testing.T) {
 	if err := old.WriteAll(ctx, "git/repo/upload/pack-1.pack", []byte("PACK"), nil); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("COBRANCH_BLOB_MOVE_FROM", "file://"+dir)
+	t.Setenv("COBRANCH_BLOB_MOVE_FROM_URL", "file://"+dir)
 	t.Setenv("COBRANCH_GIT_DATA_DIR", t.TempDir())
 	if err := runMaintenance(ctx, io.Discard); err != nil {
 		t.Fatalf("runMaintenance() = %v", err)

@@ -70,7 +70,7 @@ every render makes a new one.
 {{- end }}
 {{- end }}
 {{- end }}
-{{- if .Values.jobs.pods }}
+{{- if .Values.jobs.podsEnabled }}
 
 The controller runs jobs' pods and scripts in a namespace per organization, named {{ include "cobranch.jobsPrefix" . }}<organization ID>.
 Their NetworkPolicies isolate runs only where your network plugin enforces NetworkPolicies: on a cluster whose plugin

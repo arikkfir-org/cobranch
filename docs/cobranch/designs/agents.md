@@ -243,7 +243,7 @@ Running meanwhile.
 | --- | --- |
 | Queued | Assigned; waiting for the controller, or for room in the namespace's quota |
 | Running | Its pod started; the harness works |
-| Waiting | The agent asked a question in its thread and waits for an answer; its pod stops after `agents.idle`, and the next message someone else posts in the thread starts its next pod |
+| Waiting | The agent asked a question in its thread and waits for an answer; its pod stops after `agents.idleTimeout`, and the next message someone else posts in the thread starts its next pod |
 | Succeeded | The agent finished, with its summary |
 | Failed | The agent gave up, the model refused or failed past its retries, the task ran past its timeout or [reached its cap](#spend-and-caps), its pod failed three times, or it could not start: no model, a secret it may not read, an installation that runs no pods |
 | Cancelled | Its assigner or an admin cancelled it, or its assigner left the organization |
@@ -295,7 +295,7 @@ Every arrow into REST / GraphQL or Git carries the task token, so each is checke
   death fails the task, whichever pod it is, naming how it died. A task past `agents.timeout` fails, and its pod goes.
   The sweep, every five minutes, removes the pods of tasks that ended, which their harness left once Cobranch refused
   their token.
-- **A waiting task's pod stops.** A task that has waited `agents.idle` for an answer, 30 minutes unless the operator
+- **A waiting task's pod stops.** A task that has waited `agents.idleTimeout` for an answer, 30 minutes unless the operator
   says otherwise, loses its pod, and `agent_task_pods.stopped_at` records it. Once someone else posts in the task's
   thread, the controller starts its next pod with a fresh token, and its harness runs the `ask` call again and finds the
   answer; the quota may keep it waiting for room, as it does a run. A stop isn't a death: it counts towards none of the
@@ -461,13 +461,13 @@ namespaces come with [jobs](jobs.md#the-chart).
 | `agents.image` | Cobranch's image, at the chart's version | The image the harness runs in, with the agents' tools, for an agent that names none |
 | `agents.resources` | `jobs.resources` | The harness's requests and memory limit |
 | `agents.timeout` | 24h | A task's longest life |
-| `agents.idle` | 30m | How long a waiting task keeps its pod |
+| `agents.idleTimeout` | 30m | How long a waiting task keeps its pod |
 | `agents.maxTurns` | 200 | A task's most model turns |
 | `agents.shellTimeout` | 10m | The longest one shell command runs |
 | `agents.maxTokens` | 8192 | The most tokens of one turn's answer |
 | `agents.providerURLs` | None | Where the model proxy sends a provider's requests instead of its own address, by provider |
 
-An installation with `jobs.pods: false` runs no agent pods: tasks fail with `this installation runs no pods`, and chats
+An installation with `jobs.podsEnabled: false` runs no agent pods: tasks fail with `this installation runs no pods`, and chats
 work as ever.
 
 ## The Console and APIs
@@ -571,7 +571,7 @@ land.
 | `org.principals.manage` picks an agent's model and secrets; Cobranch doesn't validate model names | An admin picks the model; new models work at once | Agreed |
 | A task's permissions are the agent's intersected with the assigner's, checked at every call | The assigner cap; revocation applies at once | Agreed |
 | A task receives the agent's secrets whoever assigned it | The principals design | Agreed |
-| One pod per task, kept while the task lives, stopped when it waits past `agents.idle` | Tasks never share a workspace across assigners; resuming already exists | Agreed |
+| One pod per task, kept while the task lives, stopped when it waits past `agents.idleTimeout` | Tasks never share a workspace across assigners; resuming already exists | Agreed |
 | A stopped task stays Waiting, and the next message someone else posts in its thread starts its next pod, which isn't counted as a death | The task never left its question; a reply wakes it at once, and stops don't count towards its four deaths | Proposed |
 | Asking is one tool call that waits, its question named by its key, rather than a turn that ends and an input that comes later | The transcript stays one conversation; a pod that starts again runs the call again and finds the answer | Proposed |
 | Agent tasks are the controller's queue beside runs, in the same namespaces, through the same secrets call | One runtime for jobs and agents | Proposed |

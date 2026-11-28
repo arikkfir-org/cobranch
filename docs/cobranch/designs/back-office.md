@@ -162,7 +162,7 @@ organizations. Lifetimes and mail come with later slices.
 - **The values lock what they set.** **Proposed:** a setting the chart's values give stays the values', shown read-only
   in the Back-office with a note saying so; one they leave unset is the Back-office's, kept in PostgreSQL. An operator
   who keeps the whole installation in Git sets every value and loses nothing.
-- **The defaults leave the chart.** `auth.signUp` and `organizations.selfServe` lose their defaults in the values, so an
+- **The defaults leave the chart.** `auth.signUpPolicy` and `organizations.selfServe` lose their defaults in the values, so an
   installation that never set them gets the Back-office's, with the same defaults: anyone signs up, and creates
   organizations.
 - **The Auth server reads them at each sign-up,** so a change applies to the next one with no restart. A change is
@@ -218,7 +218,7 @@ components: tables, forms, status badges and the one-time dialog for a new secre
 | `urls.backOffice` | None | The Back-office's public URL: the Admin server's CORS, the Auth server's returns, the cookie |
 | `images.backOffice` | Cobranch's | The Back-office's image, at the chart's version |
 | `adminServer`, `backOffice` | 1 replica each | The chart: resources and placement, like every workload's |
-| `auth.signUp`, `auth.signUpDomains` | None now | The Auth server, and the Admin server, which shows them locked; set, they lock the Back-office's settings |
+| `auth.signUpPolicy`, `auth.signUpDomains` | None now | The Auth server, and the Admin server, which shows them locked; set, they lock the Back-office's settings |
 | `organizations.selfServe` | None now | The Auth server, and the Admin server, which shows it locked; set, it locks the Back-office's |
 | `auth.providers` | None | The Auth server, and the Admin server, which lists them read-only |
 | `secretsKey.existingSecret`, `secretsKey.secretKey` | None: generated; `key` | The Admin and Auth servers: the key that encrypts providers' client secrets |

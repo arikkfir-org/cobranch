@@ -83,14 +83,14 @@ func TestRunAuthServerConfiguration(t *testing.T) {
 		wantErr string
 	}{
 		{name: "no URLs", env: map[string]string{}, wantErr: "COBRANCH_CONSOLE_URL and COBRANCH_AUTH_URL"},
-		{name: "a bad policy", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_AUTH_SIGN_UP": "everyone"}, wantErr: "not a sign-up policy"},
+		{name: "a bad policy", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_AUTH_SIGN_UP_POLICY": "everyone"}, wantErr: "not a sign-up policy"},
 		{name: "an unknown preset", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_AUTH_PROVIDERS": `[{"id":"x","preset":"nope","clientId":"c"}]`, "COBRANCH_AUTH_CLIENT_SECRET_X": "s"}, wantErr: "no preset"},
 		{name: "a short secrets key", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://cobranch.test/auth", "COBRANCH_SECRETS_KEY": "short"}, wantErr: "COBRANCH_SECRETS_KEY"},
 		{name: "hosts without a parent", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://cobranch.test", "COBRANCH_AUTH_URL": "https://auth.example"}, wantErr: "naming the session cookie"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			unset(t, "COBRANCH_CONSOLE_URL", "COBRANCH_AUTH_URL", "COBRANCH_AUTH_SIGN_UP", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_SEED", "COBRANCH_SECRETS_KEY")
+			unset(t, "COBRANCH_CONSOLE_URL", "COBRANCH_AUTH_URL", "COBRANCH_AUTH_SIGN_UP_POLICY", "COBRANCH_AUTH_PROVIDERS", "COBRANCH_SEED", "COBRANCH_SECRETS_KEY")
 			for k, v := range tt.env {
 				t.Setenv(k, v)
 			}
@@ -160,9 +160,9 @@ func TestAuthSettings(t *testing.T) {
 		{name: "without a Back-office, sign-up the Back-office's", cfg: config.AuthServer{}},
 		{name: "with a Back-office", cfg: config.AuthServer{URLs: config.URLs{BackOffice: backOffice}},
 			wantReturns: []string{"https://admin.cobranch.test/back-office"}},
-		{name: "sign-up the values'", cfg: config.AuthServer{SignUpSettings: config.SignUpSettings{SignUp: "invited", SelfServe: &off}},
+		{name: "sign-up the values'", cfg: config.AuthServer{SignUpSettings: config.SignUpSettings{SignUpPolicy: "invited", SelfServe: &off}},
 			wantSignUp: auth.PolicyInvited, wantLocked: true},
-		{name: "a sign-up policy that isn't one", cfg: config.AuthServer{SignUpSettings: config.SignUpSettings{SignUp: "everyone"}}, wantErr: true},
+		{name: "a sign-up policy that isn't one", cfg: config.AuthServer{SignUpSettings: config.SignUpSettings{SignUpPolicy: "everyone"}}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
