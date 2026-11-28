@@ -343,7 +343,6 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | `roles` | `repo.mirrors.manage`, in Maintainer |
 | `installation_settings` | `mirrors` (`forbidden`, `allowed`), `mirror_hosts`, its allowed hosts, empty for any, and `mirrors_per_repository`, 5 when unset and 50 at most; the GitHub App's `github_app_id`, `github_app_slug` and `github_app_private_key`, the key sealed as identity providers' secrets are and kept out of the audit log. An administrator sets them in the Back-office's Settings ([back-office](back-office.md#installation-settings)). While mirrors are forbidden, none is added, resumed or asked to sync (`mirror.forbidden`) and the mirror worker claims none; a remote on a host that isn't listed is refused when a mirror is added or aimed anew (`mirror.host_refused`), and mirrors already on it keep syncing |
 | `github_installations` | New: the App installation's ID, the GitHub account it is on, the `org_id` that linked it, who linked it and when; policy `organization`, trigger `audit()` |
-| `organization_limits` | `mirrors_per_repository` |
 
 Migration numbers come from the registry when each slice starts.
 
