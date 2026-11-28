@@ -1,0 +1,118 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cobranch.dev/db/migrations"
+	"cobranch.dev/internal/adapters/blob"
+	"cobranch.dev/internal/adapters/egress"
+	"cobranch.dev/internal/adapters/gitserver"
+	"cobranch.dev/internal/adapters/mirrorremote"
+	"cobranch.dev/internal/adapters/postgres"
+	"cobranch.dev/internal/adapters/pushworker"
+	"cobranch.dev/internal/adapters/server"
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/secrets"
+	"cobranch.dev/internal/system/buildinfo"
+	"cobranch.dev/internal/system/config"
+	"cobranch.dev/internal/system/telemetry"
+)
+
+// remoteDialTimeout bounds how long the mirror worker waits to connect to a remote.
+const remoteDialTimeout = 30 * time.Second
+
+// runMirrorWorker syncs the mirrors that are due to their remotes, and serves the health endpoints, until ctx ends
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "A sync").
+func runMirrorWorker(ctx context.Context, logs io.Writer) error {
+	flush, err := telemetry.Setup(ctx, logs, "mirror-worker", buildinfo.Version())
+	if err != nil {
+		return fmt.Errorf("setting up telemetry: %w", err)
+	}
+	defer flushTelemetry(ctx, flush)
+	cfg, err := config.LoadMirrorWorker()
+	if err != nil {
+		return fmt.Errorf("configuring: %w", err)
+	}
+	pool, err := postgres.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("connecting to the database: %w", err)
+	}
+	defer pool.Close()
+	stores, err := blob.OpenStores(ctx, cfg.BlobURL, cfg.BlobMoveFromURL, pool)
+	if err != nil {
+		return fmt.Errorf("opening the object store: %w", err)
+	}
+	defer func() { _ = stores.Close() }() // the worker uploads nothing
+	schema, err := postgres.NewSchema(pool, migrations.FS, migrations.Go...)
+	if err != nil {
+		return fmt.Errorf("reading the schema's version: %w", err)
+	}
+	defer func() { _ = schema.Close() }() // holds nothing the worker wrote
+	work, stop := context.WithCancel(ctx)
+	defer stop()
+	syncer, err := mirrorSyncer(work, cfg, pool, stores)
+	if err != nil {
+		return err
+	}
+	loopsDone := make(chan struct{})
+	go func() {
+		defer close(loopsDone)
+		pushworker.Run(work, syncer, nil, cfg.PollInterval)
+	}()
+	// The worker stops with the server, even one that failed before ctx ended, and the sync in hand is recorded, or
+	// its lease left to end, before the pool closes.
+	defer func() { stop(); <-loopsDone }()
+	return serve(ctx, cfg.HTTPAddr, cfg.ShutdownTimeout, schema, server.Handler("/", http.NotFoundHandler(),
+		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool), "objects": stores.Check}))
+}
+
+// mirrorSyncer is the mirror worker's domain over pool's database and the object store's packs, reaching remotes with
+// the git CLI through a proxy that runs until ctx ends.
+func mirrorSyncer(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Pool, stores *blob.Stores) (*mirrors.Syncer, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("finding this binary, which SSH runs to connect: %w", err)
+	}
+	box, err := sealer(cfg.SecretsKey)
+	if err != nil {
+		return nil, err
+	}
+	workspaces, err := gitserver.NewWorkspaces(cfg.DataDir, int64(cfg.CacheSize), stores.Bucket)
+	if err != nil {
+		return nil, fmt.Errorf("preparing the repositories' directory: %w", err)
+	}
+	proxyAddr, err := mirrorremote.ServeProxy(ctx, cfg.EgressExcept, cfg.AllowedCIDRs, remoteDialTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("COBRANCH_JOBS_EGRESS_EXCEPT and COBRANCH_MIRRORS_ALLOWED_CIDRS: %w", err)
+	}
+	remotes := mirrorremote.New(mirrorremote.Config{Tunnel: []string{self, "tunnel"}, ProxyAddr: proxyAddr, ListTimeout: cfg.ListTimeout,
+		PushTimeout: cfg.PushTimeout}, workspaces)
+	credentials := secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(postgres.NewOrgStore(pool)), box)
+	// A lease outlasts the longest sync: a listing, a push and the listing that checks it.
+	lease := 2*cfg.ListTimeout + cfg.PushTimeout + time.Minute
+	return mirrors.NewSyncer(postgres.NewMirrorStore(pool), gitservice(pool), credentials, remotes,
+		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax}), nil
+}
+
+// runTunnel connects its standard streams to a remote's host and port through the mirror worker's proxy, as the
+// worker's SSH client asks (ProxyCommand): args are the proxy's address, the host and the port.
+func runTunnel(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 3 {
+		_, _ = fmt.Fprintln(stderr, "usage: cobranch tunnel <proxy> <host> <port>") // stderr is gone; nothing to tell
+		return 2
+	}
+	if err := egress.Tunnel(ctx, args[0], net.JoinHostPort(args[1], args[2]), stdin, stdout); err != nil {
+		_, _ = fmt.Fprintf(stderr, "cobranch tunnel: %v\n", err) // stderr is gone; nothing to tell
+		return 1
+	}
+	return 0
+}

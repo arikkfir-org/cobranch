@@ -317,3 +317,76 @@ func TestMirrorStoreDelete(t *testing.T) {
 		t.Errorf("the mirror's events = %v, want %v", kinds, want)
 	}
 }
+
+// TestMirrorStoreClaim claims mirrors as the mirror worker does, and records how their syncs ended.
+func TestMirrorStoreClaim(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	if _, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {
+		t.Fatalf("Claim() with no mirror = %v, %v", found, err)
+	}
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	first, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found || first.ID != m.ID || first.Generation != 1 || first.SyncedGeneration != 0 || first.Attempts != 0 || first.Sync != mirrors.SyncSyncing ||
+		first.LeaseUntil.IsZero() {
+		t.Fatalf("Claim() = %+v, %v, %v, want the new mirror at generation 1", first, found, err)
+	}
+	if _, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {
+		t.Errorf("Claim() of a mirror another worker holds = %v, %v", found, err)
+	}
+	// A push during the sync leaves the mirror behind what the sync carried, so it is due again at once.
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET wanted_generation = wanted_generation + 1 WHERE id = $1", m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := f.store.Finish(ctx, first, mirrors.Outcome{Synced: true, Checked: true}); err != nil || !held {
+		t.Fatalf("Finish() = %v, %v", held, err)
+	}
+	if got, err := f.store.Get(ctx, m.ID); err != nil || got.Sync != mirrors.SyncPending || got.SyncedAt.IsZero() || got.CheckedAt.IsZero() {
+		t.Errorf("after a sync a push overtook, the mirror is %+v, %v", got, err)
+	}
+	second, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found || second.Generation != 2 || second.SyncedGeneration != 1 {
+		t.Fatalf("Claim() again = %+v, %v, %v, want generation 2 after 1", second, found, err)
+	}
+	if held, err := f.store.Finish(ctx, first, mirrors.Outcome{Synced: true}); err != nil || held {
+		t.Errorf("Finish() under a lease that ended = %v, %v, want it not held", held, err)
+	}
+}
+
+// TestMirrorStoreFinish records syncs that failed, and those whose mirror changed or went meanwhile.
+func TestMirrorStoreFinish(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	claimed, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found {
+		t.Fatalf("Claim() = %v, %v", found, err)
+	}
+	retryAt := time.Now().Add(-time.Second)
+	if held, err := f.store.Finish(ctx, claimed, mirrors.Outcome{Reason: "the remote refused the token", RetryAt: retryAt}); err != nil || !held {
+		t.Fatalf("Finish() of a failed sync = %v, %v", held, err)
+	}
+	if got, err := f.store.Get(ctx, m.ID); err != nil || got.Sync != mirrors.SyncFailed || got.SyncReason != "the remote refused the token" {
+		t.Errorf("after a failed sync, the mirror is %+v, %v", got, err)
+	}
+	third, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found || third.Attempts != 1 || third.Generation != 1 {
+		t.Fatalf("Claim() of a failed mirror due again = %+v, %v, %v, want its first failure counted", third, found, err)
+	}
+	// A mirror aimed elsewhere while it syncs drops the sync's claim, and its result with it.
+	third.URL = "https://elsewhere.example.com/website.git"
+	if _, err := f.store.Change(ctx, f.olivia, mirrors.AnyVersion, third.Mirror, mirrors.GrantRevoked); err != nil {
+		t.Fatal(err)
+	}
+	if held, err := f.store.Finish(ctx, third, mirrors.Outcome{Synced: true, Checked: true}); err != nil || held {
+		t.Errorf("Finish() of a mirror aimed elsewhere meanwhile = %v, %v, want it not held", held, err)
+	}
+	if q := f.queue(t, m.ID); q.synced != 0 || q.due == nil {
+		t.Errorf("a mirror aimed elsewhere is queued as %+v, want it due from nothing", q)
+	}
+	if held, err := f.store.Finish(ctx, mirrors.Claimed{Mirror: mirrors.Mirror{ID: uuid.New()}}, mirrors.Outcome{}); err != nil || held {
+		t.Errorf("Finish() of a mirror that is gone = %v, %v", held, err)
+	}
+}

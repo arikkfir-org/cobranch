@@ -19,6 +19,8 @@ UPDATE mirrors SET url = $1, username = $2, secret_id = $3::uuid, ssh_host_key =
     due_at = CASE WHEN $8::text = 'paused' THEN NULL
                   WHEN $9::bool OR (state = 'paused' AND wanted_generation > synced_generation) THEN now()
                   ELSE due_at END,
+    lease_until = CASE WHEN $9::bool OR $8::text = 'paused' THEN NULL ELSE lease_until END,
+    attempts = CASE WHEN $9::bool THEN 0 ELSE attempts END,
     sync = CASE WHEN $9::bool THEN 'pending' ELSE sync END,
     sync_reason = CASE WHEN $9::bool THEN NULL ELSE sync_reason END,
     synced_at = CASE WHEN url <> $1 THEN NULL ELSE synced_at END,
@@ -75,6 +77,7 @@ type ChangeMirrorRow struct {
 // ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
 // what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
 // One on another remote also forgets what its last sync and inspection said of the remote it left.
+// A stale or paused one also drops the lease of a sync in flight, whose result is then of a mirror that no longer is.
 func (q *Queries) ChangeMirror(ctx context.Context, arg ChangeMirrorParams) (ChangeMirrorRow, error) {
 	row := q.db.QueryRow(ctx, changeMirror,
 		arg.Url,
@@ -119,6 +122,88 @@ func (q *Queries) ChangeMirror(ctx context.Context, arg ChangeMirrorParams) (Cha
 	return i, err
 }
 
+const claimMirror = `-- name: ClaimMirror :one
+UPDATE mirrors SET lease_until = now() + make_interval(secs => $1::float8), sync = 'syncing', sync_reason = NULL
+WHERE id = (
+    SELECT m.id FROM mirrors m
+    WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+    ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
+)
+RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
+    wanted_generation, synced_generation, attempts, lease_until
+`
+
+type ClaimMirrorRow struct {
+	ID               uuid.UUID
+	OrgID            uuid.UUID
+	RepoID           uuid.UUID
+	PrincipalID      uuid.UUID
+	Url              string
+	Host             string
+	Username         string
+	SecretID         *uuid.UUID
+	SshHostKey       *string
+	CaCertificate    *string
+	Visibility       string
+	OnDrift          string
+	State            string
+	Sync             string
+	SyncReason       *string
+	SyncedAt         *time.Time
+	Protection       string
+	ProtectionReason *string
+	CheckedAt        *time.Time
+	Version          int64
+	CreatedBy        *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedBy        *uuid.UUID
+	UpdatedAt        time.Time
+	WantedGeneration int64
+	SyncedGeneration int64
+	Attempts         int32
+	LeaseUntil       *time.Time
+}
+
+// ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
+// answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
+// claiming are skipped.
+func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
+	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
+	var i ClaimMirrorRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.PrincipalID,
+		&i.Url,
+		&i.Host,
+		&i.Username,
+		&i.SecretID,
+		&i.SshHostKey,
+		&i.CaCertificate,
+		&i.Visibility,
+		&i.OnDrift,
+		&i.State,
+		&i.Sync,
+		&i.SyncReason,
+		&i.SyncedAt,
+		&i.Protection,
+		&i.ProtectionReason,
+		&i.CheckedAt,
+		&i.Version,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedBy,
+		&i.UpdatedAt,
+		&i.WantedGeneration,
+		&i.SyncedGeneration,
+		&i.Attempts,
+		&i.LeaseUntil,
+	)
+	return i, err
+}
+
 const countMirrors = `-- name: CountMirrors :one
 SELECT count(*) FROM mirrors WHERE repo_id = $1
 `
@@ -148,6 +233,49 @@ DELETE FROM grants WHERE principal_id = $1 AND scope = 'secret'
 // credential until someone who may grants it one again.
 func (q *Queries) DeleteMirrorGrants(ctx context.Context, principalID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteMirrorGrants, principalID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const finishMirror = `-- name: FinishMirror :execrows
+UPDATE mirrors SET lease_until = NULL,
+    synced_generation = CASE WHEN $1::bool THEN $2::bigint ELSE synced_generation END,
+    attempts = CASE WHEN $1::bool THEN 0 ELSE attempts + 1 END,
+    sync = CASE WHEN NOT $1::bool THEN 'failed' WHEN wanted_generation > $2::bigint THEN 'pending' ELSE 'in_sync' END,
+    sync_reason = $3,
+    synced_at = CASE WHEN $1::bool THEN now() ELSE synced_at END,
+    checked_at = CASE WHEN $4::bool THEN now() ELSE checked_at END,
+    due_at = CASE WHEN $1::bool AND wanted_generation > $2::bigint THEN now()
+                  WHEN $1::bool THEN NULL
+                  ELSE $5::timestamptz END
+WHERE id = $6 AND lease_until = $7
+`
+
+type FinishMirrorParams struct {
+	Synced     bool
+	Generation int64
+	Reason     *string
+	Checked    bool
+	RetryAt    *time.Time
+	ID         uuid.UUID
+	LeaseUntil *time.Time
+}
+
+// FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
+// carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
+// one that failed is due again at retry_at, or not at all without one, until someone changes it.
+func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishMirror,
+		arg.Synced,
+		arg.Generation,
+		arg.Reason,
+		arg.Checked,
+		arg.RetryAt,
+		arg.ID,
+		arg.LeaseUntil,
+	)
 	if err != nil {
 		return 0, err
 	}

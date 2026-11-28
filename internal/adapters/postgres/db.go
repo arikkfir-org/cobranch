@@ -79,6 +79,7 @@ const (
 	objectStore      = "the object store keeps objects by key, whoever's they are"
 	controllerQueues = "the controller's queues hold every organization's work"
 	pushQueue        = "the push worker's queue holds every organization's pushes"
+	mirrorQueue      = "the mirror worker's queue holds every organization's mirrors"
 	maintenance      = "maintenance sweeps every organization"
 )
 

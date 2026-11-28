@@ -85,9 +85,11 @@ the push worker.
 - **No second copy of the repository.** The worker builds a throwaway repository from one snapshot of the refs and
   packs, its packs linked from a cache on scratch disk, exactly as the Git server does for a fetch ([a
   fetch](git-hosting.md#a-fetch)): every ref is consistent, and nothing is fetched or stored twice.
-- **The plan is a list of ref commands:** `+<sha>:<ref>` for each create, move or force-move, and `:<ref>` for each
-  delete, every one with `--force-with-lease` at the value it listed, all in one `git push --atomic` where the remote
-  supports it.
+- **The plan is a list of ref commands** over the namespaces a mirror keeps, `refs/heads/` and `refs/tags/`:
+  `<sha>:<ref>` for each create or move and `:<ref>` for each delete, every one with `--force-with-lease` at the value
+  it listed, all in one `git push --atomic` where the remote supports it. The lease is what lets a ref move backwards,
+  and nothing else does: a `+` on a ref would push over whatever the remote holds. A remote's refs elsewhere, a host's
+  own, stay.
 - **Nothing written by someone else is overwritten blind.** A ref that changed on the remote since the listing fails its
   lease and, the push being atomic, the whole push; the sync records that as drift, with the foreign SHA, and the next
   attempt repairs it ([drift](#drift-and-repair)).

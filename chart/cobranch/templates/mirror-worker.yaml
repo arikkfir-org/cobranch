@@ -1,0 +1,17 @@
+{{- /* An upgrade with --reuse-values keeps an older version's values, which have no mirrorWorker: it runs none. */}}
+{{- if and .Values.urls.git .Values.mirrorWorker }}
+{{- include "cobranch.checkDatabase" . }}
+{{- $values := .Values.mirrorWorker }}
+{{- $env := printf `- name: COBRANCH_MIRRORS_DATA_DIR
+  value: /var/lib/cobranch/mirrors
+- name: COBRANCH_MIRRORS_CACHE_SIZE
+  value: %s
+- name: COBRANCH_MIRRORS_PUSH_TIMEOUT
+  value: %s
+- name: COBRANCH_JOBS_EGRESS_EXCEPT
+  value: %s
+- name: COBRANCH_MIRRORS_ALLOWED_CIDRS
+  value: %s` ($values.cache.size | quote) ($values.pushTimeout | quote) (join "," .Values.jobs.egress.except | quote) (join "," $values.allowedCIDRs | quote) }}
+{{- $data := dict "name" "mirrors" "mountPath" "/var/lib/cobranch/mirrors" "emptyDir" (dict "sizeLimit" $values.storage.sizeLimit) }}
+{{- include "cobranch.server" (dict "root" . "component" "mirror-worker" "values" $values "readsBlobs" true "service" false "env" $env "volumes" (list $data)) }}
+{{- end }}
