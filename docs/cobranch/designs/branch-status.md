@@ -404,6 +404,7 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
 | `POST /branches/{branch}/merge` | `mergeBranch` | `repo.merge`, and `repo.bypass` unless Ready |
 | `DELETE /branches/{branch}` | `archiveBranch`; `deleteBranch`, deprecated | `repo.push`, and `repo.bypass` for a branch `/cobranch.yaml` names |
 | `GET /archived-branches`, `GET /archived-branches/{id}` | `Repository.archivedBranches`, `Repository.archivedBranch` | `repo.read` |
+| `GET /archived-branches/{id}/diff`, `/diff-counts`, `/deliveries` | `Repository.archivedBranchDiff`, `archivedBranchDiffCounts`, `archivedBranchDeliveries` | `repo.read` |
 | `GET /deleted-branches/{branch}`, deprecated | `Repository.deletedBranch`, deprecated | `repo.read` |
 
 A name or a branch with a `/` travels escaped in a path, as `ci%2Fbuild`. A branch carries its base, status, checks,

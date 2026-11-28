@@ -430,6 +430,47 @@ func (r *repositoryResolver) BranchDiffCounts(ctx context.Context, obj *Reposito
 		Deletions: c.Deletions}, nil
 }
 
+// ArchivedBranchDiff is the resolver for the archivedBranchDiff field.
+func (r *repositoryResolver) ArchivedBranchDiff(ctx context.Context, obj *Repository, id string) (*Diff, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	branchID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, nil
+	}
+	d, err := r.Code.ArchivedBranchDiff(ctx, v, repoID, branchID)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, codeFail(ctx, err, "reading the archived branch's diff")
+	}
+	return diff(d), nil
+}
+
+// ArchivedBranchDiffCounts is the resolver for the archivedBranchDiffCounts field.
+func (r *repositoryResolver) ArchivedBranchDiffCounts(ctx context.Context, obj *Repository, id string) (*DiffCounts, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	branchID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, nil
+	}
+	c, err := r.Code.ArchivedBranchDiffCounts(ctx, v, repoID, branchID)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, codeFail(ctx, err, "counting the archived branch's diff")
+	}
+	return &DiffCounts{Base: optional(c.Base), BaseTip: optional(c.BaseTip), Head: c.Head, FileCount: c.Files, Additions: c.Additions,
+		Deletions: c.Deletions}, nil
+}
+
 // CommitDiff is the resolver for the commitDiff field.
 func (r *repositoryResolver) CommitDiff(ctx context.Context, obj *Repository, sha string) (*Diff, error) {
 	v, repoID, err := repoOf(ctx, obj)

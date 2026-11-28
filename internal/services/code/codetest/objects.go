@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -33,7 +34,8 @@ type Objects struct {
 	Archivings []code.ArchiveRequest
 	OnArchive  func(req code.ArchiveRequest) error
 	Diffs      []code.DiffRequest
-	Earlier    bool // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
+	diffsMu    sync.Mutex // GraphQL resolves a query's fields at once, and two of them may ask for a diff
+	Earlier    bool       // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
 }
 
 // The suffixes of the paths Objects holds a symlink or a submodule at.
@@ -285,7 +287,9 @@ func (o *Objects) Merge(_ context.Context, _ uuid.UUID, req code.MergeRequest) (
 // old lines removed and its new ones added, or, for CountsOnly, none, each counted as left out. Commits here have no
 // history, so a merge base is the base itself; Diffs lists the diffs asked for.
 func (o *Objects) Diff(_ context.Context, _ uuid.UUID, req code.DiffRequest) (code.Diff, error) {
+	o.diffsMu.Lock()
 	o.Diffs = append(o.Diffs, req)
+	o.diffsMu.Unlock()
 	head, after, err := o.resolve(req.Head)
 	if err != nil {
 		return code.Diff{}, err

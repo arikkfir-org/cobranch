@@ -33,6 +33,89 @@ func (q *Queries) ActiveDeliveryAt(ctx context.Context, environmentID uuid.UUID,
 	return i, err
 }
 
+const archivedBranchDeliveries = `-- name: ArchivedBranchDeliveries :many
+SELECT d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, d.sha, d.trigger, d.push_id, d.state, d.reason, d.started_by, d.lease_until, d.queued_at, d.started_at, d.ended_at, d.version, t.name AS target_name, e.branch, p.display_name AS started_by_name,
+    coalesce(split_part(c.message, E'\n', 1), '')::text AS subject
+FROM branches b JOIN environments e ON e.repo_id = b.repo_id AND e.branch = b.name
+    JOIN deliveries d ON d.environment_id = e.id JOIN delivery_targets t ON t.principal_id = e.target_id
+    LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
+WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
+    AND d.queued_at >= b.created_at AND NOT EXISTS (SELECT 1 FROM branches n
+        WHERE n.repo_id = b.repo_id AND n.name = b.name AND n.created_at > b.created_at AND n.created_at <= d.queued_at)
+    AND ($3::bigint = 0 OR d.number < $3::bigint)
+    AND (cardinality($4::text[]) = 0 OR d.kind = ANY ($4::text[]))
+ORDER BY d.number DESC
+LIMIT $5
+`
+
+type ArchivedBranchDeliveriesParams struct {
+	RepoID   uuid.UUID
+	BranchID uuid.UUID
+	Before   int64
+	Kinds    []string
+	Lim      int32
+}
+
+type ArchivedBranchDeliveriesRow struct {
+	Delivery      Delivery
+	TargetName    string
+	Branch        string
+	StartedByName *string
+	Subject       string
+}
+
+// ArchivedBranchDeliveries lists a page of an archived branch's deliveries, newest first, from before a number (0 for
+// the newest), of the kinds named, or of every kind when none is, each with its commit's subject: those of its name's
+// environments, torn down since or not, queued since its creation and before another branch took the name, so the
+// teardown its archiving queued is among them.
+func (q *Queries) ArchivedBranchDeliveries(ctx context.Context, arg ArchivedBranchDeliveriesParams) ([]ArchivedBranchDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, archivedBranchDeliveries,
+		arg.RepoID,
+		arg.BranchID,
+		arg.Before,
+		arg.Kinds,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArchivedBranchDeliveriesRow
+	for rows.Next() {
+		var i ArchivedBranchDeliveriesRow
+		if err := rows.Scan(
+			&i.Delivery.ID,
+			&i.Delivery.OrgID,
+			&i.Delivery.RepoID,
+			&i.Delivery.Number,
+			&i.Delivery.EnvironmentID,
+			&i.Delivery.Kind,
+			&i.Delivery.Sha,
+			&i.Delivery.Trigger,
+			&i.Delivery.PushID,
+			&i.Delivery.State,
+			&i.Delivery.Reason,
+			&i.Delivery.StartedBy,
+			&i.Delivery.LeaseUntil,
+			&i.Delivery.QueuedAt,
+			&i.Delivery.StartedAt,
+			&i.Delivery.EndedAt,
+			&i.Delivery.Version,
+			&i.TargetName,
+			&i.Branch,
+			&i.StartedByName,
+			&i.Subject,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const clusterSecrets = `-- name: ClusterSecrets :many
 SELECT s.id, s.org_id, s.repo_id, s.name
 FROM secrets s JOIN repositories r ON r.org_id = s.org_id

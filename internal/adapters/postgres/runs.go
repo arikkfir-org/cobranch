@@ -117,7 +117,7 @@ func insertRun(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUI
 // Runs lists a page of the repository's runs that q's filters keep, newest first: at most q.Limit, numbered before
 // q.Before unless it is 0 (code.Store).
 func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery) ([]code.Run, error) {
-	rows, err := s.db.Of(Repositories, repoID).RunsOf(ctx, queries.RunsOfParams{RepoID: repoID, Before: q.Before, Sha: q.SHA, JobName: q.Job, Ref: refOf(q.Branch),
+	rows, err := s.db.Of(Repositories, repoID).RunsOf(ctx, queries.RunsOfParams{RepoID: repoID, Before: q.Before, Sha: q.SHA, JobName: q.Job, Ref: refOf(q.Branch), BranchID: q.BranchID,
 		States: statesOf(q.States), Query: q.Query, Lim: int32(q.Limit)})
 	if err != nil {
 		return nil, fmt.Errorf("listing the runs: %w", err)
@@ -139,7 +139,7 @@ func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery
 
 // CountRuns counts the repository's runs that q's filters keep, whatever its page (code.Store).
 func (s *CodeStore) CountRuns(ctx context.Context, repoID uuid.UUID, q code.RunsQuery) (int, error) {
-	n, err := s.db.Of(Repositories, repoID).CountRuns(ctx, queries.CountRunsParams{RepoID: repoID, Sha: q.SHA, JobName: q.Job, Ref: refOf(q.Branch), States: statesOf(q.States),
+	n, err := s.db.Of(Repositories, repoID).CountRuns(ctx, queries.CountRunsParams{RepoID: repoID, Sha: q.SHA, JobName: q.Job, Ref: refOf(q.Branch), BranchID: q.BranchID, States: statesOf(q.States),
 		Query: q.Query})
 	if err != nil {
 		return 0, fmt.Errorf("counting the runs: %w", err)

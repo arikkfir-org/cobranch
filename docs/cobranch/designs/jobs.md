@@ -437,7 +437,7 @@ A waiting run’s Start button says whose push it would run, so a member reads t
 
 | REST, under `/v1/orgs/{org}` | GraphQL | Takes |
 | --- | --- | --- |
-| `GET /repos/{repo}/runs?sha=&job=&branch=&state=&q=`, `GET …/runs/{n}` | `Repository.runs(sha:, job:, branch:, states:, query:)`, `Repository.run` | `repo.read` |
+| `GET /repos/{repo}/runs?sha=&job=&branch=&branchID=&state=&q=`, `GET …/runs/{n}` | `Repository.runs(sha:, job:, branch:, branchID:, states:, query:)`, `Repository.run` | `repo.read` |
 | `GET …/runs/{n}/logs`, `GET …/runs/{n}/logs/{container}` (text), `GET …/runs/{n}/steps` | `Run.logs`, `Run.steps` | `repo.read` |
 | `POST …/runs/{n}/start`, `/cancel`, `/rerun` | `startRun`, `cancelRun`, `rerunRun` | `jobs.run` |
 | `POST /repos/{repo}/branches/{branch}/jobs/{job}/runs` | `runJob` | `jobs.run`, the job declaring `manual` |

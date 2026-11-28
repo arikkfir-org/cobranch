@@ -5914,6 +5914,148 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/diff:
+    get:
+      operationId: getArchivedBranchDiff
+      summary: >-
+        The archived branch's change as it was when archived: from the merge base of main's tip then and its head to
+        its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it
+        merged; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the
+        Git server: an installation without one answers 503.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The archived branch's diff.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Diff"
+        "304":
+          description: The diff is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts:
+    get:
+      operationId: getArchivedBranchDiffCounts
+      summary: >-
+        How much the archived branch's diff changes, without its files: the files and lines it adds and removes,
+        counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It
+        reads the Git server: an installation without one answers 503.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The archived branch's diff's counts.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiffCounts"
+        "304":
+          description: The counts are still the ones If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries:
+    get:
+      operationId: listArchivedBranchDeliveries
+      summary: >-
+        A page of the archived branch's deliveries, newest first, of the kinds the query names: those to every
+        environment it had, whatever became of them, queued before another branch took its name, so the teardowns its
+        archiving queued are among them; takes repo.read. Each is read by its number as any delivery is.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - name: kind
+          in: query
+          description: Only the deliveries of these kinds, as kind=deliver&kind=teardown; every kind when left out.
+          style: form
+          explode: true
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/DeliveryKind"
+        - name: cursor
+          in: query
+          description: Where the page starts, as the previous page's Link names it; the newest delivery when left out. Opaque.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: How many deliveries the page holds at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The page's deliveries, newest first.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Link:
+              description: The next page, as rel="next" (RFC 8288), relative to this page's URL; absent after the last page.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deliveries]
+                properties:
+                  deliveries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Delivery"
+        "304":
+          description: The page is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat:
     get:
       operationId: listArchivedChatThreads
@@ -7543,6 +7685,12 @@ paths:
           schema:
             type: string
             maxLength: 255
+        - name: branchID
+          in: query
+          description: Only the runs on the branch of this ID, live or archived, which tells it from another of its name archived before it; those on its name queued since its creation and before another branch took the name.
+          schema:
+            type: string
+            format: uuid
         - name: state
           in: query
           description: Only the runs in one of these states; repeat it for each.

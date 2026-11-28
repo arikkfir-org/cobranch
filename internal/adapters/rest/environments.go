@@ -183,7 +183,7 @@ func (a api) ListDeliveries(ctx context.Context, req ListDeliveriesRequestObject
 	if err != nil {
 		return nil, err
 	}
-	before, limit, kinds, err := deliveriesQuery(req.Params)
+	before, limit, kinds, err := deliveriesQuery(req.Params.Cursor, req.Params.Limit, req.Params.Kind)
 	if err != nil {
 		return nil, err
 	}
@@ -212,21 +212,21 @@ func (a api) ListDeliveries(ctx context.Context, req ListDeliveriesRequestObject
 	})
 }
 
-// deliveriesQuery is the page of deliveries p asks for: where it starts, how long it is and the kinds it holds.
-func deliveriesQuery(p ListDeliveriesParams) (int64, int, []code.DeliveryKind, error) {
+// deliveriesQuery is the page of deliveries a query asks for: where it starts, how long it is and the kinds it holds.
+func deliveriesQuery(cursor *string, pageLimit *int, kind *[]DeliveryKind) (int64, int, []code.DeliveryKind, error) {
 	before, limit := int64(0), 0
-	if p.Cursor != nil {
+	if cursor != nil {
 		var err error
-		if before, err = strconv.ParseInt(*p.Cursor, 10, 64); err != nil || before < 1 {
+		if before, err = strconv.ParseInt(*cursor, 10, 64); err != nil || before < 1 {
 			return 0, 0, nil, refuse(http.StatusBadRequest, "cursor.invalid", "Start from the cursor the previous page's Link names.")
 		}
 	}
-	if p.Limit != nil {
-		limit = *p.Limit
+	if pageLimit != nil {
+		limit = *pageLimit
 	}
 	var kinds []code.DeliveryKind
-	if p.Kind != nil {
-		for _, k := range *p.Kind {
+	if kind != nil {
+		for _, k := range *kind {
 			kinds = append(kinds, code.DeliveryKind(k))
 		}
 	}

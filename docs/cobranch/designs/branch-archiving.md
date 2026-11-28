@@ -303,12 +303,13 @@ No new permission and no change to any role.
 | --- | --- |
 | `DELETE …/repos/{repo}/branches/{branch}` | Archives, as it deletes today: `If-Match`, 204, now with the archived branch's `Location` |
 | `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes |
-| `GET …/archived-branches/{id}` | One archived branch, with its ETag; beneath it what a live branch has: `/chat…`, read and written, and `/diff`, `/diff-counts`, `/review`, `/jobs…`, `/environments`, read-only |
+| `GET …/archived-branches/{id}` | One archived branch, with its ETag; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
+| `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
 | `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
 | `GET …/commits/{sha}` | Gains `branch`: the branch that brought the commit, live or archived |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
-| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `commit.branch`; mutations `archiveBranch`, `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
+| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`; mutations `archiveBranch`, `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events | `branch.archived`, `branch.restored`, `branch.deleted` |
 | Agents | Tool `branches`, over the REST routes above |
 
@@ -318,7 +319,7 @@ No new permission and no change to any role.
 | --- | --- |
 | `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy)); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
 | `commits` | `first_branch`, the branch its first push brought it to, written by the push worker and backfilled from `pushes` |
-| `environments`, `runs` | Name their branch by its row where they name it by its name alone, so an archived branch's page lists its own and never a later namesake's |
+| `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
 | `merge_requirements`' sibling | The parsed `archive` policy, replaced by the push that moves `main`, as requirements are |
 
 Every table keeps its row-level security policy; migration numbers come from the registry when each slice starts.

@@ -111,11 +111,14 @@ models:
       conversation: { resolver: true }
       branchDiff: { resolver: true }
       branchDiffCounts: { resolver: true }
+      archivedBranchDiff: { resolver: true }
+      archivedBranchDiffCounts: { resolver: true }
       commitDiff: { resolver: true }
       viewedFiles: { resolver: true }
       environments: { resolver: true }
       environment: { resolver: true }
       delivery: { resolver: true }
+      archivedBranchDeliveries: { resolver: true }
       deliveryTargets: { resolver: true }
       secrets: { resolver: true }
       jobPrincipals: { resolver: true }

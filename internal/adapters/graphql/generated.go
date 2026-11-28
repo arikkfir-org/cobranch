@@ -1098,50 +1098,53 @@ type ComplexityRoot struct {
 	}
 
 	Repository struct {
-		Access            func(childComplexity int) int
-		ArchivedBranch    func(childComplexity int, id string) int
-		ArchivedBranches  func(childComplexity int, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) int
-		Artifacts         func(childComplexity int, kind *ArtifactKind) int
-		Blame             func(childComplexity int, ref string, path string) int
-		Blob              func(childComplexity int, ref string, path string) int
-		Branch            func(childComplexity int, name string) int
-		BranchDiff        func(childComplexity int, name string) int
-		BranchDiffCounts  func(childComplexity int, name string) int
-		Branches          func(childComplexity int) int
-		Chat              func(childComplexity int, branch *string, archivedBranchID *string, first int, after *string) int
-		Commit            func(childComplexity int, sha string) int
-		CommitDiff        func(childComplexity int, sha string) int
-		Conversation      func(childComplexity int, first int, after *string) int
-		CreatedAt         func(childComplexity int) int
-		CreatedByID       func(childComplexity int) int
-		DeletedBranch     func(childComplexity int, name string) int
-		Delivery          func(childComplexity int, number int) int
-		DeliveryTargets   func(childComplexity int) int
-		Description       func(childComplexity int) int
-		Environment       func(childComplexity int, id string) int
-		Environments      func(childComplexity int) int
-		History           func(childComplexity int, branch string, ref *string, path *string, query *string, parents *HistoryParents, first int, after *string) int
-		ID                func(childComplexity int) int
-		JobPrincipals     func(childComplexity int) int
-		Mirror            func(childComplexity int, id string) int
-		Mirrors           func(childComplexity int) int
-		Name              func(childComplexity int) int
-		ObjectFormat      func(childComplexity int) int
-		OrganizationID    func(childComplexity int) int
-		Paths             func(childComplexity int, ref string) int
-		Review            func(childComplexity int, id string) int
-		Roles             func(childComplexity int) int
-		Run               func(childComplexity int, number int) int
-		Runs              func(childComplexity int, sha *string, job *string, branch *string, states []RunState, query *string, first int, after *string) int
-		Secrets           func(childComplexity int) int
-		Slug              func(childComplexity int) int
-		Summary           func(childComplexity int) int
-		Tags              func(childComplexity int) int
-		Tree              func(childComplexity int, ref string, path string) int
-		TreeCommits       func(childComplexity int, ref string, path string) int
-		ViewedFiles       func(childComplexity int, branch string) int
-		ViewerPermissions func(childComplexity int) int
-		Visibility        func(childComplexity int) int
+		Access                   func(childComplexity int) int
+		ArchivedBranch           func(childComplexity int, id string) int
+		ArchivedBranchDeliveries func(childComplexity int, id string, first int, after *string, kinds []DeliveryKind) int
+		ArchivedBranchDiff       func(childComplexity int, id string) int
+		ArchivedBranchDiffCounts func(childComplexity int, id string) int
+		ArchivedBranches         func(childComplexity int, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) int
+		Artifacts                func(childComplexity int, kind *ArtifactKind) int
+		Blame                    func(childComplexity int, ref string, path string) int
+		Blob                     func(childComplexity int, ref string, path string) int
+		Branch                   func(childComplexity int, name string) int
+		BranchDiff               func(childComplexity int, name string) int
+		BranchDiffCounts         func(childComplexity int, name string) int
+		Branches                 func(childComplexity int) int
+		Chat                     func(childComplexity int, branch *string, archivedBranchID *string, first int, after *string) int
+		Commit                   func(childComplexity int, sha string) int
+		CommitDiff               func(childComplexity int, sha string) int
+		Conversation             func(childComplexity int, first int, after *string) int
+		CreatedAt                func(childComplexity int) int
+		CreatedByID              func(childComplexity int) int
+		DeletedBranch            func(childComplexity int, name string) int
+		Delivery                 func(childComplexity int, number int) int
+		DeliveryTargets          func(childComplexity int) int
+		Description              func(childComplexity int) int
+		Environment              func(childComplexity int, id string) int
+		Environments             func(childComplexity int) int
+		History                  func(childComplexity int, branch string, ref *string, path *string, query *string, parents *HistoryParents, first int, after *string) int
+		ID                       func(childComplexity int) int
+		JobPrincipals            func(childComplexity int) int
+		Mirror                   func(childComplexity int, id string) int
+		Mirrors                  func(childComplexity int) int
+		Name                     func(childComplexity int) int
+		ObjectFormat             func(childComplexity int) int
+		OrganizationID           func(childComplexity int) int
+		Paths                    func(childComplexity int, ref string) int
+		Review                   func(childComplexity int, id string) int
+		Roles                    func(childComplexity int) int
+		Run                      func(childComplexity int, number int) int
+		Runs                     func(childComplexity int, sha *string, job *string, branch *string, branchID *string, states []RunState, query *string, first int, after *string) int
+		Secrets                  func(childComplexity int) int
+		Slug                     func(childComplexity int) int
+		Summary                  func(childComplexity int) int
+		Tags                     func(childComplexity int) int
+		Tree                     func(childComplexity int, ref string, path string) int
+		TreeCommits              func(childComplexity int, ref string, path string) int
+		ViewedFiles              func(childComplexity int, branch string) int
+		ViewerPermissions        func(childComplexity int) int
+		Visibility               func(childComplexity int) int
 	}
 
 	RepositoryAccess struct {
@@ -1613,14 +1616,17 @@ type RepositoryResolver interface {
 	Blame(ctx context.Context, obj *Repository, ref string, path string) (*Blame, error)
 	BranchDiff(ctx context.Context, obj *Repository, name string) (*Diff, error)
 	BranchDiffCounts(ctx context.Context, obj *Repository, name string) (*DiffCounts, error)
+	ArchivedBranchDiff(ctx context.Context, obj *Repository, id string) (*Diff, error)
+	ArchivedBranchDiffCounts(ctx context.Context, obj *Repository, id string) (*DiffCounts, error)
 	CommitDiff(ctx context.Context, obj *Repository, sha string) (*Diff, error)
 	ViewedFiles(ctx context.Context, obj *Repository, branch string) (*ViewedFiles, error)
 	Conversation(ctx context.Context, obj *Repository, first int, after *string) (*ChatPage, error)
 	Environments(ctx context.Context, obj *Repository) ([]*Environment, error)
 	Environment(ctx context.Context, obj *Repository, id string) (*Environment, error)
 	Delivery(ctx context.Context, obj *Repository, number int) (*Delivery, error)
+	ArchivedBranchDeliveries(ctx context.Context, obj *Repository, id string, first int, after *string, kinds []DeliveryKind) (*DeliveryPage, error)
 	DeliveryTargets(ctx context.Context, obj *Repository) ([]*DeliveryTarget, error)
-	Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, states []RunState, query *string, first int, after *string) (*RunPage, error)
+	Runs(ctx context.Context, obj *Repository, sha *string, job *string, branch *string, branchID *string, states []RunState, query *string, first int, after *string) (*RunPage, error)
 	Run(ctx context.Context, obj *Repository, number int) (*Run, error)
 	Mirrors(ctx context.Context, obj *Repository) ([]*Mirror, error)
 	Mirror(ctx context.Context, obj *Repository, id string) (*Mirror, error)
@@ -6911,6 +6917,39 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.ArchivedBranch(childComplexity, args["id"].(string)), true
+	case "Repository.archivedBranchDeliveries":
+		if e.ComplexityRoot.Repository.ArchivedBranchDeliveries == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_archivedBranchDeliveries_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.ArchivedBranchDeliveries(childComplexity, args["id"].(string), args["first"].(int), args["after"].(*string), args["kinds"].([]DeliveryKind)), true
+	case "Repository.archivedBranchDiff":
+		if e.ComplexityRoot.Repository.ArchivedBranchDiff == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_archivedBranchDiff_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.ArchivedBranchDiff(childComplexity, args["id"].(string)), true
+	case "Repository.archivedBranchDiffCounts":
+		if e.ComplexityRoot.Repository.ArchivedBranchDiffCounts == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_archivedBranchDiffCounts_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.ArchivedBranchDiffCounts(childComplexity, args["id"].(string)), true
 	case "Repository.archivedBranches":
 		if e.ComplexityRoot.Repository.ArchivedBranches == nil {
 			break
@@ -7208,7 +7247,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Repository.Runs(childComplexity, args["sha"].(*string), args["job"].(*string), args["branch"].(*string), args["states"].([]RunState), args["query"].(*string), args["first"].(int), args["after"].(*string)), true
+		return e.ComplexityRoot.Repository.Runs(childComplexity, args["sha"].(*string), args["job"].(*string), args["branch"].(*string), args["branchID"].(*string), args["states"].([]RunState), args["query"].(*string), args["first"].(int), args["after"].(*string)), true
 	case "Repository.secrets":
 		if e.ComplexityRoot.Repository.Secrets == nil {
 			break
@@ -9413,6 +9452,10 @@ extend type Repository {
   branchDiff(name: String!): Diff
   "How much the branch of name's diff, as branchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless the branch is there; takes repo.read. Main merges into nothing: a BAD_USER_INPUT error whose reason is branch.default. An installation without a Git server answers UNAVAILABLE."
   branchDiffCounts(name: String!): DiffCounts
+  "An archived branch's change as it was when archived: from the merge base of main's tip then and its head to its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it merged; null unless an archived branch has the ID; takes repo.read. One archived while the repository had no main is a BAD_USER_INPUT error whose reason is branch.no_base. It reads the Git server: an installation without one answers UNAVAILABLE."
+  archivedBranchDiff(id: ID!): Diff
+  "How much the archived branch of the ID's diff, as archivedBranchDiff reckons it, changes, without its files: the files and lines it adds and removes, counted in full; null unless an archived branch has the ID; takes repo.read."
+  archivedBranchDiffCounts(id: ID!): DiffCounts
   "A commit's change against its first parent, or against the empty tree when it has none: null unless the repository holds it; takes repo.read. It reads the Git server: an installation without one answers UNAVAILABLE."
   commitDiff(sha: String!): Diff
   "The files of the branch of name that the viewer marked Viewed on its Files changed tab, by path, each with the object of its content when they marked it, which a client compares with the diff's to show a file changed since as unviewed again: null unless the branch is there; takes repo.read, and a signed-in viewer, since the marks are theirs (FORBIDDEN for Anonymous)."
@@ -10240,6 +10283,8 @@ extend type Repository {
   environment(id: ID!): Environment
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
   delivery(number: Int!): Delivery
+  "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
+  archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
   deliveryTargets: [DeliveryTarget!]!
 }
@@ -10762,8 +10807,8 @@ scalar Map
 scalar Any
 
 extend type Repository {
-  "A page of the repository's runs, newest first, those the filters given keep: at commit sha, of the job named job, on the branch named branch, in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100."
-  runs(sha: String, job: String, branch: String, states: [RunState!], query: String, first: Int! = 30, after: String): RunPage!
+  "A page of the repository's runs, newest first, those the filters given keep: at commit sha, of the job named job, on the branch named branch, on the branch of ID branchID, live or archived, which tells it from another of its name archived before it (those on its name queued since its creation and before another branch took the name), in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100."
+  runs(sha: String, job: String, branch: String, branchID: ID, states: [RunState!], query: String, first: Int! = 30, after: String): RunPage!
   "One of the repository's runs by number: null unless it is there; takes repo.read."
   run(number: Int!): Run
 }
@@ -13699,6 +13744,10 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_branchDiff(ctx, field)
 	case "branchDiffCounts":
 		return ec.fieldContext_Repository_branchDiffCounts(ctx, field)
+	case "archivedBranchDiff":
+		return ec.fieldContext_Repository_archivedBranchDiff(ctx, field)
+	case "archivedBranchDiffCounts":
+		return ec.fieldContext_Repository_archivedBranchDiffCounts(ctx, field)
 	case "commitDiff":
 		return ec.fieldContext_Repository_commitDiff(ctx, field)
 	case "viewedFiles":
@@ -13711,6 +13760,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_environment(ctx, field)
 	case "delivery":
 		return ec.fieldContext_Repository_delivery(ctx, field)
+	case "archivedBranchDeliveries":
+		return ec.fieldContext_Repository_archivedBranchDeliveries(ctx, field)
 	case "deliveryTargets":
 		return ec.fieldContext_Repository_deliveryTargets(ctx, field)
 	case "runs":
@@ -17935,6 +17986,72 @@ func (ec *executionContext) field_Query_roles_args(ctx context.Context, rawArgs 
 	return args, nil
 }
 
+func (ec *executionContext) field_Repository_archivedBranchDeliveries_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "kinds",
+		func(ctx context.Context, v any) ([]DeliveryKind, error) {
+			return ec.unmarshalNDeliveryKind2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryKindᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["kinds"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_archivedBranchDiffCounts_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_archivedBranchDiff_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Repository_archivedBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -18394,38 +18511,46 @@ func (ec *executionContext) field_Repository_runs_args(ctx context.Context, rawA
 		return nil, err
 	}
 	args["branch"] = arg2
-	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "states",
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "branchID",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["branchID"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "states",
 		func(ctx context.Context, v any) ([]RunState, error) {
 			return ec.unmarshalORunState2ᚕcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRunStateᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["states"] = arg3
-	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "query",
+	args["states"] = arg4
+	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "query",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["query"] = arg4
-	arg5, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+	args["query"] = arg5
+	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "first",
 		func(ctx context.Context, v any) (int, error) {
 			return ec.unmarshalNInt2int(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["first"] = arg5
-	arg6, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+	args["first"] = arg6
+	arg7, err := graphql.ProcessArgField(ctx, rawArgs, "after",
 		func(ctx context.Context, v any) (*string, error) {
 			return ec.unmarshalOString2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["after"] = arg6
+	args["after"] = arg7
 	return args, nil
 }
 
@@ -40785,6 +40910,94 @@ func (ec *executionContext) fieldContext_Repository_branchDiffCounts(ctx context
 	return fc, nil
 }
 
+func (ec *executionContext) _Repository_archivedBranchDiff(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_archivedBranchDiff(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().ArchivedBranchDiff(ctx, obj, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Diff) graphql.Marshaler {
+			return ec.marshalODiff2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiff(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_archivedBranchDiff(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Diff(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_archivedBranchDiff_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Repository_archivedBranchDiffCounts(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_archivedBranchDiffCounts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().ArchivedBranchDiffCounts(ctx, obj, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DiffCounts) graphql.Marshaler {
+			return ec.marshalODiffCounts2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiffCounts(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_archivedBranchDiffCounts(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DiffCounts(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_archivedBranchDiffCounts_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Repository_commitDiff(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41037,6 +41250,50 @@ func (ec *executionContext) fieldContext_Repository_delivery(ctx context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _Repository_archivedBranchDeliveries(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_archivedBranchDeliveries(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().ArchivedBranchDeliveries(ctx, obj, fc.Args["id"].(string), fc.Args["first"].(int), fc.Args["after"].(*string), fc.Args["kinds"].([]DeliveryKind))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {
+			return ec.marshalODeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_archivedBranchDeliveries(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_DeliveryPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_archivedBranchDeliveries_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Repository_deliveryTargets(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -41079,7 +41336,7 @@ func (ec *executionContext) _Repository_runs(ctx context.Context, field graphql.
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Repository().Runs(ctx, obj, fc.Args["sha"].(*string), fc.Args["job"].(*string), fc.Args["branch"].(*string), fc.Args["states"].([]RunState), fc.Args["query"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
+			return ec.Resolvers.Repository().Runs(ctx, obj, fc.Args["sha"].(*string), fc.Args["job"].(*string), fc.Args["branch"].(*string), fc.Args["branchID"].(*string), fc.Args["states"].([]RunState), fc.Args["query"].(*string), fc.Args["first"].(int), fc.Args["after"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *RunPage) graphql.Marshaler {
@@ -56288,6 +56545,18 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_branchDiffCounts(ctx, field, obj)
 				})
+		case "archivedBranchDiff":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_archivedBranchDiff(ctx, field, obj)
+				})
+		case "archivedBranchDiffCounts":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_archivedBranchDiffCounts(ctx, field, obj)
+				})
 		case "commitDiff":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,
@@ -56323,6 +56592,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_delivery(ctx, field, obj)
+				})
+		case "archivedBranchDeliveries":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_archivedBranchDeliveries(ctx, field, obj)
 				})
 		case "deliveryTargets":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -61607,6 +61882,13 @@ func (ec *executionContext) marshalODelivery2ᚖcobranchᚗdevᚋinternalᚋadap
 		return graphql.Null
 	}
 	return ec._Delivery(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalODeliveryPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDeliveryPage(ctx context.Context, sel ast.SelectionSet, v *DeliveryPage) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._DeliveryPage(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalODiff2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐDiff(ctx context.Context, sel ast.SelectionSet, v *Diff) graphql.Marshaler {

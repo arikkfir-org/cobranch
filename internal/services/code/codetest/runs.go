@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -33,7 +34,7 @@ func (s *Store) Runs(_ context.Context, repoID uuid.UUID, q code.RunsQuery) ([]c
 	}
 	var out []code.Run
 	for _, r := range slices.Backward(s.RunList[repoID]) {
-		if (q.Before == 0 || r.Number < q.Before) && keeps(q, r) && len(out) < q.Limit {
+		if (q.Before == 0 || r.Number < q.Before) && s.runKept(q, r) && len(out) < q.Limit {
 			out = append(out, r)
 		}
 	}
@@ -47,22 +48,59 @@ func (s *Store) CountRuns(_ context.Context, repoID uuid.UUID, q code.RunsQuery)
 	}
 	n := 0
 	for _, r := range s.RunList[repoID] {
-		if keeps(q, r) {
+		if s.runKept(q, r) {
 			n++
 		}
 	}
 	return n, nil
 }
 
-// keeps reports whether q's filters keep r: its commit, job, branch and state, and a query its job's name or branch
-// holds, ignoring case, or its commit starts with.
-func keeps(q code.RunsQuery, r code.Run) bool {
+// runKept reports whether q's filters keep r: its commit, job, branch and state, a query its job's name or branch
+// holds, ignoring case, or its commit starts with, and the branch of an ID, whose runs are those on its name queued in
+// its life, before another branch took the name.
+func (s *Store) runKept(q code.RunsQuery, r code.Run) bool {
 	branch, _ := strings.CutPrefix(r.Ref, "refs/heads/")
 	query := strings.ToLower(q.Query)
 	return (q.SHA == "" || r.SHA == q.SHA) && (q.Job == "" || r.Job.DisplayName == q.Job) && (q.Branch == "" || r.Ref == "refs/heads/"+q.Branch) &&
+		(q.BranchID == nil || s.ranOn(*q.BranchID, r)) &&
 		(len(q.States) == 0 || slices.Contains(q.States, r.State)) &&
 		(query == "" || strings.Contains(strings.ToLower(r.Job.DisplayName), query) || strings.Contains(strings.ToLower(branch), query) ||
 			strings.HasPrefix(r.SHA, query))
+}
+
+// ranOn reports whether r ran on the branch of an ID, live or archived: on its name, queued in its life.
+func (s *Store) ranOn(branchID uuid.UUID, r code.Run) bool {
+	for _, b := range s.BranchList[r.RepoID] {
+		if b.ID == branchID {
+			return r.Ref == "refs/heads/"+b.Name && s.inLife(r.RepoID, b.Name, b.CreatedAt, r.QueuedAt)
+		}
+	}
+	for _, b := range s.Archived[r.RepoID] {
+		if b.ID == branchID {
+			return r.Ref == "refs/heads/"+b.Name && s.inLife(r.RepoID, b.Name, b.CreatedAt, r.QueuedAt)
+		}
+	}
+	return false
+}
+
+// inLife reports whether at falls in the life of the repository's branch of name created at created: from its
+// creation, and before another branch took the name.
+func (s *Store) inLife(repoID uuid.UUID, name string, created, at time.Time) bool {
+	if at.Before(created) {
+		return false
+	}
+	taken := func(other time.Time) bool { return other.After(created) && !other.After(at) }
+	for _, b := range s.BranchList[repoID] {
+		if b.Name == name && taken(b.CreatedAt) {
+			return false
+		}
+	}
+	for _, b := range s.Archived[repoID] {
+		if b.Name == name && taken(b.CreatedAt) {
+			return false
+		}
+	}
+	return true
 }
 
 // Run finds one of the repository's runs by number, as code.Store does.

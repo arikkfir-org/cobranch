@@ -120,6 +120,7 @@ func runsQuery(p ListRunsParams) (code.RunsQuery, error) {
 		}
 		q.Before = before
 	}
+	q.BranchID = p.BranchID
 	if p.Limit != nil {
 		q.Limit = *p.Limit
 	}
@@ -139,6 +140,9 @@ func runsNext(p ListRunsParams, next int64) url.Values {
 		for _, st := range *p.State {
 			out.Add("state", string(st))
 		}
+	}
+	if p.BranchID != nil {
+		out.Set("branchID", p.BranchID.String())
 	}
 	if p.Limit != nil {
 		out.Set("limit", strconv.Itoa(*p.Limit))

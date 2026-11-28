@@ -229,6 +229,10 @@ type EnvironmentStore interface {
 	// Deliveries lists at most limit of a live environment's deliveries of kinds (every kind when it is empty), newest
 	// first, numbered before before (0 for the newest): repos.ErrNotFound without the environment.
 	Deliveries(ctx context.Context, repoID, environmentID uuid.UUID, kinds []DeliveryKind, before int64, limit int) ([]Delivery, error)
+	// ArchivedBranchDeliveries lists at most limit of an archived branch's deliveries of kinds, newest first, numbered
+	// before before: those of its name's environments, torn down or not, queued since its creation and before another
+	// branch took the name.
+	ArchivedBranchDeliveries(ctx context.Context, repoID, branchID uuid.UUID, kinds []DeliveryKind, before int64, limit int) ([]Delivery, error)
 	// DeliveryTargets lists the targets of the default branch's /cobranch.yaml, in its order; none without the file.
 	DeliveryTargets(ctx context.Context, repoID uuid.UUID) ([]Target, error)
 	// ClusterSecrets finds those of ids that are secrets of the repository's organization.
@@ -412,27 +416,42 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentI
 	if err := s.requireRead(ctx, v, repoID); err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
-	if limit < 0 || limit > MaxDeliveriesPage || before < 0 {
-		return DeliveryPage{}, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: fmt.Sprintf("at most %d deliveries a page", MaxDeliveriesPage)}
-	}
-	for _, k := range kinds {
-		if k != DeliverCommit && k != Resync && k != Teardown {
-			return DeliveryPage{}, &orgs.ValidationError{Field: "kind", Code: "kind.invalid", Message: "a delivery's kind is deliver, resync or teardown"}
-		}
-	}
-	if limit == 0 {
-		limit = DefaultPageSize
+	limit, err := deliveriesLimit(kinds, before, limit)
+	if err != nil {
+		return DeliveryPage{}, err
 	}
 	list, err := s.store.Deliveries(ctx, repoID, environmentID, kinds, before, limit+1)
 	if err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
+	return deliveryPage(list, limit), nil
+}
+
+// deliveriesLimit checks a page of deliveries asked for, its length, where it starts and its kinds, and answers its
+// length: DefaultPageSize for 0.
+func deliveriesLimit(kinds []DeliveryKind, before int64, limit int) (int, error) {
+	if limit < 0 || limit > MaxDeliveriesPage || before < 0 {
+		return 0, &orgs.ValidationError{Field: "limit", Code: "limit.invalid", Message: fmt.Sprintf("at most %d deliveries a page", MaxDeliveriesPage)}
+	}
+	for _, k := range kinds {
+		if k != DeliverCommit && k != Resync && k != Teardown {
+			return 0, &orgs.ValidationError{Field: "kind", Code: "kind.invalid", Message: "a delivery's kind is deliver, resync or teardown"}
+		}
+	}
+	if limit == 0 {
+		limit = DefaultPageSize
+	}
+	return limit, nil
+}
+
+// deliveryPage is the page of limit deliveries that list starts with, list holding one more when another page follows.
+func deliveryPage(list []Delivery, limit int) DeliveryPage {
 	page := DeliveryPage{Deliveries: list}
 	if len(list) > limit {
 		page.Deliveries = list[:limit]
 		page.Next = list[limit-1].Number
 	}
-	return page, nil
+	return page
 }
 
 // Delivery finds one of the repository's deliveries by its number; it takes repo.read. One that isn't there is
