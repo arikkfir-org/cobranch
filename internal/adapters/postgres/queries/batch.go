@@ -284,7 +284,7 @@ func (b *InsertSettingsFileBatchResults) Close() error {
 
 const recordMerge = `-- name: RecordMerge :batchexec
 UPDATE branches SET merged_head = $1::text, merged_base = $2::text, merged_by = $3, merged_at = $4::timestamptz
-WHERE repo_id = $5 AND (id = $6::uuid OR ($6::uuid IS NULL AND name = $7 AND deleted_at IS NULL))
+WHERE repo_id = $5 AND (id = $6::uuid OR ($6::uuid IS NULL AND name = $7 AND archived_at IS NULL))
 `
 
 type RecordMergeBatchResults struct {
@@ -348,7 +348,7 @@ func (b *RecordMergeBatchResults) Close() error {
 const setBranchFacts = `-- name: SetBranchFacts :batchexec
 UPDATE branches SET base = $1::text, ahead = $2::integer, behind = $3::integer, merges = $4::integer,
     status = 'processing', pending_push_id = $5::uuid
-WHERE repo_id = $6 AND name = $7 AND deleted_at IS NULL
+WHERE repo_id = $6 AND name = $7 AND archived_at IS NULL
   AND ($8::boolean OR status IS NULL OR ahead IS DISTINCT FROM $2::integer OR behind IS DISTINCT FROM $3::integer
        OR merges IS DISTINCT FROM $4::integer)
 `
@@ -413,7 +413,7 @@ func (b *SetBranchFactsBatchResults) Close() error {
 }
 
 const setBranchSettings = `-- name: SetBranchSettings :batchexec
-UPDATE branches SET settings_blob = $1::text WHERE repo_id = $2 AND name = $3 AND deleted_at IS NULL
+UPDATE branches SET settings_blob = $1::text WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL
 `
 
 type SetBranchSettingsBatchResults struct {

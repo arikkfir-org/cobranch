@@ -179,7 +179,7 @@ func TestCodeStoreViewedAudit(t *testing.T) {
 func (f *codeFixture) liveBranchID(t *testing.T, name string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	if err := f.pool.QueryRow(context.Background(), "SELECT id FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL",
+	if err := f.pool.QueryRow(context.Background(), "SELECT id FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL",
 		f.website.ID, name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}

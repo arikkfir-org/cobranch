@@ -97,12 +97,12 @@ func TestGitStoreRecord(t *testing.T) {
 		t.Errorf("Snapshot() = %+v, %v", snapshot, err)
 	}
 	for query, want := range map[string]int{
-		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND pusher_id IS NOT NULL":                  1,
-		"SELECT count(*) FROM commits WHERE repo_id = $1":                                           1,
-		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'main' AND deleted_at IS NULL": 1,
-		"SELECT count(*) FROM events WHERE kind = 'repo.pushed' AND subject_id = $1":                1,
-		"SELECT count(*) FROM packs WHERE repo_id = $1 AND state = 'active' AND object_count = 3":   1,
-		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND processed_at IS NOT NULL":               1,
+		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND pusher_id IS NOT NULL":                   1,
+		"SELECT count(*) FROM commits WHERE repo_id = $1":                                            1,
+		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'main' AND archived_at IS NULL": 1,
+		"SELECT count(*) FROM events WHERE kind = 'repo.pushed' AND subject_id = $1":                 1,
+		"SELECT count(*) FROM packs WHERE repo_id = $1 AND state = 'active' AND object_count = 3":    1,
+		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND processed_at IS NOT NULL":                1,
 	} {
 		if got := count(t, f.pool, query, f.website.ID); got != want {
 			t.Errorf("%s = %d, want %d", query, got, want)
@@ -232,11 +232,11 @@ func TestGitStoreBranches(t *testing.T) {
 	}
 	for query, wantCount := range map[string]int{
 		// feature lived, was deleted and lives again as another branch; a tag is no branch.
-		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'feature'":                                                  2,
-		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'feature' AND deleted_at IS NULL AND head = '" + shaB + "'": 1,
-		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'main' AND head = '" + shaB + "'":                           1,
-		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name LIKE '%v1%'":                                                  0,
-		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND pack = ''":                                                           2,
+		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'feature'":                                                   2,
+		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NULL AND head = '" + shaB + "'": 1,
+		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name = 'main' AND head = '" + shaB + "'":                            1,
+		"SELECT count(*) FROM branches WHERE repo_id = $1 AND name LIKE '%v1%'":                                                   0,
+		"SELECT count(*) FROM pushes WHERE repo_id = $1 AND pack = ''":                                                            2,
 	} {
 		if got := count(t, f.pool, query, f.website.ID); got != wantCount {
 			t.Errorf("%s = %d, want %d", query, got, wantCount)

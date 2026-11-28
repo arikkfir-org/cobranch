@@ -4,7 +4,7 @@
 SELECT b.id, b.org_id, b.repo_id, b.name, b.head, r.slug AS repo_slug, o.slug AS org_slug
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
 WHERE b.repo_id = $1 AND b.name = $2
-ORDER BY b.deleted_at DESC NULLS FIRST LIMIT 1;
+ORDER BY b.archived_at DESC NULLS FIRST LIMIT 1;
 
 -- IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with its
 -- organization's slug and issue key.
@@ -23,7 +23,7 @@ SELECT id, slug FROM organizations WHERE id = $1;
 -- name: RepositoryConversationSubject :one
 SELECT r.id, r.org_id, r.slug AS repo_slug, o.slug AS org_slug, b.head
 FROM repositories r JOIN organizations o ON o.id = r.org_id
-    LEFT JOIN branches b ON b.repo_id = r.id AND b.name = @default_branch AND b.deleted_at IS NULL
+    LEFT JOIN branches b ON b.repo_id = r.id AND b.name = @default_branch AND b.archived_at IS NULL
 WHERE r.org_id = @org_id AND r.id = @repo_id;
 
 -- AgentConversationSubject finds one of an organization's agents, as the subject of a person's conversation with it,
@@ -174,7 +174,7 @@ SELECT head FROM branches WHERE id = $1;
 
 -- BranchDeleted reports whether a branch was deleted.
 -- name: BranchDeleted :one
-SELECT (deleted_at IS NOT NULL)::boolean AS deleted FROM branches WHERE id = $1;
+SELECT (archived_at IS NOT NULL)::boolean AS deleted FROM branches WHERE id = $1;
 
 -- HoldIssue finds an issue and keeps it from being deleted until the transaction ends, so that a change to its chat
 -- doesn't race its deletion.

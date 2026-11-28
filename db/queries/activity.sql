@@ -29,7 +29,7 @@ LEFT JOIN principals p ON p.id = a.actor_id
 LEFT JOIN pushes pu ON pu.id = a.push_id
 LEFT JOIN environments env ON env.id = a.environment_id
 LEFT JOIN LATERAL (SELECT b.name FROM branches b
-    WHERE a.kind = 'review.submitted' AND b.repo_id = r.id AND b.head = a.sha AND b.deleted_at IS NULL
+    WHERE a.kind = 'review.submitted' AND b.repo_id = r.id AND b.head = a.sha AND b.archived_at IS NULL
     ORDER BY b.name = 'main', b.updated_at DESC LIMIT 1) rb ON true
 WHERE r.id = ANY (@repo_ids::uuid[])
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (a.at, a.id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))

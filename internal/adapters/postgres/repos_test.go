@@ -217,7 +217,7 @@ func TestRepoStoreSummaries(t *testing.T) {
 	ctx := context.Background()
 	// Of website's live branches but main, feature is Ready and stray merged already, so only feature is open.
 	for name, status := range map[string]string{"feature": "ready", "stray": "merged"} {
-		if _, err := f.pool.Exec(ctx, "UPDATE branches SET status = $1 WHERE repo_id = $2 AND name = $3 AND deleted_at IS NULL", status, f.website.ID, name); err != nil {
+		if _, err := f.pool.Exec(ctx, "UPDATE branches SET status = $1 WHERE repo_id = $2 AND name = $3 AND archived_at IS NULL", status, f.website.ID, name); err != nil {
 			t.Fatal(err)
 		}
 	}

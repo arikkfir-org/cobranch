@@ -8,7 +8,7 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
         WHERE t.issue_id = i.id AND t.agent_id = i.assignee_id ORDER BY t.created_at DESC, t.id DESC LIMIT 1)::jsonb AS task,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
-        WHERE bl.issue_id = i.id AND b.deleted_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
+        WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
 FROM issues i
     JOIN organizations o ON o.id = i.org_id
     LEFT JOIN principals a ON a.id = i.assignee_id
@@ -19,12 +19,12 @@ WHERE i.id = $1;
 -- IssueBranches lists the branches linked to an issue, the live ones first, by repository and name, with their
 -- repositories, their status as requests to merge and how they were linked.
 -- name: IssueBranches :many
-SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.deleted_at, l.link_method, l.linked_at
+SELECT b.repo_id, r.slug AS repo_slug, r.name AS repo_name, b.name, b.head, b.status, b.archived_at, l.link_method, l.linked_at
 FROM branch_issues l
     JOIN branches b ON b.id = l.branch_id
     JOIN repositories r ON r.id = b.repo_id
 WHERE l.issue_id = $1
-ORDER BY b.deleted_at IS NOT NULL, r.slug, b.name, b.created_at DESC;
+ORDER BY b.archived_at IS NOT NULL, r.slug, b.name, b.created_at DESC;
 
 -- LinkedLiveBranch finds a live branch of an organization's repository by name, with its repository and its link, if
 -- any.
@@ -33,13 +33,13 @@ SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS r
 FROM branches b
     JOIN repositories r ON r.id = b.repo_id
     LEFT JOIN branch_issues l ON l.branch_id = b.id
-WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.deleted_at IS NULL;
+WHERE b.org_id = $1 AND b.repo_id = $2 AND b.name = $3 AND b.archived_at IS NULL;
 
 -- LockBranchLink locks a live branch, so its link changes one change at a time, and reads the issue it works on, if
 -- any: no row once it was deleted. A link's insert waits for the lock, since its key refers to the branch.
 -- name: LockBranchLink :one
 SELECT l.issue_id FROM branches b LEFT JOIN branch_issues l ON l.branch_id = b.id
-WHERE b.id = $1 AND b.deleted_at IS NULL
+WHERE b.id = $1 AND b.archived_at IS NULL
 FOR UPDATE OF b;
 
 -- SetBranchIssue links a branch to an issue, or unlinks it for none, in place of any link it had.
@@ -66,7 +66,7 @@ FROM branches b
     JOIN pushed ON pushed.name = b.name
     JOIN repositories r ON r.id = b.repo_id
     JOIN organizations o ON o.id = b.org_id
-WHERE b.repo_id = @repo_id AND b.deleted_at IS NULL
+WHERE b.repo_id = @repo_id AND b.archived_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.name;
 
@@ -75,7 +75,7 @@ ORDER BY b.name;
 -- name: UnlinkedBranchesNaming :many
 SELECT b.id, b.org_id, b.name, r.id AS repo_id, r.slug AS repo_slug, r.name AS repo_name
 FROM branches b JOIN repositories r ON r.id = b.repo_id
-WHERE b.org_id = @org_id AND b.deleted_at IS NULL AND strpos(lower(b.name), lower(@text::text)) > 0
+WHERE b.org_id = @org_id AND b.archived_at IS NULL AND strpos(lower(b.name), lower(@text::text)) > 0
   AND NOT EXISTS (SELECT 1 FROM branch_issues l WHERE l.branch_id = b.id)
 ORDER BY b.created_at, b.id;
 
@@ -87,7 +87,7 @@ SELECT l.issue_id::uuid AS issue_id, i.org_id, b.name
 FROM branches b
     JOIN branch_issues l ON l.branch_id = b.id
     JOIN issues i ON i.id = l.issue_id
-WHERE b.repo_id = @repo_id AND (b.id = ANY (@ids::uuid[]) OR (b.name = ANY (@names::text[]) AND b.deleted_at IS NULL))
+WHERE b.repo_id = @repo_id AND (b.id = ANY (@ids::uuid[]) OR (b.name = ANY (@names::text[]) AND b.archived_at IS NULL))
 ORDER BY b.name;
 
 -- MoveIssue moves an issue to a state from one of the states it may leave, as its branches do, and stamps when it

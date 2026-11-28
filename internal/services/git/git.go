@@ -82,6 +82,26 @@ const (
 	TransportAPI Transport = "api"
 )
 
+// ArchiveCause is why a branch was archived.
+type ArchiveCause string
+
+// The causes.
+const (
+	// ArchiveRequested is a branch someone asked Cobranch to archive.
+	ArchiveRequested ArchiveCause = "request"
+	// ArchivePushed is a branch whose ref a client's push deleted.
+	ArchivePushed ArchiveCause = "push"
+)
+
+// ArchiveCauseOf is why a push over transport that removes a branch's ref archives the branch: someone asked Cobranch
+// to, or a client's push deleted the ref.
+func ArchiveCauseOf(transport Transport) ArchiveCause {
+	if transport == TransportAPI {
+		return ArchiveRequested
+	}
+	return ArchivePushed
+}
+
 // Push is a push's manifest, which the Git server records once Git has checked its objects: who pushed,
 // the refs it moves, its pack (nil when it only deletes), every commit it brings that the repository's refs didn't
 // reach, and what its refs say of the branches once it applies.
@@ -270,6 +290,8 @@ const (
 	MessageNotRecorded = "Cobranch could not record the push; nothing changed, so try again"
 	// messageReserved is a ref under cobranch/.
 	messageReserved = "Cobranch writes refs under cobranch/ itself"
+	// messageDefaultKept is a deletion of the default branch.
+	messageDefaultKept = DefaultBranch + " is the branch every other merges into: it is never deleted"
 )
 
 // StaleError is a push whose old value of Ref is no longer the ref's: another push moved it first. With During, Ref
@@ -291,7 +313,8 @@ func (e *StaleError) Error() string {
 var ErrNotFound = errors.New("not found")
 
 // Refusal returns why Cobranch refuses updates, or "" when it accepts them: only branches and tags, none under
-// cobranch/, which only Cobranch writes, and each ref once. One refused ref refuses the whole push.
+// cobranch/, which only Cobranch writes, each ref once, and never the default branch's deletion, which would archive
+// the branch every other merges into. One refused ref refuses the whole push.
 func Refusal(updates []RefUpdate) string {
 	seen := map[string]bool{}
 	for _, u := range updates {
@@ -304,6 +327,8 @@ func Refusal(updates []RefUpdate) string {
 			return u.Name + " is updated twice"
 		case !validSHA(u.Old) || !validSHA(u.New) || u.Old == u.New:
 			return u.Name + ": not an update Git sends"
+		case u.Name == "refs/heads/"+DefaultBranch && u.New == ZeroSHA:
+			return messageDefaultKept
 		}
 		seen[u.Name] = true
 	}

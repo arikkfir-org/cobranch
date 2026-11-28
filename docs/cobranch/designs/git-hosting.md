@@ -212,6 +212,7 @@ status](branch-status.md#by-a-push)); path rules join with settings.
 | `refs/heads/main moved since you fetched: fetch, merge or rebase, then push again` | Another push moved a ref first |
 | `Cobranch writes refs under cobranch/ itself` | A ref under `refs/heads/cobranch/` or `refs/tags/cobranch/` |
 | `Cobranch keeps branches and tags only: refs/notes/commits refused` | Any other ref |
+| `main is the branch every other merges into: it is never deleted` | A push that deletes `main` ([archived branches](branch-archiving.md#live-archived-gone)) |
 | `refs/heads/main moved while Cobranch took your push; nothing changed, so push again` | Another push moved a branch while this one was recorded |
 | `main requires feature/login to be Ready: ci/test failed on 9f3c2e1` | A push into a branch with merge requirements brings a branch that isn't Ready, or commits no branch brings ([branch status](branch-status.md#by-a-push)) |
 | `Cobranch could not record the push; nothing changed, so try again` | The object store or the database failed |

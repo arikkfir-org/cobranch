@@ -31,7 +31,7 @@ func branchMerge(t *testing.T, s *stack, name string) mergeRow {
 	t.Helper()
 	var row mergeRow
 	var head, by *string
-	if err := s.pool.QueryRow(context.Background(), "SELECT status, merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = $2 AND deleted_at IS NULL",
+	if err := s.pool.QueryRow(context.Background(), "SELECT status, merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = $2 AND archived_at IS NULL",
 		website, name).Scan(&row.Status, &head, &by); err != nil {
 		t.Fatalf("reading branch %s: %v", name, err)
 	}
@@ -109,7 +109,7 @@ func mergeCases() []mergeCase {
 			push: func(t *testing.T, _ *stack, dir string) (string, error) {
 				return gitCmd(t, dir, "push", "origin", ":main")
 			},
-			refusal: "main requires repo.bypass to delete it"},
+			refusal: "main is the branch every other merges into: it is never deleted"},
 		{name: "repo.bypass merges a Blocked branch", settings: requireAnnotation,
 			push: func(t *testing.T, s *stack, dir string) (string, error) {
 				return gitCmd(t, dir, "push", s.url(s.base, s.token(olivia, "repo.read", "repo.push", "repo.bypass"), "acme/website.git"), "feature:main")
@@ -192,7 +192,7 @@ func TestMergeOfADeletedBranch(t *testing.T) {
 			}
 			s.process()
 			var head, by *string
-			if err := s.pool.QueryRow(t.Context(), "SELECT merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = 'feature' AND deleted_at IS NOT NULL",
+			if err := s.pool.QueryRow(t.Context(), "SELECT merged_head, merged_by::text FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NOT NULL",
 				website).Scan(&head, &by); err != nil {
 				t.Fatalf("reading the deleted branch: %v", err)
 			}

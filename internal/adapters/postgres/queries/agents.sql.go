@@ -623,7 +623,7 @@ func (q *Queries) Task(ctx context.Context, orgID uuid.UUID, number int64) (Task
 
 const taskBranch = `-- name: TaskBranch :one
 SELECT id, name FROM branches
-WHERE repo_id = $1 AND deleted_at IS NULL AND (id = $2::uuid OR ($2::uuid IS NULL AND name = $3))
+WHERE repo_id = $1 AND archived_at IS NULL AND (id = $2::uuid OR ($2::uuid IS NULL AND name = $3))
 `
 
 type TaskBranchRow struct {

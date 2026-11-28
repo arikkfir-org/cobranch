@@ -80,7 +80,7 @@ SELECT EXISTS (SELECT 1 FROM environments WHERE repo_id = @repo_id AND deleted_a
 
 -- LiveBranchHeads lists a repository's live branches and their heads, by name.
 -- name: LiveBranchHeads :many
-SELECT name, head FROM branches WHERE repo_id = @repo_id AND deleted_at IS NULL ORDER BY name;
+SELECT name, head FROM branches WHERE repo_id = @repo_id AND archived_at IS NULL ORDER BY name;
 
 -- name: InsertDelivery :exec
 INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at)

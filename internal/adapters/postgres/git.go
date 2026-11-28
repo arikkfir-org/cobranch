@@ -104,7 +104,7 @@ func (s *GitStore) apply(ctx context.Context, q *queries.Queries, orgID uuid.UUI
 	if err := recordBypasses(ctx, q, orgID, push, violations); err != nil {
 		return err
 	}
-	if err := moveRefs(ctx, q, orgID, push); err != nil {
+	if err := moveRefs(ctx, q, orgID, push, after[git.DefaultBranch]); err != nil {
 		return err
 	}
 	if err := q.WantMirrors(ctx, push.RepoID); err != nil {
@@ -484,8 +484,9 @@ func loginlessName(name, email string) string {
 	return name
 }
 
-// moveRefs moves the push's refs and the branches they are.
-func moveRefs(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push) error {
+// moveRefs moves the push's refs and the branches they are; defaultTip is the default branch's tip once the push
+// applies, "" without one.
+func moveRefs(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, defaultTip string) error {
 	at := time.Now()
 	for _, u := range push.Updates {
 		if u.New == git.ZeroSHA {
@@ -499,15 +500,16 @@ func moveRefs(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git
 		if !ok {
 			continue
 		}
-		if err := moveBranch(ctx, q, orgID, push, branch, u, at); err != nil {
+		if err := moveBranch(ctx, q, orgID, push, branch, u, at, defaultTip); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// moveBranch creates, moves or deletes the branch u updates; a branch deleted keeps its row, naming its pusher.
-func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, u git.RefUpdate, at time.Time) error {
+// moveBranch creates or moves the branch u updates, or archives the one whose ref u removes.
+func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, u git.RefUpdate, at time.Time,
+	defaultTip string) error {
 	repoID := push.RepoID
 	switch {
 	case u.Old == git.ZeroSHA:
@@ -519,15 +521,36 @@ func moveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push g
 			return fmt.Errorf("creating branch %s: %w", name, err)
 		}
 	case u.New == git.ZeroSHA:
-		if _, err := q.DeleteBranch(ctx, queries.DeleteBranchParams{At: at, DeletedBy: &push.PusherID, RepoID: repoID, Name: name}); err != nil {
-			return fmt.Errorf("deleting branch %s: %w", name, err)
-		}
+		return archiveBranch(ctx, q, orgID, push, name, at, defaultTip)
 	default:
 		if _, err := q.MoveBranch(ctx, queries.MoveBranchParams{Head: u.New, At: at, RepoID: repoID, Name: name}); err != nil {
 			return fmt.Errorf("moving branch %s: %w", name, err)
 		}
 	}
 	return nil
+}
+
+// archiveBranch archives the live branch of name, whose ref the push removed: its row stays, at the head it was at,
+// naming the pusher, the cause the push's transport tells and defaultTip, the default branch's tip, and event
+// branch.archived says so
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Archiving a branch"). A ref
+// no branch's row stood for archives nothing.
+func archiveBranch(ctx context.Context, q *queries.Queries, orgID uuid.UUID, push git.Push, name string, at time.Time, defaultTip string) error {
+	cause := git.ArchiveCauseOf(push.Transport)
+	in := queries.ArchiveBranchParams{At: at, ArchivedBy: &push.PusherID, ArchiveCause: string(cause), RepoID: push.RepoID, Name: name}
+	if defaultTip != "" {
+		in.ArchivedBase = &defaultTip
+	}
+	archived, err := q.ArchiveBranch(ctx, in)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("archiving branch %s: %w", name, err)
+	}
+	return orgEvent(ctx, q, &orgID, push.PusherID, "branch.archived", push.RepoID, map[string]any{
+		"push": push.ID, "branch": name, "branchID": archived.ID, "head": archived.Head, "cause": cause,
+	})
 }
 
 // refUpdateJSON is how a push's row and its event write a ref it moved.
