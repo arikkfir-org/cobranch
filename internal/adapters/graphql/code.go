@@ -357,7 +357,7 @@ func branch(b code.Branch) *Branch {
 		}
 		out.Requirements = &MergeRequirements{Annotations: annotations, LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAiReview: r.Reviews.AI}
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
 		}
 	}
 	if m := b.Merge; m != nil {

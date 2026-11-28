@@ -18,8 +18,8 @@ func TestModelQueries(t *testing.T) {
 				`"agents":[{"displayName":"Scout"}],"createdBy":{"displayName":"Olivia"},"version":1}]`}},
 		{name: "none", viewer: maxim, document: models, want: []string{`"models":[]`}},
 		{name: "an agent's cap and a task's spend", viewer: maxim,
-			document: onProvider(true, withScout(`{ organization(slug: "acme") { agent(id: "SCOUT") { cap } task(number: 1) { spentUsd inputTokens outputTokens cap } } }`)),
-			want:     []string{`"agent":{"cap":"8.00"}`, `"task":{"spentUsd":"0.00","inputTokens":0,"outputTokens":0,"cap":"8.00"}`}},
+			document: onProvider(true, withScout(`{ organization(slug: "acme") { agent(id: "SCOUT") { cap } task(number: 1) { spentUSD inputTokens outputTokens cap } } }`)),
+			want:     []string{`"agent":{"cap":"8.00"}`, `"task":{"spentUSD":"0.00","inputTokens":0,"outputTokens":0,"cap":"8.00"}`}},
 		{name: "an agent without a cap", viewer: maxim, document: withScout(`{ organization(slug: "acme") { agent(id: "SCOUT") { cap } } }`),
 			want: []string{`"agent":{"cap":null}`}},
 	})
@@ -77,14 +77,14 @@ func spending(number int64) func(f *orgFixture) *auth.Authentication {
 func TestRecordTaskSpend(t *testing.T) {
 	record := func(id string, input, output string) func(*orgFixture) string {
 		return onProvider(true, func(*orgFixture) string {
-			return `mutation { recordTaskSpend(input: {id: "` + id + `", model: "a-model", inputTokens: ` + input + `, outputTokens: ` + output + `}) { spentUsd inputTokens outputTokens cap ended } }`
+			return `mutation { recordTaskSpend(input: {id: "` + id + `", model: "a-model", inputTokens: ` + input + `, outputTokens: ` + output + `}) { spentUSD inputTokens outputTokens cap ended } }`
 		})
 	}
 	runOrgCases(t, []orgCase{
 		{name: "a call", viewer: spending(1), document: record(uuid.NewString(), "100000", "10000"),
-			want: []string{`"recordTaskSpend":{"spentUsd":"0.45","inputTokens":100000,"outputTokens":10000,"cap":"8.00","ended":false}`}},
+			want: []string{`"recordTaskSpend":{"spentUSD":"0.45","inputTokens":100000,"outputTokens":10000,"cap":"8.00","ended":false}`}},
 		{name: "the call that reaches the cap", viewer: spending(1), document: record(uuid.NewString(), "0", "600000"),
-			want: []string{`"spentUsd":"9.00"`, `"ended":true`}},
+			want: []string{`"spentUSD":"9.00"`, `"ended":true`}},
 		{name: "an ID that isn't one", viewer: spending(1), document: record("x", "1", "1"), wantCode: "BAD_USER_INPUT", wantReason: "spend.id_invalid"},
 		{name: "a task that ended", viewer: working(3), document: record(uuid.NewString(), "1", "1"), wantCode: "CONFLICT", wantReason: "task.ended"},
 		{name: "a person", viewer: maxim, document: record(uuid.NewString(), "1", "1"), wantCode: "FORBIDDEN"},

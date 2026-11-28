@@ -104,14 +104,14 @@ func (r *mutationResolver) RequestReview(ctx context.Context, repositoryID strin
 }
 
 // UpdateViewedFiles is the resolver for the updateViewedFiles field.
-func (r *mutationResolver) UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedEtag *string) (*ViewedFiles, error) {
+func (r *mutationResolver) UpdateViewedFiles(ctx context.Context, repositoryID string, branch string, files []*ViewedFileInput, expectedETag *string) (*ViewedFiles, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
 		return nil, err
 	}
 	tag := code.AnyViewed
-	if expectedEtag != nil {
-		tag = *expectedEtag
+	if expectedETag != nil {
+		tag = *expectedETag
 	}
 	marks, err := r.Code.UpdateViewed(ctx, v, repoID, branch, tag, viewedChanges(files))
 	if err != nil {

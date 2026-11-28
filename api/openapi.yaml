@@ -7005,7 +7005,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"
       responses:
@@ -7038,7 +7038,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
         - $ref: "#/components/parameters/ifNoneMatch"
         - $ref: "#/components/parameters/waitForChange"
       responses:
@@ -7115,7 +7115,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
         - name: kind
           in: query
           description: Only the deliveries of these kinds, as kind=deliver&kind=teardown; every kind when left out.
@@ -7180,7 +7180,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
       responses:
         "202":
           description: The delivery, queued; Location names it, where it reports how it goes.
@@ -7213,7 +7213,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
       responses:
         "200":
           description: The environment, paused.
@@ -7241,7 +7241,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
-        - $ref: "#/components/parameters/environmentId"
+        - $ref: "#/components/parameters/environmentID"
       responses:
         "200":
           description: The environment, resumed, with the delivery it queued as its newest.
@@ -7859,7 +7859,7 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
-    environmentId:
+    environmentID:
       name: environment
       in: path
       required: true
@@ -8449,7 +8449,7 @@ components:
           type: string
           enum: [private, internal]
           description: Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
-        createdById:
+        createdByID:
           type: string
           format: uuid
           description: Who created it; absent once they are gone.
@@ -8670,12 +8670,12 @@ components:
       description: >-
         What an organization, or one of its repositories, did over a span: the tasks queued, what its tasks' calls of
         their models cost, and its job runs that ended, with the minutes they ran, each rounded up to a minute.
-      required: [tasks, spentUsd, jobMinutes, jobs]
+      required: [tasks, spentUSD, jobMinutes, jobs]
       properties:
         tasks:
           type: integer
           format: int64
-        spentUsd:
+        spentUSD:
           type: string
           description: In US dollars, such as 1.92.
         jobMinutes:
@@ -8788,14 +8788,14 @@ components:
           description: The principal's kind, such as user, agent, job, api_key or target; empty once it is gone.
     RefUpdate:
       type: object
-      required: [name, oldSha, newSha]
+      required: [name, oldSHA, newSHA]
       properties:
         name:
           type: string
           description: The ref, such as refs/heads/main.
-        oldSha:
+        oldSHA:
           type: string
-        newSha:
+        newSHA:
           type: string
     MergedHead:
       type: object
@@ -9014,7 +9014,7 @@ components:
     MergeResult:
       type: object
       description: A merge Cobranch recorded as a push of its base.
-      required: [base, head, commitSha]
+      required: [base, head, commitSHA]
       properties:
         base:
           type: string
@@ -9022,7 +9022,7 @@ components:
         head:
           type: string
           description: The head merged.
-        commitSha:
+        commitSHA:
           type: string
           description: The commit the base is at now, the merge commit or, for a fast-forward, the head.
     BranchStatus:
@@ -9094,14 +9094,14 @@ components:
       description: >-
         The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review
         requesting changes, at least approvals people's latest reviews approving it, besides its author's and its
-        pusher's, and, when requiresAiReview is true, the AI reviewer's latest review approving it.
-      required: [approvals, requiresAiReview]
+        pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
+      required: [approvals, requiresAIReview]
       properties:
         approvals:
           type: integer
           minimum: 0
           maximum: 10
-        requiresAiReview:
+        requiresAIReview:
           type: boolean
     Commit:
       type: object
@@ -9549,12 +9549,12 @@ components:
     ChatMessage:
       type: object
       description: One of a thread's messages, in Markdown.
-      required: [id, threadId, body, html, createdAt, version]
+      required: [id, threadID, body, html, createdAt, version]
       properties:
         id:
           type: string
           format: uuid
-        threadId:
+        threadID:
           type: string
           format: uuid
         body:
@@ -9628,7 +9628,7 @@ components:
         body:
           type: string
           description: Its first message's Markdown, at most 20,000 characters.
-        askedAgentId:
+        askedAgentID:
           type: string
           format: uuid
           description: >-
@@ -9659,7 +9659,7 @@ components:
         body:
           type: string
           description: Its Markdown, at most 20,000 characters.
-        askedAgentId:
+        askedAgentID:
           type: string
           format: uuid
           description: >-
@@ -9906,7 +9906,7 @@ components:
         state:
           type: string
           description: The annotation's status, or the review's state.
-        actorId:
+        actorID:
           type: string
           format: uuid
           description: Who caused it.
@@ -9975,11 +9975,11 @@ components:
           type: string
     JobWebhook:
       type: object
-      required: [url, signingSecretId]
+      required: [url, signingSecretID]
       properties:
         url:
           type: string
-        signingSecretId:
+        signingSecretID:
           type: string
           format: uuid
     JobTriggers:
@@ -10061,7 +10061,7 @@ components:
         branch:
           type: string
           description: The branch's short name.
-        clusterSecretId:
+        clusterSecretID:
           type: string
           format: uuid
           description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
@@ -10158,7 +10158,7 @@ components:
           description: The branch patterns it delivers.
           items:
             type: string
-        clusterSecretId:
+        clusterSecretID:
           type: string
           format: uuid
           description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
@@ -10185,7 +10185,7 @@ components:
     Delivery:
       type: object
       description: One delivery of an environment, numbered in its repository. Its target's annotation on its commit, delivery/<target>, says how it goes.
-      required: [id, number, environmentId, target, branch, kind, subject, trigger, state, reason, queuedAt, version]
+      required: [id, number, environmentID, target, branch, kind, subject, trigger, state, reason, queuedAt, version]
       properties:
         id:
           type: string
@@ -10194,7 +10194,7 @@ components:
           type: integer
           format: int64
           description: Counts the repository's deliveries from 1.
-        environmentId:
+        environmentID:
           type: string
           format: uuid
           description: Its environment's ID.
@@ -10434,7 +10434,7 @@ components:
           format: uuid
         name:
           type: string
-        createdById:
+        createdByID:
           type: string
           format: uuid
           description: Who made the key; absent once they are gone.
@@ -10597,7 +10597,7 @@ components:
           type: integer
           format: int64
           description: Its version, which every change bumps and its ETag carries.
-        createdById:
+        createdByID:
           type: string
           format: uuid
           description: Who added it; absent once they are gone.
@@ -10968,9 +10968,9 @@ components:
     Tree:
       type: object
       description: A directory at a commit.
-      required: [commitSha, path, sha, entries]
+      required: [commitSHA, path, sha, entries]
       properties:
-        commitSha:
+        commitSHA:
           type: string
           description: The commit the ref resolved to, which every link to the directory's files may pin.
         path:
@@ -10994,9 +10994,9 @@ components:
       description: >-
         What last changed a directory at a commit. A commit no push recorded is left out, and so is an entry nobody
         changed in the 10,000 commits the walk reads from the newest.
-      required: [commitSha, path, count, entries, commits]
+      required: [commitSHA, path, count, entries, commits]
       properties:
-        commitSha:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         path:
@@ -11005,7 +11005,7 @@ components:
         count:
           type: integer
           description: How many commits reachable from the commit changed the directory, every commit for the root.
-        latestSha:
+        latestSHA:
           type: string
           description: The latest commit that changed the directory, one of commits.
         entries:
@@ -11021,9 +11021,9 @@ components:
     Paths:
       type: object
       description: The path of every file and symlink in a commit's tree, without its submodules'.
-      required: [commitSha, paths, truncated]
+      required: [commitSHA, paths, truncated]
       properties:
-        commitSha:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         paths:
@@ -11039,9 +11039,9 @@ components:
       description: >-
         Which commit last changed each line of a file at a commit. A run whose commit no push recorded keeps its name,
         with no commit of commits to show.
-      required: [commitSha, path, ranges, commits]
+      required: [commitSHA, path, ranges, commits]
       properties:
-        commitSha:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         path:
@@ -11281,9 +11281,9 @@ components:
     File:
       type: object
       description: A file or a symlink at a commit, and its text when it isn't binary.
-      required: [commitSha, path, name, kind, mode, sha, size, binary, truncated]
+      required: [commitSHA, path, name, kind, mode, sha, size, binary, truncated]
       properties:
-        commitSha:
+        commitSHA:
           type: string
           description: The commit the ref resolved to.
         path:
@@ -11636,7 +11636,7 @@ components:
     Task:
       type: object
       description: A task of one of the organization's agents, which the organization numbers.
-      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUsd, inputTokens, outputTokens, createdAt, version]
+      required: [id, number, agent, kind, title, instructions, state, reason, summary, spentUSD, inputTokens, outputTokens, createdAt, version]
       properties:
         id:
           type: string
@@ -11677,7 +11677,7 @@ components:
           description: The branch of that repository it works on; absent for none.
         branch:
           type: string
-        threadId:
+        threadID:
           type: string
           format: uuid
           description: The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
@@ -11707,7 +11707,7 @@ components:
         endedAt:
           type: string
           format: date-time
-        spentUsd:
+        spentUSD:
           type: string
           description: What it spent so far, at its organization's prices, in US dollars such as 0.42.
         inputTokens:
@@ -11788,9 +11788,9 @@ components:
     TaskSpend:
       type: object
       description: What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
-      required: [spentUsd, inputTokens, outputTokens, ended]
+      required: [spentUSD, inputTokens, outputTokens, ended]
       properties:
-        spentUsd:
+        spentUSD:
           type: string
           description: In US dollars, at its organization's prices, such as 0.42.
         inputTokens:
@@ -11837,7 +11837,7 @@ components:
     AgentSpend:
       type: object
       description: What one of an organization's agents spent in a month, with the model it runs on and the cap it puts on each task now.
-      required: [agent, tasks, failedOnCap, active, spentUsd]
+      required: [agent, tasks, failedOnCap, active, spentUSD]
       properties:
         agent:
           $ref: "#/components/schemas/Principal"
@@ -11862,7 +11862,7 @@ components:
           type: integer
           format: int64
           description: Those of them still queued, running or waiting.
-        spentUsd:
+        spentUSD:
           type: string
           description: What its calls in the month cost.
         costliestTask:
@@ -11870,20 +11870,20 @@ components:
     TaskCost:
       type: object
       description: The task of an agent's queued in the month that spent most in all, of those the viewer sees.
-      required: [number, title, spentUsd]
+      required: [number, title, spentUSD]
       properties:
         number:
           type: integer
           format: int64
         title:
           type: string
-        spentUsd:
+        spentUSD:
           type: string
           description: What it spent in all.
     ModelSpend:
       type: object
       description: What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote.
-      required: [provider, model, tasks, inputTokens, outputTokens, spentUsd]
+      required: [provider, model, tasks, inputTokens, outputTokens, spentUSD]
       properties:
         provider:
           type: string
@@ -11898,7 +11898,7 @@ components:
         outputTokens:
           type: integer
           format: int64
-        spentUsd:
+        spentUSD:
           type: string
     TranscriptEntryKind:
       type: string
@@ -11965,6 +11965,6 @@ components:
         branch:
           type: string
           description: The branch's name, without refs/heads/, when branchId doesn't name it.
-        threadId:
+        threadID:
           type: string
           format: uuid

@@ -69,7 +69,7 @@ func TestOrganizationActivity(t *testing.T) {
 					(*merged.Refs)[0].Name != "refs/heads/main" {
 					t.Errorf("a merge = %+v", merged)
 				}
-				if pushed.Refs == nil || len(*pushed.Refs) != 1 || (*pushed.Refs)[0].OldSha != git.ZeroSHA || pushed.Commits == nil || *pushed.Commits != 2 ||
+				if pushed.Refs == nil || len(*pushed.Refs) != 1 || (*pushed.Refs)[0].OldSHA != git.ZeroSHA || pushed.Commits == nil || *pushed.Commits != 2 ||
 					pushed.MergedHeads != nil || pushed.ReviewState != nil || !pushed.At.Equal(now.Add(time.Minute)) {
 					t.Errorf("a push = %+v", pushed)
 				}

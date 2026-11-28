@@ -147,7 +147,7 @@ type RunTrigger {
   "The annotation's status, or the review's state; empty for any other."
   state: String!
   "Who caused it: the pusher, the annotation's or the review's principal, the poster or the starter; null for a schedule."
-  actorId: ID
+  actorID: ID
   "The push that caused it, for a push or a tag."
   push: ID
   "What a posted event carries; null for any other."

@@ -171,6 +171,6 @@ func (a api) RecordMyTaskSpend(ctx context.Context, req RecordMyTaskSpendRequest
 	if err != nil {
 		return nil, fail(err, "task")
 	}
-	return RecordMyTaskSpend200JSONResponse{SpentUsd: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
+	return RecordMyTaskSpend200JSONResponse{SpentUSD: usd(spend.Spent), InputTokens: spend.InputTokens, OutputTokens: spend.OutputTokens, Cap: optionalUSD(spend.Cap),
 		Ended: spend.Ended}, nil
 }

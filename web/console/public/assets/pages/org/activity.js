@@ -168,7 +168,7 @@ function happened(x) {
   case "pushed": {
     const refs = x.refs || [];
     const target = refs.length === 1 ? refName(refs[0].name) : refs.length + " refs";
-    if (refs.length === 1 && zero.test(refs[0].newSha)) return "deleted " + target;
+    if (refs.length === 1 && zero.test(refs[0].newSHA)) return "deleted " + target;
     return x.commits ? "pushed " + plural(x.commits, "commit") + " to " + target : "pushed to " + target;
   }
   case "merged": return "merged " + ((x.mergedHeads || []).map((m) => m.branch).join(", ") || "a branch") + " into main";

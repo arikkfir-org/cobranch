@@ -80,13 +80,13 @@ const stats = (o, p) => h("div", { class: "overview-stats" },
   o.issues ? stat("Open issues", "circle-dot", count(o.issues.openCount), "+" + count(o.issues.openedCount) + " " + p.short, "neutral") : null,
   stat("Branches ready", "git-branch", count(o.readyBranches), count(o.blockedBranches) + " blocked", o.blockedBranches ? "warning" : "neutral"),
   stat("Agents working", "bot", count(o.workingAgents) + " of " + count(o.agents), plural(o.queuedTasks, "task") + " queued", o.queuedTasks ? "ai" : "neutral"),
-  stat("Agent spend", "sparkles", dollars(o.totals.spentUsd), "across " + plural(o.totals.tasks, "task"), "neutral"),
+  stat("Agent spend", "sparkles", dollars(o.totals.spentUSD), "across " + plural(o.totals.tasks, "task"), "neutral"),
   stat("Job minutes", "clock", count(o.totals.jobMinutes), "across " + plural(o.totals.jobs, "job"), "neutral"));
 
 // charts are the period's tasks, spend and job minutes by day.
 const charts = (o, p) => h("div", { class: "overview-charts" },
   bars("Tasks per day", "ai", count(o.totals.tasks) + " " + p.short, o.days, (d) => d.tasks, (d) => plural(d.tasks, "task")),
-  bars("Spend per day", "accent", dollars(o.totals.spentUsd) + " " + p.short, o.days, (d) => Number(d.spentUsd), (d) => dollars(d.spentUsd)),
+  bars("Spend per day", "accent", dollars(o.totals.spentUSD) + " " + p.short, o.days, (d) => Number(d.spentUSD), (d) => dollars(d.spentUSD)),
   bars("Job minutes per day", "info", count(o.totals.jobMinutes) + " " + p.short, o.days, (d) => d.jobMinutes, (d) => count(d.jobMinutes) + " min"));
 
 // byRepository is the Card of the repositories the viewer reads that saw anything in the period, costliest first:
@@ -95,7 +95,7 @@ function byRepository(org, o, p) {
   const columns = ["Commits", "Merged", "Tasks", "Spend", "Job minutes"];
   const row = (r) => h("tr", {},
     h("td", {}, h("span", { class: "overview-repository" }, icon("folder-git-2"), h("a", { class: "cell-mono", href: base + org.slug + "/" + r.repository, "data-nav": "" }, r.repository))),
-    [count(r.commits), count(r.merged), count(r.tasks), dollars(r.spentUsd), count(r.jobMinutes)].map((v) => h("td", { class: "cell-number" }, v)));
+    [count(r.commits), count(r.merged), count(r.tasks), dollars(r.spentUSD), count(r.jobMinutes)].map((v) => h("td", { class: "cell-number" }, v)));
   return h("section", { class: "card" },
     h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "By repository"), h("span", { class: "card-meta" }, p.caption)),
     o.byRepository.length ? h("table", { class: "table overview-repositories" },

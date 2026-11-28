@@ -43,10 +43,10 @@ func (a *codeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			problem(w, http.StatusNotFound, "path.not_found", "No such file.")
 			return
 		}
-		answer(w, http.StatusOK, File{CommitSha: "ddd", Path: "cobranch-review.yaml", Name: "cobranch-review.yaml", Kind: "blob", Mode: "100644", Sha: "eee",
+		answer(w, http.StatusOK, File{CommitSHA: "ddd", Path: "cobranch-review.yaml", Name: "cobranch-review.yaml", Kind: "blob", Mode: "100644", Sha: "eee",
 			Size: 14, Text: ptr("maxDiffLines: 9")})
 	case "GET tree":
-		answer(w, http.StatusOK, Tree{CommitSha: "ddd", Path: q.Get("path"), Sha: "fff", Entries: []TreeEntry{{Name: "a.md", Path: q.Get("path") + "/a.md",
+		answer(w, http.StatusOK, Tree{CommitSHA: "ddd", Path: q.Get("path"), Sha: "fff", Entries: []TreeEntry{{Name: "a.md", Path: q.Get("path") + "/a.md",
 			Kind: "blob", Mode: "100644", Sha: "111", Size: ptr(int64(3))}}})
 	case "GET commits/" + reviewedSHA + "/reviews":
 		a.reviews(w, q.Get("cursor"))

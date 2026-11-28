@@ -101,7 +101,7 @@ function statusLines(at, e, list, head) {
 
 // clusterName says which cluster a target delivers to: its secret's name, for a viewer who may see it, else that a
 // secret holds it, or this installation's own.
-const clusterName = (t, own) => t.clusterName ? t.clusterName + " (secret)" : t.clusterSecretId ? h("span", { class: "environment-quiet", title: t.clusterSecretId }, "A secret")
+const clusterName = (t, own) => t.clusterName ? t.clusterName + " (secret)" : t.clusterSecretID ? h("span", { class: "environment-quiet", title: t.clusterSecretID }, "A secret")
   : h("span", { class: own ? null : "environment-quiet" }, own || "This installation");
 
 // why is why an environment is torn down: its branch is gone, or, while the branch lives, main's targets no longer give

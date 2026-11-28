@@ -38,15 +38,15 @@ func wantSpend(zone, since string, costliest *TaskCost) func(*testing.T, *orgFix
 			t.Fatalf("spend = %s", body)
 		}
 		reviewer, scout := got.Agents[0], got.Agents[1]
-		if reviewer.Agent.DisplayName != "Reviewer" || reviewer.Tasks != 0 || reviewer.SpentUsd != "0.00" || reviewer.Cap != nil || reviewer.CostliestTask != nil {
+		if reviewer.Agent.DisplayName != "Reviewer" || reviewer.Tasks != 0 || reviewer.SpentUSD != "0.00" || reviewer.Cap != nil || reviewer.CostliestTask != nil {
 			t.Errorf("Reviewer's = %+v", reviewer)
 		}
 		if scout.Agent.Id != f.scout.ID || scout.Provider == nil || *scout.Provider != "anthropic" || scout.Model == nil || *scout.Model != "a-model" ||
-			scout.Cap == nil || *scout.Cap != "8.00" || scout.Tasks != 3 || scout.Active != 2 || scout.FailedOnCap != 0 || scout.SpentUsd != "3.30" ||
+			scout.Cap == nil || *scout.Cap != "8.00" || scout.Tasks != 3 || scout.Active != 2 || scout.FailedOnCap != 0 || scout.SpentUSD != "3.30" ||
 			(scout.CostliestTask == nil) != (costliest == nil) || (costliest != nil && *scout.CostliestTask != *costliest) {
 			t.Errorf("Scout's = %s", body)
 		}
-		if got.Models[0] != (ModelSpend{Provider: "anthropic", Model: "a-model", Tasks: 2, InputTokens: 1_100_000, SpentUsd: "3.30"}) {
+		if got.Models[0] != (ModelSpend{Provider: "anthropic", Model: "a-model", Tasks: 2, InputTokens: 1_100_000, SpentUSD: "3.30"}) {
 			t.Errorf("models = %+v", got.Models)
 		}
 	}
@@ -56,16 +56,16 @@ func TestOrganizationSpend(t *testing.T) {
 	const october = "/v1/orgs/acme/spend?month=2026-10"
 	runOrgCases(t, []orgCase{
 		{name: "an Owner's names the costliest task", viewer: olivia, method: "GET", path: onSpend(t, october), wantStatus: 200,
-			check: wantSpend("UTC", "2026-10-01T00:00:00Z", &TaskCost{Number: 2, Title: "Fix the login", SpentUsd: "3.00"})},
+			check: wantSpend("UTC", "2026-10-01T00:00:00Z", &TaskCost{Number: 2, Title: "Fix the login", SpentUSD: "3.00"})},
 		{name: "a Member's names only one they see", viewer: maxim, method: "GET", path: onSpend(t, october), wantStatus: 200,
-			check: wantSpend("UTC", "2026-10-01T00:00:00Z", &TaskCost{Number: 1, Title: "Tidy up", SpentUsd: "0.30"})},
+			check: wantSpend("UTC", "2026-10-01T00:00:00Z", &TaskCost{Number: 1, Title: "Tidy up", SpentUSD: "0.30"})},
 		{name: "in a zone", viewer: olivia, method: "GET", path: onSpend(t, october+"&zone=Asia/Jerusalem"), wantStatus: 200,
-			check: wantSpend("Asia/Jerusalem", "2026-09-30T21:00:00Z", &TaskCost{Number: 2, Title: "Fix the login", SpentUsd: "3.00"})},
+			check: wantSpend("Asia/Jerusalem", "2026-09-30T21:00:00Z", &TaskCost{Number: 2, Title: "Fix the login", SpentUSD: "3.00"})},
 		{name: "a month without tasks", viewer: olivia, method: "GET", path: onSpend(t, "/v1/orgs/acme/spend?month=2026-09"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[OrganizationSpend](t, body)
-				if len(got.Agents) != 2 || got.Agents[1].Tasks != 0 || got.Agents[1].SpentUsd != "0.00" || got.Agents[1].CostliestTask != nil ||
-					len(got.Models) != 1 || got.Models[0].Tasks != 0 || got.Models[0].SpentUsd != "0.00" {
+				if len(got.Agents) != 2 || got.Agents[1].Tasks != 0 || got.Agents[1].SpentUSD != "0.00" || got.Agents[1].CostliestTask != nil ||
+					len(got.Models) != 1 || got.Models[0].Tasks != 0 || got.Models[0].SpentUSD != "0.00" {
 					t.Errorf("spend = %s", body)
 				}
 			}},

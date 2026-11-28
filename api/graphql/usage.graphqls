@@ -92,7 +92,7 @@ type OverviewIssues {
 type OverviewFigures {
   tasks: Int64!
   "In US dollars, such as 1.92."
-  spentUsd: String!
+  spentUSD: String!
   jobMinutes: Int64!
   jobs: Int64!
 }
@@ -103,7 +103,7 @@ type OverviewDay {
   date: String!
   tasks: Int64!
   "In US dollars, such as 1.92."
-  spentUsd: String!
+  spentUSD: String!
   jobMinutes: Int64!
   jobs: Int64!
 }
@@ -116,7 +116,7 @@ type OverviewRepository {
   merged: Int64!
   tasks: Int64!
   "In US dollars, such as 1.92."
-  spentUsd: String!
+  spentUSD: String!
   jobMinutes: Int64!
   jobs: Int64!
 }

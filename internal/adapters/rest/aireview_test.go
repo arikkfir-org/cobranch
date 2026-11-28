@@ -95,7 +95,7 @@ func TestBranchAICheckAPI(t *testing.T) {
 			}},
 		{name: "main requires the AI reviewer's approval", viewer: failed, method: http.MethodGet,
 			path: fixed("/v1/orgs/acme/repos/website/branches/main"), wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if r := decode[Branch](t, body).Requirements; r == nil || r.Reviews == nil || !r.Reviews.RequiresAiReview || r.Reviews.Approvals != 1 {
+				if r := decode[Branch](t, body).Requirements; r == nil || r.Reviews == nil || !r.Reviews.RequiresAIReview || r.Reviews.Approvals != 1 {
 					t.Errorf("requirements = %s", body)
 				}
 			}},

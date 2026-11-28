@@ -112,8 +112,8 @@ function branchMeta(b) {
 // clone the repository from.
 export function mergeCard({ org, repo }, main) {
   const r = main.requirements;
-  const requires = r && (r.annotations.length || (r.reviews && r.reviews.requiresAiReview)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
-    r.reviews && r.reviews.requiresAiReview ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
+  const requires = r && (r.annotations.length || (r.reviews && r.reviews.requiresAIReview)) ? h("span", { class: "fact-row-tags" }, r.annotations.map((n) => h("span", { class: "tag" }, n)),
+    r.reviews && r.reviews.requiresAIReview ? h("span", { class: "tag tone-ai" }, icon("sparkles"), "AI review") : null) : "Nothing besides being up to date";
   const reviews = !r || !r.reviews ? "Not required" : (r.reviews.approvals ? plural(r.reviews.approvals, "approval") + ", no" : "No") + " open change requests";
   const url = config.gitUrl ? config.gitUrl + "/" + org.slug + "/" + repo.slug + ".git" : config.gitSshUrl ? config.gitSshUrl + "/" + org.slug + "/" + repo.slug + ".git" : null;
   return h("section", { class: "card" },

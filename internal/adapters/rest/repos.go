@@ -34,7 +34,7 @@ func repository(r repos.Repository, permissions []string) Repository {
 		ObjectFormat: RepositoryObjectFormat(r.ObjectFormat), Visibility: RepositoryVisibility(r.Visibility), CreatedAt: r.CreatedAt,
 		ViewerPermissions: nonNil(permissions)}
 	if r.CreatedBy != uuid.Nil {
-		out.CreatedById = &r.CreatedBy
+		out.CreatedByID = &r.CreatedBy
 	}
 	return out
 }

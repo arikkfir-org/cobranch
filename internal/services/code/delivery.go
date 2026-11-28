@@ -169,7 +169,7 @@ func parseTarget(name string, node *yaml.Node) (Target, error) {
 	if isNull(node) {
 		return t, &SettingsError{Line: node.Line, Message: name + " needs branches and a namespace"}
 	}
-	if err := onlyKeys(node, name, "branches", "clusterSecretId", "namespace", "url", "namespaceLabels"); err != nil {
+	if err := onlyKeys(node, name, "branches", "clusterSecretID", "namespace", "url", "namespaceLabels"); err != nil {
 		return t, err
 	}
 	branches := valueOf(node, "branches")
@@ -181,10 +181,10 @@ func parseTarget(name string, node *yaml.Node) (Target, error) {
 		return t, err
 	}
 	t.Branches = patterns
-	if n := valueOf(node, "clusterSecretId"); n != nil && !isNull(n) {
+	if n := valueOf(node, "clusterSecretID"); n != nil && !isNull(n) {
 		id, err := uuid.Parse(n.Value)
 		if n.Kind != yaml.ScalarNode || n.Tag != "!!str" || err != nil {
-			return t, &SettingsError{Line: n.Line, Message: "clusterSecretId must be the ID of the secret that holds its kubeconfig"}
+			return t, &SettingsError{Line: n.Line, Message: "clusterSecretID must be the ID of the secret that holds its kubeconfig"}
 		}
 		t.ClusterSecretID = &id
 	}
@@ -233,7 +233,7 @@ func namespaceLabels(node *yaml.Node, cluster *uuid.UUID) (map[string]string, er
 		return nil, nil
 	}
 	if cluster == nil {
-		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels needs a clusterSecretId: the installation's own cluster labels its namespaces itself"}
+		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"}
 	}
 	if node.Kind != yaml.MappingNode || len(node.Content) == 0 {
 		return nil, &SettingsError{Line: node.Line, Message: "namespaceLabels must map one or more label keys to their values"}

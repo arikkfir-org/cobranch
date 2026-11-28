@@ -277,7 +277,7 @@ func asked(method code.MergeMethod, bypass bool) func(t *testing.T, f *orgFixtur
 		if len(f.objects.Merges) != 1 || f.objects.Merges[0] != want {
 			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Merges, want)
 		}
-		if got := decode[MergeResult](t, body); got != (MergeResult{Base: "main", Head: shaOf("d"), CommitSha: shaOf("d")}) {
+		if got := decode[MergeResult](t, body); got != (MergeResult{Base: "main", Head: shaOf("d"), CommitSHA: shaOf("d")}) {
 			t.Errorf("merge = %s, want main at feature's head", body)
 		}
 	}

@@ -51,7 +51,7 @@ type AgentSpend {
   "Those of them still queued, running or waiting."
   active: Int!
   "What its calls in the month cost."
-  spentUsd: String!
+  spentUSD: String!
   "The task of its queued in the month that spent most in all, of those the viewer sees; null for none."
   costliestTask: TaskCost
 }
@@ -60,7 +60,7 @@ type AgentSpend {
 type TaskCost {
   number: Int!
   title: String!
-  spentUsd: String!
+  spentUSD: String!
 }
 
 "What the calls of one model cost in a month, how many tasks made them, and the tokens it read and wrote."
@@ -70,7 +70,7 @@ type ModelSpend {
   tasks: Int!
   inputTokens: Int64!
   outputTokens: Int64!
-  spentUsd: String!
+  spentUSD: String!
 }
 
 "A model provider an organization added, one the installation knows, with the organization's own secret that holds its API key. An agent on one of its models must read that secret for its tasks to run."
@@ -208,7 +208,7 @@ type Task {
   branchId: ID
   branch: String
   "The thread of the chat it talks in, its branch's, its issue's or a private conversation; null for none."
-  threadId: ID
+  threadID: ID
   "The commit it works at, such as the head a review task reviews; null for none."
   sha: String
   "The number of the job's run it is, in its repository, for a task of kind job; null for any other, and once the run is gone."
@@ -227,7 +227,7 @@ type Task {
   "Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile."
   version: Int!
   "What it spent so far, at its organization's prices, in US dollars such as 0.42."
-  spentUsd: String!
+  spentUSD: String!
   "The tokens its model read so far."
   inputTokens: Int64!
   "The tokens its model wrote so far."
@@ -341,7 +341,7 @@ input TaskUsageInput {
 "What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that."
 type TaskSpend {
   "In US dollars, at its organization's prices, such as 0.42."
-  spentUsd: String!
+  spentUSD: String!
   inputTokens: Int64!
   outputTokens: Int64!
   "The most it may spend, in US dollars; null for none."
@@ -367,7 +367,7 @@ input TaskInput {
   branchId: ID
   "The branch's name, without refs/heads/, when branchId doesn't name it."
   branch: String
-  threadId: ID
+  threadID: ID
 }
 
 extend type Mutation {

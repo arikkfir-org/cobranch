@@ -102,7 +102,7 @@ func TestParseSettingsTriggers(t *testing.T) {
 	runParseCases(t, []parseCase{
 		{name: "a webhook on annotations", repository: defaults,
 			settings: "jobs:\n  deploy:\n    on:\n      annotation:\n        names: [ci/build]\n        branches: [main]\n" +
-				"    webhook:\n      url: https://deploy.example.com/hook\n      signingSecretId: " + secretID + "\n",
+				"    webhook:\n      url: https://deploy.example.com/hook\n      signingSecretID: " + secretID + "\n",
 			jobs: []jobs.Job{{Name: "deploy", Permissions: jobs.DefaultPermissions, Checkout: true,
 				On:      jobs.Triggers{Annotation: &jobs.AnnotationTrigger{Names: []string{"ci/build"}, Statuses: []string{"successful"}, Branches: []string{"main"}}},
 				Webhook: &jobs.Webhook{URL: "https://deploy.example.com/hook", SigningSecretID: uuid.MustParse(secretID)}}}},
@@ -152,10 +152,10 @@ func TestParseSettingsRefused(t *testing.T) {
 			wantErr: "/cobranch.yaml: line 5: image goes with script only: an agent runs in its own image"},
 		{name: "a pod on the host", settings: "jobs:\n  a:\n    on: {push: }\n    pod: {hostNetwork: true, containers: [{name: a, image: b}]}\n",
 			wantErr: "/cobranch.yaml: line 4: a job's pod may not set hostNetwork"},
-		{name: "a webhook over http", settings: "jobs:\n  a:\n    on: {push: }\n    webhook: {url: \"http://x.example\", signingSecretId: " + secretID + "}\n",
+		{name: "a webhook over http", settings: "jobs:\n  a:\n    on: {push: }\n    webhook: {url: \"http://x.example\", signingSecretID: " + secretID + "}\n",
 			wantErr: "/cobranch.yaml: line 4: url must be an https URL"},
 		{name: "a webhook unsigned", settings: "jobs:\n  a:\n    on: {push: }\n    webhook: {url: \"https://x.example\"}\n",
-			wantErr: "/cobranch.yaml: line 4: webhook needs a signingSecretId, a secret's ID"},
+			wantErr: "/cobranch.yaml: line 4: webhook needs a signingSecretID, a secret's ID"},
 		{name: "a secret by name", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    secrets: {TOKEN: npm-token}\n",
 			wantErr: "/cobranch.yaml: line 5: a secret is named by its ID"},
 		{name: "a secret in Cobranch's variables", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    secrets: {COBRANCH_TOKEN: " + secretID + "}\n",

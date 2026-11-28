@@ -133,13 +133,13 @@ func TestRecordMyTaskSpend(t *testing.T) {
 		{name: "a call", viewer: spending(t, 1), method: "POST", path: fixed(path), body: call(100_000, 10_000), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				s := decode[TaskSpend](t, body)
-				if s.SpentUsd != "0.45" || s.InputTokens != 100_000 || s.OutputTokens != 10_000 || s.Cap == nil || *s.Cap != "8.00" || s.Ended {
+				if s.SpentUSD != "0.45" || s.InputTokens != 100_000 || s.OutputTokens != 10_000 || s.Cap == nil || *s.Cap != "8.00" || s.Ended {
 					t.Errorf("spend = %s", body)
 				}
 			}},
 		{name: "the call that reaches the cap", viewer: spending(t, 1), method: "POST", path: fixed(path), body: call(0, 600_000), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if s := decode[TaskSpend](t, body); s.SpentUsd != "9.00" || !s.Ended {
+				if s := decode[TaskSpend](t, body); s.SpentUSD != "9.00" || !s.Ended {
 					t.Errorf("spend = %s", body)
 				}
 			}},

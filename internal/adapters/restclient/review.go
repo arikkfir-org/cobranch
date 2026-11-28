@@ -38,7 +38,7 @@ func (c *API) File(ctx context.Context, org, repo, ref, path string) (code.File,
 		return code.File{}, notFound(refused("reading "+path+" at "+ref, resp.StatusCode(), resp.Body), resp.StatusCode())
 	}
 	f := resp.JSON200
-	return code.File{Commit: f.CommitSha, Path: f.Path, Name: f.Name, Kind: code.EntryKind(f.Kind), Mode: f.Mode, SHA: f.Sha, Size: f.Size,
+	return code.File{Commit: f.CommitSHA, Path: f.Path, Name: f.Name, Kind: code.EntryKind(f.Kind), Mode: f.Mode, SHA: f.Sha, Size: f.Size,
 		Binary: f.Binary, Truncated: f.Truncated, Text: deref(f.Text, "")}, nil
 }
 
@@ -55,7 +55,7 @@ func (c *API) Tree(ctx context.Context, org, repo, ref, path string) (code.Tree,
 	if resp.JSON200 == nil {
 		return code.Tree{}, notFound(refused("listing "+path+" at "+ref, resp.StatusCode(), resp.Body), resp.StatusCode())
 	}
-	t := code.Tree{Commit: resp.JSON200.CommitSha, Path: resp.JSON200.Path, SHA: resp.JSON200.Sha}
+	t := code.Tree{Commit: resp.JSON200.CommitSHA, Path: resp.JSON200.Path, SHA: resp.JSON200.Sha}
 	for _, e := range resp.JSON200.Entries {
 		t.Entries = append(t.Entries, code.Entry{Name: e.Name, Path: e.Path, Kind: code.EntryKind(e.Kind), Mode: e.Mode, SHA: e.Sha,
 			Size: deref(e.Size, 0)})

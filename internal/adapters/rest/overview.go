@@ -49,12 +49,12 @@ func (a api) GetOrganizationOverview(ctx context.Context, req GetOrganizationOve
 func organizationOverview(o overview.Overview) OrganizationOverview {
 	out := OrganizationOverview{From: day(o.Period.From), To: day(o.Period.To), Zone: o.Period.Zone, Members: o.MemberCount, Repositories: o.RepositoryCount,
 		Agents: o.AgentCount, ReadyBranches: o.ReadyBranches, BlockedBranches: o.BlockedBranches, WorkingAgents: o.WorkingAgents, QueuedTasks: o.QueuedTasks,
-		Totals: OverviewFigures{Tasks: o.Totals.TaskCount, SpentUsd: usd(o.Totals.Spend), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
+		Totals: OverviewFigures{Tasks: o.Totals.TaskCount, SpentUSD: usd(o.Totals.Spend), JobMinutes: o.Totals.JobMinutes, Jobs: o.Totals.JobRunCount},
 		Days: mapAll(o.Days, func(d overview.Day) OverviewDay {
-			return OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, SpentUsd: usd(d.Spend), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
+			return OverviewDay{Date: day(d.Date), Tasks: d.TaskCount, SpentUSD: usd(d.Spend), JobMinutes: d.JobMinutes, Jobs: d.JobRunCount}
 		}),
 		ByRepository: mapAll(o.ByRepository, func(r overview.RepositoryFigures) OverviewRepository {
-			return OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, SpentUsd: usd(r.Spend),
+			return OverviewRepository{Repository: r.RepoSlug, Commits: r.CommitCount, Merged: r.MergedBranchCount, Tasks: r.TaskCount, SpentUSD: usd(r.Spend),
 				JobMinutes: r.JobMinutes, Jobs: r.JobRunCount}
 		})}
 	if o.Issues != nil {

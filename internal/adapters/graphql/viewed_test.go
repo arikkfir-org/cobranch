@@ -32,7 +32,7 @@ func TestUpdateViewedFilesMutation(t *testing.T) {
 		return func(f *orgFixture) string {
 			args := `repositoryId: "` + f.website.ID.String() + `", branch: "` + branch + `", files: ` + files
 			if expected != "" {
-				args += `, expectedEtag: "` + expected + `"`
+				args += `, expectedETag: "` + expected + `"`
 			}
 			return `mutation { updateViewedFiles(` + args + `) { files { path object } } }`
 		}

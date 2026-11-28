@@ -80,28 +80,28 @@ func TestPathQueries(t *testing.T) {
 		{name: "a path's history along first parents", viewer: olivia, document: repo(`history(path: "docs", parents: FIRST) { nextCursor }`),
 			wantCode: badUserInput, wantReason: "parents.path"},
 		{name: "what last changed a directory and each of its entries",
-			document: repo(`treeCommits(path: "docs") { commitSha path count latestCommit { sha } entries { name commit { sha } } }`),
+			document: repo(`treeCommits(path: "docs") { commitSHA path count latestCommit { sha } entries { name commit { sha } } }`),
 			viewer: oliviaAfter(func(f *orgFixture) {
 				f.objects.LastChanged(code.LastCommits{Commit: shaOf("c"), Path: "docs", Count: 2, Latest: shaOf("c"),
 					Entries: map[string]string{"guide.md": shaOf("b"), "deep": shaOf("c"), "lost.md": shaOf("z")}})
 			}),
-			want: []string{`"treeCommits":{"commitSha":"` + shaOf("c") + `","path":"docs","count":2,"latestCommit":{"sha":"` + shaOf("c") + `"},` +
+			want: []string{`"treeCommits":{"commitSHA":"` + shaOf("c") + `","path":"docs","count":2,"latestCommit":{"sha":"` + shaOf("c") + `"},` +
 				`"entries":[{"name":"deep","commit":{"sha":"` + shaOf("c") + `"}},{"name":"guide.md","commit":{"sha":"` + shaOf("b") + `"}}]}`}},
 		{name: "a directory nothing changed in the walk", viewer: olivia, document: repo(`treeCommits { count latestCommit { sha } entries { name } }`),
 			want: []string{`"treeCommits":{"count":0,"latestCommit":null,"entries":[]}`}},
 		{name: "what last changed a file's path", viewer: olivia, document: repo(`treeCommits(path: "README.md") { count }`),
 			wantCode: notFound, wantReason: "path.file"},
-		{name: "every file and symlink's path", viewer: olivia, document: repo(`paths { commitSha paths truncated }`),
-			want: []string{`"paths":{"commitSha":"` + shaOf("c") + `","paths":["README.md","docs/deep/notes.txt","docs/guide.md","latest` + codetest.Symlink +
+		{name: "every file and symlink's path", viewer: olivia, document: repo(`paths { commitSHA paths truncated }`),
+			want: []string{`"paths":{"commitSHA":"` + shaOf("c") + `","paths":["README.md","docs/deep/notes.txt","docs/guide.md","latest` + codetest.Symlink +
 				`","logo.png"],"truncated":false}`}},
 		{name: "a file's blame, each run with its commit when a push recorded it",
-			document: repo(`blame(path: "docs/guide.md") { commitSha path ranges { start lines sha commit { sha } } }`),
+			document: repo(`blame(path: "docs/guide.md") { commitSHA path ranges { start lines sha commit { sha } } }`),
 			viewer: oliviaAfter(func(f *orgFixture) {
 				f.objects.Blamed(shaOf("c"), "docs/guide.md", []code.BlameRange{{SHA: shaOf("b"), Start: 1, Lines: 2}, {SHA: shaOf("z"), Start: 3, Lines: 1}})
 			}),
-			want: []string{`"blame":{"commitSha":"` + shaOf("c") + `","path":"docs/guide.md","ranges":[{"start":1,"lines":2,"sha":"` + shaOf("b") +
+			want: []string{`"blame":{"commitSHA":"` + shaOf("c") + `","path":"docs/guide.md","ranges":[{"start":1,"lines":2,"sha":"` + shaOf("b") +
 				`","commit":{"sha":"` + shaOf("b") + `"}},{"start":3,"lines":1,"sha":"` + shaOf("z") + `","commit":null}]}`}},
-		{name: "a binary file's blame", viewer: olivia, document: repo(`blame(path: "logo.png") { commitSha }`), wantCode: badUserInput, wantReason: "path.text"},
+		{name: "a binary file's blame", viewer: olivia, document: repo(`blame(path: "logo.png") { commitSHA }`), wantCode: badUserInput, wantReason: "path.text"},
 	})
 }
 
@@ -112,11 +112,11 @@ func TestFileQueries(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "the tags", viewer: olivia, document: repo(`tags { name target }`),
 			want: []string{`"tags":[{"name":"v1.0.0","target":"` + shaOf("b") + `"}]`}},
-		{name: "main's root, directories first", viewer: olivia, document: repo(`tree { commitSha path entries { name kind size } }`),
-			want: []string{`"commitSha":"` + shaOf("c") + `","path":"","entries":[{"name":"docs","kind":"TREE","size":null},{"name":"vendor","kind":"TREE","size":null},` +
+		{name: "main's root, directories first", viewer: olivia, document: repo(`tree { commitSHA path entries { name kind size } }`),
+			want: []string{`"commitSHA":"` + shaOf("c") + `","path":"","entries":[{"name":"docs","kind":"TREE","size":null},{"name":"vendor","kind":"TREE","size":null},` +
 				`{"name":"README.md","kind":"BLOB","size":10},{"name":"latest.link","kind":"SYMLINK","size":13},{"name":"logo.png","kind":"BLOB","size":6}]`}},
-		{name: "a directory at a tag", viewer: olivia, document: repo(`tree(ref: "v1.0.0", path: "") { commitSha entries { path } }`),
-			want: []string{`"commitSha":"` + shaOf("b") + `","entries":[{"path":"README.md"}]`}},
+		{name: "a directory at a tag", viewer: olivia, document: repo(`tree(ref: "v1.0.0", path: "") { commitSHA entries { path } }`),
+			want: []string{`"commitSHA":"` + shaOf("b") + `","entries":[{"path":"README.md"}]`}},
 		{name: "a ref that names nothing", viewer: olivia, document: repo(`tree(ref: "gone") { sha }`), wantCode: notFound, wantReason: "ref.not_found"},
 		{name: "a file's path", viewer: olivia, document: repo(`tree(path: "README.md") { sha }`), wantCode: notFound, wantReason: "path.file"},
 		{name: "a path that climbs out", viewer: olivia, document: repo(`tree(path: "..") { sha }`), wantCode: badUserInput, wantReason: "path.invalid"},
@@ -170,10 +170,10 @@ func TestMergeMutation(t *testing.T) {
 			if input != "" {
 				args += ", input: " + input
 			}
-			return `mutation { mergeBranch(` + args + `) { base head commitSha } }`
+			return `mutation { mergeBranch(` + args + `) { base head commitSHA } }`
 		}
 	}
-	merged := `"mergeBranch":{"base":"main","head":"` + shaOf("d") + `","commitSha":"` + shaOf("d") + `"}`
+	merged := `"mergeBranch":{"base":"main","head":"` + shaOf("d") + `","commitSHA":"` + shaOf("d") + `"}`
 	runOrgCases(t, []orgCase{
 		{name: "an Owner merges a Blocked branch past main's requirements", viewer: olivia, document: merge("feature", ""), want: []string{merged}},
 		{name: "at the head the viewer saw, by a merge commit", viewer: olivia, document: merge("feature", `{head: "`+shaOf("d")+`", method: MERGE}`),

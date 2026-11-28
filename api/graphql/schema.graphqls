@@ -243,7 +243,7 @@ type ApiKey {
   organizationId: ID!
   name: String!
   "Who made the key; null once they are gone."
-  createdById: ID
+  createdByID: ID
   createdAt: Time!
   roles: [Role!]!
   "The key's secrets, oldest first, revoked and expired ones included."

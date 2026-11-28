@@ -91,7 +91,7 @@ function metaLine(at, r, commit, first) {
   else if (!r.startedAt) parts.push(h("span", { title: whenExactly(r.queuedAt) }, "queued " + fromNow(r.queuedAt) + (r.state === "queued" && r.reason ? "; " + r.reason : "")));
   else {
     // A member who started a run that waited is named, unless they are who pushed it.
-    const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorId ? " by " + r.startedBy.displayName : "";
+    const starter = r.startedBy && !r.rerunOf && r.startedBy.id !== r.trigger.actorID ? " by " + r.startedBy.displayName : "";
     parts.push(h("span", { title: whenExactly(r.startedAt) }, "started " + fromNow(r.startedAt) + starter), duration(r));
   }
   if (r.rerunOf) {
@@ -107,7 +107,7 @@ function metaLine(at, r, commit, first) {
 // member started that one, which hides who pushed.
 function cause(r, first) {
   const t = r.trigger;
-  const actor = first && first.causedBy && first.causedBy.id === t.actorId ? first.causedBy.displayName : null;
+  const actor = first && first.causedBy && first.causedBy.id === t.actorID ? first.causedBy.displayName : null;
   const by = actor ? " by " + actor : "";
   return ({
     push: "pushed" + by,

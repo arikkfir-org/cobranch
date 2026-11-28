@@ -18,12 +18,12 @@ const stat = (label, value, meta) => h("div", { class: "quotas-stat" }, h("span"
 async function showQuotas(org, main) {
   const report = await spendReport(org);
   const month = new Date(report.since).toLocaleDateString(undefined, { month: "long", timeZone: report.zone });
-  const spentMicros = report.agents.reduce((sum, a) => sum + micros(a.spentUsd), 0);
+  const spentMicros = report.agents.reduce((sum, a) => sum + micros(a.spentUSD), 0);
   const tasks = report.agents.reduce((sum, a) => sum + a.tasks, 0);
   const failedOnCapCount = report.agents.reduce((sum, a) => sum + a.failedOnCap, 0);
   const active = report.agents.reduce((sum, a) => sum + a.active, 0);
-  const top = report.agents.filter((a) => a.costliestTask).sort((x, y) => micros(y.costliestTask.spentUsd) - micros(x.costliestTask.spentUsd))[0];
-  const highest = top ? micros(top.costliestTask.spentUsd) : 0;
+  const top = report.agents.filter((a) => a.costliestTask).sort((x, y) => micros(y.costliestTask.spentUSD) - micros(x.costliestTask.spentUSD))[0];
+  const highest = top ? micros(top.costliestTask.spentUSD) : 0;
   main.replaceChildren(
     h("div", { class: "quotas-stats" },
       stat("Spent this month", usd(spentMicros), month + ", so far · " + plural(report.agents.length, "agent")),
@@ -40,7 +40,7 @@ async function showQuotas(org, main) {
 // reached, which fails the task; an uncapped agent's against the month's costliest task.
 function costliestMeter(org, a, highest) {
   if (!a.costliestTask) return h("span", { class: "cell-muted" }, a.tasks ? "None you see" : "–");
-  const cost = micros(a.costliestTask.spentUsd);
+  const cost = micros(a.costliestTask.spentUSD);
   const cap = a.cap ? micros(a.cap) : 0;
   const share = cap ? cost / cap : highest ? cost / highest : 0;
   const tone = !cap ? "" : share >= 1 ? " meter-danger" : share >= 0.8 ? " meter-warning" : "";
@@ -56,8 +56,8 @@ function agentTable(org, report, highest) {
     h("td", {}, h("a", { class: "quota-agent", href: agentPage(org, a.agent.id), "data-nav": "" }, avatar(a.agent.displayName, true, 24),
       h("span", { class: "quota-agent-text" }, h("span", { class: "quota-agent-name" }, a.agent.displayName), h("code", {}, a.model || "No model")))),
     h("td", {}, String(a.tasks)),
-    h("td", { class: "cell-mono" }, usd(micros(a.spentUsd))),
-    h("td", { class: "cell-mono" }, a.tasks ? usd(micros(a.spentUsd) / a.tasks) : "–"),
+    h("td", { class: "cell-mono" }, usd(micros(a.spentUSD))),
+    h("td", { class: "cell-mono" }, a.tasks ? usd(micros(a.spentUSD) / a.tasks) : "–"),
     h("td", { class: "cell-mono" }, a.cap ? "$" + a.cap : "None"),
     h("td", { class: "quota-cell" }, costliestMeter(org, a, highest)));
   return h("table", { class: "table quota-table" }, h("thead", {}, h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Tasks"), h("th", {}, "Spent"),
@@ -67,7 +67,7 @@ function agentTable(org, report, highest) {
 // modelTable is each model's month: the tasks that called it, the tokens it read and wrote, and what its calls cost.
 function modelTable(report) {
   const row = (m) => h("tr", {}, h("td", { class: "cell-mono" }, m.model), h("td", {}, providerName(m.provider)), h("td", {}, String(m.tasks)),
-    h("td", { class: "cell-mono" }, tokens(m.inputTokens)), h("td", { class: "cell-mono" }, tokens(m.outputTokens)), h("td", { class: "cell-mono" }, usd(micros(m.spentUsd))));
+    h("td", { class: "cell-mono" }, tokens(m.inputTokens)), h("td", { class: "cell-mono" }, tokens(m.outputTokens)), h("td", { class: "cell-mono" }, usd(micros(m.spentUSD))));
   return h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Model"), h("th", {}, "Provider"), h("th", {}, "Tasks"),
     h("th", {}, "Input tokens"), h("th", {}, "Output tokens"), h("th", {}, "Spent"))), h("tbody", {}, report.models.map(row)));
 }

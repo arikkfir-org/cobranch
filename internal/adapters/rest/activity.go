@@ -107,7 +107,7 @@ func activity(x code.Activity) Activity {
 		Actor: Actor{Id: x.Actor.ID, DisplayName: x.Actor.DisplayName, Kind: x.Actor.Kind}}
 	switch x.Kind {
 	case code.ActivityPushed, code.ActivityMerged:
-		refs := mapAll(x.Refs, func(u git.RefUpdate) RefUpdate { return RefUpdate{Name: u.Name, OldSha: u.Old, NewSha: u.New} })
+		refs := mapAll(x.Refs, func(u git.RefUpdate) RefUpdate { return RefUpdate{Name: u.Name, OldSHA: u.Old, NewSHA: u.New} })
 		out.Refs, out.Commits = &refs, &x.CommitCount
 		if x.Kind == code.ActivityMerged {
 			mergedHeads := mapAll(x.MergedHeads, func(h git.Head) MergedHead { return MergedHead{Branch: h.Branch, Sha: h.SHA} })

@@ -460,7 +460,7 @@ type ChatMessage struct {
 
 	// TaskNumber That task's number in its organization.
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
-	ThreadId   openapi_types.UUID `json:"threadId"`
+	ThreadID   openapi_types.UUID `json:"threadID"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
 	Version int64 `json:"version"`
@@ -471,8 +471,8 @@ type ChatMessageInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// AskedAgentId One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
-	AskedAgentId *openapi_types.UUID `json:"askedAgentId,omitempty"`
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
+	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -518,8 +518,8 @@ type ChatThreadInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// AskedAgentId One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
-	AskedAgentId *openapi_types.UUID `json:"askedAgentId,omitempty"`
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
+	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its first message's Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -591,8 +591,8 @@ type File struct {
 	// Binary Whether it is binary, as Git judges a file (a NUL in its first 8000 bytes), or not UTF-8.
 	Binary bool `json:"binary"`
 
-	// CommitSha The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Html A Markdown file's text rendered as GitHub-flavoured Markdown, sanitized: no scripts, styles, frames, forms or event handlers. Its relative links open the Console's pages at the same ref, its relative images load this API's raw bytes at the commit, images from elsewhere stay at their URLs for the browser to load, and its ids start with user-content-.
 	Html *string  `json:"html,omitempty"`
@@ -877,8 +877,8 @@ type Task struct {
 	// Sha The commit it works at, such as the head a review task reviews; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
-	// SpentUsd What it spent so far, at its organization's prices, in US dollars such as 0.42.
-	SpentUsd  string     `json:"spentUsd"`
+	// SpentUSD What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	SpentUSD  string     `json:"spentUSD"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -887,8 +887,8 @@ type Task struct {
 	// Summary What the agent said it did, once it ended.
 	Summary string `json:"summary"`
 
-	// ThreadId The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
-	ThreadId *openapi_types.UUID `json:"threadId,omitempty"`
+	// ThreadID The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
+	ThreadID *openapi_types.UUID `json:"threadID,omitempty"`
 	Title    string              `json:"title"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which its people's, its agent's and its repository's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
@@ -905,8 +905,8 @@ type TaskSpend struct {
 	InputTokens  int64 `json:"inputTokens"`
 	OutputTokens int64 `json:"outputTokens"`
 
-	// SpentUsd In US dollars, at its organization's prices, such as 0.42.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD In US dollars, at its organization's prices, such as 0.42.
+	SpentUSD string `json:"spentUSD"`
 }
 
 // TaskState Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -952,8 +952,8 @@ type TranscriptEntryKind string
 
 // Tree A directory at a commit.
 type Tree struct {
-	// CommitSha The commit the ref resolved to, which every link to the directory's files may pin.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to, which every link to the directory's files may pin.
+	CommitSHA string `json:"commitSHA"`
 
 	// Entries Its directories and submodules first, then its files and symlinks, each by name.
 	Entries []TreeEntry `json:"entries"`

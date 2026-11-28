@@ -194,7 +194,7 @@ func task(t Task) agents.Task {
 	}
 	out.RepoID, out.RepoSlug = deref(t.RepositoryId, uuid.Nil), deref(t.RepositorySlug, "")
 	out.BranchID, out.Branch = deref(t.BranchId, uuid.Nil), deref(t.Branch, "")
-	out.ThreadID, out.SHA = deref(t.ThreadId, uuid.Nil), deref(t.Sha, "")
+	out.ThreadID, out.SHA = deref(t.ThreadID, uuid.Nil), deref(t.Sha, "")
 	out.CreatedAt, out.StartedAt, out.EndedAt = t.CreatedAt, deref(t.StartedAt, time.Time{}), deref(t.EndedAt, time.Time{})
 	out.Private = deref(t.Private, false)
 	return out

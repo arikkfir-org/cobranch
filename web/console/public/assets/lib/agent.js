@@ -86,7 +86,7 @@ const place = (t) => t.repositorySlug ? [t.repositorySlug, t.branch].filter(Bool
 // spendOf is what a task spent, against its cap while it may still spend (the cap fails it), and a dash while queued.
 function spendOf(t) {
   if (t.state === "queued") return "–";
-  return t.cap && activeTask(t) ? dollars(t.spentUsd) + " of " + dollars(t.cap) : dollars(t.spentUsd);
+  return t.cap && activeTask(t) ? dollars(t.spentUSD) + " of " + dollars(t.cap) : dollars(t.spentUSD);
 }
 
 // momentOf is when a task row says it happened: how long ago it was queued, for how long it has run, or how long ago it
@@ -257,7 +257,7 @@ function factsCard(a, providers, report) {
   const key = !provider ? "–" : provider.broken ? h("span", { class: "fact-row-danger" }, "Its key is gone") : provider.secretName || "A secret you don't manage";
   const secrets = Object.keys(a.secrets);
   const month = report && report.agents.find((s) => s.agent.id === a.id);
-  const spentNow = month ? micros(month.spentUsd) : 0;
+  const spentNow = month ? micros(month.spentUSD) : 0;
   const thisMonth = usd(spentNow) + (month && month.tasks ? " over " + plural(month.tasks, "task") : " · no tasks");
   const declared = a.repositoryId ? [fact("Image", a.image || "The installation's", !!a.image),
     fact("Permissions", a.permissions.length ? a.permissions.join(", ") : "None", a.permissions.length > 0)] : [];

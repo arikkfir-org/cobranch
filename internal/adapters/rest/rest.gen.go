@@ -1540,8 +1540,8 @@ type AgentSpend struct {
 	// Provider The model provider it runs on; absent while it runs on none.
 	Provider *string `json:"provider,omitempty"`
 
-	// SpentUsd What its calls in the month cost.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD What its calls in the month cost.
+	SpentUSD string `json:"spentUSD"`
 
 	// Tasks Its tasks queued in the month.
 	Tasks int64 `json:"tasks"`
@@ -1592,8 +1592,8 @@ type AnnotationStatus string
 type ApiKey struct {
 	CreatedAt time.Time `json:"createdAt"`
 
-	// CreatedById Who made the key; absent once they are gone.
-	CreatedById *openapi_types.UUID `json:"createdById,omitempty"`
+	// CreatedByID Who made the key; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
 	Id          openapi_types.UUID  `json:"id"`
 	Name        string              `json:"name"`
 	OrgId       openapi_types.UUID  `json:"orgId"`
@@ -1808,8 +1808,8 @@ type AttentionBranchNeed string
 
 // Blame Which commit last changed each line of a file at a commit. A run whose commit no push recorded keeps its name, with no commit of commits to show.
 type Blame struct {
-	// CommitSha The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Commits Every commit a push recorded of those ranges name, once, the most recently committed first.
 	Commits []Commit `json:"commits"`
@@ -2003,7 +2003,7 @@ type ChatMessage struct {
 
 	// TaskNumber That task's number in its organization.
 	TaskNumber *int64             `json:"taskNumber,omitempty"`
-	ThreadId   openapi_types.UUID `json:"threadId"`
+	ThreadID   openapi_types.UUID `json:"threadID"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which the branch's head, the slugs its links name and its people's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
 	Version int64 `json:"version"`
@@ -2014,8 +2014,8 @@ type ChatMessageInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// AskedAgentId One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
-	AskedAgentId *openapi_types.UUID `json:"askedAgentId,omitempty"`
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
+	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -2067,8 +2067,8 @@ type ChatThreadInput struct {
 	// ArtifactId An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactId *openapi_types.UUID `json:"artifactId,omitempty"`
 
-	// AskedAgentId One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
-	AskedAgentId *openapi_types.UUID `json:"askedAgentId,omitempty"`
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
+	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its first message's Markdown, at most 20,000 characters.
 	Body string `json:"body"`
@@ -2152,8 +2152,8 @@ type Delivery struct {
 	Branch  string     `json:"branch"`
 	EndedAt *time.Time `json:"endedAt,omitempty"`
 
-	// EnvironmentId Its environment's ID.
-	EnvironmentId openapi_types.UUID `json:"environmentId"`
+	// EnvironmentID Its environment's ID.
+	EnvironmentID openapi_types.UUID `json:"environmentID"`
 	Id            openapi_types.UUID `json:"id"`
 
 	// Kind What a delivery does. deliver renders a commit and applies it; resync applies the last render again; teardown deletes what the environment holds.
@@ -2209,8 +2209,8 @@ type DeliveryTarget struct {
 	// ClusterName The name of that secret, for a viewer who holds secrets.manage where it lives; absent otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
 
-	// ClusterSecretId The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
-	ClusterSecretId *openapi_types.UUID `json:"clusterSecretId,omitempty"`
+	// ClusterSecretID The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
+	ClusterSecretID *openapi_types.UUID `json:"clusterSecretID,omitempty"`
 	Name            string              `json:"name"`
 	Namespace       string              `json:"namespace"`
 
@@ -2295,8 +2295,8 @@ type Environment struct {
 	// ClusterName The name of that secret, for a viewer who holds secrets.manage where it lives; absent otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
 
-	// ClusterSecretId The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
-	ClusterSecretId *openapi_types.UUID `json:"clusterSecretId,omitempty"`
+	// ClusterSecretID The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
+	ClusterSecretID *openapi_types.UUID `json:"clusterSecretID,omitempty"`
 	CreatedAt       time.Time           `json:"createdAt"`
 
 	// Health The worst of the environment's objects' health; unknown until a delivery reads it.
@@ -2382,8 +2382,8 @@ type File struct {
 	// Binary Whether it is binary, as Git judges a file (a NUL in its first 8000 bytes), or not UTF-8.
 	Binary bool `json:"binary"`
 
-	// CommitSha The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Html A Markdown file's text rendered as GitHub-flavoured Markdown, sanitized: no scripts, styles, frames, forms or event handlers. Its relative links open the Console's pages at the same ref, its relative images load this API's raw bytes at the commit, images from elsewhere stay at their URLs for the browser to load, and its ids start with user-content-.
 	Html *string  `json:"html,omitempty"`
@@ -2765,7 +2765,7 @@ type JobTriggers struct {
 
 // JobWebhook defines model for JobWebhook.
 type JobWebhook struct {
-	SigningSecretId openapi_types.UUID `json:"signingSecretId"`
+	SigningSecretID openapi_types.UUID `json:"signingSecretID"`
 	Url             string             `json:"url"`
 }
 
@@ -2862,7 +2862,7 @@ type MergeRequirements struct {
 	// LinearHistory Whether no merge commit may come in.
 	LinearHistory bool `json:"linearHistory"`
 
-	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when ai is true, the AI reviewer's latest review approving it.
+	// Reviews The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
 	Reviews *ReviewRequirements `json:"reviews,omitempty"`
 }
 
@@ -2871,8 +2871,8 @@ type MergeResult struct {
 	// Base The branch merged into, main.
 	Base string `json:"base"`
 
-	// CommitSha The commit the base is at now, the merge commit or, for a fast-forward, the head.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the base is at now, the merge commit or, for a fast-forward, the head.
+	CommitSHA string `json:"commitSHA"`
 
 	// Head The head merged.
 	Head string `json:"head"`
@@ -2973,7 +2973,7 @@ type ModelSpend struct {
 	Model        string `json:"model"`
 	OutputTokens int64  `json:"outputTokens"`
 	Provider     string `json:"provider"`
-	SpentUsd     string `json:"spentUsd"`
+	SpentUSD     string `json:"spentUSD"`
 	Tasks        int64  `json:"tasks"`
 }
 
@@ -3183,8 +3183,8 @@ type OverviewDay struct {
 	JobMinutes int64  `json:"jobMinutes"`
 	Jobs       int64  `json:"jobs"`
 
-	// SpentUsd In US dollars, such as 1.92.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD In US dollars, such as 1.92.
+	SpentUSD string `json:"spentUSD"`
 	Tasks    int64  `json:"tasks"`
 }
 
@@ -3193,8 +3193,8 @@ type OverviewFigures struct {
 	JobMinutes int64 `json:"jobMinutes"`
 	Jobs       int64 `json:"jobs"`
 
-	// SpentUsd In US dollars, such as 1.92.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD In US dollars, such as 1.92.
+	SpentUSD string `json:"spentUSD"`
 	Tasks    int64  `json:"tasks"`
 }
 
@@ -3214,8 +3214,8 @@ type OverviewRepository struct {
 	// Repository The repository's slug.
 	Repository string `json:"repository"`
 
-	// SpentUsd In US dollars, such as 1.92.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD In US dollars, such as 1.92.
+	SpentUSD string `json:"spentUSD"`
 	Tasks    int64  `json:"tasks"`
 }
 
@@ -3247,8 +3247,8 @@ type PageViews struct {
 
 // Paths The path of every file and symlink in a commit's tree, without its submodules'.
 type Paths struct {
-	// CommitSha The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Paths The paths from the repository's root, in the order Git keeps them, up to 50,000 of them.
 	Paths []string `json:"paths"`
@@ -3394,8 +3394,8 @@ type RefPatterns struct {
 type RefUpdate struct {
 	// Name The ref, such as refs/heads/main.
 	Name   string `json:"name"`
-	NewSha string `json:"newSha"`
-	OldSha string `json:"oldSha"`
+	NewSHA string `json:"newSHA"`
+	OldSHA string `json:"oldSHA"`
 }
 
 // Render A root a delivery renders.
@@ -3414,8 +3414,8 @@ type RenderKind string
 type Repository struct {
 	CreatedAt time.Time `json:"createdAt"`
 
-	// CreatedById Who created it; absent once they are gone.
-	CreatedById *openapi_types.UUID `json:"createdById,omitempty"`
+	// CreatedByID Who created it; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
 	Description string              `json:"description"`
 	Id          openapi_types.UUID  `json:"id"`
 	Name        string              `json:"name"`
@@ -3566,10 +3566,10 @@ type ReviewInput struct {
 	State ReviewState `json:"state"`
 }
 
-// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when ai is true, the AI reviewer's latest review approving it.
+// ReviewRequirements The reviews a merge needs of the incoming head, when /cobranch.yaml requires them: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
 type ReviewRequirements struct {
 	Approvals        int  `json:"approvals"`
-	RequiresAiReview bool `json:"requiresAiReview"`
+	RequiresAIReview bool `json:"requiresAIReview"`
 }
 
 // ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
@@ -3706,8 +3706,8 @@ type RunSteps struct {
 
 // RunTrigger The event that queued a run.
 type RunTrigger struct {
-	// ActorId Who caused it.
-	ActorId *openapi_types.UUID `json:"actorId,omitempty"`
+	// ActorID Who caused it.
+	ActorID *openapi_types.UUID `json:"actorID,omitempty"`
 
 	// Data What a posted event carries, any JSON; a run reads it in event.json.
 	Data interface{}    `json:"data,omitempty"`
@@ -3758,8 +3758,8 @@ type SSHKeyInput struct {
 type Secret struct {
 	CreatedAt time.Time `json:"createdAt"`
 
-	// CreatedById Who added it; absent once they are gone.
-	CreatedById *openapi_types.UUID `json:"createdById,omitempty"`
+	// CreatedByID Who added it; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
 	Id          openapi_types.UUID  `json:"id"`
 
 	// Name The name it is listed under; jobs name it by its ID.
@@ -3871,8 +3871,8 @@ type Task struct {
 	// Sha The commit it works at, such as the head a review task reviews; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
-	// SpentUsd What it spent so far, at its organization's prices, in US dollars such as 0.42.
-	SpentUsd  string     `json:"spentUsd"`
+	// SpentUSD What it spent so far, at its organization's prices, in US dollars such as 0.42.
+	SpentUSD  string     `json:"spentUSD"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 
 	// State Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -3881,8 +3881,8 @@ type Task struct {
 	// Summary What the agent said it did, once it ended.
 	Summary string `json:"summary"`
 
-	// ThreadId The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
-	ThreadId *openapi_types.UUID `json:"threadId,omitempty"`
+	// ThreadID The thread of the chat it talks in, its branch's, its issue's or a private conversation; absent for none.
+	ThreadID *openapi_types.UUID `json:"threadID,omitempty"`
 	Title    string              `json:"title"`
 
 	// Version Counts its changes from 1. Its ETag is this number and a digest of how it reads, which its people's, its agent's and its repository's names shape too, in quotes; If-Match names it, or this number alone in quotes, to refuse a change made meanwhile.
@@ -3893,8 +3893,8 @@ type Task struct {
 type TaskCost struct {
 	Number int64 `json:"number"`
 
-	// SpentUsd What it spent in all.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD What it spent in all.
+	SpentUSD string `json:"spentUSD"`
 	Title    string `json:"title"`
 }
 
@@ -3909,7 +3909,7 @@ type TaskInput struct {
 	// Instructions At most 20000 characters of Markdown.
 	Instructions *string             `json:"instructions,omitempty"`
 	RepositoryId *openapi_types.UUID `json:"repositoryId,omitempty"`
-	ThreadId     *openapi_types.UUID `json:"threadId,omitempty"`
+	ThreadID     *openapi_types.UUID `json:"threadID,omitempty"`
 
 	// Title 1 to 200 characters.
 	Title string `json:"title"`
@@ -3925,8 +3925,8 @@ type TaskSpend struct {
 	InputTokens  int64 `json:"inputTokens"`
 	OutputTokens int64 `json:"outputTokens"`
 
-	// SpentUsd In US dollars, at its organization's prices, such as 0.42.
-	SpentUsd string `json:"spentUsd"`
+	// SpentUSD In US dollars, at its organization's prices, such as 0.42.
+	SpentUSD string `json:"spentUSD"`
 }
 
 // TaskState Where a task stands. Queued tasks wait for the controller; waiting ones for an answer in their thread.
@@ -3975,8 +3975,8 @@ type TranscriptEntryKind string
 
 // Tree A directory at a commit.
 type Tree struct {
-	// CommitSha The commit the ref resolved to, which every link to the directory's files may pin.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to, which every link to the directory's files may pin.
+	CommitSHA string `json:"commitSHA"`
 
 	// Entries Its directories and submodules first, then its files and symlinks, each by name.
 	Entries []TreeEntry `json:"entries"`
@@ -3993,8 +3993,8 @@ type Tree struct {
 
 // TreeCommits What last changed a directory at a commit. A commit no push recorded is left out, and so is an entry nobody changed in the 10,000 commits the walk reads from the newest.
 type TreeCommits struct {
-	// CommitSha The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	// CommitSHA The commit the ref resolved to.
+	CommitSHA string `json:"commitSHA"`
 
 	// Commits Every commit latest and entries name, once, the most recently committed first.
 	Commits []Commit `json:"commits"`
@@ -4005,8 +4005,8 @@ type TreeCommits struct {
 	// Entries The latest commit that changed each of the directory's entries, by the entry's name, each one of commits.
 	Entries map[string]string `json:"entries"`
 
-	// LatestSha The latest commit that changed the directory, one of commits.
-	LatestSha *string `json:"latestSha,omitempty"`
+	// LatestSHA The latest commit that changed the directory, one of commits.
+	LatestSHA *string `json:"latestSHA,omitempty"`
 
 	// Path The directory's path from the repository's root; empty for the root.
 	Path string `json:"path"`
@@ -4105,8 +4105,8 @@ type BranchName = string
 // DeliveryNumber defines model for deliveryNumber.
 type DeliveryNumber = int64
 
-// EnvironmentId defines model for environmentId.
-type EnvironmentId = openapi_types.UUID
+// EnvironmentID defines model for environmentID.
+type EnvironmentID = openapi_types.UUID
 
 // Id defines model for id.
 type Id = openapi_types.UUID
@@ -6084,22 +6084,22 @@ type ServerInterface interface {
 	ListEnvironments(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListEnvironmentsParams)
 	// GetEnvironment One of the repository's environments, with its newest delivery; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the environment to change before it answers 304, so a client follows the environment by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/environments/{environment})
-	GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params GetEnvironmentParams)
+	GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params GetEnvironmentParams)
 	// ListDeliveries A page of one of the repository's environments' deliveries, newest first; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/environments/{environment}/deliveries)
-	ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListDeliveriesParams)
+	ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListDeliveriesParams)
 	// ListEnvironmentObjects What one of the repository's environments holds, in the order its last apply applied it, each with its health as last read; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/environments/{environment}/objects)
-	ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListEnvironmentObjectsParams)
+	ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListEnvironmentObjectsParams)
 	// PauseEnvironment Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying; takes delivery.run. A paused environment answers 409 environment.paused.
 	// (POST /orgs/{org}/repos/{repo}/environments/{environment}/pause)
-	PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId)
+	PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID)
 	// Redeliver Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying; takes delivery.run. A paused environment answers 409 environment.paused.
 	// (POST /orgs/{org}/repos/{repo}/environments/{environment}/redeliver)
-	Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId)
+	Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID)
 	// ResumeEnvironment Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head; takes delivery.run. One that isn't paused answers 409 environment.not_paused.
 	// (POST /orgs/{org}/repos/{repo}/environments/{environment}/resume)
-	ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId)
+	ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID)
 	// PostEvent Posts an event to the repository for the viewer, which runs the default branch's jobs that follow its name at the head of the branch it names, the default branch when it names none; takes jobs.run. An outside system posts them with an API key holding jobs.run.
 	// (POST /orgs/{org}/repos/{repo}/events)
 	PostEvent(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
@@ -15565,7 +15565,7 @@ func (siw *ServerInterfaceWrapper) GetEnvironment(w http.ResponseWriter, r *http
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15646,7 +15646,7 @@ func (siw *ServerInterfaceWrapper) ListDeliveries(w http.ResponseWriter, r *http
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15766,7 +15766,7 @@ func (siw *ServerInterfaceWrapper) ListEnvironmentObjects(w http.ResponseWriter,
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15847,7 +15847,7 @@ func (siw *ServerInterfaceWrapper) PauseEnvironment(w http.ResponseWriter, r *ht
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15891,7 +15891,7 @@ func (siw *ServerInterfaceWrapper) Redeliver(w http.ResponseWriter, r *http.Requ
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -15935,7 +15935,7 @@ func (siw *ServerInterfaceWrapper) ResumeEnvironment(w http.ResponseWriter, r *h
 	}
 
 	// ------------- Path parameter "environment" -------------
-	var environment EnvironmentId
+	var environment EnvironmentID
 
 	err = runtime.BindStyledParameterWithOptions("simple", "environment", r.PathValue("environment"), &environment, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
 	if err != nil {
@@ -37092,7 +37092,7 @@ func (response ListEnvironmentsdefaultApplicationProblemPlusJSONResponse) VisitL
 type GetEnvironmentRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 	Params      GetEnvironmentParams
 }
 
@@ -37200,7 +37200,7 @@ func (response GetEnvironmentdefaultApplicationProblemPlusJSONResponse) VisitGet
 type ListDeliveriesRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 	Params      ListDeliveriesParams
 }
 
@@ -37314,7 +37314,7 @@ func (response ListDeliveriesdefaultApplicationProblemPlusJSONResponse) VisitLis
 type ListEnvironmentObjectsRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 	Params      ListEnvironmentObjectsParams
 }
 
@@ -37424,7 +37424,7 @@ func (response ListEnvironmentObjectsdefaultApplicationProblemPlusJSONResponse) 
 type PauseEnvironmentRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 }
 
 type PauseEnvironmentResponseObject interface {
@@ -37531,7 +37531,7 @@ func (response PauseEnvironmentdefaultApplicationProblemPlusJSONResponse) VisitP
 type RedeliverRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 }
 
 type RedeliverResponseObject interface {
@@ -37640,7 +37640,7 @@ func (response RedeliverdefaultApplicationProblemPlusJSONResponse) VisitRedelive
 type ResumeEnvironmentRequestObject struct {
 	Org         Org           `json:"org"`
 	Repo        Repo          `json:"repo"`
-	Environment EnvironmentId `json:"environment"`
+	Environment EnvironmentID `json:"environment"`
 }
 
 type ResumeEnvironmentResponseObject interface {
@@ -48149,7 +48149,7 @@ func (sh *strictHandler) ListEnvironments(w http.ResponseWriter, r *http.Request
 }
 
 // GetEnvironment operation middleware
-func (sh *strictHandler) GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params GetEnvironmentParams) {
+func (sh *strictHandler) GetEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params GetEnvironmentParams) {
 	var request GetEnvironmentRequestObject
 
 	request.Org = org
@@ -48178,7 +48178,7 @@ func (sh *strictHandler) GetEnvironment(w http.ResponseWriter, r *http.Request, 
 }
 
 // ListDeliveries operation middleware
-func (sh *strictHandler) ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListDeliveriesParams) {
+func (sh *strictHandler) ListDeliveries(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListDeliveriesParams) {
 	var request ListDeliveriesRequestObject
 
 	request.Org = org
@@ -48207,7 +48207,7 @@ func (sh *strictHandler) ListDeliveries(w http.ResponseWriter, r *http.Request, 
 }
 
 // ListEnvironmentObjects operation middleware
-func (sh *strictHandler) ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId, params ListEnvironmentObjectsParams) {
+func (sh *strictHandler) ListEnvironmentObjects(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID, params ListEnvironmentObjectsParams) {
 	var request ListEnvironmentObjectsRequestObject
 
 	request.Org = org
@@ -48236,7 +48236,7 @@ func (sh *strictHandler) ListEnvironmentObjects(w http.ResponseWriter, r *http.R
 }
 
 // PauseEnvironment operation middleware
-func (sh *strictHandler) PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId) {
+func (sh *strictHandler) PauseEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID) {
 	var request PauseEnvironmentRequestObject
 
 	request.Org = org
@@ -48264,7 +48264,7 @@ func (sh *strictHandler) PauseEnvironment(w http.ResponseWriter, r *http.Request
 }
 
 // Redeliver operation middleware
-func (sh *strictHandler) Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId) {
+func (sh *strictHandler) Redeliver(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID) {
 	var request RedeliverRequestObject
 
 	request.Org = org
@@ -48292,7 +48292,7 @@ func (sh *strictHandler) Redeliver(w http.ResponseWriter, r *http.Request, org O
 }
 
 // ResumeEnvironment operation middleware
-func (sh *strictHandler) ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentId) {
+func (sh *strictHandler) ResumeEnvironment(w http.ResponseWriter, r *http.Request, org Org, repo Repo, environment EnvironmentID) {
 	var request ResumeEnvironmentRequestObject
 
 	request.Org = org

@@ -32,7 +32,7 @@ func TestRepositoriesAPI(t *testing.T) {
 		{name: "a Member creates one", viewer: maxim, method: "POST", path: fixed("/v1/orgs/acme/repos"), body: `{"slug":"tools","description":"Scripts"}`, wantStatus: 201,
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				r := decode[Repository](t, body)
-				if r.Slug != "tools" || r.Name != "tools" || r.ObjectFormat != "sha1" || r.CreatedById == nil || *r.CreatedById != f.max.User.ID ||
+				if r.Slug != "tools" || r.Name != "tools" || r.ObjectFormat != "sha1" || r.CreatedByID == nil || *r.CreatedByID != f.max.User.ID ||
 					!slices.Contains(r.ViewerPermissions, "repo.manage") {
 					t.Errorf("repository = %s", body)
 				}

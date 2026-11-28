@@ -149,7 +149,7 @@ func branch(b code.Branch) Branch {
 	if r := b.Requirements; r != nil {
 		out.Requirements = &MergeRequirements{Annotations: nonNil(r.Annotations), LinearHistory: r.LinearHistory}
 		if r.Reviews != nil {
-			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAiReview: r.Reviews.AI}
+			out.Requirements.Reviews = &ReviewRequirements{Approvals: r.Reviews.Approvals, RequiresAIReview: r.Reviews.AI}
 		}
 	}
 	if m := b.Merge; m != nil {
@@ -321,7 +321,7 @@ func (a api) MergeBranch(ctx context.Context, req MergeBranchRequestObject) (Mer
 	if err != nil {
 		return nil, mergeFail(err)
 	}
-	return MergeBranch200JSONResponse(MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, CommitSha: mergeResult.Commit}), nil
+	return MergeBranch200JSONResponse(MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, CommitSHA: mergeResult.Commit}), nil
 }
 
 // DeleteBranch deletes a branch for the viewer at the head If-Match names.

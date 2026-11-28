@@ -13,7 +13,7 @@ import (
 func apiKey(k orgs.APIKey) ApiKey {
 	out := ApiKey{Id: k.ID, OrgId: k.OrgID, Name: k.Name, CreatedAt: k.CreatedAt, Roles: nonNil(mapAll(k.Roles, role)), Secrets: nonNil(mapAll(k.Secrets, apiKeySecret))}
 	if k.CreatedBy != uuid.Nil {
-		out.CreatedById = &k.CreatedBy
+		out.CreatedByID = &k.CreatedBy
 	}
 	return out
 }

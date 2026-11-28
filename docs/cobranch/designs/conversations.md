@@ -118,12 +118,12 @@ reads nobody’s conversation: privacy here is the product’s promise, not a ro
 
 ![Asking an agent in any chat starts a task that talks in that thread](conversations/ask.svg)
 
-A message without `askedAgentId` asks nobody. In a conversation with an agent, a thread’s first message asks that agent unless it
+A message without `askedAgentID` asks nobody. In a conversation with an agent, a thread’s first message asks that agent unless it
 says otherwise; asking again in a thread whose task ended starts the next task there.
 
-- **Asking is explicit.** A message or a thread's first message names an agent in `askedAgentId`, which the composer sets when
+- **Asking is explicit.** A message or a thread's first message names an agent in `askedAgentID`, which the composer sets when
   the person picks an agent after `@`; asking takes `agents.assign` in the organization beside what posting takes. A
-  plain mention without `askedAgentId` asks nobody.
+  plain mention without `askedAgentID` asks nobody.
 - **A task in the thread.** The message and the agent's task are one transaction: the task is assigned by the person,
   capped by their permissions, and talks in the message's thread. It works on the branch in a branch's chat; in the
   repository in a repository's conversation, on a branch of its own, never the default branch; and in no repository in
@@ -187,7 +187,7 @@ person’s private task shows as a place in the queue, nothing more.
   conversation by a `ConversationScope`: the organization, and a repository or an agent, never both.
 - **Refusals:** 404 `organization.not_found`, `repository.not_found` or `agent.not_found` for a subject the viewer can't
   read or that isn't there; 404 `thread.not_found` for a thread of another's conversation; 400 `anchor.not_allowed`.
-- **Asking** (second pull request) adds `askedAgentId`, an agent's ID, to `ChatThreadInput` and `ChatMessageInput` in every chat,
+- **Asking** (second pull request) adds `askedAgentID`, an agent's ID, to `ChatThreadInput` and `ChatMessageInput` in every chat,
   REST and GraphQL alike; `askedTaskId`, `askedTaskNumber` and `askedAgent` to the message that asked; `private` to
   `Task`; and `conversation` to the task token's `MyTask`, naming the conversation its task talks in for the harness.
   Refusals: 400 `ask.invalid`, `ask.unreadable`, `ask.readonly`, `ask.busy`, and `ask.unavailable` on an installation whose chats ask no
@@ -204,7 +204,7 @@ person’s private task shows as a place in the queue, nothing more.
   you", a shared chat with who reads it. An agent's conversation is headed by the agent's name, and says every message
   asks it.
 - **Ask, or @.** For a viewer who holds `agents.assign`, Ask at the composer's end, or typing @ at the start of a word,
-  opens the organization's agents above it; picking one sets `askedAgentId` and shows the agent as its tag in Ask's place, whose
+  opens the organization's agents above it; picking one sets `askedAgentID` and shows the agent as its tag in Ask's place, whose
   × asks nobody again. A thread's reply is the same box, with the same Ask. An agent's conversation has no Ask: every
   new thread asks its agent. A message that asked an agent reads "Asked Researcher · #12" under its text, the number
   linking to the task; an agent's own messages carry its Agent tag, which links to the task it works.

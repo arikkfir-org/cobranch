@@ -179,7 +179,7 @@ func (s *Service) placeTask(ctx context.Context, v Viewer, orgID uuid.UUID, in T
 	}
 	branchID, err := s.store.ThreadBranch(ctx, in.ThreadID)
 	if errors.Is(err, orgs.ErrNotFound) || (err == nil && branchID != t.BranchID) {
-		return invalid("threadId", "thread.invalid", "not a thread of this branch's chat")
+		return invalid("threadID", "thread.invalid", "not a thread of this branch's chat")
 	}
 	if err != nil {
 		return fmt.Errorf("finding the thread: %w", err)

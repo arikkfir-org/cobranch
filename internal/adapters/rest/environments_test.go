@@ -60,7 +60,7 @@ func TestListEnvironmentsAPI(t *testing.T) {
 					t.Fatalf("environments = %s", body)
 				}
 				e := got.Environments[1]
-				if e.Target.DisplayName != "production" || e.Branch != "main" || e.Namespace != "shop" || e.ClusterSecretId != nil ||
+				if e.Target.DisplayName != "production" || e.Branch != "main" || e.Namespace != "shop" || e.ClusterSecretID != nil ||
 					e.Revision == nil || *e.Revision != shaOf("b") || e.Sync != "out_of_sync" || e.Health != "healthy" ||
 					e.SyncedAt == nil || e.SyncedAt.Location() != time.UTC || e.LatestDelivery == nil || e.LatestDelivery.Number != 2 ||
 					e.LatestDelivery.State != "queued" || e.Version != 1 {
@@ -114,7 +114,7 @@ func TestEnvironmentAPI(t *testing.T) {
 					t.Fatalf("deliveries = %s", body)
 				}
 				d := got.Deliveries[1]
-				if d.EnvironmentId != productionID || d.Target != "production" || d.Branch != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
+				if d.EnvironmentID != productionID || d.Target != "production" || d.Branch != "main" || d.Kind != "deliver" || d.Trigger != "push" ||
 					d.Sha == nil || *d.Sha != shaOf("b") || d.State != "succeeded" || d.EndedAt == nil || d.QueuedAt.Location() != time.UTC {
 					t.Errorf("delivery = %+v", d)
 				}
@@ -201,7 +201,7 @@ func TestDeliveryAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "one by number", viewer: withEnvironments(maxReading), method: http.MethodGet, path: fixed(deliveriesPath + "/3"), wantStatus: 200,
 			wantTag: `"1-`, check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentId != previewID || d.Branch != "feature/login" {
+				if d := decode[Delivery](t, body); d.Number != 3 || d.State != "waiting" || d.EnvironmentID != previewID || d.Branch != "feature/login" {
 					t.Errorf("delivery = %s", body)
 				}
 			}},
@@ -299,13 +299,13 @@ func TestEnvironmentPlansAPI(t *testing.T) {
 			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) {
 				e := decode[Environment](t, body)
 				if e.Url == nil || *e.Url != "https://shop.example.com" || len(e.Renders) != 1 || e.Renders[0] != (Render{Kind: "helm", Path: "deploy/chart"}) ||
-					e.ClusterSecretId == nil || *e.ClusterSecretId != clusterID || e.ClusterName == nil || *e.ClusterName != "prod-gke" {
+					e.ClusterSecretID == nil || *e.ClusterSecretID != clusterID || e.ClusterName == nil || *e.ClusterName != "prod-gke" {
 					t.Errorf("environment = %s", body)
 				}
 			}},
 		{name: "a Reader sees no cluster's name", viewer: withPlans(maxReading), method: http.MethodGet, path: fixed(productionPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if e := decode[Environment](t, body); e.ClusterName != nil || e.ClusterSecretId == nil || e.Url == nil {
+				if e := decode[Environment](t, body); e.ClusterName != nil || e.ClusterSecretID == nil || e.Url == nil {
 					t.Errorf("environment = %s, want its cluster unnamed", body)
 				}
 			}},
@@ -361,7 +361,7 @@ func TestTargetsAPI(t *testing.T) {
 		{name: "the targets", viewer: withPlans(olivia), method: http.MethodGet, path: fixed("/v1/orgs/acme/repos/website/targets"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[struct{ Targets []DeliveryTarget }](t, body).Targets
-				if len(got) != 2 || got[0].ClusterName == nil || *got[0].ClusterName != "prod-gke" || got[0].Url == nil || got[1].ClusterSecretId != nil ||
+				if len(got) != 2 || got[0].ClusterName == nil || *got[0].ClusterName != "prod-gke" || got[0].Url == nil || got[1].ClusterSecretID != nil ||
 					got[1].Url != nil || got[1].Namespace != "shop-${branch.slug}" || len(got[1].Branches) != 1 {
 					t.Errorf("targets = %s", body)
 				}

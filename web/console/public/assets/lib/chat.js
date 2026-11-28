@@ -218,7 +218,7 @@ export async function conversation(s, signal) {
     return { tag, ask, agent: () => picked, clear: () => pick(null) };
   };
   // asking is what a message's input adds for the agent it asks, if any.
-  const asking = (picker) => (picker && picker.agent() ? { askedAgentId: picker.agent().id } : {});
+  const asking = (picker) => (picker && picker.agent() ? { askedAgentID: picker.agent().id } : {});
 
   // message draws one of a thread's messages, or draws it again as it is now, unless its author is editing it.
   const message = (v, m) => {

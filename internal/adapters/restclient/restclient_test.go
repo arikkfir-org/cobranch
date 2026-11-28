@@ -248,11 +248,11 @@ func (a *api) chat(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet:
 		at := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 		answer(w, http.StatusOK, ChatThread{Id: threadID, CreatedAt: at, Messages: &[]ChatMessage{
-			{Id: uuid.New(), ThreadId: threadID, Body: "Please sweep.", Author: &Principal{Id: assignerID, DisplayName: "Olivia"}, CreatedAt: at},
-			{Id: uuid.New(), ThreadId: threadID, Body: "On it.", Author: &Principal{Id: agentID, DisplayName: "Scout"}, CreatedAt: at, TaskNumber: ptr(int64(7))},
-			{Id: uuid.New(), ThreadId: threadID, CreatedAt: at, DeletedAt: &at}}})
+			{Id: uuid.New(), ThreadID: threadID, Body: "Please sweep.", Author: &Principal{Id: assignerID, DisplayName: "Olivia"}, CreatedAt: at},
+			{Id: uuid.New(), ThreadID: threadID, Body: "On it.", Author: &Principal{Id: agentID, DisplayName: "Scout"}, CreatedAt: at, TaskNumber: ptr(int64(7))},
+			{Id: uuid.New(), ThreadID: threadID, CreatedAt: at, DeletedAt: &at}}})
 	case strings.HasSuffix(r.URL.Path, "/messages"):
-		answer(w, http.StatusCreated, ChatMessage{Id: uuid.New(), ThreadId: threadID})
+		answer(w, http.StatusCreated, ChatMessage{Id: uuid.New(), ThreadID: threadID})
 	default:
 		answer(w, http.StatusCreated, ChatThread{Id: threadID})
 	}

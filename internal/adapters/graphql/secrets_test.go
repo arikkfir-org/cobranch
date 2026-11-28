@@ -37,8 +37,8 @@ func TestSecrets(t *testing.T) {
 	job := `, principalId: "` + buildJob.String() + `"`
 	runOrgCases(t, []orgCase{
 		{name: "add one to the organization", viewer: olivia, document: func(f *orgFixture) string {
-			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", input: {name: "npm", value: "npm-token"}) { name repositoryId version createdById } }`
-		}, want: []string{`"name":"npm","repositoryId":null,"version":1,"createdById":"`}},
+			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", input: {name: "npm", value: "npm-token"}) { name repositoryId version createdByID } }`
+		}, want: []string{`"name":"npm","repositoryId":null,"version":1,"createdByID":"`}},
 		{name: "add one to a repository", viewer: olivia, document: func(f *orgFixture) string {
 			return `mutation { createSecret(organizationId: "` + f.acme.ID.String() + `", repositoryId: "` + f.website.ID.String() + `", input: {name: "deploy", value: "k"}) { name repositoryId } }`
 		}, want: []string{`"name":"deploy","repositoryId":"`}},

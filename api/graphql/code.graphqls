@@ -45,7 +45,7 @@ extend type Repository {
 
 "A person's Viewed marks on a branch's files."
 type ViewedFiles {
-  "Names the marks as they are, for updateViewedFiles' expectedEtag; the REST API's ETag quotes it."
+  "Names the marks as they are, for updateViewedFiles' expectedETag; the REST API's ETag quotes it."
   etag: String!
   "The marks, by path."
   files: [ViewedFile!]!
@@ -81,7 +81,7 @@ type Tag {
 "A directory at a commit."
 type Tree {
   "The commit the ref resolved to, which every link to the directory's files may pin."
-  commitSha: String!
+  commitSHA: String!
   "Its path from the repository's root; empty for the root."
   path: String!
   "Its tree's object."
@@ -95,7 +95,7 @@ type Tree {
 "The path of every file and symlink in a commit's tree, without its submodules'."
 type Paths {
   "The commit the ref resolved to."
-  commitSha: String!
+  commitSHA: String!
   "The paths from the repository's root, in the order Git keeps them, up to 50,000 of them."
   paths: [String!]!
   "Whether the tree holds more paths than paths lists."
@@ -105,7 +105,7 @@ type Paths {
 "Which commit last changed each line of a file at a commit."
 type Blame {
   "The commit the ref resolved to."
-  commitSha: String!
+  commitSHA: String!
   "The file's path from the repository's root."
   path: String!
   "The file's lines in runs, in order, each the lines one commit last changed."
@@ -127,7 +127,7 @@ type BlameRange {
 "What last changed a directory at a commit."
 type TreeCommits {
   "The commit the ref resolved to."
-  commitSha: String!
+  commitSHA: String!
   "The directory's path from the repository's root; empty for the root."
   path: String!
   "How many commits reachable from the commit changed the directory, every commit for the root."
@@ -178,7 +178,7 @@ type TreeEntry {
 "A file or a symlink at a commit, and its text when it isn't binary."
 type File {
   "The commit the ref resolved to."
-  commitSha: String!
+  commitSHA: String!
   "Its path from the repository's root."
   path: String!
   name: String!
@@ -314,7 +314,7 @@ extend type Mutation {
   "Asks the organization's AI reviewer for another review of the branch's head, and answers its task; takes repo.push. It cancels the branch's open review task and queues a new one, which starts even for a head pushed from outside the organization. main's pushes are never reviewed, and a branch main's /cobranch-review.yaml leaves out is refused (CONFLICT, review.off); so is a reviewer without a model (CONFLICT, reviewer.no_model) or a suspended one (CONFLICT, reviewer.suspended)."
   requestReview(repositoryId: ID!, branch: String!): AIReview!
   "Marks files of one of the repository's branches Viewed for the viewer, or takes their marks off, and answers the viewer's marks as they now are; takes repo.read, and a signed-in viewer (FORBIDDEN for Anonymous). A mark already at its object keeps the moment it was made. With expectedTag, marks that changed since it was read are refused (CONFLICT, precondition.failed). At most 3,000 files at once, each once, and a branch keeps at most 10,000 marks of a person's (BAD_USER_INPUT, viewed.too_many)."
-  updateViewedFiles(repositoryId: ID!, branch: String!, files: [ViewedFileInput!]!, expectedEtag: String): ViewedFiles!
+  updateViewedFiles(repositoryId: ID!, branch: String!, files: [ViewedFileInput!]!, expectedETag: String): ViewedFiles!
 }
 
 "The review a principal submits."
@@ -385,7 +385,7 @@ type MergeResult {
   "The head merged."
   head: String!
   "The commit the base is at now, the merge commit or, for a fast-forward, the head."
-  commitSha: String!
+  commitSHA: String!
 }
 
 "One of a repository's live branches and the commit it is at."
@@ -558,12 +558,12 @@ type MergeRequirements {
   reviews: ReviewRequirements
 }
 
-"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAiReview is true, the AI reviewer's latest review approving it."
+"The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it."
 type ReviewRequirements {
   "0 to 10."
   approvals: Int!
   "Whether the AI reviewer's approval is required."
-  requiresAiReview: Boolean!
+  requiresAIReview: Boolean!
 }
 
 "A page of history, nearest first."
@@ -745,8 +745,8 @@ type Actor {
 "A ref a push moved: the object it was at and the one it is at, all zeros for none."
 type RefUpdate {
   name: String!
-  oldSha: String!
-  newSha: String!
+  oldSHA: String!
+  newSHA: String!
 }
 
 "A branch a merge brought into main, at the head it brought."

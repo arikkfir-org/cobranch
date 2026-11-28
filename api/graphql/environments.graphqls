@@ -20,11 +20,11 @@ extend type Branch {
 
 extend type Mutation {
   "Queues a delivery of the head of one of the repository's environments' branch for the viewer, superseding its deliveries that haven't started applying, and answers it; takes delivery.run. A paused environment is refused (CONFLICT, environment.paused)."
-  redeliver(repositoryId: ID!, environmentId: ID!): Delivery!
+  redeliver(repositoryId: ID!, environmentID: ID!): Delivery!
   "Pauses one of the repository's environments for the viewer, which then takes no delivery until resumed, cancelling those that haven't started applying, and answers it as it now is; takes delivery.run. A paused one is refused (CONFLICT, environment.paused)."
-  pauseEnvironment(repositoryId: ID!, environmentId: ID!): Environment!
+  pauseEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
   "Resumes one of the repository's paused environments for the viewer and queues a delivery of its branch's head, and answers it as it now is; takes delivery.run. One that isn't paused is refused (CONFLICT, environment.not_paused)."
-  resumeEnvironment(repositoryId: ID!, environmentId: ID!): Environment!
+  resumeEnvironment(repositoryId: ID!, environmentID: ID!): Environment!
   "Queues one of the repository's deliveries that waits for a member, its tip pushed from outside the organization, for the viewer, and answers it as it now is; takes delivery.run. One that doesn't wait is refused (CONFLICT, delivery.not_waiting)."
   startDelivery(repositoryId: ID!, number: Int!): Delivery!
 }
@@ -37,7 +37,7 @@ type Environment {
   "The branch's short name."
   branch: String!
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
-  clusterSecretId: ID
+  clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
   namespace: String!
@@ -107,7 +107,7 @@ type DeliveryTarget {
   "The branch patterns it delivers."
   branches: [String!]!
   "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
-  clusterSecretId: ID
+  clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
   namespace: String!
@@ -146,7 +146,7 @@ type Delivery {
   "Counts the repository's deliveries from 1."
   number: Int!
   "Its environment's ID."
-  environmentId: ID!
+  environmentID: ID!
   "Its environment's target's name."
   target: String!
   "Its environment's branch."

@@ -39,7 +39,7 @@ type Repository {
   objectFormat: String!
   visibility: RepositoryVisibility!
   "Who created it; null once they are gone."
-  createdById: ID
+  createdByID: ID
   createdAt: Time!
   "The permissions the viewer holds on the repository."
   viewerPermissions: [String!]!

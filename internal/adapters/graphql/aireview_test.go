@@ -67,7 +67,7 @@ func TestBranchAICheck(t *testing.T) {
 		{name: "the AI reviewer's checks", viewer: cancelled, document: branch("feature", "checks { kind aiState reason count met }"),
 			want: []string{`"checks":[{"kind":"AI","aiState":"CANCELLED","reason":"A newer push to the branch superseded it.","count":null,"met":false},` +
 				`{"kind":"AI","aiState":"APPROVED","reason":null,"count":null,"met":true}]`}},
-		{name: "main requires the AI reviewer's approval", viewer: cancelled, document: branch("main", "requirements { reviews { approvals requiresAiReview } }"),
-			want: []string{`"reviews":{"approvals":0,"requiresAiReview":true}`}},
+		{name: "main requires the AI reviewer's approval", viewer: cancelled, document: branch("main", "requirements { reviews { approvals requiresAIReview } }"),
+			want: []string{`"reviews":{"approvals":0,"requiresAIReview":true}`}},
 	})
 }

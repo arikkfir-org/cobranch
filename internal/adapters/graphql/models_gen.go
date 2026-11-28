@@ -173,7 +173,7 @@ type AgentSpend struct {
 	// Those of them still queued, running or waiting.
 	Active int `json:"active"`
 	// What its calls in the month cost.
-	SpentUsd string `json:"spentUsd"`
+	SpentUsd string `json:"spentUSD"`
 	// The task of its queued in the month that spent most in all, of those the viewer sees; null for none.
 	CostliestTask *TaskCost `json:"costliestTask,omitempty"`
 }
@@ -214,7 +214,7 @@ type APIKey struct {
 	OrganizationID string `json:"organizationId"`
 	Name           string `json:"name"`
 	// Who made the key; null once they are gone.
-	CreatedByID *string   `json:"createdById,omitempty"`
+	CreatedByID *string   `json:"createdByID,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	Roles       []*Role   `json:"roles"`
 	// The key's secrets, oldest first, revoked and expired ones included.
@@ -366,7 +366,7 @@ type AttentionBranch struct {
 // Which commit last changed each line of a file at a commit.
 type Blame struct {
 	// The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	CommitSha string `json:"commitSHA"`
 	// The file's path from the repository's root.
 	Path string `json:"path"`
 	// The file's lines in runs, in order, each the lines one commit last changed.
@@ -453,7 +453,7 @@ type ChatArtifact struct {
 // One of a thread's messages, in Markdown.
 type ChatMessage struct {
 	ID       string `json:"id"`
-	ThreadID string `json:"threadId"`
+	ThreadID string `json:"threadID"`
 	// Its Markdown; empty once it is deleted.
 	Body string `json:"body"`
 	// Its body rendered as GitHub-flavoured Markdown, sanitized as a README is, its relative links leading to the branch's files; empty once it is deleted, or where the installation renders no Markdown.
@@ -490,7 +490,7 @@ type ChatMessageInput struct {
 	// Its Markdown, at most 20,000 characters.
 	Body string `json:"body"`
 	// One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused (BAD_USER_INPUT, ask.busy) while another task talks in the thread, which reads what is posted there.
-	AskedAgentID *string `json:"askedAgentId,omitempty"`
+	AskedAgentID *string `json:"askedAgentID,omitempty"`
 	// An artifact of the organization that the poster reads, which the message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid).
 	ArtifactID *string `json:"artifactId,omitempty"`
 }
@@ -535,7 +535,7 @@ type ChatThreadInput struct {
 	// Its first message's Markdown, at most 20,000 characters.
 	Body string `json:"body"`
 	// One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
-	AskedAgentID *string `json:"askedAgentId,omitempty"`
+	AskedAgentID *string `json:"askedAgentID,omitempty"`
 	// An artifact of the organization that the poster reads, which its first message names as its card; any other is refused (BAD_USER_INPUT, message.artifact_invalid).
 	ArtifactID *string `json:"artifactId,omitempty"`
 }
@@ -610,7 +610,7 @@ type Delivery struct {
 	// Counts the repository's deliveries from 1.
 	Number int `json:"number"`
 	// Its environment's ID.
-	EnvironmentID string `json:"environmentId"`
+	EnvironmentID string `json:"environmentID"`
 	// Its environment's target's name.
 	Target string `json:"target"`
 	// Its environment's branch.
@@ -648,7 +648,7 @@ type DeliveryTarget struct {
 	// The branch patterns it delivers.
 	Branches []string `json:"branches"`
 	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster.
-	ClusterSecretID *string `json:"clusterSecretId,omitempty"`
+	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
 	Namespace   string  `json:"namespace"`
@@ -722,7 +722,7 @@ type Environment struct {
 	// The branch's short name.
 	Branch string `json:"branch"`
 	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster.
-	ClusterSecretID *string `json:"clusterSecretId,omitempty"`
+	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
 	Namespace   string  `json:"namespace"`
@@ -774,7 +774,7 @@ type EnvironmentObject struct {
 // A file or a symlink at a commit, and its text when it isn't binary.
 type File struct {
 	// The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	CommitSha string `json:"commitSHA"`
 	// Its path from the repository's root.
 	Path string `json:"path"`
 	Name string `json:"name"`
@@ -1153,7 +1153,7 @@ type MergeResult struct {
 	// The head merged.
 	Head string `json:"head"`
 	// The commit the base is at now, the merge commit or, for a fast-forward, the head.
-	CommitSha string `json:"commitSha"`
+	CommitSha string `json:"commitSHA"`
 }
 
 // A branch a merge brought into main, at the head it brought.
@@ -1218,7 +1218,7 @@ type ModelSpend struct {
 	Tasks        int    `json:"tasks"`
 	InputTokens  int64  `json:"inputTokens"`
 	OutputTokens int64  `json:"outputTokens"`
-	SpentUsd     string `json:"spentUsd"`
+	SpentUsd     string `json:"spentUSD"`
 }
 
 type Mutation struct {
@@ -1434,7 +1434,7 @@ type OverviewDay struct {
 	Date  string `json:"date"`
 	Tasks int64  `json:"tasks"`
 	// In US dollars, such as 1.92.
-	SpentUsd   string `json:"spentUsd"`
+	SpentUsd   string `json:"spentUSD"`
 	JobMinutes int64  `json:"jobMinutes"`
 	Jobs       int64  `json:"jobs"`
 }
@@ -1443,7 +1443,7 @@ type OverviewDay struct {
 type OverviewFigures struct {
 	Tasks int64 `json:"tasks"`
 	// In US dollars, such as 1.92.
-	SpentUsd   string `json:"spentUsd"`
+	SpentUsd   string `json:"spentUSD"`
 	JobMinutes int64  `json:"jobMinutes"`
 	Jobs       int64  `json:"jobs"`
 }
@@ -1462,7 +1462,7 @@ type OverviewRepository struct {
 	Merged     int64  `json:"merged"`
 	Tasks      int64  `json:"tasks"`
 	// In US dollars, such as 1.92.
-	SpentUsd   string `json:"spentUsd"`
+	SpentUsd   string `json:"spentUSD"`
 	JobMinutes int64  `json:"jobMinutes"`
 	Jobs       int64  `json:"jobs"`
 }
@@ -1470,7 +1470,7 @@ type OverviewRepository struct {
 // The path of every file and symlink in a commit's tree, without its submodules'.
 type Paths struct {
 	// The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	CommitSha string `json:"commitSHA"`
 	// The paths from the repository's root, in the order Git keeps them, up to 50,000 of them.
 	Paths []string `json:"paths"`
 	// Whether the tree holds more paths than paths lists.
@@ -1556,8 +1556,8 @@ type Query struct {
 // A ref a push moved: the object it was at and the one it is at, all zeros for none.
 type RefUpdate struct {
 	Name   string `json:"name"`
-	OldSha string `json:"oldSha"`
-	NewSha string `json:"newSha"`
+	OldSha string `json:"oldSHA"`
+	NewSha string `json:"newSHA"`
 }
 
 // A root a delivery renders.
@@ -1579,7 +1579,7 @@ type Repository struct {
 	ObjectFormat string               `json:"objectFormat"`
 	Visibility   RepositoryVisibility `json:"visibility"`
 	// Who created it; null once they are gone.
-	CreatedByID *string   `json:"createdById,omitempty"`
+	CreatedByID *string   `json:"createdByID,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	// The permissions the viewer holds on the repository.
 	ViewerPermissions []string `json:"viewerPermissions"`
@@ -1728,12 +1728,12 @@ type ReviewInput struct {
 	Comments []*ReviewCommentInput `json:"comments"`
 }
 
-// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAiReview is true, the AI reviewer's latest review approving it.
+// The reviews a merge needs of the incoming head: no reviewer's latest review requesting changes, at least approvals people's latest reviews approving it, besides its author's and its pusher's, and, when requiresAIReview is true, the AI reviewer's latest review approving it.
 type ReviewRequirements struct {
 	// 0 to 10.
 	Approvals int `json:"approvals"`
 	// Whether the AI reviewer's approval is required.
-	RequiresAiReview bool `json:"requiresAiReview"`
+	RequiresAIReview bool `json:"requiresAIReview"`
 }
 
 // A role granted at an organization: built in, or the organization's own.
@@ -1802,7 +1802,7 @@ type RunTrigger struct {
 	// The annotation's status, or the review's state; empty for any other.
 	State string `json:"state"`
 	// Who caused it: the pusher, the annotation's or the review's principal, the poster or the starter; null for a schedule.
-	ActorID *string `json:"actorId,omitempty"`
+	ActorID *string `json:"actorID,omitempty"`
 	// The push that caused it, for a push or a tag.
 	Push *string `json:"push,omitempty"`
 	// What a posted event carries; null for any other.
@@ -1842,7 +1842,7 @@ type Secret struct {
 	// Counts its changes from 1.
 	Version int `json:"version"`
 	// Who added it; null once they are gone.
-	CreatedByID *string   `json:"createdById,omitempty"`
+	CreatedByID *string   `json:"createdByID,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	// Who last changed it; null once they are gone.
 	UpdatedBy *string   `json:"updatedBy,omitempty"`
@@ -1913,7 +1913,7 @@ type Task struct {
 	BranchID *string `json:"branchId,omitempty"`
 	Branch   *string `json:"branch,omitempty"`
 	// The thread of the chat it talks in, its branch's, its issue's or a private conversation; null for none.
-	ThreadID *string `json:"threadId,omitempty"`
+	ThreadID *string `json:"threadID,omitempty"`
 	// The commit it works at, such as the head a review task reviews; null for none.
 	Sha *string `json:"sha,omitempty"`
 	// The number of the job's run it is, in its repository, for a task of kind job; null for any other, and once the run is gone.
@@ -1932,7 +1932,7 @@ type Task struct {
 	// Counts its changes from 1: cancelTask names it as expectedVersion to refuse one made meanwhile.
 	Version int `json:"version"`
 	// What it spent so far, at its organization's prices, in US dollars such as 0.42.
-	SpentUsd string `json:"spentUsd"`
+	SpentUsd string `json:"spentUSD"`
 	// The tokens its model read so far.
 	InputTokens int64 `json:"inputTokens"`
 	// The tokens its model wrote so far.
@@ -1947,7 +1947,7 @@ type Task struct {
 type TaskCost struct {
 	Number   int    `json:"number"`
 	Title    string `json:"title"`
-	SpentUsd string `json:"spentUsd"`
+	SpentUsd string `json:"spentUSD"`
 }
 
 // A task to assign, and perhaps where it works: a repository, one of its live branches by ID or by name, and a thread of that branch's chat.
@@ -1961,7 +1961,7 @@ type TaskInput struct {
 	BranchID     *string `json:"branchId,omitempty"`
 	// The branch's name, without refs/heads/, when branchId doesn't name it.
 	Branch   *string `json:"branch,omitempty"`
-	ThreadID *string `json:"threadId,omitempty"`
+	ThreadID *string `json:"threadID,omitempty"`
 }
 
 // A page of an organization's tasks, newest first.
@@ -1974,7 +1974,7 @@ type TaskPage struct {
 // What a task spent so far, the most it may spend, and whether it has ended, as it does once it reaches that.
 type TaskSpend struct {
 	// In US dollars, at its organization's prices, such as 0.42.
-	SpentUsd     string `json:"spentUsd"`
+	SpentUsd     string `json:"spentUSD"`
 	InputTokens  int64  `json:"inputTokens"`
 	OutputTokens int64  `json:"outputTokens"`
 	// The most it may spend, in US dollars; null for none.
@@ -2014,7 +2014,7 @@ type TranscriptEntryInput struct {
 // A directory at a commit.
 type Tree struct {
 	// The commit the ref resolved to, which every link to the directory's files may pin.
-	CommitSha string `json:"commitSha"`
+	CommitSha string `json:"commitSHA"`
 	// Its path from the repository's root; empty for the root.
 	Path string `json:"path"`
 	// Its tree's object.
@@ -2028,7 +2028,7 @@ type Tree struct {
 // What last changed a directory at a commit.
 type TreeCommits struct {
 	// The commit the ref resolved to.
-	CommitSha string `json:"commitSha"`
+	CommitSha string `json:"commitSHA"`
 	// The directory's path from the repository's root; empty for the root.
 	Path string `json:"path"`
 	// How many commits reachable from the commit changed the directory, every commit for the root.
@@ -2110,7 +2110,7 @@ type ViewedFileInput struct {
 
 // A person's Viewed marks on a branch's files.
 type ViewedFiles struct {
-	// Names the marks as they are, for updateViewedFiles' expectedEtag; the REST API's ETag quotes it.
+	// Names the marks as they are, for updateViewedFiles' expectedETag; the REST API's ETag quotes it.
 	Etag string `json:"etag"`
 	// The marks, by path.
 	Files []*ViewedFile `json:"files"`

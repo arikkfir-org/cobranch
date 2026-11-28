@@ -38,13 +38,13 @@ func organizationSpend(month agents.Month, r agents.Report) OrganizationSpend {
 	return OrganizationSpend{Month: month.Name, Zone: month.Zone, Since: r.Since.UTC(), Until: r.Until.UTC(),
 		Agents: mapAll(r.Agents, func(s agents.AgentSpend) AgentSpend {
 			out := AgentSpend{Agent: *agentPrincipal(&s.Agent), Provider: optional(s.Provider), Model: optional(s.Model), Cap: optionalUSD(s.Cap),
-				Tasks: s.TaskCount, FailedOnCap: s.FailedOnCap, Active: s.ActiveTaskCount, SpentUsd: usd(s.Spent)}
+				Tasks: s.TaskCount, FailedOnCap: s.FailedOnCap, Active: s.ActiveTaskCount, SpentUSD: usd(s.Spent)}
 			if s.Costliest != nil {
-				out.CostliestTask = &TaskCost{Number: s.Costliest.Number, Title: s.Costliest.Title, SpentUsd: usd(s.Costliest.Spent)}
+				out.CostliestTask = &TaskCost{Number: s.Costliest.Number, Title: s.Costliest.Title, SpentUSD: usd(s.Costliest.Spent)}
 			}
 			return out
 		}),
 		Models: mapAll(r.Models, func(m agents.ModelSpend) ModelSpend {
-			return ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.TaskCount, InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, SpentUsd: usd(m.Spent)}
+			return ModelSpend{Provider: m.Provider, Model: m.Model, Tasks: m.TaskCount, InputTokens: m.InputTokens, OutputTokens: m.OutputTokens, SpentUSD: usd(m.Spent)}
 		})}
 }
