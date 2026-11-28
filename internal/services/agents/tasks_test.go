@@ -36,7 +36,12 @@ func TestAssign(t *testing.T) {
 			where: agents.Task{RepoID: f.website, RepoSlug: "website", BranchID: f.other, Branch: "other"}},
 		{name: "a repository the assigner doesn't read", viewer: f.mel, in: agents.TaskInput{Title: "Peek", RepoID: f.vault}, want: invalid("repository.invalid")},
 		{name: "another organization's repository", viewer: f.olive, in: agents.TaskInput{Title: "Peek", RepoID: uuid.New()}, want: invalid("repository.invalid")},
-		{name: "a deleted branch", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, Branch: "gone"}, want: invalid("branch.invalid")},
+		{name: "an archived branch, at its head", viewer: f.mel, in: agents.TaskInput{Title: "Why?", RepoID: f.website, BranchID: f.gone, Archived: true},
+			where: agents.Task{RepoID: f.website, RepoSlug: "website", BranchID: f.gone, Branch: "gone", SHA: goneHead}},
+		{name: "an archived branch by name", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, Branch: "gone"}, want: invalid("branch.invalid")},
+		{name: "an archived branch as a live one", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, BranchID: f.gone}, want: invalid("branch.invalid")},
+		{name: "a live branch as an archived one", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, BranchID: f.feature, Archived: true}, want: invalid("branch.invalid")},
+		{name: "an archived branch without its ID", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, Branch: "gone", Archived: true}, want: invalid("task.branch_invalid")},
 		{name: "a branch not there", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, BranchID: uuid.New()}, want: invalid("branch.invalid")},
 		{name: "another branch's thread", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, BranchID: f.other, ThreadID: f.thread}, want: invalid("thread.invalid")},
 		{name: "a thread not there", viewer: f.mel, in: agents.TaskInput{Title: "Fix", RepoID: f.website, Branch: "feature", ThreadID: uuid.New()}, want: invalid("thread.invalid")},
@@ -60,7 +65,7 @@ func TestAssign(t *testing.T) {
 				return
 			}
 			number++
-			got := agents.Task{RepoID: task.RepoID, RepoSlug: task.RepoSlug, BranchID: task.BranchID, Branch: task.Branch, ThreadID: task.ThreadID}
+			got := agents.Task{RepoID: task.RepoID, RepoSlug: task.RepoSlug, BranchID: task.BranchID, Branch: task.Branch, ThreadID: task.ThreadID, SHA: task.SHA}
 			if got != tt.where {
 				t.Errorf("Assign() works at %+v, want %+v", got, tt.where)
 			}

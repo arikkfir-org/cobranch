@@ -52,7 +52,8 @@ func (s *Service) WithAgents(a Agents, t Tasks) *Service {
 // asking answers the task a message in the subject's chat asks agentID for, to record with the message, or nil when
 // agentID is uuid.Nil: assigned by v, which takes agents.assign at the organization, working in the chat's repository,
 // on its branch for a branch's chat, and private in a private conversation. The agent must read the chat, where the
-// task talks. An archived branch's chat asks no agent (ask.archived): a task works on a branch that has a ref.
+// task talks. A task asked in an archived branch's chat reads the branch at the head it was archived at, and pushes
+// nothing.
 func (s *Service) asking(ctx context.Context, v Viewer, subj Subject, agentID uuid.UUID, body string) (*agents.Task, error) {
 	if agentID == uuid.Nil {
 		return nil, nil
@@ -60,13 +61,10 @@ func (s *Service) asking(ctx context.Context, v Viewer, subj Subject, agentID uu
 	if s.agents == nil || s.tasks == nil {
 		return nil, &orgs.ValidationError{Field: "ask", Code: "ask.unavailable", Message: "this installation's chats ask no agents"}
 	}
-	if subj.Archived {
-		return nil, &orgs.ValidationError{Field: "ask", Code: "ask.archived", Message: "an agent works on a live branch: restore this one to ask it"}
-	}
 	in := agents.TaskInput{Title: taskTitle(body), Instructions: cut(body, agents.MaxInstructions)}
 	switch subj.Kind() {
 	case KindBranch:
-		in.RepoID, in.BranchID = subj.RepoID, subj.BranchID
+		in.RepoID, in.BranchID, in.Archived = subj.RepoID, subj.BranchID, subj.Archived
 	case KindRepository:
 		in.RepoID = subj.RepoID
 	}

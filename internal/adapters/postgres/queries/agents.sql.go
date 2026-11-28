@@ -167,6 +167,23 @@ func (q *Queries) Agents(ctx context.Context, orgID uuid.UUID) ([]AgentsRow, err
 	return items, nil
 }
 
+const archivedTaskBranch = `-- name: ArchivedTaskBranch :one
+SELECT name, head FROM branches WHERE repo_id = $1 AND id = $2 AND archived_at IS NOT NULL
+`
+
+type ArchivedTaskBranchRow struct {
+	Name string
+	Head string
+}
+
+// ArchivedTaskBranch finds one of a repository's archived branches for a task, by ID, with the head it was archived at.
+func (q *Queries) ArchivedTaskBranch(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (ArchivedTaskBranchRow, error) {
+	row := q.db.QueryRow(ctx, archivedTaskBranch, repoID, iD)
+	var i ArchivedTaskBranchRow
+	err := row.Scan(&i.Name, &i.Head)
+	return i, err
+}
+
 const cancelAgentTasks = `-- name: CancelAgentTasks :many
 UPDATE agent_tasks SET state = 'cancelled', ended_at = now(), reason = $1
 WHERE agent_id = ANY ($2::uuid[]) AND state IN ('queued', 'running', 'waiting')

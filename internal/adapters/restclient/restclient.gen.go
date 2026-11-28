@@ -471,7 +471,7 @@ type ChatMessageInput struct {
 	// ArtifactID An artifact of the organization that the poster reads, which the message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
-	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. In an archived branch's chat, the task reads the branch at the head it was archived at and pushes nothing. Refused with ask.busy while another task talks in the thread, which reads what is posted there.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its Markdown, at most 20,000 characters.
@@ -518,7 +518,7 @@ type ChatThreadInput struct {
 	// ArtifactID An artifact of the organization that the poster reads, which its first message names as its card; 400 message.artifact_invalid for any other.
 	ArtifactID *openapi_types.UUID `json:"artifactID,omitempty"`
 
-	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
+	// AskedAgentID One of the organization's agents the message asks, which takes agents.assign: the agent gets a task, assigned by the poster and capped by their permissions, that talks in the thread, private in a private conversation. In an archived branch's chat, the task reads the branch at the head it was archived at and pushes nothing. Left out, the message asks nobody, but in an agent's conversation, where it asks that agent.
 	AskedAgentID *openapi_types.UUID `json:"askedAgentID,omitempty"`
 
 	// Body Its first message's Markdown, at most 20,000 characters.
@@ -681,6 +681,9 @@ type MyTask struct {
 
 	// AgentInstructions The standing instructions, in Markdown, of the task's agent; empty for none.
 	AgentInstructions string `json:"agentInstructions"`
+
+	// BranchArchived Whether the branch the task works on is archived: no ref reaches it, so the task fetches its sha by name, talks in the branch's chat by its ID, and pushes nothing; absent for a live branch, and for none.
+	BranchArchived *bool `json:"branchArchived,omitempty"`
 
 	// Conversation The private conversation a task talks in, its assigner's, which its token reaches in its own thread alone: about the organization, about the repository repositorySlug names, or with the agent agentID names.
 	Conversation *MyTaskConversation `json:"conversation,omitempty"`
@@ -874,7 +877,7 @@ type Task struct {
 	// Run The number of the job's run it is, in its repository, for a task of kind job; absent for any other, and once the run is gone.
 	Run *int64 `json:"run,omitempty"`
 
-	// Sha The commit it works at, such as the head a review task reviews; absent for none.
+	// Sha The commit it works at, and pushes nothing from: the head a review task reviews, a job's run's commit, or the head an archived branch was archived at, for a task asked in its chat; absent for none.
 	Sha *string `json:"sha,omitempty"`
 
 	// SpentUSD What it spent so far, at its organization's prices, in US dollars such as 0.42.
@@ -992,6 +995,9 @@ type TreeEntryKind string
 
 // AgentID defines model for agent.
 type AgentID = openapi_types.UUID
+
+// ArchivedBranchID defines model for archivedBranchID.
+type ArchivedBranchID = openapi_types.UUID
 
 // ArtifactVersionNumber defines model for artifactVersionNumber.
 type ArtifactVersionNumber = int32
@@ -1119,6 +1125,30 @@ type GetIssueChatThreadParams struct {
 // ListIssueChatUpdatesParams defines parameters for ListIssueChatUpdates.
 type ListIssueChatUpdatesParams struct {
 	// UpdatesCursor Where the updates start, as listIssueChatThreads' updatesCursor or a previous answer's names it. Opaque.
+	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
+
+	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *int `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+}
+
+// ListArchivedChatThreadsParams defines parameters for ListArchivedChatThreads.
+type ListArchivedChatThreadsParams struct {
+	// Cursor Where the page starts, as the previous page's Link names it; the newest thread when left out. Opaque.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many threads the page holds at most.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetArchivedChatThreadParams defines parameters for GetArchivedChatThread.
+type GetArchivedChatThreadParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// ListArchivedChatUpdatesParams defines parameters for ListArchivedChatUpdates.
+type ListArchivedChatUpdatesParams struct {
+	// UpdatesCursor Where the updates start, as listArchivedChatThreads' updatesCursor or a previous answer's names it. Opaque.
 	UpdatesCursor string `form:"updatesCursor" json:"updatesCursor"`
 
 	// WaitSeconds How many seconds to wait for an update when there is none yet; at most 15, so a server that stops lets every wait end first.
@@ -1277,6 +1307,12 @@ type StartIssueChatThreadJSONRequestBody = ChatThreadInput
 
 // PostIssueChatMessageJSONRequestBody defines body for PostIssueChatMessage for application/json ContentType.
 type PostIssueChatMessageJSONRequestBody = ChatMessageInput
+
+// StartArchivedChatThreadJSONRequestBody defines body for StartArchivedChatThread for application/json ContentType.
+type StartArchivedChatThreadJSONRequestBody = ChatThreadInput
+
+// PostArchivedChatMessageJSONRequestBody defines body for PostArchivedChatMessage for application/json ContentType.
+type PostArchivedChatMessageJSONRequestBody = ChatMessageInput
 
 // CreateArtifactJSONRequestBody defines body for CreateArtifact for application/json ContentType.
 type CreateArtifactJSONRequestBody = NewArtifact
@@ -1558,6 +1594,49 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 	ListIssueChatUpdates(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
+	ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartArchivedChatThreadWithBody Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartArchivedChatThread Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+	GetArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostArchivedChatMessageWithBody Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostArchivedChatMessage Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
+	ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateArtifactWithBody Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 	//
@@ -2194,6 +2273,119 @@ func (c *Client) PostIssueChatMessage(ctx context.Context, org Org, number Numbe
 // Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 func (c *Client) ListIssueChatUpdates(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListIssueChatUpdatesRequest(c.Server, org, number, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
+func (c *Client) ListArchivedChatThreads(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListArchivedChatThreadsRequest(c.Server, org, repo, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartArchivedChatThreadWithBody Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *Client) StartArchivedChatThreadWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartArchivedChatThreadRequestWithBody(c.Server, org, repo, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartArchivedChatThread Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *Client) StartArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartArchivedChatThreadRequest(c.Server, org, repo, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetArchivedChatThread One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+func (c *Client) GetArchivedChatThread(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArchivedChatThreadRequest(c.Server, org, repo, id, threadID, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostArchivedChatMessageWithBody Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *Client) PostArchivedChatMessageWithBody(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArchivedChatMessageRequestWithBody(c.Server, org, repo, id, threadID, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostArchivedChatMessage Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *Client) PostArchivedChatMessage(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArchivedChatMessageRequest(c.Server, org, repo, id, threadID, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListArchivedChatUpdates The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
+func (c *Client) ListArchivedChatUpdates(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListArchivedChatUpdatesRequest(c.Server, org, repo, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3839,6 +4031,375 @@ func NewListIssueChatUpdatesRequest(server string, org Org, number Number, param
 	}
 
 	operationPath := fmt.Sprintf("/orgs/%s/issues/%s/chat/updates", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "updatesCursor", params.UpdatesCursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.WaitSeconds != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "waitSeconds", *params.WaitSeconds, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListArchivedChatThreadsRequest constructs an http.Request for the ListArchivedChatThreads method
+func NewListArchivedChatThreadsRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/archived-branches/%s/chat", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStartArchivedChatThreadRequest calls the generic StartArchivedChatThread builder with application/json body
+func NewStartArchivedChatThreadRequest(server string, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartArchivedChatThreadRequestWithBody(server, org, repo, id, "application/json", bodyReader)
+}
+
+// NewStartArchivedChatThreadRequestWithBody constructs an http.Request for the StartArchivedChatThread method, with any body, and a specified content type
+func NewStartArchivedChatThreadRequestWithBody(server string, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/archived-branches/%s/chat/threads", pathParam0, pathParam1, pathParam2)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetArchivedChatThreadRequest constructs an http.Request for the GetArchivedChatThread method
+func NewGetArchivedChatThreadRequest(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "thread", threadID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/archived-branches/%s/chat/threads/%s", pathParam0, pathParam1, pathParam2, pathParam3)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewPostArchivedChatMessageRequest calls the generic PostArchivedChatMessage builder with application/json body
+func NewPostArchivedChatMessageRequest(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostArchivedChatMessageRequestWithBody(server, org, repo, id, threadID, "application/json", bodyReader)
+}
+
+// NewPostArchivedChatMessageRequestWithBody constructs an http.Request for the PostArchivedChatMessage method, with any body, and a specified content type
+func NewPostArchivedChatMessageRequestWithBody(server string, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam3 string
+
+	pathParam3, err = runtime.StyleParamWithOptions("simple", false, "thread", threadID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/archived-branches/%s/chat/threads/%s/messages", pathParam0, pathParam1, pathParam2, pathParam3)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListArchivedChatUpdatesRequest constructs an http.Request for the ListArchivedChatUpdates method
+func NewListArchivedChatUpdatesRequest(server string, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "org", org, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "repo", repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam2 string
+
+	pathParam2, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/orgs/%s/repos/%s/archived-branches/%s/chat/updates", pathParam0, pathParam1, pathParam2)
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -5595,6 +6156,55 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/chat/updates (the `ListIssueChatUpdates` operationId).
 	ListIssueChatUpdatesWithResponse(ctx context.Context, org Org, number Number, params *ListIssueChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListIssueChatUpdatesResponse, error)
+
+	// ListArchivedChatThreadsWithResponse A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
+	ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error)
+
+	// StartArchivedChatThreadWithBodyWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
+
+	// StartArchivedChatThreadWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+	StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error)
+
+	// GetArchivedChatThreadWithResponse One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+	GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error)
+
+	// PostArchivedChatMessageWithBodyWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
+
+	// PostArchivedChatMessageWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+	PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error)
+
+	// ListArchivedChatUpdatesWithResponse The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
+	ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error)
 
 	// CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 	//
@@ -7621,6 +8231,429 @@ func (r ListIssueChatUpdatesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListIssueChatUpdatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// ListArchivedChatThreadsResponse200Headers the declared response headers of an HTTP 200 response for ListArchivedChatThreads
+type ListArchivedChatThreadsResponse200Headers struct {
+	Link *string
+}
+
+type ListArchivedChatThreadsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Threads []ChatThread `json:"threads"`
+
+		// UpdatesCursor Where the chat's updates stood when the page was read, as listArchivedChatUpdates takes it. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
+	}
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *ListArchivedChatThreadsResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListArchivedChatThreadsResponse) GetJSON200() *struct {
+	Threads []ChatThread `json:"threads"`
+
+	// UpdatesCursor Where the chat's updates stood when the page was read, as listArchivedChatUpdates takes it. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListArchivedChatThreadsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListArchivedChatThreadsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListArchivedChatThreadsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListArchivedChatThreadsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListArchivedChatThreadsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListArchivedChatThreadsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListArchivedChatThreadsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListArchivedChatThreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StartArchivedChatThreadResponse201Headers the declared response headers of an HTTP 201 response for StartArchivedChatThread
+type StartArchivedChatThreadResponse201Headers struct {
+	ETag     string
+	Location string
+}
+
+type StartArchivedChatThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ChatThread
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *StartArchivedChatThreadResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartArchivedChatThreadResponse) GetJSON201() *ChatThread {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r StartArchivedChatThreadResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r StartArchivedChatThreadResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StartArchivedChatThreadResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r StartArchivedChatThreadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r StartArchivedChatThreadResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartArchivedChatThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartArchivedChatThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartArchivedChatThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartArchivedChatThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartArchivedChatThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetArchivedChatThreadResponse200Headers the declared response headers of an HTTP 200 response for GetArchivedChatThread
+type GetArchivedChatThreadResponse200Headers struct {
+	ETag string
+}
+
+// GetArchivedChatThreadResponse304Headers the declared response headers of an HTTP 304 response for GetArchivedChatThread
+type GetArchivedChatThreadResponse304Headers struct {
+	ETag string
+}
+
+type GetArchivedChatThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ChatThread
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetArchivedChatThreadResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetArchivedChatThreadResponse304Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetArchivedChatThreadResponse) GetJSON200() *ChatThread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetArchivedChatThreadResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetArchivedChatThreadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetArchivedChatThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetArchivedChatThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetArchivedChatThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetArchivedChatThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetArchivedChatThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// PostArchivedChatMessageResponse201Headers the declared response headers of an HTTP 201 response for PostArchivedChatMessage
+type PostArchivedChatMessageResponse201Headers struct {
+	ETag     string
+	Location string
+}
+
+type PostArchivedChatMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ChatMessage
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *PostArchivedChatMessageResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostArchivedChatMessageResponse) GetJSON201() *ChatMessage {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PostArchivedChatMessageResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PostArchivedChatMessageResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PostArchivedChatMessageResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PostArchivedChatMessageResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PostArchivedChatMessageResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PostArchivedChatMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PostArchivedChatMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostArchivedChatMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostArchivedChatMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostArchivedChatMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListArchivedChatUpdatesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Updates []ChatUpdate `json:"updates"`
+
+		// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+		UpdatesCursor string `json:"updatesCursor"`
+	}
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListArchivedChatUpdatesResponse) GetJSON200() *struct {
+	Updates []ChatUpdate `json:"updates"`
+
+	// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+	UpdatesCursor string `json:"updatesCursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ListArchivedChatUpdatesResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListArchivedChatUpdatesResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListArchivedChatUpdatesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListArchivedChatUpdatesResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListArchivedChatUpdatesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListArchivedChatUpdatesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListArchivedChatUpdatesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListArchivedChatUpdatesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -9718,6 +10751,97 @@ func (c *ClientWithResponses) ListIssueChatUpdatesWithResponse(ctx context.Conte
 	return ParseListIssueChatUpdatesResponse(rsp)
 }
 
+// ListArchivedChatThreadsWithResponse A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat (the `ListArchivedChatThreads` operationId).
+func (c *ClientWithResponses) ListArchivedChatThreadsWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatThreadsParams, reqEditors ...RequestEditorFn) (*ListArchivedChatThreadsResponse, error) {
+	rsp, err := c.ListArchivedChatThreads(ctx, org, repo, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListArchivedChatThreadsResponse(rsp)
+}
+
+// StartArchivedChatThreadWithBodyWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *ClientWithResponses) StartArchivedChatThreadWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
+	rsp, err := c.StartArchivedChatThreadWithBody(ctx, org, repo, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartArchivedChatThreadResponse(rsp)
+}
+
+// StartArchivedChatThreadWithResponse Starts a thread on the archived branch's chat for the viewer, with its first message, perhaps anchored to lines of a file at one of the repository's commits; takes messages.post. Starting the viewer's thread again by the ID it picked answers it as it is, and an ID of another's thread answers 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads (the `StartArchivedChatThread` operationId).
+func (c *ClientWithResponses) StartArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, body StartArchivedChatThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*StartArchivedChatThreadResponse, error) {
+	rsp, err := c.StartArchivedChatThread(ctx, org, repo, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartArchivedChatThreadResponse(rsp)
+}
+
+// GetArchivedChatThreadWithResponse One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread} (the `GetArchivedChatThread` operationId).
+func (c *ClientWithResponses) GetArchivedChatThreadWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, params *GetArchivedChatThreadParams, reqEditors ...RequestEditorFn) (*GetArchivedChatThreadResponse, error) {
+	rsp, err := c.GetArchivedChatThread(ctx, org, repo, id, threadID, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetArchivedChatThreadResponse(rsp)
+}
+
+// PostArchivedChatMessageWithBodyWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *ClientWithResponses) PostArchivedChatMessageWithBodyWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
+	rsp, err := c.PostArchivedChatMessageWithBody(ctx, org, repo, id, threadID, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostArchivedChatMessageResponse(rsp)
+}
+
+// PostArchivedChatMessageWithResponse Posts a message to one of the archived branch's chat threads for the viewer; takes messages.post. Posting the viewer's message to the thread again by the ID it picked answers it as it is, and an ID of another message answers 409.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages (the `PostArchivedChatMessage` operationId).
+func (c *ClientWithResponses) PostArchivedChatMessageWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, threadID ThreadID, body PostArchivedChatMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArchivedChatMessageResponse, error) {
+	rsp, err := c.PostArchivedChatMessage(ctx, org, repo, id, threadID, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostArchivedChatMessageResponse(rsp)
+}
+
+// ListArchivedChatUpdatesWithResponse The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now; takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID, holds the chat as it is.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates (the `ListArchivedChatUpdates` operationId).
+func (c *ClientWithResponses) ListArchivedChatUpdatesWithResponse(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *ListArchivedChatUpdatesParams, reqEditors ...RequestEditorFn) (*ListArchivedChatUpdatesResponse, error) {
+	rsp, err := c.ListArchivedChatUpdates(ctx, org, repo, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListArchivedChatUpdatesResponse(rsp)
+}
+
 // CreateArtifactWithBodyWithResponse Makes an artifact attached to the repository with its first version; takes artifacts.create on the repository. Its maker owns it and holds Artifact owner on it; an agent's task makes its assigner the owner, with Artifact owner, and gives the agent Artifact editor. An id the caller made attached to this repository already answers that artifact as it is, with 200, so a call sent again makes nothing more; one another principal or repository took is refused with 409.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -11731,6 +12855,386 @@ func ParseListIssueChatUpdatesResponse(rsp *http.Response) (*ListIssueChatUpdate
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListArchivedChatThreadsResponse parses an HTTP response from a ListArchivedChatThreadsWithResponse call
+func ParseListArchivedChatThreadsResponse(rsp *http.Response) (*ListArchivedChatThreadsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListArchivedChatThreadsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Threads []ChatThread `json:"threads"`
+
+			// UpdatesCursor Where the chat's updates stood when the page was read, as listArchivedChatUpdates takes it. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers ListArchivedChatThreadsResponse200Headers
+		if values := rsp.Header.Values("Link"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Link", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Link = &value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStartArchivedChatThreadResponse parses an HTTP response from a StartArchivedChatThreadWithResponse call
+func ParseStartArchivedChatThreadResponse(rsp *http.Response) (*StartArchivedChatThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartArchivedChatThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ChatThread
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers StartArchivedChatThreadResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseGetArchivedChatThreadResponse parses an HTTP response from a GetArchivedChatThreadWithResponse call
+func ParseGetArchivedChatThreadResponse(rsp *http.Response) (*GetArchivedChatThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetArchivedChatThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ChatThread
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetArchivedChatThreadResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetArchivedChatThreadResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParsePostArchivedChatMessageResponse parses an HTTP response from a PostArchivedChatMessageWithResponse call
+func ParsePostArchivedChatMessageResponse(rsp *http.Response) (*PostArchivedChatMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostArchivedChatMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ChatMessage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers PostArchivedChatMessageResponse201Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListArchivedChatUpdatesResponse parses an HTTP response from a ListArchivedChatUpdatesWithResponse call
+func ParseListArchivedChatUpdatesResponse(rsp *http.Response) (*ListArchivedChatUpdatesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListArchivedChatUpdatesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Updates []ChatUpdate `json:"updates"`
+
+			// UpdatesCursor Where the next read starts, after the last update; the request's updatesCursor when there is none. Opaque.
+			UpdatesCursor string `json:"updatesCursor"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem

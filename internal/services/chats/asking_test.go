@@ -204,13 +204,19 @@ func TestAskInAnArchivedBranchChat(t *testing.T) {
 	t.Parallel()
 	f := newAskFixture(t)
 	f.store.Archive(f.feature.BranchID)
-	subj := f.feature
-	subj.Archived = true
-	if _, err := f.service.StartThread(context.Background(), f.mem, subj, chats.ThreadInput{Body: "Look", Ask: f.agent}); !is(err, invalid("ask.archived")) {
-		t.Errorf("StartThread = %v; want ask.archived", err)
+	f.tasks.Branches[f.feature.BranchID] = agentstest.Branch{Repo: f.repo, Name: "feature", Head: sha(2), Archived: true}
+	subj, err := f.service.ArchivedBranch(context.Background(), f.mem, f.repo, f.feature.BranchID)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if kept := f.tasks.KeptTasks(); len(kept) != 0 {
-		t.Errorf("tasks = %+v; want none", kept)
+	th, err := f.service.StartThread(context.Background(), f.mem, subj, chats.ThreadInput{Body: "Why did we drop the retries?", Ask: f.agent})
+	if err != nil {
+		t.Fatalf("StartThread = %v; want a thread that asks the agent", err)
+	}
+	got := f.only(t)
+	want := agents.Task{Kind: chats.KindTask, RepoID: f.repo, BranchID: f.feature.BranchID, Branch: "feature", SHA: sha(2), ThreadID: th.ID}
+	if g := (agents.Task{Kind: got.Kind, RepoID: got.RepoID, BranchID: got.BranchID, Branch: got.Branch, SHA: got.SHA, ThreadID: got.ThreadID}); g != want {
+		t.Errorf("task = %+v; want %+v: it reads the archived branch at its head", g, want)
 	}
 }
 

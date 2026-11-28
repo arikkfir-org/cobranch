@@ -20,7 +20,9 @@ import (
 type chatCase struct {
 	name   string
 	branch string
-	issue  int64
+	// archived says the branch is archived, archivedBranchID its ID.
+	archived bool
+	issue    int64
 	// conversation is the private conversation the task was asked in, and tasks the organization's tasks, oldest first.
 	conversation *agents.Conversation
 	tasks        []agents.Task
@@ -61,7 +63,7 @@ func keyed(c harness.Call, key uuid.UUID) harness.Call {
 }
 
 func TestChat(t *testing.T) {
-	for _, tc := range slices.Concat(threadCases(), postCases(), checkoutCases(), askCases(), askFailureCases(), conversationCases(),
+	for _, tc := range slices.Concat(threadCases(), postCases(), checkoutCases(), archivedCases(), askCases(), askFailureCases(), conversationCases(),
 		createArtifactCases(), changeArtifactCases(), queueCases()) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -278,6 +280,9 @@ func runChat(t *testing.T, tc chatCase) {
 		work: agents.Work{OrgSlug: "acme", IssueNumber: tc.issue, AgentEmail: "agent@agents.example", Conversation: tc.conversation,
 			Task: agents.Task{Number: 7, Title: "Sweep", State: cmp.Or(tc.state, agents.TaskRunning), Agent: agents.Principal{ID: scout, DisplayName: "Scout"},
 				RepoSlug: "website", Branch: tc.branch, ThreadID: tc.thread}}}
+	if tc.archived {
+		c.work.Task.BranchID, c.work.BranchArchived = archivedBranchID, true
+	}
 	m := &model{turns: tc.turns}
 	h := harness.New(c, m, 0, &echo{})
 	if tc.checkout != nil {

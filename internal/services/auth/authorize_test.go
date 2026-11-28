@@ -241,6 +241,41 @@ func TestAuthorizerUnderATaskToken(t *testing.T) {
 	}
 }
 
+// TestAuthorizerUnderATaskAtACommit never lets a task that works at one commit, such as one asked in an archived
+// branch's chat, push, merge or bypass, whoever assigned it and whatever they hold, while it reads what they read.
+func TestAuthorizerUnderATaskAtACommit(t *testing.T) {
+	agent, alice, repo := uuid.New(), uuid.New(), uuid.New()
+	g := byPrincipal{
+		agent: {held: []string{"messages.post", "org.read", "repo.bypass", "repo.merge", "repo.push", "repo.read"}, repos: []uuid.UUID{repo}},
+		alice: {held: []string{"messages.post", "org.read", "repo.bypass", "repo.merge", "repo.push", "repo.read"}, repos: []uuid.UUID{repo}},
+	}
+	a := auth.NewAuthorizer(g)
+	for name, assignerID := range map[string]uuid.UUID{"assigned by someone": alice, "Cobranch's own, such as a review": agent} {
+		t.Run(name, func(t *testing.T) {
+			ctx := auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: agent, Kind: auth.KindAgent}},
+				Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: agent, Task: auth.TaskGrant{ID: uuid.New(), AssignerID: assignerID, AtCommit: true}}})
+			if held, err := a.Holds(ctx, agent, auth.ScopeRepository, repo); err != nil || !slices.Equal(held, []string{"messages.post", "org.read", "repo.read"}) {
+				t.Errorf("Holds() = %v, %v, want what it holds but pushing, merging and bypassing", held, err)
+			}
+			tests := []struct {
+				permission string
+				wantRepos  []uuid.UUID
+			}{
+				{permission: "repo.read", wantRepos: []uuid.UUID{repo}},
+				{permission: "messages.post", wantRepos: []uuid.UUID{repo}},
+				{permission: "repo.push"},
+				{permission: "repo.merge"},
+				{permission: "repo.bypass"},
+			}
+			for _, tt := range tests {
+				if repos, err := a.Repositories(ctx, agent, uuid.New(), tt.permission); err != nil || !slices.Equal(repos, tt.wantRepos) {
+					t.Errorf("Repositories(%s) = %v, %v, want %v", tt.permission, repos, err, tt.wantRepos)
+				}
+			}
+		})
+	}
+}
+
 // TestAuthorizerUnderAJobsTaskToken caps the task of a job's run by what the run may do, as the run's own token does,
 // and never lets it push.
 func TestAuthorizerUnderAJobsTaskToken(t *testing.T) {
