@@ -97,6 +97,13 @@ export function recrumb(crumbs) {
   document.title = (crumbs.length ? crumbs[crumbs.length - 1].label + " · " : "") + "Cobranch";
 }
 
+// nameCrumb names the page shown, the last of the breadcrumbs, and the browser's tab after it: what a page calls once
+// it has read the name of what it shows, which its address doesn't hold.
+export function nameCrumb(label) {
+  shell.crumbs.lastElementChild?.replaceWith(crumb({ label }, true));
+  document.title = label + " · Cobranch";
+}
+
 // frame draws the shell for a page and answers the element the page draws into: the sidebar of org (where the viewer
 // acts with can, and the page shown is the organization's part), or of no organization when org is null; the
 // breadcrumbs, each { label, href }, the last the page shown; the heading above the page, when its group of

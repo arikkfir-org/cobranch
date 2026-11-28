@@ -22,7 +22,7 @@ the screens are [ENG-200](https://linear.app/arikkfir/issue/ENG-200); bringing i
 | --- | --- |
 | Cover | Title, status, a sample of the language, credit |
 | Foundations | Principles, colour in light and dark, type scale, spacing, radii, elevation, layout |
-| Icons | 70 Lucide icons as components |
+| Icons | 72 Lucide icons as components |
 | Components | 58 components: controls, badges, tags, avatars, menus, tables, cards, meters, counters, charts, dialogs, the app shell, list rows, brand |
 | Screens | 73 screens: sign-in, sign-up, the organization's pages, the repository's, the branch (light and dark), the issue's, the agents', artifacts and settings |
 
@@ -209,7 +209,7 @@ card. Labels sit above their fields.
 ## Iconography
 
 Icons come from [Lucide](https://lucide.dev) (ISC licence), drawn at 16 px with a 1.5 px stroke and round joins, so they
-match Inter's weight at 13 to 14 px. The file holds 70 of them as components named `icon/<lucide name>`; their stroke is
+match Inter's weight at 13 to 14 px. The file holds 72 of them as components named `icon/<lucide name>`; their stroke is
 bound to `fg/default`, and an instance takes the colour of its context.
 
 - An icon never stands alone for a state: it sits beside a word, or carries a tooltip when space is short (icon
@@ -257,7 +257,7 @@ plan.
 | Input, Select, Textarea | State: Default, Focus, Error, Disabled | Label, value, helper text (each optional); Input also a leading icon | `.field` with `.field-label` and `.field-help`, around `.input`, `.select` or `.textarea` |
 | Copy field | None | Label, value, helper text; a Ghost Small copy Icon button inside | `.copy-field` in a `.field`, holding a `code` and an `.icon-btn` (`copyField()` in `lib/forms.js`) |
 | Checkbox, Radio | Checked: Off, On × State: Default, Disabled | Label | `.checkbox`, `.radio`: a label around the native input |
-| Segmented control | Selected: 1, 2, 3 | Three options (the theme: Light, Dark, System) | `.segmented`, with `aria-pressed` on the chosen button |
+| Segmented control | Selected: 1, 2, 3 | Three options (the theme: Light, Dark, System), or two with a third hidden; a count beside an option's label (a repository's Active and Archived branches) | `.segmented`, with `aria-pressed` on the chosen button; `.segmented-count` |
 | Tab | State: Default, Selected | Label, icon, count | `.tab-bar`, `.tab`, `.tab-count` |
 | Menu, Menu item | Item: Tone Default, Danger × State Default, Hover, Disabled | Label, icon, shortcut, checked; a check menu is the control for every value of several choices (roles, labels), opened from a Small Ghost button naming them: it stays open through its picks and saves them once as it closes, by a click outside, its button again, Tab or focus leaving it, while Escape closes it without saving; the button keeps the saved value while it is open, then names the new choices with a spinning loader-circle in place of its chevron until the save ends; every menu that saves its pick by itself (an issue's status, priority, assignee, repository) shows its saving the same way, while one inside a form that saves as a whole (a dialog) shows nothing of its own; a choice that must stay checked (an API key's last role) is Disabled | `.menu`, `.menu-item`, `.menu-item-danger`, `.menu-shortcut`, `.menu-divider`; `checkMenu()`, `checkButton()` and `showSaving()` in `lib/menu.js` |
 | Nav item, Nav/Sub item | State: Default, Hover, Selected (Sub item: Default, Selected) | Label, icon, count; Sub item a leading glyph and a status dot | `.nav-item`, `.nav-sub-item` (`lib/shell.css`) |
@@ -276,7 +276,8 @@ plan.
 | App/Conversation pane, App/User menu | None | Subject and scope; the user menu holds the theme | `.app-pane`, `.app-user-menu` (`lib/shell.css`) |
 | Commit row | None | Message, meta, SHA; author avatar and annotation icons nested | `.commit-row` in a `.list` |
 | Annotation row | Status (as Badge/Annotation) | Name, linking to its page (a job's run, a target's environment, else the annotation's link), description, duration; creator avatar nested | `.annotation-row` in a `.list`, a linked name `a.row-title` |
-| Branch row | None | Name, meta, message count; status badge and author avatar nested; Delete (a Small Ghost Icon button, trash-2) for a viewer who may delete the branch, never on main | `.branch-row` in a `.list`, Delete an `.icon-btn.icon-btn-ghost.icon-btn-sm` |
+| Branch row | None | Name, meta, message count; status badge and author avatar nested; Archive (a Small Ghost Icon button, archive) for a viewer who may archive the branch, never on main | `.branch-row` in a `.list`, Archive an `.icon-btn.icon-btn-ghost.icon-btn-sm` |
+| Archived branch row | None | An archive icon, name (linking to the archived branch's page), meta (who archived it and when, and who merged it or that it never merged); Badge Merged or Tag Not merged and the archiver's avatar nested; Restore (a Small Ghost Icon button, archive-restore), hidden until branches can be restored | `.archived-branch-row` in a `.list` |
 | Chat message | Author: Person, Agent | Name, time, body, code reference; on hover Copy, Edit and Delete; Cobranch's own status reply is a Machine avatar and a muted body | `.chat-message`, `.chat-message-status` (`lib/shell.css`) |
 | Pattern/Inline code | None | Text in backticks within written text, in Code/Medium on `bg/code`, never in a file's contents; a Markdown text box marks it as it is typed, its backticks kept | `.inline-code`, `code` in a `.chat-message-body` or rendered Markdown; `markCode` (`lib/codemarks.js`) around a textarea |
 | Repository row, Issue row, Member row | None | Name or title, description or email, meta; tags, avatars and role nested | `.repository-row`, `.issue-row`, `.member-row` in a `.list` |
@@ -362,12 +363,14 @@ Researcher waits for a task.
 | [Repositories](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=69-3127) | Every repository as a table: visibility, default branch, open branches, status, last push |
 | [New repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=131-12992) | A card of a repository's name and description; Create repository opens it |
 | [Repository](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=15-646) | Branches by status (no pull requests), merge requirements, environments |
+| [Repository · Branches · Archived](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-41903) | The Branches tab switched to its archived branches, newest first: the switch with both counts, a filter by name, by merged or not, by person, issue number and the dates it was archived between, and Older branches; with none archived ([Empty](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-42634)), with none the filters keep ([No match](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-43163), which clears them) and in the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=287-43689) mode beside it |
 | [Files](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=117-9579) | A directory at a ref: its latest commit, each entry beside the commit that last changed it, the README; Go to file |
 | [File](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=117-10012) | A file as numbered lines with Raw, Blame and History; its Markdown, binary, image, symlink, threads, empty and unreadable states beside it |
 | [Commits](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-13176) | A ref's history: the commits a card per day beside a graph of their lines, a filter and the count; a path's history, filtered, empty and unknown-ref states beside it |
 | [Commit](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-13670) | One commit: its message, who wrote and pushed it, its annotations and jobs, its diff Unified or Split |
 | [Branch](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=18-1149) | Why it is blocked, merge requirements, commits, annotations, reviews; the branch chat in the pane |
 | [Branch · Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=19-1864) | The same frame in the Dark mode, unchanged otherwise |
+| [Branch · Archived](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=288-43194) | An archived branch as it was when it was archived: a banner of who archived it, when, its head and what became of it, then a live branch's tabs with nothing to act on, and its conversation in the pane, which nobody asks an agent in; one that never merged ([Not merged](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=288-44105)), whose banner warns that no branch holds its commits, and the [Dark](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=288-43653) mode beside it |
 | [Branch · Files changed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14230) | Its files listed, then each file's change with the chat's threads under their lines; a thread with replies, a reply open, a resolved thread and a file marked Viewed, folded and checked off, beside it |
 | [Branch · Jobs](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=135-14769) | Its pushes, newest first, each a card of its jobs' runs as Annotation rows, each job's name linking to its run, the head's with Re-run all, and a link that opens the earlier pushes |
 | [Branch · Environment](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=138-14602) | Each environment it delivers to, a card: its health, how it stands and its URL; its cluster, namespace, renders and when it is torn down; its objects with their health, readiness and age; its deliveries of commits and teardowns; Open, Redeliver or Resume and Pause. Its failed, waiting, paused, tearing-down, degraded and no-environment states beside it |
@@ -454,11 +457,15 @@ Error states are drawn beside the screen they belong to.
 
 ![Repository](design-system/repository.png)
 
+[![Repository, its archived branches](design-system/repository-archived.png)](design-system/repository-archived.png)
+
 ### Branch
 
 ![Branch, light](design-system/branch.png)
 
 ![Branch, dark](design-system/branch-dark.png)
+
+[![Branch, archived](design-system/branch-archived.png)](design-system/branch-archived.png)
 
 ### Issues
 

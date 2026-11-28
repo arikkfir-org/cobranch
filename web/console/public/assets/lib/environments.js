@@ -106,14 +106,14 @@ const clusterName = (t, own) => t.clusterName ? t.clusterName + " (secret)" : t.
 
 // why is why an environment is torn down: its branch is gone, or, while the branch lives, main's targets no longer give
 // it one.
-const why = (live) => (live ? "main stopped matching the branch" : "the branch was deleted");
+const why = (live) => (live ? "main stopped matching the branch" : "the branch was archived");
 
 // tornDown says when e is torn down: once its branch is gone, or main's targets no longer give it one, and while a
 // teardown runs, why it does. live is whether its branch still is.
 function tornDown(e, list, live) {
   const teardown = list[0] && list[0].kind === "teardown" && !ended(list[0]) ? list[0] : null;
   if (teardown) return "Now: " + why(live) + " " + fromNow(teardown.queuedAt);
-  return e.branch === "main" ? "When main stops matching it" : "When the branch is deleted, or when main stops matching it";
+  return e.branch === "main" ? "When main stops matching it" : "When the branch is archived, or when main stops matching it";
 }
 
 // fact is a Fact row of label and value; code sets the value in Code/Small.
@@ -292,6 +292,19 @@ export function targetsCard(at, targets) {
 // emptyCentred is an Empty state, centred on the page: an icon in a sunken circle, a title and what would fill it.
 export const emptyCentred = (glyph, title, text) => h("section", { class: "empty-centred" }, h("div", { class: "empty" },
   h("div", { class: "empty-icon" }, icon(glyph)), h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, text)));
+
+// archivedDeliveries is an archived branch's Environment tab: the deliveries of commits and teardowns to every
+// environment it had, newest first, the teardowns its archiving queued among them; or that it had none. Nobody starts
+// one there. It follows the first page with ctx.follow(path, tag).
+export async function archivedDeliveries(ctx, b) {
+  const deliveries = ctx.path + "/archived-branches/" + b.id + "/deliveries?" + new URLSearchParams([["kind", "deliver"], ["kind", "teardown"]]);
+  const first = await apiPage(deliveries);
+  ctx.follow(deliveries, first.tag);
+  if (!first.data.deliveries.length) return [emptyCentred("globe", "No environment", "No target delivered " + b.name + " while it lived.")];
+  return [h("section", { class: "card environment-card", "aria-label": "Deliveries of " + b.name },
+    h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Environments"), h("span", { class: "card-meta" }, "Torn down when the branch was archived")),
+    deliveriesList({ ...ctx, can: () => false }, { branch: b.name }, first, false))];
+}
 
 // environmentsOf draws a branch's environments, as its Environment tab does: a card each, or why it has none.
 export async function environmentsOf(ctx, b, envs) {

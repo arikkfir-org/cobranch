@@ -114,8 +114,8 @@ function forms() {
   const pressed = () => choices.forEach((c, i) => c.setAttribute("aria-pressed", themes[i] === theme() ? "true" : "false"));
   pressed();
   onThemeChange(() => { if (choices[0].isConnected) pressed(); });
-  return section("Forms", "Select, Checkbox, Radio, Textarea and Segmented control follow Input: label above the control, 32px controls, radius/md, border/strong at rest, border/focus with the Focus/Ring effect when focused, status/danger when in error. The segmented control is the theme switch and any short exclusive choice; this one switches the Console's theme.",
-    [["Select", ".select"], ["Textarea", ".textarea"], ["Checkbox", ".checkbox"], ["Radio", ".radio"], ["Segmented control", ".segmented"]],
+  return section("Forms", "Select, Checkbox, Radio, Textarea and Segmented control follow Input: label above the control, 32px controls, radius/md, border/strong at rest, border/focus with the Focus/Ring effect when focused, status/danger when in error. The segmented control is the theme switch and any short exclusive choice, with a count after each option where they count what they show; the first one switches the Console's theme.",
+    [["Select", ".select"], ["Textarea", ".textarea"], ["Checkbox", ".checkbox"], ["Radio", ".radio"], ["Segmented control, Show counts", ".segmented .segmented-count"]],
     h("div", { class: "specimens-fields" },
       field("Label", select()), field("Focus it", select()), field("Label", select({ "aria-invalid": "true" }), "Say what to do about the error"), field("Label", select({ disabled: true }))),
     h("div", { class: "specimens-fields" },
@@ -125,7 +125,9 @@ function forms() {
         check("checkbox", "checkbox", "Label", { checked: true }), check("checkbox", "checkbox", "Label", { checked: true, disabled: true })),
       h("div", { class: "specimens-stack" }, check("radio", "radio", "Option", {}), check("radio", "radio", "Option", { disabled: true }),
         check("radio", "radio", "Option", { checked: true }), h("label", { class: "radio" }, h("input", { type: "radio", name: "radio-disabled", checked: true, disabled: true }), "Option")),
-      h("div", { class: "segmented specimens-segmented", role: "group", "aria-label": "Theme" }, choices)));
+      h("div", { class: "segmented specimens-segmented", role: "group", "aria-label": "Theme" }, choices),
+      h("div", { class: "segmented", role: "group", "aria-label": "Branches shown" },
+        [["Active", "12", "true"], ["Archived", "48", "false"]].map(([label, count, pressed]) => h("button", { type: "button", "aria-pressed": pressed }, label, h("span", { class: "segmented-count" }, count))))));
 }
 
 function tabs() {
@@ -144,7 +146,7 @@ function menus() {
     [["Menu", ".menu"], ["Menu item", ".menu-item .menu-shortcut"], ["Tone=Danger", ".menu-item-danger"], ["Divider", ".menu-divider"]],
     h("div", { class: "specimens-row" },
       h("div", { class: "menu specimens-menu", role: "menu" }, item("pencil", "Rename branch"), item("link", "Copy link", {}, h("span", { class: "menu-shortcut" }, "⌘L")), item("copy", "Copy SHA"),
-        h("hr", { class: "menu-divider" }), Object.assign(item("trash-2", "Delete branch"), { className: "menu-item menu-item-danger" })),
+        h("hr", { class: "menu-divider" }), item("archive", "Archive branch"), Object.assign(item("trash-2", "Delete repository"), { className: "menu-item menu-item-danger" })),
       h("div", { class: "menu specimens-menu", role: "menu" }, item("user", "Owner", { role: "menuitemradio", "aria-checked": "true" }), item("user", "Member", { role: "menuitemradio", "aria-checked": "false" }),
         item("user", "Guest", { role: "menuitemradio", "aria-checked": "false", disabled: true })), several));
 }
@@ -226,7 +228,7 @@ function patterns() {
     h("span", { class: "row-description" }, "412 tests passed"), h("span", { class: "avatar avatar-machine", role: "img", "aria-label": "A job" }, icon("cog")),
     h("span", { class: "row-aside" }, "1m 12s"));
   return section("Patterns", "Rows that recur across screens, composed from the components above. Lists are rows on bg/surface inside a border/default card with radius/lg; each row is divided by border/subtle.",
-    [["Commit row", ".commit-row"], ["Annotation row", ".annotation-row"], ["Branch row", ".branch-row"], ["Repository row", ".repository-row"], ["Issue row", ".issue-row"], ["Member row", ".member-row"], ["the list", ".list .row-text .row-title .row-meta"],
+    [["Commit row", ".commit-row"], ["Annotation row", ".annotation-row"], ["Branch row", ".branch-row"], ["Archived branch row", ".archived-branch-row"], ["Repository row", ".repository-row"], ["Issue row", ".issue-row"], ["Member row", ".member-row"], ["the list", ".list .row-text .row-title .row-meta"],
       ["Section header", ".section-header .section-header-title .section-header-description"], ["Filters", ".filters .filters-count"], ["Card/Row", ".card-row .card-row-text .card-row-title .card-row-meta .card-row-actions .card-row-label"],
       ["Card/Footer", ".card-footer"], ["Card Tone", ".card-success .card-danger"], ["Meter", ".meter .meter-share .meter-bar .meter-warning .meter-danger"],
       ["Table/Cell Number, Actions, Two lines", ".cell-number .cell-actions .cell-two-lines"], ["Table/Cell Issue, Person, Unassigned", ".cell-issue .cell-person .cell-unassigned"],
@@ -253,7 +255,9 @@ function patterns() {
       (() => { const t = textarea({ rows: 2, "aria-label": "Inline code as it is typed" }); t.value = "Is `ask.busy` covered by a test?"; return markCode(t); })()),
     h("ul", { class: "list" },
       h("li", { class: "branch-row" }, icon("git-branch"), text("feature/push-worker", "into main · 4 commits · updated 2 minutes ago by Noa Levi"), badge(branchStatuses.processing),
-        h("span", { class: "avatar" }, "NL"), h("span", { class: "row-aside" }, icon("message-square", "Messages"), " 8"))),
+        h("span", { class: "avatar" }, "NL"), h("span", { class: "row-aside" }, icon("message-square", "Messages"), " 8")),
+      h("li", { class: "archived-branch-row" }, icon("archive"), text("feature/push-worker", "Archived by Arik Kfir 2 days ago · merged by Noa Levi"), badge(branchStatuses.merged),
+        h("span", { class: "avatar" }, "AK"))),
     h("ul", { class: "list" },
       h("li", { class: "repository-row" }, icon("folder-git-2"), h("div", { class: "row-text" }, h("span", { class: "row-title" }, "website"),
         h("span", { class: "row-description" }, "The project's website and its docs."), h("span", { class: "row-meta" }, "12 branches · 2 ready to merge · updated 5 minutes ago")),

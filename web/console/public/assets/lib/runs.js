@@ -76,14 +76,16 @@ export function runsTable(path, at, fail) {
 // all; the two newest pushes show, N earlier pushes opens the rest of those the branch's latest hundred runs name, and
 // Older pushes those the hundred before name, as long as there are more. A request that fails says so and draws none.
 // It follows the runs it read with follow(path, tag), until the viewer opens earlier pushes, which a page drawn again
-// would close.
+// would close. An archived branch shows the runs it had, by its ID, which tells them from those of a later branch of
+// its name.
 export async function branchJobs(path, at, b, can, fail, follow) {
   try {
-    const runs = path + "/runs?" + new URLSearchParams({ branch: b.name, limit: "100" });
+    const runs = path + "/runs?" + new URLSearchParams({ ...runsOf(b), limit: "100" });
     const page = await apiPage(runs);
     follow(runs, page.tag);
     if (!page.data.runs.length && !(b.manualJobs || []).length) {
-      return [noRuns("play", "No runs on this branch", ["Jobs run when a push to this branch matches what they name under ", h("code", {}, "on"), ". Manual jobs appear here with a Run button."])];
+      return [noRuns("play", "No runs on this branch", b.archivedAt ? "No job ran on it while it lived."
+        : ["Jobs run when a push to this branch matches what they name under ", h("code", {}, "on"), ". Manual jobs appear here with a Run button."])];
     }
     const pushes = [b.head, ...pushesIn(page.data.runs, new Set([b.head]))];
     const seen = new Set(pushes);
@@ -115,6 +117,9 @@ export async function branchJobs(path, at, b, can, fail, follow) {
   }
 }
 
+// runsOf is the query that keeps b's runs: a live branch's by its name, an archived one's by its ID.
+const runsOf = (b) => (b.archivedAt ? { branchID: b.id } : { branch: b.name });
+
 // pushesIn are the commits runs ran at that seen lacks, newest push first: by when their first run of those was
 // queued.
 function pushesIn(runs, seen) {
@@ -144,7 +149,7 @@ function earlierLine(label, load, fail) {
 async function pushCard(path, at, b, sha, can, fail) {
   const head = sha === b.head;
   // A commit that can't be read leaves its rows without what their annotations found.
-  const [list, found] = await Promise.all([api("GET", path + "/runs?" + new URLSearchParams({ sha, branch: b.name, limit: "100" })),
+  const [list, found] = await Promise.all([api("GET", path + "/runs?" + new URLSearchParams({ sha, ...runsOf(b), limit: "100" })),
     api("GET", path + "/commits/" + sha).then((c) => new Map(c.annotations.map((a) => [a.name, a.summary])), () => new Map())]);
   const runs = [];
   for (const r of list.runs) if (!runs.some((o) => o.job.id === r.job.id)) runs.push(r);
@@ -164,7 +169,8 @@ async function pushCard(path, at, b, sha, can, fail) {
     }
   });
   const rows = [...runs.map((r) => jobRow(at, r, found.get(r.job.displayName))), ...manual.map((job) => manualRow(path, at, b, job, can, fail))];
-  const when = head ? b.updatedAt : queuedAt;
+  // An archived branch keeps no time of its last move: its head's card says when its first run was queued, as the others.
+  const when = (head && b.updatedAt) || queuedAt || b.archivedAt;
   const countLabel = [runs.length ? plural(runs.length, "job") : "no jobs", manual.length ? manual.length + " manual" : null].filter(Boolean).join(" · ");
   return h("section", { class: "card push-card" },
     h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "On " + shortSHA(sha)),

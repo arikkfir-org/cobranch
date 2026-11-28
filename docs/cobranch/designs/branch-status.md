@@ -308,28 +308,29 @@ page read it fails the compare-and-swap, and the request answers 412; nothing ch
 
 ### In the Console
 
-**The Console offers Delete branch to those who may push, and asks harder when commits would be left behind**
+**The Console offers Archive branch to those who may push, and says so when commits would be left behind**
 
-![The Console offers Delete branch to those who may push, and asks harder when commits would be left behind](branch-status/delete-console.svg)
+![The Console offers Archive branch to those who may push, and says so when commits would be left behind](branch-status/delete-console.svg)
 
-A branch of that name pushed again later is a new branch, and its page shows it instead.
+A branch of that name pushed again later is a new branch, and its page shows it instead. What the Console says is
+Archive, since a branch whose ref is removed is [archived](branch-archiving.md#in-the-console)
+([ENG-320](https://linear.app/arikkfir/issue/ENG-320)).
 
-- **A branch's page** offers Delete branch to a viewer who may delete it: a plain confirmation on a Merged or Empty
-  branch, and on any other a danger button whose confirmation names how many commits `main` lacks. It deletes at the
-  head the page shows.
-- **A repository's Branches tab** offers the same deletion on each branch's row, main's excepted, to a viewer who may
-  delete that branch: a trash icon at the row's end, so cleaning up merged branches needs no visit to each one
-  ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)). It asks with the same confirmation, deletes at the head the
+- **A branch's page** offers Archive branch, in its menu, to a viewer who may archive it: a plain confirmation on a
+  Merged or Empty branch, and on any other one that names how many commits `main` lacks. It archives at the head the
+  page shows.
+- **A repository's Branches tab** offers the same on each branch's row, main's excepted, to a viewer who may archive
+  that branch: an archive icon at the row's end, so cleaning up merged branches needs no visit to each one
+  ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)). It asks with the same confirmation, archives at the head the
   list shows, and draws the list again without the branch.
-- **Merging offers to delete in the same step:** Delete the branch once merged, checked by default, next to the Merge
-  button. The Console merges, then deletes the branch at the head it merged; a branch that moved in between is kept, and
-  the merge stands.
-- **The deleted branch's page** says who deleted it and when, the head it was at, linked to that commit, and its merge,
-  linked to `main`'s history. It reads the latest deletion of a branch of that name, `GET …/deleted-branches/{branch}`,
-  since `GET …/branches/{branch}` answers only for a live one.
-- **Later:** deleting merged branches automatically, a setting in `/cobranch.yaml` once its parser
-  ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)) lands; a list of recently deleted branches; restoring one at
-  its head; deleting merged branches in bulk from the branch list.
+- **Merging offers to archive in the same step:** Archive the branch once merged, checked by default, next to the Merge
+  button. The Console merges, then archives the branch at the head it merged; a branch that moved in between is kept,
+  and the merge stands.
+- **The branch's address then opens the archived branch's page,** `…/archived/<id>`, since `GET …/branches/{branch}`
+  answers only for a live one: the latest branch archived under that name, which
+  [the archived branch's page](branch-archiving.md#in-the-console) describes.
+- **Later:** archiving merged branches automatically, a setting in `/cobranch.yaml`, and restoring an archived branch
+  ([the plan](branch-archiving.md#rollout)).
 
 ## What needs you
 

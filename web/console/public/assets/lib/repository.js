@@ -112,7 +112,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
 }
 
 // repoLinks makes the links of a repository's code: to the history of a ref, through every parent or along first
-// parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to a commit, to the runs at a commit, to a run, to an
+// parents, or of a path in it, to a branch's page and to one of its tabs (lib/branches.js branchTabs), to an archived branch's page and to one of its tabs, to a commit, to the runs at a commit, to a run, to an
 // environment, to a directory or a file at a ref, and to a file's bytes, which the REST API serves.
 export function repoLinks(org, repo) {
   const root = base + org.slug + "/" + repo.slug;
@@ -120,6 +120,7 @@ export function repoLinks(org, repo) {
   return {
     history: (ref, first, path) => root + "/commits/" + parts(ref) + (first ? "?parents=first" : path ? "?" + new URLSearchParams({ path }) : ""),
     branchPage: (name, tab) => root + "/branches/" + parts(name) + (tab ? "?tab=" + tab : ""),
+    archived: (id, tab) => root + "/archived/" + id + (tab ? "?tab=" + tab : ""),
     changes: (name) => root + "/branches/" + parts(name) + "?tab=changes",
     commit: (sha) => root + "/commit/" + sha,
     runs: (sha) => root + "/runs" + (sha ? "?" + new URLSearchParams({ q: sha.slice(0, 7) }) : ""),
