@@ -228,8 +228,9 @@ on.
   one without a cursor, counts the whole history, or what `q` keeps (`total`): `git rev-list --count` over the same
   walk, or PostgreSQL's along first parents. Built for the Commits screen
   ([ENG-258](https://linear.app/arikkfir/issue/ENG-258)).
-- **The branches a push moved.** A commit's push names the branches it moved, in order (`push.branches`), which the
-  Commit screen shows the commit on.
+- **The branches a push moved.** A commit's push names the branches it moved, in order (`push.branches`), the first of which the
+  Commit screen's reviews offer to review on; it shows the commit on the branch that brought it, live or archived
+  (`branch`, [finding archived work](branch-archiving.md#finding-archived-work)).
 
 ## Caching
 
