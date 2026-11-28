@@ -434,6 +434,16 @@ type Branch {
   aiReview: AIReview
   "The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it (runJob), by name."
   manualJobs: [String!]!
+  "When Cobranch archives it by itself, by the repository's policy; null when the policy never does: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
+  archivePolicy: ArchivePolicy
+}
+
+"When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task."
+type ArchivePolicy {
+  "How long after its merge a branch merged at its head is archived, in seconds; 0 at once."
+  mergedAfterSeconds: Int
+  "How long after its last push, message in its conversation or review of its head any other branch is archived, in seconds."
+  inactiveAfterSeconds: Int
 }
 
 "The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's."

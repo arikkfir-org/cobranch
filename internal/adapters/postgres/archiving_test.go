@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 )
 
@@ -393,4 +394,41 @@ func sameJSON(t *testing.T, a, b string) bool {
 		t.Fatal(err)
 	}
 	return reflect.DeepEqual(x, y)
+}
+
+// TestCodeStoreArchivePolicy checks the policy a repository's main gives: the default without a file or its key, the
+// file's waits, and none while the file doesn't parse or without a main.
+func TestCodeStoreArchivePolicy(t *testing.T) {
+	t.Parallel()
+	f := &archiveFixture{jobsFixture: newJobsFixture(t)}
+	ctx := context.Background()
+	ada := person("Ada Author", "ada@example.com")
+	f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, ada)))
+	week, day := int64(7*24*60*60), int64(24*60*60)
+	atOnce := int64(0)
+	for i, tc := range []struct {
+		name, settings, parseErr string
+		want                     *code.ArchivePolicy
+	}{
+		{name: "no file", want: &code.ArchivePolicy{MergedAfterSeconds: &atOnce}},
+		{name: "a file kept before Cobranch read the key", settings: "{}", want: &code.ArchivePolicy{MergedAfterSeconds: &atOnce}},
+		{name: "a file without the key", settings: keptSettings(t, "branches:\n  release:\n"), want: &code.ArchivePolicy{MergedAfterSeconds: &atOnce}},
+		{name: "a file's waits", settings: keptSettings(t, "archive:\n  merged: 7d\n  inactive: 24h\n"),
+			want: &code.ArchivePolicy{MergedAfterSeconds: &week, InactiveAfterSeconds: &day}},
+		{name: "never", settings: keptSettings(t, "archive:\n  merged: never\n"), want: &code.ArchivePolicy{}},
+		{name: "a file that doesn't parse", parseErr: "line 2: archive.merged must be a whole number of days or hours"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.policy(ctx, t, "blob-"+string(rune('a'+i)), tc.settings, tc.parseErr)
+			got, err := f.c.ArchivePolicy(ctx, f.website.ID)
+			if err != nil || !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("ArchivePolicy() = %+v, %v, want %+v", got, err, tc.want)
+			}
+		})
+	}
+	t.Run("no main", func(t *testing.T) {
+		if got, err := f.c.ArchivePolicy(ctx, f.secret.ID); err != nil || got != nil {
+			t.Errorf("ArchivePolicy() = %+v, %v, want none", got, err)
+		}
+	})
 }

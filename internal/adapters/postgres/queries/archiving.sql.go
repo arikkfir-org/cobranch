@@ -17,7 +17,6 @@ SELECT id FROM branches WHERE repo_id = $1 AND name = $2 AND head = $3 AND archi
 ORDER BY archived_at DESC, id DESC LIMIT 1
 `
 
-// ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
 func (q *Queries) ArchivedBranchAt(ctx context.Context, repoID uuid.UUID, name string, head string) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, archivedBranchAt, repoID, name, head)
 	var id uuid.UUID
@@ -192,6 +191,28 @@ func (q *Queries) DueBranches(ctx context.Context, perRepository int64, pushID *
 		return nil, err
 	}
 	return items, nil
+}
+
+const mainArchiveSettings = `-- name: MainArchiveSettings :one
+SELECT (f.settings -> 'archive')::jsonb AS archive, coalesce(f.error, '')::text AS settings_error, (f.blob IS NOT NULL)::boolean AS has_file
+FROM branches m LEFT JOIN settings_files f ON f.repo_id = m.repo_id AND f.blob = m.settings_blob
+WHERE m.repo_id = $1 AND m.name = 'main' AND m.archived_at IS NULL
+`
+
+type MainArchiveSettingsRow struct {
+	Archive       []byte
+	SettingsError string
+	HasFile       bool
+}
+
+// ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
+// MainArchiveSettings reads the archive key of the /cobranch.yaml at a repository's main, null for a file without one
+// or for none, with why the file doesn't parse and whether there is one: what the repository's policy is.
+func (q *Queries) MainArchiveSettings(ctx context.Context, repoID uuid.UUID) (MainArchiveSettingsRow, error) {
+	row := q.db.QueryRow(ctx, mainArchiveSettings, repoID)
+	var i MainArchiveSettingsRow
+	err := row.Scan(&i.Archive, &i.SettingsError, &i.HasFile)
+	return i, err
 }
 
 const tasksAtWork = `-- name: TasksAtWork :many

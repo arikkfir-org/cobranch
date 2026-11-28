@@ -346,6 +346,7 @@ No new permission and no change to any role.
 | Where | What |
 | --- | --- |
 | `DELETE …/repos/{repo}/branches/{branch}` | Archives, as it deletes today: `If-Match`, 204, now with the archived branch's `Location`. 409 `branch.tasks_at_work` while agent tasks work on it, naming them, unless `cancelTasks=true` |
+| `GET …/repos/{repo}/branches`, `…/branches/{branch}` | Each branch the policy may archive carries `archivePolicy`, `mergedAfterSeconds` and `inactiveAfterSeconds` (left out for never): what the merge dialog says of it. main, a branch main's file names under `branches`, and every branch while main's file doesn't parse leave it out |
 | `GET …/tasks?branchID={id}` | The tasks that work on a branch, live or archived; with `state=queued&state=running&state=waiting`, those archiving it cancels. Like `repositoryID`, it leaves out the private tasks of others |
 | `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes. Beside the page, `archivedCount`: how many the repository has, whatever the filters keep, which the Branches tab's switch shows |
 | `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
@@ -354,7 +355,7 @@ No new permission and no change to any role.
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
 | `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
-| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
+| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `branch.archivePolicy`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events | `branch.archived`, `branch.restored`, `branch.deleted` |
 | Agents | Tool `branches`, over the REST routes above |
 

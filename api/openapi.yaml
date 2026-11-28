@@ -9980,6 +9980,8 @@ components:
           description: >-
             Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it
             does. Left out when it parses, or there is none.
+        archivePolicy:
+          $ref: "#/components/schemas/ArchivePolicy"
         aiReview:
           $ref: "#/components/schemas/AIReview"
         manualJobs:
@@ -10203,6 +10205,22 @@ components:
         commitSHA:
           type: string
           description: The commit the base is at now, the merge commit or, for a fast-forward, the head.
+    ArchivePolicy:
+      type: object
+      description: >-
+        When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's
+        /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never. A branch
+        the policy never archives leaves it out: main, one main's file names under branches, and every branch while
+        main's file doesn't parse. A branch an agent task works on waits for the task.
+      properties:
+        mergedAfterSeconds:
+          type: integer
+          format: int64
+          description: How long after its merge a branch merged at its head is archived; 0 at once.
+        inactiveAfterSeconds:
+          type: integer
+          format: int64
+          description: How long after its last push, message in its conversation or review of its head any other branch is archived.
     BranchStatus:
       type: string
       description: >-

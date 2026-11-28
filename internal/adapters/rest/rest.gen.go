@@ -2035,6 +2035,15 @@ type AnnotationStatus string
 // ArchiveCause Why a branch was archived: someone asked Cobranch to (request), a client's push deleted its ref (push), or Cobranch archived it by the policy of main's /cobranch.yaml, for having merged at its head (merged) or for nobody having pushed to it, written in its conversation or reviewed its head for long enough (inactive).
 type ArchiveCause string
 
+// ArchivePolicy When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never. A branch the policy never archives leaves it out: main, one main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task works on waits for the task.
+type ArchivePolicy struct {
+	// InactiveAfterSeconds How long after its last push, message in its conversation or review of its head any other branch is archived.
+	InactiveAfterSeconds *int64 `json:"inactiveAfterSeconds,omitempty"`
+
+	// MergedAfterSeconds How long after its merge a branch merged at its head is archived; 0 at once.
+	MergedAfterSeconds *int64 `json:"mergedAfterSeconds,omitempty"`
+}
+
 // ArchivedBranch A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its name is free for a new branch, which is another branch.
 type ArchivedBranch struct {
 	// AheadCount How many commits it had that main lacked when it was archived; left out when no push worked it out.
@@ -2275,6 +2284,9 @@ type Branch struct {
 
 	// AiReview The AI reviewer's latest task for a branch's head, an agent task of kind review; left out of a branch it has none for, and of main, whose pushes it never reviews. Its review, once it submits one, is among the head's.
 	AiReview *AIReview `json:"aiReview,omitempty"`
+
+	// ArchivePolicy When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never. A branch the policy never archives leaves it out: main, one main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task works on waits for the task.
+	ArchivePolicy *ArchivePolicy `json:"archivePolicy,omitempty"`
 
 	// Base The branch it merges into, main.
 	Base *string `json:"base,omitempty"`
