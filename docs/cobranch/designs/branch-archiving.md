@@ -413,7 +413,10 @@ status, Git hosting, delivery, jobs and agents designs are corrected by the slic
   working against the same routes; with slice 2 it says Archive, and no page of it reads `deleted-branches` any more.
 - **The default policy arrives with slice 4:** from then on merged branches are archived as they merge. Branches merged
   earlier and still live are archived by maintenance's first pass, a few per repository per run so the teardowns don't
-  land at once.
+  land at once. A repository that keeps its merged branches merges `archive: {merged: never}` into `main` once the
+  release serves, since the release before refuses the key on `main`, and before maintenance's next hourly run; a file
+  with the key pushed to a branch earlier reads as written once it reaches `main`. A branch archived meanwhile is
+  restored in one click.
 - **For an operator** there is nothing to configure and no new workload.
 
 ## Open questions

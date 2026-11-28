@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
@@ -332,4 +333,64 @@ func checkArchivedByPolicy(t *testing.T, f *jobsFixture, name, head string) {
 		AND details->>'branchID' = $2::text AND details->>'cause' = 'merged'`, auth.CobranchID, id); n != 1 {
 		t.Errorf("%d events say Cobranch archived %s, want 1", n, name)
 	}
+}
+
+// TestGitStoreRereadsRefusedSettings checks that a /cobranch.yaml recorded as failing takes a later push's parse of it,
+// as after an upgrade that knows a key the release before refused, and that one recorded as parsed stays as it was.
+func TestGitStoreRereadsRefusedSettings(t *testing.T) {
+	t.Parallel()
+	const refused = "line 1: archive isn't a key of /cobranch.yaml"
+	parsed := keptSettings(t, "archive:\n  merged: never\n")
+	for _, tc := range []struct {
+		name string
+		// first and then are what two pushes recorded of the file: its settings JSON, or "" for its error.
+		first, then, want string
+	}{
+		{name: "refused, then parsed", then: parsed, want: parsed},
+		{name: "parsed, then refused", first: parsed, want: parsed},
+		{name: "refused twice"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newJobsFixture(t)
+			ada := person("Ada Author", "ada@example.com")
+			recorded := func(settings string) git.TipSettings {
+				if settings == "" {
+					return git.TipSettings{Branch: "opt-out", Blob: "blob-1", Error: refused}
+				}
+				return git.TipSettings{Branch: "main", Blob: "blob-1", Settings: []byte(settings)}
+			}
+			f.push(t, pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA},
+				{Name: "refs/heads/opt-out", Old: git.ZeroSHA, New: shaB}}, commit(shaA, ada), commit(shaB, ada, shaA)), recorded(tc.first))
+			f.push(t, pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}}), recorded(tc.then))
+			var settings *string
+			var parseErr string
+			if err := f.pool.QueryRow(context.Background(), "SELECT settings::text, error FROM settings_files WHERE repo_id = $1 AND blob = 'blob-1'",
+				f.website.ID).Scan(&settings, &parseErr); err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if settings != nil || parseErr != refused {
+					t.Errorf("the file reads %v, %q, want refused", settings, parseErr)
+				}
+				return
+			}
+			if settings == nil || parseErr != "" || !sameJSON(t, *settings, tc.want) {
+				t.Errorf("the file reads %v, %q, want %s", settings, parseErr, tc.want)
+			}
+		})
+	}
+}
+
+// sameJSON reports whether a and b are the same JSON value.
+func sameJSON(t *testing.T, a, b string) bool {
+	t.Helper()
+	var x, y any
+	if err := json.Unmarshal([]byte(a), &x); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(b), &y); err != nil {
+		t.Fatal(err)
+	}
+	return reflect.DeepEqual(x, y)
 }

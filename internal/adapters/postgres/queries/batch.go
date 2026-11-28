@@ -229,7 +229,8 @@ func (b *InsertRunStepBatchResults) Close() error {
 const insertSettingsFile = `-- name: InsertSettingsFile :batchexec
 INSERT INTO settings_files (repo_id, blob, org_id, settings, error)
 VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (repo_id, blob) DO NOTHING
+ON CONFLICT (repo_id, blob) DO UPDATE SET settings = EXCLUDED.settings, error = EXCLUDED.error
+WHERE settings_files.error <> '' AND EXCLUDED.error = ''
 `
 
 type InsertSettingsFileBatchResults struct {
@@ -246,7 +247,9 @@ type InsertSettingsFileParams struct {
 	Error    string
 }
 
-// InsertSettingsFile records a /cobranch.yaml a push brought to a branch tip, unless a push recorded the same one.
+// InsertSettingsFile records a /cobranch.yaml a push brought to a branch tip, unless a push recorded the same one. One
+// recorded as failing, which a later release parses, takes the later parse: a file with a key an earlier release didn't
+// know then reads as written once it reaches main. A file recorded as parsed stays as it was.
 func (q *Queries) InsertSettingsFile(ctx context.Context, arg []InsertSettingsFileParams) *InsertSettingsFileBatchResults {
 	batch := &pgx.Batch{}
 	for _, a := range arg {

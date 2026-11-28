@@ -1,8 +1,11 @@
--- InsertSettingsFile records a /cobranch.yaml a push brought to a branch tip, unless a push recorded the same one.
+-- InsertSettingsFile records a /cobranch.yaml a push brought to a branch tip, unless a push recorded the same one. One
+-- recorded as failing, which a later release parses, takes the later parse: a file with a key an earlier release didn't
+-- know then reads as written once it reaches main. A file recorded as parsed stays as it was.
 -- name: InsertSettingsFile :batchexec
 INSERT INTO settings_files (repo_id, blob, org_id, settings, error)
 VALUES (@repo_id, @blob, @org_id, @settings, @error)
-ON CONFLICT (repo_id, blob) DO NOTHING;
+ON CONFLICT (repo_id, blob) DO UPDATE SET settings = EXCLUDED.settings, error = EXCLUDED.error
+WHERE settings_files.error <> '' AND EXCLUDED.error = '';
 
 -- SetBranchSettings names the /cobranch.yaml at a live branch's head: none with a null blob.
 -- name: SetBranchSettings :batchexec
