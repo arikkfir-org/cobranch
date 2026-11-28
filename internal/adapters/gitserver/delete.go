@@ -35,7 +35,7 @@ func (s *Server) deleteHandler() http.HandlerFunc {
 			return
 		}
 		id, err := uuid.Parse(r.PathValue("id"))
-		var body gitinternal.DeleteRequest
+		var body gitinternal.ArchiveRequest
 		if err == nil {
 			err = json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&body)
 		}
@@ -56,7 +56,7 @@ func (s *Server) deleteHandler() http.HandlerFunc {
 }
 
 // validDelete checks a deletion the internal call asks for: of a branch besides main, at a commit, for a principal.
-func validDelete(req code.DeleteRequest) error {
+func validDelete(req code.ArchiveRequest) error {
 	switch {
 	case code.ValidateRef(req.Branch) != nil, req.Branch == git.DefaultBranch, code.ValidateSHA("head", req.Head) != nil:
 		return errors.New("a branch, besides main, at a commit")
@@ -68,7 +68,7 @@ func validDelete(req code.DeleteRequest) error {
 
 // deleteFor records req's deletion in repository repoID once viewer may ask for it: they see the repository, hold
 // repo.push, and repo.bypass for a deletion past the branch's requirements, and delete as themselves.
-func (s *Server) deleteFor(ctx context.Context, viewer auth.User, repoID uuid.UUID, req code.DeleteRequest) error {
+func (s *Server) deleteFor(ctx context.Context, viewer auth.User, repoID uuid.UUID, req code.ArchiveRequest) error {
 	_, permissions, err := s.repos.ByID(ctx, viewer, repoID)
 	switch {
 	case err != nil:
@@ -84,7 +84,7 @@ func (s *Server) deleteFor(ctx context.Context, viewer auth.User, repoID uuid.UU
 }
 
 // deleteBranch records req's deletion as a push that deletes its branch's ref.
-func (s *Server) deleteBranch(ctx context.Context, repoID uuid.UUID, req code.DeleteRequest) error {
+func (s *Server) deleteBranch(ctx context.Context, repoID uuid.UUID, req code.ArchiveRequest) error {
 	push := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repoID, PusherID: req.By, Transport: git.TransportAPI,
 		Updates: []git.RefUpdate{{Name: "refs/heads/" + req.Branch, Old: req.Head, New: git.ZeroSHA}}, ReceivedAt: time.Now(), Bypass: req.Bypass}
 	answer, err := s.recorder.Record(ctx, push)
@@ -94,7 +94,7 @@ func (s *Server) deleteBranch(ctx context.Context, repoID uuid.UUID, req code.De
 	case answer.Stale:
 		return code.ErrBranchMoved
 	case !answer.Accepted:
-		return &code.DeleteError{Code: code.DeleteRefused, Message: answer.Message}
+		return &code.ArchiveError{Code: code.ArchiveRefused, Message: answer.Message}
 	}
 	return nil
 }

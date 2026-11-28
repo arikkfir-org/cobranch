@@ -1,0 +1,238 @@
+package rest
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/code"
+)
+
+// ArchiveBranch archives a branch for the viewer at the head If-Match names, and names the archived branch.
+func (a api) ArchiveBranch(ctx context.Context, req ArchiveBranchRequestObject) (ArchiveBranchResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	head, err := headIfMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	id, err := a.code.ArchiveBranch(ctx, v, repo.ID, req.BranchName, head)
+	if err != nil {
+		return nil, archiveFail(err)
+	}
+	location := archivedBranchPath(req.Org, req.Repo, id)
+	return ArchiveBranch204Response{Headers: ArchiveBranch204ResponseHeaders{Location: &location}}, nil
+}
+
+// archivedBranchPath is the path of the archived branch of id, in the repository at the slugs, from the API's base.
+func archivedBranchPath(orgSlug, repoSlug string, id uuid.UUID) string {
+	return BaseURL + "/orgs/" + url.PathEscape(orgSlug) + "/repos/" + url.PathEscape(repoSlug) + "/archived-branches/" + id.String()
+}
+
+// archiveFail is fail for archivings: 412 for a branch that moved, 409 for an archiving Cobranch won't make, and 503
+// without a Git server.
+func archiveFail(err error) error {
+	var refused *code.ArchiveError
+	switch {
+	case errors.Is(err, code.ErrBranchMoved):
+		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The branch moved since you read it: read it again.")
+	case errors.As(err, &refused):
+		return refuse(http.StatusConflict, refused.Code, refused.Message)
+	case errors.Is(err, code.ErrUnavailable):
+		return refuse(http.StatusServiceUnavailable, "git.unavailable", "This installation runs no Git server to archive with.")
+	}
+	return fail(err, "branch")
+}
+
+// /deleted-branches went when a deleted branch became an archived one, which its ID names, and goes two minor releases
+// later (RFC 9745 and RFC 8594).
+const (
+	deletedBranchDeprecation = "@1795824000" // 2026-11-28
+	deletedBranchSunset      = "Sun, 28 Feb 2027 00:00:00 GMT"
+)
+
+// GetDeletedBranch finds the branch of a name archived last, as a deleted branch: deprecated, the archived branch its
+// Link names takes its place.
+func (a api) GetDeletedBranch(ctx context.Context, req GetDeletedBranchRequestObject) (GetDeletedBranchResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	b, err := a.code.ArchivedBranchNamed(ctx, v, repo.ID, req.BranchName)
+	if err != nil {
+		return nil, fail(err, "branch")
+	}
+	deprecation, sunset := deletedBranchDeprecation, deletedBranchSunset
+	link := "<" + archivedBranchPath(req.Org, req.Repo, b.ID) + `>; rel="successor-version"`
+	return GetDeletedBranch200JSONResponse{Body: deletedBranch(b),
+		Headers: GetDeletedBranch200ResponseHeaders{Deprecation: &deprecation, Sunset: &sunset, Link: &link}}, nil
+}
+
+// deletedBranch is b as the deprecated route shows it.
+func deletedBranch(b code.ArchivedBranch) DeletedBranch {
+	out := DeletedBranch{Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), DeletedAt: b.ArchivedAt.UTC(), DeletedBy: principal(b.ArchivedBy)}
+	if b.Commit != nil {
+		c := commit(*b.Commit)
+		out.Commit = &c
+	}
+	if m := b.Merge; m != nil {
+		out.Merge = &BranchMerge{Head: m.Head, By: principal(m.By), At: m.At.UTC()}
+	}
+	return out
+}
+
+// archivedBranch is b as the API shows it.
+func archivedBranch(b code.ArchivedBranch) ArchivedBranch {
+	out := ArchivedBranch{Id: b.ID, Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), ArchivedAt: b.ArchivedAt.UTC(),
+		ArchivedBy: principal(b.ArchivedBy), Cause: ArchiveCause(b.Cause), AheadCount: b.Ahead, Merged: b.Merged()}
+	if b.Base != "" {
+		out.Base = &b.Base
+	}
+	if b.Commit != nil {
+		c := commit(*b.Commit)
+		out.Commit = &c
+	}
+	if m := b.Merge; m != nil {
+		out.Merge = &BranchMerge{Head: m.Head, By: principal(m.By), At: m.At.UTC()}
+	}
+	return out
+}
+
+// GetArchivedBranch reads one of the repository's archived branches by its ID; with If-None-Match and wait, once it
+// changes.
+func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequestObject) (GetArchivedBranchResponseObject, error) {
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	return readList(ctx, waits, func(ctx context.Context) (code.ArchivedBranch, error) {
+		b, err := a.code.ArchivedBranch(ctx, v, repo.ID, req.Id)
+		return b, fail(err, "branch")
+	}, func(ctx context.Context) (<-chan code.ArchivedBranch, error) {
+		followed, err := a.code.FollowArchivedBranch(ctx, v, repo.ID, req.Id)
+		return followed, fail(err, "branch")
+	}, func(b code.ArchivedBranch) (GetArchivedBranchResponseObject, bool, error) {
+		out := archivedBranch(b)
+		return listAnswer("archived branch", out, req.Params.IfNoneMatch,
+			func(etag string) GetArchivedBranchResponseObject {
+				return GetArchivedBranch200JSONResponse{Body: out, Headers: GetArchivedBranch200ResponseHeaders{ETag: etag}}
+			},
+			func(etag string) GetArchivedBranchResponseObject {
+				return GetArchivedBranch304Response{Headers: GetArchivedBranch304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// ListArchivedBranches lists a page of the repository's archived branches that the query keeps, and links the next;
+// with If-None-Match and wait, once the page changes.
+func (a api) ListArchivedBranches(ctx context.Context, req ListArchivedBranchesRequestObject) (ListArchivedBranchesResponseObject, error) {
+	v, repo, waits, err := a.codeList(ctx, req.Org, req.Repo, req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	filter, before, limit, err := archivedQuery(req.Params)
+	if err != nil {
+		return nil, err
+	}
+	return readList(ctx, waits, func(ctx context.Context) (code.ArchivedPage, error) {
+		page, err := a.code.ArchivedBranches(ctx, v, repo.ID, filter, before, limit)
+		return page, fail(err, "repository")
+	}, func(ctx context.Context) (<-chan code.ArchivedPage, error) {
+		pages, err := a.code.FollowArchivedBranches(ctx, v, repo.ID, filter, before, limit)
+		return pages, fail(err, "repository")
+	}, func(page code.ArchivedPage) (ListArchivedBranchesResponseObject, bool, error) {
+		out := ListArchivedBranches200JSONResponse{}
+		out.Body.Branches = mapAll(page.Branches, archivedBranch)
+		if page.Next != (code.ArchivedCursor{}) {
+			link := `<?` + archivedNext(req.Params, page.Next).Encode() + `>; rel="next"`
+			out.Headers.Link = &link
+		}
+		etag, err := bodyTag("archived branches", out.Body, out.Headers.Link)
+		if err != nil {
+			return nil, false, err
+		}
+		if matches(req.Params.IfNoneMatch, etag) {
+			return ListArchivedBranches304Response{Headers: ListArchivedBranches304ResponseHeaders{ETag: etag}}, true, nil
+		}
+		out.Headers.ETag = etag
+		return out, false, nil
+	})
+}
+
+// archivedQuery is the page of archived branches p asks for: what it keeps, where it starts and how long it is.
+func archivedQuery(p ListArchivedBranchesParams) (code.ArchivedFilter, code.ArchivedCursor, int, error) {
+	filter := code.ArchivedFilter{Merged: p.Merged}
+	if p.Name != nil {
+		filter.NamePart = *p.Name
+	}
+	if p.Person != nil {
+		filter.PersonID = *p.Person
+	}
+	if p.Issue != nil {
+		if *p.Issue < 1 {
+			return code.ArchivedFilter{}, code.ArchivedCursor{}, 0, refuse(http.StatusBadRequest, "issue.invalid", "Name the issue by its number.")
+		}
+		filter.IssueNumber = *p.Issue
+	}
+	if p.Since != nil {
+		filter.Since = *p.Since
+	}
+	if p.Until != nil {
+		filter.Until = *p.Until
+	}
+	var before code.ArchivedCursor
+	if p.Cursor != nil {
+		var err error
+		if before.At, before.ID, err = pageCursor(*p.Cursor); err != nil {
+			return code.ArchivedFilter{}, code.ArchivedCursor{}, 0, err
+		}
+	}
+	limit := 0
+	if p.Limit != nil {
+		limit = *p.Limit
+	}
+	return filter, before, limit, nil
+}
+
+// archivedNext is the query of the page of archived branches after the one that ends at next, kept and as long as p
+// asked.
+func archivedNext(p ListArchivedBranchesParams, next code.ArchivedCursor) url.Values {
+	q := url.Values{"cursor": {strconv.FormatInt(next.At.UnixMicro(), 10) + "." + next.ID.String()}}
+	if p.Name != nil {
+		q.Set("name", *p.Name)
+	}
+	if p.Person != nil {
+		q.Set("person", p.Person.String())
+	}
+	if p.Issue != nil {
+		q.Set("issue", strconv.FormatInt(*p.Issue, 10))
+	}
+	if p.Merged != nil {
+		q.Set("merged", strconv.FormatBool(*p.Merged))
+	}
+	if p.Since != nil {
+		q.Set("since", p.Since.UTC().Format(time.RFC3339Nano))
+	}
+	if p.Until != nil {
+		q.Set("until", p.Until.UTC().Format(time.RFC3339Nano))
+	}
+	if p.Limit != nil {
+		q.Set("limit", strconv.Itoa(*p.Limit))
+	}
+	return q
+}

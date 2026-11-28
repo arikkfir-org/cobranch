@@ -27,8 +27,11 @@ type Code interface {
 	SubmitReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error)
 	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
-	DeleteBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string) error
-	DeletedBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.DeletedBranch, error)
+	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string) (uuid.UUID, error)
+	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
+	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
+	ArchivedBranches(ctx context.Context, v code.Viewer, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
+		limit int) (code.ArchivedPage, error)
 	Tags(ctx context.Context, v code.Viewer, repoID uuid.UUID) ([]code.Tag, error)
 	Tree(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.Tree, error)
 	TreeCommits(ctx context.Context, v code.Viewer, repoID uuid.UUID, ref, path string) (code.TreeCommits, error)
@@ -307,6 +310,7 @@ func codeRepo(ctx context.Context, repositoryID string) (code.Viewer, uuid.UUID,
 // Branch is one of a repository's live branches as the schema shows it, with the organization and repository it is
 // of, from which its issue and environments resolve.
 type Branch struct {
+	ID            string             `json:"id"`
 	Name          string             `json:"name"`
 	Head          string             `json:"head"`
 	Commit        *Commit            `json:"commit,omitempty"`
@@ -339,7 +343,7 @@ func (b *Branch) of(ctx context.Context, repo *Repository) error {
 // branch is b as the API shows it: every branch but main with its base, status, checks and facts, any branch
 // /cobranch.yaml names with what a merge into it needs, and any branch merged with its last merge.
 func branch(b code.Branch) *Branch {
-	out := &Branch{Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Checks: mapAll(b.Checks, check)}
+	out := &Branch{ID: b.ID.String(), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt, Checks: mapAll(b.Checks, check)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
 	}
@@ -382,9 +386,9 @@ func aiReview(r code.AIReview) *AIReview {
 	return out
 }
 
-// deletedBranch is b as the API shows it.
-func deletedBranch(b code.DeletedBranch) *DeletedBranch {
-	out := &DeletedBranch{Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), DeletedAt: b.DeletedAt.UTC(), DeletedBy: commitPrincipal(b.DeletedBy)}
+// deletedBranch is b as the deprecated field shows it.
+func deletedBranch(b code.ArchivedBranch) *DeletedBranch {
+	out := &DeletedBranch{Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), DeletedAt: b.ArchivedAt.UTC(), DeletedBy: commitPrincipal(b.ArchivedBy)}
 	if b.Commit != nil {
 		out.Commit = commit(*b.Commit)
 	}
@@ -392,6 +396,50 @@ func deletedBranch(b code.DeletedBranch) *DeletedBranch {
 		out.Merge = &BranchMerge{Head: m.Head, By: commitPrincipal(m.By), At: m.At.UTC()}
 	}
 	return out
+}
+
+// archivedBranch is b as the API shows it.
+func archivedBranch(b code.ArchivedBranch) *ArchivedBranch {
+	out := &ArchivedBranch{ID: b.ID.String(), Name: b.Name, Head: b.Head, CreatedAt: b.CreatedAt.UTC(), ArchivedAt: b.ArchivedAt.UTC(),
+		ArchivedBy: commitPrincipal(b.ArchivedBy), Cause: ArchiveCause(strings.ToUpper(string(b.Cause))), AheadCount: b.Ahead, Merged: b.Merged()}
+	if b.Base != "" {
+		out.Base = &b.Base
+	}
+	if b.Commit != nil {
+		out.Commit = commit(*b.Commit)
+	}
+	if m := b.Merge; m != nil {
+		out.Merge = &BranchMerge{Head: m.Head, By: commitPrincipal(m.By), At: m.At.UTC()}
+	}
+	return out
+}
+
+// archivedFilter is what a page of archived branches keeps, as archivedBranches' arguments name it.
+func archivedFilter(ctx context.Context, name, personID *string, issue *int, merged *bool, since, until *time.Time) (code.ArchivedFilter, error) {
+	filter := code.ArchivedFilter{Merged: merged}
+	if name != nil {
+		filter.NamePart = *name
+	}
+	if personID != nil {
+		id, err := uuid.Parse(*personID)
+		if err != nil {
+			return code.ArchivedFilter{}, refuse(ctx, badUserInput, "person.invalid", "name the person by their ID")
+		}
+		filter.PersonID = id
+	}
+	if issue != nil {
+		if *issue < 1 {
+			return code.ArchivedFilter{}, refuse(ctx, badUserInput, "issue.invalid", "name the issue by its number")
+		}
+		filter.IssueNumber = int64(*issue)
+	}
+	if since != nil {
+		filter.Since = *since
+	}
+	if until != nil {
+		filter.Until = *until
+	}
+	return filter, nil
 }
 
 // branchStatuses maps the domain's branch statuses to the schema's.
@@ -465,10 +513,10 @@ func mergeFail(ctx context.Context, err error) error {
 	return fail(ctx, err, "branch", "merging the branch")
 }
 
-// deleteFail is fail for deletions: CONFLICT for a branch that moved and a deletion Cobranch won't make, and
+// archiveFail is fail for archivings: CONFLICT for a branch that moved and an archiving Cobranch won't make, and
 // UNAVAILABLE without a Git server.
-func deleteFail(ctx context.Context, err error) error {
-	var refused *code.DeleteError
+func archiveFail(ctx context.Context, err error) error {
+	var refused *code.ArchiveError
 	switch {
 	case errors.Is(err, code.ErrBranchMoved):
 		return refuse(ctx, conflict, "branch.moved", "The branch moved since you read it: read it again.")
@@ -477,5 +525,5 @@ func deleteFail(ctx context.Context, err error) error {
 	case errors.Is(err, code.ErrUnavailable):
 		return refuse(ctx, unavailable, "git.unavailable", code.ErrUnavailable.Error())
 	}
-	return fail(ctx, err, "branch", "deleting the branch")
+	return fail(ctx, err, "branch", "archiving the branch")
 }

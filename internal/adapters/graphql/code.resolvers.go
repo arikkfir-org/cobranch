@@ -8,6 +8,7 @@ package graphql
 import (
 	"context"
 	"errors"
+	"time"
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/orgs"
@@ -61,20 +62,27 @@ func (r *mutationResolver) MergeBranch(ctx context.Context, repositoryID string,
 	return &MergeResult{Base: mergeResult.Base, Head: mergeResult.Head, CommitSha: mergeResult.Commit}, nil
 }
 
-// DeleteBranch is the resolver for the deleteBranch field.
-func (r *mutationResolver) DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error) {
+// ArchiveBranch is the resolver for the archiveBranch field.
+func (r *mutationResolver) ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (string, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	head := ""
 	if expectedHead != nil {
 		head = *expectedHead
 	}
-	if err := r.Code.DeleteBranch(ctx, v, repoID, branch, head); err != nil {
-		return false, deleteFail(ctx, err)
+	id, err := r.Code.ArchiveBranch(ctx, v, repoID, branch, head)
+	if err != nil {
+		return "", archiveFail(ctx, err)
 	}
-	return true, nil
+	return id.String(), nil
+}
+
+// DeleteBranch is the resolver for the deleteBranch field.
+func (r *mutationResolver) DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error) {
+	_, err := r.ArchiveBranch(ctx, repositoryID, branch, expectedHead)
+	return err == nil, err
 }
 
 // SubmitReview is the resolver for the submitReview field.
@@ -131,12 +139,12 @@ func (r *organizationResolver) Attention(ctx context.Context, obj *Organization)
 
 // Activity is the resolver for the activity field.
 func (r *organizationResolver) Activity(ctx context.Context, obj *Organization, first int, after *string) (*ActivityPage, error) {
-	before, err := activityCursor(ctx, after)
+	at, id, err := pageCursor(ctx, after)
 	if err != nil {
 		return nil, err
 	}
 	page, err := resolveOrg(ctx, obj, func(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) (code.ActivityPage, error) {
-		return r.Code.Activity(ctx, v, orgID, before, first)
+		return r.Code.Activity(ctx, v, orgID, code.ActivityCursor{At: at, ID: id}, first)
 	}, "listing the activity")
 	if err != nil {
 		return nil, err
@@ -176,18 +184,63 @@ func (r *repositoryResolver) Branch(ctx context.Context, obj *Repository, name s
 	return out, out.of(ctx, obj)
 }
 
+// ArchivedBranches is the resolver for the archivedBranches field.
+func (r *repositoryResolver) ArchivedBranches(ctx context.Context, obj *Repository, name *string, personID *string, issue *int, merged *bool, since *time.Time, until *time.Time, first int, after *string) (*ArchivedBranchPage, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	filter, err := archivedFilter(ctx, name, personID, issue, merged, since, until)
+	if err != nil {
+		return nil, err
+	}
+	at, id, err := pageCursor(ctx, after)
+	if err != nil {
+		return nil, err
+	}
+	page, err := r.Code.ArchivedBranches(ctx, v, repoID, filter, code.ArchivedCursor{At: at, ID: id}, first)
+	if err != nil {
+		return nil, fail(ctx, err, "repository", "listing the archived branches")
+	}
+	out := &ArchivedBranchPage{Branches: mapAll(page.Branches, archivedBranch)}
+	if page.Next != (code.ArchivedCursor{}) {
+		out.NextCursor = nextCursor(page.Next.At, page.Next.ID)
+	}
+	return out, nil
+}
+
+// ArchivedBranch is the resolver for the archivedBranch field.
+func (r *repositoryResolver) ArchivedBranch(ctx context.Context, obj *Repository, id string) (*ArchivedBranch, error) {
+	v, repoID, err := repoOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	branchID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, nil
+	}
+	b, err := r.Code.ArchivedBranch(ctx, v, repoID, branchID)
+	switch {
+	case errors.Is(err, repos.ErrNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, fail(ctx, err, "branch", "reading the archived branch")
+	}
+	return archivedBranch(b), nil
+}
+
 // DeletedBranch is the resolver for the deletedBranch field.
 func (r *repositoryResolver) DeletedBranch(ctx context.Context, obj *Repository, name string) (*DeletedBranch, error) {
 	v, repoID, err := repoOf(ctx, obj)
 	if err != nil {
 		return nil, err
 	}
-	b, err := r.Code.DeletedBranch(ctx, v, repoID, name)
+	b, err := r.Code.ArchivedBranchNamed(ctx, v, repoID, name)
 	switch {
 	case errors.Is(err, repos.ErrNotFound):
 		return nil, nil
 	case err != nil:
-		return nil, fail(ctx, err, "branch", "reading the deleted branch")
+		return nil, fail(ctx, err, "branch", "reading the archived branch")
 	}
 	return deletedBranch(b), nil
 }

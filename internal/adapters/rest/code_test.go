@@ -6,10 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/code/codetest"
 )
 
 // commitNames lists the first letters of commits' names.
@@ -322,34 +322,43 @@ func TestMergeBranchAPI(t *testing.T) {
 	})
 }
 
-// deleted checks that the Git server was asked for one deletion of branch at head, for Olivia, past its
+// archived checks that the Git server was asked for one archiving of branch at head, for Olivia, past its
 // requirements when bypass.
-func deleted(branch, head string, bypass bool) func(t *testing.T, f *orgFixture, body []byte) {
+func archived(branch, head string, bypass bool) func(t *testing.T, f *orgFixture, body []byte) {
 	return func(t *testing.T, f *orgFixture, _ []byte) {
-		want := code.DeleteRequest{Branch: branch, Head: head, By: f.olivia.User.ID, Bypass: bypass}
-		if len(f.objects.Deletions) != 1 || f.objects.Deletions[0] != want {
-			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Deletions, want)
+		want := code.ArchiveRequest{Branch: branch, Head: head, By: f.olivia.User.ID, Bypass: bypass}
+		if len(f.objects.Archivings) != 1 || f.objects.Archivings[0] != want {
+			t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Archivings, want)
 		}
 	}
 }
 
-func TestDeleteBranchAPI(t *testing.T) {
+func TestArchiveBranchAPI(t *testing.T) {
 	const feature = "/v1/orgs/acme/repos/website/branches/feature"
 	at := func(sha string) http.Header { return http.Header{"If-Match": {`"` + sha + `"`}} }
-	// failingFor is Olivia once the Git server fails every deletion with err.
+	// failingFor is Olivia once the Git server fails every archiving with err.
 	failingFor := func(err error) func(f *orgFixture) *auth.Authentication {
 		return func(f *orgFixture) *auth.Authentication {
 			f.objects.Fail = err
 			return &f.olivia
 		}
 	}
+	// located checks that the answer names the archived branch, which keeps the ID of the live one of name.
+	located := func(name string) func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
+		return func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
+			want := "/v1/orgs/acme/repos/website/archived-branches/" + codetest.BranchID(f.website.ID, name).String()
+			if got := rec.Header().Get("Location"); got != want {
+				t.Errorf("Location = %q, want %q", got, want)
+			}
+		}
+	}
 	runOrgCases(t, []orgCase{
 		{name: "at the head the viewer saw", viewer: olivia, method: "DELETE", path: fixed(feature), header: at(shaOf("d")), wantStatus: 204,
-			check: deleted("feature", shaOf("d"), false)},
+			check: archived("feature", shaOf("d"), false), checkAnswer: located("feature")},
 		{name: "wherever it is", viewer: olivia, method: "DELETE", path: fixed(feature), header: http.Header{"If-Match": {"*"}}, wantStatus: 204,
-			check: deleted("feature", shaOf("d"), false)},
+			check: archived("feature", shaOf("d"), false)},
 		{name: "a branch named with a slash, escaped", viewer: olivia, method: "DELETE", path: fixed(feature + "%2Flogin"), header: at(shaOf("c")),
-			wantStatus: 204, check: deleted("feature/login", shaOf("c"), false)},
+			wantStatus: 204, check: archived("feature/login", shaOf("c"), false), checkAnswer: located("feature/login")},
 		{name: "a head the branch moved from", viewer: olivia, method: "DELETE", path: fixed(feature), header: at(shaOf("c")),
 			wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "a weak tag", viewer: olivia, method: "DELETE", path: fixed(feature), header: http.Header{"If-Match": {`W/"` + shaOf("d") + `"`}},
@@ -357,58 +366,30 @@ func TestDeleteBranchAPI(t *testing.T) {
 		{name: "the ETag its read answered", viewer: olivia, method: "DELETE", path: fixed(feature), wantStatus: 204,
 			headerFor: func(f *orgFixture) http.Header {
 				return http.Header{"If-Match": {f.call(&f.olivia, "GET", feature, "").Header().Get("Etag")}}
-			}, check: deleted("feature", shaOf("d"), false)},
+			}, check: archived("feature", shaOf("d"), false)},
 		{name: "no If-Match", viewer: olivia, method: "DELETE", path: fixed(feature), wantStatus: 428, wantCode: "precondition.required"},
-		{name: "main is never deleted", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website/branches/main"), header: at(shaOf("c")),
-			wantStatus: 409, wantCode: code.DeleteDefault},
-		{name: "a token without repo.push may not delete", viewer: oliviaToken("repo.read", "repo.merge"), method: "DELETE", path: fixed(feature),
+		{name: "main is never archived", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website/branches/main"), header: at(shaOf("c")),
+			wantStatus: 409, wantCode: code.ArchiveDefault},
+		{name: "a token without repo.push may not archive", viewer: oliviaToken("repo.read", "repo.merge"), method: "DELETE", path: fixed(feature),
 			header: at(shaOf("d")), wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "a branch that doesn't live", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website/branches/gone"),
 			header: http.Header{"If-Match": {"*"}}, wantStatus: 404, wantCode: "branch.not_found"},
 		{name: "a Member who doesn't read it finds no repository", viewer: maxim, method: "DELETE", path: fixed(feature), header: at(shaOf("d")),
 			wantStatus: 404, wantCode: "repository.not_found"},
-		{name: "a deletion the push refuses", viewer: failingFor(&code.DeleteError{Code: code.DeleteRefused, Message: "refused"}), method: "DELETE",
-			path: fixed(feature), header: at(shaOf("d")), wantStatus: 409, wantCode: code.DeleteRefused},
-		{name: "a branch that moved while the Git server deleted it", viewer: failingFor(code.ErrBranchMoved), method: "DELETE", path: fixed(feature),
+		{name: "an archiving the push refuses", viewer: failingFor(&code.ArchiveError{Code: code.ArchiveRefused, Message: "refused"}), method: "DELETE",
+			path: fixed(feature), header: at(shaOf("d")), wantStatus: 409, wantCode: code.ArchiveRefused},
+		{name: "a branch that moved while the Git server archived it", viewer: failingFor(code.ErrBranchMoved), method: "DELETE", path: fixed(feature),
 			header: at(shaOf("d")), wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), method: "DELETE", path: fixed(feature),
 			header: at(shaOf("d")), wantStatus: 503, wantCode: "git.unavailable"},
 	})
 }
 
-func TestDeletedBranchAPI(t *testing.T) {
-	const old = "/v1/orgs/acme/repos/website/deleted-branches/old"
-	// withOld is viewer once old was deleted, at d, by Olivia, after she merged it.
-	withOld := func(viewer func(f *orgFixture) *auth.Authentication) func(f *orgFixture) *auth.Authentication {
-		return func(f *orgFixture) *auth.Authentication {
-			by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
-			f.codeStore.Deleted[f.website.ID] = []code.DeletedBranch{{Name: "old", Head: shaOf("d"), CreatedAt: now, DeletedAt: now.Add(time.Hour),
-				DeletedBy: by, Merge: &code.Merge{Head: shaOf("d"), By: by, At: now}}}
-			return viewer(f)
-		}
-	}
-	runOrgCases(t, []orgCase{
-		{name: "who deleted it and when, and its merge", viewer: withOld(olivia), method: "GET", path: fixed(old), wantStatus: 200,
-			check: func(t *testing.T, f *orgFixture, body []byte) {
-				got := decode[DeletedBranch](t, body)
-				if got.Name != "old" || got.Head != shaOf("d") || !got.DeletedAt.Equal(now.Add(time.Hour)) || got.DeletedBy == nil ||
-					got.DeletedBy.Id != f.olivia.User.ID || got.Merge == nil || got.Merge.Head != shaOf("d") {
-					t.Errorf("old = %s", body)
-				}
-			}},
-		{name: "a token with repo.read alone reads it", viewer: withOld(oliviaToken("repo.read")), method: "GET", path: fixed(old), wantStatus: 200},
-		{name: "a live branch's name", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/deleted-branches/feature"),
-			wantStatus: 404, wantCode: "branch.not_found"},
-		{name: "a Member who doesn't read it finds no repository", viewer: withOld(maxim), method: "GET", path: fixed(old),
-			wantStatus: 404, wantCode: "repository.not_found"},
-	})
-}
-
-// repositoryLists are what website's Branches tab, a branch's page with its head's annotations and reviews, main's
-// Commits and the Jobs tab read, which a read may wait on.
+// repositoryLists are what website's Branches tab, its archived list, a branch's page with its head's annotations and
+// reviews, main's Commits and the Jobs tab read, which a read may wait on.
 var repositoryLists = []string{"/v1/orgs/acme/repos/website/branches", "/v1/orgs/acme/repos/website/branches/feature",
 	"/v1/orgs/acme/repos/website/commits/" + shaOf("d") + "/annotations", "/v1/orgs/acme/repos/website/commits/" + shaOf("d") + "/reviews",
-	"/v1/orgs/acme/repos/website/commits?branch=main", "/v1/orgs/acme/repos/website/runs"}
+	"/v1/orgs/acme/repos/website/commits?branch=main", "/v1/orgs/acme/repos/website/runs", "/v1/orgs/acme/repos/website/archived-branches"}
 
 func TestRepositoryListsTagged(t *testing.T) {
 	t.Parallel()

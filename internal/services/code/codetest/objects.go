@@ -18,22 +18,22 @@ import (
 // branches and tags that name commits, the walk of history from each commit, newest first, and the messages of the
 // commits a walk's query searches, by name. A path ending in
 // Symlink holds a symlink, and one in Submodule a submodule. Every repository holds the same objects. Fail, when set,
-// fails every read, merge and deletion. Merges lists the merges asked for; each answers its head as the commit its base
-// is at. Deletions lists the branch deletions asked for; OnDelete, when set, answers each first, and one it fails isn't
+// fails every read, merge and archiving. Merges lists the merges asked for; each answers its head as the commit its base
+// is at. Archivings lists the branch archivings asked for; OnArchive, when set, answers each first, and one it fails isn't
 // listed. Diffs lists the diffs asked for.
 type Objects struct {
-	Files     map[string]map[string]string
-	Refs      map[string]string
-	Logs      map[string][]code.LogEntry
-	Messages  map[string]string
-	Last      map[string]code.LastCommits
-	Blames    map[string][]code.BlameRange
-	Fail      error
-	Merges    []code.MergeRequest
-	Deletions []code.DeleteRequest
-	OnDelete  func(req code.DeleteRequest) error
-	Diffs     []code.DiffRequest
-	Earlier   bool // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
+	Files      map[string]map[string]string
+	Refs       map[string]string
+	Logs       map[string][]code.LogEntry
+	Messages   map[string]string
+	Last       map[string]code.LastCommits
+	Blames     map[string][]code.BlameRange
+	Fail       error
+	Merges     []code.MergeRequest
+	Archivings []code.ArchiveRequest
+	OnArchive  func(req code.ArchiveRequest) error
+	Diffs      []code.DiffRequest
+	Earlier    bool // answers a walk of history as a Git server of an earlier release: neither filtered nor counted
 }
 
 // The suffixes of the paths Objects holds a symlink or a submodule at.
@@ -354,16 +354,16 @@ func lines(content string) []string {
 	return strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 }
 
-// DeleteBranch records the deletion asked for.
-func (o *Objects) DeleteBranch(_ context.Context, _ uuid.UUID, req code.DeleteRequest) error {
+// ArchiveBranch records the archiving asked for.
+func (o *Objects) ArchiveBranch(_ context.Context, _ uuid.UUID, req code.ArchiveRequest) error {
 	if o.Fail != nil {
 		return o.Fail
 	}
-	if o.OnDelete != nil {
-		if err := o.OnDelete(req); err != nil {
+	if o.OnArchive != nil {
+		if err := o.OnArchive(req); err != nil {
 			return err
 		}
 	}
-	o.Deletions = append(o.Deletions, req)
+	o.Archivings = append(o.Archivings, req)
 	return nil
 }

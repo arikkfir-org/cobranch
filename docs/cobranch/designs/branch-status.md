@@ -261,7 +261,8 @@ A merged branch has done its job, and left on the list it crowds the branches st
 the repository's branch list and keeps everything it brought: its commits, their annotations and its merge stay in
 `main`'s history ([ENG-241](https://linear.app/arikkfir/issue/ENG-241)). Cobranch deletes a branch as Git does, by a
 push that deletes its ref, so a deletion asked of Cobranch and a `git push --delete` are one kind of event, recorded and
-followed the same way.
+followed the same way. A branch deleted so is [archived](branch-archiving.md): out of Git, with its record kept under
+an ID of its own, which `DELETE /branches/{branch}` names in `Location`.
 
 **Deleting a branch through Cobranch is a push of its ref to nothing, which the Git server records for the requester**
 
@@ -401,8 +402,9 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
 | `DELETE /commits/{sha}/annotations/{name}` | `deleteAnnotation` | `annotations.write`, or `annotations.delete_any` for another's |
 | `GET /branches`, `GET /branches/{branch}` | `Repository.branches`, `Repository.branch` | `repo.read` |
 | `POST /branches/{branch}/merge` | `mergeBranch` | `repo.merge`, and `repo.bypass` unless Ready |
-| `DELETE /branches/{branch}` | `deleteBranch` | `repo.push`, and `repo.bypass` for a branch `/cobranch.yaml` names |
-| `GET /deleted-branches/{branch}` | `Repository.deletedBranch` | `repo.read` |
+| `DELETE /branches/{branch}` | `archiveBranch`; `deleteBranch`, deprecated | `repo.push`, and `repo.bypass` for a branch `/cobranch.yaml` names |
+| `GET /archived-branches`, `GET /archived-branches/{id}` | `Repository.archivedBranches`, `Repository.archivedBranch` | `repo.read` |
+| `GET /deleted-branches/{branch}`, deprecated | `Repository.deletedBranch`, deprecated | `repo.read` |
 
 A name or a branch with a `/` travels escaped in a path, as `ci%2Fbuild`. A branch carries its base, status, checks,
 ahead and behind counts, and its merge: who, when and which head; `main` carries its merge requirements instead. A

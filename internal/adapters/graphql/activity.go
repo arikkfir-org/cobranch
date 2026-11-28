@@ -30,34 +30,40 @@ func attentionBranches(ctx context.Context, obj *Organization, list []code.Atten
 	}), nil
 }
 
-// activityCursor reads where a page of activity starts from the previous page's nextCursor: the microseconds since
-// the epoch of the activity it starts before, then a dot and its ID; after the newest without one.
-func activityCursor(ctx context.Context, after *string) (code.ActivityCursor, error) {
+// pageCursor reads where a page starts from the previous page's nextCursor: the microseconds since the epoch of the
+// entry it starts before, then a dot and its ID; the zero time and ID without one, for the newest. Activity and
+// archived branches page so.
+func pageCursor(ctx context.Context, after *string) (time.Time, uuid.UUID, error) {
 	if after == nil {
-		return code.ActivityCursor{}, nil
+		return time.Time{}, uuid.Nil, nil
 	}
 	invalid := refuse(ctx, badUserInput, "cursor.invalid", "start from the cursor the previous page's nextCursor names")
 	at, id, ok := strings.Cut(*after, ".")
 	if !ok {
-		return code.ActivityCursor{}, invalid
+		return time.Time{}, uuid.Nil, invalid
 	}
 	micros, err := strconv.ParseInt(at, 10, 64)
 	if err != nil || micros < 1 {
-		return code.ActivityCursor{}, invalid
+		return time.Time{}, uuid.Nil, invalid
 	}
 	parsedID, err := uuid.Parse(id)
 	if err != nil {
-		return code.ActivityCursor{}, invalid
+		return time.Time{}, uuid.Nil, invalid
 	}
-	return code.ActivityCursor{At: time.UnixMicro(micros), ID: parsedID}, nil
+	return time.UnixMicro(micros), parsedID, nil
+}
+
+// nextCursor is the cursor pageCursor reads of the entry of that time and ID.
+func nextCursor(at time.Time, id uuid.UUID) *string {
+	next := strconv.FormatInt(at.UnixMicro(), 10) + "." + id.String()
+	return &next
 }
 
 // activityPage is page as the API shows it.
 func activityPage(page code.ActivityPage) *ActivityPage {
 	out := &ActivityPage{Activity: mapAll(page.Activity, activity)}
 	if page.Next != (code.ActivityCursor{}) {
-		next := strconv.FormatInt(page.Next.At.UnixMicro(), 10) + "." + page.Next.ID.String()
-		out.NextCursor = &next
+		out.NextCursor = nextCursor(page.Next.At, page.Next.ID)
 	}
 	return out
 }

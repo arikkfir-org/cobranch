@@ -28,9 +28,15 @@ type Store interface {
 	Branches(ctx context.Context, repoID uuid.UUID) ([]Branch, error)
 	// Branch finds one of the repository's live branches by name, with its head commit, or repos.ErrNotFound.
 	Branch(ctx context.Context, repoID uuid.UUID, name string) (Branch, error)
-	// DeletedBranch finds the latest deletion of the repository's branch of name, with its head commit, or
-	// repos.ErrNotFound when no branch of that name was deleted, or one is live.
-	DeletedBranch(ctx context.Context, repoID uuid.UUID, name string) (DeletedBranch, error)
+	// ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit, or
+	// repos.ErrNotFound when no branch of that name was archived, or one is live.
+	ArchivedBranchNamed(ctx context.Context, repoID uuid.UUID, name string) (ArchivedBranch, error)
+	// ArchivedBranch finds one of the repository's archived branches by its ID, with its head commit, or
+	// repos.ErrNotFound.
+	ArchivedBranch(ctx context.Context, repoID, id uuid.UUID) (ArchivedBranch, error)
+	// ArchivedBranches lists at most limit of the repository's archived branches that filter keeps, latest archived
+	// first, from before (the zero cursor for the latest), each with its head commit.
+	ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter ArchivedFilter, before ArchivedCursor, limit int) ([]ArchivedBranch, error)
 	// FirstParents lists at most limit of the repository's commits, from sha along each one's first parent, nearest
 	// first, only those whose message holds grep, ignoring case, when it is set: none when the repository recorded no
 	// commit sha.

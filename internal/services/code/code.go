@@ -65,6 +65,8 @@ type Push struct {
 // Branch is one of a repository's live branches and the commit it is at: Commit is nil while its head names an
 // object no push recorded as a commit. Every branch but the default is a request to merge into its base.
 type Branch struct {
+	// ID names the branch's row, which outlives its name: a branch archived and pushed again is another branch.
+	ID        uuid.UUID
 	Name      string
 	Head      string
 	CreatedAt time.Time

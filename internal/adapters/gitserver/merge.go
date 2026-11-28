@@ -89,7 +89,7 @@ func (s *Server) mergeFor(ctx context.Context, viewer auth.User, repoID uuid.UUI
 // 404 with the code of what it didn't find, 409 for one Cobranch won't make, or 500, logged, for anything else.
 func answerChange(ctx context.Context, w http.ResponseWriter, span trace.Span, what string, repoID uuid.UUID, branch string, err error) {
 	var refused *code.MergeError
-	var refusedDelete *code.DeleteError
+	var refusedDelete *code.ArchiveError
 	c, missing := gitinternal.CodeOf(err)
 	switch {
 	case errors.Is(err, auth.ErrForbidden):

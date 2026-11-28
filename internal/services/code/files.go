@@ -35,9 +35,9 @@ type Objects interface {
 	Merge(ctx context.Context, repoID uuid.UUID, req MergeRequest) (MergeResult, error)
 	// Diff reads the change req asks for, up to the limits of a diff.
 	Diff(ctx context.Context, repoID uuid.UUID, req DiffRequest) (Diff, error)
-	// DeleteBranch records the deletion req asks for as a push that deletes its branch's ref, answering once it is
-	// committed: ErrBranchMoved when the branch moved, and a *DeleteError for a deletion Cobranch won't make.
-	DeleteBranch(ctx context.Context, repoID uuid.UUID, req DeleteRequest) error
+	// ArchiveBranch records the archiving req asks for as a push that removes its branch's ref, answering once it is
+	// committed: ErrBranchMoved when the branch moved, and an *ArchiveError for an archiving Cobranch won't make.
+	ArchiveBranch(ctx context.Context, repoID uuid.UUID, req ArchiveRequest) error
 }
 
 // unavailable answers every read with ErrUnavailable, for an installation that runs no Git server.
@@ -79,7 +79,7 @@ func (unavailable) Diff(context.Context, uuid.UUID, DiffRequest) (Diff, error) {
 	return Diff{}, ErrUnavailable
 }
 
-func (unavailable) DeleteBranch(context.Context, uuid.UUID, DeleteRequest) error {
+func (unavailable) ArchiveBranch(context.Context, uuid.UUID, ArchiveRequest) error {
 	return ErrUnavailable
 }
 

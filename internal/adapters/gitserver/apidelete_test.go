@@ -43,7 +43,7 @@ func apiDeleteCases() []apiDeleteCase {
 		{name: "a head the branch moved from", head: func(string) string { return strings.Repeat("a", 40) }, wantErr: code.ErrBranchMoved},
 		{name: "a branch /cobranch.yaml names, past its requirements", settings: requireFeature, bypass: true},
 		{name: "a branch /cobranch.yaml names, without bypassing them", settings: requireFeature,
-			perms: []string{"repo.read", "repo.push", "repo.bypass"}, wantErr: &code.DeleteError{Code: code.DeleteRefused}},
+			perms: []string{"repo.read", "repo.push", "repo.bypass"}, wantErr: &code.ArchiveError{Code: code.ArchiveRefused}},
 		{name: "past its requirements without repo.bypass", settings: requireFeature, bypass: true, perms: []string{"repo.read", "repo.push"},
 			wantErr: auth.ErrForbidden},
 		{name: "a viewer without repo.push", perms: []string{"repo.read", "repo.merge"}, wantErr: auth.ErrForbidden},
@@ -66,9 +66,9 @@ func TestDeleteBranchByAPI(t *testing.T) {
 			if tt.someoneElse {
 				by = uuid.New()
 			}
-			err := client.DeleteBranch(tt.asker(t, s), website, code.DeleteRequest{Branch: "feature", Head: head, By: by, Bypass: tt.bypass})
+			err := client.ArchiveBranch(tt.asker(t, s), website, code.ArchiveRequest{Branch: "feature", Head: head, By: by, Bypass: tt.bypass})
 			if !sameDeleteRefusal(err, tt.wantErr) {
-				t.Fatalf("DeleteBranch = %v, want %v", err, tt.wantErr)
+				t.Fatalf("ArchiveBranch = %v, want %v", err, tt.wantErr)
 			}
 			refs := query[int](t, s.pool, "SELECT count(*) FROM refs WHERE repo_id = $1 AND name = 'refs/heads/feature'", website)
 			if tt.wantErr != nil {
@@ -161,9 +161,9 @@ func apiDeleteRepo(t *testing.T, tt apiDeleteCase) (*stack, *gitinternal.Client,
 	return s, client, feature
 }
 
-// sameDeleteRefusal reports whether err is want: a *code.DeleteError of the same code, or the same error.
+// sameDeleteRefusal reports whether err is want: a *code.ArchiveError of the same code, or the same error.
 func sameDeleteRefusal(err, want error) bool {
-	var wantRefused, gotRefused *code.DeleteError
+	var wantRefused, gotRefused *code.ArchiveError
 	switch {
 	case want == nil || err == nil:
 		return err == nil && want == nil

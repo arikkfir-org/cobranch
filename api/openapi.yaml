@@ -5453,15 +5453,15 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
     delete:
-      operationId: deleteBranch
+      operationId: archiveBranch
       summary: >-
-        Deletes the branch for the viewer, and answers once Cobranch has recorded the deletion as a push that deletes
-        its ref, as git push --delete does: the branch leaves the list, and its commits, their annotations and its merge
-        stay; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. The deletion names the head the
-        viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved while Cobranch
-        recorded the deletion; without it, the answer is 428. main is never deleted, answering 409 branch.default, and
-        a push the deletion breaks a rule of answers 409 branch.refused. It records the deletion on the Git server: an
-        installation without one answers 503.
+        Archives the branch for the viewer, and answers once Cobranch has recorded it as a push that removes its ref, as
+        git push --delete does: the branch leaves Git and the list of live branches, and its record stays, among the
+        repository's archived branches; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. It
+        names the head the viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved
+        while Cobranch recorded the push; without it, the answer is 428. main is never archived, answering 409
+        branch.default, and a push that breaks a rule answers 409 branch.refused. The push is recorded on the Git
+        server: an installation without one answers 503.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5469,7 +5469,12 @@ paths:
         - $ref: "#/components/parameters/ifMatchBranch"
       responses:
         "204":
-          description: Deleted.
+          description: Archived.
+          headers:
+            Location:
+              description: The archived branch, relative to the API's base.
+              schema:
+                type: string
         "400":
           $ref: "#/components/responses/Problem"
         "401":
@@ -5681,18 +5686,156 @@ paths:
   /orgs/{org}/repos/{repo}/deleted-branches/{branch}:
     get:
       operationId: getDeletedBranch
-      summary: The latest deletion of the repository's branch of a name, which no live branch has, with who deleted it and when, the head it was at and its last merge; takes repo.read. A name no deleted branch had, or a live branch has, answers 404.
+      deprecated: true
+      summary: The repository's branch of a name archived last, which no live branch has, as a deleted branch; takes repo.read. A name no archived branch had, or a live branch has, answers 404. Deprecated, since a deleted branch is an archived one, which the repository's archived branches list and name by its ID; Link names it there.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
       responses:
         "200":
-          description: The deleted branch.
+          description: The deleted branch, with the route's end announced.
+          headers:
+            Deprecation:
+              description: When the route was deprecated, as RFC 9745 says.
+              schema:
+                type: string
+            Sunset:
+              description: When the route goes, as RFC 8594 says.
+              schema:
+                type: string
+            Link:
+              description: The archived branch that takes its place, as rel="successor-version" (RFC 5829), relative to the API's base.
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeletedBranch"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches:
+    get:
+      operationId: listArchivedBranches
+      summary: A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - name: name
+          in: query
+          description: Only the branches whose name holds this, ignoring case; every name when left out.
+          schema:
+            type: string
+            maxLength: 255
+        - name: person
+          in: query
+          description: Only the branches this principal archived, merged or wrote the head commit of, by ID; anyone's when left out.
+          schema:
+            type: string
+            format: uuid
+        - name: issue
+          in: query
+          description: Only the branches that work on the organization's issue of this number; every branch when left out.
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: merged
+          in: query
+          description: Only the branches that merged at the head they were archived at (true), or that didn't (false); both when left out.
+          schema:
+            type: boolean
+        - name: since
+          in: query
+          description: Only the branches archived at this time or later; no bound when left out.
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          description: Only the branches archived before this time, which comes after since; no bound when left out.
+          schema:
+            type: string
+            format: date-time
+        - name: cursor
+          in: query
+          description: Where the page starts, as the previous page's Link names it; the latest archived branch when left out. Opaque.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: How many branches the page holds at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The page's archived branches, the latest archived first.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Link:
+              description: The next page, as rel="next" (RFC 8288), relative to this page's URL; absent after the last page.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [branches]
+                properties:
+                  branches:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ArchivedBranch"
+        "304":
+          description: The page is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}:
+    get:
+      operationId: getArchivedBranch
+      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The archived branch.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArchivedBranch"
+        "304":
+          description: The branch is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Problem"
         "404":
@@ -8035,6 +8178,14 @@ components:
       schema:
         type: string
         format: uuid
+    archivedBranchID:
+      name: id
+      in: path
+      required: true
+      description: The archived branch's ID.
+      schema:
+        type: string
+        format: uuid
     deliveryNumber:
       name: number
       in: path
@@ -9000,8 +9151,12 @@ components:
       description: >-
         One of a repository's live branches and the commit it is at. Every branch but main is a request to merge into
         its base, main, and carries its status; main carries none of base, status, ahead and behind, and its checks are empty.
-      required: [name, head, createdAt, updatedAt, checks]
+      required: [id, name, head, createdAt, updatedAt, checks]
       properties:
+        id:
+          type: string
+          format: uuid
+          description: Names the branch for good, archived too; a branch pushed again under its name is another.
         name:
           type: string
           description: Its name, without refs/heads/.
@@ -9146,10 +9301,55 @@ components:
           type: string
           format: date-time
           description: When Cobranch recorded the push.
+    ArchivedBranch:
+      type: object
+      description: >-
+        A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its
+        name is free for a new branch, which is another branch.
+      required: [id, name, head, createdAt, archivedAt, cause, merged]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Its name, without refs/heads/.
+        head:
+          type: string
+          description: The object it was at when archived, which Cobranch keeps.
+        commit:
+          $ref: "#/components/schemas/Commit"
+        createdAt:
+          type: string
+          format: date-time
+        archivedAt:
+          type: string
+          format: date-time
+        archivedBy:
+          $ref: "#/components/schemas/Principal"
+        cause:
+          $ref: "#/components/schemas/ArchiveCause"
+        base:
+          type: string
+          description: main's tip when it was archived, which a branch archived unmerged shows its changes against; left out when the repository had no main then.
+        aheadCount:
+          type: integer
+          description: How many commits it had that main lacked when it was archived; left out when no push worked it out.
+        merged:
+          type: boolean
+          description: Whether it merged at the head it was archived at.
+        merge:
+          $ref: "#/components/schemas/BranchMerge"
+    ArchiveCause:
+      type: string
+      description: >-
+        Why a branch was archived: someone asked Cobranch to (request), or a client's push deleted its ref (push).
+      enum: [request, push]
     DeletedBranch:
       type: object
       description: The latest deletion of a branch of a name, which keeps what it was at and its merge.
       required: [name, head, createdAt, deletedAt]
+      deprecated: true
       properties:
         name:
           type: string
