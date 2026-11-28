@@ -24,12 +24,7 @@ const tenantRole = "cobranch_tenant"
 // isolatedDatabase is a migrated database with Cobranch's seeds, which hold two organizations' rows.
 func isolatedDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := testDatabase(t)
-	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	seed(t, pool, seeds.Go)
-	return pool
+	return seededDatabase(t)
 }
 
 // pinned is the role and the organization a query on conn runs with.

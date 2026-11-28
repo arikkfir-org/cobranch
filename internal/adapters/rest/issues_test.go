@@ -308,8 +308,10 @@ var issueLists = []string{"/v1/orgs/acme/issues", "/v1/orgs/acme/issues?state=do
 	"/v1/orgs/acme/issues/1/activity", "/v1/orgs/acme/issues/1/branches"}
 
 func TestIssueListsTagged(t *testing.T) {
+	t.Parallel()
 	for _, list := range issueLists {
 		t.Run(list, func(t *testing.T) {
+			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
 			wait := "&wait="
 			if !strings.Contains(list, "?") {

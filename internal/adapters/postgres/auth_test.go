@@ -10,17 +10,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/auth"
 )
 
 // authStore returns sign-in's store on a migrated database of its own.
 func authStore(t *testing.T) (*AuthStore, *pgxpool.Pool) {
 	t.Helper()
-	pool := testDatabase(t)
-	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	pool := schemaDatabase(t)
 	return NewAuthStore(pool), pool
 }
 

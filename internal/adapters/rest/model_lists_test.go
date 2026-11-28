@@ -13,8 +13,10 @@ import (
 )
 
 func TestModelListsTagged(t *testing.T) {
+	t.Parallel()
 	for _, list := range []string{"/v1/orgs/acme/model-providers", "/v1/orgs/acme/models"} {
 		t.Run(list, func(t *testing.T) {
+			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
 			runOrgCases(t, []orgCase{
 				{name: "tagged", viewer: maxim, method: "GET", path: onProvider(t, fixed(list)), wantStatus: 200, wantTag: `"`},

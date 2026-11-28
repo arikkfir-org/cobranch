@@ -14,8 +14,10 @@ var pageLists = []string{"/v1/orgs/acme/repos", "/v1/orgs/acme/tasks", "/v1/orgs
 	"/v1/orgs/acme/attention", "/v1/orgs/acme/activity", "/v1/orgs/acme/usage"}
 
 func TestFollowedListsTagged(t *testing.T) {
+	t.Parallel()
 	for _, list := range append(settingsLists, pageLists...) {
 		t.Run(list, func(t *testing.T) {
+			t.Parallel()
 			stale := http.Header{"If-None-Match": {`"stale"`}}
 			runOrgCases(t, []orgCase{
 				{name: "tagged", viewer: olivia, method: "GET", path: fixed(list), wantStatus: 200, wantTag: `"`},

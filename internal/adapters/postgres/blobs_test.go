@@ -13,17 +13,12 @@ import (
 	"gocloud.dev/blob/driver"
 	"gocloud.dev/blob/drivertest"
 	"gocloud.dev/gcerrors"
-
-	"cobranch.dev/db/migrations"
 )
 
 // blobDatabase returns a pool connected to a new database with Cobranch's schema, dropped when the test ends.
 func blobDatabase(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	pool := testDatabase(t)
-	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	pool := schemaDatabase(t)
 	return pool
 }
 

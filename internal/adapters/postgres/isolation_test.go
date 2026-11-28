@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/adapters/postgres/queries"
 )
 
@@ -53,10 +52,7 @@ func orgTables(t *testing.T, pool *pgxpool.Pool) map[string]bool {
 // migration that adds such a table without SELECT isolate_organization('<table>') fails here.
 func TestEveryOrganizationTableHasItsPolicy(t *testing.T) {
 	t.Parallel()
-	pool := testDatabase(t)
-	if err := newSchema(t, pool, migrations.FS, migrations.Go...).Migrate(context.Background()); err != nil {
-		t.Fatal(err)
-	}
+	pool := schemaDatabase(t)
 	tables := orgTables(t, pool)
 	tables["organizations"] = false
 	for table, shared := range tables {

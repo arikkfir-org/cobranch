@@ -179,7 +179,7 @@ func sshGit(t *testing.T, client, dir string, args ...string) (string, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return gitCmd(t, dir, append([]string{"-c", "core.sshCommand=env " + sshClientEnv + "=" + client + " " + self, "-c", "ssh.variant=ssh"}, args...)...)
+	return gitCmd(t, dir, append([]string{"-c", "core.sshCommand=env " + sshClientEnv + "=" + client + " " + quickExit + " " + self, "-c", "ssh.variant=ssh"}, args...)...)
 }
 
 // sshClone clones url with client's key into a new directory, and returns it with git's output and error.

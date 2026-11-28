@@ -113,11 +113,8 @@ func TestReviewerMigrationMakesReviewers(t *testing.T) {
 func TestReviewerMigrationRollsBack(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	pool := testDatabase(t)
+	pool := schemaDatabase(t)
 	full := newSchema(t, pool, migrations.FS, migrations.Go...)
-	if err := full.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
 	org := insertOrganizationWithAgents(ctx, t, pool, nil)
 	exec(ctx, t, pool, "UPDATE organizations SET membership_role_id = $2 WHERE id = $1", org, auth.RoleOrgAutomation)
 	tests := []struct {
