@@ -105,6 +105,7 @@ var RolePermissionLabels = []PermissionLabel{
 	{ID: "repo.merge", Group: "Repositories", Label: "Merge"},
 	{ID: "repo.bypass", Group: "Repositories", Label: "Bypass a branch's rules"},
 	{ID: "repo.manage", Group: "Repositories", Label: "Manage repository settings"},
+	{ID: "repo.mirrors.manage", Group: "Repositories", Label: "Manage mirrors"},
 	{ID: "jobs.run", Group: "Repositories", Label: "Run jobs"},
 	{ID: "delivery.run", Group: "Repositories", Label: "Deliver to environments"},
 	{ID: "reviews.submit", Group: "Reviews", Label: "Review and approve"},

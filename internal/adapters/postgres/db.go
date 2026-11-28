@@ -59,6 +59,7 @@ const (
 	Environments  Table = "environments"
 	JobRuns       Table = "job_runs"
 	Jobs          Table = "jobs"
+	Mirrors       Table = "mirrors"
 	Pushes        Table = "pushes"
 	Reviews       Table = "reviews"
 	Secrets       Table = "secrets"

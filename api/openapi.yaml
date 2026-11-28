@@ -5098,6 +5098,174 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/mirrors:
+    get:
+      operationId: listMirrors
+      summary: The repository's mirrors, the remotes on other Git hosts that Cobranch keeps as exact copies of it, oldest first and never with their credentials; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The mirrors.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorList"
+        "304":
+          description: The mirrors are still those If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createMirror
+      summary: Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps at most 5 mirrors, each on a remote of its own.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewMirror"
+      responses:
+        "201":
+          description: The mirror.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The mirror's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mirror"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/mirrors/{id}:
+    get:
+      operationId: getMirror
+      summary: One of the repository's mirrors, without its credential; takes repo.read.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The mirror.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mirror"
+        "304":
+          description: The caller holds the mirror as it is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: changeMirror
+      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/ifMatchMirror"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/MirrorPatch"
+      responses:
+        "200":
+          description: The mirror as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mirror"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteMirror
+      summary: Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/ifMatchMirror"
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/artifacts:
     get:
       operationId: listArtifacts
@@ -8006,6 +8174,12 @@ components:
       description: The ETag of the secret the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
       schema:
         type: string
+    ifMatchMirror:
+      name: If-Match
+      in: header
+      description: The ETag of the mirror the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
     ifMatchArtifact:
       name: If-Match
       in: header
@@ -10573,6 +10747,170 @@ components:
         neverExpires:
           type: boolean
           description: True for a secret with no end; not with expiresAt.
+    Mirror:
+      type: object
+      description: >-
+        A mirror of a repository: a remote on another Git host that Cobranch keeps as an exact, read-only copy of it,
+        never shown with its credential.
+      required: [id, orgID, repositoryID, principalID, url, host, username, credentialGranted, visibility, onDrift, state, sync, protection, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgID:
+          type: string
+          format: uuid
+        repositoryID:
+          type: string
+          format: uuid
+        principalID:
+          type: string
+          format: uuid
+          description: The mirror's own principal, which holds Secret reader on its secret and nothing else.
+        host:
+          type: string
+          enum: [git]
+          description: The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect.
+        url:
+          type: string
+          description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment.
+        username:
+          type: string
+          description: Who the mirror signs in to the remote as.
+        secretID:
+          type: string
+          format: uuid
+          description: The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted.
+        sshHostKey:
+          type: string
+          description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
+        caCertificate:
+          type: string
+          description: The PEM certificates an HTTPS remote's own is checked against, besides the system's, for a host behind a private certificate authority.
+        visibility:
+          type: string
+          enum: [private, public]
+          description: Who reads the remote. A public one publishes the repository.
+        onDrift:
+          type: string
+          enum: [repair, pause]
+          description: What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks.
+        credentialGranted:
+          type: boolean
+          description: Whether the mirror's principal may read its secret. While it may not, the mirror can't sync; someone holding org.grants.manage and secrets.read on the secret grants it Secret reader there.
+        state:
+          type: string
+          enum: [active, paused]
+          description: Whether the mirror syncs as its repository changes.
+        sync:
+          type: string
+          enum: [pending, syncing, in_sync, failed]
+          description: Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
+        syncReason:
+          type: string
+          description: Why the last sync failed; absent otherwise.
+        syncedAt:
+          type: string
+          format: date-time
+          description: When the remote last held what the repository held; absent before the first sync.
+        protection:
+          type: string
+          enum: [enforced, unverified, broken]
+          description: How the remote is kept read-only, its host refuses every write but Cobranch's, Cobranch can't tell, or the host's protection was found missing.
+        protectionReason:
+          type: string
+          description: What the host's last inspection found wrong; absent otherwise.
+        checkedAt:
+          type: string
+          format: date-time
+          description: When the remote was last compared with the repository; absent before the first.
+        version:
+          type: integer
+          format: int64
+          description: Its version, which every change bumps and its ETag carries.
+        createdByID:
+          type: string
+          format: uuid
+          description: Who added it; absent once they are gone.
+        createdAt:
+          type: string
+          format: date-time
+        updatedByID:
+          type: string
+          format: uuid
+          description: Who last changed it; absent once they are gone.
+        updatedAt:
+          type: string
+          format: date-time
+    MirrorList:
+      type: object
+      required: [mirrors]
+      properties:
+        mirrors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Mirror"
+    NewMirror:
+      type: object
+      description: What makes a mirror.
+      required: [url, secretID]
+      properties:
+        url:
+          type: string
+          description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment; Git's short SSH form, user@host:path, is taken too and kept as an ssh:// URL.
+        username:
+          type: string
+          description: Who the mirror signs in to the remote as; the user an SSH remote names, or git, by default.
+        secretID:
+          type: string
+          format: uuid
+          description: "The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's."
+        sshHostKey:
+          type: string
+          description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host; an SSH remote needs it, and an HTTPS remote has none.
+        caCertificate:
+          type: string
+          description: The PEM certificates an HTTPS remote's own is checked against, besides the system's, for a host behind a private certificate authority.
+        visibility:
+          type: string
+          enum: [private, public]
+          description: Who reads the remote; private by default. A public one publishes the repository.
+        onDrift:
+          type: string
+          enum: [repair, pause]
+          description: What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
+    MirrorPatch:
+      type: object
+      description: What changes a mirror; it keeps what the body leaves out. An empty sshHostKey or caCertificate takes it away.
+      properties:
+        url:
+          type: string
+          description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment; Git's short SSH form, user@host:path, is taken too and kept as an ssh:// URL.
+        username:
+          type: string
+          description: Who the mirror signs in to the remote as; the user an SSH remote names, or git, by default.
+        secretID:
+          type: string
+          format: uuid
+          description: "The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's."
+        sshHostKey:
+          type: string
+          description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host; an SSH remote needs it, and an HTTPS remote has none.
+        caCertificate:
+          type: string
+          description: The PEM certificates an HTTPS remote's own is checked against, besides the system's, for a host behind a private certificate authority.
+        visibility:
+          type: string
+          enum: [private, public]
+          description: Who reads the remote; private by default. A public one publishes the repository.
+        onDrift:
+          type: string
+          enum: [repair, pause]
+          description: What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
+        state:
+          type: string
+          enum: [active, paused]
+          description: paused stops the mirror syncing, and active resumes it, due a sync at once when its repository changed meanwhile.
     Secret:
       type: object
       description: >-
@@ -10649,7 +10987,7 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [user, api_key, job, agent]
+          enum: [user, api_key, job, agent, target, mirror]
         displayName:
           type: string
     ArtifactKind:

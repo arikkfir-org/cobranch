@@ -148,6 +148,14 @@ Each job name in a repository is one principal, kept across runs, so audit reads
 **Agreed:** the job ceiling, a setting in the default branch's `/cobranch.yaml`, caps what any job declares, and
 defaults to Automation. A branch's own `/cobranch.yaml` counts only once it merges.
 
+### Mirrors
+
+Each mirror of a repository on another Git host is one principal, kind `mirror`, made with the mirror and deleted with
+it ([remote mirrors](remote-mirrors.md#credentials)). It never signs in and holds one thing: Secret reader on the
+secret that holds its credential, granted when the mirror is added by someone who could grant it, `org.grants.manage`
+and `secrets.read` on the secret, or later by someone who can. It takes no other role. A change of where its
+credential goes, by someone who couldn't grant it, takes the grant away.
+
 **A job run reaches Cobranch with its run token, and other clouds with an ID token**
 
 ![A job run reaches Cobranch with its run token, and other clouds with an ID token](principals-and-permissions/job-tokens.svg)
@@ -287,6 +295,7 @@ ticks; a test keeps every such permission labelled.
 | `repo.merge` | Ask Cobranch to merge a Ready branch |
 | `repo.bypass` | Push into or merge a branch whose merge requirements do not hold |
 | `repo.manage` | Change settings from the Console, committed to `cobranch/settings`; rename or delete the repository |
+| `repo.mirrors.manage` | Add, change, pause and delete the repository's mirrors on other Git hosts; a public one takes `repo.manage` too |
 | `annotations.write` | Set annotations on commits, and change or delete one's own |
 | `annotations.delete_any` | Delete annotations other principals set |
 | `reviews.submit` | Review commits |

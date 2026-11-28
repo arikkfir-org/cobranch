@@ -1,0 +1,364 @@
+package mirrors
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/live"
+	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/secrets"
+)
+
+var tracer = otel.Tracer("cobranch.dev/internal/services/mirrors")
+
+// Service runs mirrors: every operation checks its viewer's permissions through the authorizer first.
+type Service struct {
+	store Store
+	authz *auth.Authorizer
+	newID func() uuid.UUID
+	// notifier says when an organization's mirrors may have changed, for those who follow them; nil, which never says,
+	// leaves them to read again once a minute.
+	notifier live.Notifier
+}
+
+// NewService returns a Service over store, checking permissions with authz.
+func NewService(store Store, authz *auth.Authorizer) *Service {
+	return &Service{store: store, authz: authz, newID: newID}
+}
+
+// WithNotifier has the service's followers read the mirrors again as soon as n says their organization's changed;
+// without it, they read them once a minute.
+func (s *Service) WithNotifier(n live.Notifier) *Service {
+	s.notifier = n
+	return s
+}
+
+// newID is a new mirror's ID, or its principal's: a version 7 UUID, or a random one if the clock can't give one.
+func newID() uuid.UUID {
+	if id, err := uuid.NewV7(); err == nil {
+		return id
+	}
+	return uuid.New()
+}
+
+// Viewer is who an operation runs for: a signed-in user, or an API key.
+type Viewer = auth.User
+
+// read answers what v holds on the repository, for one who reads it: ErrNotFound otherwise.
+func (s *Service) read(ctx context.Context, v Viewer, repoID uuid.UUID) ([]string, error) {
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
+	}
+	if !slices.Contains(permissions, repos.PermRead) {
+		return nil, ErrNotFound
+	}
+	return permissions, nil
+}
+
+// manage answers what v holds on the repository, for one who manages its mirrors: ErrNotFound when v can't read it,
+// auth.ErrForbidden without repo.mirrors.manage.
+func (s *Service) manage(ctx context.Context, v Viewer, repoID uuid.UUID) ([]string, error) {
+	permissions, err := s.read(ctx, v, repoID)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(permissions, PermManage) {
+		return nil, fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, PermManage)
+	}
+	return permissions, nil
+}
+
+// granted says whether the mirror's principal may read its secret.
+func (s *Service) granted(ctx context.Context, m Mirror) (bool, error) {
+	return s.holds(ctx, m.PrincipalID, secrets.PermRead, auth.ScopeSecret, m.SecretID)
+}
+
+// holds says whether the principal holds the permission at the scope; nobody holds any on uuid.Nil.
+func (s *Service) holds(ctx context.Context, principalID uuid.UUID, permission string, scope auth.Scope, scopeID uuid.UUID) (bool, error) {
+	if scopeID == uuid.Nil {
+		return false, nil
+	}
+	err := s.authz.Can(ctx, principalID, permission, scope, scopeID)
+	switch {
+	case errors.Is(err, auth.ErrForbidden):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("checking %s: %w", permission, err)
+	}
+	return true, nil
+}
+
+// grants says whether v may let a mirror receive the secret, as granting Secret reader on it takes: org.grants.manage
+// and secrets.read on the secret.
+func (s *Service) grants(ctx context.Context, v Viewer, orgID, secretID uuid.UUID) (bool, error) {
+	manages, err := s.holds(ctx, v.ID, orgs.PermGrantsManage, auth.ScopeOrganization, orgID)
+	if err != nil || !manages {
+		return false, err
+	}
+	return s.holds(ctx, v.ID, secrets.PermRead, auth.ScopeSecret, secretID)
+}
+
+// credential checks that the secret is one the repository's mirror may name: the organization's own, or the
+// repository's.
+func (s *Service) credential(ctx context.Context, orgID, repoID, secretID uuid.UUID) error {
+	if secretID == uuid.Nil {
+		return invalid("secretID", "mirror.secret_required", "a mirror names the secret that holds its token or its private key")
+	}
+	credential, err := s.store.Credential(ctx, orgID, secretID)
+	switch {
+	case errors.Is(err, ErrNotFound), err == nil && credential.RepoID != uuid.Nil && credential.RepoID != repoID:
+		return invalid("secretID", "mirror.secret_invalid", "not a secret of this organization's or of this repository's")
+	case err != nil:
+		return fmt.Errorf("finding the secret: %w", err)
+	}
+	return nil
+}
+
+// publishes refuses a public remote to one without repo.manage: it publishes the repository, as making it public does.
+func publishes(m Mirror, permissions []string) error {
+	if m.Visibility == VisibilityPublic && !slices.Contains(permissions, repos.PermManage) {
+		return fmt.Errorf("%w: a mirror on a public remote publishes the repository, which takes %s", auth.ErrForbidden, repos.PermManage)
+	}
+	return nil
+}
+
+// withGrants returns list with whether each mirror's principal may read its secret.
+func (s *Service) withGrants(ctx context.Context, list []Mirror) ([]Mirror, error) {
+	for i := range list {
+		granted, err := s.granted(ctx, list[i])
+		if err != nil {
+			return nil, err
+		}
+		list[i].CredentialGranted = granted
+	}
+	return list, nil
+}
+
+// List lists the mirrors of the organization's repository, oldest first, never with their credentials; it takes
+// repo.read.
+func (s *Service) List(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) (_ []Mirror, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.List", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	if _, err := s.read(ctx, v, repoID); err != nil {
+		return nil, err
+	}
+	list, err := s.store.List(ctx, orgID, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the mirrors: %w", err)
+	}
+	return s.withGrants(ctx, list)
+}
+
+// FollowList sends the mirrors List lists at once, then again each time they change, until ctx ends or a read fails,
+// and then closes the channel: a mirror added, changed, synced or deleted shows to whoever follows them.
+func (s *Service) FollowList(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) (_ <-chan []Mirror, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.FollowList", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	lists, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) ([]Mirror, error) {
+		return s.List(ctx, v, orgID, repoID)
+	}, orgID)
+	return lists, wrap("following the mirrors", err)
+}
+
+// mirror finds one of the repository's mirrors: ErrNotFound when it is another's.
+func (s *Service) mirror(ctx context.Context, orgID, repoID, id uuid.UUID) (Mirror, error) {
+	m, err := s.store.Get(ctx, id)
+	if err != nil {
+		return Mirror{}, wrap("finding the mirror", err)
+	}
+	if m.OrgID != orgID || m.RepoID != repoID {
+		return Mirror{}, ErrNotFound
+	}
+	m.CredentialGranted, err = s.granted(ctx, m)
+	return m, err
+}
+
+// Get answers one of the repository's mirrors; it takes repo.read.
+func (s *Service) Get(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID) (_ Mirror, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Get", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	if _, err := s.read(ctx, v, repoID); err != nil {
+		return Mirror{}, err
+	}
+	return s.mirror(ctx, orgID, repoID, id)
+}
+
+// Create adds a mirror to the repository, due its first sync at once; it takes repo.mirrors.manage, and repo.manage
+// too for a public remote. Its principal receives its secret when v may grant it, org.grants.manage and secrets.read
+// on the secret; otherwise the mirror waits, saying so, until someone who may grants its principal Secret reader.
+func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, in Input) (_ Mirror, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Create", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	permissions, err := s.manage(ctx, v, repoID)
+	if err != nil {
+		return Mirror{}, err
+	}
+	m, err := Validate(Mirror{ID: s.newID(), OrgID: orgID, RepoID: repoID, PrincipalID: s.newID(), URL: in.URL, Host: HostGit, Username: in.Username,
+		SecretID: in.SecretID, SSHHostKey: in.SSHHostKey, CACertificate: in.CACertificate, Visibility: in.Visibility, OnDrift: in.OnDrift})
+	if err != nil {
+		return Mirror{}, err
+	}
+	if err := publishes(m, permissions); err != nil {
+		return Mirror{}, err
+	}
+	if err := s.credential(ctx, orgID, repoID, m.SecretID); err != nil {
+		return Mirror{}, err
+	}
+	granted, err := s.grants(ctx, v, orgID, m.SecretID)
+	if err != nil {
+		return Mirror{}, err
+	}
+	created, err := s.store.Create(ctx, v.ID, m, granted)
+	if err != nil {
+		return Mirror{}, wrap("creating the mirror", err)
+	}
+	created.CredentialGranted = granted
+	return created, nil
+}
+
+// patched is m with what p sets, signing in as the user a new remote names when p names none.
+func patched(m Mirror, p Patch) Mirror {
+	set(&m.URL, p.URL)
+	set(&m.Username, p.Username)
+	set(&m.SecretID, p.SecretID)
+	set(&m.SSHHostKey, p.SSHHostKey)
+	set(&m.CACertificate, p.CACertificate)
+	set(&m.Visibility, p.Visibility)
+	set(&m.OnDrift, p.OnDrift)
+	set(&m.State, p.State)
+	if p.URL != nil && p.Username == nil {
+		if _, named, err := Remote(*p.URL); err == nil && named != "" {
+			m.Username = named
+		}
+	}
+	return m
+}
+
+func set[T any](to *T, from *T) {
+	if from != nil {
+		*to = *from
+	}
+}
+
+// Change changes what p sets of the mirror, if it is still at version (any with AnyVersion); it takes
+// repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (its
+// remote, its user, its secret, or what the remote is trusted by) is a new aim: the mirror syncs again from nothing,
+// and its principal keeps its secret only when v may grant it, as in Create; otherwise it loses it and waits.
+func (s *Service) Change(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, version int64, p Patch) (_ Mirror, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Change", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	permissions, err := s.manage(ctx, v, repoID)
+	if err != nil {
+		return Mirror{}, err
+	}
+	before, err := s.mirror(ctx, orgID, repoID, id)
+	if err != nil {
+		return Mirror{}, err
+	}
+	if version == AnyVersion {
+		version = before.Version // the change is made from the mirror as it was just read
+	}
+	after, err := Validate(patched(before, p))
+	if err != nil {
+		return Mirror{}, err
+	}
+	if after.Visibility != before.Visibility {
+		if err := publishes(after, permissions); err != nil {
+			return Mirror{}, err
+		}
+	}
+	grant := GrantKept
+	if !Aimed(before, after) {
+		if grant, err = s.aim(ctx, v, before, after); err != nil {
+			return Mirror{}, err
+		}
+	}
+	changed, err := s.store.Change(ctx, v.ID, version, after, grant)
+	if err != nil {
+		return Mirror{}, wrap("changing the mirror", err)
+	}
+	changed.CredentialGranted, err = s.granted(ctx, changed)
+	return changed, err
+}
+
+// aim checks the secret of a mirror aimed anew, when it names another, and says what becomes of its principal's
+// grants: Secret reader on its secret when v may grant it, none otherwise.
+func (s *Service) aim(ctx context.Context, v Viewer, before, after Mirror) (Grant, error) {
+	if after.SecretID != before.SecretID {
+		if err := s.credential(ctx, after.OrgID, after.RepoID, after.SecretID); err != nil {
+			return GrantKept, err
+		}
+	}
+	granted, err := s.grants(ctx, v, after.OrgID, after.SecretID)
+	switch {
+	case err != nil:
+		return GrantKept, err
+	case granted:
+		return GrantMade, nil
+	}
+	return GrantRevoked, nil
+}
+
+// Delete deletes the mirror, its principal and the grants it holds, if it is still at version (any with AnyVersion);
+// it takes repo.mirrors.manage. The remote keeps what it holds.
+func (s *Service) Delete(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, version int64) (err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.Delete", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	if _, err := s.manage(ctx, v, repoID); err != nil {
+		return err
+	}
+	if _, err := s.mirror(ctx, orgID, repoID, id); err != nil {
+		return err
+	}
+	return wrap("deleting the mirror", s.store.Delete(ctx, v.ID, id, version))
+}
+
+// wrap keeps the domain's own errors as they are and gives any other what's context.
+func wrap(what string, err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged):
+		return err
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
+// record records err on span unless it is one of the domain's answers to the request.
+func record(span trace.Span, err error) {
+	var verr *orgs.ValidationError
+	switch {
+	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged),
+		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr):
+		return
+	}
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
+}
+
+func orgAttr(id uuid.UUID) attribute.KeyValue {
+	return attribute.String("cobranch.organization.id", id.String())
+}
+func repoAttr(id uuid.UUID) attribute.KeyValue {
+	return attribute.String("cobranch.repository.id", id.String())
+}
+func mirrorAttr(id uuid.UUID) attribute.KeyValue {
+	return attribute.String("cobranch.mirror.id", id.String())
+}

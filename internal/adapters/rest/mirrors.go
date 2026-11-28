@@ -1,0 +1,215 @@
+package rest
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/mirrors"
+)
+
+// Mirrors is what the API needs of the mirrors' service.
+type Mirrors interface {
+	List(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID) ([]mirrors.Mirror, error)
+	FollowList(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID) (<-chan []mirrors.Mirror, error)
+	Get(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.Mirror, error)
+	Create(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, in mirrors.Input) (mirrors.Mirror, error)
+	Change(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64, p mirrors.Patch) (mirrors.Mirror, error)
+	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
+}
+
+// mirror is m as the API shows it.
+func mirror(m mirrors.Mirror) Mirror {
+	out := Mirror{Id: m.ID, OrgID: m.OrgID, RepositoryID: m.RepoID, PrincipalID: m.PrincipalID, Url: m.URL, Host: MirrorHost(m.Host),
+		Username: m.Username, CredentialGranted: m.CredentialGranted, Visibility: MirrorVisibility(m.Visibility), OnDrift: MirrorOnDrift(m.OnDrift),
+		State: MirrorState(m.State), Sync: MirrorSync(m.Sync), Protection: MirrorProtection(m.Protection), Version: m.Version,
+		CreatedAt: m.CreatedAt.UTC(), UpdatedAt: m.UpdatedAt.UTC()}
+	for to, from := range map[**uuid.UUID]uuid.UUID{&out.SecretID: m.SecretID, &out.CreatedByID: m.CreatedBy, &out.UpdatedByID: m.UpdatedBy} {
+		if from != uuid.Nil {
+			*to = &from
+		}
+	}
+	for to, from := range map[**string]string{&out.SshHostKey: m.SSHHostKey, &out.CaCertificate: m.CACertificate, &out.SyncReason: m.SyncReason,
+		&out.ProtectionReason: m.ProtectionReason} {
+		if from != "" {
+			*to = &from
+		}
+	}
+	for to, from := range map[**time.Time]time.Time{&out.SyncedAt: m.SyncedAt, &out.CheckedAt: m.CheckedAt} {
+		if !from.IsZero() {
+			at := from.UTC()
+			*to = &at
+		}
+	}
+	return out
+}
+
+// mirrorTag is m's ETag: its version, quoted.
+func mirrorTag(m mirrors.Mirror) string {
+	return `"` + strconv.FormatInt(m.Version, 10) + `"`
+}
+
+// mirrorLocation is the URL of m, in the organization and the repository the path names.
+func mirrorLocation(orgSlug, repoSlug string, m mirrors.Mirror) string {
+	return BaseURL + "/orgs/" + url.PathEscape(orgSlug) + "/repos/" + url.PathEscape(repoSlug) + "/mirrors/" + m.ID.String()
+}
+
+// mirrorFail maps the mirrors' errors to problems, and leaves the rest to fail.
+func mirrorFail(err error, kind string) error {
+	switch {
+	case errors.Is(err, mirrors.ErrNotFound):
+		return refuse(http.StatusNotFound, kind+".not_found", "There is no such "+kind+", or you may not see it.")
+	case errors.Is(err, mirrors.ErrChanged):
+		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The mirror changed since you read it: read it again.")
+	case errors.Is(err, mirrors.ErrURLTaken):
+		return refuse(http.StatusConflict, "mirror.url_taken", "The repository already has a mirror on this remote.")
+	case errors.Is(err, mirrors.ErrTooMany):
+		return refuse(http.StatusConflict, "mirror.too_many", "A repository keeps at most "+strconv.Itoa(mirrors.MaxPerRepository)+" mirrors.")
+	}
+	return fail(err, kind)
+}
+
+// mirrorMatch is the version of a mirror that If-Match names, mirrors.AnyVersion for *, refusing with 428 a change
+// that names none.
+func mirrorMatch(header *IfMatchMirror) (int64, error) {
+	match, err := ifMatch(header)
+	switch {
+	case err != nil:
+		return 0, err
+	case match == 0:
+		return 0, refuse(http.StatusPreconditionRequired, "precondition.required", "Name the mirror's ETag in If-Match.")
+	case match == code.AnyVersion:
+		return mirrors.AnyVersion, nil
+	}
+	return match, nil
+}
+
+// ListMirrors lists the repository's mirrors, or 304 while the caller holds them, after waiting for them to change as
+// wait asks.
+func (a api) ListMirrors(ctx context.Context, req ListMirrorsRequestObject) (ListMirrorsResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	waits, err := listWait(req.Params.WaitSeconds, req.Params.IfNoneMatch)
+	if err != nil {
+		return nil, err
+	}
+	return readList(ctx, waits, func(ctx context.Context) ([]mirrors.Mirror, error) {
+		list, err := a.mirrors.List(ctx, v, repo.OrgID, repo.ID)
+		return list, mirrorFail(err, "repository")
+	}, func(ctx context.Context) (<-chan []mirrors.Mirror, error) {
+		lists, err := a.mirrors.FollowList(ctx, v, repo.OrgID, repo.ID)
+		return lists, mirrorFail(err, "repository")
+	}, func(list []mirrors.Mirror) (ListMirrorsResponseObject, bool, error) {
+		out := ListMirrors200JSONResponse{Body: MirrorList{Mirrors: nonNil(mapAll(list, mirror))}}
+		return listAnswer("mirrors", out.Body, req.Params.IfNoneMatch,
+			func(etag string) ListMirrorsResponseObject { out.Headers.ETag = etag; return out },
+			func(etag string) ListMirrorsResponseObject {
+				return ListMirrors304Response{Headers: ListMirrors304ResponseHeaders{ETag: etag}}
+			})
+	})
+}
+
+// CreateMirror adds a mirror to the repository.
+func (a api) CreateMirror(ctx context.Context, req CreateMirrorRequestObject) (CreateMirrorResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	in := mirrors.Input{URL: req.Body.Url, Username: orEmpty(req.Body.Username), SecretID: req.Body.SecretID,
+		SSHHostKey: orEmpty(req.Body.SshHostKey), CACertificate: orEmpty(req.Body.CaCertificate)}
+	if req.Body.Visibility != nil {
+		in.Visibility = mirrors.Visibility(*req.Body.Visibility)
+	}
+	if req.Body.OnDrift != nil {
+		in.OnDrift = mirrors.OnDrift(*req.Body.OnDrift)
+	}
+	m, err := a.mirrors.Create(ctx, v, repo.OrgID, repo.ID, in)
+	if err != nil {
+		return nil, mirrorFail(err, "repository")
+	}
+	return CreateMirror201JSONResponse{Body: mirror(m), Headers: CreateMirror201ResponseHeaders{ETag: mirrorTag(m), Location: mirrorLocation(req.Org, req.Repo, m)}}, nil
+}
+
+// GetMirror answers one of the repository's mirrors, or 304 while the caller holds its version.
+func (a api) GetMirror(ctx context.Context, req GetMirrorRequestObject) (GetMirrorResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	m, err := a.mirrors.Get(ctx, v, repo.OrgID, repo.ID, req.Id)
+	if err != nil {
+		return nil, mirrorFail(err, "mirror")
+	}
+	tag := mirrorTag(m)
+	if matches(req.Params.IfNoneMatch, tag) {
+		return GetMirror304Response{Headers: GetMirror304ResponseHeaders{ETag: tag}}, nil
+	}
+	return GetMirror200JSONResponse{Body: mirror(m), Headers: GetMirror200ResponseHeaders{ETag: tag}}, nil
+}
+
+// mirrorPatch is what a merge patch sets of a mirror.
+func mirrorPatch(body MirrorPatch) mirrors.Patch {
+	return mirrors.Patch{URL: body.Url, Username: body.Username, SecretID: body.SecretID, SSHHostKey: body.SshHostKey, CACertificate: body.CaCertificate,
+		Visibility: (*mirrors.Visibility)(body.Visibility), OnDrift: (*mirrors.OnDrift)(body.OnDrift), State: (*mirrors.State)(body.State)}
+}
+
+// ChangeMirror changes what the body sets of a mirror.
+func (a api) ChangeMirror(ctx context.Context, req ChangeMirrorRequestObject) (ChangeMirrorResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	match, err := mirrorMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	m, err := a.mirrors.Change(ctx, v, repo.OrgID, repo.ID, req.Id, match, mirrorPatch(*req.Body))
+	if err != nil {
+		return nil, mirrorFail(err, "mirror")
+	}
+	return ChangeMirror200JSONResponse{Body: mirror(m), Headers: ChangeMirror200ResponseHeaders{ETag: mirrorTag(m)}}, nil
+}
+
+// DeleteMirror deletes a mirror, its principal and the grants it holds.
+func (a api) DeleteMirror(ctx context.Context, req DeleteMirrorRequestObject) (DeleteMirrorResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	match, err := mirrorMatch(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.mirrors.Delete(ctx, v, repo.OrgID, repo.ID, req.Id, match); err != nil {
+		return nil, mirrorFail(err, "mirror")
+	}
+	return DeleteMirror204Response{}, nil
+}

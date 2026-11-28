@@ -1,0 +1,223 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/mirrors"
+)
+
+// MirrorStore keeps the repositories' mirrors (db/migrations/00080_mirrors.sql): mirrors.Store on PostgreSQL.
+type MirrorStore struct {
+	db *DB
+}
+
+// NewMirrorStore returns mirrors' store on pool's database.
+func NewMirrorStore(pool *pgxpool.Pool) *MirrorStore {
+	return &MirrorStore{db: newDB(pool)}
+}
+
+var _ mirrors.Store = (*MirrorStore)(nil)
+
+// transact runs fn in a transaction that acts for actor (transact), mapping a taken remote to mirrors.ErrURLTaken.
+func (s *MirrorStore) transact(ctx context.Context, scope Scope, what string, actor uuid.UUID, fn func(ctx context.Context, q *queries.Queries) error) error {
+	err := scope.Transact(ctx, what, actor, fn)
+	var conflict *ConflictError
+	if errors.As(err, &conflict) && conflict.Constraint == "mirrors_repo_id_url_key" {
+		return mirrors.ErrURLTaken
+	}
+	return err
+}
+
+// wrapMirror returns mirrors.ErrNotFound for a query that found no row, and err in what's context otherwise.
+func wrapMirror(what string, err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return mirrors.ErrNotFound
+	}
+	return fmt.Errorf("%s: %w", what, err)
+}
+
+// mirrorOf is the domain's view of a mirrors row, which every query reading one answers in the same columns.
+func mirrorOf(r queries.MirrorRow) mirrors.Mirror {
+	out := mirrors.Mirror{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, PrincipalID: r.PrincipalID, URL: r.Url, Host: mirrors.Host(r.Host),
+		Username: r.Username, SSHHostKey: derefString(r.SshHostKey), CACertificate: derefString(r.CaCertificate),
+		Visibility: mirrors.Visibility(r.Visibility), OnDrift: mirrors.OnDrift(r.OnDrift), State: mirrors.State(r.State),
+		Sync: mirrors.Sync(r.Sync), SyncReason: derefString(r.SyncReason), Protection: mirrors.Protection(r.Protection),
+		ProtectionReason: derefString(r.ProtectionReason), Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	for to, from := range map[*uuid.UUID]*uuid.UUID{&out.SecretID: r.SecretID, &out.CreatedBy: r.CreatedBy, &out.UpdatedBy: r.UpdatedBy} {
+		if from != nil {
+			*to = *from
+		}
+	}
+	for to, from := range map[*time.Time]*time.Time{&out.SyncedAt: r.SyncedAt, &out.CheckedAt: r.CheckedAt} {
+		if from != nil {
+			*to = *from
+		}
+	}
+	return out
+}
+
+// nullableString is s, or nil for the empty string.
+func nullableString(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// List lists the mirrors of the organization's repository, oldest first.
+func (s *MirrorStore) List(ctx context.Context, orgID, repoID uuid.UUID) ([]mirrors.Mirror, error) {
+	rows, err := s.db.In(orgID).Mirrors(ctx, orgID, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the mirrors: %w", err)
+	}
+	out := make([]mirrors.Mirror, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, mirrorOf(queries.MirrorRow(r)))
+	}
+	return out, nil
+}
+
+// Get finds a mirror.
+func (s *MirrorStore) Get(ctx context.Context, id uuid.UUID) (mirrors.Mirror, error) {
+	r, err := s.db.Of(Mirrors, id).Mirror(ctx, id)
+	if err != nil {
+		return mirrors.Mirror{}, wrapMirror("reading the mirror", err)
+	}
+	return mirrorOf(r), nil
+}
+
+// Credential finds a secret of the organization's.
+func (s *MirrorStore) Credential(ctx context.Context, orgID, secretID uuid.UUID) (mirrors.Credential, error) {
+	r, err := s.db.In(orgID).MirrorCredential(ctx, secretID, orgID)
+	if err != nil {
+		return mirrors.Credential{}, wrapMirror("reading the secret", err)
+	}
+	out := mirrors.Credential{ID: r.ID}
+	if r.RepoID != nil {
+		out.RepoID = *r.RepoID
+	}
+	return out, nil
+}
+
+// grantReader gives the mirror's principal Secret reader on its secret.
+func grantReader(ctx context.Context, q *queries.Queries, m mirrors.Mirror) error {
+	if _, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		PrincipalID: m.PrincipalID, RoleID: auth.RoleSecretReader, Scope: string(auth.ScopeSecret), ScopeID: &m.SecretID, Source: string(auth.SourceGrant),
+	}); err != nil {
+		return fmt.Errorf("granting the mirror its secret: %w", err)
+	}
+	return nil
+}
+
+// Create writes the mirror with its principal, once its repository holds fewer than it may, and records the event.
+func (s *MirrorStore) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool) (mirrors.Mirror, error) {
+	var out mirrors.Mirror
+	err := s.transact(ctx, s.db.In(m.OrgID), "creating the mirror", actor, func(ctx context.Context, q *queries.Queries) error {
+		if _, err := q.LockMirroredRepository(ctx, m.RepoID, m.OrgID); err != nil {
+			return wrapMirror("locking the repository", err)
+		}
+		mirrorCount, err := q.CountMirrors(ctx, m.RepoID)
+		if err != nil {
+			return fmt.Errorf("counting the repository's mirrors: %w", err)
+		}
+		if mirrorCount >= mirrors.MaxPerRepository {
+			return mirrors.ErrTooMany
+		}
+		r, err := q.InsertMirror(ctx, queries.InsertMirrorParams{ID: m.ID, OrgID: m.OrgID, RepoID: m.RepoID, PrincipalID: m.PrincipalID,
+			Url: m.URL, Username: m.Username, SecretID: m.SecretID, SshHostKey: nullableString(m.SSHHostKey),
+			CaCertificate: nullableString(m.CACertificate), Visibility: string(m.Visibility), OnDrift: string(m.OnDrift),
+			ActorID: actor, DisplayName: mirrors.Name(m.URL)})
+		if err != nil {
+			return wrapMirror("inserting the mirror", err)
+		}
+		out = mirrorOf(queries.MirrorRow(r))
+		if granted {
+			if err := grantReader(ctx, q, m); err != nil {
+				return err
+			}
+		}
+		return orgEvent(ctx, q, &m.OrgID, actor, "mirror.created", m.ID, map[string]any{"repo": m.RepoID, "url": m.URL, "secret": m.SecretID,
+			"visibility": m.Visibility, "granted": granted})
+	})
+	return out, err
+}
+
+// currentMirror locks the mirror and checks it is at version (any with AnyVersion).
+func currentMirror(ctx context.Context, q *queries.Queries, id uuid.UUID, version int64) (mirrors.Mirror, error) {
+	r, err := q.MirrorForUpdate(ctx, id)
+	if err != nil {
+		return mirrors.Mirror{}, wrapMirror("locking the mirror", err)
+	}
+	if version != mirrors.AnyVersion && r.Version != version {
+		return mirrors.Mirror{}, mirrors.ErrChanged
+	}
+	return mirrorOf(queries.MirrorRow(r)), nil
+}
+
+// Change writes what m sets of the mirror, if it is still at version, and with a new aim takes its principal's grants
+// and, with GrantMade, grants it its secret.
+func (s *MirrorStore) Change(ctx context.Context, actor uuid.UUID, version int64, m mirrors.Mirror, grant mirrors.Grant) (mirrors.Mirror, error) {
+	var out mirrors.Mirror
+	err := s.transact(ctx, s.db.Of(Mirrors, m.ID), "changing the mirror", actor, func(ctx context.Context, q *queries.Queries) error {
+		before, err := currentMirror(ctx, q, m.ID, version)
+		if err != nil {
+			return err
+		}
+		r, err := q.ChangeMirror(ctx, queries.ChangeMirrorParams{ID: m.ID, Url: m.URL, Username: m.Username, SecretID: nullable(m.SecretID),
+			SshHostKey: nullableString(m.SSHHostKey), CaCertificate: nullableString(m.CACertificate), Visibility: string(m.Visibility),
+			OnDrift: string(m.OnDrift), State: string(m.State), Stale: grant != mirrors.GrantKept, ActorID: actor})
+		if err != nil {
+			return wrapMirror("updating the mirror", err)
+		}
+		out = mirrorOf(queries.MirrorRow(r))
+		if err := aim(ctx, q, before, out, grant); err != nil {
+			return err
+		}
+		return orgEvent(ctx, q, &before.OrgID, actor, "mirror.changed", m.ID, map[string]any{"repo": before.RepoID, "url": m.URL,
+			"secret": nullable(m.SecretID), "visibility": m.Visibility, "state": m.State, "onDrift": m.OnDrift, "granted": grant == mirrors.GrantMade})
+	})
+	return out, err
+}
+
+// aim names the principal of a mirror whose remote changed after it, and with a grant other than GrantKept takes the
+// principal's grants on secrets, then with GrantMade grants it its secret.
+func aim(ctx context.Context, q *queries.Queries, before, after mirrors.Mirror, grant mirrors.Grant) error {
+	if before.URL != after.URL {
+		if err := q.NameMirrorPrincipal(ctx, mirrors.Name(after.URL), after.PrincipalID); err != nil {
+			return fmt.Errorf("naming the mirror's principal: %w", err)
+		}
+	}
+	if grant == mirrors.GrantKept {
+		return nil
+	}
+	if _, err := q.DeleteMirrorGrants(ctx, after.PrincipalID); err != nil {
+		return fmt.Errorf("taking the mirror's grants: %w", err)
+	}
+	if grant == mirrors.GrantMade {
+		return grantReader(ctx, q, after)
+	}
+	return nil
+}
+
+// Delete deletes the mirror, and with it its principal and the grants it holds, if it is still at version.
+func (s *MirrorStore) Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error {
+	return s.transact(ctx, s.db.Of(Mirrors, id), "deleting the mirror", actor, func(ctx context.Context, q *queries.Queries) error {
+		before, err := currentMirror(ctx, q, id, version)
+		if err != nil {
+			return err
+		}
+		if err := q.DeleteMirror(ctx, id); err != nil {
+			return fmt.Errorf("deleting the mirror: %w", err)
+		}
+		return orgEvent(ctx, q, &before.OrgID, actor, "mirror.deleted", id, map[string]any{"repo": before.RepoID, "url": before.URL})
+	})
+}

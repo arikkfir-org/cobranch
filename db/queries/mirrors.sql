@@ -1,0 +1,79 @@
+-- name: Mirrors :many
+SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+FROM mirrors WHERE org_id = @org_id AND repo_id = @repo_id ORDER BY created_at, id;
+
+-- name: Mirror :one
+SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+FROM mirrors WHERE id = $1;
+
+-- MirrorForUpdate locks a mirror to the end of the transaction.
+-- name: MirrorForUpdate :one
+SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+FROM mirrors WHERE id = $1 FOR UPDATE;
+
+-- LockMirroredRepository locks the organization's repository to the end of the transaction, so two mirrors added at
+-- once are counted one after the other: no row when the repository isn't the organization's.
+-- name: LockMirroredRepository :one
+SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id FOR NO KEY UPDATE;
+
+-- name: CountMirrors :one
+SELECT count(*) FROM mirrors WHERE repo_id = @repo_id;
+
+-- MirrorCredential finds the secret a mirror of the organization's may name as its credential, with the repository
+-- whose settings hold it, NULL for the organization's own.
+-- name: MirrorCredential :one
+SELECT id, repo_id FROM secrets WHERE id = @id AND org_id = @org_id;
+
+-- InsertMirror makes a mirror a principal of its organization, named after its remote, and due its first sync at once.
+-- name: InsertMirror :one
+WITH principal AS (
+    INSERT INTO principals (id, kind, display_name, created_at, org_id, created_by)
+    VALUES (@principal_id, 'mirror', @display_name, now(), @org_id, @actor_id::uuid)
+)
+INSERT INTO mirrors (id, org_id, repo_id, principal_id, url, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift,
+    due_at, created_by, updated_by)
+VALUES (@id, @org_id, @repo_id, @principal_id, @url, @username, @secret_id::uuid, sqlc.narg(ssh_host_key), sqlc.narg(ca_certificate),
+    @visibility, @on_drift, now(), @actor_id::uuid, @actor_id::uuid)
+RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;
+
+-- ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
+-- what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
+-- name: ChangeMirror :one
+UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secret_id)::uuid, ssh_host_key = sqlc.narg(ssh_host_key),
+    ca_certificate = sqlc.narg(ca_certificate), visibility = @visibility, on_drift = @on_drift, state = @state,
+    synced_generation = CASE WHEN @stale::bool THEN 0 ELSE synced_generation END,
+    due_at = CASE WHEN @state::text = 'paused' THEN NULL
+                  WHEN @stale::bool OR (state = 'paused' AND wanted_generation > synced_generation) THEN now()
+                  ELSE due_at END,
+    sync = CASE WHEN @stale::bool THEN 'pending' ELSE sync END,
+    sync_reason = CASE WHEN @stale::bool THEN NULL ELSE sync_reason END,
+    updated_by = @actor_id::uuid, updated_at = now()
+WHERE id = @id
+RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;
+
+-- NameMirrorPrincipal names a mirror's principal after its remote.
+-- name: NameMirrorPrincipal :exec
+UPDATE principals SET display_name = @display_name WHERE id = @id AND kind = 'mirror';
+
+-- DeleteMirror deletes a mirror; trigger delete_principal takes its principal and the grants it holds.
+-- name: DeleteMirror :exec
+DELETE FROM mirrors WHERE id = $1;
+
+-- DeleteMirrorGrants takes every role a mirror's principal holds on secrets: a mirror aimed elsewhere keeps no
+-- credential until someone who may grants it one again.
+-- name: DeleteMirrorGrants :execrows
+DELETE FROM grants WHERE principal_id = @principal_id AND scope = 'secret';
+
+-- WantMirrors marks the repository's mirrors behind it, as its refs move: each wants one generation more, and an
+-- active one is due two seconds on at the latest, so a burst of pushes is one sync.
+-- name: WantMirrors :exec
+UPDATE mirrors SET wanted_generation = wanted_generation + 1,
+    due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
+    sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
+    sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
+WHERE repo_id = @repo_id;

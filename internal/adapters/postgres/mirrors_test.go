@@ -1,0 +1,315 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
+)
+
+// mirrorFixture is Acme's secretFixture with a MirrorStore and Git hosting's, and two secrets: token, the
+// organization's, and key, website's.
+type mirrorFixture struct {
+	*secretFixture
+	store      *MirrorStore
+	g          *GitStore
+	token, key uuid.UUID
+}
+
+func newMirrorFixture(t *testing.T) *mirrorFixture {
+	t.Helper()
+	f := &mirrorFixture{secretFixture: newSecretFixture(t)}
+	f.store, f.g = NewMirrorStore(f.pool), NewGitStore(f.pool)
+	f.token, f.key = f.create(t, uuid.Nil, "token", "sealed-token").ID, f.create(t, f.website.ID, "key", "sealed-key").ID
+	return f
+}
+
+// mirror is a mirror of website's on remote url, with token for its credential.
+func (f *mirrorFixture) mirror(url string) mirrors.Mirror {
+	return mirrors.Mirror{ID: uuid.New(), OrgID: f.acme.ID, RepoID: f.website.ID, PrincipalID: uuid.New(), URL: url, Host: mirrors.HostGit,
+		Username: "git", SecretID: f.token, Visibility: mirrors.VisibilityPrivate, OnDrift: mirrors.OnDriftRepair, State: mirrors.StateActive}
+}
+
+// add creates a mirror of website's on url, its principal granted its secret or not.
+func (f *mirrorFixture) add(t *testing.T, url string, granted bool) mirrors.Mirror {
+	t.Helper()
+	m, err := f.store.Create(context.Background(), f.olivia, f.mirror(url), granted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// queue is what the pushes and the mirror worker keep of a mirror, which the API doesn't show.
+type queue struct {
+	wanted, synced int64
+	due            *time.Time
+}
+
+func (f *mirrorFixture) queue(t *testing.T, id uuid.UUID) queue {
+	t.Helper()
+	var q queue
+	if err := f.pool.QueryRow(context.Background(), "SELECT wanted_generation, synced_generation, due_at FROM mirrors WHERE id = $1", id).
+		Scan(&q.wanted, &q.synced, &q.due); err != nil {
+		t.Fatal(err)
+	}
+	return q
+}
+
+// principal is the kind and the name of the principal with id.
+func (f *mirrorFixture) principal(t *testing.T, id uuid.UUID) (kind, name string) {
+	t.Helper()
+	if err := f.pool.QueryRow(context.Background(), "SELECT kind, display_name FROM principals WHERE id = $1", id).Scan(&kind, &name); err != nil {
+		t.Fatal(err)
+	}
+	return kind, name
+}
+
+func TestMirrorStoreCreate(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	granted, waiting := f.add(t, "https://git.example.com/acme/website.git", true), f.add(t, "ssh://git.example.com/acme/website.git", false)
+	if granted.Version != 1 || granted.CreatedBy != f.olivia || granted.Sync != mirrors.SyncPending || granted.Protection != mirrors.ProtectionUnverified ||
+		granted.State != mirrors.StateActive || granted.SecretID != f.token || granted.Host != mirrors.HostGit {
+		t.Errorf("created %+v", granted)
+	}
+	if q := f.queue(t, granted.ID); q.wanted != 1 || q.synced != 0 || q.due == nil {
+		t.Errorf("a new mirror's queue = %+v, want it due its first sync", q)
+	}
+	f.assertHolds(t, "created", []holding{
+		{name: "the granted mirror on its secret", principal: granted.PrincipalID, secret: f.token, want: []string{"secrets.read"}},
+		{name: "the granted mirror on another", principal: granted.PrincipalID, secret: f.key},
+		{name: "the waiting mirror", principal: waiting.PrincipalID, secret: f.token},
+	})
+	if kind, name := f.principal(t, granted.PrincipalID); kind != string(auth.KindMirror) || name != "git.example.com/acme/website.git" {
+		t.Errorf("the mirror's principal is a %s named %q", kind, name)
+	}
+	other := f.mirror("https://elsewhere.example.com/x.git")
+	other.OrgID = uuid.New()
+	tests := []struct {
+		name   string
+		mirror mirrors.Mirror
+		want   error
+	}{
+		{name: "a taken remote", mirror: f.mirror("https://git.example.com/acme/website.git"), want: mirrors.ErrURLTaken},
+		{name: "another organization's repository", mirror: other, want: mirrors.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := f.store.Create(ctx, f.olivia, tt.mirror, false); !errors.Is(err, tt.want) {
+				t.Errorf("Create() = %v, want %v", err, tt.want)
+			}
+		})
+	}
+	list, err := f.store.List(ctx, f.acme.ID, f.website.ID)
+	if err != nil || len(list) != 2 || list[0].ID != granted.ID || list[1].ID != waiting.ID {
+		t.Errorf("List() = %+v, %v", list, err)
+	}
+	if list, err := f.store.List(ctx, f.acme.ID, f.secret.ID); err != nil || len(list) != 0 {
+		t.Errorf("another repository's List() = %+v, %v", list, err)
+	}
+	for i := len(list); i < mirrors.MaxPerRepository; i++ {
+		f.add(t, fmt.Sprintf("https://git.example.com/acme/copy-%d.git", i), false)
+	}
+	if _, err := f.store.Create(ctx, f.olivia, f.mirror("https://git.example.com/acme/one-too-many.git"), false); !errors.Is(err, mirrors.ErrTooMany) {
+		t.Errorf("Create() past the limit = %v, want %v", err, mirrors.ErrTooMany)
+	}
+}
+
+func TestMirrorStoreCredential(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	tests := []struct {
+		name     string
+		org, id  uuid.UUID
+		wantRepo uuid.UUID
+		wantErr  error
+	}{
+		{name: "the organization's", org: f.acme.ID, id: f.token},
+		{name: "a repository's", org: f.acme.ID, id: f.key, wantRepo: f.website.ID},
+		{name: "none", org: f.acme.ID, id: uuid.New(), wantErr: mirrors.ErrNotFound},
+		{name: "another organization's", org: uuid.New(), id: f.token, wantErr: mirrors.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := f.store.Credential(context.Background(), tt.org, tt.id)
+			if !errors.Is(err, tt.wantErr) || got.RepoID != tt.wantRepo {
+				t.Errorf("Credential() = %+v, %v, want repository %s, %v", got, err, tt.wantRepo, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestMirrorStoreChange changes one mirror step by step: each step starts from what the one before left.
+func TestMirrorStoreChange(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET synced_generation = wanted_generation, due_at = NULL, sync = 'in_sync' WHERE id = $1", m.ID); err != nil {
+		t.Fatal(err)
+	}
+	version := m.Version + 1
+	if _, err := f.store.Change(ctx, f.olivia, m.Version, m, mirrors.GrantKept); !errors.Is(err, mirrors.ErrChanged) {
+		t.Errorf("Change() from an old version = %v, want %v", err, mirrors.ErrChanged)
+	}
+	steps := []struct {
+		name      string
+		set       func(*mirrors.Mirror)
+		grant     mirrors.Grant
+		wantSync  mirrors.Sync
+		wantDue   bool
+		wantHolds map[uuid.UUID][]string
+	}{
+		{name: "what it does on drift", set: func(m *mirrors.Mirror) { m.OnDrift = mirrors.OnDriftPause }, grant: mirrors.GrantKept,
+			wantSync: mirrors.SyncInSync, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
+		{name: "paused", set: func(m *mirrors.Mirror) { m.State = mirrors.StatePaused }, grant: mirrors.GrantKept,
+			wantSync: mirrors.SyncInSync, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
+		{name: "resumed in sync", set: func(m *mirrors.Mirror) { m.State = mirrors.StateActive }, grant: mirrors.GrantKept,
+			wantSync: mirrors.SyncInSync, wantHolds: map[uuid.UUID][]string{f.token: {"secrets.read"}}},
+		{name: "aimed at another secret by one who grants it", set: func(m *mirrors.Mirror) { m.SecretID = f.key }, grant: mirrors.GrantMade,
+			wantSync: mirrors.SyncPending, wantDue: true, wantHolds: map[uuid.UUID][]string{f.token: nil, f.key: {"secrets.read"}}},
+		{name: "aimed at another remote by one who doesn't", set: func(m *mirrors.Mirror) { m.URL = "https://elsewhere.example.com/website.git" },
+			grant: mirrors.GrantRevoked, wantSync: mirrors.SyncPending, wantDue: true, wantHolds: map[uuid.UUID][]string{f.token: nil, f.key: nil}},
+	}
+	for _, step := range steps {
+		step.set(&m)
+		got, err := f.store.Change(ctx, f.max, version, m, step.grant)
+		if err != nil {
+			t.Fatalf("%s: Change() = %v", step.name, err)
+		}
+		if got.URL != m.URL || got.OnDrift != m.OnDrift || got.State != m.State || got.SecretID != m.SecretID || got.UpdatedBy != f.max ||
+			got.Version != version+1 || got.Sync != step.wantSync {
+			t.Errorf("%s: Change() = %+v", step.name, got)
+		}
+		if q := f.queue(t, m.ID); (q.due != nil) != step.wantDue || (step.grant != mirrors.GrantKept && q.synced != 0) {
+			t.Errorf("%s: queue = %+v, want due %v", step.name, q, step.wantDue)
+		}
+		for secret, want := range step.wantHolds {
+			f.assertHolds(t, step.name, []holding{{name: "the mirror", principal: m.PrincipalID, secret: secret, want: want}})
+		}
+		version = got.Version
+		if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET due_at = NULL WHERE id = $1", m.ID); err != nil {
+			t.Fatal(err)
+		}
+		version++
+	}
+	if _, name := f.principal(t, m.PrincipalID); name != "elsewhere.example.com/website.git" {
+		t.Errorf("the principal of a mirror aimed elsewhere is named %q", name)
+	}
+}
+
+// TestMirrorStoreChangeRefused changes a mirror to a remote its repository mirrors to already, and one that isn't there.
+func TestMirrorStoreChangeRefused(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://elsewhere.example.com/website.git", true)
+	taken := f.add(t, "https://git.example.com/acme/website.git", false)
+	taken.URL = m.URL
+	if _, err := f.store.Change(ctx, f.olivia, taken.Version, taken, mirrors.GrantRevoked); !errors.Is(err, mirrors.ErrURLTaken) {
+		t.Errorf("Change() to a taken remote = %v, want %v", err, mirrors.ErrURLTaken)
+	}
+	gone := f.mirror("https://git.example.com/gone.git")
+	if _, err := f.store.Change(ctx, f.olivia, mirrors.AnyVersion, gone, mirrors.GrantKept); !errors.Is(err, mirrors.ErrNotFound) {
+		t.Errorf("Change() of none = %v, want %v", err, mirrors.ErrNotFound)
+	}
+}
+
+// TestMirrorStoreWanted records pushes into a mirrored repository: each marks its mirrors behind, an active one due
+// within two seconds and a paused one due nothing, which its resumption then makes due.
+func TestMirrorStoreWanted(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	active, paused := f.add(t, "https://git.example.com/acme/website.git", true), f.add(t, "https://git.example.com/acme/paused.git", true)
+	paused.State = mirrors.StatePaused
+	paused, err := f.store.Change(ctx, f.olivia, paused.Version, paused, mirrors.GrantKept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET synced_generation = wanted_generation, due_at = NULL, sync = 'in_sync' WHERE repo_id = $1", f.website.ID); err != nil {
+		t.Fatal(err)
+	}
+	pushes := []git.Push{
+		pushOf(f.website.ID, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, person("Olivia", "olivia@example.com"))),
+		pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/tags/v1", Old: git.ZeroSHA, New: shaA}}),
+		pushOf(f.secret.ID, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaB}}, commit(shaB, person("Olivia", "olivia@example.com"))),
+	}
+	for _, push := range pushes {
+		if err := f.g.Record(ctx, push); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q := f.queue(t, active.ID); q.wanted != 3 || q.synced != 1 || q.due == nil || time.Until(*q.due) > 2*time.Second {
+		t.Errorf("an active mirror after two pushes: %+v, want generation 3 wanted and a sync due within two seconds", q)
+	}
+	if q := f.queue(t, paused.ID); q.wanted != 3 || q.due != nil {
+		t.Errorf("a paused mirror after two pushes: %+v, want generation 3 wanted and no sync due", q)
+	}
+	got, err := f.store.Get(ctx, active.ID)
+	if err != nil || got.Sync != mirrors.SyncPending {
+		t.Errorf("an active mirror after two pushes: sync %q, %v, want pending", got.Sync, err)
+	}
+	paused, err = f.store.Get(ctx, paused.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paused.State = mirrors.StateActive
+	if _, err := f.store.Change(ctx, f.olivia, paused.Version, paused, mirrors.GrantKept); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.queue(t, paused.ID); q.due == nil {
+		t.Errorf("a mirror resumed behind its repository: %+v, want a sync due", q)
+	}
+}
+
+func TestMirrorStoreDelete(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m, kept := f.add(t, "https://git.example.com/acme/website.git", true), f.add(t, "https://git.example.com/acme/kept.git", true)
+	if err := f.store.Delete(ctx, f.olivia, m.ID, m.Version+1); !errors.Is(err, mirrors.ErrChanged) {
+		t.Errorf("Delete() from another version = %v, want %v", err, mirrors.ErrChanged)
+	}
+	if err := f.store.Delete(ctx, f.olivia, m.ID, m.Version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Get(ctx, m.ID); !errors.Is(err, mirrors.ErrNotFound) {
+		t.Errorf("Get() of a deleted mirror = %v, want %v", err, mirrors.ErrNotFound)
+	}
+	if err := f.store.Delete(ctx, f.olivia, m.ID, mirrors.AnyVersion); !errors.Is(err, mirrors.ErrNotFound) {
+		t.Errorf("Delete() of a deleted mirror = %v, want %v", err, mirrors.ErrNotFound)
+	}
+	var principalCount, grantCount int
+	if err := f.pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM principals WHERE id = $1), (SELECT count(*) FROM grants WHERE principal_id = $1)", m.PrincipalID).
+		Scan(&principalCount, &grantCount); err != nil || principalCount != 0 || grantCount != 0 {
+		t.Errorf("a deleted mirror leaves %d principals and %d grants, %v, want none", principalCount, grantCount, err)
+	}
+	f.assertHolds(t, "another deleted", []holding{{name: "the kept mirror", principal: kept.PrincipalID, secret: f.token, want: []string{"secrets.read"}}})
+	var kinds []string
+	rows, err := f.pool.Query(ctx, "SELECT kind FROM events WHERE subject_id = $1 ORDER BY seq", m.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind string
+		if err := rows.Scan(&kind); err != nil {
+			t.Fatal(err)
+		}
+		kinds = append(kinds, kind)
+	}
+	if want := []string{"mirror.created", "mirror.deleted"}; !slices.Equal(kinds, want) {
+		t.Errorf("the mirror's events = %v, want %v", kinds, want)
+	}
+}
