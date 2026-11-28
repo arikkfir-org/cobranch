@@ -20,14 +20,14 @@ async function showQuotas(org, main) {
   const month = new Date(report.since).toLocaleDateString(undefined, { month: "long", timeZone: report.zone });
   const spentMicros = report.agents.reduce((sum, a) => sum + micros(a.spent), 0);
   const tasks = report.agents.reduce((sum, a) => sum + a.tasks, 0);
-  const failedOnCap = report.agents.reduce((sum, a) => sum + a.failedOnCap, 0);
+  const failedOnCapCount = report.agents.reduce((sum, a) => sum + a.failedOnCap, 0);
   const active = report.agents.reduce((sum, a) => sum + a.active, 0);
   const top = report.agents.filter((a) => a.costliest).sort((x, y) => micros(y.costliest.spent) - micros(x.costliest.spent))[0];
   const highest = top ? micros(top.costliest.spent) : 0;
   main.replaceChildren(
     h("div", { class: "quotas-stats" },
       stat("Spent this month", usd(spentMicros), month + ", so far · " + plural(report.agents.length, "agent")),
-      stat("Tasks", String(tasks), (tasks - failedOnCap - active) + " finished · " + failedOnCap + " failed on their cap · " + active + " active"),
+      stat("Tasks", String(tasks), (tasks - failedOnCapCount - active) + " finished · " + failedOnCapCount + " failed on their cap · " + active + " active"),
       top ? stat("Highest task", usd(highest), [top.cap ? "of a $" + top.cap + " cap" : "uncapped", "#" + top.costliest.number + " " + top.costliest.title].join(" · "))
         : stat("Highest task", "None yet", "No task you see spent anything this month."),
       stat("Monthly limit", "None", "A task stops only at its agent's cap.")),

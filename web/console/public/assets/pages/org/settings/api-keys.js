@@ -58,24 +58,24 @@ async function showApiKeys(org, main, can, actions, newKey = null, failureMessag
     const hint = (working.at(-1) || k.secrets.at(-1) || {}).hint;
     const revokedAt = newest(k, (s) => s.revokedAt);
     const usedAt = newest(k, (s) => s.lastUsedAt);
-    const goneCount = !working.length;
-    return h("tr", { class: goneCount ? "row-muted" : "", "data-filter": k.name.toLowerCase() },
+    const keyGone = !working.length;
+    return h("tr", { class: keyGone ? "row-muted" : "", "data-filter": k.name.toLowerCase() },
       h("td", { class: "cell-two-lines" }, h("span", {}, k.name), hint ? h("code", {}, "cbk_…" + hint) : null),
-      h("td", {}, goneCount ? h("span", { class: "tag" }, revokedAt ? "Revoked" : "Expired")
+      h("td", {}, keyGone ? h("span", { class: "tag" }, revokedAt ? "Revoked" : "Expired")
         : grants ? rolesMenu(k.roles, "The roles " + k.name + " holds", (grantedRoles, revokedRoles) =>
           saveRoles(changeRoles(grantedRoles, revokedRoles, (r) => api("POST", path + "/" + k.id + "/roles", { roleId: r.id }), (r) => api("DELETE", path + "/" + k.id + "/roles/" + r.id))), true)
           : k.roles.length ? k.roles.map((r) => h("span", { class: "tag tone-info" }, r.name)) : h("span", { class: "cell-muted" }, "No role")),
       h("td", { class: "cell-muted" }, when(k.createdAt)),
-      h("td", { class: "cell-muted" }, goneCount ? (revokedAt ? "revoked " + ago(revokedAt) : "expired " + ago(newest(k, (s) => s.expiresAt))) : usedAt ? ago(usedAt) : "never"),
-      h("td", { class: "cell-actions" }, !manage ? null : goneCount
+      h("td", { class: "cell-muted" }, keyGone ? (revokedAt ? "revoked " + ago(revokedAt) : "expired " + ago(newest(k, (s) => s.expiresAt))) : usedAt ? ago(usedAt) : "never"),
+      h("td", { class: "cell-actions" }, !manage ? null : keyGone
         ? ghost("Delete", () => openDialog({ title: "Delete " + k.name + "?", action: "Delete", danger: true, body: h("p", {}, "No secret of it works any more; deleting it takes it off this list for good."),
           submit: () => api("DELETE", path + "/" + k.id).then(() => refresh()) }))
         : [ghost("Rotate", () => rotate(path + "/" + k.id, k, refresh), { disabled: working.length >= 2, title: working.length >= 2 ? "Two secrets already work; revoke the old one first." : "A new secret beside the one that works" }),
           ghost("Revoke", () => revoke(path + "/" + k.id, k, working[0], working.length, refresh))]));
   };
   const rows = keys.map(row);
-  const gone = keys.filter((k) => !k.secrets.some(live)).length;
-  const count = plural(keys.length, "key") + (gone ? " · " + gone + " revoked" : "");
+  const goneCount = keys.filter((k) => !k.secrets.some(live)).length;
+  const count = plural(keys.length, "key") + (goneCount ? " · " + goneCount + " revoked" : "");
   const countLabel = h("span", { class: "filters-count" }, count);
   const none = h("p", { class: "cell-muted", hidden: true }, "No key matches.");
   const table = h("table", { class: "table" }, h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Role"), h("th", {}, "Created"), h("th", {}, "Last used"), h("th", { "aria-label": "Actions" }))),
