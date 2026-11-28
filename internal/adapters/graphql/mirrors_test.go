@@ -71,6 +71,14 @@ func TestMirrorsAdd(t *testing.T) {
 			}
 			return mirroring("createMirror", overHTTPS, ` { id }`)(f)
 		}, wantCode: conflict, wantReason: "mirror.too_many"},
+		{name: "add one while the installation forbids mirrors", viewer: olivia, document: func(f *orgFixture) string {
+			f.mirrorStore.Allowed = mirrors.Policy{Forbidden: true}
+			return mirroring("createMirror", overHTTPS, ` { id }`)(f)
+		}, wantCode: forbidden, wantReason: "mirror.forbidden"},
+		{name: "add one on a host the installation doesn't allow", viewer: olivia, document: func(f *orgFixture) string {
+			f.mirrorStore.Allowed = mirrors.Policy{Hosts: []string{"git.example.com"}}
+			return mirroring("createMirror", `, input: {url: "https://code.example.com/w.git", `+secret+`}`, ` { id }`)(f)
+		}, wantCode: badUserInput, wantReason: "mirror.host_refused"},
 	})
 }
 

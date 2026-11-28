@@ -122,8 +122,21 @@ func grantReader(ctx context.Context, q *queries.Queries, m mirrors.Mirror) erro
 	return nil
 }
 
+// Policy reads what the installation allows of mirrors, from its settings.
+func (s *MirrorStore) Policy(ctx context.Context) (mirrors.Policy, error) {
+	row, err := s.db.Everywhere(installation).MirrorPolicy(ctx)
+	if err != nil {
+		return mirrors.Policy{}, wrap("reading what the installation allows of mirrors", err)
+	}
+	policy := mirrors.Policy{Forbidden: row.Mirrors == "forbidden", Hosts: row.MirrorHosts}
+	if row.MirrorsPerRepository != nil {
+		policy.MaxPerRepository = int(*row.MirrorsPerRepository)
+	}
+	return policy, nil
+}
+
 // Create writes the mirror with its principal, once its repository holds fewer than it may, and records the event.
-func (s *MirrorStore) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool) (mirrors.Mirror, error) {
+func (s *MirrorStore) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool, limit int) (mirrors.Mirror, error) {
 	var out mirrors.Mirror
 	err := s.transact(ctx, s.db.In(m.OrgID), "creating the mirror", actor, func(ctx context.Context, q *queries.Queries) error {
 		if _, err := q.LockMirroredRepository(ctx, m.RepoID, m.OrgID); err != nil {
@@ -133,7 +146,7 @@ func (s *MirrorStore) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mir
 		if err != nil {
 			return fmt.Errorf("counting the repository's mirrors: %w", err)
 		}
-		if mirrorCount >= mirrors.MaxPerRepository {
+		if mirrorCount >= int64(limit) {
 			return mirrors.ErrTooMany
 		}
 		r, err := q.InsertMirror(ctx, queries.InsertMirrorParams{ID: m.ID, OrgID: m.OrgID, RepoID: m.RepoID, PrincipalID: m.PrincipalID,

@@ -136,6 +136,7 @@ UPDATE mirrors SET lease_until = now() + make_interval(secs => $1::float8), sync
 WHERE id = (
     SELECT m.id FROM mirrors m
     WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+        AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
@@ -179,7 +180,7 @@ type ClaimMirrorRow struct {
 
 // ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
 // answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
-// claiming are skipped.
+// claiming are skipped, and so is every mirror while the installation forbids mirrors.
 func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
 	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
 	var i ClaimMirrorRow
@@ -645,6 +646,25 @@ func (q *Queries) MirrorPlan(ctx context.Context, id uuid.UUID) (MirrorPlanRow, 
 	row := q.db.QueryRow(ctx, mirrorPlan, id)
 	var i MirrorPlanRow
 	err := row.Scan(&i.Plan, &i.PlanID, &i.CheckedAt)
+	return i, err
+}
+
+const mirrorPolicy = `-- name: MirrorPolicy :one
+SELECT mirrors, mirror_hosts, mirrors_per_repository FROM installation_settings
+`
+
+type MirrorPolicyRow struct {
+	Mirrors              string
+	MirrorHosts          []string
+	MirrorsPerRepository *int64
+}
+
+// MirrorPolicy reads what the installation allows of mirrors: whether it allows them, the hosts their remotes may be on,
+// none for any, and the most a repository keeps, NULL for the default.
+func (q *Queries) MirrorPolicy(ctx context.Context) (MirrorPolicyRow, error) {
+	row := q.db.QueryRow(ctx, mirrorPolicy)
+	var i MirrorPolicyRow
+	err := row.Scan(&i.Mirrors, &i.MirrorHosts, &i.MirrorsPerRepository)
 	return i, err
 }
 

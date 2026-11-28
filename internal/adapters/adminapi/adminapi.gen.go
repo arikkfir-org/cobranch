@@ -18,6 +18,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for MirrorsPolicy.
+const (
+	MirrorsAllowed   MirrorsPolicy = "allowed"
+	MirrorsForbidden MirrorsPolicy = "forbidden"
+)
+
+// Valid indicates whether the value is a known member of the MirrorsPolicy enum.
+func (e MirrorsPolicy) Valid() bool {
+	switch e {
+	case MirrorsAllowed:
+		return true
+	case MirrorsForbidden:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NewProviderPreset.
 const (
 	NewProviderPresetGoogle NewProviderPreset = "google"
@@ -130,6 +148,24 @@ type Entry struct {
 	Slug string `json:"slug"`
 }
 
+// GitHubApp The installation's GitHub App, which people install on the repositories they mirror to; absent while the installation has none. Its private key is never shown.
+type GitHubApp struct {
+	// Id The App ID GitHub shows on the App's settings page.
+	Id int64 `json:"id"`
+
+	// Slug The App's name in its public link, github.com/apps/<slug>.
+	Slug string `json:"slug"`
+}
+
+// GitHubAppChange The installation's GitHub App to set. Its private key is sealed with the installation's secrets key and never read back; leave it out to keep the key of the App already set, when the ID still names it.
+type GitHubAppChange struct {
+	Id int64 `json:"id"`
+
+	// PrivateKey The whole .pem file GitHub generated for the App, one RSA private key.
+	PrivateKey *string `json:"privateKey,omitempty"`
+	Slug       string  `json:"slug"`
+}
+
 // Me The signed-in user, with what they hold at the installation.
 type Me struct {
 	DisplayName string             `json:"displayName"`
@@ -139,6 +175,9 @@ type Me struct {
 	// Permissions The permissions the user holds at the installation, such as installation.manage.
 	Permissions []string `json:"permissions"`
 }
+
+// MirrorsPolicy Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
+type MirrorsPolicy string
 
 // NewProvider An identity provider to add, at an issuer or a preset, one of the two.
 type NewProvider struct {
@@ -287,13 +326,25 @@ type ProviderChange struct {
 // ProviderChangePreset defines model for ProviderChange.Preset.
 type ProviderChangePreset string
 
-// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization).
+// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization; mirrors allowed on any host, 5 a repository; no GitHub App).
 type Settings struct {
 	// GitDataPerOrganization The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
 	GitDataPerOrganization int64 `json:"gitDataPerOrganization"`
 
+	// GithubApp The installation's GitHub App, which people install on the repositories they mirror to; absent while the installation has none. Its private key is never shown.
+	GithubApp *GitHubApp `json:"githubApp,omitempty"`
+
 	// Locked The settings the chart's values set, which only they change.
 	Locked []SettingsLocked `json:"locked"`
+
+	// MirrorHosts The hosts a mirror's remote may be on, lowercase and without a port; empty for any.
+	MirrorHosts []string `json:"mirrorHosts"`
+
+	// Mirrors Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
+	Mirrors MirrorsPolicy `json:"mirrors"`
+
+	// MirrorsPerRepository The most mirrors a repository keeps.
+	MirrorsPerRepository int64 `json:"mirrorsPerRepository"`
 
 	// OrganizationsPerUser The most organizations a user creates for themselves; 0 caps nothing.
 	OrganizationsPerUser int64 `json:"organizationsPerUser"`
@@ -324,6 +375,16 @@ type SettingsLocked string
 type SettingsChange struct {
 	// GitDataPerOrganization In bytes; 0 caps nothing.
 	GitDataPerOrganization *int64 `json:"gitDataPerOrganization,omitempty"`
+
+	// GithubApp The installation's GitHub App to set. Its private key is sealed with the installation's secrets key and never read back; leave it out to keep the key of the App already set, when the ID still names it.
+	GithubApp *GitHubAppChange `json:"githubApp,omitempty"`
+
+	// MirrorHosts The hosts a mirror's remote may be on, such as github.com; empty for any.
+	MirrorHosts *[]string `json:"mirrorHosts,omitempty"`
+
+	// Mirrors Whether repositories may be mirrored to other Git hosts. While forbidden, no mirror is added, resumed or synced; those there are stay as they stand.
+	Mirrors              *MirrorsPolicy `json:"mirrors,omitempty"`
+	MirrorsPerRepository *int64         `json:"mirrorsPerRepository,omitempty"`
 
 	// OrganizationsPerUser 0 caps nothing.
 	OrganizationsPerUser *int64 `json:"organizationsPerUser,omitempty"`
@@ -451,6 +512,12 @@ type ChangeSettingsParams struct {
 	IfMatch *string `json:"If-Match,omitempty"`
 }
 
+// RemoveGitHubAppParams defines parameters for RemoveGitHubApp.
+type RemoveGitHubAppParams struct {
+	// IfMatch The ETag of the settings the removal was decided on. Without it, the answer is 428.
+	IfMatch *string `json:"If-Match,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	// Q Keeps the items that hold it, in any case, in a slug or name, or a user's name or email.
@@ -522,6 +589,9 @@ type ServerInterface interface {
 	// ChangeSettings Changes the settings the body names (a JSON merge patch, RFC 7396), unless they changed since the caller read them; takes installation.manage. A setting the chart's values lock refuses any change.
 	// (PATCH /settings)
 	ChangeSettings(w http.ResponseWriter, r *http.Request, params ChangeSettingsParams)
+	// RemoveGitHubApp Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an App is set again. Setting one is a change to the settings.
+	// (DELETE /settings/github-app)
+	RemoveGitHubApp(w http.ResponseWriter, r *http.Request, params RemoveGitHubAppParams)
 	// ListUsers The installation's users, newest first, a page at a time; takes installation.users.manage.
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -1012,6 +1082,47 @@ func (siw *ServerInterfaceWrapper) ChangeSettings(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// RemoveGitHubApp operation middleware
+func (siw *ServerInterfaceWrapper) RemoveGitHubApp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveGitHubAppParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveGitHubApp(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -1215,6 +1326,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/settings", wrapper.GetSettings)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/settings", wrapper.ChangeSettings)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/settings/github-app", wrapper.RemoveGitHubApp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/providers", wrapper.ListProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/providers", wrapper.AddProvider)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/providers/{provider}", wrapper.RemoveProvider)
@@ -2588,6 +2700,103 @@ func (response ChangeSettingsdefaultApplicationProblemPlusJSONResponse) VisitCha
 	return err
 }
 
+type RemoveGitHubAppRequestObject struct {
+	Params RemoveGitHubAppParams
+}
+
+type RemoveGitHubAppResponseObject interface {
+	VisitRemoveGitHubAppResponse(w http.ResponseWriter) error
+}
+
+type RemoveGitHubApp204ResponseHeaders struct {
+	ETag string
+}
+
+type RemoveGitHubApp204Response struct {
+	Headers RemoveGitHubApp204ResponseHeaders
+}
+
+func (response RemoveGitHubApp204Response) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveGitHubApp401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RemoveGitHubApp401ApplicationProblemPlusJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitHubApp403ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveGitHubApp403ApplicationProblemPlusJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitHubApp412ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveGitHubApp412ApplicationProblemPlusJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitHubApp428ApplicationProblemPlusJSONResponse Problem
+
+func (response RemoveGitHubApp428ApplicationProblemPlusJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveGitHubAppdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveGitHubAppdefaultApplicationProblemPlusJSONResponse) VisitRemoveGitHubAppResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -2765,6 +2974,9 @@ type StrictServerInterface interface {
 	// ChangeSettings Changes the settings the body names (a JSON merge patch, RFC 7396), unless they changed since the caller read them; takes installation.manage. A setting the chart's values lock refuses any change.
 	// (PATCH /settings)
 	ChangeSettings(ctx context.Context, request ChangeSettingsRequestObject) (ChangeSettingsResponseObject, error)
+	// RemoveGitHubApp Forgets the installation's GitHub App, with its private key, unless the settings changed since the caller read them; takes installation.manage. Mirrors on GitHub that used it fail at their next sync, saying so, until an App is set again. Setting one is a change to the settings.
+	// (DELETE /settings/github-app)
+	RemoveGitHubApp(ctx context.Context, request RemoveGitHubAppRequestObject) (RemoveGitHubAppResponseObject, error)
 	// ListUsers The installation's users, newest first, a page at a time; takes installation.users.manage.
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -3182,6 +3394,32 @@ func (sh *strictHandler) ChangeSettings(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeSettingsResponseObject); ok {
 		if err := validResponse.VisitChangeSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveGitHubApp operation middleware
+func (sh *strictHandler) RemoveGitHubApp(w http.ResponseWriter, r *http.Request, params RemoveGitHubAppParams) {
+	var request RemoveGitHubAppRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveGitHubApp(ctx, request.(RemoveGitHubAppRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveGitHubApp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveGitHubAppResponseObject); ok {
+		if err := validResponse.VisitRemoveGitHubAppResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

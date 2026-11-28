@@ -31,6 +31,8 @@ type Store struct {
 	History map[uuid.UUID][]mirrors.PastSync
 	// Now is the time the store writes.
 	Now time.Time
+	// Allowed is what the installation allows of mirrors.
+	Allowed mirrors.Policy
 }
 
 var _ mirrors.Store = (*Store)(nil)
@@ -89,15 +91,20 @@ func (s *Store) taken(m mirrors.Mirror) bool {
 	})
 }
 
+// Policy answers what the installation allows of mirrors: Allowed.
+func (s *Store) Policy(context.Context) (mirrors.Policy, error) {
+	return s.Allowed, nil
+}
+
 // Create writes the mirror and, when granted, grants its principal Secret reader on its secret.
-func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool) (mirrors.Mirror, error) {
+func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool, limit int) (mirrors.Mirror, error) {
 	list, _ := s.List(ctx, m.OrgID, m.RepoID)
 	switch {
 	case s.Fail != nil:
 		return mirrors.Mirror{}, s.Fail
 	case s.Orgs.Repos[m.RepoID] != m.OrgID:
 		return mirrors.Mirror{}, mirrors.ErrNotFound
-	case len(list) >= mirrors.MaxPerRepository:
+	case len(list) >= limit:
 		return mirrors.Mirror{}, mirrors.ErrTooMany
 	case s.taken(m):
 		return mirrors.Mirror{}, mirrors.ErrURLTaken

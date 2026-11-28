@@ -265,6 +265,12 @@ type InstallationSetting struct {
 	OrganizationsPerUser        *int64
 	RepositoriesPerOrganization *int64
 	GitDataPerOrganization      *int64
+	Mirrors                     string
+	MirrorHosts                 []string
+	MirrorsPerRepository        *int64
+	GithubAppID                 *int64
+	GithubAppSlug               *string
+	GithubAppPrivateKey         []byte
 }
 
 type Invitation struct {
