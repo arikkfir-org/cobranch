@@ -265,7 +265,7 @@ func validate(p auth.StoredProvider) error {
 		errs = append(errs, err)
 	}
 	if p.ClientID == "" || len(p.ClientID) > maxClientID {
-		errs = append(errs, &orgs.ValidationError{Field: "clientId", Code: "client_id.invalid", Message: fmt.Sprintf("a client ID of 1 to %d characters", maxClientID)})
+		errs = append(errs, &orgs.ValidationError{Field: "clientID", Code: "client_id.invalid", Message: fmt.Sprintf("a client ID of 1 to %d characters", maxClientID)})
 	}
 	return errors.Join(errs...)
 }

@@ -142,7 +142,7 @@ type Me struct {
 
 // NewProvider An identity provider to add, at an issuer or a preset, one of the two.
 type NewProvider struct {
-	ClientId string `json:"clientId"`
+	ClientID string `json:"clientID"`
 
 	// ClientSecret Written once, sealed, never shown again.
 	ClientSecret string `json:"clientSecret"`
@@ -240,7 +240,7 @@ type Problem struct {
 
 // Provider An identity provider, never with its client secret.
 type Provider struct {
-	ClientId string `json:"clientId"`
+	ClientID string `json:"clientID"`
 
 	// CreatedAt When an administrator added it; absent for the values'.
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
@@ -275,7 +275,7 @@ type ProviderSource string
 
 // ProviderChange What to change of a provider; what it leaves out stays as it is. Naming an issuer drops the preset, and the other way round.
 type ProviderChange struct {
-	ClientId *string `json:"clientId,omitempty"`
+	ClientID *string `json:"clientID,omitempty"`
 
 	// ClientSecret A new client secret, sealed, never shown again.
 	ClientSecret *string               `json:"clientSecret,omitempty"`

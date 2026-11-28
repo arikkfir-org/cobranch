@@ -75,7 +75,7 @@ COBRANCH_HTTP_ADDR=:8083 COBRANCH_BACK_OFFICE_URL=http://localhost:3001 \
 
 ```bash
 export COBRANCH_CONSOLE_URL=http://localhost:3000 COBRANCH_AUTH_URL=http://localhost:8082
-export COBRANCH_AUTH_PROVIDERS='[{"id":"google","name":"Google","preset":"google","clientId":"…"}]'
+export COBRANCH_AUTH_PROVIDERS='[{"id":"google","name":"Google","preset":"google","clientID":"…"}]'
 export COBRANCH_AUTH_CLIENT_SECRET_GOOGLE='…'          # the redirect URI is $COBRANCH_AUTH_URL/callback
 COBRANCH_HTTP_ADDR=:8082 bin/cobranch auth-server        # :8082: /providers, /sign-in, /callback, /sign-out
 COBRANCH_GIT_COMPACT_MIN_PACKS=8 COBRANCH_GIT_DATA_DIR=/tmp/cobranch-git bin/cobranch maintenance
@@ -144,7 +144,7 @@ docker push registry.example.com/cobranch-back-office:dev
 Every workload serves as if it were alone, so you choose where each one lives: a host each, or paths on one host
 (`https://cobranch.example.com/api`), the prefix stripped. Route them from your Gateway, or set `urls.console`,
 `urls.rest`, `urls.graphql`, `urls.auth`, `urls.admin`, `urls.backOffice` and `urls.git` with `httpRoute.enabled` for an
-HTTPRoute each. Git over SSH, with `urls.gitSsh`, takes no route: expose the Git server's SSH Service yourself. Logs go to stdout as JSON; to see
+HTTPRoute each. Git over SSH, with `urls.gitSSH`, takes no route: expose the Git server's SSH Service yourself. Logs go to stdout as JSON; to see
 traces, set `telemetry.traces.endpoint` to your OpenTelemetry Collector's or a vendor's OTLP endpoint, which receives the metrics too, or set
 `telemetry.metrics.exporter: prometheus` for your Prometheus to scrape each server's port `metrics`.
 

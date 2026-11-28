@@ -53,7 +53,7 @@ func (a api) AddProvider(ctx context.Context, req AddProviderRequestObject) (Add
 	}
 	b := req.Body
 	p, err := a.admin.AddProvider(ctx, v, admin.NewProvider{ID: b.Id, Name: b.Name, Issuer: deref(b.Issuer),
-		Preset: deref((*string)(b.Preset)), ClientID: b.ClientId, ClientSecret: b.ClientSecret})
+		Preset: deref((*string)(b.Preset)), ClientID: b.ClientID, ClientSecret: b.ClientSecret})
 	if err != nil {
 		return nil, providerFail(err)
 	}
@@ -74,7 +74,7 @@ func (a api) ChangeProvider(ctx context.Context, req ChangeProviderRequestObject
 	}
 	b := req.Body
 	p, err := a.admin.ChangeProvider(ctx, v, req.Provider, match, admin.ProviderChange{Name: b.Name, Issuer: b.Issuer,
-		Preset: (*string)(b.Preset), ClientID: b.ClientId, ClientSecret: b.ClientSecret})
+		Preset: (*string)(b.Preset), ClientID: b.ClientID, ClientSecret: b.ClientSecret})
 	if err != nil {
 		return nil, providerFail(err)
 	}
@@ -118,7 +118,7 @@ func providerTag(p admin.Provider) string {
 }
 
 func provider(p admin.Provider) Provider {
-	out := Provider{Id: p.ID, Name: p.Name, ClientId: p.ClientID, Source: ProviderSource(p.Source), Shadowed: p.Shadowed,
+	out := Provider{Id: p.ID, Name: p.Name, ClientID: p.ClientID, Source: ProviderSource(p.Source), Shadowed: p.Shadowed,
 		Issuer: optional(p.Issuer), Preset: optional(p.Preset)}
 	if p.Source == admin.SourceBackOffice {
 		createdAt, updatedAt := p.CreatedAt, p.UpdatedAt

@@ -1,4 +1,4 @@
-{{- if and .Values.urls.git .Values.urls.gitSsh (not .Values.gitServer.ssh.hostKey.existingSecret) }}
+{{- if and .Values.urls.git (include "cobranch.gitSSHURL" .) (not .Values.gitServer.ssh.hostKey.existingSecret) }}
 {{- $name := include "cobranch.gitSSHHostKey.secret" . }}
 {{- $key := .Values.gitServer.ssh.hostKey.secretKey }}
 {{- $existing := lookup "v1" "Secret" .Release.Namespace $name }}

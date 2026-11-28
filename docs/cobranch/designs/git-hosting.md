@@ -285,7 +285,7 @@ active and every listed ref keeps its objects.
 - **One store for the Git server and maintenance.** **Changed** (2026-11-01, [Git object
   storage](git-object-storage.md)): packs live in the object store, by default PostgreSQL's large objects, so nothing
   more is configured and a backup of the database holds every repository; `blob.url` names a cloud's bucket or a
-  directory instead, and `blob.moveFromUrl` moves an installation from one to another. Compaction reads and writes the
+  directory instead, and `blob.moveFromURL` moves an installation from one to another. Compaction reads and writes the
   store the Git server does, with its ServiceAccount; a `file://` directory on an `emptyDir` is each pod's own, so
   maintenance leaves its packs alone, as `maintenance.compaction.minPacks` null does.
 
@@ -305,7 +305,7 @@ A user adds SSH keys in the Console; a key acts as its user, as a session would.
   unless given a name. A key is a credential of kind `ssh_key`, found by the SHA-256 of its wire form, so a key belongs
   to one user; it acts as its user, unnarrowed, as a session would, and never expires. Deleting one deletes its row, so
   its user may add it again.
-- **Exposure is the operator's.** With `urls.gitSsh`, the chart gives the Git server a Service of its own for SSH and
+- **Exposure is the operator's.** With `urls.gitSSH`, the chart gives the Git server a Service of its own for SSH and
   keeps the host key in a Secret it generates, or the operator's; a load balancer, a node port or a TCP route, and the
   host name, are the operator's choice.
 
@@ -315,11 +315,11 @@ A user adds SSH keys in the Console; a key acts as its user, as a session would.
 | --- | --- |
 | `urls.git` | Where Git clients reach the Git server, a host or a path prefix; the Console shows clone URLs under it |
 | `gitServer.replicas`, `pushWorker.replicas` | Two each; `pushWorker.replicas` null leaves the push worker's count to an autoscaler, which may scale it to zero while no push waits |
-| `blob.url`, `blob.moveFromUrl` | Where packs live: empty for the database, the default, or a cloud's bucket or a directory; and the store they are moving from ([Git object storage](git-object-storage.md#configuration)) |
+| `blob.url`, `blob.moveFromURL` | Where packs live: empty for the database, the default, or a cloud's bucket or a directory; and the store they are moving from ([Git object storage](git-object-storage.md#configuration)) |
 | `gitServer.cache.size` | How much of the object store's packs a pod keeps before it evicts the least recently used repositories', 10 GiB by default |
 | `gitServer.storage.sizeLimit` | The pod's `emptyDir`, which holds the cache and the throwaway repositories of the requests in flight, 16 GiB by default: above `cache.size` by a few `maxPushSize` |
 | `gitServer.maxPushSize` | The largest pack a push may send, 2 GiB by default |
-| `urls.gitSsh` | Where Git clients reach the Git server over SSH, such as `ssh://git@git.example.com:2222`; with it, the Git server serves SSH, and the Console shows clone URLs under it too |
+| `urls.gitSSH` | Where Git clients reach the Git server over SSH, such as `ssh://git@git.example.com:2222`; with it, the Git server serves SSH, and the Console shows clone URLs under it too |
 | `gitServer.ssh.service.type`, `.port`, `.annotations` | The Service SSH clients reach the Git server through: ClusterIP on port 22 by default, LoadBalancer with the cloud's annotations to reach it directly |
 | `gitServer.ssh.hostKey.existingSecret`, `.secretKey` | The operator's Secret that holds the host key; empty, the chart generates an Ed25519 key and keeps it, which a render without the cluster can't |
 | `maintenance.compaction.minPacks` | The active packs that make a repository due for compaction, 8 by default; null leaves packs alone |

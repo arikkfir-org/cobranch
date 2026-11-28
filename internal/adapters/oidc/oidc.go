@@ -49,7 +49,7 @@ var _ auth.Provider = (*Provider)(nil)
 // its requests; nil is http.DefaultClient.
 func New(cfg Config, redirectURL string, client *http.Client) (*Provider, error) {
 	if cfg.ID == "" || cfg.Issuer == "" || cfg.ClientID == "" {
-		return nil, fmt.Errorf("provider %q needs an id, an issuer and a clientId", cfg.ID)
+		return nil, fmt.Errorf("provider %q needs an id, an issuer and a clientID", cfg.ID)
 	}
 	if cfg.ClientSecret == "" {
 		return nil, fmt.Errorf("provider %q has no client secret", cfg.ID)
