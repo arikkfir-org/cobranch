@@ -275,8 +275,12 @@ One new tool, `branches`; the rest is Git and the chat tools an agent already ha
 
 - **One new tool, `branches`,** in every task kind that has a repository: `find` (a name, a commit, an issue, a person,
   live or archived) and `read` (a branch's record: status, merge, issue, people, and its conversation by thread).
+  `find` keeps the branches that match every filter given, live ones first; a person is who wrote a branch's head,
+  merged it or archived it, by ID or a member's name; a commit, by its full SHA, finds the one branch that brought it
+  (`getCommit`'s `branch`). `read` takes a branch's ID, live or archived, or its name, the live branch of it or else
+  the one archived last, and lists the other archived branches of that name.
 - **It calls the front door,** REST with the task token, as the chat tools do: an agent sees the branches its assigner
-  may read, capped as ever ([agents](agents.md)).
+  may read, capped as ever ([agents](agents.md)), and an issue's branches only with `issues.read`.
 - **Git covers the code.** Merged work is in `main`'s history in the agent's checkout; an archived branch that never
   merged is fetched by its head's SHA.
 - **The prompt says when:** before answering why something is as it is, or how a feature evolved, trace the lines to

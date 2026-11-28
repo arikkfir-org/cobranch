@@ -71,6 +71,129 @@ type Cobranch interface {
 	// Queue answers the head of the queue of one of the organization's agents: its oldest queued tasks, at most limit,
 	// oldest first as it takes them, redacted as Tasks does, and how many tasks the queue holds in all.
 	Queue(ctx context.Context, org string, agent uuid.UUID, limit int) ([]agents.Task, int, error)
+	// Branches lists the live branches of one of the organization's repositories, main first and then the latest
+	// pushed first, without their issues.
+	Branches(ctx context.Context, org, repo string) ([]Branch, error)
+	// Branch reads one of the repository's live branches by its name, with its issue; ErrNotFound for none.
+	Branch(ctx context.Context, org, repo, name string) (Branch, error)
+	// ArchivedBranches lists the repository's archived branches that q keeps, the latest archived first, at most
+	// q.Limit of them, without their issues, and whether more follow.
+	ArchivedBranches(ctx context.Context, org, repo string, q ArchivedBranchQuery) ([]Branch, bool, error)
+	// ArchivedBranch reads one of the repository's archived branches by its ID, with its issue; ErrNotFound for none,
+	// a live branch's ID included.
+	ArchivedBranch(ctx context.Context, org, repo string, id uuid.UUID) (Branch, error)
+	// Commit reads one of the repository's commits by its full name, with its first push and the branch that brought
+	// it; ErrNotFound for none.
+	Commit(ctx context.Context, org, repo, sha string) (Commit, error)
+	// IssueBranches lists the branches linked to one of the organization's issues, by its number, of the repositories
+	// the token reads; ErrNotFound for no issue.
+	IssueBranches(ctx context.Context, org string, number int64) ([]IssueBranch, error)
+	// Members lists the organization's members.
+	Members(ctx context.Context, org string) ([]agents.Principal, error)
+	// Threads lists the threads of one of the organization's chats, newest first, each with its messages, at most limit
+	// of them, and whether more follow.
+	Threads(ctx context.Context, org string, chat Chat, limit int) ([]ChatThread, bool, error)
+}
+
+// ErrNotFound is a branch, a commit or an issue that Cobranch has none of, or that the task's token may not read.
+var ErrNotFound = errors.New("not found")
+
+// Branch is one of a repository's branches, live or archived, as the branches tool reads it.
+type Branch struct {
+	// ID names the branch for good, archived too; Name is its name, which an archived branch's shares with any branch
+	// pushed under it since.
+	ID       uuid.UUID
+	Name     string
+	Archived bool
+	// Head is the commit it is at, or was archived at, and Commit that commit as a push recorded it; zero when none
+	// did.
+	Head   string
+	Commit Commit
+	// CreatedAt is when a push created it, and UpdatedAt when a push last moved a live one.
+	CreatedAt, UpdatedAt time.Time
+	// Status is a live branch's, as a request to merge into main, and Ahead and Behind its commits main lacks and
+	// main's it lacks; empty and nil for main, and the counts nil until a push works them out.
+	Status        string
+	Ahead, Behind *int
+	// ArchivedAt, ArchivedBy and Cause say when an archived branch was archived, by whom, nil once gone, and why:
+	// request or push. Base is main's tip then, and Ahead its commits main lacked.
+	ArchivedAt time.Time
+	ArchivedBy *agents.Principal
+	Cause      string
+	Base       string
+	// Merged is whether it merged at its head, and Merge its last merge into main; nil for none.
+	Merged bool
+	Merge  *BranchMerge
+	// Issue is the issue it works on, which a branch read alone carries; nil for none, or in a list.
+	Issue *BranchIssue
+}
+
+// BranchMerge is a branch's last merge into its base: the head it brought, by whom, nil once gone, and when.
+type BranchMerge struct {
+	Head string
+	By   *agents.Principal
+	At   time.Time
+}
+
+// BranchIssue is the issue a branch works on: its key and number, such as ACME-42, title and state, and how the
+// branch was linked to it, by its name or by hand.
+type BranchIssue struct {
+	Identifier, Title, State, LinkedBy string
+	Number                             int64
+}
+
+// ArchivedBranchQuery keeps the archived branches whose name holds Name, ignoring case, that Person archived, merged
+// or wrote the head of, and that work on the issue of number Issue; each left out by its zero.
+type ArchivedBranchQuery struct {
+	Name   string
+	Person uuid.UUID
+	Issue  int64
+	Limit  int
+}
+
+// Commit is a commit as a push recorded it.
+type Commit struct {
+	SHA, Subject string
+	// Author is the name the commit gives its author, and AuthorPrincipal who is behind it; nil until known.
+	Author          string
+	AuthorPrincipal *agents.Principal
+	AuthoredAt      time.Time
+	// Pusher is who pushed it first, which a commit read alone carries; nil otherwise, or once gone.
+	Pusher *agents.Principal
+	// Branch is the branch that brought it, which a commit read alone carries; nil for none.
+	Branch *CommitBranch
+}
+
+// CommitBranch is the branch that brought a commit: its ID, its name and whether it is archived.
+type CommitBranch struct {
+	ID       uuid.UUID
+	Name     string
+	Archived bool
+}
+
+// IssueBranch is a branch linked to an issue: its repository's slug, its name, and whether it was deleted since.
+type IssueBranch struct {
+	Repo, Name string
+	Deleted    bool
+}
+
+// ChatThread is a thread of a chat with its messages.
+type ChatThread struct {
+	ID uuid.UUID
+	// StartedBy is who started it; empty once they are gone.
+	StartedBy string
+	At        time.Time
+	Resolved  bool
+	// Anchor is the lines it is about, when it has any, and Review whether it is a review's comment.
+	Anchor   *ChatAnchor
+	Review   bool
+	Messages []ChatMessage
+}
+
+// ChatAnchor is the lines StartLine to EndLine of the file at Path of commit SHA that a thread is about.
+type ChatAnchor struct {
+	SHA, Path          string
+	StartLine, EndLine int
 }
 
 // ErrArtifactChanged is an artifact that changed since the version a new one was made from.
