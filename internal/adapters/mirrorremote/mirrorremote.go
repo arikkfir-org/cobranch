@@ -265,8 +265,11 @@ func (r *Remotes) List(ctx context.Context, t mirrors.Target) ([]git.Ref, error)
 }
 
 // Push runs commands on the remote from the repository's snapshot, each under a lease at the value it found, all or
-// none where the remote can (mirrors.Remotes).
-func (r *Remotes) Push(ctx context.Context, t mirrors.Target, repoID uuid.UUID, snapshot git.Snapshot, commands []mirrors.Command) error {
+// none where the remote can, within the limits of the remote's host: refused, naming it, when it would send a file
+// larger than the host takes, and sending the history in steps first when it is more than the host takes in one push.
+// Both measure what the push sends beyond what the remote holds: remoteRefs, as the commands were planned from it
+// (mirrors.Remotes).
+func (r *Remotes) Push(ctx context.Context, t mirrors.Target, repoID uuid.UUID, snapshot git.Snapshot, commands []mirrors.Command, remoteRefs map[string]string) error {
 	dir, remove, err := r.workspaces.Open(ctx, repoID, snapshot)
 	if err != nil {
 		return fmt.Errorf("building the repository to push from: %w", err)
@@ -277,6 +280,13 @@ func (r *Remotes) Push(ctx context.Context, t mirrors.Target, repoID uuid.UUID, 
 		return err
 	}
 	defer s.close()
+	remoteHeld := held(commands, remoteRefs)
+	if err := r.largeFile(ctx, s, dir, t.Limits.MaxFileBytes, commands, remoteHeld); err != nil {
+		return err
+	}
+	if commands, err = r.inSteps(ctx, s, dir, t.Limits.MaxPushBytes, commands, remoteHeld); err != nil {
+		return err
+	}
 	args := []string{"--git-dir=" + dir, "push", "--porcelain", "--atomic"}
 	refspecs := make([]string, 0, len(commands))
 	for _, c := range commands {
