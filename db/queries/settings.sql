@@ -13,6 +13,7 @@ SET sign_up = sqlc.narg(sign_up), sign_up_domains = @sign_up_domains, self_serve
     git_data_per_organization = sqlc.narg(git_data_per_organization), mirrors = @mirrors, mirror_hosts = @mirror_hosts,
     mirrors_per_repository = sqlc.narg(mirrors_per_repository), github_app_id = sqlc.narg(github_app_id),
     github_app_slug = sqlc.narg(github_app_slug), github_app_private_key = sqlc.narg(github_app_private_key),
+    github_app_client_id = sqlc.narg(github_app_client_id), github_app_client_secret = sqlc.narg(github_app_client_secret),
     updated_at = @updated_at, updated_by = @updated_by
 WHERE version = @version
 RETURNING *;

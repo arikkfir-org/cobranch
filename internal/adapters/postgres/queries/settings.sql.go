@@ -19,9 +19,10 @@ SET sign_up = $1, sign_up_domains = $2, self_serve = $3,
     git_data_per_organization = $6, mirrors = $7, mirror_hosts = $8,
     mirrors_per_repository = $9, github_app_id = $10,
     github_app_slug = $11, github_app_private_key = $12,
-    updated_at = $13, updated_by = $14
-WHERE version = $15
-RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key
+    github_app_client_id = $13, github_app_client_secret = $14,
+    updated_at = $15, updated_by = $16
+WHERE version = $17
+RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret
 `
 
 type ChangeInstallationSettingsParams struct {
@@ -37,6 +38,8 @@ type ChangeInstallationSettingsParams struct {
 	GithubAppID                 *int64
 	GithubAppSlug               *string
 	GithubAppPrivateKey         []byte
+	GithubAppClientID           *string
+	GithubAppClientSecret       []byte
 	UpdatedAt                   time.Time
 	UpdatedBy                   *uuid.UUID
 	Version                     int64
@@ -58,6 +61,8 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		arg.GithubAppID,
 		arg.GithubAppSlug,
 		arg.GithubAppPrivateKey,
+		arg.GithubAppClientID,
+		arg.GithubAppClientSecret,
 		arg.UpdatedAt,
 		arg.UpdatedBy,
 		arg.Version,
@@ -80,13 +85,15 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		&i.GithubAppID,
 		&i.GithubAppSlug,
 		&i.GithubAppPrivateKey,
+		&i.GithubAppClientID,
+		&i.GithubAppClientSecret,
 	)
 	return i, err
 }
 
 const installationSettings = `-- name: InstallationSettings :one
 
-SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key FROM installation_settings
+SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret FROM installation_settings
 `
 
 // The installation's settings, one row: sign-up reads them, and the Back-office changes them.
@@ -111,6 +118,8 @@ func (q *Queries) InstallationSettings(ctx context.Context) (InstallationSetting
 		&i.GithubAppID,
 		&i.GithubAppSlug,
 		&i.GithubAppPrivateKey,
+		&i.GithubAppClientID,
+		&i.GithubAppClientSecret,
 	)
 	return i, err
 }

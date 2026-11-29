@@ -35,8 +35,11 @@ var (
 func (s *MirrorStore) transact(ctx context.Context, scope Scope, what string, actor uuid.UUID, fn func(ctx context.Context, q *queries.Queries) error) error {
 	err := scope.Transact(ctx, what, actor, fn)
 	var conflict *ConflictError
-	if errors.As(err, &conflict) && conflict.Constraint == "mirrors_repo_id_url_key" {
+	switch {
+	case errors.As(err, &conflict) && conflict.Constraint == "mirrors_repo_id_url_key":
 		return mirrors.ErrURLTaken
+	case errors.As(err, &conflict) && conflict.Constraint == "mirrors_github_repository":
+		return mirrors.ErrGitHubRepositoryTaken
 	}
 	return err
 }
@@ -56,6 +59,9 @@ func mirrorOf(r queries.MirrorRow) mirrors.Mirror {
 		Visibility: mirrors.Visibility(r.Visibility), OnDrift: mirrors.OnDrift(r.OnDrift), State: mirrors.State(r.State),
 		Sync: mirrors.Sync(r.Sync), SyncReason: derefString(r.SyncReason), Protection: mirrors.Protection(r.Protection),
 		ProtectionReason: derefString(r.ProtectionReason), Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+	if r.GithubInstallationID != nil && r.GithubRepositoryID != nil {
+		out.GitHubInstallationID, out.GitHubRepositoryID = *r.GithubInstallationID, *r.GithubRepositoryID
+	}
 	for to, from := range map[*uuid.UUID]*uuid.UUID{&out.SecretID: r.SecretID, &out.CreatedBy: r.CreatedBy, &out.UpdatedBy: r.UpdatedBy} {
 		if from != nil {
 			*to = *from
@@ -122,6 +128,19 @@ func grantReader(ctx context.Context, q *queries.Queries, m mirrors.Mirror) erro
 	return nil
 }
 
+// GitHubApp reads the installation's GitHub App, its secrets sealed: mirrors.ErrNoGitHubApp while it has none.
+func (s *MirrorStore) GitHubApp(ctx context.Context) (mirrors.SealedGitHubApp, error) {
+	row, err := s.db.Everywhere(installation).GitHubApp(ctx)
+	if err != nil {
+		return mirrors.SealedGitHubApp{}, wrap("reading the installation's GitHub App", err)
+	}
+	if row.GithubAppID == nil || row.GithubAppSlug == nil {
+		return mirrors.SealedGitHubApp{}, mirrors.ErrNoGitHubApp
+	}
+	return mirrors.SealedGitHubApp{ID: *row.GithubAppID, Slug: *row.GithubAppSlug, ClientID: derefString(row.GithubAppClientID),
+		SealedClientSecret: row.GithubAppClientSecret, SealedPrivateKey: row.GithubAppPrivateKey}, nil
+}
+
 // Policy reads what the installation allows of mirrors, from its settings.
 func (s *MirrorStore) Policy(ctx context.Context) (mirrors.Policy, error) {
 	row, err := s.db.Everywhere(installation).MirrorPolicy(ctx)
@@ -139,24 +158,10 @@ func (s *MirrorStore) Policy(ctx context.Context) (mirrors.Policy, error) {
 func (s *MirrorStore) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool, limit int) (mirrors.Mirror, error) {
 	var out mirrors.Mirror
 	err := s.transact(ctx, s.db.In(m.OrgID), "creating the mirror", actor, func(ctx context.Context, q *queries.Queries) error {
-		if _, err := q.LockMirroredRepository(ctx, m.RepoID, m.OrgID); err != nil {
-			return wrapMirror("locking the repository", err)
+		var err error
+		if out, err = insertMirror(ctx, q, actor, m, limit); err != nil {
+			return err
 		}
-		mirrorCount, err := q.CountMirrors(ctx, m.RepoID)
-		if err != nil {
-			return fmt.Errorf("counting the repository's mirrors: %w", err)
-		}
-		if mirrorCount >= int64(limit) {
-			return mirrors.ErrTooMany
-		}
-		r, err := q.InsertMirror(ctx, queries.InsertMirrorParams{ID: m.ID, OrgID: m.OrgID, RepoID: m.RepoID, PrincipalID: m.PrincipalID,
-			Url: m.URL, Username: m.Username, SecretID: m.SecretID, SshHostKey: nullableString(m.SSHHostKey),
-			CaCertificate: nullableString(m.CACertificate), Visibility: string(m.Visibility), OnDrift: string(m.OnDrift),
-			ActorID: actor, DisplayName: mirrors.Name(m.URL)})
-		if err != nil {
-			return wrapMirror("inserting the mirror", err)
-		}
-		out = mirrorOf(queries.MirrorRow(r))
 		if granted {
 			if err := grantReader(ctx, q, m); err != nil {
 				return err
@@ -166,6 +171,67 @@ func (s *MirrorStore) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mir
 			"visibility": m.Visibility, "granted": granted})
 	})
 	return out, err
+}
+
+// CreateOnGitHub writes a GitHub mirror with its principal, once its repository holds fewer than it may, its
+// organization linking the installation it pushes through unless it did already, and records the event.
+func (s *MirrorStore) CreateOnGitHub(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, installation mirrors.GitHubInstallation, limit int) (mirrors.Mirror, error) {
+	var out mirrors.Mirror
+	err := s.transact(ctx, s.db.In(m.OrgID), "creating the mirror", actor, func(ctx context.Context, q *queries.Queries) error {
+		if err := linkInstallation(ctx, q, actor, m.OrgID, installation); err != nil {
+			return err
+		}
+		var err error
+		if out, err = insertMirror(ctx, q, actor, m, limit); err != nil {
+			return err
+		}
+		return orgEvent(ctx, q, &m.OrgID, actor, "mirror.created", m.ID, map[string]any{"repo": m.RepoID, "url": m.URL, "host": m.Host,
+			"githubInstallation": installation.ID, "githubAccount": installation.Account.Login, "visibility": m.Visibility})
+	})
+	return out, err
+}
+
+// linkInstallation links the installation of the GitHub App to the organization, unless it did already, or refuses
+// it with mirrors.ErrGitHubInstallationTaken when another organization did.
+func linkInstallation(ctx context.Context, q *queries.Queries, actor, orgID uuid.UUID, installation mirrors.GitHubInstallation) error {
+	if err := q.LinkGitHubInstallation(ctx, queries.LinkGitHubInstallationParams{ID: installation.ID, OrgID: orgID,
+		AccountID: installation.Account.ID, AccountLogin: installation.Account.Login, AccountType: installation.Account.Type, ActorID: actor}); err != nil {
+		return fmt.Errorf("linking the GitHub App's installation: %w", err)
+	}
+	linked, err := q.GitHubInstallationLinked(ctx, installation.ID, orgID)
+	switch {
+	case err != nil:
+		return fmt.Errorf("reading the GitHub App's installation: %w", err)
+	case !linked:
+		return mirrors.ErrGitHubInstallationTaken
+	}
+	return nil
+}
+
+// insertMirror writes the mirror with its principal, once its repository, which it locks, holds fewer than limit.
+func insertMirror(ctx context.Context, q *queries.Queries, actor uuid.UUID, m mirrors.Mirror, limit int) (mirrors.Mirror, error) {
+	if _, err := q.LockMirroredRepository(ctx, m.RepoID, m.OrgID); err != nil {
+		return mirrors.Mirror{}, wrapMirror("locking the repository", err)
+	}
+	mirrorCount, err := q.CountMirrors(ctx, m.RepoID)
+	if err != nil {
+		return mirrors.Mirror{}, fmt.Errorf("counting the repository's mirrors: %w", err)
+	}
+	if mirrorCount >= int64(limit) {
+		return mirrors.Mirror{}, mirrors.ErrTooMany
+	}
+	params := queries.InsertMirrorParams{ID: m.ID, OrgID: m.OrgID, RepoID: m.RepoID, PrincipalID: m.PrincipalID, Url: m.URL,
+		Host: string(m.Host), Username: m.Username, SecretID: nullable(m.SecretID), SshHostKey: nullableString(m.SSHHostKey),
+		CaCertificate: nullableString(m.CACertificate), Visibility: string(m.Visibility), OnDrift: string(m.OnDrift),
+		ActorID: actor, DisplayName: mirrors.Name(m.URL)}
+	if m.Host == mirrors.HostGitHub {
+		params.GithubInstallationID, params.GithubRepositoryID = &m.GitHubInstallationID, &m.GitHubRepositoryID
+	}
+	r, err := q.InsertMirror(ctx, params)
+	if err != nil {
+		return mirrors.Mirror{}, wrapMirror("inserting the mirror", err)
+	}
+	return mirrorOf(queries.MirrorRow(r)), nil
 }
 
 // currentMirror locks the mirror and checks it is at version (any with AnyVersion).
@@ -254,7 +320,8 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 		claimed, found = mirrors.Claimed{Mirror: mirrorOf(queries.MirrorRow{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, PrincipalID: r.PrincipalID,
 			Url: r.Url, Host: r.Host, Username: r.Username, SecretID: r.SecretID, SshHostKey: r.SshHostKey, CaCertificate: r.CaCertificate,
 			Visibility: r.Visibility, OnDrift: r.OnDrift, State: r.State, Sync: r.Sync, SyncReason: r.SyncReason, SyncedAt: r.SyncedAt,
-			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, Version: r.Version, CreatedBy: r.CreatedBy,
+			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, GithubInstallationID: r.GithubInstallationID,
+			GithubRepositoryID: r.GithubRepositoryID, Version: r.Version, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
 			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger)}, true
