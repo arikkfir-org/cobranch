@@ -304,7 +304,7 @@ func (r *run) readBranch(ctx context.Context, a branchesArgs) (string, error) {
 	if a.Commit != "" || a.Issue != "" || a.Person != "" || a.Archived != nil {
 		return "", errors.New("read takes the branch's id or name, and a thread: find takes commit, issue, person and archived")
 	}
-	b, earlier, err := r.branch(ctx, a.ID, a.Name)
+	b, namesakes, moreNamesakes, err := r.branch(ctx, a.ID, a.Name)
 	if err != nil {
 		return "", err
 	}
@@ -321,46 +321,49 @@ func (r *run) readBranch(ctx context.Context, a branchesArgs) (string, error) {
 	}
 	var w strings.Builder
 	writeBranch(&w, b)
-	if len(earlier) > 0 {
+	if len(namesakes) > 0 {
 		w.WriteString("\nOther branches of this name, archived:\n")
-		for _, e := range earlier {
-			w.WriteString(branchLine(e) + "\n")
+		for _, n := range namesakes {
+			w.WriteString(branchLine(n) + "\n")
+		}
+		if moreNamesakes {
+			w.WriteString("Older ones are left out.\n")
 		}
 	}
 	writeThreads(&w, threads, more)
 	return w.String(), nil
 }
 
-// branch is the branch that id or name names, and the archived branches of its name besides it, which a read by name
-// lists: by its ID, archived or live; or by its name, live, or else the one of its name archived last.
-func (r *run) branch(ctx context.Context, id, name string) (Branch, []Branch, error) {
+// branch is the branch that id or name names, and the archived branches of its name besides it, at most branchesFound
+// of them and whether older ones are left out, which a read by name lists: by its ID, archived or live; or by its name,
+// live, or else the one of its name archived last.
+func (r *run) branch(ctx context.Context, id, name string) (Branch, []Branch, bool, error) {
 	org, repo := r.work.OrgSlug, r.branchesRepo()
 	switch {
 	case (id == "") == (name == ""):
-		return Branch{}, nil, errors.New("read takes the branch's id or its name, one of them")
+		return Branch{}, nil, false, errors.New("read takes the branch's id or its name, one of them")
 	case id != "":
 		b, err := r.branchByID(ctx, id)
-		return b, nil, err
+		return b, nil, false, err
 	}
-	archived, _, err := r.cobranch.ArchivedBranches(ctx, org, repo, ArchivedBranchQuery{Name: name, Limit: branchesFound})
+	archived, more, err := r.cobranch.ArchivedBranches(ctx, org, repo, ArchivedBranchQuery{Name: name, ExactName: true, Limit: branchesFound})
 	if err != nil {
-		return Branch{}, nil, fmt.Errorf("listing the archived branches named %s: %w", name, err)
+		return Branch{}, nil, false, fmt.Errorf("listing the archived branches named %s: %w", name, err)
 	}
-	archived = slices.DeleteFunc(archived, func(b Branch) bool { return b.Name != name })
 	live, err := r.cobranch.Branch(ctx, org, repo, name)
 	switch {
 	case err == nil:
-		return live, archived, nil
+		return live, archived, more, nil
 	case !errors.Is(err, ErrNotFound):
-		return Branch{}, nil, fmt.Errorf("reading branch %s: %w", name, err)
+		return Branch{}, nil, false, fmt.Errorf("reading branch %s: %w", name, err)
 	case len(archived) == 0:
-		return Branch{}, nil, fmt.Errorf("repository %s has no branch named %s, live or archived: find lists those whose name holds it", repo, name)
+		return Branch{}, nil, false, fmt.Errorf("repository %s has no branch named %s, live or archived: find lists those whose name holds it", repo, name)
 	}
 	last, err := r.cobranch.ArchivedBranch(ctx, org, repo, archived[0].ID)
 	if err != nil {
-		return Branch{}, nil, fmt.Errorf("reading archived branch %s: %w", archived[0].ID, err)
+		return Branch{}, nil, false, fmt.Errorf("reading archived branch %s: %w", archived[0].ID, err)
 	}
-	return last, archived[1:], nil
+	return last, archived[1:], more, nil
 }
 
 // branchByID is the branch of the ID id names, archived or live.
@@ -448,24 +451,28 @@ func status(b Branch) string {
 	return out
 }
 
-// merge says whether the branch merged into main, by whom and when, and how an unmerged archived branch's head is read.
+// merge says whether the branch merged into main, by whom and when, and how an archived branch's head is read when main
+// never got it: never merged, or pushed to since it merged.
 func merge(b Branch) string {
 	m := b.Merge
-	switch {
-	case m != nil && m.Head == b.Head:
+	if m != nil && m.Head == b.Head {
 		return "Merged into main at its head, by " + who(m.By) + " at " + when(m.At) + "."
+	}
+	var out string
+	switch {
 	case m != nil:
-		out := "Merged into main at " + m.Head + ", by " + who(m.By) + " at " + when(m.At) + ", and pushed to since"
-		if b.Archived {
-			out += ": not merged at the head it was archived at"
+		out = "Merged into main at " + m.Head + ", by " + who(m.By) + " at " + when(m.At) + ", and pushed to since"
+		if !b.Archived {
+			return out + "."
 		}
-		return out + "."
+		out += ": not merged at the head it was archived at"
 	case !b.Archived:
 		return "Never merged into main."
-	}
-	out := "Never merged into main"
-	if b.Ahead != nil && b.Base != "" {
-		out += ": " + count(*b.Ahead, "commit") + " ahead of main's tip " + b.Base + " when archived"
+	default:
+		out = "Never merged into main"
+		if b.Ahead != nil && b.Base != "" {
+			out += ": " + count(*b.Ahead, "commit") + " ahead of main's tip " + b.Base + " when archived"
+		}
 	}
 	return out + ". Its head is kept: git fetch origin " + b.Head + " brings it into the workspace."
 }

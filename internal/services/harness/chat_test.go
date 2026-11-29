@@ -67,7 +67,7 @@ func keyed(c harness.Call, key uuid.UUID) harness.Call {
 
 func TestChat(t *testing.T) {
 	for _, tc := range slices.Concat(threadCases(), postCases(), checkoutCases(), archivedCases(), askCases(), askFailureCases(), conversationCases(),
-		createArtifactCases(), changeArtifactCases(), queueCases(), findBranchesCases(), filterBranchesCases(), readBranchCases()) {
+		createArtifactCases(), changeArtifactCases(), queueCases(), findBranchesCases(), filterBranchesCases(), readBranchCases(), readArchivedBranchCases()) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			runChat(t, tc)

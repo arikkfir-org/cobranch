@@ -145,10 +145,12 @@ type BranchIssue struct {
 // ArchivedBranchQuery keeps the archived branches whose name holds Name, ignoring case, that Person archived, merged
 // or wrote the head of, and that work on the issue of number Issue; each left out by its zero.
 type ArchivedBranchQuery struct {
-	Name   string
-	Person uuid.UUID
-	Issue  int64
-	Limit  int
+	Name string
+	// ExactName keeps only the branches named Name itself.
+	ExactName bool
+	Person    uuid.UUID
+	Issue     int64
+	Limit     int
 }
 
 // Commit is a commit as a push recorded it.

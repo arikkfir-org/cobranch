@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -237,6 +238,35 @@ func readBranchCases() []chatCase {
 	}
 }
 
+// readArchivedBranchCases are TestChat's cases of the branches tool's read of an archived branch that merged before
+// its last push, and of a name that more archived branches hold or have than a page of them.
+func readArchivedBranchCases() []chatCase {
+	mergedHead := strings.Repeat("e", 40)
+	pushedSince := branchesCall("an archived branch merged, then pushed to", `{"action":"read","id":"`+footerID.String()+`"}`,
+		answered(false, "\nMerged into main at "+mergedHead+", by Noah (ID "+noah.ID.String()+") at 2026-11-03 10:00 UTC, and pushed to since: "+
+			"not merged at the head it was archived at. Its head is kept: git fetch origin "+footerHead+" brings it into the workspace.\n"))
+	footer := &pushedSince.repo.branches[2]
+	footer.Merge.Head, footer.Merged = mergedHead, false
+	// A page of the API's names that hold footer, all archived after it, and more archived branches named tidy than a
+	// read lists, all archived before the earlier one.
+	pastPage := branchesCall("an archived branch by its name, past a page of the names that hold it", `{"action":"read","name":"footer"}`,
+		both(answered(false, "Branch footer, archived, ID "+footerID.String()+".\n"), missing("Other branches")))
+	pastPage.repo.branches = slices.Insert(pastPage.repo.branches, 2, archived(func(i int) string { return "footer-" + strconv.Itoa(i) }, 60)...)
+	manyTidy := branchesCall("a live branch by its name, with more archived ones of its name than a read lists", `{"action":"read","name":"tidy"}`,
+		both(answered(false, "\nOther branches of this name, archived:\n- tidy, ID "+oldTidyID.String()+": archived", "\nOlder ones are left out.\n")))
+	manyTidy.repo.branches = append(manyTidy.repo.branches, archived(func(int) string { return "tidy" }, 50)...)
+	return []chatCase{pushedSince, pastPage, manyTidy}
+}
+
+// archived is count archived branches, named by name from their index, that nobody merged.
+func archived(name func(i int) string, count int) []harness.Branch {
+	out := make([]harness.Branch, 0, count)
+	for i := range count {
+		out = append(out, harness.Branch{ID: uuid.New(), Name: name(i), Archived: true, Head: oldTidyHead, Cause: "request"})
+	}
+	return out
+}
+
 // branchesOf is the repository the call reads, or why it can't.
 func (c *cobranch) branchesOf(org, repo string) (*repository, error) {
 	r := cmp.Or(c.repo, &repository{})
@@ -282,7 +312,8 @@ func (c *cobranch) ArchivedBranches(_ context.Context, org, repo string, q harne
 	}
 	var out []harness.Branch
 	for _, b := range r.branches {
-		if !b.Archived || !strings.Contains(strings.ToLower(b.Name), strings.ToLower(q.Name)) || q.Issue != 0 && (b.Issue == nil || b.Issue.Number != q.Issue) ||
+		if !b.Archived || !strings.Contains(strings.ToLower(b.Name), strings.ToLower(q.Name)) || q.ExactName && b.Name != q.Name ||
+			q.Issue != 0 && (b.Issue == nil || b.Issue.Number != q.Issue) ||
 			q.Person != uuid.Nil && !slices.ContainsFunc([]*agents.Principal{b.Commit.AuthorPrincipal, b.ArchivedBy, mergedBy(b)},
 				func(p *agents.Principal) bool { return p != nil && p.ID == q.Person }) {
 			continue

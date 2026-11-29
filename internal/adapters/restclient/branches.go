@@ -42,10 +42,44 @@ func (c *API) Branch(ctx context.Context, org, repo, name string) (harness.Branc
 	return liveBranch(*resp.JSON200), nil
 }
 
+// archivedPage is the most archived branches a page of the API holds, which a read of a name's every namesake asks for.
+const archivedPage = 100
+
 // ArchivedBranches lists the repository's archived branches that q keeps, the latest archived first, at most q.Limit
-// of them, and whether more follow: it asks for one more than it answers (harness.Cobranch).
+// of them, and whether more follow: it asks for one more than it answers. The API keeps the names that hold q.Name, so
+// for q.ExactName it pages through those, keeping the ones named q.Name itself, until it has one more or the pages end
+// (harness.Cobranch).
 func (c *API) ArchivedBranches(ctx context.Context, org, repo string, q harness.ArchivedBranchQuery) ([]harness.Branch, bool, error) {
-	params := &ListArchivedBranchesParams{Limit: new(q.Limit + 1)}
+	params := archivedBranchesParams(q)
+	var out []harness.Branch
+	for {
+		resp, err := c.api.ListArchivedBranchesWithResponse(ctx, org, repo, params)
+		if err != nil {
+			return nil, false, fmt.Errorf("listing %s's archived branches: %w", repo, err)
+		}
+		if resp.JSON200 == nil {
+			return nil, false, refused("listing "+repo+"'s archived branches", resp.StatusCode(), resp.Body)
+		}
+		for _, b := range resp.JSON200.Branches {
+			if !q.ExactName || b.Name == q.Name {
+				out = append(out, archivedBranch(b))
+			}
+		}
+		next := nextCursor(resp.HTTPResponse.Header.Get("Link"))
+		if !q.ExactName || len(out) > q.Limit || next == "" {
+			return out[:min(len(out), q.Limit)], len(out) > q.Limit, nil
+		}
+		params.Cursor = &next
+	}
+}
+
+// archivedBranchesParams is the query of the first page of the archived branches that q keeps.
+func archivedBranchesParams(q harness.ArchivedBranchQuery) *ListArchivedBranchesParams {
+	limit := q.Limit + 1
+	if q.ExactName {
+		limit = archivedPage
+	}
+	params := &ListArchivedBranchesParams{Limit: &limit}
 	if q.Name != "" {
 		params.Name = &q.Name
 	}
@@ -55,19 +89,7 @@ func (c *API) ArchivedBranches(ctx context.Context, org, repo string, q harness.
 	if q.Issue != 0 {
 		params.Issue = &q.Issue
 	}
-	resp, err := c.api.ListArchivedBranchesWithResponse(ctx, org, repo, params)
-	if err != nil {
-		return nil, false, fmt.Errorf("listing %s's archived branches: %w", repo, err)
-	}
-	if resp.JSON200 == nil {
-		return nil, false, refused("listing "+repo+"'s archived branches", resp.StatusCode(), resp.Body)
-	}
-	page := resp.JSON200.Branches
-	out := make([]harness.Branch, 0, min(len(page), q.Limit))
-	for _, b := range page[:min(len(page), q.Limit)] {
-		out = append(out, archivedBranch(b))
-	}
-	return out, len(page) > q.Limit, nil
+	return params
 }
 
 // ArchivedBranch reads one of the repository's archived branches by its ID, with its issue; harness.ErrNotFound for

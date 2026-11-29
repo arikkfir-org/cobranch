@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +39,10 @@ func (branchesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "branches/tidy":
 		answer(w, http.StatusOK, tidy(true))
 	case "archived-branches":
+		if q.Get("name") == "footer" {
+			footerNamesakes(w, q)
+			return
+		}
 		if q.Get("name") != "foot" || q.Get("person") != noahID.String() || q.Get("issue") != "42" || q.Get("limit") != "2" {
 			problem(w, http.StatusBadRequest, "query.invalid", "Unexpected query "+r.URL.RawQuery)
 			return
@@ -66,6 +72,27 @@ func (branchesAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		problem(w, http.StatusNotFound, "branch.not_found", "No such branch.")
 	}
+}
+
+// footerNamesakes answers a page of the archived branches whose name holds footer, as a read of footer's namesakes asks
+// for them: three pages, the first with no branch named footer itself, the last with no next.
+func footerNamesakes(w http.ResponseWriter, q url.Values) {
+	pages := map[string][]string{"": {"footer-old", "Footer"}, "2": {"footer", "old-footer", "footer"}, "3": {"footer"}}
+	names, ok := pages[q.Get("cursor")]
+	if !ok || q.Get("limit") != "100" {
+		problem(w, http.StatusBadRequest, "query.invalid", "Unexpected query "+q.Encode())
+		return
+	}
+	var branches []ArchivedBranch
+	for _, name := range names {
+		b := footerBranch(false)
+		b.Name = name
+		branches = append(branches, b)
+	}
+	if next := map[string]string{"": "2", "2": "3"}[q.Get("cursor")]; next != "" {
+		w.Header().Set("Link", `<?`+url.Values{"cursor": {next}, "limit": {"100"}, "name": {"footer"}}.Encode()+`>; rel="next"`)
+	}
+	answer(w, http.StatusOK, map[string]any{"branches": branches, "archivedCount": 6})
 }
 
 // tidy is branch tidy as the API answers it, with its issue when read alone.
@@ -139,6 +166,29 @@ func TestBranchesReads(t *testing.T) {
 			got, err := tc.call()
 			if err != nil || !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %+v, %v, want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestArchivedBranchesNamed(t *testing.T) {
+	t.Parallel()
+	c := codeClient(t, branchesAPI{})
+	tt := []struct {
+		name      string
+		limit     int
+		wantCount int
+		wantMore  bool
+	}{
+		{"pages until one more than asked for", 1, 1, true},
+		{"pages to the end", 5, 3, false},
+	}
+	for _, tc := range tt {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, more, err := c.ArchivedBranches(context.Background(), "acme", "website", harness.ArchivedBranchQuery{Name: "footer", ExactName: true, Limit: tc.limit})
+			if err != nil || len(got) != tc.wantCount || more != tc.wantMore || slices.ContainsFunc(got, func(b harness.Branch) bool { return b.Name != "footer" }) {
+				t.Errorf("ArchivedBranches(footer, exactly, %d) = %+v, %v, %v, want %d named footer, more: %v", tc.limit, got, more, err, tc.wantCount, tc.wantMore)
 			}
 		})
 	}
