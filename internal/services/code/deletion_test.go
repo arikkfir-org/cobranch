@@ -29,9 +29,9 @@ func TestDeleteArchivedBranch(t *testing.T) {
 		{name: "at another head it is refused", viewer: mo, head: sha(2), wantErr: code.ErrBranchMoved},
 		{name: "a head that is no commit's name", viewer: mo, head: "main", wantErr: &orgs.ValidationError{Code: "head.invalid"}},
 		{name: "while agent tasks work on it", viewer: mo, atWork: []int64{12, 14},
-			wantErr: errors.New("Agent tasks #12 and #14 still work on fix/one: delete it once they end.")},
+			wantErr: &code.TasksAtWorkError{Branch: "fix/one", Numbers: []int64{12, 14}}},
 		{name: "while one agent task works on it", viewer: mo, atWork: []int64{3},
-			wantErr: errors.New("Agent task #3 still works on fix/one: delete it once the task ends.")},
+			wantErr: &code.TasksAtWorkError{Branch: "fix/one", Numbers: []int64{3}}},
 		{name: "a Developer, who archives and restores, may not", viewer: func(f *archivedFixture) code.Viewer { return f.dana },
 			wantErr: auth.ErrForbidden},
 		{name: "a Reader may not", viewer: func(f *archivedFixture) code.Viewer { return f.max }, wantErr: auth.ErrForbidden},
@@ -62,5 +62,22 @@ func TestDeleteArchivedBranch(t *testing.T) {
 				t.Errorf("a refused deletion deleted the branch")
 			}
 		})
+	}
+}
+
+// TestTasksAtWorkError checks what a deletion that tasks at work hold back says, for one task and for several.
+func TestTasksAtWorkError(t *testing.T) {
+	tests := []struct {
+		numbers []int64
+		want    string
+	}{
+		{numbers: []int64{3}, want: "Agent task #3 still works on fix/one: delete it once the task ends."},
+		{numbers: []int64{12, 14}, want: "Agent tasks #12 and #14 still work on fix/one: delete it once they end."},
+		{numbers: []int64{2, 7, 9}, want: "Agent tasks #2, #7 and #9 still work on fix/one: delete it once they end."},
+	}
+	for _, tt := range tests {
+		if got := (&code.TasksAtWorkError{Branch: "fix/one", Numbers: tt.numbers}).Error(); got != tt.want {
+			t.Errorf("TasksAtWorkError(%v) = %q, want %q", tt.numbers, got, tt.want)
+		}
 	}
 }

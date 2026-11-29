@@ -242,7 +242,7 @@ func deleteArchivedFail(err error) error {
 	case errors.Is(err, code.ErrBranchMoved):
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The archived branch is at another head than you saw: read it again.")
 	case errors.As(err, &atWork):
-		return refuse(http.StatusConflict, code.DeleteAtWork, atWork.Error())
+		return refuse(http.StatusConflict, code.DeleteTasksAtWork, atWork.Error())
 	}
 	return fail(err, "branch")
 }

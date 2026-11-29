@@ -35,8 +35,9 @@ func (e *TasksAtWorkError) Error() string {
 		": delete it once they end."
 }
 
-// DeleteAtWork is the code of a *TasksAtWorkError's refusal.
-const DeleteAtWork = "branch.at_work"
+// DeleteTasksAtWork is the code of a *TasksAtWorkError's refusal, the one archiving's refusal of a branch tasks are at
+// work on has.
+const DeleteTasksAtWork = "branch.tasks_at_work"
 
 // DeleteArchivedBranch deletes one of the repository's archived branches for good for v, at head, the head they saw, or
 // at whatever head it has for "" (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md,

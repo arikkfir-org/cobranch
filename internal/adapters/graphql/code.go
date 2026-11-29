@@ -581,7 +581,7 @@ func deleteArchivedFail(ctx context.Context, err error) error {
 	case errors.Is(err, code.ErrBranchMoved):
 		return refuse(ctx, conflict, "precondition.failed", "The archived branch is at another head than you saw: read it again.")
 	case errors.As(err, &atWork):
-		return refuse(ctx, conflict, code.DeleteAtWork, atWork.Error())
+		return refuse(ctx, conflict, code.DeleteTasksAtWork, atWork.Error())
 	}
 	return fail(ctx, err, "branch", "deleting the archived branch")
 }

@@ -6028,7 +6028,7 @@ paths:
         deleted. Takes repo.manage, and answers 404 for an ID no archived branch of the repository has, a live branch's
         included. It names the archived branch the viewer saw in If-Match, which refuses with 412 one archived at
         another head since; without it, the answer is 428. A branch an agent task still works on answers 409
-        branch.at_work, naming the tasks, until they end. One archived branch at a time: no policy, push or other route
+        branch.tasks_at_work, naming the tasks, until they end. One archived branch at a time: no policy, push or other route
         deletes one.
       parameters:
         - $ref: "#/components/parameters/org"
