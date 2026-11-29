@@ -91,7 +91,8 @@ function remove(org) {
   const name = input({ name: "confirm", required: true, autocomplete: "off", spellcheck: false, placeholder: org.name });
   const dialog = openDialog({ title: "Delete " + org.name + "?", action: "Delete organization", danger: true,
     body: [h("p", {}, org.name + " goes for every member at once, with its repositories and their code, its issues, agents and their tasks, " +
-      "artifacts, secrets and API keys. Its environments are torn down. Members keep their accounts and their other organizations. This can’t be undone."),
+      "artifacts, secrets and API keys. Its environments are torn down, and its repositories’ mirrors on GitHub archived there; other mirrors keep what they hold. " +
+      "Members keep their accounts and their other organizations. This can’t be undone."),
     field("Type " + org.name + " to confirm", name)],
     submit: async () => {
       await api("DELETE", "/orgs/" + org.slug, undefined, { "If-Match": `"${org.version}"` });

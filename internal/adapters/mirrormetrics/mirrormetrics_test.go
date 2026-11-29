@@ -79,6 +79,12 @@ func TestObserve(t *testing.T) {
 			t.Fatalf("Finish() of sync %d = %v, %v", i, held, err)
 		}
 	}
+	// The removal of a mirror being deleted is no sync, whether it let its remote go or will try again.
+	for _, o := range []mirrors.Outcome{{Removed: true}, {Reason: "GitHub refused"}} {
+		if held, err := store.Finish(ctx, mirrors.Claimed{Mirror: mirrors.Mirror{State: mirrors.StateDeleting}, Trigger: mirrors.TriggerReconcile}, o); err != nil || !held {
+			t.Fatalf("Finish() of a removal = %v, %v", held, err)
+		}
+	}
 	// A sync the store dropped isn't counted, nor is its drift: its mirror changed, or was claimed again, while it synced.
 	fake.held = false
 	if held, err := store.Finish(ctx, mirrors.Claimed{Trigger: mirrors.TriggerPush}, repair); err != nil || held {
@@ -95,6 +101,7 @@ func TestObserve(t *testing.T) {
 		"cobranch.mirror.syncs" + result + "synced" + trigger: 2, "cobranch.mirror.syncs" + result + "failed" + trigger: 1,
 		"cobranch.mirror.drift": 2, "cobranch.mirror.lag": 90,
 		standing + "in_sync": 4, standing + "failed": 1, standing + "pending": 0, standing + "syncing": 0, standing + "waiting": 0, standing + "paused": 0,
+		standing + "deleting":   0,
 		protection + "enforced": 0, protection + "unverified": 3, protection + "broken": 2,
 	}
 	if got := collect(t, reader); !maps.Equal(got, want) {

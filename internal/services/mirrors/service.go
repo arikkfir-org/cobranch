@@ -260,7 +260,7 @@ func (s *Service) Syncs(ctx context.Context, v Viewer, orgID, repoID, id uuid.UU
 
 // Sync makes the mirror due at once; it takes repo.mirrors.manage. A waiting mirror syncs only with planID, the plan
 // v confirms: it then carries that plan out, unless its remote changed what the plan would overwrite, which leaves it
-// waiting again. A paused mirror stays paused: ErrPaused.
+// waiting again. A paused mirror stays paused: ErrPaused; one being deleted syncs no more: ErrDeleting.
 func (s *Service) Sync(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, planID string) (_ Mirror, err error) {
 	ctx, span := tracer.Start(ctx, "mirrors.Service.Sync", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
 	defer span.End()
@@ -274,6 +274,8 @@ func (s *Service) Sync(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUI
 		return Mirror{}, err
 	case target.State == StatePaused:
 		return Mirror{}, ErrPaused
+	case target.State == StateDeleting:
+		return Mirror{}, ErrDeleting
 	case target.State == StateWaiting && planID == "":
 		return Mirror{}, ErrUnconfirmed
 	}
@@ -389,7 +391,7 @@ const changeAttempts = 3
 // remote, its user, its secret, or what the remote is trusted by) is a new aim: the mirror syncs again from nothing,
 // and its principal keeps its secret only when v may grant it, as in Create; otherwise it loses it and waits. What
 // becomes of the secret is decided from the mirror as it was read, so a change that names no version is made again
-// from a mirror that changed meanwhile, rather than over it.
+// from a mirror that changed meanwhile, rather than over it. A mirror being deleted changes no more: ErrDeleting.
 func (s *Service) Change(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, version int64, p Patch) (_ Mirror, err error) {
 	ctx, span := tracer.Start(ctx, "mirrors.Service.Change", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
 	defer span.End()
@@ -416,8 +418,11 @@ func (s *Service) Change(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 // version it read: ErrChanged when the mirror is at another by then.
 func (s *Service) change(ctx context.Context, v Viewer, permissions []string, target Mirror, version int64, p Patch) (Mirror, error) {
 	before, err := s.mirror(ctx, target.OrgID, target.RepoID, target.ID)
-	if err != nil {
+	switch {
+	case err != nil:
 		return Mirror{}, err
+	case before.State == StateDeleting:
+		return Mirror{}, ErrDeleting
 	}
 	if version == AnyVersion {
 		version = before.Version
@@ -477,7 +482,10 @@ func (s *Service) aim(ctx context.Context, v Viewer, before, after Mirror) (Gran
 }
 
 // Delete deletes the mirror, its principal and the grants it holds, if it is still at version (any with AnyVersion);
-// it takes repo.mirrors.manage. The remote keeps what it holds.
+// it takes repo.mirrors.manage. A plain remote keeps what it holds, and the mirror goes at once. A mirror whose host's
+// adapter protects its remote turns deleting instead, and syncs no more: the mirror worker has the adapter undo the
+// protection, so that the remote's owner may write there again, and then deletes it. Deleting a mirror being deleted
+// already does nothing more.
 func (s *Service) Delete(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID, version int64) (err error) {
 	ctx, span := tracer.Start(ctx, "mirrors.Service.Delete", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), mirrorAttr(id)))
 	defer span.End()
@@ -485,8 +493,14 @@ func (s *Service) Delete(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 	if _, err := s.manage(ctx, v, repoID); err != nil {
 		return err
 	}
-	if _, err := s.mirror(ctx, orgID, repoID, id); err != nil {
+	target, err := s.mirror(ctx, orgID, repoID, id)
+	switch {
+	case err != nil:
 		return err
+	case target.State == StateDeleting:
+		return nil
+	case target.Host.Protects():
+		return wrap("marking the mirror deleting", s.store.MarkDeleting(ctx, v.ID, id, version))
 	}
 	return wrap("deleting the mirror", s.store.Delete(ctx, v.ID, id, version))
 }
@@ -497,7 +511,7 @@ func wrap(what string, err error) error {
 	case err == nil:
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged), errors.Is(err, ErrPaused),
-		errors.Is(err, ErrForbidden), errors.Is(err, ErrHostRefused),
+		errors.Is(err, ErrDeleting), errors.Is(err, ErrForbidden), errors.Is(err, ErrHostRefused),
 		errors.Is(err, ErrUnconfirmed), errors.Is(err, ErrPlanChanged), gitHubRefusal(err):
 		return err
 	}
@@ -509,7 +523,7 @@ func record(span trace.Span, err error) {
 	var verr *orgs.ValidationError
 	switch {
 	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged),
-		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), gitHubRefusal(err):
+		errors.Is(err, ErrDeleting), errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), gitHubRefusal(err):
 		return
 	}
 	span.RecordError(err)

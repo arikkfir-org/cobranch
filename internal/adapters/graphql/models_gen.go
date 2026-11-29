@@ -4465,17 +4465,20 @@ const (
 	MirrorStateWaiting MirrorState = "WAITING"
 	MirrorStateActive  MirrorState = "ACTIVE"
 	MirrorStatePaused  MirrorState = "PAUSED"
+	// It syncs and changes no more, while Cobranch removes the protection it applied to its remote on GitHub, or archives the remote when the repository is deleted, before the mirror goes.
+	MirrorStateDeleting MirrorState = "DELETING"
 )
 
 var AllMirrorState = []MirrorState{
 	MirrorStateWaiting,
 	MirrorStateActive,
 	MirrorStatePaused,
+	MirrorStateDeleting,
 }
 
 func (e MirrorState) IsValid() bool {
 	switch e {
-	case MirrorStateWaiting, MirrorStateActive, MirrorStatePaused:
+	case MirrorStateWaiting, MirrorStateActive, MirrorStatePaused, MirrorStateDeleting:
 		return true
 	}
 	return false

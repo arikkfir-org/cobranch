@@ -66,6 +66,7 @@ func (s *Server) handleProtection(mux *http.ServeMux) {
 	mux.HandleFunc("POST /repos/{owner}/{name}/rulesets", s.administered(s.createRuleset))
 	mux.HandleFunc("GET /repos/{owner}/{name}/rulesets/{id}", s.administered(s.ruleset))
 	mux.HandleFunc("PUT /repos/{owner}/{name}/rulesets/{id}", s.administered(s.updateRuleset))
+	mux.HandleFunc("DELETE /repos/{owner}/{name}/rulesets/{id}", s.administered(s.deleteRuleset))
 	mux.HandleFunc("GET /repos/{owner}/{name}/actions/permissions", s.administered(s.actions))
 	mux.HandleFunc("PUT /repos/{owner}/{name}/actions/permissions", s.administered(s.setActions))
 }
@@ -78,7 +79,7 @@ func (s *Server) repositoryByID(w http.ResponseWriter, r *http.Request) {
 		if repo.ID == id && slices.Contains(reached[min(1, len(reached)):], id) {
 			answer(w, http.StatusOK, map[string]any{"id": repo.ID, "full_name": fullName, "private": repo.Private, "default_branch": repo.DefaultBranch,
 				"has_issues": repo.HasIssues, "has_wiki": repo.HasWiki, "has_projects": repo.HasProjects, "description": repo.Description,
-				"homepage": repo.Homepage})
+				"homepage": repo.Homepage, "archived": repo.Archived})
 			return
 		}
 	}
@@ -114,9 +115,14 @@ func (s *Server) patchRepository(w http.ResponseWriter, r *http.Request, repo *R
 		HasProjects   *bool   `json:"has_projects"`
 		Description   *string `json:"description"`
 		Homepage      *string `json:"homepage"`
+		Archived      *bool   `json:"archived"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&change); err != nil {
 		answer(w, http.StatusBadRequest, map[string]string{"message": err.Error()})
+		return
+	}
+	if repo.Archived && (change.Archived == nil || *change.Archived) {
+		answer(w, http.StatusForbidden, map[string]string{"message": "Repository was archived so is read-only."})
 		return
 	}
 	for field, value := range map[*string]*string{&repo.DefaultBranch: change.DefaultBranch, &repo.Description: change.Description, &repo.Homepage: change.Homepage} {
@@ -125,7 +131,7 @@ func (s *Server) patchRepository(w http.ResponseWriter, r *http.Request, repo *R
 		}
 	}
 	for field, value := range map[*bool]*bool{&repo.Private: change.Private, &repo.HasIssues: change.HasIssues, &repo.HasWiki: change.HasWiki,
-		&repo.HasProjects: change.HasProjects} {
+		&repo.HasProjects: change.HasProjects, &repo.Archived: change.Archived} {
 		if value != nil {
 			*field = *value
 		}
@@ -169,7 +175,10 @@ func (s *Server) createRuleset(w http.ResponseWriter, r *http.Request, repo *Rep
 			return
 		}
 	}
-	rs.ID, rs.SourceType = int64(len(repo.Rulesets)+1)*100, "Repository"
+	rs.ID, rs.SourceType = 100, "Repository" // the first hundred no ruleset holds, so the IDs are those a test names
+	for repo.Rulesets[rs.ID] != nil {
+		rs.ID += 100
+	}
 	repo.Rulesets[rs.ID] = &rs
 	answer(w, http.StatusCreated, rs)
 }
@@ -207,6 +216,13 @@ func (s *Server) updateRuleset(w http.ResponseWriter, r *http.Request, repo *Rep
 	updated.ID, updated.SourceType = rs.ID, rs.SourceType
 	*rs = updated
 	answer(w, http.StatusOK, rs)
+}
+
+func (s *Server) deleteRuleset(w http.ResponseWriter, r *http.Request, repo *Repository) {
+	if rs := rulesetOf(w, r, repo); rs != nil {
+		delete(repo.Rulesets, rs.ID)
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (s *Server) actions(w http.ResponseWriter, _ *http.Request, repo *Repository) {

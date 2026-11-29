@@ -910,15 +910,18 @@ func (e MirrorProtection) Valid() bool {
 
 // Defines values for MirrorState.
 const (
-	MirrorStateActive  MirrorState = "active"
-	MirrorStatePaused  MirrorState = "paused"
-	MirrorStateWaiting MirrorState = "waiting"
+	MirrorStateActive   MirrorState = "active"
+	MirrorStateDeleting MirrorState = "deleting"
+	MirrorStatePaused   MirrorState = "paused"
+	MirrorStateWaiting  MirrorState = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the MirrorState enum.
 func (e MirrorState) Valid() bool {
 	switch e {
 	case MirrorStateActive:
+		return true
+	case MirrorStateDeleting:
 		return true
 	case MirrorStatePaused:
 		return true
@@ -3492,7 +3495,7 @@ type Mirror struct {
 	// SshHostKey The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
 	SshHostKey *string `json:"sshHostKey,omitempty"`
 
-	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan.
+	// State Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan. A deleting one syncs and changes no more, while Cobranch removes the protection it applied to its remote on GitHub, or archives the remote when the repository is deleted, before the mirror goes.
 	State MirrorState `json:"state"`
 
 	// Sync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -3530,7 +3533,7 @@ type MirrorOnDrift string
 // MirrorProtection How the remote is kept read-only, its host refuses every write but Cobranch's, Cobranch can't tell, or the host's protection was found missing.
 type MirrorProtection string
 
-// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan.
+// MirrorState Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan. A deleting one syncs and changes no more, while Cobranch removes the protection it applied to its remote on GitHub, or archives the remote when the repository is deleted, before the mirror goes.
 type MirrorState string
 
 // MirrorSync Where the remote stands against the repository, behind it and waiting for a sync, being synced, holding what it holds, or failed.
@@ -6893,7 +6896,7 @@ type ServerInterface interface {
 	// CreateOrganization Creates an organization, with the user its first Owner; takes orgs.create. A user who created as many organizations as the installation allows is refused with 409 limit.organizations.
 	// (POST /orgs)
 	CreateOrganization(w http.ResponseWriter, r *http.Request)
-	// DeleteOrganization Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DeleteOrganization Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org})
 	DeleteOrganization(w http.ResponseWriter, r *http.Request, org Org, params DeleteOrganizationParams)
 	// GetOrganization An organization by its slug, or an old slug of its; takes org.read, and otherwise answers 404. One being deleted answers 404.
@@ -7414,13 +7417,13 @@ type ServerInterface interface {
 	// CreateMirror Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
 	// (POST /orgs/{org}/repos/{repo}/mirrors)
 	CreateMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
-	// DeleteMirror Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DeleteMirror Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. A GitHub mirror turns deleting instead, and syncs no more, until Cobranch has removed its rulesets from the GitHub repository, so that its owner may write there again, and then goes; deleting one being deleted does nothing more. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/repos/{repo}/mirrors/{id})
 	DeleteMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params DeleteMirrorParams)
 	// GetMirror One of the repository's mirrors, without its credential; takes repo.read.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id})
 	GetMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetMirrorParams)
-	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (409, mirror.deleting). The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ChangeMirrorParams)
 	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
@@ -7429,7 +7432,7 @@ type ServerInterface interface {
 	// ListMirrorSyncs A page of the mirror's history, newest first, for the last 30 days; takes repo.read. It holds the syncs that pushed to the remote, found what someone else wrote there, failed, or left the mirror waiting; a check that found the remote as it should be isn't one.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	ListMirrorSyncs(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ListMirrorSyncsParams)
-	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state. While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
+	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state, and one being deleted too (409, mirror.deleting). While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
 	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	SyncMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id)
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
@@ -49454,7 +49457,7 @@ type StrictServerInterface interface {
 	// CreateOrganization Creates an organization, with the user its first Owner; takes orgs.create. A user who created as many organizations as the installation allows is refused with 409 limit.organizations.
 	// (POST /orgs)
 	CreateOrganization(ctx context.Context, request CreateOrganizationRequestObject) (CreateOrganizationResponseObject, error)
-	// DeleteOrganization Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DeleteOrganization Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org})
 	DeleteOrganization(ctx context.Context, request DeleteOrganizationRequestObject) (DeleteOrganizationResponseObject, error)
 	// GetOrganization An organization by its slug, or an old slug of its; takes org.read, and otherwise answers 404. One being deleted answers 404.
@@ -49975,13 +49978,13 @@ type StrictServerInterface interface {
 	// CreateMirror Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
 	// (POST /orgs/{org}/repos/{repo}/mirrors)
 	CreateMirror(ctx context.Context, request CreateMirrorRequestObject) (CreateMirrorResponseObject, error)
-	// DeleteMirror Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+	// DeleteMirror Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. A GitHub mirror turns deleting instead, and syncs no more, until Cobranch has removed its rulesets from the GitHub repository, so that its owner may write there again, and then goes; deleting one being deleted does nothing more. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/repos/{repo}/mirrors/{id})
 	DeleteMirror(ctx context.Context, request DeleteMirrorRequestObject) (DeleteMirrorResponseObject, error)
 	// GetMirror One of the repository's mirrors, without its credential; takes repo.read.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id})
 	GetMirror(ctx context.Context, request GetMirrorRequestObject) (GetMirrorResponseObject, error)
-	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (409, mirror.deleting). The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(ctx context.Context, request ChangeMirrorRequestObject) (ChangeMirrorResponseObject, error)
 	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
@@ -49990,7 +49993,7 @@ type StrictServerInterface interface {
 	// ListMirrorSyncs A page of the mirror's history, newest first, for the last 30 days; takes repo.read. It holds the syncs that pushed to the remote, found what someone else wrote there, failed, or left the mirror waiting; a check that found the remote as it should be isn't one.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	ListMirrorSyncs(ctx context.Context, request ListMirrorSyncsRequestObject) (ListMirrorSyncsResponseObject, error)
-	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state. While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
+	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state, and one being deleted too (409, mirror.deleting). While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
 	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	SyncMirror(ctx context.Context, request SyncMirrorRequestObject) (SyncMirrorResponseObject, error)
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.

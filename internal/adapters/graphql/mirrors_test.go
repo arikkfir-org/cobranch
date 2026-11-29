@@ -174,7 +174,27 @@ func TestMirrorsSync(t *testing.T) {
 			wantCode: conflict, wantReason: "mirror.plan_unconfirmed"},
 		{name: "sync one now", viewer: olivia, document: onOrigin("syncMirror", ``, ` { state sync }`), want: []string{`"state":"ACTIVE","sync":"PENDING"`}},
 		{name: "sync one as a Reader", viewer: maxim, document: onOrigin("syncMirror", ``, ` { id }`), wantCode: forbidden},
+		{name: "sync one being deleted", viewer: olivia, document: deletingOnOrigin("syncMirror", ``, ` { id }`),
+			wantCode: conflict, wantReason: "mirror.deleting"},
+		{name: "pause one being deleted", viewer: olivia, document: deletingOnOrigin("updateMirror", `, input: {state: PAUSED}`, ` { id }`),
+			wantCode: conflict, wantReason: "mirror.deleting"},
+		{name: "read one being deleted", viewer: maxim, document: deletingOnOrigin("", ``, ``),
+			want: []string{`"state":"DELETING"`}},
 	})
+}
+
+// deletingOnOrigin is onOrigin on the origin mirror being deleted, or, without a field, the query of its state.
+func deletingOnOrigin(field, args, selection string) func(f *orgFixture) string {
+	return func(f *orgFixture) string {
+		document := `{ organization(slug: "acme") { repository(slug: "website") { mirror(id: "` + originID.String() + `") { state } } } }`
+		if field != "" {
+			document = onOrigin(field, args, selection)(f)
+		} else {
+			f.withMirror()
+		}
+		f.mirrorStore.Mirrors[0].State = mirrors.StateDeleting
+		return document
+	}
 }
 
 // TestMirrorsHistory reads a mirror's history.
