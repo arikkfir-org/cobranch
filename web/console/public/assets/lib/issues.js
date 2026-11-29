@@ -55,12 +55,14 @@ export const issuePath = (org, i) => "/" + org.slug + "/issues/" + i.identifier;
 export const branchHref = (org, repo, name) => base + org.slug + "/" + repo + "/branches/" + name.split("/").map(encodeURIComponent).join("/");
 // issueChoices are whom an issue may be assigned to, what it may be about and what it may carry: the
 // organization's members and agents, the repositories the viewer reads, and the organization's labels. A visitor reads
-// no member or agent of the organization.
+// no member or agent of the organization, and its labels only where the API lets them: without them, a visitor's list
+// filters by no label, and an issue still shows its own.
 export async function issueChoices(org) {
   const visitor = visiting(org);
+  const labelsPromise = api("GET", "/orgs/" + org.slug + "/labels").then((d) => d.labels);
   const [members, agents, repositories, labels] = await Promise.all([visitor ? [] : api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
     visitor ? [] : api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents),
-    api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), api("GET", "/orgs/" + org.slug + "/labels").then((d) => d.labels)]);
+    api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), visitor ? labelsPromise.catch(() => []) : labelsPromise]);
   return { members, agents, repositories, labels, agentIDs: new Set(agents.map((a) => a.id)) };
 }
 // A label's colour is one of the design system's tones, so it reads in both themes.

@@ -45,8 +45,9 @@ export const visibilityTag = (visibility) => h("span", { class: "tag tone-" + vi
   icon(visibilityTags[visibility].icon), visibilities[visibility].name);
 
 // visiting is whether the viewer visits org: they hold nothing of their own there (no org.read), so they read what it
-// makes public, as anyone does: a signed-out browser, or someone signed in who isn't a member.
-export const visiting = (org) => !org.viewerPermissions.includes("org.read");
+// makes public, as anyone does: a signed-out browser, or someone signed in who isn't a member. A Console page drawn
+// without an organization visits none.
+export const visiting = (org) => !!org && !org.viewerPermissions.includes("org.read");
 
 // readOnly is a shared conversation as a visitor reads it: its threads, with nothing to write, ask or moderate, not to
 // be pinned, since a visitor's other pages have no pane, and a note in the composer's place on who writes there.
