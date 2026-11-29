@@ -84,7 +84,7 @@ func listed(items []string) string {
 // push to a public one would publish the mirror's repository, which no publication check vouched for. It reports
 // whether the sync may push, and otherwise how the sync ends: failed, when GitHub can't say, or with the mirror paused
 // before pushing, when someone made the repository public, which it has GitHub set back to private (protect) and
-// reads again to say whether that took.
+// reads again to say whether that took, or that GitHub couldn't say.
 func (s *Syncer) stillPrivate(ctx context.Context, c Claimed, wanted map[string]string) (Outcome, bool) {
 	app, err := s.github.app(ctx)
 	if err != nil {
@@ -105,11 +105,12 @@ func (s *Syncer) stillPrivate(ctx context.Context, c Claimed, wanted map[string]
 	o := Outcome{Checked: true, Paused: true, Reason: reasonMadePublic}
 	o.Protection, o.ProtectionReason = s.protect(ctx, c, wanted)
 	private, err = s.github.github.Private(ctx, app, c.GitHubInstallationID, c.GitHubRepositoryID)
-	if err != nil {
+	switch {
+	case err != nil:
 		// The mirror stays paused either way: its reason then asks a person to make sure.
 		slog.ErrorContext(ctx, "Reading whether GitHub made a mirror's repository private again failed", "error", err, "mirror", c.ID)
-	}
-	if !private {
+		o.Reason = reasonMaybePublic
+	case !private:
 		o.Reason = reasonStillPublic
 	}
 	return o, false

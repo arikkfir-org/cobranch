@@ -251,6 +251,7 @@ func TestSyncerPausesMirrorMadePublic(t *testing.T) {
 	const (
 		madePublic  = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused the mirror before its next push and made the repository private again."
 		stillPublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused the mirror before its next push, and couldn't make the repository private again."
+		maybePublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused the mirror before its next push and asked GitHub to make the repository private again, but GitHub couldn't say whether it is."
 	)
 	public := func(r *protectRun) {
 		repo := r.github.Repositories["acme/site"]
@@ -269,6 +270,10 @@ func TestSyncerPausesMirrorMadePublic(t *testing.T) {
 			public(r)
 			r.github.ProtectErr = &mirrors.GitHubError{Message: "GitHub refused the repository's settings."}
 		}, wantReads: 2, wantPaused: true, wantReason: stillPublic},
+		{name: "a repository GitHub can't say is private again still pauses the mirror, saying so", set: func(r *protectRun) {
+			public(r)
+			r.github.PrivateErr, r.github.PrivateErrFrom = errors.New("GitHub is down"), 2
+		}, wantReads: 2, wantPaused: true, wantReason: maybePublic, wantPrivate: true},
 		{name: "a repository with nothing to push still pauses the mirror", set: func(r *protectRun) {
 			public(r)
 			r.fixture.remote = []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}

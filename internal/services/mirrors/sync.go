@@ -364,6 +364,9 @@ const (
 		"the mirror before its next push and made the repository private again. Check what it showed while public, then resume the mirror."
 	reasonStillPublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused " +
 		"the mirror before its next push, and couldn't make the repository private again. Make it private on GitHub, or the mirror public, then resume it."
+	reasonMaybePublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused " +
+		"the mirror before its next push and asked GitHub to make the repository private again, but GitHub couldn't say whether it is. Make sure " +
+		"it is private on GitHub, or make the mirror public, then resume it."
 )
 
 // SyncSettings is how the mirror worker syncs.

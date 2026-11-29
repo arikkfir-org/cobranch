@@ -280,9 +280,11 @@ type GitHub struct {
 	Protected  map[int64]mirrors.GitHubProtection
 	Loosened   []string
 	ProtectErr error
-	// PrivacyReads counts the reads of a repository's privacy, which fail with PrivateErr while it is set.
-	PrivacyReads int
-	PrivateErr   error
+	// PrivacyReads counts the reads of a repository's privacy, which fail with PrivateErr while it is set, from read
+	// PrivateErrFrom on (counting from 1), or every read while that is 0.
+	PrivacyReads   int
+	PrivateErr     error
+	PrivateErrFrom int
 	// Released holds what each release asked, by repository ID.
 	Released   map[int64]mirrors.GitHubRelease
 	ReleaseErr error
@@ -364,7 +366,7 @@ func (g *GitHub) Private(_ context.Context, _ mirrors.GitHubApp, installationID,
 	switch {
 	case g.Fail != nil:
 		return false, g.Fail
-	case g.PrivateErr != nil:
+	case g.PrivateErr != nil && g.PrivacyReads >= g.PrivateErrFrom:
 		return false, g.PrivateErr
 	}
 	for fullName, repo := range g.Repositories {
