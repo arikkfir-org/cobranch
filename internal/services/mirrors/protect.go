@@ -41,7 +41,7 @@ func (s *Syncer) protect(ctx context.Context, c Claimed, wanted map[string]strin
 	case err != nil:
 		slog.ErrorContext(ctx, "Protecting a mirror's remote failed", "error", err, "mirror", c.ID)
 		return "", ""
-	case len(loosened) > 0 && c.Protection == ProtectionEnforced:
+	case len(loosened) > 0 && (c.Protection == ProtectionEnforced || c.Protection == ProtectionBroken):
 		return ProtectionBroken, "On GitHub, someone removed or loosened " + listed(loosened) +
 			". Cobranch set it back; the next check clears this once it finds the protection whole."
 	}

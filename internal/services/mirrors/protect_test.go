@@ -66,6 +66,9 @@ func protectCases() []protectCase {
 		{name: "a check finds rulesets loosened since it found them whole, and alerts", set: func(r *protectRun) {
 			r.claimed.Protection, r.github.Loosened = mirrors.ProtectionEnforced, []string{"the ruleset on branches", "the ruleset on tags"}
 		}, wantProtection: mirrors.ProtectionBroken, wantReason: loosened, wantSet: protected(nil)},
+		{name: "a check finds them loosened again while Broken, and still alerts", set: func(r *protectRun) {
+			r.claimed.Protection, r.github.Loosened = mirrors.ProtectionBroken, []string{"the ruleset on branches", "the ruleset on tags"}
+		}, wantProtection: mirrors.ProtectionBroken, wantReason: loosened, wantSet: protected(nil)},
 		{name: "the check after a repair finds them whole", set: func(r *protectRun) { r.claimed.Protection = mirrors.ProtectionBroken },
 			wantProtection: mirrors.ProtectionEnforced, wantSet: protected(nil)},
 		{name: "what a first protection sets is no breach", set: func(r *protectRun) { r.github.Loosened = []string{"the ruleset on branches"} },
