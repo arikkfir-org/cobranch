@@ -324,7 +324,7 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			GithubRepositoryID: r.GithubRepositoryID, Version: r.Version, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
-			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger)}, true
+			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger), OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug}, true
 		if r.RemoteRefs != nil {
 			if err := json.Unmarshal(r.RemoteRefs, &claimed.RemoteRefs); err != nil {
 				return fmt.Errorf("decoding what the remote of mirror %s held: %w", r.ID, err)
@@ -349,7 +349,8 @@ func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.O
 	held := false
 	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "recording a mirror's sync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		params := queries.FinishMirrorParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, Synced: o.Synced, Checked: o.Checked, Generation: c.Generation,
-			Reason: nullableString(o.Reason), Waiting: o.Waiting}
+			Reason: nullableString(o.Reason), Waiting: o.Waiting, Protection: nullableString(string(o.Protection)),
+			ProtectionReason: nullableString(o.ProtectionReason)}
 		if !o.DueAt.IsZero() {
 			params.DueAt = &o.DueAt
 		}
@@ -530,14 +531,22 @@ func (s *MirrorStore) Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, p
 	return out, err
 }
 
-// Standings counts every organization's mirrors by where they stand, with the lag of the active one furthest behind
-// its repository: what the mirror worker's metrics report.
+// Standings counts every organization's mirrors by where they stand and by their remotes' protection, with the lag of
+// the active one furthest behind its repository: what the mirror worker's metrics report.
 func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) {
-	rows, err := s.db.Everywhere(mirrorStandings).MirrorStandings(ctx)
+	everywhere := s.db.Everywhere(mirrorStandings)
+	rows, err := everywhere.MirrorStandings(ctx)
 	if err != nil {
 		return mirrors.Standings{}, fmt.Errorf("counting the mirrors: %w", err)
 	}
-	out := mirrors.Standings{MirrorCounts: map[mirrors.Standing]int64{}}
+	protections, err := everywhere.MirrorProtections(ctx)
+	if err != nil {
+		return mirrors.Standings{}, fmt.Errorf("counting the mirrors by their protection: %w", err)
+	}
+	out := mirrors.Standings{MirrorCounts: map[mirrors.Standing]int64{}, ProtectionCounts: map[mirrors.Protection]int64{}}
+	for _, r := range protections {
+		out.ProtectionCounts[mirrors.Protection(r.Protection)] = r.MirrorCount
+	}
 	for _, r := range rows {
 		standing := mirrors.Standing(r.Standing)
 		out.MirrorCounts[standing] = r.MirrorCount

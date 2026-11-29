@@ -124,8 +124,9 @@ UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'pus
 WHERE repo_id = @repo_id;
 
 -- ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
--- answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
--- claiming are skipped, and so is every mirror while the installation forbids mirrors.
+-- answers it with the generation its repository is at, which its sync will have carried, and the slugs that name the
+-- repository in the Console's paths. Mirrors other workers are claiming are skipped, and so is every mirror while the
+-- installation forbids mirrors.
 -- name: ClaimMirror :one
 UPDATE mirrors SET lease_until = now() + make_interval(secs => @lease_seconds::float8), sync = 'syncing', sync_reason = NULL
 WHERE id = (
@@ -137,7 +138,9 @@ WHERE id = (
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
     created_at, updated_by, updated_at,
-    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs;
+    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs,
+    (SELECT o.slug FROM organizations o WHERE o.id = mirrors.org_id)::text AS org_slug,
+    (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug;
 
 -- FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
 -- carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
@@ -145,7 +148,7 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 -- not at all without one, until someone changes it. One that found a remote whose history its first sync would
 -- overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
 -- with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
--- holds now.
+-- holds now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
 -- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
     state = CASE WHEN @waiting::bool THEN 'waiting' ELSE state END,
@@ -164,6 +167,8 @@ UPDATE mirrors SET lease_until = NULL,
     due_trigger = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN 'push'
                        WHEN @synced::bool THEN 'reconcile' ELSE due_trigger END,
     remote_refs = coalesce(sqlc.narg(remote_refs)::jsonb, remote_refs),
+    protection = coalesce(sqlc.narg(protection)::text, protection),
+    protection_reason = CASE WHEN sqlc.narg(protection)::text IS NULL THEN protection_reason ELSE sqlc.narg(protection_reason)::text END,
     behind_since = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
                         WHEN @synced::bool THEN NULL ELSE behind_since END
 WHERE id = @id AND lease_until = @lease_until;
@@ -211,3 +216,7 @@ ORDER BY finished_at DESC, id DESC LIMIT @row_limit;
 SELECT (CASE WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
     coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
 FROM mirrors GROUP BY 1;
+
+-- MirrorProtections counts every organization's mirrors by their remotes' protection.
+-- name: MirrorProtections :many
+SELECT protection, count(*) AS mirror_count FROM mirrors GROUP BY protection;

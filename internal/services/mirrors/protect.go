@@ -1,0 +1,67 @@
+package mirrors
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/url"
+	"strings"
+)
+
+// inspects reports whether a sync of c that ends with its remote in sync inspects the remote's protection too: every
+// sync of a mirror whose host's adapter protects it, but one a push made due while the protection holds, which leaves
+// it to the reconciler's checks rather than call GitHub on every push.
+func inspects(c Claimed) bool {
+	return c.Host == HostGitHub && (c.Trigger != TriggerPush || c.Protection != ProtectionEnforced)
+}
+
+// protect has GitHub set c's repository as the mirror says, now that it holds wanted, and answers the mirror's
+// protection with its reason: Enforced once all of it holds; Broken when the inspection found some of it removed or
+// loosened since the last found it whole, which it set back, or when GitHub can't apply it, saying why; and none when
+// GitHub couldn't be reached, which keeps the mirror's as it was. A Broken protection alerts its operator until a later
+// inspection finds it whole.
+func (s *Syncer) protect(ctx context.Context, c Claimed, wanted map[string]string) (Protection, string) {
+	app, err := s.github.app(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "Reading the GitHub App to protect a mirror's remote failed", "error", err, "mirror", c.ID)
+		return "", ""
+	}
+	want := GitHubProtection{Private: c.Visibility == VisibilityPrivate}
+	if _, ok := wanted["refs/heads/main"]; ok {
+		want.DefaultBranch = "main"
+	}
+	want.Description, want.Homepage = s.about(c)
+	loosened, err := s.github.github.Protect(ctx, app, c.GitHubInstallationID, c.GitHubRepositoryID, want)
+	var refused *GitHubError
+	switch {
+	case errors.Is(err, ErrGitHubNotInstalled):
+		return ProtectionBroken, reasonNotOnApp
+	case errors.As(err, &refused):
+		return ProtectionBroken, refused.Message
+	case err != nil:
+		slog.ErrorContext(ctx, "Protecting a mirror's remote failed", "error", err, "mirror", c.ID)
+		return "", ""
+	case len(loosened) > 0 && (c.Protection == ProtectionEnforced || c.Protection == ProtectionBroken):
+		return ProtectionBroken, "On GitHub, someone removed or loosened " + listed(loosened) +
+			". Cobranch set it back; the next check clears this once it finds the protection whole."
+	}
+	return ProtectionEnforced, ""
+}
+
+// about is what a GitHub mirror's repository says of where c's repository lives: the Console's page of it, as its
+// description and its homepage, or its path alone, and no homepage, while the worker doesn't know the Console's URL.
+func (s *Syncer) about(c Claimed) (description, homepage string) {
+	if s.settings.ConsoleURL == "" {
+		return "Mirror of " + c.OrgSlug + "/" + c.RepoSlug + " on Cobranch; changes go there.", ""
+	}
+	homepage = strings.TrimSuffix(s.settings.ConsoleURL, "/") + "/" + url.PathEscape(c.OrgSlug) + "/" + url.PathEscape(c.RepoSlug)
+	return "Mirror of " + homepage + "; changes go there.", homepage
+}
+
+// listed is items in a sentence: "a", "a and b", "a, b and c".
+func listed(items []string) string {
+	if len(items) < 2 {
+		return strings.Join(items, "")
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}

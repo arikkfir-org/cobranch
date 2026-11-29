@@ -583,8 +583,11 @@ func TestLoadMirrorWorker(t *testing.T) {
 		{name: "defaults", env: map[string]string{"COBRANCH_DATABASE_URL": "postgres://db/cobranch"}, check: func(c MirrorWorker) bool {
 			return c.DatabaseURL == "postgres://db/cobranch" && c.DataDir == "/var/lib/cobranch/mirrors" && c.CacheSize == 10<<30 && c.PollInterval == 2*time.Second &&
 				c.ListTimeout == time.Minute && c.PushTimeout == 30*time.Minute && c.RetryMin == 30*time.Second && c.RetryMax == 15*time.Minute &&
-				c.ReconcileInterval == 15*time.Minute && len(c.EgressExcept) == 0 && len(c.AllowedCIDRs) == 0
+				c.ReconcileInterval == 15*time.Minute && len(c.EgressExcept) == 0 && len(c.AllowedCIDRs) == 0 && c.ConsoleURL.URL == nil
 		}},
+		{name: "the Console's URL, which GitHub mirrors point to", env: map[string]string{"COBRANCH_CONSOLE_URL": "https://Cobranch.example/"},
+			check: func(c MirrorWorker) bool { return c.ConsoleURL.String() == "https://cobranch.example" }},
+		{name: "a Console URL that isn't one", env: map[string]string{"COBRANCH_CONSOLE_URL": "cobranch.example"}, wantErr: true},
 		{name: "the ranges remotes may not be in, and those they may", env: map[string]string{"COBRANCH_JOBS_EGRESS_EXCEPT": "10.0.0.0/8,192.168.0.0/16",
 			"COBRANCH_MIRRORS_ALLOWED_CIDRS": "10.20.0.0/16"}, check: func(c MirrorWorker) bool {
 			return len(c.EgressExcept) == 2 && len(c.AllowedCIDRs) == 1 && c.AllowedCIDRs[0] == "10.20.0.0/16"

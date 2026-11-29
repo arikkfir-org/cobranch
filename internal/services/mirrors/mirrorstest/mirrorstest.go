@@ -245,7 +245,7 @@ func (s *Store) Sync(_ context.Context, actor uuid.UUID, id uuid.UUID, planID st
 }
 
 // GitHub is a mirrors.GitHub in memory: the accounts that gave each code, the App's installations and the
-// repositories they cover. Fail, when set, fails every call.
+// repositories they cover. Fail, when set, fails every call, and ProtectErr every protection.
 type GitHub struct {
 	// Codes holds the account that gave each authorization code.
 	Codes map[string]mirrors.GitHubAccount
@@ -257,6 +257,10 @@ type GitHub struct {
 	// Tokens holds the repository each token was minted for, in order.
 	Tokens []int64
 	Fail   error
+	// Protected holds what each protection set, by repository ID, and Loosened what the next one finds loosened.
+	Protected  map[int64]mirrors.GitHubProtection
+	Loosened   []string
+	ProtectErr error
 }
 
 var _ mirrors.GitHub = (*GitHub)(nil)
@@ -327,6 +331,26 @@ func (g *GitHub) Token(_ context.Context, _ mirrors.GitHubApp, installationID, r
 		}
 	}
 	return "", mirrors.ErrGitHubNotInstalled
+}
+
+// Protect records what it sets the repository to, while an installation covers it, and answers Loosened.
+func (g *GitHub) Protect(_ context.Context, _ mirrors.GitHubApp, installationID, repositoryID int64, want mirrors.GitHubProtection) ([]string, error) {
+	switch {
+	case g.Fail != nil:
+		return nil, g.Fail
+	case g.ProtectErr != nil:
+		return nil, g.ProtectErr
+	}
+	for fullName, repo := range g.Repositories {
+		if repo.ID == repositoryID && g.Installations[fullName].ID == installationID {
+			if g.Protected == nil {
+				g.Protected = map[int64]mirrors.GitHubProtection{}
+			}
+			g.Protected[repositoryID] = want
+			return g.Loosened, nil
+		}
+	}
+	return nil, mirrors.ErrGitHubNotInstalled
 }
 
 // SealedApp is a GitHub App sealed as authtest.Sealer seals, with the client ID and secret given.

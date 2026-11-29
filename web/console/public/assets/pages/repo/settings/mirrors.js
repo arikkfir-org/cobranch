@@ -16,7 +16,7 @@ const standings = {
   waiting: ["Waiting", "warning"], paused: ["Paused", "neutral"], in_sync: ["In sync", "success"], pending: ["Pending", "info"],
   syncing: ["Syncing", "info"], failed: ["Failed", "danger"],
 };
-// protections is how a mirror's Protection reads, in which tone, and what it means.
+// protections is how a mirror's Protection reads, in which tone, and what it means; a Broken one says why instead.
 const protections = {
   enforced: ["Enforced", "success", "The remote's host refuses every write but Cobranch's."],
   unverified: ["Unverified", "neutral", "Cobranch can't tell whether anyone else may write to the remote; it puts back what they do."],
@@ -65,7 +65,7 @@ export default async ({ org, repo, path, can, fail, follow }) => {
   const row = (m) => h("tr", {},
     h("td", { class: "cell-two-lines" }, h("code", {}, m.url), h("span", {}, summary(m))),
     h("td", {}, quiet(standings[m.state === "active" ? m.sync : m.state])),
-    h("td", {}, quiet(protections[m.protection])),
+    h("td", {}, quiet(m.protection === "broken" && m.protectionReason ? [...protections.broken.slice(0, 2), m.protectionReason] : protections[m.protection])),
     h("td", { class: "cell-muted", title: m.syncedAt ? new Date(m.syncedAt).toLocaleString() : null },
       m.syncedAt ? (m.state === "active" && m.sync === "in_sync" && m.checkedAt ? capitalized(fromNow(m.checkedAt)) : capitalized(fromNow(m.syncedAt))) : "Never"),
     h("td", { class: "cell-actions" }, actions(m)));

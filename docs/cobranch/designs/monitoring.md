@@ -12,7 +12,7 @@ chart](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8) · Built by
 Cobranch measures what its pages cost: how long each Console page takes to show and how many throwaway repositories it
 builds, how long each REST route and GraphQL field takes, what each throwaway repository costs in time and disk, and how
 often the Git server’s pack cache hits. It also counts how [mirrors](remote-mirrors.md) do: their syncs by how they end,
-what others wrote to their remotes, and how far the one furthest behind is. Every workload exports these metrics through OpenTelemetry to whatever the
+what others wrote to their remotes, whether their remotes are kept read-only, and how far the one furthest behind is. Every workload exports these metrics through OpenTelemetry to whatever the
 operator runs, pushed over OTLP or scraped from Prometheus’s format, and an operator who sets nothing sees no change.
 
 ## Scope
@@ -59,6 +59,7 @@ Choices beyond the issue are collected under [Decisions](#decisions).
 | `cobranch.mirror.syncs` | Counter, `{sync}` | `cobranch.mirror.sync.result`, `cobranch.mirror.sync.trigger` | Mirror worker | How many syncs of mirrors end how, checks that found nothing to do included |
 | `cobranch.mirror.drift` | Counter, `{ref}` | | Mirror worker | How many refs of mirrors' remotes someone else wrote |
 | `cobranch.mirror.count` | Gauge, `{mirror}` | `cobranch.mirror.standing` | Mirror worker | How many mirrors the installation has, by where they stand |
+| `cobranch.mirror.protection.count` | Gauge, `{mirror}` | `cobranch.mirror.protection` | Mirror worker | How many mirrors the installation has, by how their remotes are kept read-only |
 | `cobranch.mirror.lag` | Gauge, s | | Mirror worker | How long the mirror furthest behind its repository has been behind, among those that sync: a mirror waiting for its plan or paused is behind by someone's choice, and counts in `cobranch.mirror.count` instead |
 
 Every metric carries the workload's resource, as traces do: `service.name` the workload, `service.namespace`,
@@ -76,6 +77,7 @@ Every metric carries the workload's resource, as traces do: `service.name` the w
 | `cobranch.mirror.sync.result` | `synced`, the remote holds what the repository held; `failed`; `waiting`, the mirror waits for someone to confirm its plan |
 | `cobranch.mirror.sync.trigger` | `push`, a change to the repository's refs; `reconcile`, the scheduled check; `request`, someone's Sync now; `change`, a change to the mirror |
 | `cobranch.mirror.standing` | `in_sync`, `pending`, `syncing` and `failed`, an active mirror's sync; `waiting` and `paused`, the state of one that isn't active |
+| `cobranch.mirror.protection` | `enforced`, the host's adapter keeps the remote read-only; `unverified`, a plain Git remote; `broken`, the adapter found the protection loosened, or its host refuses it |
 
 ## A page view
 
@@ -159,6 +161,7 @@ Every other OTLP setting is OpenTelemetry’s own: endpoint, headers, certificat
 | What do throwaway repositories cost? | `cobranch.git.workspace.duration` and `cobranch.git.workspace.size` by operation, and their count |
 | Is a mirror stuck? | `cobranch.mirror.count` with standing `failed` above zero for longer than a retry takes, or `cobranch.mirror.lag` growing; the mirror's history says which and why |
 | Does anyone write to the mirrors' remotes? | `cobranch.mirror.drift`'s rate, which is zero while Cobranch alone writes there |
+| Did someone loosen a mirror's protection? | `cobranch.mirror.protection.count` with protection `broken` above zero; the mirror's row in the Console says what was found |
 
 ## Decisions
 

@@ -25,7 +25,7 @@
     <div class="fact"><b>Domain</b><code>mirrors.Syncer.Process</code>, <code>mirrors.Plan</code>, <code>publication.Checker.Process</code></div>
     <div class="fact"><b>Reads histories</b><code>adapters/githistory</code>: the git CLI over the same throwaway repository a sync pushes from</div>
     <div class="fact"><b>Reaches remotes</b><code>adapters/mirrorremote</code>: the git CLI, behind <code>egress.Guard.Proxy</code></div>
-    <div class="fact"><b>Reaches GitHub</b><code>adapters/github</code>: an installation token for each GitHub mirror's sync</div>
+    <div class="fact"><b>Reaches GitHub</b><code>adapters/github</code>: an installation token for each GitHub mirror's sync, and its repository's protection</div>
     <div class="fact"><b>Serves</b>Only <code>/healthz</code> and <code>/readyz</code></div>
   </div>
 </section>
@@ -43,6 +43,7 @@
     <li><b>A mirror in sync is due again.</b> <code>FinishMirror</code> sets its next check the reconcile interval on, a tenth sooner or later so mirrors don't sync at once: the reconciler is the same sync, made due by the clock. A check that finds the remote as it should be writes nothing but <code>checked_at</code>.</li>
     <li><b>Drift is a difference from what the last sync left.</b> <code>remote_refs</code> keeps that, by ref, and <code>FindDrift</code> compares each listing with it: a ref held elsewhere, added or lost, unless it is already where the repository has it. A mirror that repairs pushes over it; one that pauses on drift is left waiting with the repair as its plan, and <code>remote_refs</code> as it was: resumed or given a new credential without that plan confirmed, it finds the same drift and waits again. A push that failed keeps what it did write (<code>taken</code>), so the next sync doesn't take it for someone else's.</li>
     <li><b>History is what happened, not every check.</b> A sync that pushed, found drift, failed or waits is a row of <code>mirror_syncs</code>, kept 30 days, and an event by the mirror's own principal: <code>mirror.synced</code>, <code>mirror.drifted</code>, and <code>mirror.failed</code> once when a mirror starts failing.</li>
+    <li><b>A GitHub mirror's sync ends with its protection.</b> Once the remote holds what was pushed, <code>mirrors.GitHub.Protect</code> sets the repository private (unless the mirror is public), its default branch to <code>main</code>, Actions, issues, the wiki and projects off and its description to the Console's page, and keeps two rulesets on every branch and tag that only the App bypasses. Every sync does, but one a push made due while the protection is Enforced, which leaves it to the reconciler's checks. A ruleset or a private repository's privacy found loosened since the last inspection found them whole is set back and turns Protection Broken, which <code>cobranch.mirror.protection.count</code> reports until a later inspection finds them whole; a refusal of GitHub's turns it Broken with GitHub's reason.</li>
     <li><b>A first sync never overwrites unasked.</b> Onto a remote that already holds refs it would move or delete, it leaves the mirror waiting, with its plan. Someone confirms the plan by its ID, a hash of what it overwrites, and the next sync carries it out only if its own plan still has that ID.</li>
   </ul>
 </section>
