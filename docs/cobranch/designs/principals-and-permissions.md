@@ -318,9 +318,9 @@ ticks; a test keeps every such permission labelled.
 
 ## Roles
 
-**Fifteen built-in roles; each repository role includes the one before**
+**Seventeen built-in roles; each repository role includes the one before**
 
-![Fifteen built-in roles; each repository role includes the one before](principals-and-permissions/roles.svg)
+![Seventeen built-in roles; each repository role includes the one before](principals-and-permissions/roles.svg)
 
 Whoever creates a repository becomes its Maintainer, with every repository permission; nobody else but the
 organization’s Owners can reach it until someone grants more. Built-in roles are fixed; an organization defines custom
