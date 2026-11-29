@@ -6,7 +6,7 @@
 
 **Status**: Proposed 2026-11-05 · [ENG-246](https://linear.app/arikkfir/issue/ENG-246) ·
 [ENG-252](https://linear.app/arikkfir/issue/ENG-252) · [ENG-255](https://linear.app/arikkfir/issue/ENG-255) ·
-[ENG-258](https://linear.app/arikkfir/issue/ENG-258) · [ENG-282](https://linear.app/arikkfir/issue/ENG-282) · [ENG-285](https://linear.app/arikkfir/issue/ENG-285) · Restructures the Console of [the
+[ENG-258](https://linear.app/arikkfir/issue/ENG-258) · [ENG-282](https://linear.app/arikkfir/issue/ENG-282) · [ENG-285](https://linear.app/arikkfir/issue/ENG-285) · [ENG-342](https://linear.app/arikkfir/issue/ENG-342) · Restructures the Console of [the
 architecture](architecture.md#components), [code browsing](code-browsing.md) and every page since · Served as before:
 Caddy, no build step · Built by [ENG-246](https://linear.app/arikkfir/issue/ENG-246), its first load sped up by
 [ENG-252](https://linear.app/arikkfir/issue/ENG-252), its app shell drawn by
@@ -106,7 +106,7 @@ Console loads no more modules: every page’s is already in.
 ![The router: a path’s parts pick its page, from the modules the directories hold](console/routing.svg)
 
 A third part that names no module draws nothing new: the repository’s root, as an unknown tab always did. The Console’s
-own paths are the organization slugs no organization may take.
+own paths are the organization slugs no organization may take. A visitor, signed out or a member of other organizations only, holds `org.view` alone at a public organization, so a page that reads more of it says so in its `allowed`; signed out, an organization that answers 401 or 404 shows sign-in, since the browser may be a member’s.
 
 - **No list of pages.** Caddy writes the names of the files in `pages/org/` and `pages/repo/` into the shell, and
   `lib/assets.js` imports each `.js` there; a file's name is the route's part that opens it. A new page is a new file,
@@ -122,6 +122,7 @@ own paths are the organization slugs no organization may take.
   `/<part>`, as an organization's page does at `/acme/<part>`: Settings and Help so far. Only sign-in and welcome stay
   named in the router, since they draw outside the shell. Their paths are among the slugs no organization may take,
   which a test holds.
+- **Visitors reach an organization’s pages** ([ENG-342](https://linear.app/arikkfir/issue/ENG-342)). A viewer without `org.read` at an organization visits it, signed out or not: its Repositories are their home and the only place in the sidebar, nothing that writes draws, and signed out, Sign in replaces the avatar, returning to the page, and a static row the organization switcher. Signed out, every path that names an organization goes on to it, and the organization’s answer decides: a public one draws, and 401 or 404 shows sign-in.
 - **A page's tabs are files too.** A page whose views are tabs keeps them in a directory of its own name:
   `pages/org/settings/` holds Settings' General (`index.js`, at `/acme/settings`), Members, Roles, API keys,
   Agents, Secrets, Models and Usage, each at `/acme/settings/<file>`, `pages/org/agents/` the Agents page's Agents,
@@ -160,6 +161,7 @@ at a phone’s width the sidebar goes off-canvas.
   branch its ref is first. Following, the pane changes subject as the viewer moves; Pinned, it keeps the one it shows.
   A viewer who may assign tasks asks an agent from the composer or a reply, with Ask or by typing @, and an artifact an
   agent generates shows as a card under the message that names it ([conversations](conversations.md#the-console)).
+  A visitor’s pane shows only the subjects of the pages that say visitors see them, a branch’s chat and an issue’s comments, read-only: no composer, no mode menu, no agents to ask, and a note on who writes there.
 - **Narrow screens:** below 1100px the pane opens over the content instead of beside it, with a close button of its own;
   at a phone's width the sidebar goes off-canvas behind a menu button and opens over a scrim, and a page's header stacks
   its actions under its title.
@@ -187,7 +189,8 @@ exports `default`, `tab`, `allowed`, `count` and `view`; its `default` draws int
 | `heading` | Both | A repository's: whether the repository's heading and tabs draw above it, or a function of the rest of the path. An organization's: a function of `{ org, can, sub, rest, root }` that returns the page's heading, its tab bar included, whose actions slot the page's tab fills | A repository's draw; an organization's page has the heading of its tabs, or none |
 | `tab` | Tab | `{ label, order }`: its tab in its page's tab bar | Not a tab |
 | `count(ctx)` | Tab | A promise of the number its tab shows | No number |
-| `allowed(can, orgCan)` | Both | Whether the viewer may open it, from the permissions they hold there, and a repository's page from those they hold at its organization too | Anyone who reads the organization or repository |
+| `allowed(can, …)` | Both | Whether the viewer may open it, from the permissions they hold there: an organization's page is given the part of the path after its own too (`allowed(can, sub)`), a repository's the permissions held at its organization (`allowed(can, orgCan)`). A visitor holds `org.view` alone at the organization, so a page that reads more of it asks for `org.read` | Anyone who reads the organization or repository, a visitor included |
+| `visitorsSeeSubject` | Both | Whether a visitor's pane shows its `subject`, read-only: a branch's chat, an issue's comments | A visitor has no pane |
 | `view` | Both | The name its page views report, or a function of the rest of the path that returns one | `organization.<part>` or `repository.<part>` |
 | `under` | Repository | The tab it lights, as a file lights Files (`"tree"`) and a commit Branches (`""`) | Its own tab |
 | `count(ctx)` | Repository | The number its tab shows beside its label, or a promise of one: Branches counts the branches besides main | No number |
