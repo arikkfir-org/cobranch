@@ -161,9 +161,12 @@ func TestDeleteArchivedBranchAPI(t *testing.T) {
 	tagged := func(f *orgFixture) http.Header {
 		return ifMatchHeader(f.call(&f.olivia, "GET", one, "").Header().Get("Etag"))
 	}
-	// atWork is Olivia, with website's archived branches, while agent tasks #3 and #5 work on fix/one.
+	// atWork is Olivia, with website's archived branches, while the agents Builder and Scribe work on fix/one, as tasks 3,
+	// Fix the login, and 5, Write the docs.
 	atWork := withArchived(func(f *orgFixture) *auth.Authentication {
-		f.codeStore.AtWork[archivedID(1)] = []int64{3, 5}
+		f.codeStore.AtWork[archivedID(1)] = []codetest.TaskAtWork{
+			{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 3, Title: "Fix the login", Agent: "Builder", State: "running"}},
+			{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 5, Title: "Write the docs", Agent: "Scribe", State: "queued"}}}
 		return &f.olivia
 	})
 	// deleted checks that Olivia deleted fix/one for good, or that nobody did.
@@ -191,7 +194,7 @@ func TestDeleteArchivedBranchAPI(t *testing.T) {
 			wantStatus: 412, wantCode: "precondition.failed", check: deleted(false)},
 		{name: "while agent tasks work on it", viewer: atWork, method: "DELETE", path: fixed(one), header: anyHead, wantStatus: 409,
 			wantCode: code.DeleteTasksAtWork, check: func(t *testing.T, f *orgFixture, body []byte) {
-				const want = "Agent tasks #3 and #5 still work on fix/one: delete it once they end."
+				const want = "2 tasks are at work on fix/one: #3 Fix the login (Builder), #5 Write the docs (Scribe). Delete it once they end."
 				if p := decode[Problem](t, body); p.Detail == nil || *p.Detail != want {
 					t.Errorf("answered %s, want %q", body, want)
 				}

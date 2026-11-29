@@ -40,3 +40,36 @@ SELECT d.repo_id, d.name, d.head, (CASE WHEN d.merged THEN 'merged' ELSE 'inacti
 FROM due d
 WHERE d.place <= @per_repository::bigint
 ORDER BY d.repo_id, d.place;
+
+-- ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
+-- name: ArchivedBranchAt :one
+SELECT id FROM branches WHERE repo_id = @repo_id AND name = @name AND head = @head AND archived_at IS NOT NULL
+ORDER BY archived_at DESC, id DESC LIMIT 1;
+
+-- CancelArchivedRuns cancels the runs on an archived branch's ref that haven't ended and were queued by the time its
+-- archiving was recorded, saying the branch was archived, and answers each one's job and commit. Runs queued later
+-- are a namesake's.
+-- name: CancelArchivedRuns :many
+UPDATE job_runs r SET state = 'cancelled', reason = 'The branch was archived.', ended_at = now(), lease_until = NULL
+FROM jobs j
+WHERE j.principal_id = r.job_id AND r.repo_id = @repo_id AND r.ref = @ref AND r.state IN ('waiting', 'queued', 'running')
+    AND r.queued_at <= @pushed_at::timestamptz
+RETURNING r.id, r.org_id, r.number, r.job_id, j.name AS job_name, r.sha;
+
+-- CancelArchivedTasks cancels the agent tasks on an archived branch that haven't ended and were assigned by the time its
+-- archiving was recorded, for whoever archived it, saying the branch was archived, but their own, and answers them.
+-- Tasks assigned later were asked in its chat once it was archived, and read it as it was kept.
+-- name: CancelArchivedTasks :many
+UPDATE agent_tasks SET state = 'cancelled', cancelled_by = @cancelled_by, ended_at = now(), reason = 'The branch was archived.'
+WHERE branch_id = @branch_id AND state IN ('queued', 'running', 'waiting') AND agent_id <> @cancelled_by
+    AND created_at <= @pushed_at::timestamptz
+RETURNING id, org_id, number, kind, repo_id, sha;
+
+-- TasksAtWork lists the agent tasks on a branch that haven't ended, but an agent's own, by number, with whether each
+-- is private and who assigned it: those a person's archive cancels once they confirm, and those that hold back the
+-- deletion of an archived branch for good.
+-- name: TasksAtWork :many
+SELECT t.number, t.title, t.state, t.private, t.assigned_by, a.name AS agent_name
+FROM agent_tasks t JOIN agents a ON a.principal_id = t.agent_id
+WHERE t.branch_id = @branch_id AND t.state IN ('queued', 'running', 'waiting') AND t.agent_id <> @agent_id
+ORDER BY t.number;

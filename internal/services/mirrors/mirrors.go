@@ -28,6 +28,30 @@ type Host string
 // HostGit is any Git remote, reached with Git alone: Cobranch pushes to it and can neither configure nor inspect it.
 const HostGit Host = "git"
 
+// Limits are what a remote's host refuses to take, which a push keeps within; zero for none.
+type Limits struct {
+	// MaxFileBytes is the largest file the host takes: a push that would send a larger one fails before it starts,
+	// naming it.
+	MaxFileBytes int64
+	// MaxPushBytes is the most the host takes in one push: a push of more sends its history in steps first, to
+	// StepRef, each well within it.
+	MaxPushBytes int64
+}
+
+// Limits are h's limits: GitHub takes no file over 100 MiB and no push over 2 GiB; a plain Git remote has none
+// Cobranch knows, so a remote's own refusal says what it doesn't take.
+func (h Host) Limits() Limits {
+	if h == HostGitHub {
+		return Limits{MaxFileBytes: 100 << 20, MaxPushBytes: 2 << 30}
+	}
+	return Limits{}
+}
+
+// StepRef is the ref a push of more than its remote's host takes at once sends the history to in steps, and deletes
+// with its last. It is the mirror's own: a sync that fails partway may leave it, and the next deletes it, never taking
+// it for drift or for something a first sync overwrites.
+const StepRef = "refs/cobranch/mirror-step"
+
 // ReservedNamespaces are the ref namespaces h keeps for itself, such as a host's pull requests, which a mirror neither
 // writes nor deletes. Every other ref of a remote is its mirror's. A plain Git remote reserves none; GitHub its pull
 // requests' refs.

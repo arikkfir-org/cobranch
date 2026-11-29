@@ -202,12 +202,12 @@ func (s *CodeStore) DeleteArchivedBranch(ctx context.Context, actor, repoID, id 
 		if head != "" && head != b.Head {
 			return code.ErrBranchMoved
 		}
-		atWork, err := q.BranchTasksAtWork(ctx, &id)
+		atWork, err := q.TasksAtWork(ctx, &id, actor)
 		if err != nil {
 			return fmt.Errorf("listing the tasks at work on archived branch %s: %w", id, err)
 		}
 		if len(atWork) > 0 {
-			return &code.TasksAtWorkError{Branch: b.Name, Numbers: atWork}
+			return &code.TasksAtWorkError{Branch: b.Name, Tasks: tasksAtWorkFrom(atWork)}
 		}
 		if _, err := q.DeleteArchivedBranch(ctx, id); err != nil {
 			return fmt.Errorf("deleting archived branch %s: %w", id, err)
@@ -216,6 +216,25 @@ func (s *CodeStore) DeleteArchivedBranch(ctx context.Context, actor, repoID, id 
 			"branch": b.Name, "branchID": id, "head": b.Head, "merged": b.Merged,
 		})
 	})
+}
+
+// TasksAtWork lists the agent tasks that haven't ended on the live branch of branchID, by number, but agentID's own
+// (code.Store).
+func (s *CodeStore) TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID) ([]code.TaskAtWork, error) {
+	rows, err := s.db.Of(Branches, branchID).TasksAtWork(ctx, &branchID, agentID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the tasks at work on branch %s: %w", branchID, err)
+	}
+	return tasksAtWorkFrom(rows), nil
+}
+
+// tasksAtWorkFrom is the tasks at work on a branch as their rows have them.
+func tasksAtWorkFrom(rows []queries.TasksAtWorkRow) []code.TaskAtWork {
+	out := make([]code.TaskAtWork, len(rows))
+	for i, r := range rows {
+		out[i] = code.TaskAtWork{Number: r.Number, Title: r.Title, Agent: r.AgentName, State: r.State, Private: r.Private, AssignedBy: r.AssignedBy}
+	}
+	return out
 }
 
 // archivedBranchFrom is an archived branch as its row has it, without its head commit.

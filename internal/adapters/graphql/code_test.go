@@ -264,6 +264,14 @@ func TestArchiveBranchMutation(t *testing.T) {
 			want: []string{`"deleteBranch":true`}, check: archivingOf("feature", shaOf("d"))},
 		{name: "deleteBranch refuses as archiveBranch does", viewer: olivia, document: archiveBranch("deleteBranch", "main", ""),
 			wantCode: conflict, wantReason: code.ArchiveDefault},
+		{name: "tasks at work, named until confirmed", viewer: fixingFeature, document: archive("feature", ""), wantCode: conflict,
+			wantReason: code.ArchiveTasksAtWork, want: []string{"#12 Fix the login (Builder)"}, check: archivingOf("", "")},
+		{name: "tasks at work, confirmed", viewer: fixingFeature, check: answersID, document: func(f *orgFixture) string {
+			return strings.Replace(archive("feature", "")(f), `branch: "feature"`, `branch: "feature", cancelTasks: true`, 1)
+		}},
+		{name: "deleteBranch confirms as archiveBranch does", viewer: fixingFeature, want: []string{`"deleteBranch":true`}, document: func(f *orgFixture) string {
+			return strings.Replace(archiveBranch("deleteBranch", "feature", "")(f), `branch: "feature"`, `branch: "feature", cancelTasks: true`, 1)
+		}},
 	})
 }
 
@@ -336,9 +344,10 @@ func TestDeleteArchivedBranchMutation(t *testing.T) {
 			}
 		}
 	}
-	// atWork is Olivia while agent task #3 works on fix/one.
+	// atWork is Olivia while the agent Builder works on fix/one, as task 3, Fix the login.
 	atWork := func(f *orgFixture) *auth.Authentication {
-		f.codeStore.AtWork[archivedID(1)] = []int64{3}
+		f.codeStore.AtWork[archivedID(1)] = []codetest.TaskAtWork{
+			{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 3, Title: "Fix the login", Agent: "Builder", State: "running"}}}
 		return &f.olivia
 	}
 	runOrgCases(t, []orgCase{
@@ -351,7 +360,7 @@ func TestDeleteArchivedBranchMutation(t *testing.T) {
 		{name: "a head that is no commit's name", viewer: olivia, document: deletion(one, "main"), wantCode: badUserInput, wantReason: "expectedHead.invalid",
 			check: deletedBy(nil)},
 		{name: "while an agent task works on it", viewer: atWork, document: deletion(one, head), wantCode: conflict, wantReason: code.DeleteTasksAtWork,
-			want: []string{"Agent task #3 still works on fix/one: delete it once the task ends."}, check: deletedBy(nil)},
+			want: []string{"A task is at work on fix/one: #3 Fix the login (Builder). Delete it once the task ends."}, check: deletedBy(nil)},
 		{name: "a Developer, who archives and restores, may not", viewer: maxHolding(auth.RoleDeveloper), document: deletion(one, head), wantCode: forbidden,
 			check: deletedBy(nil)},
 		{name: "a live branch's ID", viewer: olivia, wantCode: notFound, wantReason: "branch.not_found", document: func(f *orgFixture) string {
@@ -360,6 +369,13 @@ func TestDeleteArchivedBranchMutation(t *testing.T) {
 		{name: "an ID that is none", viewer: olivia, document: deletion("one", head), wantCode: notFound, wantReason: "branch.not_found"},
 		{name: "a Member who doesn't read it finds no repository", viewer: maxim, document: deletion(one, head), wantCode: notFound, check: deletedBy(nil)},
 	})
+}
+
+// fixingFeature is Olivia, with the agent Builder at work on website's feature, as task 12, Fix the login.
+func fixingFeature(f *orgFixture) *auth.Authentication {
+	f.codeStore.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.website.ID, "feature"): {
+		{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}}}}
+	return &f.olivia
 }
 
 // archivingOf checks that the Git server was asked to archive branch at head for Olivia, or nothing for "".

@@ -44,6 +44,14 @@ func (f *orgFixture) addAgents(t *testing.T) {
 	f.agentStore.SetState(f.acme.ID, 3, agents.TaskSucceeded)
 }
 
+// loginBranch is the ID of website's branch feature/login, which Scout's task 2 works on.
+func loginBranch(f *orgFixture) uuid.UUID {
+	for id := range f.agentStore.Branches {
+		return id
+	}
+	return uuid.Nil
+}
+
 func scoutPath(f *orgFixture) string { return "/v1/orgs/acme/agents/" + f.scout.ID.String() }
 
 func matchHeader(tag string) http.Header { return http.Header{"If-Match": {tag}} }
@@ -146,6 +154,10 @@ func TestTasks(t *testing.T) {
 			path: func(f *orgFixture) string {
 				return "/v1/orgs/acme/tasks?repositoryID=" + f.website.ID.String() + "&agent=" + f.scout.ID.String()
 			}},
+		{name: "list a branch's", viewer: olivia, method: "GET", wantStatus: 200, check: wantTasks(2),
+			path: func(f *orgFixture) string { return "/v1/orgs/acme/tasks?branchID=" + loginBranch(f).String() }},
+		{name: "list another branch's", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks?branchID=0190b3a0-0000-7000-8000-000000000009"),
+			wantStatus: 200, check: wantTasks()},
 		{name: "list a state not there", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks?state=lost"), wantStatus: 400},
 		{name: "list from a bad cursor", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/tasks?cursor=x"), wantStatus: 400, wantCode: "cursor.invalid"},
 		{name: "list as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/tasks"), wantStatus: 404, wantCode: "organization.not_found"},

@@ -25,9 +25,7 @@ type Store struct {
 	Commits    map[uuid.UUID]map[string]code.Commit
 	BranchList map[uuid.UUID][]code.Branch
 	Archived   map[uuid.UUID][]code.ArchivedBranch
-	// AtWork are the numbers of the agent tasks at work on each branch, by its ID; Deleted names who deleted each
-	// archived branch deleted for good, by its ID.
-	AtWork  map[uuid.UUID][]int64
+	// Deleted names who deleted each archived branch deleted for good, by its ID.
 	Deleted map[uuid.UUID]uuid.UUID
 	// IssueBranches are the IDs of the branches that work on each issue, by its number.
 	IssueBranches map[int64][]uuid.UUID
@@ -64,13 +62,21 @@ type Store struct {
 	Tasks       int64
 	// Viewed holds each principal's Viewed marks on a repository's branch, by path.
 	Viewed map[string][]code.ViewedFile
+	// AtWork holds the agent tasks at work on each branch, live or archived, by its ID.
+	AtWork map[uuid.UUID][]TaskAtWork
+}
+
+// TaskAtWork is an agent task at work on a branch, and its agent's ID.
+type TaskAtWork struct {
+	AgentID uuid.UUID
+	Task    code.TaskAtWork
 }
 
 // NewStore returns an empty Store.
 func NewStore() *Store {
 	return &Store{Commits: map[uuid.UUID]map[string]code.Commit{}, BranchList: map[uuid.UUID][]code.Branch{},
 		Archived: map[uuid.UUID][]code.ArchivedBranch{}, TagList: map[uuid.UUID][]code.Tag{},
-		AtWork: map[uuid.UUID][]int64{}, Deleted: map[uuid.UUID]uuid.UUID{},
+		AtWork: map[uuid.UUID][]TaskAtWork{}, Deleted: map[uuid.UUID]uuid.UUID{},
 		Pushes: map[uuid.UUID]code.Push{}, SlugList: map[uuid.UUID][2]string{}, Notes: map[uuid.UUID]map[string][]code.Annotation{},
 		ReviewList: map[uuid.UUID][]code.Review{}, Submitted: map[uuid.UUID]code.ReviewInput{}, Names: map[uuid.UUID]string{},
 		NotPeople: map[uuid.UUID]bool{}, RunList: map[uuid.UUID][]code.Run{}, Steps: map[uuid.UUID][]jobs.Step{}, EnvironmentList: map[uuid.UUID][]code.Environment{},
@@ -194,7 +200,7 @@ func (s *Store) ArchivedBranchCount(_ context.Context, repoID uuid.UUID) (int, e
 
 // DeleteArchivedBranch deletes one of the repository's archived branches for actor, at head or at whatever head it has
 // for "", and records who deleted it in Deleted: repos.ErrNotFound for an ID no archived branch has,
-// code.ErrBranchMoved for another head, and a *code.TasksAtWorkError while AtWork names tasks on it.
+// code.ErrBranchMoved for another head, and a *code.TasksAtWorkError while AtWork names tasks on it but actor's own.
 func (s *Store) DeleteArchivedBranch(_ context.Context, actor, repoID, id uuid.UUID, head string) error {
 	if s.Fail != nil {
 		return s.Fail
@@ -205,12 +211,32 @@ func (s *Store) DeleteArchivedBranch(_ context.Context, actor, repoID, id uuid.U
 		return repos.ErrNotFound
 	case head != "" && head != s.Archived[repoID][i].Head:
 		return code.ErrBranchMoved
-	case len(s.AtWork[id]) > 0:
-		return &code.TasksAtWorkError{Branch: s.Archived[repoID][i].Name, Numbers: s.AtWork[id]}
+	}
+	if tasks := s.tasksAtWork(id, actor); len(tasks) > 0 {
+		return &code.TasksAtWorkError{Branch: s.Archived[repoID][i].Name, Tasks: tasks}
 	}
 	s.Archived[repoID] = slices.Delete(s.Archived[repoID], i, i+1)
 	s.Deleted[id] = actor
 	return nil
+}
+
+// TasksAtWork lists the agent tasks at work on the branch of branchID, but agentID's own.
+func (s *Store) TasksAtWork(_ context.Context, branchID, agentID uuid.UUID) ([]code.TaskAtWork, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	return s.tasksAtWork(branchID, agentID), nil
+}
+
+// tasksAtWork lists the agent tasks AtWork holds on the branch of branchID, but agentID's own.
+func (s *Store) tasksAtWork(branchID, agentID uuid.UUID) []code.TaskAtWork {
+	var out []code.TaskAtWork
+	for _, t := range s.AtWork[branchID] {
+		if t.AgentID != agentID {
+			out = append(out, t.Task)
+		}
+	}
+	return out
 }
 
 // archivedOrder orders archived branches latest archived first, and by ID, descending, among those of one time.

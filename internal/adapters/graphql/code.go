@@ -27,7 +27,7 @@ type Code interface {
 	SubmitReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, sha string, in code.ReviewInput) (code.Review, error)
 	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
-	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string) (uuid.UUID, error)
+	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
 	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)

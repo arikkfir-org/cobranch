@@ -215,13 +215,16 @@ func taskInput(ctx context.Context, in TaskInput) (uuid.UUID, agents.TaskInput, 
 }
 
 // taskFilter is the filter of a list of tasks.
-func taskFilter(ctx context.Context, agent *string, states []TaskState, repositoryID *string, after *string) (agents.TaskFilter, error) {
+func taskFilter(ctx context.Context, agent *string, states []TaskState, repositoryID, branchID *string, after *string) (agents.TaskFilter, error) {
 	var f agents.TaskFilter
 	var err error
 	if f.AgentID, err = inputID(ctx, agent, "agent.invalid"); err != nil {
 		return f, err
 	}
 	if f.RepoID, err = inputID(ctx, repositoryID, "repository.invalid"); err != nil {
+		return f, err
+	}
+	if f.BranchID, err = inputID(ctx, branchID, "branch.invalid"); err != nil {
 		return f, err
 	}
 	for _, s := range states {

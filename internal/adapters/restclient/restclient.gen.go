@@ -1972,6 +1972,9 @@ type ListTasksParams struct {
 	// RepositoryID Only the tasks that work in this repository, by its ID.
 	RepositoryID *openapi_types.UUID `form:"repositoryID,omitempty" json:"repositoryID,omitempty"`
 
+	// BranchID Only the tasks that work on this branch, live or archived, by its ID: with states queued, running and waiting, those that archiving it cancels. Like repositoryID, it leaves out the private tasks of others.
+	BranchID *openapi_types.UUID `form:"branchID,omitempty" json:"branchID,omitempty"`
+
 	// Cursor Where the page starts, as the previous page's Link names it; the newest task when left out. Opaque.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 
@@ -7197,6 +7200,18 @@ func NewListTasksRequest(server string, org Org, params *ListTasksParams) (*http
 		if params.RepositoryID != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repositoryID", *params.RepositoryID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.BranchID != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "branchID", *params.BranchID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

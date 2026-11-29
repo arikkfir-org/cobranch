@@ -117,10 +117,6 @@ FROM branches b
 WHERE b.repo_id = @repo_id AND b.id = @id AND b.archived_at IS NOT NULL
 FOR UPDATE;
 
--- BranchTasksAtWork lists the numbers of a branch's agent tasks that haven't ended, lowest first.
--- name: BranchTasksAtWork :many
-SELECT t.number FROM agent_tasks t WHERE t.branch_id = @branch_id AND t.ended_at IS NULL ORDER BY t.number;
-
 -- DeleteArchivedBranch deletes an archived branch's row for good, and with it what hangs from it: its chat's threads
 -- and messages, its issue link and the Viewed marks on it. Its tasks stay, naming no branch, and so do the commits it
 -- brought, naming none.

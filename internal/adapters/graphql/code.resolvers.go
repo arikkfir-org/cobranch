@@ -63,7 +63,7 @@ func (r *mutationResolver) MergeBranch(ctx context.Context, repositoryID string,
 }
 
 // ArchiveBranch is the resolver for the archiveBranch field.
-func (r *mutationResolver) ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (string, error) {
+func (r *mutationResolver) ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (string, error) {
 	v, repoID, err := codeRepo(ctx, repositoryID)
 	if err != nil {
 		return "", err
@@ -72,7 +72,7 @@ func (r *mutationResolver) ArchiveBranch(ctx context.Context, repositoryID strin
 	if expectedHead != nil {
 		head = *expectedHead
 	}
-	id, err := r.Code.ArchiveBranch(ctx, v, repoID, branch, head)
+	id, err := r.Code.ArchiveBranch(ctx, v, repoID, branch, head, cancelTasks != nil && *cancelTasks)
 	if err != nil {
 		return "", archiveFail(ctx, err)
 	}
@@ -120,8 +120,8 @@ func (r *mutationResolver) DeleteArchivedBranch(ctx context.Context, repositoryI
 }
 
 // DeleteBranch is the resolver for the deleteBranch field.
-func (r *mutationResolver) DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error) {
-	_, err := r.ArchiveBranch(ctx, repositoryID, branch, expectedHead)
+func (r *mutationResolver) DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (bool, error) {
+	_, err := r.ArchiveBranch(ctx, repositoryID, branch, expectedHead, cancelTasks)
 	return err == nil, err
 }
 

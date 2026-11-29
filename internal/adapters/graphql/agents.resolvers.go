@@ -352,8 +352,8 @@ func (r *organizationResolver) Agent(ctx context.Context, obj *Organization, id 
 }
 
 // Tasks is the resolver for the tasks field.
-func (r *organizationResolver) Tasks(ctx context.Context, obj *Organization, agent *string, states []TaskState, repositoryID *string, first int, after *string) (*TaskPage, error) {
-	f, err := taskFilter(ctx, agent, states, repositoryID, after)
+func (r *organizationResolver) Tasks(ctx context.Context, obj *Organization, agent *string, states []TaskState, repositoryID *string, branchID *string, first int, after *string) (*TaskPage, error) {
+	f, err := taskFilter(ctx, agent, states, repositoryID, branchID, after)
 	if err != nil {
 		return nil, err
 	}

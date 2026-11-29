@@ -265,31 +265,6 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 	return items, nil
 }
 
-const branchTasksAtWork = `-- name: BranchTasksAtWork :many
-SELECT t.number FROM agent_tasks t WHERE t.branch_id = $1 AND t.ended_at IS NULL ORDER BY t.number
-`
-
-// BranchTasksAtWork lists the numbers of a branch's agent tasks that haven't ended, lowest first.
-func (q *Queries) BranchTasksAtWork(ctx context.Context, branchID *uuid.UUID) ([]int64, error) {
-	rows, err := q.db.Query(ctx, branchTasksAtWork, branchID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int64
-	for rows.Next() {
-		var number int64
-		if err := rows.Scan(&number); err != nil {
-			return nil, err
-		}
-		items = append(items, number)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const commitsAt = `-- name: CommitsAt :many
 SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, m.display_name AS committer_display_name,
     fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at

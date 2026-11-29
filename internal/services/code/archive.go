@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -93,6 +94,26 @@ const maxNamePart = 255
 type ArchiveError struct {
 	Code    string
 	Message string
+	// Tasks are the agent tasks at work on the branch, for ArchiveTasksAtWork.
+	Tasks []TaskAtWork
+}
+
+// TaskAtWork is an agent task that hasn't ended on a live branch: a person's archive names it, and cancels it once they
+// confirm (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Jobs,
+// environments and tasks"). Number is its number in its organization, Agent its agent's name. A private task shows its
+// title to its assigner alone.
+type TaskAtWork struct {
+	Number     int64
+	Title      string
+	Agent      string
+	State      string
+	Private    bool
+	AssignedBy *uuid.UUID
+}
+
+// hiddenFrom reports whether the task is private to someone other than reader, as agents.Task.HiddenFrom does.
+func (t TaskAtWork) hiddenFrom(reader uuid.UUID) bool {
+	return t.Private && (t.AssignedBy == nil || *t.AssignedBy != reader)
 }
 
 func (e *ArchiveError) Error() string {
@@ -106,6 +127,9 @@ const (
 	// ArchiveRefused is an archiving that the push recording it breaks a rule of, such as a branch only Cobranch
 	// writes.
 	ArchiveRefused = "branch.refused"
+	// ArchiveTasksAtWork is the archiving of a branch agent tasks are working on, which its requester hasn't confirmed
+	// cancelling.
+	ArchiveTasksAtWork = "branch.tasks_at_work"
 )
 
 // ArchiveBranch archives one of the repository's branches for v, at head, the head they saw, or wherever it is for "",
@@ -115,8 +139,9 @@ const (
 // branch is never archived. A head the branch has moved from, or a branch that moved while the Git server recorded
 // it, is ErrBranchMoved; for "", a branch that moved meanwhile is read again and archived at its new head, up to
 // archiveAttempts times, and is ErrBranchMoved only once it kept moving. An archiving Cobranch won't make is an
-// *ArchiveError.
-func (s *Service) ArchiveBranch(ctx context.Context, v Viewer, repoID uuid.UUID, name, head string) (uuid.UUID, error) {
+// *ArchiveError: one of a branch agent tasks other than v's own are working on names them (ArchiveTasksAtWork) until
+// cancelTasks confirms it, and the push worker then cancels them.
+func (s *Service) ArchiveBranch(ctx context.Context, v Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.ArchiveBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
@@ -132,10 +157,10 @@ func (s *Service) ArchiveBranch(ctx context.Context, v Viewer, repoID uuid.UUID,
 			return uuid.Nil, err
 		}
 	}
-	bypass := slices.Contains(permissions, repos.PermBypass)
-	id, err := s.archiveAt(ctx, v.ID, repoID, name, head, bypass)
+	req := ArchiveRequest{Head: head, By: v.ID, Bypass: slices.Contains(permissions, repos.PermBypass)}
+	id, err := s.archiveAt(ctx, repoID, name, req, cancelTasks)
 	for attempt := 1; head == "" && attempt < archiveAttempts && errors.Is(err, ErrBranchMoved); attempt++ {
-		id, err = s.archiveAt(ctx, v.ID, repoID, name, head, bypass)
+		id, err = s.archiveAt(ctx, repoID, name, req, cancelTasks)
 	}
 	var refused *ArchiveError
 	if errors.As(err, &refused) || errors.Is(err, ErrBranchMoved) {
@@ -148,22 +173,74 @@ func (s *Service) ArchiveBranch(ctx context.Context, v Viewer, repoID uuid.UUID,
 // the head it reads then, before it answers that the branch kept moving.
 const archiveAttempts = 3
 
-// archiveAt asks the Git server to archive the branch of name for by, as the store has it now, at head, or at the
-// head the store has for "", and answers the branch's ID.
-func (s *Service) archiveAt(ctx context.Context, by, repoID uuid.UUID, name, head string, bypass bool) (uuid.UUID, error) {
+// archiveAt asks the Git server to archive the branch of name for asked.By, as the store has it now, at asked.Head, or
+// at the head the store has for "", past its requirements when asked.Bypass, and answers the branch's ID. The tasks at
+// work on it refuse it unless cancelTasks.
+func (s *Service) archiveAt(ctx context.Context, repoID uuid.UUID, name string, asked ArchiveRequest, cancelTasks bool) (uuid.UUID, error) {
 	b, err := s.store.Branch(ctx, repoID, name)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("reading the branch: %w", err)
 	}
-	req, err := archiveRequest(b, head, bypass)
+	req, err := archiveRequest(b, asked.Head, asked.Bypass)
 	if err != nil {
 		return uuid.Nil, err
 	}
-	req.By = by
+	req.By = asked.By
+	if !cancelTasks {
+		if err := s.refuseTasksAtWork(ctx, b, asked.By); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	if err := s.objects.ArchiveBranch(ctx, repoID, req); err != nil {
 		return uuid.Nil, fmt.Errorf("at %s: %w", req.Head, err)
 	}
 	return b.ID, nil
+}
+
+// refuseTasksAtWork is an *ArchiveError naming the agent tasks at work on b, but by's own, or nil without any. A task
+// private to another than by is named by its number and agent only.
+func (s *Service) refuseTasksAtWork(ctx context.Context, b Branch, by uuid.UUID) error {
+	tasks, err := s.store.TasksAtWork(ctx, b.ID, by)
+	if err != nil {
+		return fmt.Errorf("finding the tasks at work on the branch: %w", err)
+	}
+	if len(tasks) == 0 {
+		return nil
+	}
+	tasks, names := nameTasks(tasks, auth.PrivateFor(ctx, by))
+	return &ArchiveError{Code: ArchiveTasksAtWork, Tasks: tasks,
+		Message: fmt.Sprintf("%s at work on %s: %s. Archiving it cancels %s: confirm to go ahead.", taskCount(len(tasks)), b.Name, names, taskPronoun(len(tasks)))}
+}
+
+// nameTasks is tasks as reader may see them, with their names as a refusal lists them: each by its number, title and
+// agent, and one private to another than reader by its number and agent only.
+func nameTasks(tasks []TaskAtWork, reader uuid.UUID) ([]TaskAtWork, string) {
+	named := make([]string, len(tasks))
+	for i, t := range tasks {
+		if t.hiddenFrom(reader) {
+			tasks[i] = TaskAtWork{Number: t.Number, Agent: t.Agent, State: t.State, Private: true}
+			named[i] = fmt.Sprintf("#%d, a private task (%s)", t.Number, t.Agent)
+			continue
+		}
+		named[i] = fmt.Sprintf("#%d %s (%s)", t.Number, t.Title, t.Agent)
+	}
+	return tasks, strings.Join(named, ", ")
+}
+
+// taskCount is n tasks, in words.
+func taskCount(n int) string {
+	if n == 1 {
+		return "A task is"
+	}
+	return fmt.Sprintf("%d tasks are", n)
+}
+
+// taskPronoun is what n tasks are called once named: it, or them.
+func taskPronoun(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
 }
 
 // archiveRequest is the archiving the Git server records of b, as it stands, at head: refused when b is the default

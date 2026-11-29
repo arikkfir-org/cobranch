@@ -72,7 +72,7 @@ func TestCodeStoreDeleteArchivedBranch(t *testing.T) {
 	}{
 		{name: "at a head it isn't at", repoID: repo, branchID: spike.BranchID, head: shaA, want: code.ErrBranchMoved},
 		{name: "while a task works on it", repoID: repo, branchID: spike.BranchID, head: shaF,
-			want: &code.TasksAtWorkError{Branch: "spike", Numbers: []int64{task.Number}}},
+			want: &code.TasksAtWorkError{Branch: "spike", Tasks: []code.TaskAtWork{{Number: task.Number}}}},
 		{name: "a live branch's ID", repoID: repo, branchID: f.feature.BranchID, want: repos.ErrNotFound},
 		{name: "another repository's", repoID: f.secret.ID, branchID: spike.BranchID, want: repos.ErrNotFound},
 	}
@@ -80,7 +80,7 @@ func TestCodeStoreDeleteArchivedBranch(t *testing.T) {
 		err := f.c.DeleteArchivedBranch(ctx, f.max, tt.repoID, tt.branchID, tt.head)
 		var atWork, wantAtWork *code.TasksAtWorkError
 		if errors.As(tt.want, &wantAtWork) {
-			if !errors.As(err, &atWork) || atWork.Branch != wantAtWork.Branch || !slices.Equal(atWork.Numbers, wantAtWork.Numbers) {
+			if !errors.As(err, &atWork) || atWork.Branch != wantAtWork.Branch || !slices.Equal(taskNumbers(atWork.Tasks), taskNumbers(wantAtWork.Tasks)) {
 				t.Errorf("DeleteArchivedBranch(%s) = %v, want %v", tt.name, err, tt.want)
 			}
 		} else if !errors.Is(err, tt.want) {
@@ -144,4 +144,13 @@ func (f *agentFixture) checkDeleted(t *testing.T, spike chats.Subject, task agen
 		"AND before ->> 'name' = 'spike' AND before ->> 'archived_at' IS NOT NULL", f.max, spike.BranchID); n != 1 {
 		t.Errorf("after the deletion, the audit log keeps %d rows of spike as Max deleted it, want 1", n)
 	}
+}
+
+// taskNumbers is the numbers of tasks, in order.
+func taskNumbers(tasks []code.TaskAtWork) []int64 {
+	numbers := make([]int64, len(tasks))
+	for i, t := range tasks {
+		numbers[i] = t.Number
+	}
+	return numbers
 }

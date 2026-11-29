@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
@@ -16,23 +14,32 @@ import (
 )
 
 // TasksAtWorkError is the deletion for good of an archived branch that agent tasks still work on, which Cobranch
-// makes once they end: the branch's name, and the tasks by their numbers in the organization, lowest first.
+// makes once they end: the branch's name, the tasks, lowest number first, as archiving's refusal names them, and the
+// words its requester sees.
 type TasksAtWorkError struct {
 	Branch  string
-	Numbers []int64
+	Tasks   []TaskAtWork
+	Message string
 }
 
 // Error is the refusal as a sentence, which the APIs answer as its detail and the Console shows as it is.
 func (e *TasksAtWorkError) Error() string {
-	numbers := make([]string, len(e.Numbers))
-	for i, n := range e.Numbers {
-		numbers[i] = "#" + strconv.FormatInt(n, 10)
+	if e.Message == "" {
+		return fmt.Sprintf("%s at work on %s", taskCount(len(e.Tasks)), e.Branch)
 	}
-	if len(numbers) == 1 {
-		return "Agent task " + numbers[0] + " still works on " + e.Branch + ": delete it once the task ends."
+	return e.Message
+}
+
+// nameFor names the tasks as reader may see them, a task private to another by its number and agent only, and words
+// the refusal with them.
+func (e *TasksAtWorkError) nameFor(reader uuid.UUID) {
+	var names string
+	e.Tasks, names = nameTasks(e.Tasks, reader)
+	ending := "they end"
+	if len(e.Tasks) == 1 {
+		ending = "the task ends"
 	}
-	return "Agent tasks " + strings.Join(numbers[:len(numbers)-1], ", ") + " and " + numbers[len(numbers)-1] + " still work on " + e.Branch +
-		": delete it once they end."
+	e.Message = fmt.Sprintf("%s at work on %s: %s. Delete it once %s.", taskCount(len(e.Tasks)), e.Branch, names, ending)
 }
 
 // DeleteTasksAtWork is the code of a *TasksAtWorkError's refusal, the one archiving's refusal of a branch tasks are at
@@ -71,7 +78,10 @@ func (s *Service) DeleteArchivedBranch(ctx context.Context, v Viewer, repoID, id
 	}
 	err = s.store.DeleteArchivedBranch(ctx, v.ID, repoID, id, head)
 	var atWork *TasksAtWorkError
-	if errors.As(err, &atWork) || errors.Is(err, ErrBranchMoved) {
+	if errors.As(err, &atWork) {
+		atWork.nameFor(auth.PrivateFor(ctx, v.ID))
+	}
+	if atWork != nil || errors.Is(err, ErrBranchMoved) {
 		return fmt.Errorf("deleting archived branch %s: %w", id, err)
 	}
 	return recordFailure(span, "deleting the archived branch", err)
