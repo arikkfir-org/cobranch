@@ -136,7 +136,7 @@ No new machinery: the transaction, the worker and the teardown are the ones dele
 | A person | Archive on the branch's page or row; `DELETE …/branches/{branch}`; GraphQL `archiveBranch` | That person, cause `request` |
 | A person, at the merge | "Archive the branch once merged", checked by default | That person, cause `request` |
 | A Git client | `git push --delete origin add-sso` | The pusher, cause `push` |
-| Cobranch | The repository's [policy](#the-policy) | Nobody, cause `merged` or `inactive` |
+| Cobranch | The repository's [policy](#the-policy) | Cobranch, the installation's own principal, cause `merged` or `inactive` |
 
 - **At the head the requester saw,** with `If-Match`, exactly as a deletion today: a branch that moved meanwhile answers
   412 and nothing changes.
@@ -147,9 +147,9 @@ No new machinery: the transaction, the worker and the teardown are the ones dele
 
 ## The policy
 
-**The policy: maintenance archives merged branches, and those nobody has touched, and leaves the rest**
+**The policy archives merged branches, and those nobody has touched, and leaves the rest**
 
-![The policy: maintenance archives merged branches, and those nobody has touched, and leaves the rest](branch-archiving/policy.svg)
+![The policy archives merged branches, and those nobody has touched, and leaves the rest](branch-archiving/policy.svg)
 
 Protected: `main` and every branch `/cobranch.yaml` names under `branches`. At work: an agent task on it hasn’t ended.
 
@@ -161,13 +161,21 @@ archive:
 ```
 
 - **In `/cobranch.yaml` on `main`,** beside `branches`, because it is a rule about the repository's branches that should
-  change by review, as merge requirements do. Either key may be `never`.
+  change by review, as merge requirements do. Each key is a whole number of days or hours (`0d`, `90d`, `12h`), at most
+  `3650d`, or `never`; a key left out or empty keeps its default. While main's file doesn't parse, the policy archives
+  nothing: what it says is unknown.
 - **Defaults:** `merged: 0d`, so a branch is archived as soon as it merges, however it merged, and `inactive: never`.
   Archiving loses nothing and restoring takes one dialog, so the safe default is the tidy one.
 - **Never by policy:** `main`; a branch `/cobranch.yaml` names under `branches`, such as a release branch; a branch an
   agent task hasn't finished working on.
-- **Maintenance runs it,** hourly, asking the Git server for the same push a person's archive is, recorded for nobody
-  with its cause.
+- **At the merge, by the push worker:** once it has processed a push that moved `main`, it archives the branches that
+  push merged which the policy names by then, so with `merged: 0d` a branch is archived as it merges, however it merged.
+- **The rest, by maintenance,** hourly: every branch the policy names by then, longest due first, at most five of each
+  repository a run, so the backlog of branches merged before the policy arrived spreads its teardowns over the runs.
+- **Recorded as Cobranch's push** (transport `api`), at the head the branch was found at, with its cause: the same push
+  a person's archive is. Cobranch is the installation's own principal, built in like Anonymous, holding no grant and
+  no credential; the events name it and the audit names nobody. A branch that moved since it was found is left as it is,
+  for the policy to weigh again.
 - **Activity is a push, a message in its chat or a review.** A branch someone is still discussing is not idle.
 
 ## Jobs, environments and tasks
@@ -353,10 +361,11 @@ No new permission and no change to any role.
 
 | Table | Change |
 | --- | --- |
-| `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy)); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
+| `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy), migration 00090); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
 | `commits` | `first_branch_id`, the branch its first push brought it to, written with the commit by the push's transaction and, for commits pushed before, backfilled from `pushes` by migration 00089: the branch of the move's name that lived when the push was recorded. Commits the previous release's Git servers record while the new ones roll out have none |
 | `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
-| `merge_requirements`' sibling | The parsed `archive` policy, replaced by the push that moves `main`, as requirements are |
+| `settings_files` | Unchanged: the JSON it keeps of a `/cobranch.yaml` gains `archive`, `mergedAfterSeconds` and `inactiveAfterSeconds` (null for never), read through `main`'s `settings_blob`; a file kept before has none and reads as the default |
+| `principals` | One built-in row, Cobranch (kind `installation`, `00000000-0000-7000-8000-000000000002`), that archives by the policy (migration 00090) |
 
 Every table keeps its row-level security policy; migration numbers come from the registry when each slice starts.
 
@@ -429,7 +438,10 @@ status, Git hosting, delivery, jobs and agents designs are corrected by the slic
   working against the same routes; with slice 2 it says Archive, and no page of it reads `deleted-branches` any more.
 - **The default policy arrives with slice 4:** from then on merged branches are archived as they merge. Branches merged
   earlier and still live are archived by maintenance's first pass, a few per repository per run so the teardowns don't
-  land at once.
+  land at once. A repository that keeps its merged branches merges `archive: {merged: never}` into `main` once the
+  release serves, since the release before refuses the key on `main`, and before maintenance's next hourly run; a file
+  with the key pushed to a branch earlier reads as written once it reaches `main`. A branch archived meanwhile is
+  restored in one click.
 - **For an operator** there is nothing to configure and no new workload.
 
 ## Open questions

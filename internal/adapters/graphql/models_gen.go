@@ -2625,16 +2625,22 @@ const (
 	ArchiveCauseRequest ArchiveCause = "REQUEST"
 	// A Git client's push removed its ref.
 	ArchiveCausePush ArchiveCause = "PUSH"
+	// Cobranch archived it by the policy of main's /cobranch.yaml: it merged at its head.
+	ArchiveCauseMerged ArchiveCause = "MERGED"
+	// Cobranch archived it by the policy of main's /cobranch.yaml: nobody pushed to it, wrote in its conversation or reviewed its head for long enough.
+	ArchiveCauseInactive ArchiveCause = "INACTIVE"
 )
 
 var AllArchiveCause = []ArchiveCause{
 	ArchiveCauseRequest,
 	ArchiveCausePush,
+	ArchiveCauseMerged,
+	ArchiveCauseInactive,
 }
 
 func (e ArchiveCause) IsValid() bool {
 	switch e {
-	case ArchiveCauseRequest, ArchiveCausePush:
+	case ArchiveCauseRequest, ArchiveCausePush, ArchiveCauseMerged, ArchiveCauseInactive:
 		return true
 	}
 	return false

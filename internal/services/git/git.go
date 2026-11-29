@@ -93,6 +93,11 @@ const (
 	ArchiveRequested ArchiveCause = "request"
 	// ArchivePushed is a branch whose ref a client's push deleted.
 	ArchivePushed ArchiveCause = "push"
+	// ArchiveMerged is a branch merged at its head that Cobranch archived, as its repository's policy says.
+	ArchiveMerged ArchiveCause = "merged"
+	// ArchiveInactive is a branch nobody worked on for long enough that Cobranch archived, as its repository's policy
+	// says.
+	ArchiveInactive ArchiveCause = "inactive"
 )
 
 // ArchiveCauseOf is why a push over transport that removes a branch's ref archives the branch: someone asked Cobranch
@@ -151,6 +156,9 @@ type Push struct {
 	// GitDataLimit is the most bytes of active packs the organization may hold once the push's pack is listed, which
 	// the store holds the push to in its transaction; 0 for none. Service.Record sets it.
 	GitDataLimit int64
+	// ArchiveCause is why the branches whose refs the push removes are archived, for a push Cobranch makes by a
+	// repository's policy; empty for every other push, whose transport tells (ArchiveCauseOf).
+	ArchiveCause ArchiveCause
 }
 
 // TipSettings is the SettingsFile at a branch's tip: its object's name and what it says, as JSON, or why it doesn't
