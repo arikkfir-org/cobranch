@@ -256,7 +256,9 @@ Restore dialog are new there.
   branch and tears down its environments, and offers nothing to choose: a checkbox there would not decide. Under a wait
   or `never` it offers "Archive it once merged", unchecked, and says what happens otherwise: the policy archives the
   branch that long after its merge, or it stays. A branch the policy never archives (`main`'s file names it, or doesn't
-  parse) says so the same way. Figma: Branch · Merge, with its states Archived after a wait and Merged branches kept.
+  parse) says so the same way. One who may merge but not archive the branch has nothing to choose either, and is told
+  what happens in the default's Info banner. Figma: Branch · Merge, with its states Archived after a wait, Merged
+  branches kept and May not archive.
 - **The archive dialog names the tasks at work** on the branch, each with its link, its agent and its state, and its
   button says it cancels them ("Archive and cancel 2 tasks"). A task that starts while the dialog is open turns the
   answer into a warning that names it, and the button into Confirm and archive. Figma: Branch · Archive, with its states

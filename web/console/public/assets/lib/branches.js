@@ -104,13 +104,16 @@ export const archiveBranch = (path, b, cancelTasks) => api("DELETE", path + "/br
   undefined, { "If-Match": '"' + b.head + '"' });
 
 // archivePolicyHelp says what becomes of b, merged, unless the person archives it: what the repository's policy does with
-// it, or why no policy archives it.
-export function archivePolicyHelp(b) {
+// it, or why no policy archives it. offered says the person is offered to archive it, and the sentence then starts with
+// Otherwise; to one who may not, it says what happens once merged.
+export function archivePolicyHelp(b, offered = true) {
   const after = b.archivePolicy && b.archivePolicy.mergedAfterSeconds;
-  if (after) return "Otherwise the repository's policy archives it " + archiveWait(after) + " after it merges.";
-  if (b.archivePolicy) return "Otherwise it stays: the repository's policy keeps merged branches.";
-  return b.requirements ? "Otherwise it stays: main's /cobranch.yaml names it under branches, which its policy never archives."
-    : "Otherwise it stays: main's /cobranch.yaml doesn't parse, so no policy archives it.";
+  if (after) return offered ? "Otherwise the repository's policy archives it " + archiveWait(after) + " after it merges."
+    : "Once merged, the repository's policy archives it " + archiveWait(after) + " later, and tears down its environments then.";
+  const lead = offered ? "Otherwise" : "Once merged,";
+  if (b.archivePolicy) return lead + " it stays: the repository's policy keeps merged branches.";
+  return lead + (b.requirements ? " it stays: main's /cobranch.yaml names it under branches, which its policy never archives."
+    : " it stays: main's /cobranch.yaml doesn't parse, so no policy archives it.");
 }
 
 // archiveWait is a policy's wait of seconds as /cobranch.yaml writes it, in days, or in hours when it isn't whole days.

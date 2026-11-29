@@ -325,7 +325,9 @@ function branchMenu(anchor, ctx, b) {
 // the base requires linear history a fast-forward alone, and only a merge commit for a branch behind it. It says what
 // the repository's policy does with b once merged, as Branch · Merge draws it: where the policy archives merged branches
 // at once, that it will; otherwise a viewer who may archive b may have it archived once merged, and is told what becomes
-// of it if not. A branch that moved meanwhile is kept, and the merge stands, and one archived first is already as asked.
+// of it if not, and one who may not is told what becomes of it, in the Info banner of the first case, since there is
+// nothing to choose. A branch that moved meanwhile is kept, and the merge stands, and one archived first is already as
+// asked.
 // anyway merges a branch that isn't Ready, past its requirements.
 function mergeDialog({ path, can }, b, anyway) {
   // Until the push worker counts a branch's commits, Cobranch picks the method its base allows.
@@ -341,7 +343,8 @@ function mergeDialog({ path, can }, b, anyway) {
   const atOnce = b.archivePolicy && b.archivePolicy.mergedAfterSeconds === 0;
   const archive = !atOnce && mayArchive(b, can) ? h("input", { type: "checkbox" }) : null;
   const archiving = atOnce ? banner("info", null, "Once merged, it is archived and its environments are torn down: the repository's policy archives merged branches at once.")
-    : archive ? h("div", { class: "field" }, checkbox(archive, "Archive it once merged"), h("span", { class: "field-help" }, archivePolicyHelp(b))) : null;
+    : archive ? h("div", { class: "field" }, checkbox(archive, "Archive it once merged"), h("span", { class: "field-help" }, archivePolicyHelp(b)))
+      : banner("info", null, archivePolicyHelp(b, false));
   const warning = anyway ? banner("danger", null, "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? whyNot(b) : processingWhat(b) + ".") +
     " Merging it bypasses " + b.base + "'s requirements.") : null;
   const merge = async () => {
