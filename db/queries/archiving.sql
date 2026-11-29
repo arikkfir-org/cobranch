@@ -41,7 +41,6 @@ FROM due d
 WHERE d.place <= @per_repository::bigint
 ORDER BY d.repo_id, d.place;
 
--- ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
 -- MainArchiveSettings reads the archive key of the /cobranch.yaml at a repository's main, null for a file without one
 -- or for none, with why the file doesn't parse and whether there is one: what the repository's policy is.
 -- name: MainArchiveSettings :one
@@ -49,6 +48,7 @@ SELECT (f.settings -> 'archive')::jsonb AS archive, coalesce(f.error, '')::text 
 FROM branches m LEFT JOIN settings_files f ON f.repo_id = m.repo_id AND f.blob = m.settings_blob
 WHERE m.repo_id = @repo_id AND m.name = 'main' AND m.archived_at IS NULL;
 
+-- ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
 -- name: ArchivedBranchAt :one
 SELECT id FROM branches WHERE repo_id = @repo_id AND name = @name AND head = @head AND archived_at IS NOT NULL
 ORDER BY archived_at DESC, id DESC LIMIT 1;

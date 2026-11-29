@@ -17,6 +17,7 @@ SELECT id FROM branches WHERE repo_id = $1 AND name = $2 AND head = $3 AND archi
 ORDER BY archived_at DESC, id DESC LIMIT 1
 `
 
+// ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
 func (q *Queries) ArchivedBranchAt(ctx context.Context, repoID uuid.UUID, name string, head string) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, archivedBranchAt, repoID, name, head)
 	var id uuid.UUID
@@ -205,7 +206,6 @@ type MainArchiveSettingsRow struct {
 	HasFile       bool
 }
 
-// ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
 // MainArchiveSettings reads the archive key of the /cobranch.yaml at a repository's main, null for a file without one
 // or for none, with why the file doesn't parse and whether there is one: what the repository's policy is.
 func (q *Queries) MainArchiveSettings(ctx context.Context, repoID uuid.UUID) (MainArchiveSettingsRow, error) {
