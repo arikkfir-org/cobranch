@@ -25,7 +25,7 @@ const (
 	attrResult = attribute.Key("cobranch.mirror.sync.result")
 	// attrTrigger is what made a sync's mirror due: push, reconcile, request or change.
 	attrTrigger = attribute.Key("cobranch.mirror.sync.trigger")
-	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting or paused.
+	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting, paused or deleting.
 	attrStanding = attribute.Key("cobranch.mirror.standing")
 	// attrProtection is how a mirror's remote is kept read-only: enforced, unverified or broken.
 	attrProtection = attribute.Key("cobranch.mirror.protection")
@@ -33,7 +33,7 @@ const (
 
 // standings are every standing a mirror has, so each is reported, at zero too.
 var standings = []mirrors.Standing{mirrors.StandingInSync, mirrors.StandingPending, mirrors.StandingSyncing, mirrors.StandingFailed,
-	mirrors.StandingWaiting, mirrors.StandingPaused}
+	mirrors.StandingWaiting, mirrors.StandingPaused, mirrors.StandingDeleting}
 
 // protections are every protection a mirror's remote has, so each is reported, at zero too.
 var protections = []mirrors.Protection{mirrors.ProtectionEnforced, mirrors.ProtectionUnverified, mirrors.ProtectionBroken}
@@ -100,10 +100,11 @@ func Observe(mp metric.MeterProvider, s Store) (mirrors.SyncStore, error) {
 }
 
 // Finish records how the sync of c ended, as the store does, and counts it once it is recorded: not one whose claim
-// no longer held, which the store dropped and whose mirror is synced again.
+// no longer held, which the store dropped and whose mirror is synced again, nor the removal of a mirror being
+// deleted, which is no sync.
 func (s *store) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.Outcome) (bool, error) {
 	held, err := s.Store.Finish(ctx, c, o)
-	if err != nil || !held {
+	if err != nil || !held || c.State == mirrors.StateDeleting {
 		return held, err //nolint:wrapcheck // the store's own error, which the worker wraps
 	}
 	s.syncs.Add(ctx, 1, metric.WithAttributes(attrResult.String(string(o.Result())), attrTrigger.String(string(c.Trigger))))

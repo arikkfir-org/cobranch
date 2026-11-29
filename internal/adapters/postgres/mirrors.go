@@ -305,6 +305,21 @@ func (s *MirrorStore) Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID,
 	})
 }
 
+// MarkDeleting turns the mirror deleting, due at once for the mirror worker, if it is still at version; the event says
+// the mirror is deleted, as Delete's does, since it syncs no more.
+func (s *MirrorStore) MarkDeleting(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error {
+	return s.transact(ctx, s.db.Of(Mirrors, id), "marking the mirror deleting", actor, func(ctx context.Context, q *queries.Queries) error {
+		before, err := currentMirror(ctx, q, id, version)
+		if err != nil {
+			return err
+		}
+		if err := q.MarkMirrorDeleting(ctx, actor, id); err != nil {
+			return fmt.Errorf("marking the mirror deleting: %w", err)
+		}
+		return orgEvent(ctx, q, &before.OrgID, actor, "mirror.deleted", id, map[string]any{"repo": before.RepoID, "url": before.URL})
+	})
+}
+
 // Claim claims the active mirror that has been due longest and that no worker holds, for lease (mirrors.SyncStore).
 func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.Claimed, bool, error) {
 	var claimed mirrors.Claimed
@@ -324,7 +339,8 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			GithubRepositoryID: r.GithubRepositoryID, Version: r.Version, CreatedBy: r.CreatedBy,
 			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
-			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger), OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug}, true
+			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger), OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug,
+			OrgDeleting: r.OrgDeleting}, true
 		if r.RemoteRefs != nil {
 			if err := json.Unmarshal(r.RemoteRefs, &claimed.RemoteRefs); err != nil {
 				return fmt.Errorf("decoding what the remote of mirror %s held: %w", r.ID, err)
@@ -344,13 +360,16 @@ func derefTime(t *time.Time) time.Time {
 }
 
 // Finish records how the sync of a claimed mirror ended, if its claim still holds, with its place in the mirror's
-// history and its events (mirrors.SyncStore).
+// history and its events, or deletes a mirror being deleted that may go (mirrors.SyncStore).
 func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.Outcome) (bool, error) {
+	if o.Removed {
+		return s.remove(ctx, c, o)
+	}
 	held := false
 	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "recording a mirror's sync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		params := queries.FinishMirrorParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, Synced: o.Synced, Checked: o.Checked, Generation: c.Generation,
 			Reason: nullableString(o.Reason), Waiting: o.Waiting, Protection: nullableString(string(o.Protection)),
-			ProtectionReason: nullableString(o.ProtectionReason)}
+			ProtectionReason: nullableString(o.ProtectionReason), ClaimedDeleting: c.State == mirrors.StateDeleting}
 		if !o.DueAt.IsZero() {
 			params.DueAt = &o.DueAt
 		}
@@ -377,6 +396,28 @@ func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.O
 			return err
 		}
 		return syncEvents(ctx, q, c, o)
+	})
+	return held, err
+}
+
+// remove deletes a mirror being deleted, if its claim still holds, now that its remote is let go, with the event that
+// says how, as the mirror's own principal: whether the remote was released, or archived, and if not, why it keeps what
+// the mirror applied.
+func (s *MirrorStore) remove(ctx context.Context, c mirrors.Claimed, o mirrors.Outcome) (bool, error) {
+	held := false
+	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "removing a deleted mirror", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		rowCount, err := q.RemoveMirror(ctx, c.ID, &c.LeaseUntil)
+		if err != nil {
+			return fmt.Errorf("deleting the mirror: %w", err)
+		}
+		if held = rowCount > 0; !held {
+			return nil
+		}
+		details := map[string]any{"repo": c.RepoID, "url": c.URL, "released": o.Reason == "", "archived": o.Reason == "" && c.OrgDeleting}
+		if o.Reason != "" {
+			details["reason"] = o.Reason
+		}
+		return orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.removed", c.ID, details)
 	})
 	return held, err
 }
@@ -419,7 +460,7 @@ func keepSync(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mirr
 const maxEventDrift = 20
 
 // syncEvents records what the sync of c that ended as o tells the organization, as the mirror's own principal: that it
-// pushed, what it found that someone else wrote, and that the mirror began to fail.
+// pushed, what it found that someone else wrote, and that the mirror began to fail, but while it is being deleted.
 func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mirrors.Outcome) error {
 	if o.Synced && len(o.Pushed) > 0 {
 		createdCount, movedCount, deletedCount := o.Counts()
@@ -434,7 +475,7 @@ func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mi
 			return err
 		}
 	}
-	if !o.Synced && !o.Waiting && c.Attempts == 0 {
+	if !o.Synced && !o.Waiting && c.Attempts == 0 && c.State != mirrors.StateDeleting {
 		return orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.failed", c.ID, map[string]any{"repo": c.RepoID, "url": c.URL, "reason": o.Reason})
 	}
 	return nil
@@ -550,7 +591,8 @@ func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) 
 	for _, r := range rows {
 		standing := mirrors.Standing(r.Standing)
 		out.MirrorCounts[standing] = r.MirrorCount
-		if lag := time.Duration(r.LagSeconds * float64(time.Second)); standing != mirrors.StandingWaiting && standing != mirrors.StandingPaused {
+		if lag := time.Duration(r.LagSeconds * float64(time.Second)); standing != mirrors.StandingWaiting && standing != mirrors.StandingPaused &&
+			standing != mirrors.StandingDeleting {
 			out.Lag = max(out.Lag, lag)
 		}
 	}

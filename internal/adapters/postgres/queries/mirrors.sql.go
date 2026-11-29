@@ -140,8 +140,9 @@ const claimMirror = `-- name: ClaimMirror :one
 UPDATE mirrors SET lease_until = now() + make_interval(secs => $1::float8), sync = 'syncing', sync_reason = NULL
 WHERE id = (
     SELECT m.id FROM mirrors m
-    WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
-        AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
+    WHERE m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+        AND (m.state = 'deleting' OR (m.state = 'active' AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
+            AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.org_id AND o.deleting_at IS NOT NULL)))
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
@@ -149,7 +150,8 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
     created_at, updated_by, updated_at,
     wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs,
     (SELECT o.slug FROM organizations o WHERE o.id = mirrors.org_id)::text AS org_slug,
-    (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug
+    (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug,
+    EXISTS (SELECT 1 FROM organizations o WHERE o.id = mirrors.org_id AND o.deleting_at IS NOT NULL) AS org_deleting
 `
 
 type ClaimMirrorRow struct {
@@ -188,12 +190,14 @@ type ClaimMirrorRow struct {
 	RemoteRefs           []byte
 	OrgSlug              string
 	RepoSlug             string
+	OrgDeleting          bool
 }
 
-// ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
-// answers it with the generation its repository is at, which its sync will have carried, and the slugs that name the
-// repository in the Console's paths. Mirrors other workers are claiming are skipped, and so is every mirror while the
-// installation forbids mirrors.
+// ClaimMirror claims the mirror that has been due longest and that no worker holds, an active one or one being
+// deleted, for lease_seconds, and answers it with the generation its repository is at, which its sync will have
+// carried, the slugs that name the repository in the Console's paths, and whether its organization is being deleted.
+// Mirrors other workers are claiming are skipped, and so are active ones while the installation forbids mirrors or
+// their organization is being deleted; one being deleted is claimed all the same, to let its remote go.
 func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
 	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
 	var i ClaimMirrorRow
@@ -233,6 +237,7 @@ func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimM
 		&i.RemoteRefs,
 		&i.OrgSlug,
 		&i.RepoSlug,
+		&i.OrgDeleting,
 	)
 	return i, err
 }
@@ -284,27 +289,30 @@ func (q *Queries) DeleteOldMirrorSyncs(ctx context.Context, mirrorID uuid.UUID, 
 
 const finishMirror = `-- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
-    state = CASE WHEN $1::bool THEN 'waiting' ELSE state END,
+    state = CASE WHEN $1::bool AND state <> 'deleting' THEN 'waiting' ELSE state END,
     plan = CASE WHEN $1::bool THEN $2::jsonb ELSE NULL END,
     plan_id = CASE WHEN $1::bool THEN $3::text ELSE NULL END,
     confirmed_plan_id = CASE WHEN $4::bool OR $1::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN $4::bool THEN $5::bigint ELSE synced_generation END,
-    attempts = CASE WHEN $4::bool OR $1::bool THEN 0 ELSE attempts + 1 END,
+    attempts = CASE WHEN state = 'deleting' AND NOT $6::bool THEN 0
+                    WHEN $4::bool OR $1::bool THEN 0 ELSE attempts + 1 END,
     sync = CASE WHEN $1::bool THEN 'pending' WHEN NOT $4::bool THEN 'failed'
                 WHEN wanted_generation > $5::bigint THEN 'pending' ELSE 'in_sync' END,
-    sync_reason = $6,
+    sync_reason = $7,
     synced_at = CASE WHEN $4::bool THEN now() ELSE synced_at END,
-    checked_at = CASE WHEN $7::bool THEN now() ELSE checked_at END,
-    due_at = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
-                  ELSE $8::timestamptz END,
-    due_trigger = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN 'push'
+    checked_at = CASE WHEN $8::bool THEN now() ELSE checked_at END,
+    due_at = CASE WHEN state = 'deleting' AND NOT $6::bool THEN now()
+                  WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
+                  ELSE $9::timestamptz END,
+    due_trigger = CASE WHEN state = 'deleting' THEN due_trigger
+                       WHEN $4::bool AND wanted_generation > $5::bigint THEN 'push'
                        WHEN $4::bool THEN 'reconcile' ELSE due_trigger END,
-    remote_refs = coalesce($9::jsonb, remote_refs),
-    protection = coalesce($10::text, protection),
-    protection_reason = CASE WHEN $10::text IS NULL THEN protection_reason ELSE $11::text END,
+    remote_refs = coalesce($10::jsonb, remote_refs),
+    protection = coalesce($11::text, protection),
+    protection_reason = CASE WHEN $11::text IS NULL THEN protection_reason ELSE $12::text END,
     behind_since = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
                         WHEN $4::bool THEN NULL ELSE behind_since END
-WHERE id = $12 AND lease_until = $13
+WHERE id = $13 AND lease_until = $14
 `
 
 type FinishMirrorParams struct {
@@ -313,6 +321,7 @@ type FinishMirrorParams struct {
 	PlanID           *string
 	Synced           bool
 	Generation       int64
+	ClaimedDeleting  bool
 	Reason           *string
 	Checked          bool
 	DueAt            *time.Time
@@ -330,6 +339,8 @@ type FinishMirrorParams struct {
 // overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
 // with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
 // holds now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
+// A sync of a mirror that turned deleting meanwhile leaves it deleting and due at once, so the worker undoes what the
+// sync applied too; a mirror being deleted whose remote couldn't be let go is due again at due_at, as a failed sync is.
 func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishMirror,
 		arg.Waiting,
@@ -337,6 +348,7 @@ func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int
 		arg.PlanID,
 		arg.Synced,
 		arg.Generation,
+		arg.ClaimedDeleting,
 		arg.Reason,
 		arg.Checked,
 		arg.DueAt,
@@ -586,6 +598,22 @@ func (q *Queries) LockMirroredRepository(ctx context.Context, repoID uuid.UUID, 
 	return id, err
 }
 
+const markMirrorDeleting = `-- name: MarkMirrorDeleting :exec
+UPDATE mirrors SET state = 'deleting', due_at = now(), due_trigger = 'change', attempts = 0, plan = NULL, plan_id = NULL,
+    confirmed_plan_id = NULL, sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
+    sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END,
+    updated_by = $1::uuid, updated_at = now()
+WHERE id = $2 AND state <> 'deleting'
+`
+
+// MarkMirrorDeleting turns a mirror deleting, as a person asks: it syncs no more, waits for nobody, and is due at once
+// for the mirror worker, which has its host's adapter undo what it applied to the remote, then deletes it. A sync in
+// flight keeps its lease, so the worker undoes what that sync applies too.
+func (q *Queries) MarkMirrorDeleting(ctx context.Context, actorID uuid.UUID, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markMirrorDeleting, actorID, iD)
+	return err
+}
+
 const mirror = `-- name: Mirror :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
@@ -783,7 +811,7 @@ func (q *Queries) MirrorPolicy(ctx context.Context) (MirrorPolicyRow, error) {
 }
 
 const mirrorProtections = `-- name: MirrorProtections :many
-SELECT protection, count(*) AS mirror_count FROM mirrors GROUP BY protection
+SELECT protection, count(*) AS mirror_count FROM mirrors WHERE state <> 'deleting' GROUP BY protection
 `
 
 type MirrorProtectionsRow struct {
@@ -791,7 +819,8 @@ type MirrorProtectionsRow struct {
 	MirrorCount int64
 }
 
-// MirrorProtections counts every organization's mirrors by their remotes' protection.
+// MirrorProtections counts every organization's mirrors by their remotes' protection, but those being deleted, whose
+// protection is going.
 func (q *Queries) MirrorProtections(ctx context.Context) ([]MirrorProtectionsRow, error) {
 	rows, err := q.db.Query(ctx, mirrorProtections)
 	if err != nil {
@@ -824,8 +853,8 @@ type MirrorStandingsRow struct {
 	LagSeconds  float64
 }
 
-// MirrorStandings counts every organization's mirrors by where they stand, a paused or waiting one by its state and an
-// active one by its sync, with how long the one furthest behind its repository has been.
+// MirrorStandings counts every organization's mirrors by where they stand, a paused, waiting or deleting one by its
+// state and an active one by its sync, with how long the one furthest behind its repository has been.
 func (q *Queries) MirrorStandings(ctx context.Context) ([]MirrorStandingsRow, error) {
 	rows, err := q.db.Query(ctx, mirrorStandings)
 	if err != nil {
@@ -1005,6 +1034,20 @@ UPDATE principals SET display_name = $1 WHERE id = $2 AND kind = 'mirror'
 func (q *Queries) NameMirrorPrincipal(ctx context.Context, displayName string, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, nameMirrorPrincipal, displayName, iD)
 	return err
+}
+
+const removeMirror = `-- name: RemoveMirror :execrows
+DELETE FROM mirrors WHERE id = $1 AND lease_until = $2 AND state = 'deleting'
+`
+
+// RemoveMirror deletes a mirror being deleted, if the worker still holds it under the lease it claimed, once its
+// remote is let go; trigger delete_principal takes its principal and the grants it holds.
+func (q *Queries) RemoveMirror(ctx context.Context, iD uuid.UUID, leaseUntil *time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, removeMirror, iD, leaseUntil)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const syncMirror = `-- name: SyncMirror :one

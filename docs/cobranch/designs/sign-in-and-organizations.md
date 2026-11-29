@@ -231,8 +231,13 @@ There is no undo: a Deleting organization has lost its members and grants alread
 - **Its environments are torn down first.** The deliverer's schedule queues one teardown of each of its live
   environments within a minute, and no more resyncs ([teardown](delivery.md#teardown)). A teardown that fails leaves
   what it couldn't delete in that cluster, and the purge logs it.
-- **The purge** is the hourly maintenance's: once nothing of the organization delivers and each of its live
-  environments' teardowns ended, or a day after the deletion whatever they do, one `DELETE` of its row, whose
+- **Its GitHub mirrors archive their repositories.** The deletion turns each of its repositories' mirrors on GitHub
+  `deleting`, and the mirror worker drops their rulesets and archives each GitHub repository, read-only for everyone and
+  saying where it came from; its other mirrors sync no more and keep what they hold
+  ([remote mirrors](remote-mirrors.md#security-and-failure-modes)).
+- **The purge** is the hourly maintenance's: once nothing of the organization delivers, each of its live environments'
+  teardowns ended and no mirror of its is still being deleted, or a day after the deletion whatever they do, one
+  `DELETE` of its row, whose
   `ON DELETE CASCADE`s reach every table that carries `org_id`, and of its events. The controller then drops its job
   namespace, and maintenance deletes the Git packs no row names, where Git compaction runs, and the run logs of
   repositories that are gone, where logs have a retention (the chart sets both).

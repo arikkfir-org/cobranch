@@ -10,11 +10,11 @@ import { render } from "../../../lib/router.js";
 
 export const tab = { label: "Mirrors", order: 30 };
 
-// standings is how a mirror's Status reads and in which tone: its state when it doesn't sync, waiting or paused, and
-// otherwise where its remote stands against the repository.
+// standings is how a mirror's Status reads and in which tone: its state when it doesn't sync, waiting, paused or being
+// deleted, and otherwise where its remote stands against the repository.
 const standings = {
-  waiting: ["Waiting", "warning"], paused: ["Paused", "neutral"], in_sync: ["In sync", "success"], pending: ["Pending", "info"],
-  syncing: ["Syncing", "info"], failed: ["Failed", "danger"],
+  waiting: ["Waiting", "warning"], paused: ["Paused", "neutral"], deleting: ["Deleting", "neutral"], in_sync: ["In sync", "success"],
+  pending: ["Pending", "info"], syncing: ["Syncing", "info"], failed: ["Failed", "danger"],
 };
 // protections is how a mirror's Protection reads, in which tone, and what it means; a Broken one says why instead.
 const protections = {
@@ -33,12 +33,19 @@ const quiet = ([word, tone, title]) => h("span", { class: "badge-quiet tone-" + 
 const ifMatch = (m) => ({ "If-Match": '"' + m.version + '"' });
 // remoteName is a mirror's remote without its scheme and the user it signs in as, as a title names it.
 const remoteName = (m) => m.url.replace(/^[a-z]+:\/\/([^@/]*@)?/, "");
-// summary is what a mirror's row says under its remote: why its last sync failed or what it waits for, and otherwise
-// what kind of host the remote is on, who the mirror signs in as and what it does with drift.
+// summary is what a mirror's row says under its remote: what it waits for, why its last sync failed or what its
+// deletion waits on, and otherwise what kind of host the remote is on, who the mirror signs in as and what it does with
+// drift.
 const summary = (m) => m.state === "waiting" ? "Its next sync overwrites what the remote holds: review the plan."
+  : m.state === "deleting" ? "Cobranch removes its rulesets from GitHub, then deletes it."
   : !m.credentialGranted ? "The mirror may not read its secret: grant its principal Secret reader on it."
     : m.sync === "failed" && m.syncReason ? m.syncReason
       : [hosts[m.host] || m.host, "signs in as " + m.username, m.onDrift === "pause" ? "pauses on drift" : "repairs drift"].join(" · ");
+
+// deletes is what deleting a mirror does to its remote, as its dialog says it.
+const deletes = (m) => m.host === "github"
+  ? "Cobranch stops syncing it and removes its rulesets from the GitHub repository, so that its owner can write there again. The repository keeps what it holds."
+  : "Cobranch stops syncing it. The remote keeps what it holds.";
 
 // The repository's mirrors: each remote, where it stands against the repository, how it is kept read-only and when it
 // last held what the repository holds. Whoever manages mirrors adds one, confirms the plan of one that waits, syncs
@@ -57,9 +64,9 @@ export default async ({ org, repo, path, can, fail, follow }) => {
     manage && m.state === "waiting" ? h("button", { class: "btn btn-sm", type: "button", onclick: () => reviewPlan(item(m), m).catch(fail) }, "Review plan") : null,
     ghost("History", () => showHistory(item(m), m).catch(fail)),
     manage && m.state === "active" ? ghost("Sync now", () => api("POST", item(m) + "/syncs", {}).then(render).catch(fail)) : null,
-    manage && m.state !== "paused" ? ghost("Pause", () => change(m, "paused")) : null,
+    manage && m.state !== "paused" && m.state !== "deleting" ? ghost("Pause", () => change(m, "paused")) : null,
     manage && m.state === "paused" ? ghost("Resume", () => change(m, "active")) : null,
-    manage ? ghost("Delete", () => ask("Delete the mirror of " + remoteName(m) + "?", "Cobranch stops syncing it. The remote keeps what it holds.", "Delete",
+    manage && m.state !== "deleting" ? ghost("Delete", () => ask("Delete the mirror of " + remoteName(m) + "?", deletes(m), "Delete",
       () => api("DELETE", item(m), undefined, ifMatch(m)).then(render))) : null,
   ];
   const row = (m) => h("tr", {},

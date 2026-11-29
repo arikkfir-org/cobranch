@@ -152,9 +152,14 @@ WHERE p.id = g.principal_id AND p.org_id IS DISTINCT FROM @org_id::uuid
 DELETE FROM credentials c USING principals p WHERE p.id = c.principal_id AND p.org_id = @org_id::uuid;
 
 -- CancelOrganizationWork cancels, with the reason, the organization's runs and tasks that haven't ended and its
--- deliveries that haven't started applying.
+-- deliveries that haven't started applying, and turns its GitHub mirrors deleting, due at once for the mirror worker
+-- to archive their repositories; its other mirrors sync no more.
 -- name: CancelOrganizationWork :exec
-WITH runs AS (
+WITH github_mirrors AS (
+    UPDATE mirrors m SET state = 'deleting', due_at = now(), due_trigger = 'change', attempts = 0, plan = NULL, plan_id = NULL,
+        confirmed_plan_id = NULL, updated_by = @cancelled_by::uuid, updated_at = now()
+    WHERE m.org_id = @org_id::uuid AND m.host = 'github' AND m.state <> 'deleting'
+), runs AS (
     UPDATE job_runs r SET state = 'cancelled', reason = @reason::text, ended_at = now(), lease_until = NULL
     WHERE r.org_id = @org_id::uuid AND r.state IN ('waiting', 'queued', 'running')
 ), tasks AS (
@@ -165,9 +170,9 @@ UPDATE deliveries d SET state = 'cancelled', reason = @reason::text, ended_at = 
 WHERE d.org_id = @org_id::uuid AND d.state IN ('waiting', 'queued', 'rendering');
 
 -- OrganizationsToPurge lists, the earliest deleted first, the organizations being deleted whose rows may go: nothing of
--- theirs delivers and each of their live environments had its teardown since, or they were deleted before @before,
--- whatever their teardowns do. Each comes with how many of its environments live still, which a teardown that failed
--- leaves.
+-- theirs delivers, each of their live environments had its teardown since and none of their mirrors is still being
+-- deleted, or they were deleted before @before, whatever their teardowns and mirrors do. Each comes with how many of
+-- its environments live still, which a teardown that failed leaves.
 -- name: OrganizationsToPurge :many
 SELECT o.id, o.deleting_at::timestamptz AS deleting_at,
     (SELECT count(*) FROM environments e WHERE e.org_id = o.id AND e.deleted_at IS NULL) AS live_environments
@@ -176,6 +181,7 @@ WHERE o.deleting_at IS NOT NULL
   AND (o.deleting_at < @before::timestamptz OR (
     NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.org_id = o.id
         AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
+    AND NOT EXISTS (SELECT 1 FROM mirrors m WHERE m.org_id = o.id AND m.state = 'deleting')
     AND NOT EXISTS (SELECT 1 FROM environments e WHERE e.org_id = o.id AND e.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id AND t.kind = 'teardown'
             AND t.queued_at >= o.deleting_at))))

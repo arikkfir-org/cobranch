@@ -206,6 +206,25 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 	return nil
 }
 
+// MarkDeleting turns the mirror deleting, due its removal.
+func (s *Store) MarkDeleting(_ context.Context, actor uuid.UUID, id uuid.UUID, version int64) error {
+	i := s.index(id)
+	switch {
+	case s.Fail != nil:
+		return s.Fail
+	case i < 0:
+		return mirrors.ErrNotFound
+	case version != mirrors.AnyVersion && version != s.Mirrors[i].Version:
+		return mirrors.ErrChanged
+	}
+	m := &s.Mirrors[i]
+	m.State, m.Sync, m.SyncReason, m.UpdatedBy, m.UpdatedAt = mirrors.StateDeleting, mirrors.SyncPending, "", actor, s.Now
+	m.Version++
+	delete(s.Plans, id)
+	s.Events = append(s.Events, "mirror.deleted")
+	return nil
+}
+
 // Syncs lists the mirror's history from History, which holds it newest first, from before.
 func (s *Store) Syncs(_ context.Context, id uuid.UUID, before mirrors.SyncCursor, limit int) ([]mirrors.PastSync, error) {
 	list := s.History[id]
@@ -245,7 +264,7 @@ func (s *Store) Sync(_ context.Context, actor uuid.UUID, id uuid.UUID, planID st
 }
 
 // GitHub is a mirrors.GitHub in memory: the accounts that gave each code, the App's installations and the
-// repositories they cover. Fail, when set, fails every call, and ProtectErr every protection.
+// repositories they cover. Fail, when set, fails every call, ProtectErr every protection and ReleaseErr every release.
 type GitHub struct {
 	// Codes holds the account that gave each authorization code.
 	Codes map[string]mirrors.GitHubAccount
@@ -261,6 +280,9 @@ type GitHub struct {
 	Protected  map[int64]mirrors.GitHubProtection
 	Loosened   []string
 	ProtectErr error
+	// Released holds what each release asked, by repository ID.
+	Released   map[int64]mirrors.GitHubRelease
+	ReleaseErr error
 }
 
 var _ mirrors.GitHub = (*GitHub)(nil)
@@ -351,6 +373,26 @@ func (g *GitHub) Protect(_ context.Context, _ mirrors.GitHubApp, installationID,
 		}
 	}
 	return nil, mirrors.ErrGitHubNotInstalled
+}
+
+// Release records what it asked of the repository, while an installation covers it.
+func (g *GitHub) Release(_ context.Context, _ mirrors.GitHubApp, installationID, repositoryID int64, release mirrors.GitHubRelease) error {
+	switch {
+	case g.Fail != nil:
+		return g.Fail
+	case g.ReleaseErr != nil:
+		return g.ReleaseErr
+	}
+	for fullName, repo := range g.Repositories {
+		if repo.ID == repositoryID && g.Installations[fullName].ID == installationID {
+			if g.Released == nil {
+				g.Released = map[int64]mirrors.GitHubRelease{}
+			}
+			g.Released[repositoryID] = release
+			return nil
+		}
+	}
+	return mirrors.ErrGitHubNotInstalled
 }
 
 // SealedApp is a GitHub App sealed as authtest.Sealer seals, with the client ID and secret given.
