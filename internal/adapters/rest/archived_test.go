@@ -191,7 +191,7 @@ func TestDeleteArchivedBranchAPI(t *testing.T) {
 			wantStatus: 412, wantCode: "precondition.failed", check: deleted(false)},
 		{name: "while agent tasks work on it", viewer: atWork, method: "DELETE", path: fixed(one), header: anyHead, wantStatus: 409,
 			wantCode: code.DeleteAtWork, check: func(t *testing.T, f *orgFixture, body []byte) {
-				const want = "agent tasks #3 and #5 still work on fix/one: delete it once they end"
+				const want = "Agent tasks #3 and #5 still work on fix/one: delete it once they end."
 				if p := decode[Problem](t, body); p.Detail == nil || *p.Detail != want {
 					t.Errorf("answered %s, want %q", body, want)
 				}

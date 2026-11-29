@@ -22,16 +22,17 @@ type TasksAtWorkError struct {
 	Numbers []int64
 }
 
+// Error is the refusal as a sentence, which the APIs answer as its detail and the Console shows as it is.
 func (e *TasksAtWorkError) Error() string {
 	numbers := make([]string, len(e.Numbers))
 	for i, n := range e.Numbers {
 		numbers[i] = "#" + strconv.FormatInt(n, 10)
 	}
 	if len(numbers) == 1 {
-		return "agent task " + numbers[0] + " still works on " + e.Branch + ": delete it once the task ends"
+		return "Agent task " + numbers[0] + " still works on " + e.Branch + ": delete it once the task ends."
 	}
-	return "agent tasks " + strings.Join(numbers[:len(numbers)-1], ", ") + " and " + numbers[len(numbers)-1] + " still work on " + e.Branch +
-		": delete it once they end"
+	return "Agent tasks " + strings.Join(numbers[:len(numbers)-1], ", ") + " and " + numbers[len(numbers)-1] + " still work on " + e.Branch +
+		": delete it once they end."
 }
 
 // DeleteAtWork is the code of a *TasksAtWorkError's refusal.

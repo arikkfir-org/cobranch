@@ -351,7 +351,7 @@ func TestDeleteArchivedBranchMutation(t *testing.T) {
 		{name: "a head that is no commit's name", viewer: olivia, document: deletion(one, "main"), wantCode: badUserInput, wantReason: "expectedHead.invalid",
 			check: deletedBy(nil)},
 		{name: "while an agent task works on it", viewer: atWork, document: deletion(one, head), wantCode: conflict, wantReason: code.DeleteAtWork,
-			want: []string{"agent task #3 still works on fix/one: delete it once the task ends"}, check: deletedBy(nil)},
+			want: []string{"Agent task #3 still works on fix/one: delete it once the task ends."}, check: deletedBy(nil)},
 		{name: "a Developer, who archives and restores, may not", viewer: maxHolding(auth.RoleDeveloper), document: deletion(one, head), wantCode: forbidden,
 			check: deletedBy(nil)},
 		{name: "a live branch's ID", viewer: olivia, wantCode: notFound, wantReason: "branch.not_found", document: func(f *orgFixture) string {
