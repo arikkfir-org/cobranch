@@ -42,7 +42,7 @@ func (r *run) system() string {
 }
 
 // where tells the model where people follow the task, and where its work goes: its chat's thread, and the clone of its
-// repository in the workspace.
+// repository in the workspace; and where it reads why the repository is as it is: its branches' conversations.
 func (r *run) where() string {
 	var out string
 	if chat, ok := r.chat(); ok {
@@ -55,6 +55,12 @@ func (r *run) where() string {
 	if !r.kit.Quiet {
 		out += "\n\nWhen someone asks for a document, a diagram, a report or a page, write it as an artifact with " +
 			"create_artifact, rather than in a message or a commit; revise one with update_artifact, after read_artifact."
+	}
+	if repo := r.branchesRepo(); repo != "" {
+		out += "\n\nBefore you answer why something is as it is, or how it came to be, trace its lines to the commits " +
+			"that brought them, with git blame -l and git log, and those to their branches with branches, which finds " +
+			"repository " + repo + "'s branches, archived ones included, and reads their records and conversations. " +
+			"Cite the branches you read, by name and ID."
 	}
 	switch c := r.clone; {
 	case c.Commit != "" && r.work.BranchArchived:

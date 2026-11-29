@@ -362,6 +362,12 @@ adapters stay the same.
   task back to Running and answers what they posted after the question. The call has no result until then, so a pod that
   starts again runs it again: the question is there already, and by then so is the answer, which is what started the
   pod.
+- **Branches.** A task with a repository, the AI reviewer's included, gets `branches`, which finds the repository's
+  branches, live and [archived](branch-archiving.md#agents), by name, by the commit one brought, by issue or by
+  person, and reads one's record: its head, status, merge and issue with the people behind them, its conversation's
+  threads, and a thread's messages. It reads through the task's token and writes nothing. The prompt says when: before
+  the model answers why something is as it is, or how it came to be, it traces the lines to their commits with Git and
+  those to their branches, reads their conversations, and cites the branches it read.
 
 ### The transcript
 
