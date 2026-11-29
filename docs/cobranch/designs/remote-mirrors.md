@@ -310,7 +310,9 @@ A mirror on a public remote publishes the repository, whatever its visibility in
 An adapter reads a remote’s visibility; for a plain Git remote the person adding it says, and the Console asks plainly.
 
 - **The mirror says whether its remote is public.** An adapter reads and sets it; for a plain Git remote, the person
-  adding the mirror says, and Cobranch can't check, so the Console asks plainly.
+  adding the mirror says, and Cobranch can't check, so the Console asks plainly. A GitHub repository that is public when
+  its mirror is added makes the mirror public, and refuses one asked for as private: its first sync would publish the
+  repository before the adapter could make the remote private, by whoever may only manage mirrors.
 - **A public mirror waits for the publication check** of the [public access
   plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing): the same scan of the whole history for patterns
   and the organization's stored secret values, the same rule that findings are fixed or dismissed by a person. Until

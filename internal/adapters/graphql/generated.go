@@ -11517,7 +11517,7 @@ input NewMirror {
   sshHostKey: String
   "PEM certificates to check an HTTPS remote's own against, besides the system's."
   caCertificate: String
-  "PRIVATE when left out."
+  "PRIVATE when left out, but a GitHub mirror's is PUBLIC when GitHub has its repository public, which refuses PRIVATE."
   visibility: MirrorVisibility
   "REPAIR when left out."
   onDrift: MirrorOnDrift

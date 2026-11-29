@@ -3754,7 +3754,7 @@ type NewMirror struct {
 	// Username Who the mirror signs in to the remote as; the user an SSH remote names, or git, by default.
 	Username *string `json:"username,omitempty"`
 
-	// Visibility Who reads the remote; private by default. A public one publishes the repository.
+	// Visibility Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
 	Visibility *NewMirrorVisibility `json:"visibility,omitempty"`
 }
 
@@ -3764,7 +3764,7 @@ type NewMirrorHost string
 // NewMirrorOnDrift What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
 type NewMirrorOnDrift string
 
-// NewMirrorVisibility Who reads the remote; private by default. A public one publishes the repository.
+// NewMirrorVisibility Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
 type NewMirrorVisibility string
 
 // NewSecret What makes a secret.

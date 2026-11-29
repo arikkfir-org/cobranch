@@ -11910,7 +11910,7 @@ components:
         visibility:
           type: string
           enum: [private, public]
-          description: Who reads the remote; private by default. A public one publishes the repository.
+          description: Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
         onDrift:
           type: string
           enum: [repair, pause]

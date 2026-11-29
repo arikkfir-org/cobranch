@@ -184,8 +184,6 @@ func gitHubAddedCases() []gitHubCreateCase {
 			wantVisibility: mirrors.VisibilityPrivate},
 		{name: "one who only manages mirrors may not publish through a public one", viewer: func(f *fixture) mirrors.Viewer { return f.rita }, in: onSite,
 			before: publicSite, wantErr: auth.ErrForbidden},
-		{name: "a public repository kept private by the input", before: publicSite,
-			in: onSiteBut(func(_ *fixture, in *mirrors.Input) { in.Visibility = mirrors.VisibilityPrivate }), wantVisibility: mirrors.VisibilityPrivate},
 		{name: "a Reader may not", viewer: func(f *fixture) mirrors.Viewer { return f.gwen }, in: onSite, wantErr: auth.ErrForbidden},
 		{name: "a stranger finds no repository", viewer: func(f *fixture) mirrors.Viewer { return f.nia }, in: onSite, wantErr: mirrors.ErrNotFound},
 	}
@@ -212,6 +210,11 @@ func gitHubRefusedCases() []gitHubCreateCase {
 					GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository})
 			}, wantErr: mirrors.ErrGitHubRepositoryTaken},
 		{name: "with a secret", in: onSiteBut(func(f *fixture, in *mirrors.Input) { in.SecretID = f.token }), wantErr: refused("mirror.github_credential")},
+		{name: "as private, on a public repository", before: publicSite,
+			in: onSiteBut(func(_ *fixture, in *mirrors.Input) { in.Visibility = mirrors.VisibilityPrivate }), wantErr: refused("mirror.github_public")},
+		{name: "as private, on a public repository, by one who only manages mirrors", viewer: func(f *fixture) mirrors.Viewer { return f.rita },
+			before: publicSite, in: onSiteBut(func(_ *fixture, in *mirrors.Input) { in.Visibility = mirrors.VisibilityPrivate }),
+			wantErr: refused("mirror.github_public")},
 		{name: "on another host", in: onSiteBut(func(_ *fixture, in *mirrors.Input) { in.URL = "https://git.example.com/acme/site.git" }),
 			wantErr: refused("mirror.github_url_invalid")},
 		{name: "on a host that is none", in: onSiteBut(func(_ *fixture, in *mirrors.Input) { in.Host = "gitlab" }), wantErr: refused("mirror.host_invalid")},

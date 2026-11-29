@@ -83,8 +83,9 @@ func (s *Service) gitHubRepository(ctx context.Context, app GitHubApp, owner, na
 }
 
 // createOnGitHub adds a mirror on a GitHub repository, which the account that authorized the installation's App with
-// in.GitHubCode administers, reached through the App's installation that covers it. It is private or public as in
-// says, or as GitHub has it when in says nothing.
+// in.GitHubCode administers, reached through the App's installation that covers it. It is public when GitHub has the
+// repository public, which refuses one in says is private: such a mirror would publish the repository to anyone,
+// whatever its adder may do; otherwise it is private or public as in says.
 func (s *Service) createOnGitHub(ctx context.Context, v Viewer, permissions []string, orgID, repoID uuid.UUID, in Input) (Mirror, error) {
 	if in.SecretID != uuid.Nil || in.Username != "" || in.SSHHostKey != "" || in.CACertificate != "" {
 		return Mirror{}, invalid("host", "mirror.github_credential",
@@ -111,7 +112,11 @@ func (s *Service) createOnGitHub(ctx context.Context, v Viewer, permissions []st
 		return Mirror{}, err
 	}
 	visibility := in.Visibility
-	if visibility == "" && !repo.Private {
+	switch {
+	case !repo.Private && visibility == VisibilityPrivate:
+		return Mirror{}, invalid("visibility", "mirror.github_public",
+			"the GitHub repository is public, so its mirror publishes the repository: make it private on GitHub first, or add the mirror as public")
+	case !repo.Private:
 		visibility = VisibilityPublic
 	}
 	m, err := Validate(Mirror{ID: s.newID(), OrgID: orgID, RepoID: repoID, PrincipalID: s.newID(), URL: GitHubURL(repo.FullName), Host: HostGitHub,

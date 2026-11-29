@@ -1460,7 +1460,7 @@ type NewMirror struct {
 	SSHHostKey *string `json:"sshHostKey,omitempty"`
 	// PEM certificates to check an HTTPS remote's own against, besides the system's.
 	CaCertificate *string `json:"caCertificate,omitempty"`
-	// PRIVATE when left out.
+	// PRIVATE when left out, but a GitHub mirror's is PUBLIC when GitHub has its repository public, which refuses PRIVATE.
 	Visibility *MirrorVisibility `json:"visibility,omitempty"`
 	// REPAIR when left out.
 	OnDrift *MirrorOnDrift `json:"onDrift,omitempty"`
