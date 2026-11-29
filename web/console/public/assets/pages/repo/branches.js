@@ -1,7 +1,7 @@
 import { annotationStatuses, commitAnnotations } from "../../lib/annotations.js";
 import { api, apiPage } from "../../lib/api.js";
 import { archivedNamed } from "../../lib/archived.js";
-import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
+import { aiCheckStates, branchBadge, branchStatuses, archiveBranch, archiveDialog, archivePolicyHelp, checkShort, mayArchive, processingWhat } from "../../lib/branches.js";
 import { branchSubject } from "../../lib/chat.js";
 import { dialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
@@ -317,15 +317,16 @@ function branchMenu(anchor, ctx, b) {
         then(() => api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/review").then(render).catch(fail))) : null,
       h("a", { class: "menu-item", href: at.history(b.name), "data-nav": "", role: "menuitem", onclick: close }, icon("history"), h("span", {}, "History")),
       anyway ? [h("hr", { class: "menu-divider" }), item("git-branch", "Merge anyway", then(() => mergeDialog(ctx, b, true)))] : null,
-      mayArchive(b, can) ? [h("hr", { class: "menu-divider" }), item("archive", "Archive branch", then(() => archiveDialog(path, b, () => go(at.branchPage(b.name).slice(base.length - 1)))))] : null];
+      mayArchive(b, can) ? [h("hr", { class: "menu-divider" }), item("archive", "Archive branch", then(() => archiveDialog(ctx, b, () => go(at.branchPage(b.name).slice(base.length - 1)))))] : null];
   })?.classList.add("branch-menu");
 }
 
 // mergeDialog asks how to merge b into its base, at the head the page shows: a merge commit or a fast-forward, where
-// the base requires linear history a fast-forward alone, and only a merge commit for a branch behind it. A viewer who
-// may archive b also has it archived once merged, unless they uncheck it; a branch that moved meanwhile is kept, and the
-// merge stands, and one the repository's policy archived first is already as asked. anyway merges a branch that isn't
-// Ready, past its requirements.
+// the base requires linear history a fast-forward alone, and only a merge commit for a branch behind it. It says what
+// the repository's policy does with b once merged, as Branch · Merge draws it: where the policy archives merged branches
+// at once, that it will; otherwise a viewer who may archive b may have it archived once merged, and is told what becomes
+// of it if not. A branch that moved meanwhile is kept, and the merge stands, and one archived first is already as asked.
+// anyway merges a branch that isn't Ready, past its requirements.
 function mergeDialog({ path, can }, b, anyway) {
   // Until the push worker counts a branch's commits, Cobranch picks the method its base allows.
   const known = b.ahead != null;
@@ -333,11 +334,14 @@ function mergeDialog({ path, can }, b, anyway) {
   const methods = !known ? [] : [["merge", "Merge commit", "keeps its commits, and records the merge in a commit of its own"],
     ["fast_forward", "Fast-forward", "moves " + b.base + " to its head"]].filter(([m]) => (m === "merge" ? !linear : !b.behind));
   const radios = methods.map(([m, label, help], i) => h("input", { type: "radio", name: "method", value: m, checked: i === 0 }));
-  const how = methods.length > 1 ? h("div", { class: "field", role: "radiogroup", "aria-label": "How to merge" }, h("span", { class: "field-label" }, "How"),
+  const how = methods.length > 1 ? h("div", { class: "field merge-methods", role: "radiogroup", "aria-label": "How to merge" }, h("span", { class: "field-label" }, "How"),
     methods.map(([, label, help], i) => h("label", { class: "radio" }, radios[i], h("span", {}, label, h("span", { class: "field-help" }, " · " + help)))))
     : h("p", {}, !known ? "Cobranch picks how, as " + b.base + " allows." : !methods.length ? "It can't be merged: " + b.base + " requires linear history, and it is behind it."
       : linear ? "By fast-forward: " + b.base + " requires linear history." : "By a merge commit: it is " + plural(b.behind, "commit") + " behind " + b.base + ".");
-  const archive = mayArchive(b, can) ? h("input", { type: "checkbox", checked: true }) : null;
+  const atOnce = b.archivePolicy && b.archivePolicy.mergedAfterSeconds === 0;
+  const archive = !atOnce && mayArchive(b, can) ? h("input", { type: "checkbox" }) : null;
+  const archiving = atOnce ? banner("info", null, "Once merged, it is archived and its environments are torn down: the repository's policy archives merged branches at once.")
+    : archive ? h("div", { class: "field" }, checkbox(archive, "Archive it once merged"), h("span", { class: "field-help" }, archivePolicyHelp(b))) : null;
   const warning = anyway ? banner("danger", null, "It is " + branchStatuses[b.status].word + ": " + (b.status === "blocked" ? whyNot(b) : processingWhat(b) + ".") +
     " Merging it bypasses " + b.base + "'s requirements.") : null;
   const merge = async () => {
@@ -347,7 +351,7 @@ function mergeDialog({ path, can }, b, anyway) {
     if (archive && archive.checked) await archiveBranch(path, b).catch((err) => { if (err.status !== 404) setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
     render();
   };
-  dialog("Merge " + b.name + " into " + b.base, [warning, how, archive ? checkbox(archive, "Archive the branch once merged") : null],
+  dialog("Merge " + b.name + " into " + b.base, [warning, how, archiving],
     anyway ? "Merge anyway" : "Merge", anyway ? "btn-danger" : "btn-primary", merge);
 }
 
