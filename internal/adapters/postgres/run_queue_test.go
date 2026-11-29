@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
@@ -165,7 +166,7 @@ func (f *queueFixture) checkQueuesFirst(t *testing.T, step func(context.Context,
 	holder := f.holdQueue(t)
 	done := make(chan error, 1)
 	go func() { done <- step(ctx, f) }()
-	f.waitForALock(t)
+	f.waitForTheQueue(t, holder)
 	f.checkUnlocked(t)
 	if err := holder.Rollback(ctx); err != nil {
 		t.Fatal(err)
@@ -176,7 +177,7 @@ func (f *queueFixture) checkQueuesFirst(t *testing.T, step func(context.Context,
 }
 
 // holdQueue takes the repository's run queue in a transaction of its own, which the caller ends.
-func (f *queueFixture) holdQueue(t *testing.T) interface{ Rollback(context.Context) error } {
+func (f *queueFixture) holdQueue(t *testing.T) pgx.Tx {
 	t.Helper()
 	ctx := context.Background()
 	holder, err := f.pool.Begin(ctx)
@@ -190,13 +191,20 @@ func (f *queueFixture) holdQueue(t *testing.T) interface{ Rollback(context.Conte
 	return holder
 }
 
-// waitForALock waits until a session of the test's database waits for a lock.
-func (f *queueFixture) waitForALock(t *testing.T) {
+// waitForTheQueue waits until a session waits for holder, which holds only the run queue. Any other lock wait is not
+// the step waiting for the queue: a commit that sent a notification waits for the cluster's notification queue, which
+// any database's commits hold, while it still holds the rows it locked.
+func (f *queueFixture) waitForTheQueue(t *testing.T, holder pgx.Tx) {
 	t.Helper()
+	ctx := context.Background()
+	var holderPID int32
+	if err := holder.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		var waiting int
-		err := f.pool.QueryRow(context.Background(),
-			"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
+		err := f.pool.QueryRow(ctx,
+			"SELECT count(*) FROM pg_stat_activity WHERE $1 = ANY (pg_blocking_pids(pid))", holderPID).Scan(&waiting)
 		if err != nil {
 			t.Fatal(err)
 		}
