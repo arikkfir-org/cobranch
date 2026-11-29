@@ -289,34 +289,35 @@ func (q *Queries) DeleteOldMirrorSyncs(ctx context.Context, mirrorID uuid.UUID, 
 
 const finishMirror = `-- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
-    state = CASE WHEN $1::bool AND state <> 'deleting' THEN 'waiting' ELSE state END,
-    plan = CASE WHEN $1::bool THEN $2::jsonb ELSE NULL END,
-    plan_id = CASE WHEN $1::bool THEN $3::text ELSE NULL END,
-    confirmed_plan_id = CASE WHEN $4::bool OR $1::bool THEN NULL ELSE confirmed_plan_id END,
-    synced_generation = CASE WHEN $4::bool THEN $5::bigint ELSE synced_generation END,
-    attempts = CASE WHEN state = 'deleting' AND NOT $6::bool THEN 0
-                    WHEN $4::bool OR $1::bool THEN 0 ELSE attempts + 1 END,
-    sync = CASE WHEN $1::bool THEN 'pending' WHEN NOT $4::bool THEN 'failed'
-                WHEN wanted_generation > $5::bigint THEN 'pending' ELSE 'in_sync' END,
-    sync_reason = $7,
-    synced_at = CASE WHEN $4::bool THEN now() ELSE synced_at END,
-    checked_at = CASE WHEN $8::bool THEN now() ELSE checked_at END,
-    due_at = CASE WHEN state = 'deleting' AND NOT $6::bool THEN now()
-                  WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
-                  ELSE $9::timestamptz END,
+    state = CASE WHEN $1::bool AND state <> 'deleting' THEN 'waiting' WHEN $2::bool AND state <> 'deleting' THEN 'paused' ELSE state END,
+    plan = CASE WHEN $1::bool THEN $3::jsonb ELSE NULL END,
+    plan_id = CASE WHEN $1::bool THEN $4::text ELSE NULL END,
+    confirmed_plan_id = CASE WHEN $5::bool OR $1::bool THEN NULL ELSE confirmed_plan_id END,
+    synced_generation = CASE WHEN $5::bool THEN $6::bigint ELSE synced_generation END,
+    attempts = CASE WHEN state = 'deleting' AND NOT $7::bool THEN 0
+                    WHEN $5::bool OR $1::bool OR $2::bool THEN 0 ELSE attempts + 1 END,
+    sync = CASE WHEN $1::bool THEN 'pending' WHEN NOT $5::bool THEN 'failed'
+                WHEN wanted_generation > $6::bigint THEN 'pending' ELSE 'in_sync' END,
+    sync_reason = $8,
+    synced_at = CASE WHEN $5::bool THEN now() ELSE synced_at END,
+    checked_at = CASE WHEN $9::bool THEN now() ELSE checked_at END,
+    due_at = CASE WHEN state = 'deleting' AND NOT $7::bool THEN now()
+                  WHEN $5::bool AND wanted_generation > $6::bigint THEN now()
+                  ELSE $10::timestamptz END,
     due_trigger = CASE WHEN state = 'deleting' THEN due_trigger
-                       WHEN $4::bool AND wanted_generation > $5::bigint THEN 'push'
-                       WHEN $4::bool THEN 'reconcile' ELSE due_trigger END,
-    remote_refs = coalesce($10::jsonb, remote_refs),
-    protection = coalesce($11::text, protection),
-    protection_reason = CASE WHEN $11::text IS NULL THEN protection_reason ELSE $12::text END,
-    behind_since = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
-                        WHEN $4::bool THEN NULL ELSE behind_since END
-WHERE id = $13 AND lease_until = $14
+                       WHEN $5::bool AND wanted_generation > $6::bigint THEN 'push'
+                       WHEN $5::bool THEN 'reconcile' ELSE due_trigger END,
+    remote_refs = coalesce($11::jsonb, remote_refs),
+    protection = coalesce($12::text, protection),
+    protection_reason = CASE WHEN $12::text IS NULL THEN protection_reason ELSE $13::text END,
+    behind_since = CASE WHEN $5::bool AND wanted_generation > $6::bigint THEN now()
+                        WHEN $5::bool THEN NULL ELSE behind_since END
+WHERE id = $14 AND lease_until = $15
 `
 
 type FinishMirrorParams struct {
 	Waiting          bool
+	Paused           bool
 	Plan             []byte
 	PlanID           *string
 	Synced           bool
@@ -337,13 +338,15 @@ type FinishMirrorParams struct {
 // otherwise it is due its next check at due_at, as the reconciler has it. One that failed is due again at due_at, or
 // not at all without one, until someone changes it. One that found a remote whose history its first sync would
 // overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
-// with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
-// holds now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
+// with its plan, due nothing until someone confirms it. One that found a private mirror's remote made public pauses
+// the mirror, due nothing until someone resumes it. remote_refs, when the sync learned it, is what the remote holds
+// now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
 // A sync of a mirror that turned deleting meanwhile leaves it deleting and due at once, so the worker undoes what the
 // sync applied too; a mirror being deleted whose remote couldn't be let go is due again at due_at, as a failed sync is.
 func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishMirror,
 		arg.Waiting,
+		arg.Paused,
 		arg.Plan,
 		arg.PlanID,
 		arg.Synced,

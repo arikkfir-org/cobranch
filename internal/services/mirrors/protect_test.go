@@ -3,6 +3,7 @@ package mirrors_test
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +215,124 @@ func (tt removeCase) check(t *testing.T, r *protectRun, before time.Time) {
 		t.Errorf("the removal asked %+v of the repository, want nothing", release)
 	case tt.wantRelease != nil && release != *tt.wantRelease:
 		t.Errorf("the removal asked %+v of the repository, want %+v", release, *tt.wantRelease)
+	}
+}
+
+// newProtectRun is a reconcile of a private mirror of acme/site on GitHub, which the App covers, that has main to push.
+func newProtectRun() protectRun {
+	return protectRun{github: mirrorstest.NewGitHub(gitHubCode, "octocat", "acme", "site", gitHubInstallation, gitHubRepository),
+		settings: &mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour, ReconcileInterval: 10 * time.Minute,
+			ConsoleURL: "https://cobranch.example"},
+		app: mirrorstest.SealedApp("Iv23liTest", "client-secret"),
+		claimed: &mirrors.Claimed{Generation: 4, Trigger: mirrors.TriggerReconcile, OrgSlug: "acme", RepoSlug: "site", Mirror: mirrors.Mirror{
+			ID: uuid.New(), RepoID: uuid.New(), PrincipalID: uuid.New(), URL: "https://github.com/acme/site.git", Host: mirrors.HostGitHub,
+			Username: mirrors.GitHubUsername, Visibility: mirrors.VisibilityPrivate, Protection: mirrors.ProtectionUnverified,
+			GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository}},
+		fixture: &syncFixture{held: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}}}}
+}
+
+// sync processes r's mirror and answers how its sync ended.
+func (r *protectRun) sync(t *testing.T) mirrors.Outcome {
+	t.Helper()
+	apps := mirrorstest.NewStore(nil)
+	apps.App = r.app
+	r.fixture.claimed = r.claimed
+	f := r.fixture
+	syncer := mirrors.NewSyncer(f, f, f, f, *r.settings).WithGitHub(apps, authtest.Sealer{}, r.github)
+	if processed, err := syncer.Process(t.Context()); err != nil || !processed || len(f.finished) != 1 {
+		t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
+	}
+	return f.finished[0]
+}
+
+// TestSyncerPausesMirrorMadePublic reads, before a private GitHub mirror's sync pushes, whether GitHub still has its
+// repository private, and pauses the mirror without pushing when someone made it public, setting it back to private.
+func TestSyncerPausesMirrorMadePublic(t *testing.T) {
+	const (
+		madePublic  = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused the mirror before its next push and made the repository private again."
+		stillPublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused the mirror before its next push, and couldn't make the repository private again."
+		maybePublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused the mirror before its next push and asked GitHub to make the repository private again, but GitHub couldn't say whether it is."
+	)
+	public := func(r *protectRun) {
+		repo := r.github.Repositories["acme/site"]
+		repo.Private = false
+		r.github.Repositories["acme/site"] = repo
+	}
+	for _, tt := range []pauseCase{
+		{name: "a repository still private takes the push", wantReads: 1, wantPushed: true, wantPrivate: true},
+		{name: "a repository made public pauses the mirror before the push and is made private again", set: public,
+			wantReads: 2, wantPaused: true, wantReason: madePublic, wantPrivate: true},
+		{name: "a push syncs no differently", set: func(r *protectRun) {
+			public(r)
+			r.claimed.Trigger, r.claimed.Protection = mirrors.TriggerPush, mirrors.ProtectionEnforced
+		}, wantReads: 2, wantPaused: true, wantReason: madePublic, wantPrivate: true},
+		{name: "a repository GitHub won't make private again still pauses the mirror", set: func(r *protectRun) {
+			public(r)
+			r.github.ProtectErr = &mirrors.GitHubError{Message: "GitHub refused the repository's settings."}
+		}, wantReads: 2, wantPaused: true, wantReason: stillPublic},
+		{name: "a repository GitHub can't say is private again still pauses the mirror, saying so", set: func(r *protectRun) {
+			public(r)
+			r.github.PrivateErr, r.github.PrivateErrFrom = errors.New("GitHub is down"), 2
+		}, wantReads: 2, wantPaused: true, wantReason: maybePublic, wantPrivate: true},
+		{name: "a repository with nothing to push still pauses the mirror", set: func(r *protectRun) {
+			public(r)
+			r.fixture.remote = []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}
+		}, wantReads: 2, wantPaused: true, wantReason: madePublic, wantPrivate: true},
+		{name: "a public mirror reads nothing", set: func(r *protectRun) {
+			public(r)
+			r.claimed.Visibility = mirrors.VisibilityPublic
+		}, wantPushed: true},
+		{name: "GitHub failing to say fails the sync without pushing", set: func(r *protectRun) { r.github.PrivateErr = errors.New("GitHub is down") },
+			wantReads: 1, wantReason: "The sync failed inside Cobranch; its operator's logs say why.", wantPrivate: true},
+		{name: "GitHub refusing to say fails the sync with its refusal", set: func(r *protectRun) {
+			r.github.PrivateErr = &mirrors.GitHubError{Message: "GitHub refused the installation's GitHub App."}
+		}, wantReads: 1, wantReason: "GitHub refused the installation's GitHub App.", wantPrivate: true},
+		{name: "an installation that no longer covers the repository says so", set: func(r *protectRun) { r.github.PrivateErr = mirrors.ErrGitHubNotInstalled },
+			wantReads: 1, wantReason: "The installation's GitHub App is no longer installed on this repository", wantPrivate: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := newProtectRun()
+			if tt.set != nil {
+				tt.set(&r)
+			}
+			tt.check(t, &r, r.sync(t))
+		})
+	}
+}
+
+// pauseCase is a private GitHub mirror's sync, and what it makes of a repository someone may have made public.
+type pauseCase struct {
+	name string
+	set  func(*protectRun)
+	// wantReads is how often the sync read the repository's privacy; wantPushed whether it pushed and wantPaused
+	// whether it paused the mirror, saying wantReason (a prefix of it).
+	wantReads  int
+	wantPushed bool
+	wantPaused bool
+	wantReason string
+	// wantPrivate is whether GitHub has the repository private after the sync.
+	wantPrivate bool
+}
+
+// check fails t unless the sync of r that ended as got did what tt wants.
+func (tt pauseCase) check(t *testing.T, r *protectRun, got mirrors.Outcome) {
+	t.Helper()
+	if r.github.PrivacyReads != tt.wantReads {
+		t.Errorf("the sync read the repository's privacy %d times, want %d", r.github.PrivacyReads, tt.wantReads)
+	}
+	if pushed := len(r.fixture.pushed) > 0; pushed != tt.wantPushed || got.Synced != tt.wantPushed {
+		t.Errorf("the sync pushed %v and synced %v, want %v", r.fixture.pushed, got.Synced, tt.wantPushed)
+	}
+	if got.Paused != tt.wantPaused || !strings.HasPrefix(got.Reason, tt.wantReason) || (tt.wantReason == "" && got.Reason != "") {
+		t.Errorf("the sync paused the mirror %v, saying %q; want %v, saying %q", got.Paused, got.Reason, tt.wantPaused, tt.wantReason)
+	}
+	if got.Paused && (!got.Checked || !got.DueAt.IsZero()) {
+		t.Errorf("a pause checked the remote %v and is due at %v, want checked and due nothing", got.Checked, got.DueAt)
+	}
+	if private := r.github.Repositories["acme/site"].Private; private != tt.wantPrivate {
+		t.Errorf("GitHub has the repository private %v after the sync, want %v", private, tt.wantPrivate)
+	}
+	if protection, set := r.github.Protected[gitHubRepository]; tt.wantPaused && tt.wantPrivate && (!set || !protection.Private) {
+		t.Errorf("the pause set the repository to %+v, want it private", protection)
 	}
 }

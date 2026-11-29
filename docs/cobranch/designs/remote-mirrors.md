@@ -130,7 +130,7 @@ Every sync that finds drift is an event naming the refs, what Cobranch expected 
 | A ref deleted by someone else | The listing | Push it again |
 | A protection removed or loosened | The adapter's inspection | Apply it again |
 | The default branch changed | The adapter's inspection | Set it to `main` again |
-| The remote's visibility changed | The adapter's inspection | Pause the mirror if it turned public without a [publication check](#publishing-through-a-mirror); otherwise set it back |
+| A private remote made public | A private GitHub mirror's read of its repository's privacy before each push | Pause the mirror without pushing, and set the repository back to private ([publishing through a mirror](#publishing-through-a-mirror)) |
 | The remote's history rewritten by its host (a repository restored from backup, say) | The listing | The same as a foreign write |
 
 - **Repair is the default,** because a mirror that keeps someone else's commits is not a mirror. Each repair is an
@@ -344,7 +344,12 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
   GitHub's push protection for one, may refuse a sync that carries a secret: the mirror fails, naming the host's reason,
   and the secret is already in Cobranch, where it must be rotated.
 - **A remote that turns public by itself** (someone changed it on the host) pauses the mirror before its next push, and
-  the adapter sets it back to private.
+  the adapter sets it back to private. Each sync of a private GitHub mirror reads whether GitHub still has the
+  repository private, with a token that reads only its metadata, once it has listed the remote and before it pushes.
+  One made public pushes nothing: the adapter sets it private again and reads it once more, and the mirror pauses, its
+  sync failed with a reason that says whether the repository is private again, or that GitHub couldn't say, and tells the organization. Whoever
+  manages the mirror checks what the repository showed while public, and resumes it, or makes the mirror public, which
+  then waits for the check. A plain Git remote's visibility is the person's word: Cobranch can't read it.
 
 ## Network and safety
 
@@ -371,7 +376,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | REST | `GET …/repos/{repo}/mirror-connection?url=&state=`, how the repository would mirror to a URL: its host, the GitHub repository, whether the App is installed on it and the page of GitHub's that installs or authorizes it, with an `ETag`; `GET`, `POST …/repos/{repo}/mirrors`, a GitHub mirror with `host: github` and the `githubCode` GitHub sent the person back with; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what a waiting mirror's first sync would create, move and delete on the remote, as the worker last found it, changing nothing; `POST …/mirrors/{id}/syncs` (202, the mirror's `Location`), Sync now, which for a waiting mirror takes `planID`, the plan it confirms; `GET …/mirrors/{id}/syncs`, a page of the mirror's history, newest first, each sync with its trigger, result, reason, the refs it created, moved and deleted, and the drift it found, the next page by `Link` |
 | GraphQL | `repository.mirrorConnection(url, state)`, `repository.mirrors` and `repository.mirror`, each with its `plan` and a page of its `syncs`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
-| Events | `mirror.synced`, for a sync that pushed; `mirror.drifted`; `mirror.failed`, once when a mirror starts failing, not for each retry, nor for a removal's; `mirror.removed`, once a mirror being deleted goes, whether its remote was released or archived and otherwise why not; each by the mirror's own principal, in the audit trail; the organization's activity (`GET /v1/orgs/{org}/activity`, GraphQL `activity`, the Console's Activity page) lists a drift and a failure, as kinds `mirror_drifted` and `mirror_failed` with the mirror's remote, and leaves out the syncs that only pushed |
+| Events | `mirror.synced`, for a sync that pushed; `mirror.drifted`; `mirror.failed`, once when a mirror starts failing, not for each retry, nor for a removal's, and for each pause of a mirror whose private remote turned public; `mirror.removed`, once a mirror being deleted goes, whether its remote was released or archived and otherwise why not; each by the mirror's own principal, in the audit trail; the organization's activity (`GET /v1/orgs/{org}/activity`, GraphQL `activity`, the Console's Activity page) lists a drift and a failure, as kinds `mirror_drifted` and `mirror_failed` with the mirror's remote, and leaves out the syncs that only pushed |
 | Metrics | From the mirror worker: `cobranch.mirror.syncs` by result and trigger, `cobranch.mirror.drift`, `cobranch.mirror.count` by where the mirrors stand, `deleting` among them, and `cobranch.mirror.lag`, how long the one furthest behind has been (`behind_since`), leaving out mirrors that wait for their plan, are paused or are being deleted. None names a mirror: its history does. `cobranch.mirror.protection.count` counts them by Protection, but those being deleted; a removal counts in neither it nor `cobranch.mirror.syncs`. An operator alerts on a mirror failing for 15 minutes, and on one Broken at all ([monitoring](monitoring.md)) |
 | Chart | Workload `mirror-worker`, with `urls.git`: `mirrorWorker.replicas` (two, or null for an autoscaler), `mirrorWorker.cache.size` and `mirrorWorker.storage.sizeLimit`, its packs' cache and disk, as the Git server's; `mirrorWorker.pushTimeout`; `mirrorWorker.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in; `mirrorWorker.reconcileInterval`, how often each mirror is checked (15 minutes) |
 | Console | Settings · Mirrors, which everyone who reads the repository opens: each mirror's remote, host, status, protection and when it was last in sync, its history with the drift each sync found, and for a waiting one its plan to review and confirm; Add mirror (URL, who it signs in as, an SSH remote's host key, the secret, what it does with drift), Sync now, Pause, Resume and Delete for whoever manages mirrors. The repository's heading counts its mirrors and links to them. The page and the heading follow the list. A CA certificate is set through the API; a public remote and GitHub's installation come with their slices. Each screen is in Figma first |
@@ -417,7 +422,7 @@ Migration numbers come from the registry when each slice starts.
 | The repository holds a file the host refuses | The first sync fails naming the file and the host's limit |
 | GitHub's push protection finds a secret | The sync fails with GitHub's reason; the secret is in Cobranch and is rotated there |
 | A mirror's URL resolves into the installation's network | The guard refuses the connection; the sync fails saying so |
-| The remote turns public by itself | The mirror pauses before pushing again; the adapter sets it back |
+| The remote turns public by itself | A private GitHub mirror pauses before pushing again, and the adapter sets the repository back to private; a reason that says so stays on the mirror until someone resumes it |
 | The remote's plan has no rulesets (GitHub, a private repository on a free plan) | Protection stays Broken, saying why; the mirror still syncs and repairs, as a plain remote does |
 | `main` is deleted in Cobranch | GitHub refuses to delete its default branch: the mirror fails, naming it, until `main` exists again |
 | The App is uninstalled or suspended on GitHub | The mirror fails at its next sync or check, saying so, and waits for the App to be installed again |

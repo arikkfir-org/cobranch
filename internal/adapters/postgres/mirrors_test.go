@@ -394,6 +394,52 @@ func TestMirrorStoreFinish(t *testing.T) {
 	}
 }
 
+// TestMirrorStorePause pauses a mirror whose sync found its private remote made public, failing that sync for its
+// reason, due nothing and claimed no more, which tells the organization even after earlier failures; a resume makes it
+// due at once, its failures forgotten.
+func TestMirrorStorePause(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	if _, err := f.store.Finish(ctx, f.claim(t, m.ID), mirrors.Outcome{Reason: "the remote timed out", DueAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	const reason = "Someone made the repository public on GitHub."
+	failing := f.claim(t, m.ID)
+	if failing.Attempts != 1 {
+		t.Fatalf("Claim() after a failure = %+v, want its failure counted", failing)
+	}
+	paused := mirrors.Outcome{Checked: true, Paused: true, Reason: reason, Protection: mirrors.ProtectionBroken, ProtectionReason: "the repository's privacy"}
+	if held, err := f.store.Finish(ctx, failing, paused); err != nil || !held {
+		t.Fatalf("Finish() of a sync that paused the mirror = %v, %v", held, err)
+	}
+	got, err := f.store.Get(ctx, m.ID)
+	if err != nil || got.State != mirrors.StatePaused || got.Sync != mirrors.SyncFailed || got.SyncReason != reason || got.Protection != mirrors.ProtectionBroken ||
+		got.CheckedAt.IsZero() {
+		t.Errorf("after a sync that paused it, the mirror is %+v, %v, want it paused, its sync failed for %q", got, err, reason)
+	}
+	if q := f.queue(t, m.ID); q.due != nil {
+		t.Errorf("a paused mirror is due at %v, want nothing", q.due)
+	}
+	if _, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {
+		t.Errorf("Claim() of a paused mirror = %v, %v, want none", found, err)
+	}
+	h := f.history(t, m.ID)
+	if want := []string{"mirror.failed", "mirror.failed"}; !slices.Equal(h.events, want) || len(h.syncs) != 2 || h.syncs[0].Result != mirrors.ResultFailed ||
+		h.syncs[0].Reason != reason {
+		t.Errorf("the mirror's history = %+v and events %v, want the pause failed for %q and told as %v", h.syncs, h.events, reason, want)
+	}
+	got.State = mirrors.StateActive
+	if _, err := f.store.Change(ctx, f.olivia, got.Version, got, mirrors.GrantKept); err != nil {
+		t.Fatal(err)
+	}
+	resumed, found, err := f.store.Claim(ctx, time.Minute)
+	if err != nil || !found || resumed.ID != m.ID || resumed.Trigger != mirrors.TriggerChange || resumed.Attempts != 0 {
+		t.Errorf("Claim() after a resume = %+v, %v, %v, want the mirror due for the change, no failure counted", resumed, found, err)
+	}
+}
+
 // TestMirrorStorePlan leaves a mirror waiting on its plan, and syncs it once the plan is confirmed.
 func TestMirrorStorePlan(t *testing.T) {
 	t.Parallel()

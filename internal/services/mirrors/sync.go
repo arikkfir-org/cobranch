@@ -81,6 +81,8 @@ type Outcome struct {
 	// Waiting is whether the sync left the mirror waiting for someone to confirm Plan, which it didn't carry out.
 	Waiting bool
 	Plan    []Command
+	// Paused is whether the sync paused the mirror, for Reason, until someone resumes it.
+	Paused bool
 	// StartedAt is when the sync began.
 	StartedAt time.Time
 	// Pushed is the commands the sync ran on the remote.
@@ -358,6 +360,13 @@ const (
 	reasonDrifted    = "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."
 	reasonNoApp      = "The installation has no GitHub App to push with: its operator sets one in the Back-office."
 	reasonNotOnApp   = "The installation's GitHub App is no longer installed on this repository, or was suspended: install it again on GitHub."
+	reasonMadePublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused " +
+		"the mirror before its next push and made the repository private again. Check what it showed while public, then resume the mirror."
+	reasonStillPublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused " +
+		"the mirror before its next push, and couldn't make the repository private again. Make it private on GitHub, or the mirror public, then resume it."
+	reasonMaybePublic = "Someone made the repository public on GitHub, where this private mirror would publish what it pushes: Cobranch paused " +
+		"the mirror before its next push and asked GitHub to make the repository private again, but GitHub couldn't say whether it is. Make sure " +
+		"it is private on GitHub, or make the mirror public, then resume it."
 )
 
 // SyncSettings is how the mirror worker syncs.
@@ -456,6 +465,11 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 	}
 	reservedNamespaces := c.Host.ReservedNamespaces()
 	remote, wanted := held(listed, reservedNamespaces), held(snapshot.Refs, reservedNamespaces)
+	if c.Host == HostGitHub && c.Visibility == VisibilityPrivate {
+		if o, private := s.stillPrivate(ctx, c, wanted); !private {
+			return o
+		}
+	}
 	commands := Plan(snapshot.Refs, listed, reservedNamespaces)
 	drift := FindDrift(c.RemoteRefs, remote, wanted)
 	confirmed := PlanID(commands) == c.ConfirmedPlanID

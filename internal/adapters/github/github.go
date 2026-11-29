@@ -216,6 +216,32 @@ func (c *Client) Token(ctx context.Context, app mirrors.GitHubApp, installationI
 		"permissions": map[string]string{"contents": "write", "workflows": "write", "metadata": "read"}})
 }
 
+// Private reports whether GitHub has the repository private, read through the installation with a token that only
+// reads its metadata: mirrors.ErrGitHubNotInstalled when the installation is gone, suspended or no longer covers it.
+func (c *Client) Private(ctx context.Context, app mirrors.GitHubApp, installationID, repositoryID int64) (_ bool, err error) {
+	ctx, span := tracer.Start(ctx, "github.Client.Private", trace.WithAttributes(installationAttr(installationID), repositoryIDAttr(repositoryID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	token, err := c.installationToken(ctx, app, installationID, map[string]any{"repository_ids": []int64{repositoryID},
+		"permissions": map[string]string{"metadata": "read"}})
+	if err != nil {
+		return false, err
+	}
+	var repo struct {
+		Private bool `json:"private"`
+	}
+	status, err := c.call(ctx, request{method: http.MethodGet, url: c.api + "/repositories/" + strconv.FormatInt(repositoryID, 10), auth: "Bearer " + token}, &repo)
+	switch {
+	case err != nil:
+		return false, err
+	case status == http.StatusNotFound:
+		return false, mirrors.ErrGitHubNotInstalled
+	case status != http.StatusOK:
+		return false, c.refused(status, "reading whether the repository is private")
+	}
+	return repo.Private, nil
+}
+
 // installationToken mints a token of the installation as body asks.
 func (c *Client) installationToken(ctx context.Context, app mirrors.GitHubApp, installationID int64, body map[string]any) (string, error) {
 	jwt, err := c.appToken(app)
