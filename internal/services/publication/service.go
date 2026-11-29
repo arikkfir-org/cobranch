@@ -22,7 +22,9 @@ var tracer = otel.Tracer("cobranch.dev/internal/services/publication")
 
 // Service runs the checks people start and read, and their decisions: every operation checks its viewer's permissions
 // through the authorizer first. A check names where secrets sit in a repository's history, so it is for those who may
-// publish the repository alone: repo.manage.
+// publish the repository alone, repo.manage, and a check of an organization's own content for those who may publish
+// the organization, org.manage. Every operation takes a repository's ID, or the zero ID for the organization's own
+// checks.
 type Service struct {
 	store Store
 	authz *auth.Authorizer
@@ -55,29 +57,33 @@ func newID() uuid.UUID {
 // Viewer is who an operation runs for: a signed-in user, or an API key.
 type Viewer = auth.User
 
-// publishes checks that v may publish the repository: ErrNotFound when v can't read it, auth.ErrForbidden without
-// repo.manage.
-func (s *Service) publishes(ctx context.Context, v Viewer, repoID uuid.UUID) error {
-	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
+// publishes checks that v may publish the repository, or the organization with the zero repoID: ErrNotFound when v
+// can't read it, auth.ErrForbidden without repo.manage, or org.manage.
+func (s *Service) publishes(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) error {
+	scope, scopeID, read, manage := auth.ScopeRepository, repoID, repos.PermRead, repos.PermManage
+	if repoID == uuid.Nil {
+		scope, scopeID, read, manage = auth.ScopeOrganization, orgID, orgs.PermRead, orgs.PermManage
+	}
+	permissions, err := s.authz.Holds(ctx, v.ID, scope, scopeID)
 	switch {
 	case err != nil:
 		return fmt.Errorf("reading the viewer's permissions: %w", err)
-	case !slices.Contains(permissions, repos.PermRead):
+	case !slices.Contains(permissions, read):
 		return ErrNotFound
-	case !slices.Contains(permissions, repos.PermManage):
-		return fmt.Errorf("%w: %s on the repository", auth.ErrForbidden, repos.PermManage)
+	case !slices.Contains(permissions, manage):
+		return fmt.Errorf("%w: %s on the %s", auth.ErrForbidden, manage, scope)
 	}
 	return nil
 }
 
 // Start starts a check of everything the repository would publish, its whole Git history and RepositorySources' rows,
-// due at once, and reports whether it did: a repository with an unfinished check answers that one instead. It takes
-// repo.manage.
+// or of the organization's own content with the zero repoID, due at once, and reports whether it did: a repository or
+// an organization with an unfinished check answers that one instead. It takes repo.manage, or org.manage.
 func (s *Service) Start(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) (_ Check, started bool, err error) {
 	ctx, span := tracer.Start(ctx, "publication.Service.Start", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	if err := s.publishes(ctx, v, repoID); err != nil {
+	if err := s.publishes(ctx, v, orgID, repoID); err != nil {
 		return Check{}, false, err
 	}
 	return s.Begin(ctx, v.ID, orgID, repoID)
@@ -90,18 +96,58 @@ func (s *Service) Begin(ctx context.Context, actor, orgID, repoID uuid.UUID) (_ 
 	ctx, span := tracer.Start(ctx, "publication.Service.Begin", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
 	defer func() { record(span, err) }()
+	sources := RepositorySources
+	if repoID == uuid.Nil {
+		sources = OrganizationSources
+	}
 	c, started, err := s.store.Create(ctx, actor, Check{ID: s.newID(), OrgID: orgID, RepoID: repoID, State: StatePending,
-		Sources: slices.Clone(RepositorySources)})
+		Sources: slices.Clone(sources)})
 	return c, started, wrap("starting the check", err)
 }
 
-// List answers a page of the repository's checks, newest first, from before (the zero cursor for the newest), without
-// their findings. It takes repo.manage; limit 0 asks for DefaultPage.
+// Cleared answers nil when the repository's newest check, or the organization's own with the zero repoID, lets it be
+// made public: clean and current (Check.Cleared). Otherwise it answers ErrNotCleared, saying why. It asks for no
+// permission, for a service that checked those that making it public takes: the organizations' and the repositories'.
+func (s *Service) Cleared(ctx context.Context, orgID, repoID uuid.UUID) (err error) {
+	ctx, span := tracer.Start(ctx, "publication.Service.Cleared", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	newest, err := s.store.List(ctx, orgID, repoID, Cursor{}, 1)
+	if err != nil {
+		return fmt.Errorf("reading the newest check: %w", err)
+	}
+	if len(newest) == 0 {
+		return fmt.Errorf("%w: nothing was checked yet", ErrNotCleared)
+	}
+	return clearance(newest[0])
+}
+
+// clearance answers nil when c lets the publication go ahead, or ErrNotCleared saying why not.
+func clearance(c Check) error {
+	switch {
+	case !c.Finished():
+		return fmt.Errorf("%w: the newest check is still running", ErrNotCleared)
+	case c.State == StateFailed:
+		return fmt.Errorf("%w: the newest check failed", ErrNotCleared)
+	case c.Truncated:
+		return fmt.Errorf("%w: the newest check found more than the %d findings it records", ErrNotCleared, MaxFindings)
+	case c.OpenFindingCount > 0:
+		return fmt.Errorf("%w: %d of the newest check's findings are neither fixed nor dismissed", ErrNotCleared, c.OpenFindingCount)
+	case c.ScannedAt.IsZero():
+		return fmt.Errorf("%w: the newest check read the history alone", ErrNotCleared)
+	case c.Stale:
+		return fmt.Errorf("%w: what the newest check read changed after it read it", ErrNotCleared)
+	}
+	return nil
+}
+
+// List answers a page of the repository's checks, or the organization's own, newest first, from before (the zero
+// cursor for the newest), without their findings. It takes repo.manage, or org.manage; limit 0 asks for DefaultPage.
 func (s *Service) List(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, before Cursor, limit int) (_ Page, err error) {
 	ctx, span := tracer.Start(ctx, "publication.Service.List", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	if err := s.publishes(ctx, v, repoID); err != nil {
+	if err := s.publishes(ctx, v, orgID, repoID); err != nil {
 		return Page{}, err
 	}
 	if limit < 0 || limit > MaxPage {
@@ -122,7 +168,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, b
 	return page, nil
 }
 
-// check finds one of the repository's checks: ErrNotFound when it is another's.
+// check finds one of the repository's checks, or the organization's own: ErrNotFound when it is another's.
 func (s *Service) check(ctx context.Context, orgID, repoID, id uuid.UUID) (Check, error) {
 	c, err := s.store.Get(ctx, id)
 	if err != nil {
@@ -134,12 +180,13 @@ func (s *Service) check(ctx context.Context, orgID, repoID, id uuid.UUID) (Check
 	return c, nil
 }
 
-// Get answers one of the repository's checks with its findings; it takes repo.manage.
+// Get answers one of the repository's checks with its findings, or the organization's own; it takes repo.manage, or
+// org.manage.
 func (s *Service) Get(ctx context.Context, v Viewer, orgID, repoID, id uuid.UUID) (_ Report, err error) {
 	ctx, span := tracer.Start(ctx, "publication.Service.Get", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), checkAttr(id)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	if err := s.publishes(ctx, v, repoID); err != nil {
+	if err := s.publishes(ctx, v, orgID, repoID); err != nil {
 		return Report{}, err
 	}
 	return s.report(ctx, orgID, repoID, id)
@@ -175,7 +222,7 @@ func (s *Service) Follow(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 }
 
 // Decide records what v decided of one of the check's findings, fixed or dismissed, or takes the decision back with
-// DecisionOpen, if the finding is still at version (any with AnyVersion); it takes repo.manage.
+// DecisionOpen, if the finding is still at version (any with AnyVersion); it takes repo.manage, or org.manage.
 func (s *Service) Decide(ctx context.Context, v Viewer, orgID, repoID, checkID, id uuid.UUID, version int64, d Decision) (_ Finding, err error) {
 	ctx, span := tracer.Start(ctx, "publication.Service.Decide", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID), checkAttr(checkID),
 		attribute.String("cobranch.publication.decision", string(d))))
@@ -184,7 +231,7 @@ func (s *Service) Decide(ctx context.Context, v Viewer, orgID, repoID, checkID, 
 	if d != DecisionOpen && d != DecisionFixed && d != DecisionDismissed {
 		return Finding{}, &orgs.ValidationError{Field: "decision", Code: "finding.decision_invalid", Message: "a finding is fixed or dismissed, or open again"}
 	}
-	if err := s.publishes(ctx, v, repoID); err != nil {
+	if err := s.publishes(ctx, v, orgID, repoID); err != nil {
 		return Finding{}, err
 	}
 	if _, err := s.check(ctx, orgID, repoID, checkID); err != nil {
@@ -206,7 +253,7 @@ func wrap(what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged), errors.Is(err, ErrNotCleared):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -216,7 +263,8 @@ func wrap(what string, err error) error {
 func record(span trace.Span, err error) {
 	var verr *orgs.ValidationError
 	switch {
-	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged), errors.Is(err, auth.ErrForbidden), errors.As(err, &verr):
+	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrChanged), errors.Is(err, ErrNotCleared), errors.Is(err, auth.ErrForbidden),
+		errors.As(err, &verr):
 		return
 	}
 	span.RecordError(err)

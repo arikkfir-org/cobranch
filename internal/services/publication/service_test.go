@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -371,5 +372,118 @@ func TestFollow(t *testing.T) {
 	notifier.Wake(f.acme)
 	if after := next(); after.OpenFindingCount != 1 || after.Findings[0].Decision != publication.DecisionFixed {
 		t.Errorf("after a decision elsewhere = %+v, want one open finding", after)
+	}
+}
+
+// TestOrganizationChecks checks that a check of an organization's own content takes org.manage, reads what the
+// organization says of itself, and lists apart from its repositories' checks.
+func TestOrganizationChecks(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		viewer   func(f *fixture) publication.Viewer
+		otherOrg bool
+		wantErr  error
+	}{
+		{name: "the Owner starts one", viewer: func(f *fixture) publication.Viewer { return f.olivia }},
+		{name: "a Member, who reads the organization, may not", viewer: func(f *fixture) publication.Viewer { return f.max }, wantErr: auth.ErrForbidden},
+		{name: "an outsider finds no organization", viewer: func(f *fixture) publication.Viewer { return f.nia }, wantErr: publication.ErrNotFound},
+		{name: "an organization that isn't there", viewer: func(f *fixture) publication.Viewer { return f.olivia }, otherOrg: true,
+			wantErr: publication.ErrNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			org := f.acme
+			if tc.otherOrg {
+				org = uuid.New()
+			}
+			ctx := context.Background()
+			c, started, err := f.service.Start(ctx, tc.viewer(f), org, uuid.Nil)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Start = %v, want %v", err, tc.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			if !started || c.RepoID != uuid.Nil || !slices.Equal(c.Sources, publication.OrganizationSources) {
+				t.Errorf("Start = %+v, %t; want a new check of the organization's own content", c, started)
+			}
+			own, err := f.service.List(ctx, f.olivia, f.acme, uuid.Nil, publication.Cursor{}, 0)
+			if err != nil || len(own.Checks) != 1 || own.Checks[0].ID != c.ID {
+				t.Errorf("List of the organization's = %+v, %v; want %s alone", own, err, c.ID)
+			}
+			website, err := f.service.List(ctx, f.olivia, f.acme, f.website, publication.Cursor{}, 0)
+			if err != nil || slices.ContainsFunc(website.Checks, func(w publication.Check) bool { return w.ID == c.ID }) {
+				t.Errorf("List of website's = %+v, %v; want none of the organization's", website, err)
+			}
+			if _, err := f.service.Get(ctx, f.olivia, f.acme, f.website, c.ID); !errors.Is(err, publication.ErrNotFound) {
+				t.Errorf("Get as website's = %v, want %v", err, publication.ErrNotFound)
+			}
+		})
+	}
+}
+
+// TestCleared checks that only a newest check that is clean and current lets an organization or a repository be made
+// public, and that the refusal says why.
+func TestCleared(t *testing.T) {
+	t.Parallel()
+	scanned := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
+	done := publication.Check{State: publication.StateDone, ScannedAt: scanned}
+	open := publication.Finding{ID: uuid.New(), Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectFile, Path: "id_rsa"}
+	dismissed := open
+	dismissed.ID, dismissed.Decision = uuid.New(), publication.DecisionDismissed
+	with := func(c publication.Check, change func(*publication.Check)) publication.Check {
+		change(&c)
+		return c
+	}
+	type checked struct {
+		check    publication.Check
+		findings []publication.Finding
+	}
+	for _, tc := range []struct {
+		name   string
+		org    bool
+		checks []checked // oldest first
+		want   string    // what the refusal says; empty when it clears
+	}{
+		{name: "clean and current", checks: []checked{{check: done}}},
+		{name: "every finding decided", checks: []checked{{check: done, findings: []publication.Finding{dismissed}}}},
+		{name: "the newest clean one clears an older one's findings", checks: []checked{{check: done, findings: []publication.Finding{open}}, {check: done}}},
+		{name: "nothing was checked", want: "nothing was checked yet"},
+		{name: "a check that runs", checks: []checked{{check: done}, {check: publication.Check{State: publication.StateScanning}}}, want: "still running"},
+		{name: "a check that failed", checks: []checked{{check: done}, {check: publication.Check{State: publication.StateFailed}}}, want: "failed"},
+		{name: "more findings than it records", checks: []checked{{check: with(done, func(c *publication.Check) { c.Truncated = true })}},
+			want: "more than the 1000 findings"},
+		{name: "a finding nobody decided", checks: []checked{{check: done, findings: []publication.Finding{open, dismissed}}},
+			want: "1 of the newest check's findings are neither fixed nor dismissed"},
+		{name: "a check of the history alone", checks: []checked{{check: publication.Check{State: publication.StateDone}}}, want: "history alone"},
+		{name: "a stale check", checks: []checked{{check: with(done, func(c *publication.Check) { c.Stale = true })}}, want: "changed after it read it"},
+		{name: "the organization's own", org: true, checks: []checked{{check: done}}},
+		{name: "a repository's check doesn't clear its organization", org: true, want: "nothing was checked yet"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			repo := uuid.New()
+			f.store.Orgs.Repos[repo] = f.acme
+			checkedRepo := repo
+			if tc.org {
+				checkedRepo = uuid.Nil
+				f.store.Add(with(done, func(c *publication.Check) { c.ID, c.OrgID, c.RepoID = uuid.New(), f.acme, repo }))
+			}
+			for i, c := range tc.checks {
+				c.check.ID, c.check.OrgID, c.check.RepoID = uuid.New(), f.acme, checkedRepo
+				c.check.CreatedAt = f.store.Now.Add(time.Duration(i) * time.Minute)
+				f.store.Add(c.check, slices.Clone(c.findings)...)
+			}
+			err := f.service.Cleared(context.Background(), f.acme, checkedRepo)
+			switch {
+			case tc.want == "" && err != nil:
+				t.Errorf("Cleared = %v, want it cleared", err)
+			case tc.want != "" && (!errors.Is(err, publication.ErrNotCleared) || !strings.Contains(err.Error(), tc.want)):
+				t.Errorf("Cleared = %v, want %v saying %q", err, publication.ErrNotCleared, tc.want)
+			}
+		})
 	}
 }

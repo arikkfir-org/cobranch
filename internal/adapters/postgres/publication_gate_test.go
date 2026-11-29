@@ -1,0 +1,193 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/publication"
+)
+
+// TestPublicationStoreOrganizationChecks checks that an organization's checks of its own content are kept apart from
+// its repositories', one unfinished at a time, that they read what the organization says of itself, and that their
+// findings name it.
+func TestPublicationStoreOrganizationChecks(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	own, created, err := f.checks.Create(ctx, f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID,
+		Sources: publication.OrganizationSources})
+	if err != nil || !created || own.RepoID != uuid.Nil {
+		t.Fatalf("Create() of the organization's = %+v, %t, %v; want a new check of its own content", own, created, err)
+	}
+	if again, created, err := f.checks.Create(ctx, f.max, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID}); err != nil || created ||
+		again.ID != own.ID {
+		t.Errorf("Create() while the organization's is unfinished = %+v, %t, %v; want %s", again, created, err, own.ID)
+	}
+	website := f.start(t)
+	if _, _, err := f.checks.Create(ctx, f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: uuid.New()}); !errors.Is(err, publication.ErrNotFound) {
+		t.Errorf("Create() of an organization that isn't there = %v, want %v", err, publication.ErrNotFound)
+	}
+	for _, tc := range []struct {
+		repoID uuid.UUID
+		want   uuid.UUID
+	}{{uuid.Nil, own.ID}, {f.website.ID, website.ID}} {
+		listed, err := f.checks.List(ctx, f.acme.ID, tc.repoID, publication.Cursor{}, 10)
+		if err != nil || len(listed) != 1 || listed[0].ID != tc.want {
+			t.Errorf("List(%s) = %+v, %v; want %s alone", tc.repoID, listed, err, tc.want)
+		}
+	}
+	var rows []publication.Row
+	err = f.checks.Walk(ctx, f.acme.ID, uuid.Nil, publication.OrganizationSources, func(r publication.Row) error {
+		rows = append(rows, r)
+		return nil
+	})
+	if err != nil || len(rows) != 1 || rows[0].Kind != publication.ObjectOrganization || rows[0].ID != f.acme.ID ||
+		fmt.Sprint(rows[0].Fields) != fmt.Sprint(fields("slug", f.acme.Slug, "name", f.acme.Name)) {
+		t.Errorf("Walk() of the organization's = %+v, %v; want its slug and name", rows, err)
+	}
+	claimed := f.claim(t, own.ID)
+	f.finish(t, claimed, publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: own.ID, Kind: publication.KindSecret, SecretID: f.token.ID,
+		SecretName: "token", Object: publication.ObjectOrganization, ObjectID: f.acme.ID, Field: "name", Line: 1, OccurrenceCount: 1})
+	if found, err := f.checks.Findings(ctx, own.ID); err != nil || len(found) != 1 || found[0].Object != publication.ObjectOrganization ||
+		found[0].ObjectID != f.acme.ID {
+		t.Errorf("Findings() = %+v, %v; want the organization's name", found, err)
+	}
+}
+
+// publicationChange is a change TestPublicationChecksGoStale makes after a check, and whether it makes the check stale.
+type publicationChange struct {
+	name      string
+	org       bool // the change is made after a check of the organization's own content, not of website
+	statement string
+	change    func(t *testing.T, f *jobsFixture)
+	wantStale bool
+}
+
+// publicationChanges are TestPublicationChecksGoStale's changes, in order, where $1 is website, $2 Acme and $3 Olivia.
+func publicationChanges() []publicationChange {
+	return []publicationChange{
+		{name: "a branch moves", statement: "UPDATE refs SET sha = '" + shaA + "' WHERE repo_id = $1 AND name = 'refs/heads/ci'", wantStale: true},
+		{name: "a branch written as it was", statement: "UPDATE refs SET sha = sha WHERE repo_id = $1"},
+		{name: "the repository's description", statement: "UPDATE repositories SET description = 'Changed' WHERE id = $1", wantStale: true},
+		{name: "an annotation's summary", statement: "UPDATE annotations SET summary = 'Changed' WHERE repo_id = $1", wantStale: true},
+		{name: "a run's lease", statement: "UPDATE job_runs SET lease_until = now() WHERE repo_id = $1"},
+		{name: "a run that ends", statement: "UPDATE job_runs SET ended_at = clock_timestamp() WHERE repo_id = $1", wantStale: true},
+		{name: "a step's reason", statement: "UPDATE job_run_steps SET reason = 'Changed' WHERE run_id IN (SELECT id FROM job_runs WHERE repo_id = $1)",
+			wantStale: true},
+		{name: "an issue's title", statement: "UPDATE issues SET title = 'Changed' WHERE repo_id = $1", wantStale: true},
+		{name: "another repository's issue", statement: "UPDATE issues SET title = 'Changed' WHERE repo_id <> $1"},
+		{name: "an issue's activity", statement: `INSERT INTO events (actor_id, kind, subject_id, org_id)
+			SELECT $3, 'issue.updated', id, $2 FROM issues WHERE repo_id = $1`, wantStale: true},
+		{name: "another subject's activity", statement: "INSERT INTO events (actor_id, kind, subject_id, org_id) VALUES ($3, 'repository.updated', $1, $2)"},
+		{name: "a label no issue bears", statement: "UPDATE labels SET description = 'Changed' WHERE org_id = $2 AND name = 'unused'"},
+		{name: "an issue labelled", statement: `INSERT INTO issue_labels (issue_id, label_id)
+			SELECT i.id, l.id FROM issues i, labels l WHERE i.repo_id = $1 AND l.org_id = $2 AND l.name = 'unused'`, wantStale: true},
+		{name: "a label an issue bears", statement: "UPDATE labels SET description = 'Changed' WHERE org_id = $2 AND name = 'leak'", wantStale: true},
+		{name: "an issue's comment", statement: `INSERT INTO chat_messages (id, thread_id, org_id, author_id, body)
+			SELECT uuidv7(), t.id, $2, $3, 'Changed' FROM chat_threads t JOIN issues i ON i.id = t.issue_id WHERE i.repo_id = $1`, wantStale: true},
+		{name: "a branch chat's message", statement: "UPDATE chat_messages SET body = 'Changed' WHERE body = 'thread-secret'", wantStale: true},
+		{name: "a review, as its store writes it", change: func(t *testing.T, f *jobsFixture) {
+			t.Helper()
+			if _, err := f.c.SubmitReview(context.Background(), f.olivia, f.website.ID, shaB, code.ReviewInput{State: code.ReviewNeutral, Body: "Changed"}); err != nil {
+				t.Fatal(err)
+			}
+		}, wantStale: true},
+		{name: "a delivery's reason", statement: "UPDATE deliveries SET reason = 'Changed' WHERE repo_id = $1", wantStale: true},
+		{name: "an environment's health", statement: "UPDATE environments SET health = 'degraded' WHERE repo_id = $1"},
+		{name: "an environment's revision", statement: "UPDATE environments SET revision = 'Changed' WHERE repo_id = $1", wantStale: true},
+		{name: "an object's health", statement: "UPDATE environment_objects SET health = 'degraded' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)"},
+		{name: "an object's message", statement: "UPDATE environment_objects SET message = 'Changed' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)",
+			wantStale: true},
+		{name: "the organization's name, for a repository's check", statement: "UPDATE organizations SET name = 'Acme Changed' WHERE id = $2"},
+		{name: "the organization's name", org: true, statement: "UPDATE organizations SET name = 'Acme Again' WHERE id = $2", wantStale: true},
+		{name: "a repository's description, for the organization's check", org: true, statement: "UPDATE repositories SET description = 'Again' WHERE id = $1"},
+	}
+}
+
+// TestPublicationChecksGoStale checks that each change to what a scanned check read makes it stale once the change
+// commits, and that a change to nothing it read doesn't: a run's lease, an object's health, another repository's rows.
+func TestPublicationChecksGoStale(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	seedPublished(t, f)
+	checks := NewPublicationStore(f.pool)
+	ctx := context.Background()
+	for _, tc := range publicationChanges() {
+		// The changes share the fixture, each after a check of its own, and so run in order.
+		t.Run(tc.name, func(t *testing.T) {
+			repoID := f.website.ID
+			if tc.org {
+				repoID = uuid.Nil
+			}
+			c := scanned(t, checks, f.olivia, f.acme.ID, repoID)
+			if tc.change != nil {
+				tc.change(t, f)
+			} else {
+				ids := strings.NewReplacer("$1", "'"+f.website.ID.String()+"'", "$2", "'"+f.acme.ID.String()+"'", "$3", "'"+f.olivia.String()+"'")
+				exec(ctx, t, f.pool, ids.Replace(tc.statement))
+			}
+			got, err := checks.Get(ctx, c.ID)
+			if err != nil || got.Stale != tc.wantStale {
+				t.Errorf("Stale = %t, %v; want %t", got.Stale, err, tc.wantStale)
+			}
+		})
+	}
+}
+
+// TestPublicationChangesTimedAtCommit checks that a change is timed as its transaction commits: one written before a
+// check's scan began but committed after it, which the scan couldn't see, makes the check stale.
+func TestPublicationChangesTimedAtCommit(t *testing.T) {
+	t.Parallel()
+	f := newJobsFixture(t)
+	checks := NewPublicationStore(f.pool)
+	ctx := context.Background()
+	scanned(t, checks, f.olivia, f.acme.ID, f.website.ID)
+	tx, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback(ctx) }) // committed already, unless the test failed first
+	// A ref, not the repository's own row, which a check's start locks.
+	if _, err := tx.Exec(ctx, "INSERT INTO refs (repo_id, name, org_id, sha) VALUES ($1, 'refs/heads/late', $2, $3)", f.website.ID, f.acme.ID, shaA); err != nil {
+		t.Fatal(err)
+	}
+	c := scanned(t, checks, f.olivia, f.acme.ID, f.website.ID)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := checks.Get(ctx, c.ID); err != nil || !got.Stale {
+		t.Errorf("Stale = %t, %v; want true, since the scan couldn't see the change", got.Stale, err)
+	}
+}
+
+// scanned starts a check of the repository, or of the organization's own content with the zero repoID, claims it and
+// finishes it clean, scanned from its claim on as the worker scans, and fails t unless it is current.
+func scanned(t *testing.T, checks *PublicationStore, actor, orgID, repoID uuid.UUID) publication.Check {
+	t.Helper()
+	ctx := context.Background()
+	c, created, err := checks.Create(ctx, actor, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: orgID, RepoID: repoID,
+		Sources: publication.RepositorySources})
+	if err != nil || !created {
+		t.Fatalf("Create() = %+v, %t, %v; want a new check", c, created, err)
+	}
+	claimed, found, err := checks.Claim(ctx, time.Minute)
+	if err != nil || !found || claimed.ID != c.ID {
+		t.Fatalf("Claim() = %+v, %t, %v; want %s", claimed, found, err, c.ID)
+	}
+	held, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ScannedAt: claimed.StartedAt})
+	if err != nil || !held {
+		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
+	}
+	got, err := checks.Get(ctx, c.ID)
+	if err != nil || !got.Cleared() {
+		t.Fatalf("Get() = %+v, %v; want it clean and current", got, err)
+	}
+	return got
+}

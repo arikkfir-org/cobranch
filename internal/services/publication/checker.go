@@ -167,7 +167,9 @@ func (c *Checker) failed(claimed Claimed) Result {
 func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.settings.Timeout)
 	defer cancel()
-	scannedAt := c.now()
+	// The scan reads only once its claim, which the database timed as it times each change, began: a change it may not
+	// see is timed after it, and makes the check stale.
+	scannedAt := claimed.StartedAt
 	stored, err := c.readers.Values.Values(ctx, claimed.OrgID, MaxSecretCount, MaxSecretsSize)
 	if err != nil {
 		return Result{}, fmt.Errorf("opening the organization's secrets: %w", err)
