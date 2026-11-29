@@ -11,7 +11,7 @@ import { avatar, icon } from "./icons.js";
 import { watchLists } from "./live.js";
 import { popover } from "./menu.js";
 import { go } from "./router.js";
-import { base, orgs } from "./state.js";
+import { base, me, orgs } from "./state.js";
 
 // subItemCount is how many sub items a section shows.
 const subItemCount = 5;
@@ -138,8 +138,10 @@ const navItem = (org, part, m, selected) => h("a", { class: "nav-item", href: ba
 export const orgMark = (org) => h("span", { class: "app-org-mark", "aria-hidden": "true" }, (org.name.trim()[0] || "?").toUpperCase());
 
 // switcher opens a menu above it of the viewer's organizations, under its caption, the one shown checked, and the
-// page that creates or joins one.
+// page that creates or joins one. A signed-out visitor has none of their own: the organization they visit shows in its
+// place, as a row that opens nothing.
 function switcher(org) {
+  if (!me) return h("div", { class: "app-org-switcher app-org-visited" }, orgMark(org), h("span", { class: "app-org-name" }, org.name));
   const button = h("button", { class: "app-org-switcher", type: "button", "aria-haspopup": "menu", "aria-label": "Switch organization" },
     orgMark(org), h("span", { class: "app-org-name" }, org.name), icon("chevron-down"));
   button.addEventListener("click", () => popover(button, "above", (close) => [
@@ -158,7 +160,7 @@ function switcher(org) {
 // the places at the foot.
 export function sidebar(org, can, part) {
   drawn = org.slug;
-  const places = [...orgPages].filter(([, m]) => m.nav && !m.nav.under && (!m.allowed || m.allowed(can))).sort(([, a], [, b]) => a.nav.order - b.nav.order);
+  const places = [...orgPages].filter(([, m]) => m.nav && !m.nav.under && (!m.allowed || m.allowed(can, ""))).sort(([, a], [, b]) => a.nav.order - b.nav.order);
   const nav = h("nav", { class: "app-sidebar-nav", "aria-label": org.name });
   let divided = false;
   for (const [p, m] of places.filter(([, m]) => m.nav.place !== "foot")) {

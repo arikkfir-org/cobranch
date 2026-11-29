@@ -6,6 +6,8 @@ import { tabBar, tabsOf } from "../../lib/tabs.js";
 // Settings: one page with tabs, always about the organization shown, each tab a module of pages/org/settings/
 // (lib/tabs.js) at /<organization>/settings/<tab>, General (its index.js) at /<organization>/settings.
 export const nav = { label: "Settings", order: 90, icon: "settings", place: "foot" };
+// allowed keeps Settings to members: no Settings page is ever a visitor's.
+export const allowed = (can) => can("org.read");
 
 // tabOf is the tab module at a part of the route after settings/, whether or not the viewer may open it.
 const tabOf = (part) => (tabPages.get("org/settings") || new Map()).get(part || "");

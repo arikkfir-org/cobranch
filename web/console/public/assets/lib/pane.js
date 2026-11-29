@@ -4,14 +4,16 @@
 // organization's or its repository's. The pane draws a subject's conversation (lib/chat.js) only while it is open,
 // and keeps following it, live, while the viewer moves between pages of the same subject.
 //
-// A subject is { key, title, code, scope, chat, post, moderate, ask, asks, placeholder, gone, at }: two pages whose
+// A subject is { key, title, code, scope, chat, post, moderate, ask, pin, asks, placeholder, gone, at, note }: two pages whose
 // subjects have the same key share the conversation the pane shows; title names it in the header, in code type when
 // code is set, and scope says under it who sees it. chat is the REST API's path of its conversation, or null for a
 // page that has none; post and moderate are what the viewer may do there, and ask whether they may ask the
-// organization's agents there (the page's agents.assign, unless the subject says); asks is the agent of an agent's
+// organization's agents there (the page's agents.assign, unless the subject says); pin false leaves the header without
+// its mode menu, for a subject the viewer may not pin (a visitor's); asks is the agent of an agent's
 // conversation, whose name heads the pane and which every thread asks; placeholder is the composer's text; gone shows
 // the conversation to be read, as it was; at holds the repository's links, for threads on lines of its files; none
-// says, under the pane's empty state, what would start the subject's conversation.
+// says, under the pane's empty state, what would start the subject's conversation; note, for a viewer who may not post,
+// says in the composer's place who may (a visitor's).
 
 import { conversation, emptyState } from "./chat.js";
 import { h } from "./dom.js";
@@ -54,13 +56,29 @@ export const leave = () => stop();
 
 let given = 0; // numbers the subjects pages give, so that one a page works out late never replaces a later page's
 
+// absent leaves a page without the pane, as a visitor's page is but for a branch's or an issue's: the toggle and the
+// pane hide, and the pane forgets its subject, until a page gives it one; whether it was open stays as the viewer left
+// it.
+function absent() {
+  stop();
+  page = shownSubject = null;
+  pinned = false;
+  toggle.hidden = pane.hidden = true;
+}
+
 // converse gives the pane the page's subject, or a promise of it, and whether the viewer may ask the organization's
 // agents on the page (ask): it shows it, unless it is pinned to another, and a link to one of the subject's threads
-// opens it.
+// opens it. A page with no subject (null, or a promise of null) has no pane.
 export function converse(subject, ask) {
   const n = ++given;
+  if (!subject) return absent();
   Promise.resolve(subject).catch(() => null).then((p) => (p && p.ask === undefined ? { ...p, ask: !!ask } : p)).then((s) => {
-    if (n !== given || !s) return;
+    if (n !== given) return;
+    if (!s) return absent();
+    if (toggle.hidden) {
+      toggle.hidden = false;
+      pane.hidden = !opened();
+    }
     page = s;
     if (!pinned || !shownSubject) shownSubject = s;
     if (pane.hidden && shownSubject.chat && location.hash.startsWith("#thread-")) return setOpen(true);
@@ -71,8 +89,9 @@ export function converse(subject, ask) {
 // modes are what the header's mode menu switches between.
 const modes = { following: ["Following", "The conversation follows the page."], pinned: ["Pinned", "The conversation stays while you move to other pages."] };
 
-// header is the pane's header: Conversation, its subject's title, the mode it is in and, while it lies over the
-// content, the button that closes it; then who sees it.
+// header is the pane's header: Conversation, its subject's title, the mode it is in (unless the subject may not be
+// pinned, as a visitor's, whose other pages have no pane) and, while it lies over the content, the button that closes
+// it; then who sees it.
 function header(s) {
   const mode = h("button", { class: "app-pane-mode", type: "button", "aria-haspopup": "menu", title: modes[pinned ? "pinned" : "following"][1] },
     pinned ? icon("pin") : null, h("span", {}, modes[pinned ? "pinned" : "following"][0]), icon("chevron-down"));
@@ -86,7 +105,7 @@ function header(s) {
     } }, icon(m === "pinned" ? "pin" : "message-square"), h("span", {}, word)))));
   return h("header", { class: "app-pane-header" },
     h("div", { class: "app-pane-title" }, h("strong", {}, s.asks ? s.title : "Conversation"),
-      s.title && !s.asks ? h(s.code ? "code" : "span", { class: "app-pane-subject" }, s.title) : null, mode,
+      s.title && !s.asks ? h(s.code ? "code" : "span", { class: "app-pane-subject" }, s.title) : null, s.pin === false ? null : mode,
       h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm app-pane-close", type: "button", "aria-label": "Close the conversation", title: "Close", onclick: () => setOpen(false) }, icon("x"))),
     h("p", { class: "app-pane-scope" }, s.scope || ""));
 }

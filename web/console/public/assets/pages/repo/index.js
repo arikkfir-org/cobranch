@@ -62,11 +62,11 @@ export async function repositoryBranches(ctx) {
 }
 
 // branchFilters filters rows, each a branch and its row, by a part of its name and by what it is: all, Ready, Blocked,
-// or the viewer's own, those whose head they wrote; none shows when no row is left. states, the switch to the archived
-// branches, leads them.
+// or the signed-in viewer's own, those whose head they wrote; none shows when no row is left. states, the switch to the
+// archived branches, leads them.
 function branchFilters(rows, none, states) {
   const groups = [["All", () => true], ["Ready", (b) => b.status === "ready"], ["Blocked", (b) => b.status === "blocked"],
-    ["Mine", (b) => !!(b.commit && b.commit.author.principal && b.commit.author.principal.id === me.id)]];
+    me ? ["Mine", (b) => !!(b.commit && b.commit.author.principal && b.commit.author.principal.id === me.id)] : null].filter(Boolean);
   let group = groups[0], text = "";
   const apply = () => {
     let visibleCount = 0;

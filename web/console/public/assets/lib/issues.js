@@ -5,6 +5,7 @@ import { since, whenExactly } from "./format.js";
 import { avatar, icon } from "./icons.js";
 import { followLists, readTagged } from "./live.js";
 import { popover } from "./menu.js";
+import { visiting } from "./organization.js";
 import { go } from "./router.js";
 import { base, me } from "./state.js";
 
@@ -53,11 +54,15 @@ export const issuePath = (org, i) => "/" + org.slug + "/issues/" + i.identifier;
 // branchHref is a live branch's page.
 export const branchHref = (org, repo, name) => base + org.slug + "/" + repo + "/branches/" + name.split("/").map(encodeURIComponent).join("/");
 // issueChoices are whom an issue may be assigned to, what it may be about and what it may carry: the
-// organization's members and agents, the repositories the viewer reads, and the organization's labels.
+// organization's members and agents, the repositories the viewer reads, and the organization's labels. A visitor reads
+// no member or agent of the organization, and its labels only where the API lets them: without them, a visitor's list
+// filters by no label, and an issue still shows its own.
 export async function issueChoices(org) {
-  const [members, agents, repositories, labels] = await Promise.all([api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
-    api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents),
-    api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), api("GET", "/orgs/" + org.slug + "/labels").then((d) => d.labels)]);
+  const visitor = visiting(org);
+  const labelsPromise = api("GET", "/orgs/" + org.slug + "/labels").then((d) => d.labels);
+  const [members, agents, repositories, labels] = await Promise.all([visitor ? [] : api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
+    visitor ? [] : api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents),
+    api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories), visitor ? labelsPromise.catch(() => []) : labelsPromise]);
   return { members, agents, repositories, labels, agentIDs: new Set(agents.map((a) => a.id)) };
 }
 // A label's colour is one of the design system's tones, so it reads in both themes.
@@ -182,15 +187,15 @@ function issueFilters(list, { members, agents, repositories, labels }) {
   };
   const option = (value, text, word = text, lead = null) => ({ value, text, word, lead });
   const divider = { divider: true };
-  const people = [option("", "Anyone"), option(me.id, "Me", "Me", avatar(me.displayName)), option("none", "Nobody"),
+  const people = [option("", "Anyone"), me ? option(me.id, "Me", "Me", avatar(me.displayName)) : null, option("none", "Nobody"),
     ...(members.length ? [divider] : []), ...members.map((m) => option(m.userID, m.displayName, m.displayName, avatar(m.displayName))),
-    ...(agents.length ? [divider] : []), ...agents.map((a) => option(a.id, a.name, a.name, avatar(a.name, true)))];
+    ...(agents.length ? [divider] : []), ...agents.map((a) => option(a.id, a.name, a.name, avatar(a.name, true)))].filter(Boolean);
   return [
     list.repository ? null : pick("repository", "Repository", [option("", "Any repository", "Any repository", icon("folder")), option("none", "No repository", "No repository", icon("folder")),
       ...repositories.map((r) => option(r.id, r.slug))]),
     pick("assignee", "Assignee", people),
     pick("label", "Label", [option("", "Any label"), ...labels.map((l) => option(l.id, l.name, labelTag(l)))],
-      [h("hr", { class: "menu-divider" }), h("a", { class: "menu-item", href: base + list.org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, icon("pencil"), h("span", {}, "Manage labels"))],
+      visiting(list.org) ? null : [h("hr", { class: "menu-divider" }), h("a", { class: "menu-item", href: base + list.org.slug + "/issues/labels", "data-nav": "", role: "menuitem" }, icon("pencil"), h("span", {}, "Manage labels"))],
       (o) => o.text),
   ].filter(Boolean);
 }
@@ -218,7 +223,7 @@ function noIssues(list, can, params, counts, choices) {
 function filterPhrase(params, { members, agents, repositories, labels }) {
   const [q, repository, assignee, label] = ["q", "repository", "assignee", "label"].map((n) => params.get(n));
   const fieldOf = (list, id, key) => list.find((x) => (x.userID || x.id) === id)?.[key];
-  const who = assignee === "none" ? "nobody" : assignee === me.id ? "you" : fieldOf(members, assignee, "displayName") || fieldOf(agents, assignee, "name");
+  const who = assignee === "none" ? "nobody" : me && assignee === me.id ? "you" : fieldOf(members, assignee, "displayName") || fieldOf(agents, assignee, "name");
   return [q ? " “" + q + "”" : "", label ? " with label " + (fieldOf(labels, label, "name") || "that label") : "",
     repository === "none" ? " in no repository" : repository ? " in " + (fieldOf(repositories, repository, "slug") || "that repository") : "",
     assignee ? " assigned to " + (who || "them") : ""].join("");

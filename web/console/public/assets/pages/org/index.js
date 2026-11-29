@@ -9,6 +9,8 @@ import { go } from "../../lib/router.js";
 import { base } from "../../lib/state.js";
 
 export const nav = { label: "Overview", order: 0, icon: "house" };
+// allowed keeps the Overview, its spend among it, to members: a visitor's home is the repositories (lib/organization.js).
+export const allowed = (can) => can("org.read");
 export const crumbs = [{ label: "Overview" }];
 export const view = "organization";
 

@@ -76,18 +76,23 @@ const crumb = (c, last) => last ? h("li", { "aria-current": "page" }, h("code", 
 // while the viewer moves between pages.
 let shell = null;
 
+// signInHref is where a signed-out visitor's Sign in goes: the sign-in page, which returns to the page they read.
+const signInHref = () => base + "sign-in?" + new URLSearchParams({ return: "/" + location.pathname.slice(base.length) + location.search });
+
 function build() {
   const menu = h("button", { class: "icon-btn icon-btn-ghost app-sidebar-toggle", type: "button", "aria-label": "Menu", title: "Menu",
     onclick: () => shell.root.classList.toggle("app-sidebar-open") }, icon("menu"));
-  const viewer = h("button", { class: "app-avatar-button", type: "button", "aria-haspopup": "menu", "aria-label": "Your account, " + me.displayName, title: me.displayName,
-    onclick: () => userMenu(viewer) }, avatar(me.displayName, false, 24));
+  // A signed-out visitor has no account to open: Sign in takes its place, and comes back to the page they read.
+  const viewer = me ? h("button", { class: "app-avatar-button", type: "button", "aria-haspopup": "menu", "aria-label": "Your account, " + me.displayName, title: me.displayName,
+    onclick: () => userMenu(viewer) }, avatar(me.displayName, false, 24))
+    : h("a", { class: "btn btn-primary btn-sm", href: base + "sign-in", onclick: (e) => { e.currentTarget.href = signInHref(); } }, "Sign in");
   const crumbs = h("ol");
   const content = h("div", { class: "app-content" });
   const root = h("div", { class: "app" }, h("div", { class: "app-sidebar-slot" }),
     h("div", { class: "app-main" }, h("header", { class: "app-topbar" }, menu, h("nav", { class: "app-crumbs", "aria-label": "Breadcrumb" }, crumbs), paneToggle(), viewer),
       h("div", { class: "app-body" }, content, paneElement())),
     h("div", { class: "app-scrim", onclick: () => root.classList.remove("app-sidebar-open") }));
-  shell = { root, crumbs, content };
+  shell = { root, crumbs, content, signIn: me ? null : viewer };
 }
 
 // recrumb draws the breadcrumbs, each { label, href }, the last the page shown, and names the browser's tab after it,
@@ -116,6 +121,7 @@ export function frame({ org, can, part, crumbs, subject, head }) {
   shell.root.classList.remove("app-sidebar-open");
   shell.root.querySelector(".app-sidebar-slot").replaceChildren(org ? sidebar(org, can, part) : bareSidebar());
   recrumb(crumbs);
+  if (shell.signIn) shell.signIn.href = signInHref();
   const main = h("main", { class: "page" });
   shell.content.replaceChildren(...[head, main].filter(Boolean));
   shell.content.scrollTop = 0;

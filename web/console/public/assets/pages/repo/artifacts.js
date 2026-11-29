@@ -17,7 +17,7 @@ const accesses = [{ value: "", word: "Any access" }, { value: "organization", wo
 
 // The artifacts attached to the repository (Figma "Repository · Artifacts") that the viewer may list or read, newest
 // change first, filtered by kind through the API and by access and title as chosen; a viewer who may ask the
-// organization's agents asks one for another in the repository's conversation. It follows them with follow(path, tag).
+// organization's agents asks one for another in the repository's conversation. A visitor reads those made public. It follows them with follow(path, tag).
 export default async ({ org, repo, path, orgCan, follow }) => {
   const query = new URLSearchParams(location.search);
   const listPath = path + "/artifacts" + (query.get("kind") ? "?" + new URLSearchParams({ kind: query.get("kind") }) : "");
@@ -29,7 +29,8 @@ export default async ({ org, repo, path, orgCan, follow }) => {
   const ask = orgCan("agents.assign") ? h("button", { class: "btn btn-primary", type: "button",
     onclick: () => compose("Write a " + (kind ? kind.word.toLowerCase() : "document") + " about ", true) }, icon("sparkles"), "Ask an agent for one") : null;
   if (!list.length && !query.size) {
-    return [emptyCard("No artifacts yet", "Ask an agent for a document, a diagram, a report or a page about this repository, and it shows here.", ask)];
+    return [orgCan("org.read") ? emptyCard("No artifacts yet", "Ask an agent for a document, a diagram, a report or a page about this repository, and it shows here.", ask)
+      : emptyCard("No public artifacts", "Documents, diagrams, reports and pages about this repository show here once its members make them public.")];
   }
   const refilter = (q) => go("/" + org.slug + "/" + repo.slug + "/artifacts" + (q.size ? "?" + q : ""), true);
   const tbody = h("tbody", {});

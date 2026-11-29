@@ -7,7 +7,7 @@ import { plural } from "./format.js";
 import { icon } from "./icons.js";
 import { frame, pageHeading } from "./layout.js";
 import { drawAgain, followLists, readTagged } from "./live.js";
-import { crumbsOf, subjectOf, visibilities } from "./organization.js";
+import { crumbsOf, subjectOf, visibilities, visibilityTag, visiting } from "./organization.js";
 import { go, render } from "./router.js";
 import { remember } from "./sidebar.js";
 import { base, carried, config, setCarried } from "./state.js";
@@ -38,7 +38,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     repo = await api("GET", "/orgs/" + org.slug + "/repos/" + encodeURIComponent(slug));
   } catch (err) {
     if (err.status !== 404) throw err;
-    const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: slug }], subject: orgSubject });
+    const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: slug }], subject: visiting(org) ? null : orgSubject });
     return main.replaceChildren(h("h1", {}, "No such repository"), h("p", {}, "There is no repository ", h("code", {}, org.slug + "/" + slug), " that you may read."),
       h("div", {}, h("a", { class: "btn", href: base + org.slug, "data-nav": "" }, "Back to " + org.name)));
   }
@@ -84,7 +84,9 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     mirrored.hidden = !data.mirrors.length;
     follow(mirrorList, tag);
   }, () => {});
-  const head = headed ? pageHeading({ title: repo.name, tag: [h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name), mirrored],
+  // A public repository's Tag says so in the tone and icon its lists give it; a private or an internal one's is quiet.
+  const visibilityShown = repo.visibility === "public" ? visibilityTag("public") : h("span", { class: "tag tone-neutral", title: visibility.title }, visibility.name);
+  const head = headed ? pageHeading({ title: repo.name, tag: [visibilityShown, mirrored],
     description: repo.description, actions: clone, tabs: tabs.map(tab) }) : null;
   const main = frame({ org, can: orgCan, part: "repos", crumbs: [orgCrumb, { label: repo.slug, href: root }, ...crumbsOf(pageModule, ctx)],
     subject: subjectOf(pageModule, ctx, repoSubject(org, repo, orgCan)), head });
@@ -112,7 +114,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
       lists.set(at, [path, tag]);
       if (drawn) followAll();
     };
-    if (headed) countMirrors(follow);
+    if (headed && !visiting(org)) countMirrors(follow); // a visitor reads no mirror
     const sections = await pageModule.default({ ...ctx, fail, follow });
     if (!still() || generation !== drawing) return;
     main.replaceChildren(error, ...sections);

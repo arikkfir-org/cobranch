@@ -5,6 +5,8 @@ import { go } from "../../lib/router.js";
 // Tasks: the addresses tasks had before each moved under its agent (lib/task.js), kept for the links that name them,
 // a branch's AI review's among them. /<organization>/tasks/<number> opens the task under its agent, tasks?agent=<ID> the
 // agent's page, and tasks the Agents page.
+// allowed keeps tasks, and their spend, to members.
+export const allowed = (can) => can("org.read");
 export const crumbs = ({ root, sub }) => [{ label: "Agents", href: root + "/agents" }, ...(sub ? [{ label: "#" + sub }] : [])];
 
 export default async function show({ org, main, sub }) {
