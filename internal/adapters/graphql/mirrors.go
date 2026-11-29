@@ -144,6 +144,8 @@ func mirrorFail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, conflict, "mirror.url_taken", "the repository already has a mirror on this remote")
 	case errors.Is(err, mirrors.ErrPaused):
 		return refuse(ctx, conflict, "mirror.paused", "the mirror is paused: resume it, and it syncs")
+	case errors.Is(err, mirrors.ErrDeleting):
+		return refuse(ctx, conflict, "mirror.deleting", "the mirror is being deleted: it syncs and changes no more")
 	case errors.Is(err, mirrors.ErrUnconfirmed):
 		return refuse(ctx, conflict, "mirror.plan_unconfirmed", "the mirror waits for its plan to be confirmed: read the plan and name its ID")
 	case errors.Is(err, mirrors.ErrPlanChanged):

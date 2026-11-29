@@ -47,6 +47,12 @@ func (h Host) Limits() Limits {
 	return Limits{}
 }
 
+// Protects reports whether Cobranch protects a remote on h through the host's adapter, which deleting its mirror
+// undoes before the mirror goes: GitHub's.
+func (h Host) Protects() bool {
+	return h == HostGitHub
+}
+
 // StepRef is the ref a push of more than its remote's host takes at once sends the history to in steps, and deletes
 // with its last. It is the mirror's own: a sync that fails partway may leave it, and the next deletes it, never taking
 // it for drift or for something a first sync overwrites.
@@ -84,11 +90,13 @@ const (
 type State string
 
 // The states of a mirror: waiting for someone to confirm what its first sync would overwrite on its remote, syncing
-// as its repository changes, or paused by someone.
+// as its repository changes, paused by someone, or being deleted: deleted, or its organization, while the mirror worker
+// has its host's adapter let its remote go before it deletes it.
 const (
-	StateWaiting State = "waiting"
-	StateActive  State = "active"
-	StatePaused  State = "paused"
+	StateWaiting  State = "waiting"
+	StateActive   State = "active"
+	StatePaused   State = "paused"
+	StateDeleting State = "deleting"
 )
 
 // Sync is where a mirror's remote stands against its repository.
@@ -234,6 +242,8 @@ var (
 	ErrChanged = errors.New("the mirror changed since it was read")
 	// ErrPaused is a sync asked of a mirror someone paused.
 	ErrPaused = errors.New("the mirror is paused")
+	// ErrDeleting is a change or a sync asked of a mirror being deleted.
+	ErrDeleting = errors.New("the mirror is being deleted")
 	// ErrUnconfirmed is a waiting mirror asked to sync without its plan confirmed.
 	ErrUnconfirmed = errors.New("the mirror waits for its plan to be confirmed")
 	// ErrPlanChanged is a confirmation that names a plan that is no longer the mirror's.
@@ -428,6 +438,10 @@ type Store interface {
 	// Delete deletes the mirror, its principal and the grants it holds, if it is still at version (any with
 	// AnyVersion), and records the event: ErrChanged otherwise, ErrNotFound when it's gone.
 	Delete(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error
+	// MarkDeleting turns the mirror deleting, due at once for the mirror worker, which lets its remote go and then
+	// deletes it, if it is still at version (any with AnyVersion), and records the event: ErrChanged otherwise,
+	// ErrNotFound when it's gone.
+	MarkDeleting(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64) error
 	// Plan reads the plan the mirror waits on, empty for one that waits for none, or ErrNotFound.
 	Plan(ctx context.Context, id uuid.UUID) (AwaitedPlan, error)
 	// Sync makes the mirror due at once, and a waiting one active with planID confirmed: ErrPlanChanged when it

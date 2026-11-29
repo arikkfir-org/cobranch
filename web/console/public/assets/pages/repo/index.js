@@ -94,7 +94,7 @@ function branchFilters(rows, none, states) {
 // branchRow is a branch as a Branch row: its name, over what it would merge, when it moved and by whose head, and
 // where it stands; its status, the avatar of its head's author, and Archive for a viewer who may archive it, which asks
 // as the branch's page does and leaves the repository's branches drawn without it.
-function branchRow({ path, at, can }, b) {
+function branchRow({ org, path, at, can }, b) {
   const author = b.commit && b.commit.author;
   const meta = branchMeta(b);
   const label = "Archive " + b.name;
@@ -102,7 +102,7 @@ function branchRow({ path, at, can }, b) {
     h("div", { class: "row-text" }, h("a", { class: "row-title", href: at.branchPage(b.name), "data-nav": "" }, b.name), h("span", { class: "row-meta", title: meta }, meta)),
     b.status ? branchBadge(b.status) : null, author ? authorAvatar(author) : null,
     mayArchive(b, can) ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": label, title: label,
-      onclick: () => archiveDialog(path, b, render) }, icon("archive")) : null);
+      onclick: () => archiveDialog({ org, path }, b, render) }, icon("archive")) : null);
 }
 
 // branchMeta is the line under a branch's name in its row: main's head, or what a branch would merge, when it moved

@@ -730,8 +730,8 @@ paths:
       summary: >-
         Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug
         and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and
-        deliveries that haven't started applying are cancelled. Its environments are torn down, and its data deleted
-        once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match;
+        deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors'
+        repositories archived, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match;
         without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5259,7 +5259,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: changeMirror
-      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (409, mirror.deleting). The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5299,7 +5299,7 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: deleteMirror
-      summary: Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
+      summary: Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. A GitHub mirror turns deleting instead, and syncs no more, until Cobranch has removed its rulesets from the GitHub repository, so that its owner may write there again, and then goes; deleting one being deleted does nothing more. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5411,7 +5411,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: syncMirror
-      summary: Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state. While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
+      summary: Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state, and one being deleted too (409, mirror.deleting). While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -10197,6 +10197,8 @@ components:
           description: >-
             Why the /cobranch.yaml at its head doesn't parse, with the line at fault: its jobs run nothing until it
             does. Left out when it parses, or there is none.
+        archivePolicy:
+          $ref: "#/components/schemas/ArchivePolicy"
         aiReview:
           $ref: "#/components/schemas/AIReview"
         manualJobs:
@@ -10420,6 +10422,23 @@ components:
         commitSHA:
           type: string
           description: The commit the base is at now, the merge commit or, for a fast-forward, the head.
+    ArchivePolicy:
+      type: object
+      description: >-
+        When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's
+        /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never, and a
+        policy that archives nothing leaves both out. A branch the policy doesn't apply to leaves it out: main, one
+        main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task
+        works on waits for the task.
+      properties:
+        mergedAfterSeconds:
+          type: integer
+          format: int64
+          description: How long after its merge a branch merged at its head is archived; 0 at once.
+        inactiveAfterSeconds:
+          type: integer
+          format: int64
+          description: How long after its last push, message in its conversation or review of its head any other branch is archived.
     BranchStatus:
       type: string
       description: >-
@@ -12045,8 +12064,8 @@ components:
           description: Whether the mirror's principal may read its secret. While it may not, the mirror can't sync; someone holding org.grants.manage and secrets.read on the secret grants it Secret reader there.
         state:
           type: string
-          enum: [waiting, active, paused]
-          description: Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan.
+          enum: [waiting, active, paused, deleting]
+          description: Whether the mirror syncs as its repository changes. A waiting one found, at its first sync, a remote that already holds refs it would move or delete, or, set to pause on drift, what someone else wrote to its remote, and syncs only once someone confirms its plan. A deleting one syncs and changes no more, while Cobranch removes the protection it applied to its remote on GitHub, or archives the remote when the repository is deleted, before the mirror goes.
         sync:
           type: string
           enum: [pending, syncing, in_sync, failed]

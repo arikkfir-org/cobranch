@@ -194,6 +194,27 @@ func (q *Queries) DueBranches(ctx context.Context, perRepository int64, pushID *
 	return items, nil
 }
 
+const mainArchiveSettings = `-- name: MainArchiveSettings :one
+SELECT (f.settings -> 'archive')::jsonb AS archive, coalesce(f.error, '')::text AS settings_error, (f.blob IS NOT NULL)::boolean AS has_file
+FROM branches m LEFT JOIN settings_files f ON f.repo_id = m.repo_id AND f.blob = m.settings_blob
+WHERE m.repo_id = $1 AND m.name = 'main' AND m.archived_at IS NULL
+`
+
+type MainArchiveSettingsRow struct {
+	Archive       []byte
+	SettingsError string
+	HasFile       bool
+}
+
+// MainArchiveSettings reads the archive key of the /cobranch.yaml at a repository's main, null for a file without one
+// or for none, with why the file doesn't parse and whether there is one: what the repository's policy is.
+func (q *Queries) MainArchiveSettings(ctx context.Context, repoID uuid.UUID) (MainArchiveSettingsRow, error) {
+	row := q.db.QueryRow(ctx, mainArchiveSettings, repoID)
+	var i MainArchiveSettingsRow
+	err := row.Scan(&i.Archive, &i.SettingsError, &i.HasFile)
+	return i, err
+}
+
 const tasksAtWork = `-- name: TasksAtWork :many
 SELECT t.number, t.title, t.state, t.private, t.assigned_by, a.name AS agent_name
 FROM agent_tasks t JOIN agents a ON a.principal_id = t.agent_id

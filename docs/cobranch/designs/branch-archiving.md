@@ -84,9 +84,9 @@ stay.
   `git push --delete`, a merge that archives, the policy. Git has one verb for removing a ref, so Cobranch gives it one
   meaning.
 - **"Delete" in the Console becomes "Archive",** with the archive icon, on the branch's page, on its row
-  ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)) and beside Merge ("Archive the branch once merged", checked by
-  default, as "Delete" is today). The harder confirmation for a branch with commits `main` lacks goes: nothing is lost
-  any more.
+  ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)) and beside Merge, where the dialog says what the repository's
+  [policy](#the-policy) does with the branch once merged ([in the Console](#in-the-console)). The harder confirmation for
+  a branch with commits `main` lacks goes: nothing is lost any more.
 - **Deleting for good is a different act,** rare and deliberate: one archived branch at a time, by hand, by someone
   holding `repo.manage` ([below](#deleting-for-good)).
 - **Every branch deleted so far becomes archived** by the migration, with its conversation: nothing was ever dropped, so
@@ -134,7 +134,7 @@ No new machinery: the transaction, the worker and the teardown are the ones dele
 | Who archives | How | Recorded as |
 | --- | --- | --- |
 | A person | Archive on the branch's page or row; `DELETE …/branches/{branch}`; GraphQL `archiveBranch` | That person, cause `request` |
-| A person, at the merge | "Archive the branch once merged", checked by default | That person, cause `request` |
+| A person, at the merge | "Archive it once merged", offered unchecked when the policy doesn't archive merged branches at once | That person, cause `request` |
 | A Git client | `git push --delete origin add-sso` | The pusher, cause `push` |
 | Cobranch | The repository's [policy](#the-policy) | Cobranch, the installation's own principal, cause `merged` or `inactive` |
 
@@ -254,6 +254,17 @@ Restore dialog, and Delete for good's danger card and dialog are new there.
   name; `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
+- **The merge dialog says what the policy does.** Under `merged: 0d`, the default, it says that merging archives the
+  branch and tears down its environments, and offers nothing to choose: a checkbox there would not decide. Under a wait
+  or `never` it offers "Archive it once merged", unchecked, and says what happens otherwise: the policy archives the
+  branch that long after its merge, or it stays. A branch the policy never archives (`main`'s file names it, or doesn't
+  parse) says so the same way. One who may merge but not archive the branch has nothing to choose either, and is told
+  what happens in the default's Info banner. Figma: Branch · Merge, with its states Archived after a wait, Merged
+  branches kept and May not archive.
+- **The archive dialog names the tasks at work** on the branch, each with its link, its agent and its state, and its
+  button says it cancels them ("Archive and cancel 2 tasks"). A task that starts while the dialog is open turns the
+  answer into a warning that names it, and the button into Confirm and archive. Figma: Branch · Archive, with its states
+  Tasks at work and Task started meanwhile.
 - **Figma first:** the switch, the archived row, the banner, the archive and restore icons, the Restore dialog with a
   name a live branch holds, Delete for good's danger card and dialog, and the empty and no-match states are added to the design system before any page changes.
 
@@ -349,6 +360,7 @@ No new permission and no change to any role.
 | Where | What |
 | --- | --- |
 | `DELETE …/repos/{repo}/branches/{branch}` | Archives, as it deletes today: `If-Match`, 204, now with the archived branch's `Location`. 409 `branch.tasks_at_work` while agent tasks work on it, naming them, unless `cancelTasks=true` |
+| `GET …/repos/{repo}/branches`, `…/branches/{branch}`, and the branches of `GET /orgs/{org}/attention` | Each branch the policy applies to carries `archivePolicy`, `mergedAfterSeconds` and `inactiveAfterSeconds` (left out for never, both under a policy that archives nothing): what the merge dialog says of it. main, a branch main's file names under `branches`, and every branch while main's file doesn't parse leave it out |
 | `GET …/tasks?branchID={id}` | The tasks that work on a branch, live or archived; with `state=queued&state=running&state=waiting`, those archiving it cancels. Like `repositoryID`, it leaves out the private tasks of others |
 | `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes. Beside the page, `archivedCount`: how many the repository has, whatever the filters keep, which the Branches tab's switch shows |
 | `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
@@ -357,7 +369,7 @@ No new permission and no change to any role.
 | `DELETE …/archived-branches/{id}` | Deletes for good, for `repo.manage`: `If-Match` names the head, as the archived branch's ETag, the head alone or `*`; 204; 412 at another head, 428 without `If-Match`; 409 `branch.tasks_at_work` while agent tasks work on it; 404 `branch.not_found` for one deleted already. The archived branch's ETag starts with its head, as a live branch's does |
 | `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
-| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch` (its `expectedHead` required); `deleteBranch` stays as a deprecated name for `archiveBranch` |
+| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `branch.archivePolicy`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch` (its `expectedHead` required); `deleteBranch` stays as a deprecated name for `archiveBranch` |
 | Events | `branch.archived`, `branch.restored`, `branch.deleted`; the organization's activity lists the last as kind `branch_deleted` (GraphQL `BRANCH_DELETED`), with the name (`branch`) and head (`sha`) it had |
 | Agents | Tool `branches`, over the REST routes above |
 
@@ -428,7 +440,7 @@ One Linear project, "Archived branches", an issue per slice. Implementation star
 | 1 · Deleting archives | Removing a branch's ref any way records it archived, with who and why; every branch deleted before appears archived with its conversation; the archived list and one archived branch read through REST and GraphQL by ID, with changes, chat, runs and deliveries; `deleted-branches` answers deprecated; archived heads are roots in maintenance | 2: the model and migration; the APIs |
 | 2 · The Console | The Branches tab switches between Active and Archived; rows and the archived page match their Figma screens, light and dark; Delete reads Archive everywhere; both lists follow live | 2: the list and switch; the archived page |
 | 3 · Restoring | An archived branch comes back as the same branch through the API and the Console, under its name or another; its conversation continues and its environments are delivered | 2: the APIs; the Console |
-| 4 · Automatic archiving | `archive` in `/cobranch.yaml` is parsed with the push; maintenance archives merged and idle branches and skips protected ones and those at work; unfinished runs and tasks are cancelled or waited for as the plan says | 2: the policy and maintenance; runs and tasks |
+| 4 · Automatic archiving | `archive` in `/cobranch.yaml` is parsed with the push; maintenance archives merged and idle branches and skips protected ones and those at work; unfinished runs and tasks are cancelled or waited for as the plan says | 3: the policy and maintenance; runs and tasks; the merge and archive dialogs |
 | 5 · Tracing | A commit's page, a file's blame and a line's history link the branch that brought the commit, live or archived, through REST, GraphQL and the Console | 1 |
 | 6 · Agents | An agent asked "why" in a chat traces a line to an archived branch, reads its conversation and cites it; the AI reviewer has the tool | 1 |
 | 7 · Deleting for good | A holder of `repo.manage` deletes one archived branch after typing its name; the event keeps what it was; nobody else is offered it | 1 |

@@ -175,6 +175,9 @@ func branch(b code.Branch) Branch {
 	if b.SettingsError != "" {
 		out.SettingsError = &b.SettingsError
 	}
+	if p := b.ArchivePolicy; p != nil {
+		out.ArchivePolicy = &ArchivePolicy{MergedAfterSeconds: p.MergedAfterSeconds, InactiveAfterSeconds: p.InactiveAfterSeconds}
+	}
 	if b.AIReview != nil {
 		r := aiReview(*b.AIReview)
 		out.AiReview = &r

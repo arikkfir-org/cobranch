@@ -13,7 +13,11 @@ import (
 )
 
 const cancelOrganizationWork = `-- name: CancelOrganizationWork :exec
-WITH runs AS (
+WITH github_mirrors AS (
+    UPDATE mirrors m SET state = 'deleting', due_at = now(), due_trigger = 'change', attempts = 0, plan = NULL, plan_id = NULL,
+        confirmed_plan_id = NULL, updated_by = $3::uuid, updated_at = now()
+    WHERE m.org_id = $2::uuid AND m.host = 'github' AND m.state <> 'deleting'
+), runs AS (
     UPDATE job_runs r SET state = 'cancelled', reason = $1::text, ended_at = now(), lease_until = NULL
     WHERE r.org_id = $2::uuid AND r.state IN ('waiting', 'queued', 'running')
 ), tasks AS (
@@ -25,7 +29,8 @@ WHERE d.org_id = $2::uuid AND d.state IN ('waiting', 'queued', 'rendering')
 `
 
 // CancelOrganizationWork cancels, with the reason, the organization's runs and tasks that haven't ended and its
-// deliveries that haven't started applying.
+// deliveries that haven't started applying, and turns its GitHub mirrors deleting, due at once for the mirror worker
+// to archive their repositories; its other mirrors sync no more.
 func (q *Queries) CancelOrganizationWork(ctx context.Context, reason string, orgID uuid.UUID, cancelledBy uuid.UUID) error {
 	_, err := q.db.Exec(ctx, cancelOrganizationWork, reason, orgID, cancelledBy)
 	return err
@@ -530,6 +535,7 @@ WHERE o.deleting_at IS NOT NULL
   AND (o.deleting_at < $1::timestamptz OR (
     NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.org_id = o.id
         AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
+    AND NOT EXISTS (SELECT 1 FROM mirrors m WHERE m.org_id = o.id AND m.state = 'deleting')
     AND NOT EXISTS (SELECT 1 FROM environments e WHERE e.org_id = o.id AND e.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id AND t.kind = 'teardown'
             AND t.queued_at >= o.deleting_at))))
@@ -543,9 +549,9 @@ type OrganizationsToPurgeRow struct {
 }
 
 // OrganizationsToPurge lists, the earliest deleted first, the organizations being deleted whose rows may go: nothing of
-// theirs delivers and each of their live environments had its teardown since, or they were deleted before @before,
-// whatever their teardowns do. Each comes with how many of its environments live still, which a teardown that failed
-// leaves.
+// theirs delivers, each of their live environments had its teardown since and none of their mirrors is still being
+// deleted, or they were deleted before @before, whatever their teardowns and mirrors do. Each comes with how many of
+// its environments live still, which a teardown that failed leaves.
 func (q *Queries) OrganizationsToPurge(ctx context.Context, before time.Time) ([]OrganizationsToPurgeRow, error) {
 	rows, err := q.db.Query(ctx, organizationsToPurge, before)
 	if err != nil {

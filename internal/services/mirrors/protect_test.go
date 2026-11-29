@@ -27,38 +27,13 @@ type protectCase struct {
 	wantSet        *mirrors.GitHubProtection
 }
 
-// protectRun is what a protectCase syncs.
+// protectRun is what a protectCase syncs, or a removeCase removes, with app the installation's GitHub App.
 type protectRun struct {
 	claimed  *mirrors.Claimed
 	github   *mirrorstest.GitHub
 	settings *mirrors.SyncSettings
 	fixture  *syncFixture
-}
-
-// newProtectRun is a reconcile of a private mirror of acme/site on GitHub, which the App covers, that has main to push.
-func newProtectRun() protectRun {
-	return protectRun{github: mirrorstest.NewGitHub(gitHubCode, "octocat", "acme", "site", gitHubInstallation, gitHubRepository),
-		settings: &mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour, ReconcileInterval: 10 * time.Minute,
-			ConsoleURL: "https://cobranch.example"},
-		claimed: &mirrors.Claimed{Generation: 4, Trigger: mirrors.TriggerReconcile, OrgSlug: "acme", RepoSlug: "site", Mirror: mirrors.Mirror{
-			ID: uuid.New(), RepoID: uuid.New(), PrincipalID: uuid.New(), URL: "https://github.com/acme/site.git", Host: mirrors.HostGitHub,
-			Username: mirrors.GitHubUsername, Visibility: mirrors.VisibilityPrivate, Protection: mirrors.ProtectionUnverified,
-			GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository}},
-		fixture: &syncFixture{held: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}}}}
-}
-
-// sync processes r's mirror and answers how its sync ended.
-func (r *protectRun) sync(t *testing.T) mirrors.Outcome {
-	t.Helper()
-	apps := mirrorstest.NewStore(nil)
-	apps.App = mirrorstest.SealedApp("Iv23liTest", "client-secret")
-	r.fixture.claimed = r.claimed
-	f := r.fixture
-	syncer := mirrors.NewSyncer(f, f, f, f, *r.settings).WithGitHub(apps, authtest.Sealer{}, r.github)
-	if processed, err := syncer.Process(t.Context()); err != nil || !processed || len(f.finished) != 1 {
-		t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
-	}
-	return f.finished[0]
+	app      *mirrors.SealedGitHubApp
 }
 
 // protected is what a sync sets acme/site to, by default, with change made to it.
@@ -118,11 +93,26 @@ func protectCases() []protectCase {
 func TestSyncerProtectsGitHub(t *testing.T) {
 	for _, tt := range protectCases() {
 		t.Run(tt.name, func(t *testing.T) {
-			r := newProtectRun()
+			apps := mirrorstest.NewStore(nil)
+			apps.App = mirrorstest.SealedApp("Iv23liTest", "client-secret")
+			r := protectRun{github: mirrorstest.NewGitHub(gitHubCode, "octocat", "acme", "site", gitHubInstallation, gitHubRepository),
+				settings: &mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour, ReconcileInterval: 10 * time.Minute,
+					ConsoleURL: "https://cobranch.example"},
+				claimed: &mirrors.Claimed{Generation: 4, Trigger: mirrors.TriggerReconcile, OrgSlug: "acme", RepoSlug: "site", Mirror: mirrors.Mirror{
+					ID: uuid.New(), RepoID: uuid.New(), PrincipalID: uuid.New(), URL: "https://github.com/acme/site.git", Host: mirrors.HostGitHub,
+					Username: mirrors.GitHubUsername, Visibility: mirrors.VisibilityPrivate, Protection: mirrors.ProtectionUnverified,
+					GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository}}}
+			r.fixture = &syncFixture{held: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}}}
 			if tt.set != nil {
 				tt.set(&r)
 			}
-			if got := r.sync(t); got.Protection != tt.wantProtection || got.ProtectionReason != tt.wantReason {
+			r.fixture.claimed = r.claimed
+			f := r.fixture
+			syncer := mirrors.NewSyncer(f, f, f, f, *r.settings).WithGitHub(apps, authtest.Sealer{}, r.github)
+			if processed, err := syncer.Process(t.Context()); err != nil || !processed || len(f.finished) != 1 {
+				t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
+			}
+			if got := f.finished[0]; got.Protection != tt.wantProtection || got.ProtectionReason != tt.wantReason {
 				t.Errorf("the sync found the protection %q (%q), want %q (%q)", got.Protection, got.ProtectionReason, tt.wantProtection, tt.wantReason)
 			}
 			got, inspected := r.github.Protected[gitHubRepository]
@@ -134,6 +124,125 @@ func TestSyncerProtectsGitHub(t *testing.T) {
 			}
 		})
 	}
+}
+
+// removeCase is a GitHub mirror being deleted, and how its worker lets its repository go.
+type removeCase struct {
+	name string
+	// set changes the claimed mirror, the GitHub it reaches and the syncer's settings before the removal.
+	set func(*protectRun)
+	// wantRemoved and wantReason are how the removal ended; wantRetry whether it tries again a minute on.
+	wantRemoved bool
+	wantReason  string
+	wantRetry   bool
+	// wantRelease is what it asked of the repository, nil when it reached none.
+	wantRelease *mirrors.GitHubRelease
+}
+
+func removeCases() []removeCase {
+	released := &mirrors.GitHubRelease{Description: "Mirror of https://cobranch.example/acme/site; changes go there.",
+		Homepage: "https://cobranch.example/acme/site"}
+	const refused = "GitHub refused deleting the repository's rulesets: an organization's policy keeps them."
+	return []removeCase{
+		{name: "a deleted mirror lets its repository go", wantRemoved: true, wantRelease: released},
+		{name: "a deleted organization's mirror archives its repository", set: func(r *protectRun) { r.claimed.OrgDeleting = true },
+			wantRemoved: true, wantRelease: &mirrors.GitHubRelease{Description: released.Description, Homepage: released.Homepage, Archived: true,
+				ArchivedDescription: "Archived mirror of https://cobranch.example/acme/site, which was deleted."}},
+		{name: "without the Console's URL the archive names the repository's path", set: func(r *protectRun) {
+			r.claimed.OrgDeleting, r.settings.ConsoleURL = true, ""
+		}, wantRemoved: true, wantRelease: &mirrors.GitHubRelease{Description: "Mirror of acme/site on Cobranch; changes go there.", Archived: true,
+			ArchivedDescription: "Archived mirror of acme/site on Cobranch, which was deleted."}},
+		{name: "without a GitHub App the repository keeps its rulesets", set: func(r *protectRun) { r.app = nil }, wantRemoved: true,
+			wantReason: "The installation has no GitHub App to reach the repository with, so it keeps the mirror's rulesets: its owner deletes them on GitHub."},
+		{name: "an App no longer installed there", set: func(r *protectRun) { r.github.ReleaseErr = mirrors.ErrGitHubNotInstalled }, wantRemoved: true,
+			wantReason: "The GitHub App is no longer installed on the repository, so it keeps the mirror's rulesets: its owner deletes them on GitHub."},
+		{name: "GitHub refuses, and it tries again", set: func(r *protectRun) { r.github.ReleaseErr = &mirrors.GitHubError{Message: refused} },
+			wantReason: refused, wantRetry: true},
+		{name: "GitHub down, and it tries again", set: func(r *protectRun) { r.github.ReleaseErr = errors.New("GitHub is down") },
+			wantReason: "The sync failed inside Cobranch; its operator's logs say why.", wantRetry: true},
+		{name: "it gives up after its attempts", set: func(r *protectRun) {
+			r.claimed.Attempts, r.github.ReleaseErr = mirrors.RemoveAttempts-1, &mirrors.GitHubError{Message: refused}
+		}, wantRemoved: true, wantReason: "Cobranch gave up on the GitHub repository after 10 attempts, so it keeps the mirror's rulesets: " +
+			"its owner deletes them on GitHub. The last attempt: " + refused},
+	}
+}
+
+// TestSyncerRemovesGitHub has the worker let the repositories of GitHub mirrors being deleted go, without syncing them.
+func TestSyncerRemovesGitHub(t *testing.T) {
+	for _, tt := range removeCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			apps := mirrorstest.NewStore(nil)
+			r := protectRun{github: mirrorstest.NewGitHub(gitHubCode, "octocat", "acme", "site", gitHubInstallation, gitHubRepository),
+				settings: &mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour, ReconcileInterval: 10 * time.Minute,
+					ConsoleURL: "https://cobranch.example"},
+				app: mirrorstest.SealedApp("Iv23liTest", "client-secret"),
+				claimed: &mirrors.Claimed{Generation: 4, Trigger: mirrors.TriggerChange, OrgSlug: "acme", RepoSlug: "site", Mirror: mirrors.Mirror{
+					ID: uuid.New(), RepoID: uuid.New(), PrincipalID: uuid.New(), URL: "https://github.com/acme/site.git", Host: mirrors.HostGitHub,
+					Username: mirrors.GitHubUsername, Visibility: mirrors.VisibilityPrivate, State: mirrors.StateDeleting,
+					Protection: mirrors.ProtectionEnforced, GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository}}}
+			r.fixture = &syncFixture{held: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}}}
+			if tt.set != nil {
+				tt.set(&r)
+			}
+			apps.App = r.app
+			r.fixture.claimed = r.claimed
+			f := r.fixture
+			syncer := mirrors.NewSyncer(f, f, f, f, *r.settings).WithGitHub(apps, authtest.Sealer{}, r.github)
+			before := time.Now()
+			if processed, err := syncer.Process(t.Context()); err != nil || !processed || len(f.finished) != 1 {
+				t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
+			}
+			tt.check(t, &r, before)
+		})
+	}
+}
+
+// check has the removal r ran, started at before, end as tt wants, without a sync.
+func (tt removeCase) check(t *testing.T, r *protectRun, before time.Time) {
+	t.Helper()
+	f := r.fixture
+	got := f.finished[0]
+	if got.Removed != tt.wantRemoved || got.Reason != tt.wantReason || got.Synced || len(f.pushed) > 0 || f.target.URL != "" {
+		t.Errorf("the removal ended %+v after pushes %v to %q, want removed %t (%q) without a sync", got, f.pushed, f.target.URL,
+			tt.wantRemoved, tt.wantReason)
+	}
+	if retries := !got.DueAt.IsZero(); retries != tt.wantRetry || (retries && got.DueAt.Before(before.Add(time.Minute))) {
+		t.Errorf("the removal is due again at %v, want a retry %t a minute on", got.DueAt, tt.wantRetry)
+	}
+	release, reached := r.github.Released[gitHubRepository]
+	switch {
+	case tt.wantRelease == nil && reached:
+		t.Errorf("the removal asked %+v of the repository, want nothing", release)
+	case tt.wantRelease != nil && release != *tt.wantRelease:
+		t.Errorf("the removal asked %+v of the repository, want %+v", release, *tt.wantRelease)
+	}
+}
+
+// newProtectRun is a reconcile of a private mirror of acme/site on GitHub, which the App covers, that has main to push.
+func newProtectRun() protectRun {
+	return protectRun{github: mirrorstest.NewGitHub(gitHubCode, "octocat", "acme", "site", gitHubInstallation, gitHubRepository),
+		settings: &mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour, ReconcileInterval: 10 * time.Minute,
+			ConsoleURL: "https://cobranch.example"},
+		app: mirrorstest.SealedApp("Iv23liTest", "client-secret"),
+		claimed: &mirrors.Claimed{Generation: 4, Trigger: mirrors.TriggerReconcile, OrgSlug: "acme", RepoSlug: "site", Mirror: mirrors.Mirror{
+			ID: uuid.New(), RepoID: uuid.New(), PrincipalID: uuid.New(), URL: "https://github.com/acme/site.git", Host: mirrors.HostGitHub,
+			Username: mirrors.GitHubUsername, Visibility: mirrors.VisibilityPrivate, Protection: mirrors.ProtectionUnverified,
+			GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository}},
+		fixture: &syncFixture{held: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}}}}
+}
+
+// sync processes r's mirror and answers how its sync ended.
+func (r *protectRun) sync(t *testing.T) mirrors.Outcome {
+	t.Helper()
+	apps := mirrorstest.NewStore(nil)
+	apps.App = r.app
+	r.fixture.claimed = r.claimed
+	f := r.fixture
+	syncer := mirrors.NewSyncer(f, f, f, f, *r.settings).WithGitHub(apps, authtest.Sealer{}, r.github)
+	if processed, err := syncer.Process(t.Context()); err != nil || !processed || len(f.finished) != 1 {
+		t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
+	}
+	return f.finished[0]
 }
 
 // TestSyncerPausesMirrorMadePublic reads, before a private GitHub mirror's sync pushes, whether GitHub still has its

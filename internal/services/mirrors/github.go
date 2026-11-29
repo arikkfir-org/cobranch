@@ -123,6 +123,9 @@ type GitHub interface {
 	// Protect sets the repository, through the installation, as want says, writable by the App alone, and names what of
 	// its protection it found someone had removed or loosened, which it set back.
 	Protect(ctx context.Context, app GitHubApp, installationID, repositoryID int64, want GitHubProtection) (loosened []string, err error)
+	// Release has the repository, through the installation, let go of its deleted mirror as release says: its rulesets
+	// dropped, so that its owner may write there again, and archived when its own repository was deleted.
+	Release(ctx context.Context, app GitHubApp, installationID, repositoryID int64, release GitHubRelease) error
 }
 
 // GitHubProtection is what the GitHub adapter sets a mirror's repository to, besides the rulesets that let the App alone
@@ -135,6 +138,18 @@ type GitHubProtection struct {
 	Private bool
 	// Description and Homepage say where the repository lives, and that changes go there.
 	Description, Homepage string
+}
+
+// GitHubRelease is what becomes of a GitHub mirror's repository once the mirror is deleted: GitHub drops the rulesets
+// that let the App alone write it, and the description and homepage of the mirror's, while the repository still says
+// them; what else Protect set, the default branch and the features and Actions off, stays for its owner to change.
+type GitHubRelease struct {
+	// Description and Homepage are what the mirror's protection had the repository say of where it lives.
+	Description, Homepage string
+	// Archived archives the repository, read-only to everyone, saying ArchivedDescription instead: the repository it
+	// mirrored was deleted, with its organization.
+	Archived            bool
+	ArchivedDescription string
 }
 
 // GitHubApps reads the installation's GitHub App: ErrNoGitHubApp while it has none.

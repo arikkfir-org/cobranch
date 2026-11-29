@@ -13,7 +13,7 @@ import (
 // sync of a mirror whose host's adapter protects it, but one a push made due while the protection holds, which leaves
 // it to the reconciler's checks rather than call GitHub on every push.
 func inspects(c Claimed) bool {
-	return c.Host == HostGitHub && (c.Trigger != TriggerPush || c.Protection != ProtectionEnforced)
+	return c.Host.Protects() && (c.Trigger != TriggerPush || c.Protection != ProtectionEnforced)
 }
 
 // protect has GitHub set c's repository as the mirror says, now that it holds wanted, and answers the mirror's
@@ -49,14 +49,27 @@ func (s *Syncer) protect(ctx context.Context, c Claimed, wanted map[string]strin
 	return ProtectionEnforced, ""
 }
 
-// about is what a GitHub mirror's repository says of where c's repository lives: the Console's page of it, as its
-// description and its homepage, or its path alone, and no homepage, while the worker doesn't know the Console's URL.
+// about is what a GitHub mirror's repository says of where c's repository lives: its origin as its description, and
+// the Console's page of it as its homepage, none while the worker doesn't know the Console's URL.
 func (s *Syncer) about(c Claimed) (description, homepage string) {
-	if s.settings.ConsoleURL == "" {
-		return "Mirror of " + c.OrgSlug + "/" + c.RepoSlug + " on Cobranch; changes go there.", ""
+	return "Mirror of " + s.origin(c) + "; changes go there.", s.page(c)
+}
+
+// origin names where c's repository lives: the Console's page of it, or its path on Cobranch while the worker doesn't
+// know the Console's URL.
+func (s *Syncer) origin(c Claimed) string {
+	if page := s.page(c); page != "" {
+		return page
 	}
-	homepage = strings.TrimSuffix(s.settings.ConsoleURL, "/") + "/" + url.PathEscape(c.OrgSlug) + "/" + url.PathEscape(c.RepoSlug)
-	return "Mirror of " + homepage + "; changes go there.", homepage
+	return c.OrgSlug + "/" + c.RepoSlug + " on Cobranch"
+}
+
+// page is the Console's page of c's repository, or empty while the worker doesn't know the Console's URL.
+func (s *Syncer) page(c Claimed) string {
+	if s.settings.ConsoleURL == "" {
+		return ""
+	}
+	return strings.TrimSuffix(s.settings.ConsoleURL, "/") + "/" + url.PathEscape(c.OrgSlug) + "/" + url.PathEscape(c.RepoSlug)
 }
 
 // listed is items in a sentence: "a", "a and b", "a, b and c".
@@ -100,4 +113,57 @@ func (s *Syncer) stillPrivate(ctx context.Context, c Claimed, wanted map[string]
 		o.Reason = reasonStillPublic
 	}
 	return o, false
+}
+
+// RemoveAttempts is how often the mirror worker tries to let a deleted mirror's remote go before it gives up and
+// deletes the mirror all the same: with the default waits between attempts, an hour and a half.
+const RemoveAttempts = 10
+
+// The reasons a deleted mirror's remote keeps its protection, which its owner then removes.
+const (
+	reasonKeptNoApp    = "The installation has no GitHub App to reach the repository with, so it keeps the mirror's rulesets: its owner deletes them on GitHub."
+	reasonKeptNotOnApp = "The GitHub App is no longer installed on the repository, so it keeps the mirror's rulesets: its owner deletes them on GitHub."
+	reasonKeptGivenUp  = "Cobranch gave up on the GitHub repository after %d attempts, so it keeps the mirror's rulesets: its owner deletes them on GitHub. The last attempt: %s"
+)
+
+// remove has GitHub let c's repository go now that c is being deleted, archiving it when c's organization is being
+// deleted, and says that c may go: once it has, once nothing can reach the repository any more, or after
+// RemoveAttempts that failed, saying why the repository keeps what c applied. A failure before then tries again later,
+// as a failed sync does.
+func (s *Syncer) remove(ctx context.Context, c Claimed) Outcome {
+	err := s.release(ctx, c)
+	var refused *GitHubError
+	switch {
+	case err == nil:
+		return Outcome{Removed: true}
+	case errors.Is(err, ErrNoGitHubApp):
+		return Outcome{Removed: true, Reason: reasonKeptNoApp}
+	case errors.Is(err, ErrGitHubNotInstalled):
+		return Outcome{Removed: true, Reason: reasonKeptNotOnApp}
+	case errors.As(err, &refused):
+		err = &RemoteError{Message: refused.Message}
+	}
+	o := s.failed(ctx, c, false, err)
+	if c.Attempts+1 >= RemoveAttempts {
+		return Outcome{Removed: true, Reason: fmt.Sprintf(reasonKeptGivenUp, RemoveAttempts, o.Reason)}
+	}
+	return o
+}
+
+// release has GitHub drop c's rulesets and where c's description said the repository lives, and archive the
+// repository, saying where it came from, when c's organization is being deleted.
+func (s *Syncer) release(ctx context.Context, c Claimed) error {
+	app, err := s.github.app(ctx)
+	if err != nil {
+		return err
+	}
+	r := GitHubRelease{}
+	r.Description, r.Homepage = s.about(c)
+	if c.OrgDeleting {
+		r.Archived, r.ArchivedDescription = true, "Archived mirror of "+s.origin(c)+", which was deleted."
+	}
+	if err := s.github.github.Release(ctx, app, c.GitHubInstallationID, c.GitHubRepositoryID, r); err != nil {
+		return fmt.Errorf("letting the GitHub repository go: %w", err)
+	}
+	return nil
 }

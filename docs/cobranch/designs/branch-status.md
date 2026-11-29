@@ -328,9 +328,11 @@ Archive, since a branch whose ref is removed is [archived](branch-archiving.md#i
   that branch: an archive icon at the row's end, so cleaning up merged branches needs no visit to each one
   ([ENG-314](https://linear.app/arikkfir/issue/ENG-314)). It asks with the same confirmation, archives at the head the
   list shows, and draws the list again without the branch.
-- **Merging offers to archive in the same step:** Archive the branch once merged, checked by default, next to the Merge
-  button. The Console merges, then archives the branch at the head it merged; a branch that moved in between is kept,
-  and the merge stands.
+- **Merging says what the repository's archive policy does with the branch** ([branch
+  archiving](branch-archiving.md#in-the-console)): under the default, `merged: 0d`, that merging archives it, with nothing
+  to choose. Under a wait or `never` it offers Archive it once merged, unchecked, next to the Merge button. The Console
+  then merges, and archives the branch at the head it merged; a branch that moved in between is kept, and the merge
+  stands.
 - **The branch's address then opens the archived branch's page,** `…/archived/<id>`, since `GET …/branches/{branch}`
   answers only for a live one: the latest branch archived under that name, which
   [the archived branch's page](branch-archiving.md#in-the-console) describes.
@@ -493,8 +495,9 @@ Nothing changes for an operator: no chart value is added, and a repository opts 
    own API and Console control; the column and the requirements keyed by name already allow it later.
 2. **No rebase in Cobranch's merge?** Recommended: yes. A Ready branch always fast-forwards, so linear history needs no
    rebase; rebasing a branch onto its base can come as an action of its own.
-3. **Does merging in the Console archive the branch by default?** Recommended: yes, the checkbox checked. Every commit of
-   a merged branch is in `main`, so archiving it loses nothing, and a branch someone means to keep working on is one
-   click away from staying.
+3. **Does merging in the Console archive the branch by default?** Decided: yes, by the repository's archive policy,
+   whose default archives a merged branch at once ([branch archiving](branch-archiving.md#the-policy)). Every commit of
+   a merged branch is in `main`, so archiving it loses nothing; a repository that keeps merged branches, or archives
+   them after a wait, says so in main's /cobranch.yaml, and the Console then offers the checkbox, unchecked.
 
 Cobranch is a Kfirs project, created by Arik Kfir.

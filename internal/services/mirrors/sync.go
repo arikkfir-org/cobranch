@@ -42,6 +42,9 @@ type Claimed struct {
 	RemoteRefs map[string]string
 	// OrgSlug and RepoSlug name its repository in the Console's paths, which a GitHub mirror's description points to.
 	OrgSlug, RepoSlug string
+	// OrgDeleting is whether its organization is being deleted, with the repository: a GitHub mirror being deleted
+	// then archives its repository, rather than only let it go.
+	OrgDeleting bool
 }
 
 // Trigger is what made a mirror due its sync.
@@ -93,6 +96,9 @@ type Outcome struct {
 	// a sync that didn't inspect it, which keeps the mirror's.
 	Protection       Protection
 	ProtectionReason string
+	// Removed is whether a mirror being deleted may go now, its remote let go: with Reason empty once the host's
+	// adapter undid its protection, and otherwise saying why the remote keeps it.
+	Removed bool
 }
 
 // Result is how a sync ended, as the mirror's history keeps it.
@@ -403,8 +409,9 @@ func (s *Syncer) WithGitHub(apps GitHubApps, opener Opener, github GitHub) *Sync
 	return s
 }
 
-// Process syncs the mirror that has been due longest, and reports whether one was due. A sync that fails is the
-// mirror's own, recorded on it for whoever manages it; Process fails only when the database does.
+// Process syncs the mirror that has been due longest, or lets the remote of one being deleted go, and reports whether
+// one was due. A sync that fails is the mirror's own, recorded on it for whoever manages it; Process fails only when
+// the database does.
 func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	ctx, span := tracer.Start(ctx, "mirrors.Syncer.Process")
 	defer span.End()
@@ -422,7 +429,7 @@ func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	outcome := s.sync(syncCtx, claimed)
 	cancel()
 	outcome.StartedAt = startedAt
-	span.SetAttributes(attribute.Bool("cobranch.mirror.synced", outcome.Synced))
+	span.SetAttributes(attribute.Bool("cobranch.mirror.synced", outcome.Synced), attribute.Bool("cobranch.mirror.removed", outcome.Removed))
 	held, err := s.store.Finish(ctx, claimed, outcome)
 	if err != nil {
 		return true, fmt.Errorf("recording the sync of mirror %s: %w", claimed.ID, err)
@@ -433,8 +440,11 @@ func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	return true, nil
 }
 
-// sync syncs one claimed mirror and says how it ended.
+// sync syncs one claimed mirror, or lets the remote of one being deleted go, and says how it ended.
 func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
+	if c.State == StateDeleting {
+		return s.remove(ctx, c)
+	}
 	target, reason, err := s.target(ctx, c)
 	if err != nil {
 		return s.failed(ctx, c, false, err)
@@ -591,22 +601,23 @@ func (s *Syncer) failed(ctx context.Context, c Claimed, checked bool, err error)
 	return o
 }
 
-// Standing is where a mirror stands for whoever operates the installation: a waiting or paused one by its state, an
-// active one by its sync.
+// Standing is where a mirror stands for whoever operates the installation: a waiting, paused or deleting one by its
+// state, an active one by its sync.
 type Standing string
 
 // The standings of a mirror.
 const (
-	StandingInSync  Standing = "in_sync"
-	StandingPending Standing = "pending"
-	StandingSyncing Standing = "syncing"
-	StandingFailed  Standing = "failed"
-	StandingWaiting Standing = "waiting"
-	StandingPaused  Standing = "paused"
+	StandingInSync   Standing = "in_sync"
+	StandingPending  Standing = "pending"
+	StandingSyncing  Standing = "syncing"
+	StandingFailed   Standing = "failed"
+	StandingWaiting  Standing = "waiting"
+	StandingPaused   Standing = "paused"
+	StandingDeleting Standing = "deleting"
 )
 
-// Standings is the installation's mirrors, counted by where they stand and by their remotes' protection, and how long
-// the active one furthest behind its repository has been: zero when none is behind.
+// Standings is the installation's mirrors, counted by where they stand and, but those being deleted, by their remotes'
+// protection, and how long the active one furthest behind its repository has been: zero when none is behind.
 type Standings struct {
 	MirrorCounts     map[Standing]int64
 	ProtectionCounts map[Protection]int64

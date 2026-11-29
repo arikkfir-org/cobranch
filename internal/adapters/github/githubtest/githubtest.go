@@ -36,6 +36,8 @@ type Repository struct {
 	// free plan.
 	Rulesets   map[int64]*Ruleset
 	NoRulesets bool
+	// Archived is whether it is archived, read-only to everyone: GitHub then refuses every change but its unarchiving.
+	Archived bool
 	// Patches counts the changes to its settings.
 	Patches int
 }

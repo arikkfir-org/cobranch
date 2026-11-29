@@ -46,24 +46,11 @@ func (c *Client) Protect(ctx context.Context, app mirrors.GitHubApp, installatio
 	ctx, span := tracer.Start(ctx, "github.Client.Protect", trace.WithAttributes(installationAttr(installationID), repositoryIDAttr(repositoryID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	defer func() {
-		var refused *forbidden
-		if errors.As(err, &refused) {
-			err = &mirrors.GitHubError{Message: "GitHub refused " + refused.what + ": " + refused.message}
-		}
-	}()
-	token, err := c.installationToken(ctx, app, installationID, map[string]any{"repository_ids": []int64{repositoryID},
-		"permissions": map[string]string{"administration": "write", "metadata": "read"}})
+	defer func() { err = gitHubRefusal(err) }()
+	p, repo, err := c.protector(ctx, app, installationID, repositoryID)
 	if err != nil {
 		return nil, err
 	}
-	p := protector{c: c, auth: "Bearer " + token, appID: app.ID}
-	var repo repositorySettings
-	if err := p.do(ctx, http.MethodGet, "/repositories/"+strconv.FormatInt(repositoryID, 10), nil, &repo, "reading the repository"); err != nil {
-		return nil, err
-	}
-	owner, name, _ := strings.Cut(repo.FullName, "/")
-	p.repo = "/repos/" + path(owner, name)
 	var loosened []string
 	if err := p.settings(ctx, repo, want); err != nil {
 		return nil, err
@@ -81,6 +68,77 @@ func (c *Client) Protect(ctx context.Context, app mirrors.GitHubApp, installatio
 		}
 	}
 	return loosened, p.actionsOff(ctx)
+}
+
+// Release lets the repository of a deleted mirror go, through the installation: it deletes the rulesets Protect keeps
+// there, so that its owner may write there again, and stops it saying the description and homepage release names, while
+// it still does. With release.Archived, it says release.ArchivedDescription instead and is archived, read-only to
+// everyone. A repository archived already is left as it is. It fails as Protect does.
+func (c *Client) Release(ctx context.Context, app mirrors.GitHubApp, installationID, repositoryID int64, release mirrors.GitHubRelease) (err error) {
+	ctx, span := tracer.Start(ctx, "github.Client.Release", trace.WithAttributes(installationAttr(installationID), repositoryIDAttr(repositoryID),
+		attribute.Bool("cobranch.github.repository.archived", release.Archived)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	defer func() { err = gitHubRefusal(err) }()
+	p, repo, err := c.protector(ctx, app, installationID, repositoryID)
+	if err != nil || repo.Archived {
+		return err
+	}
+	if err := p.dropRulesets(ctx, repo.Private); err != nil {
+		return err
+	}
+	change := map[string]any{}
+	switch {
+	case release.Archived:
+		change["description"] = release.ArchivedDescription
+	case says(repo.Description, release.Description):
+		change["description"] = ""
+	}
+	if says(repo.Homepage, release.Homepage) {
+		change["homepage"] = ""
+	}
+	if len(change) > 0 {
+		if err := p.do(ctx, http.MethodPatch, p.repo, change, nil, "setting the repository"); err != nil {
+			return err
+		}
+	}
+	if !release.Archived {
+		return nil
+	}
+	return p.do(ctx, http.MethodPatch, p.repo, map[string]bool{"archived": true}, nil, "archiving the repository")
+}
+
+// says reports whether field, as GitHub answers it, is text, which isn't empty.
+func says(field *string, text string) bool {
+	return text != "" && field != nil && *field == text
+}
+
+// gitHubRefusal is err, but a refusal of GitHub's that is neither the App's permissions nor its installation, which
+// becomes the *mirrors.GitHubError that says what GitHub refused.
+func gitHubRefusal(err error) error {
+	var refused *forbidden
+	if errors.As(err, &refused) {
+		return &mirrors.GitHubError{Message: "GitHub refused " + refused.what + ": " + refused.message}
+	}
+	return err
+}
+
+// protector is a protector for the repository, through the installation, with its token, and the repository's
+// settings as it read them.
+func (c *Client) protector(ctx context.Context, app mirrors.GitHubApp, installationID, repositoryID int64) (protector, repositorySettings, error) {
+	token, err := c.installationToken(ctx, app, installationID, map[string]any{"repository_ids": []int64{repositoryID},
+		"permissions": map[string]string{"administration": "write", "metadata": "read"}})
+	if err != nil {
+		return protector{}, repositorySettings{}, err
+	}
+	p := protector{c: c, auth: "Bearer " + token, appID: app.ID}
+	var repo repositorySettings
+	if err := p.do(ctx, http.MethodGet, "/repositories/"+strconv.FormatInt(repositoryID, 10), nil, &repo, "reading the repository"); err != nil {
+		return protector{}, repositorySettings{}, err
+	}
+	owner, name, _ := strings.Cut(repo.FullName, "/")
+	p.repo = "/repos/" + path(owner, name)
+	return p, repo, nil
 }
 
 // protector calls GitHub with an installation's token for one repository, at repo, its path in GitHub's API.
@@ -101,6 +159,7 @@ type repositorySettings struct {
 	HasProjects   bool    `json:"has_projects"`
 	Description   *string `json:"description"`
 	Homepage      *string `json:"homepage"`
+	Archived      bool    `json:"archived"`
 }
 
 // settings changes what of repo differs from what a mirror's repository is set to: the default branch, its privacy,
@@ -204,6 +263,32 @@ func (p protector) ruleset(ctx context.Context, name, target string, private boo
 		return false, nil
 	}
 	return true, p.rulesetCall(ctx, http.MethodPut, at, want, nil, private)
+}
+
+// dropRulesets deletes the rulesets Protect keeps on the repository, and nobody else's. A private repository on a plan
+// without rulesets holds none, and one deleted meanwhile is gone already.
+func (p protector) dropRulesets(ctx context.Context, private bool) error {
+	var listed []ruleset
+	err := p.rulesetCall(ctx, http.MethodGet, p.repo+"/rulesets?includes_parents=false&per_page=100", nil, &listed, private)
+	switch {
+	case errors.Is(err, errNoRulesets):
+		return nil
+	case err != nil:
+		return err
+	}
+	for _, r := range listed {
+		if (r.Name != BranchRuleset && r.Name != TagRuleset) || r.SourceType != "Repository" {
+			continue
+		}
+		status, message, err := p.send(ctx, http.MethodDelete, p.repo+"/rulesets/"+strconv.FormatInt(r.ID, 10), nil, nil)
+		switch {
+		case err != nil:
+			return err
+		case status != http.StatusNoContent && status != http.StatusNotFound:
+			return p.refused(status, message, "deleting the repository's rulesets")
+		}
+	}
+	return nil
 }
 
 // rulesetCall is do for a call on rulesets, which GitHub refuses on a private repository of a free plan.
