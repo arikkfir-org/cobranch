@@ -25,8 +25,9 @@ const rules = {
 
 const quiet = ([word, tone], title) => h("span", { class: "badge-quiet tone-" + tone, title: title || null }, word);
 const count = (n) => n.toLocaleString();
-// many is a count of things in words, "1,204 files", as plural says it with the count grouped.
-const many = (n, word) => count(n) + plural(n, word).replace(/^\d+/, "");
+// many is a count of things in words, "1,204 files", as plural says it with the count grouped, or with words for a
+// word whose plural isn't its own with an s.
+const many = (n, word, words) => count(n) + (words && n !== 1 ? " " + words : plural(n, word).replace(/^\d+/, ""));
 // remoteName is a mirror's remote without its scheme and the user it signs in as, as the Mirrors tab names it.
 const remoteName = (m) => m.url.replace(/^[a-z]+:\/\/([^@/]*@)?/, "");
 
@@ -118,8 +119,8 @@ function checkCard(c, whoIs) {
 // rowsRead is what a check read beside the history, each kind it read any of.
 function rowsRead(c) {
   const read = [[c.annotationCount, "annotation"], [c.runCount, "run"], [c.logCount, "log"], [c.issueCount, "issue"], [c.labelCount, "label"],
-    [c.commentCount, "comment"], [c.reviewCount, "review"], [c.deliveryCount, "delivery"], [c.environmentCount, "environment"]]
-    .filter(([n]) => n).map(([n, word]) => many(n, word));
+    [c.commentCount, "comment"], [c.reviewCount, "review"], [c.deliveryCount, "delivery", "deliveries"], [c.environmentCount, "environment"]]
+    .filter(([n]) => n).map(([n, word, words]) => many(n, word, words));
   const list = read.length > 1 ? read.slice(0, -1).join(", ") + " and " + read.at(-1) : read[0] || "The repository's name and description";
   return list + (c.skippedLogCount ? "; " + many(c.skippedLogCount, "log") + " skipped, over 16 MiB" : "");
 }
