@@ -345,6 +345,52 @@ func weekAfterMerging(f *orgFixture) *auth.Authentication {
 	return &f.olivia
 }
 
+func TestDeleteArchivedBranchMutation(t *testing.T) {
+	// deletion is the mutation that deletes the archived branch of id for good at head, once website has its archived
+	// branches.
+	deletion := func(id, head string) func(*orgFixture) string {
+		return func(f *orgFixture) string {
+			addArchived(f)
+			return `mutation { deleteArchivedBranch(repositoryID: "` + f.website.ID.String() + `", id: "` + id + `", expectedHead: "` + head + `") }`
+		}
+	}
+	one, head := archivedID(1).String(), shaOf("a")
+	// deletedBy checks that the viewer who is by deleted fix/one for good, or that nobody did for nil.
+	deletedBy := func(by func(f *orgFixture) *auth.Authentication) func(t *testing.T, f *orgFixture, body string) {
+		return func(t *testing.T, f *orgFixture, _ string) {
+			got, ok := f.codeStore.Deleted[archivedID(1)]
+			if ok != (by != nil) || by != nil && got != by(f).User.ID {
+				t.Errorf("fix/one deleted by %v (%t), want deleted %t", got, ok, by != nil)
+			}
+		}
+	}
+	// atWork is Olivia while the agent Builder works on fix/one, as task 3, Fix the login.
+	atWork := func(f *orgFixture) *auth.Authentication {
+		f.codeStore.AtWork[archivedID(1)] = []codetest.TaskAtWork{
+			{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 3, Title: "Fix the login", Agent: "Builder", State: "running"}}}
+		return &f.olivia
+	}
+	runOrgCases(t, []orgCase{
+		{name: "at the head it was seen at", viewer: olivia, document: deletion(one, head), want: []string{`"deleteArchivedBranch":true`},
+			check: deletedBy(olivia)},
+		{name: "a Maintainer deletes it", viewer: maxHolding(auth.RoleMaintainer), document: deletion(one, head), want: []string{`"deleteArchivedBranch":true`},
+			check: deletedBy(maxim)},
+		{name: "at another head", viewer: olivia, document: deletion(one, shaOf("b")), wantCode: conflict, wantReason: "precondition.failed",
+			check: deletedBy(nil)},
+		{name: "a head that is no commit's name", viewer: olivia, document: deletion(one, "main"), wantCode: badUserInput, wantReason: "expectedHead.invalid",
+			check: deletedBy(nil)},
+		{name: "while an agent task works on it", viewer: atWork, document: deletion(one, head), wantCode: conflict, wantReason: code.DeleteTasksAtWork,
+			want: []string{"A task is at work on fix/one: #3 Fix the login (Builder). Delete it once the task ends."}, check: deletedBy(nil)},
+		{name: "a Developer, who archives and restores, may not", viewer: maxHolding(auth.RoleDeveloper), document: deletion(one, head), wantCode: forbidden,
+			check: deletedBy(nil)},
+		{name: "a live branch's ID", viewer: olivia, wantCode: notFound, wantReason: "branch.not_found", document: func(f *orgFixture) string {
+			return deletion(codetest.BranchID(f.website.ID, "feature").String(), head)(f)
+		}},
+		{name: "an ID that is none", viewer: olivia, document: deletion("one", head), wantCode: notFound, wantReason: "branch.not_found"},
+		{name: "a Member who doesn't read it finds no repository", viewer: maxim, document: deletion(one, head), wantCode: notFound, check: deletedBy(nil)},
+	})
+}
+
 // fixingFeature is Olivia, with the agent Builder at work on website's feature, as task 12, Fix the login.
 func fixingFeature(f *orgFixture) *auth.Authentication {
 	f.codeStore.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.website.ID, "feature"): {

@@ -72,8 +72,9 @@ WHERE branch_id = @branch_id AND state IN ('queued', 'running', 'waiting') AND a
     AND created_at <= @pushed_at::timestamptz
 RETURNING id, org_id, number, kind, repo_id, sha;
 
--- TasksAtWork lists the agent tasks on a live branch that haven't ended, but an agent's own, by number, with whether
--- each is private and who assigned it: those a person's archive cancels once they confirm.
+-- TasksAtWork lists the agent tasks on a branch that haven't ended, but an agent's own, by number, with whether each
+-- is private and who assigned it: those a person's archive cancels once they confirm, and those that hold back the
+-- deletion of an archived branch for good.
 -- name: TasksAtWork :many
 SELECT t.number, t.title, t.state, t.private, t.assigned_by, a.name AS agent_name
 FROM agent_tasks t JOIN agents a ON a.principal_id = t.agent_id

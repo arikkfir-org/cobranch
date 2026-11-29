@@ -51,9 +51,9 @@ again.
 | Git ref, in clones and mirrors | Yes | No | No |
 | On the Branches tab | Active | Archived, behind the switch | No |
 | Conversation | Read and written | Read and written | Deleted |
-| Reviews and approvals | Submitted | Kept; none submitted | Deleted |
+| Reviews and approvals | Submitted | Kept; none submitted | Kept with their commits |
 | Changes against `main` | Follow each push | As they were when archived | No |
-| Environments | Delivered | Torn down; deliveries kept as history | History deleted with the environment rows |
+| Environments | Delivered | Torn down; deliveries kept as history | Deliveries kept as history |
 | Job runs | Triggered by pushes, schedules, people | None start; finished runs and their annotations kept | Kept with their commits |
 | Commits | Reachable from the ref | Kept: the head is a root | No longer rooted |
 | Needs anyone ("What needs you") | When Blocked or Ready | Never | Never |
@@ -333,10 +333,11 @@ One new tool, `branches`; the rest is Git and the chat tools an agent already ha
 - **One archived branch at a time,** from its page, typing its name to confirm. Never in bulk, never by policy, never by
   a Git client.
 - **Takes `repo.manage`.**
-- **Deletes the record:** the row, its conversation, its links. Event `branch.deleted` keeps its name, head, who and
-  when. Commits that reached `main` stay there with their reviews and annotations.
+- **Deletes the record:** the row, its conversation, its issue link and the Viewed marks on it. Event `branch.deleted` keeps its name, head, who and when, in the repository's activity, and the audit log keeps the row as it was, so the dialog says a record of what was deleted stays. What hangs from its commits stays with them, whether they reached `main` or not: their reviews, annotations and runs. So do its deliveries, and its agents' tasks with what they spent, naming no branch any more.
+- **Not while an agent works on it:** a task on it that hasn't ended refuses the deletion, 409 `branch.tasks_at_work`, naming the tasks as archiving does, each by its number, title and agent and another's private task as a private task. Nothing is cancelled for the person: they wait, or cancel the tasks, then delete.
+- **At the head they saw:** the deletion names the head, as archiving does, so a branch restored, pushed and archived again in the meantime is refused, 412, rather than deleted unseen.
 - **Its other commits stop being roots,** and no more than that today: Cobranch prunes nothing yet, so the dialog says
-  the commits are still fetched by their SHAs. A secret pushed by mistake is rotated, not deleted.
+  the commits are still served by their SHAs. A secret pushed by mistake is rotated, not deleted.
 
 ## Who may do what
 
@@ -363,11 +364,11 @@ No new permission and no change to any role.
 | `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
 | `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`, its ID and name; 409 `branch.name_taken`, or `branch.refused` for a push the restoring breaks a rule of; 404 `branch.not_found` for an ID no archived branch has, one restored already included |
-| `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
+| `DELETE …/archived-branches/{id}` | Deletes for good, for `repo.manage`: `If-Match` names the head, as the archived branch's ETag, the head alone or `*`; 204; 412 at another head, 428 without `If-Match`; 409 `branch.tasks_at_work` while agent tasks work on it; 404 `branch.not_found` for one deleted already. The archived branch's ETag starts with its head, as a live branch's does |
 | `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
-| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `branch.archivePolicy`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch`; `deleteBranch` stays as a deprecated name for `archiveBranch` |
-| Events | `branch.archived`, `branch.restored`, `branch.deleted` |
+| GraphQL | `repository.archivedBranches`, `archivedBranch(id)`, `archivedBranchDiff(id)`, `archivedBranchDiffCounts(id)`, `archivedBranchDeliveries(id)`, `runs(branchID)`, `chat(archivedBranchID)`, `commit.branch`, `branch.archivePolicy`, `organization.tasks(branchID)`; mutations `archiveBranch` (with `cancelTasks`), `restoreBranch`, `deleteArchivedBranch` (its `expectedHead` required); `deleteBranch` stays as a deprecated name for `archiveBranch` |
+| Events | `branch.archived`, `branch.restored`, `branch.deleted`; the organization's activity lists the last as kind `branch_deleted` (GraphQL `BRANCH_DELETED`), with the name (`branch`) and head (`sha`) it had |
 | Agents | Tool `branches`, over the REST routes above |
 
 ## Data model
@@ -376,6 +377,7 @@ No new permission and no change to any role.
 | --- | --- |
 | `branches` | `deleted_at`, `deleted_by` become `archived_at`, `archived_by`; new `archive_cause` (`request` and `push`; `merged` and `inactive` come with the [policy](#the-policy), migration 00090); new `archived_base`, `main`'s tip when the branch was archived, which one archived unmerged shows its changes against. Indexes `branches_live` and `branches_deleted` follow, the latter as `branches_archived`; a new one, `branches_archived_recent`, orders a repository's archived branches by when |
 | `commits` | `first_branch_id`, the branch its first push brought it to, written with the commit by the push's transaction and, for commits pushed before, backfilled from `pushes` by migration 00089: the branch of the move's name that lived when the push was recorded. Commits the previous release's Git servers record while the new ones roll out have none |
+| `agent_tasks` | `branch_id` is set to null, no longer cascading, when its branch is deleted for good, so tasks and their spend stay (migration 00092); a review task names its branch until it ends |
 | `environments`, `runs` | Unchanged: they name their branch by its name. An archived branch's runs and deliveries are those queued since it was created and before another branch took its name, so its page lists its own and not a later namesake's. One queued for the earlier branch after the later one was created counts as the later one's |
 | `settings_files` | Unchanged: the JSON it keeps of a `/cobranch.yaml` gains `archive`, `mergedAfterSeconds` and `inactiveAfterSeconds` (null for never), read through `main`'s `settings_blob`; a file kept before has none and reads as the default |
 | `principals` | One built-in row, Cobranch (kind `installation`, `00000000-0000-7000-8000-000000000002`), that archives by the policy (migration 00090) |
@@ -398,6 +400,8 @@ Every table keeps its row-level security policy; migration numbers come from the
 | No search in this plan | Cobranch has none yet; it deserves its own discussion and scope, and will account for archived branches then | A narrow full-text search of branches' records now | Deferred |
 | Mirrors hold live refs only | Parity stays "the refs Cobranch keeps"; mirrors get tidy too | Mirroring archived heads by default: the clutter moves to the remote | Agreed |
 | Deleting for good takes `repo.manage`, by hand | It is the only step that loses anything | `repo.push`, as archiving: too easy to lose a team's record | Agreed |
+| Deleting for good keeps what hangs from its commits, its deliveries and its agents' tasks | Reviews, annotations and runs belong to commits that `main` or other branches may hold; tasks and deliveries are the organization's record of what ran and what it spent | Deleting them with the branch, as the first draft's Gone column had it: a review of a commit `main` holds would vanish, and spend would leave the usage reports | Agreed (slice 7) |
+| Deleting for good waits for tasks at work | Cancelling them for the person would be a second step that can't be undone, hidden in the first | Cancelling them, as archiving does | Agreed (slice 7) |
 
 ## Security and failure modes
 

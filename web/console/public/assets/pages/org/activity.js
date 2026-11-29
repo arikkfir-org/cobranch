@@ -177,6 +177,7 @@ function happened(x) {
   case "merged": return "merged " + ((x.mergedHeads || []).map((m) => m.branch).join(", ") || "a branch") + " into main";
   case "reviewed": return { approved: "approved " + shortSHA(x.sha) + (x.branch ? " on " + x.branch : ""),
     changes_requested: "requested changes on " + (x.branch || shortSHA(x.sha)), neutral: "commented on " + (x.branch || shortSHA(x.sha)) }[x.reviewState];
+  case "branch_deleted": return "deleted " + x.branch + " for good";
   case "delivered": return deliveryPhrase(x.delivery, x.sha);
   case "mirror_drifted": {
     const them = x.mirror.driftedRefCount === 1 ? "it" : "them";

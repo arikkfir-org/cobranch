@@ -174,7 +174,11 @@ func sync(t *testing.T, r *Remotes, source sourceRepo, target mirrors.Target) ([
 	if len(commands) == 0 {
 		return nil, nil
 	}
-	return commands, r.Push(t.Context(), target, uuid.New(), snapshot, commands)
+	remoteRefs := make(map[string]string, len(listed))
+	for _, ref := range listed {
+		remoteRefs[ref.Name] = ref.SHA
+	}
+	return commands, r.Push(t.Context(), target, uuid.New(), snapshot, commands, remoteRefs)
 }
 
 func TestHTTPS(t *testing.T) {
@@ -227,7 +231,7 @@ func TestHTTPSRefusals(t *testing.T) {
 	source.commit("main", "second")
 	runGit(t, remoteDir, "fetch", "-q", "--no-tags", source.dir, "refs/heads/main:refs/heads/main")
 	stale := []mirrors.Command{{Ref: "refs/heads/main", Old: head, New: head}, {Ref: "refs/tags/v1", Old: git.ZeroSHA, New: head}}
-	assertRefusal(t, "Push() under a stale lease", r.Push(t.Context(), target, uuid.New(), snapshot, stale), "moved while the mirror synced", true)
+	assertRefusal(t, "Push() under a stale lease", r.Push(t.Context(), target, uuid.New(), snapshot, stale, nil), "moved while the mirror synced", true)
 	if left := refs(t, remoteDir); len(left) != 1 || left[0].SHA == head {
 		t.Errorf("a push that failed a lease left %v", left)
 	}

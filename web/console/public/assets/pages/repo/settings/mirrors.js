@@ -1,8 +1,9 @@
 import { api } from "../../../lib/api.js";
 import { ask, openDialog } from "../../../lib/dialog.js";
 import { h } from "../../../lib/dom.js";
-import { field, input, selectBox, textarea } from "../../../lib/forms.js";
+import { banner, field, input, selectBox, textarea } from "../../../lib/forms.js";
 import { capitalized, fromNow, plural, shortSHA } from "../../../lib/format.js";
+import { continueOnGitHub, mirrorConnection } from "../../../lib/github.js";
 import { icon } from "../../../lib/icons.js";
 import { readTagged } from "../../../lib/live.js";
 import { render } from "../../../lib/router.js";
@@ -26,6 +27,8 @@ const hosts = { git: "Any Git host", github: "GitHub" };
 const triggers = { push: "A push", reconcile: "The scheduled check", request: "Sync now", change: "A change to the mirror" };
 const results = { synced: ["Synced", "success"], failed: ["Failed", "danger"], waiting: ["Waiting", "warning"] };
 
+// text is a text node, whose words a dialog changes as its fields do.
+const text = (words) => document.createTextNode(words);
 const quiet = ([word, tone, title]) => h("span", { class: "badge-quiet tone-" + tone, title: title || null }, word);
 const ifMatch = (m) => ({ "If-Match": '"' + m.version + '"' });
 // remoteName is a mirror's remote without its scheme and the user it signs in as, as a title names it.
@@ -41,7 +44,7 @@ const summary = (m) => m.state === "waiting" ? "Its next sync overwrites what th
 // last held what the repository holds. Whoever manages mirrors adds one, confirms the plan of one that waits, syncs
 // one now, pauses, resumes and deletes it; everyone who reads the repository reads its mirrors and their history. It
 // follows them.
-export default async ({ org, path, can, fail, follow }) => {
+export default async ({ org, repo, path, can, fail, follow }) => {
   const list = path + "/mirrors";
   const answer = await readTagged(list);
   const mirrors = answer.data.mirrors;
@@ -66,7 +69,7 @@ export default async ({ org, path, can, fail, follow }) => {
     h("td", { class: "cell-muted", title: m.syncedAt ? new Date(m.syncedAt).toLocaleString() : null },
       m.syncedAt ? (m.state === "active" && m.sync === "in_sync" && m.checkedAt ? capitalized(fromNow(m.checkedAt)) : capitalized(fromNow(m.syncedAt))) : "Never"),
     h("td", { class: "cell-actions" }, actions(m)));
-  const add = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => addMirror(org, path).catch(fail) }, icon("plus"), "Add mirror") : null;
+  const add = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => addMirror(org, repo, path).catch(fail) }, icon("plus"), "Add mirror") : null;
   return [h("div", { class: "repo-mirrors" },
     h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Mirrors"),
       h("p", { class: "section-header-description" }, "Exact, read-only copies of this repository on other Git hosts. Cobranch pushes every change there and puts back what anyone else writes.")),
@@ -80,8 +83,11 @@ export default async ({ org, path, can, fail, follow }) => {
 
 // addMirror asks for a mirror's remote, who it signs in as, the secret that holds its token or key and what it does
 // with drift, and adds it. An SSH remote also takes the host key it must present. The secrets are the repository's
-// and the organization's, as far as the viewer may list them.
-async function addMirror(org, path) {
+// and the organization's, as far as the viewer may list them. A remote on GitHub, while the installation has a GitHub
+// App, is mirrored as GitHub's unless the viewer picks any Git host's: it takes no credentials, and the viewer
+// continues on GitHub, which checks that they administer the repository and sends them back to /connect/github, where
+// the mirror is added (pages/connect.js).
+async function addMirror(org, repo, path) {
   const secretsAt = (at) => api("GET", at).then((d) => d.secrets, (err) => { if (err.status === 403) return []; throw err; });
   const [own, shared] = await Promise.all([secretsAt(path + "/secrets"), secretsAt("/orgs/" + org.slug + "/secrets")]);
   const url = input({ name: "url", type: "url", required: true, maxlength: 2000, placeholder: "https://git.example.com/acme/website.git", pattern: "(https|ssh)://.+" });
@@ -91,24 +97,103 @@ async function addMirror(org, path) {
     own.length ? h("optgroup", { label: "This repository's" }, own.map((s) => h("option", { value: s.id }, s.name))) : null,
     shared.length ? h("optgroup", { label: org.name + "'s" }, shared.map((s) => h("option", { value: s.id }, s.name))) : null);
   const onDrift = h("select", { name: "onDrift" }, h("option", { value: "repair" }, "Put it back"), h("option", { value: "pause" }, "Pause the mirror"));
-  const secretLabel = h("span", {}, "Token");
+  const secretLabel = text("Token");
+  const usernameField = field("Username", username, "Who the mirror signs in to the remote as.");
   const hostKeyField = field("Host key", hostKey, "The public key the remote must present, as ssh-keyscan prints it without the host.");
+  const secretField = field(secretLabel, selectBox(secret), "A secret of this repository or its organization. The mirror alone is granted it.");
+  const driftHelp = text("");
+  const github = githubChoice(path, url);
   const overSSH = () => url.value.startsWith("ssh://");
   const aim = () => {
-    hostKeyField.hidden = !overSSH();
-    hostKey.required = overSSH();
+    const viaApp = github.aim();
+    usernameField.hidden = viaApp;
+    secretField.hidden = viaApp;
+    secret.required = !viaApp;
+    hostKeyField.hidden = viaApp || !overSSH();
+    hostKey.required = !viaApp && overSSH();
     secretLabel.textContent = overSSH() ? "Private key" : "Token";
+    driftHelp.textContent = viaApp ? "GitHub refuses pushes from anyone but Cobranch while the mirror's rulesets stand. If someone removes them, Cobranch sets them back, then puts back what was written, or pauses."
+      : "Cobranch can't make a remote it reaches with Git alone read-only. Pausing waits for someone to confirm the repair.";
   };
+  github.onChange(aim);
   url.addEventListener("input", aim);
   aim();
-  openDialog({ title: "Add mirror", action: "Add",
+  const repository = { org: { slug: org.slug, name: org.name }, slug: repo.slug };
+  openDialog({ title: "Add mirror", action: github.action,
     body: [field("Remote URL", url, "An https:// or ssh:// URL, without credentials. The remote becomes an exact copy: what it holds that the repository doesn't is deleted."),
-      field("Username", username, "Who the mirror signs in to the remote as."), hostKeyField,
-      field(secretLabel, selectBox(secret), "A secret of this repository or its organization. The mirror alone is granted it."),
-      field("When someone else writes to the remote", selectBox(onDrift), "Cobranch can't make a remote it reaches with Git alone read-only. Pausing waits for someone to confirm the repair.")],
-    submit: () => api("POST", path + "/mirrors", { url: url.value, username: username.value || undefined, secretID: secret.value,
-      sshHostKey: overSSH() ? hostKey.value.trim() : undefined, onDrift: onDrift.value }).then(render) });
+      github.field, usernameField, hostKeyField, secretField, field("When someone else writes to the remote", selectBox(onDrift), driftHelp), github.banner],
+    submit: async () => {
+      // The dialog doesn't ask yet whether the remote may be public, so a mirror through GitHub's App asks to stay
+      // private: the API refuses it on a public GitHub repository (mirror.github_public), whose first sync would
+      // publish this one with no confirmation that names the risk.
+      if (await github.current()) return continueOnGitHub(repository, { url: url.value, visibility: "private", onDrift: onDrift.value });
+      return api("POST", path + "/mirrors", { url: url.value, username: username.value || undefined, secretID: secret.value,
+        sshHostKey: overSSH() ? hostKey.value.trim() : undefined, onDrift: onDrift.value }).then(render);
+    } });
   url.focus();
+}
+
+// githubChoice asks how the repository at path would mirror to the remote url holds, a moment after it changes, and
+// holds the dialog's parts that follow the answer: Mirror as, shown for a remote on GitHub that the installation's App
+// may mirror, which picks GitHub's or any Git host's; the banner that says GitHub asks first; and the action, Add or
+// Continue on GitHub. aim draws them and answers whether the mirror goes through GitHub's App; current asks again
+// first when the answer is for another remote, as when someone adds before it came; onChange hears each new answer
+// and pick.
+function githubChoice(path, url) {
+  let connection = null; // how the repository would mirror to the remote at connectionURL, while it is valid
+  let connectionURL = "";
+  let pick = "github";
+  let askCount = 0; // numbers the asks, so that only the last one's answer counts
+  let timer = 0;
+  let changed = () => {};
+  const choice = (value, label) => h("button", { type: "button", "aria-pressed": "false", onclick: () => { pick = value; changed(); } }, label);
+  const choices = [choice("github", "GitHub"), choice("git", "Any Git host")];
+  const help = h("span", { class: "field-help" });
+  const control = h("div", { class: "field", hidden: true }, h("span", { class: "field-label" }, "Mirror as"),
+    h("div", { class: "segmented mirror-host", role: "group", "aria-label": "Mirror as" }, choices), help);
+  const bannerTitle = text("");
+  const bannerText = text("");
+  const askBanner = banner("info", bannerTitle, bannerText);
+  const actionLabel = text("Add");
+  const actionIcon = icon("external-link");
+  const ask = async () => {
+    const n = ++askCount;
+    const at = url.value;
+    const answer = url.checkValidity() ? await mirrorConnection(path, at).catch(() => null) : null;
+    if (n !== askCount) return;
+    connection = answer;
+    connectionURL = at;
+    changed();
+  };
+  url.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(ask, 300);
+  });
+  const aim = () => {
+    const onGitHub = !!connection && connection.host === "github";
+    const viaApp = onGitHub && pick === "github";
+    control.hidden = !onGitHub;
+    choices.forEach((b, i) => b.setAttribute("aria-pressed", String((i === 0) === (pick === "github"))));
+    help.textContent = pick === "github" ? (connection ? connection.repository : "The repository") + " on GitHub takes Cobranch's GitHub App: no token to paste, and GitHub refuses everyone else's pushes."
+      : "As any Git host's, the mirror pushes with a token you give it, and Cobranch can't keep the repository read-only.";
+    askBanner.hidden = !viaApp;
+    const installed = onGitHub && connection.installed;
+    bannerTitle.textContent = installed ? "Installed on GitHub already" : "GitHub asks first";
+    bannerText.textContent = installed ? "Cobranch's GitHub App is installed on " + connection.repository + ". Continue on GitHub to confirm that you administer it, and the mirror is added."
+      : "Continue on GitHub to install Cobranch's App on " + (connection ? connection.repository : "the repository") + ". GitHub checks that you administer it, then sends you back here and the mirror is added.";
+    actionLabel.textContent = viaApp ? "Continue on GitHub" : "Add";
+    actionIcon.hidden = !viaApp;
+    return viaApp;
+  };
+  return { field: control, banner: askBanner, action: [actionLabel, actionIcon], aim,
+    onChange: (f) => { changed = f; },
+    current: async () => {
+      if (connectionURL !== url.value) {
+        clearTimeout(timer);
+        await ask();
+      }
+      return aim();
+    } };
 }
 
 // planned is how a plan's change reads and in which tone: a ref the remote holds elsewhere is overwritten.

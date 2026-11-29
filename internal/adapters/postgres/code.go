@@ -209,6 +209,38 @@ func (s *CodeStore) ArchivePolicy(ctx context.Context, repoID uuid.UUID) (*code.
 	return &policy, nil
 }
 
+// DeleteArchivedBranch deletes one of the repository's archived branches for good for actor, at head, or at whatever
+// head it has for "", with what hangs from its row (DeleteArchivedBranch's query names it), and records event
+// branch.deleted with the name, head and merge it had (code.Store). The row stays locked from the moment it is read,
+// so no restoring, thread or task on it slips in between the checks and the deletion.
+func (s *CodeStore) DeleteArchivedBranch(ctx context.Context, actor, repoID, id uuid.UUID, head string) error {
+	return s.db.Of(Repositories, repoID).Transact(ctx, "deleting the archived branch", actor, func(ctx context.Context, q *queries.Queries) error {
+		b, err := q.ArchivedBranchForUpdate(ctx, repoID, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return repos.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking archived branch %s: %w", id, err)
+		}
+		if head != "" && head != b.Head {
+			return code.ErrBranchMoved
+		}
+		atWork, err := q.TasksAtWork(ctx, &id, actor)
+		if err != nil {
+			return fmt.Errorf("listing the tasks at work on archived branch %s: %w", id, err)
+		}
+		if len(atWork) > 0 {
+			return &code.TasksAtWorkError{Branch: b.Name, Tasks: tasksAtWorkFrom(atWork)}
+		}
+		if _, err := q.DeleteArchivedBranch(ctx, id); err != nil {
+			return fmt.Errorf("deleting archived branch %s: %w", id, err)
+		}
+		return orgEvent(ctx, q, &b.OrgID, actor, "branch.deleted", repoID, map[string]any{
+			"branch": b.Name, "branchID": id, "head": b.Head, "merged": b.Merged,
+		})
+	})
+}
+
 // TasksAtWork lists the agent tasks that haven't ended on the live branch of branchID, by number, but agentID's own
 // (code.Store).
 func (s *CodeStore) TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID) ([]code.TaskAtWork, error) {
@@ -216,11 +248,16 @@ func (s *CodeStore) TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID
 	if err != nil {
 		return nil, fmt.Errorf("listing the tasks at work on branch %s: %w", branchID, err)
 	}
+	return tasksAtWorkFrom(rows), nil
+}
+
+// tasksAtWorkFrom is the tasks at work on a branch as their rows have them.
+func tasksAtWorkFrom(rows []queries.TasksAtWorkRow) []code.TaskAtWork {
 	out := make([]code.TaskAtWork, len(rows))
 	for i, r := range rows {
 		out[i] = code.TaskAtWork{Number: r.Number, Title: r.Title, Agent: r.AgentName, State: r.State, Private: r.Private, AssignedBy: r.AssignedBy}
 	}
-	return out, nil
+	return out
 }
 
 // archivedBranchFrom is an archived branch as its row has it, without its head commit.

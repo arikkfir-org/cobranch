@@ -108,6 +108,21 @@ LIMIT @lim;
 -- name: ArchivedBranchCount :one
 SELECT count(*) FROM branches b WHERE b.repo_id = @repo_id AND b.archived_at IS NOT NULL;
 
+-- ArchivedBranchForUpdate locks one of the repository's archived branches by its ID until the transaction ends, so
+-- that nothing restores it, or opens a thread or a task on it, meanwhile, and answers its organization, its name, its
+-- head and whether it merged at its head.
+-- name: ArchivedBranchForUpdate :one
+SELECT b.org_id, b.name, b.head, (b.merged_head IS NOT DISTINCT FROM b.head)::boolean AS merged
+FROM branches b
+WHERE b.repo_id = @repo_id AND b.id = @id AND b.archived_at IS NOT NULL
+FOR UPDATE;
+
+-- DeleteArchivedBranch deletes an archived branch's row for good, and with it what hangs from it: its chat's threads
+-- and messages, its issue link and the Viewed marks on it. Its tasks stay, naming no branch, and so do the commits it
+-- brought, naming none.
+-- name: DeleteArchivedBranch :execrows
+DELETE FROM branches WHERE id = @id AND archived_at IS NOT NULL;
+
 -- CommitsAt finds those of a repository's commits that shas name, with the display names of the principals behind
 -- their authors and committers, and the name of the branch that brought each and when it was archived.
 -- name: CommitsAt :many

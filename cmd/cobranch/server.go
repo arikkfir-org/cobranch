@@ -31,6 +31,7 @@ import (
 	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/overview"
+	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/system/buildinfo"
@@ -59,7 +60,7 @@ type api struct {
 
 // services are the domain's services an API serves: sign-in's for the viewer's sessions, the organizations', the
 // repositories', their code's, their branches' chats, the organizations' agents, their secrets, the repositories'
-// artifacts, the organizations' figures and the installation's administration.
+// mirrors, publication checks and artifacts, the organizations' figures and the installation's administration.
 type services struct {
 	sessions       *auth.Service
 	organizations  *orgs.Service
@@ -70,6 +71,7 @@ type services struct {
 	agents         *agents.Service
 	secrets        *secrets.Service
 	mirrors        *mirrors.Service
+	publication    *publication.Service
 	artifacts      *artifacts.Service
 	overview       *overview.Service
 	administration *admin.Service
@@ -81,7 +83,8 @@ func backOffice(u config.URLs) config.URL { return u.BackOffice }
 var (
 	// restServer serves the REST API, at every path but the health endpoints: an unknown one answers a problem.
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
-		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.artifacts, s.overview)
+		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication,
+			s.artifacts, s.overview)
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
@@ -175,13 +178,14 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	mirrorStore := postgres.NewMirrorStore(pool)
 	return services{sessions: authService, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub),
 		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub), code: codeService,
-		issues:    issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub),
-		chats:     chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithAgents(agentService, agentStore),
-		agents:    agentService,
-		secrets:   secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
-		mirrors:   mirrors.NewService(mirrorStore, authorizer).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
-		artifacts: artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
-		overview:  overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub), administration: administration}, closeLogs, nil
+		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub),
+		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithAgents(agentService, agentStore),
+		agents:      agentService,
+		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
+		mirrors:     mirrors.NewService(mirrorStore, authorizer).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
+		publication: publication.NewService(postgres.NewPublicationStore(pool), authorizer).WithNotifier(changeHub),
+		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
+		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub), administration: administration}, closeLogs, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the

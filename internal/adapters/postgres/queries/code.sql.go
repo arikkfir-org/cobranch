@@ -76,6 +76,35 @@ func (q *Queries) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (in
 	return count, err
 }
 
+const archivedBranchForUpdate = `-- name: ArchivedBranchForUpdate :one
+SELECT b.org_id, b.name, b.head, (b.merged_head IS NOT DISTINCT FROM b.head)::boolean AS merged
+FROM branches b
+WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
+FOR UPDATE
+`
+
+type ArchivedBranchForUpdateRow struct {
+	OrgID  uuid.UUID
+	Name   string
+	Head   string
+	Merged bool
+}
+
+// ArchivedBranchForUpdate locks one of the repository's archived branches by its ID until the transaction ends, so
+// that nothing restores it, or opens a thread or a task on it, meanwhile, and answers its organization, its name, its
+// head and whether it merged at its head.
+func (q *Queries) ArchivedBranchForUpdate(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (ArchivedBranchForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, archivedBranchForUpdate, repoID, iD)
+	var i ArchivedBranchForUpdateRow
+	err := row.Scan(
+		&i.OrgID,
+		&i.Name,
+		&i.Head,
+		&i.Merged,
+	)
+	return i, err
+}
+
 const archivedBranchNamed = `-- name: ArchivedBranchNamed :one
 SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
     b.archive_cause, b.archived_base, b.ahead,
@@ -318,6 +347,21 @@ func (q *Queries) CountFirstParents(ctx context.Context, messageQuery string, re
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const deleteArchivedBranch = `-- name: DeleteArchivedBranch :execrows
+DELETE FROM branches WHERE id = $1 AND archived_at IS NOT NULL
+`
+
+// DeleteArchivedBranch deletes an archived branch's row for good, and with it what hangs from it: its chat's threads
+// and messages, its issue link and the Viewed marks on it. Its tasks stay, naming no branch, and so do the commits it
+// brought, naming none.
+func (q *Queries) DeleteArchivedBranch(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteArchivedBranch, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const firstParents = `-- name: FirstParents :many

@@ -60,7 +60,7 @@
     <a href="graphql-server.html"><b>graphql-server</b>The same domain as a graph</a>
     <a href="admin-server.html"><b>admin-server</b>The installation's administration</a>
     <a href="git-server.html"><b>git-server</b>Fetch and push over HTTP and SSH</a>
-    <a href="mirror-worker.html"><b>mirror-worker</b>Pushes to the remotes a repository mirrors to</a>
+    <a href="mirror-worker.html"><b>mirror-worker</b>Pushes to the remotes a repository mirrors to, and scans publication checks</a>
     <a href="push-worker.html"><b>push-worker</b>What follows a push</a>
     <a href="controller.html"><b>controller</b>Runs, tasks and deliveries as pods</a>
     <a href="maintenance.html"><b>maintenance</b>The hourly sweep</a>
@@ -93,7 +93,7 @@
     <tr><th>Subcommand</th><th>Runs as</th><th>Drives</th></tr>
     <tr><td class="p"><a href="auth-server.html">auth-server</a> · <a href="rest-server.html">rest-server</a> · <a href="graphql-server.html">graphql-server</a> · <a href="admin-server.html">admin-server</a></td><td>Deployments</td><td><code>authserver</code>, <code>rest</code>, <code>graphql</code>, <code>adminapi</code> over the shared <code>server</code> middleware</td></tr>
     <tr><td class="p"><a href="git-server.html">git-server</a> · git-hook</td><td>Deployment · its pre-receive hook</td><td><code>gitserver</code>, <code>gitinternal</code>, <code>blob</code></td></tr>
-    <tr><td class="p"><a href="mirror-worker.html">mirror-worker</a></td><td>Deployment</td><td><code>pushworker</code> (its loop) → <code>services/mirrors</code>; <code>mirrorremote</code>, <code>egress</code>, <code>gitserver</code></td></tr>
+    <tr><td class="p"><a href="mirror-worker.html">mirror-worker</a></td><td>Deployment</td><td><code>pushworker</code> (its two loops) → <code>services/mirrors</code>, <code>services/publication</code>; <code>mirrorremote</code>, <code>egress</code>, <code>gitserver</code>, <code>githistory</code></td></tr>
     <tr><td class="p"><a href="push-worker.html">push-worker</a></td><td>Deployment</td><td><code>pushworker</code> → <code>services/git</code>, <code>services/code</code></td></tr>
     <tr><td class="p"><a href="controller.html">controller</a></td><td>Deployment</td><td><code>controller</code> → <code>runner</code>, <code>taskrunner</code>, <code>deliverer</code> over <code>jobcluster</code>, <code>incluster</code>, <code>remote</code>, <code>webhook</code></td></tr>
     <tr><td class="p">checkout · render · agent · model-proxy</td><td>Containers of the controller's pods</td><td><code>checkout</code>; <code>render</code>; <code>harness</code> + <code>restclient</code> + <code>workspace</code>; <code>models</code></td></tr>
@@ -153,6 +153,7 @@ const P=[
 ["services/repos",639,17,"Repositories and the grants on them"],
 ["services/limits",245,10,"Quotas: what an installation and an organization may hold"],
 ["services/secrets",506,10,"Sealed organization and repository secrets"],
+["services/publication",1071,4,"Publication checks: a repository's history read for what looks like a secret before it is published"],
 ["Core domain","svc"],
 ["services/code",5858,18,"What people see of a repository: files, history, branch status, merges, reviews, runs, environments"],
 ["services/agents",1891,17,"Agents, their numbered tasks, tokens and transcripts"],

@@ -66,6 +66,20 @@ var (
 	install   = "https://github.com/apps/cobranch-test/installations/new?state=back"
 )
 
+func TestHostLimits(t *testing.T) {
+	for _, tt := range []struct {
+		host mirrors.Host
+		want mirrors.Limits
+	}{
+		{host: mirrors.HostGit},
+		{host: mirrors.HostGitHub, want: mirrors.Limits{MaxFileBytes: 100 << 20, MaxPushBytes: 2 << 30}},
+	} {
+		if got := tt.host.Limits(); got != tt.want {
+			t.Errorf("%s's Limits() = %+v, want %+v", tt.host, got, tt.want)
+		}
+	}
+}
+
 func TestConnectMirror(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -357,7 +371,7 @@ func TestSyncerOnGitHub(t *testing.T) {
 			}
 			wantPush := [][]mirrors.Command{{{Ref: "refs/heads/main", Old: git.ZeroSHA, New: sha("a")}}}
 			if f.target.URL != "https://github.com/acme/site.git" || f.target.Username != mirrors.GitHubUsername || string(f.target.Credential) != "ghs_token_1001" ||
-				!reflect.DeepEqual(f.pushed, wantPush) {
+				f.target.Limits != mirrors.HostGitHub.Limits() || !reflect.DeepEqual(f.pushed, wantPush) {
 				t.Errorf("pushed %v to %+v, want %v as the installation", f.pushed, f.target, wantPush)
 			}
 		})

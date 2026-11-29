@@ -883,8 +883,9 @@ paths:
       operationId: listOrganizationActivity
       summary: >-
         A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges
-        into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and
-        mirrors that found refs someone else wrote or began to fail; takes org.read.
+        into main, reviews, deliveries that ended (but those that applied a render again), repositories created,
+        mirrors that found refs someone else wrote or began to fail, and archived branches deleted for good; takes
+        org.read.
         With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a
         client follows the page by asking again with the answer's ETag.
       parameters:
@@ -5447,6 +5448,166 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/publication-checks:
+    get:
+      operationId: listPublicationChecks
+      summary: A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history, for what looks like a secret.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - name: cursor
+          in: query
+          description: Where the page starts, as the previous page's Link names it; the newest check when left out. Opaque.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: How many checks the page holds at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The page's checks, newest first.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Link:
+              description: The next page, as rel="next" (RFC 8288), relative to this page's URL; absent after the last page.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checks]
+                properties:
+                  checks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicationCheck"
+        "304":
+          description: The page is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: startPublicationCheck
+      summary: Starts a publication check of the repository's whole Git history, every file, commit message and annotated tag its refs reach, for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+      responses:
+        "202":
+          description: The check, due its scan; Location names it, where it reports how the scan goes.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The check's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationCheck"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/publication-checks/{id}:
+    get:
+      operationId: getPublicationCheck
+      summary: One of the repository's publication checks with its findings, in the order it found them; takes repo.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The check and its findings.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationReport"
+        "304":
+          description: The check is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/publication-checks/{id}/findings/{finding}:
+    patch:
+      operationId: decidePublicationFinding
+      summary: Records what a person decided of one of the check's findings, fixed (the secret is gone from the history, or rotated, so publishing it harms nobody) or dismissed (it is no secret), or takes the decision back with null; takes repo.manage. The decision names the finding's ETag in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/finding"
+        - $ref: "#/components/parameters/ifMatchFinding"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/PublicationFindingPatch"
+      responses:
+        "200":
+          description: The finding as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationFinding"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/artifacts:
     get:
       operationId: listArtifacts
@@ -6006,7 +6167,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}:
     get:
       operationId: getArchivedBranch
-      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -6033,6 +6194,41 @@ paths:
         "401":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteArchivedBranch
+      summary: >-
+        Deletes the archived branch for good for the viewer: its record goes, its conversation, its issue link and the
+        Viewed marks on it, and nothing brings it back. Event branch.deleted keeps its name, its head, who deleted it
+        and when, which the organization's activity shows. What hangs from its commits stays with them, its reviews,
+        annotations and runs, and so do its deliveries and its agents' tasks, which name no branch any more; its commits
+        are still served by their SHAs, since Cobranch prunes nothing yet, and the audit log keeps a record of what was
+        deleted. Takes repo.manage, and answers 404 for an ID no archived branch of the repository has, a live branch's
+        included. It names the archived branch the viewer saw in If-Match, which refuses with 412 one archived at
+        another head since; without it, the answer is 428. A branch an agent task still works on answers 409
+        branch.tasks_at_work, naming the tasks, until they end. One archived branch at a time: no policy, push or other route
+        deletes one.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/ifMatchArchivedBranch"
+      responses:
+        "204":
+          description: Deleted for good.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -9057,6 +9253,12 @@ components:
       description: The head the viewer saw, quoted, such as "4b825dc642cb6eb9a060e54bf8d69288fbee4904", or the ETag a read of the branch answered, which starts with it, which refuses with 412 a branch that moved from it; * archives the branch wherever it is, at its new head when it moves meanwhile, and answers 412 only once it kept moving.
       schema:
         type: string
+    ifMatchArchivedBranch:
+      name: If-Match
+      in: header
+      description: The ETag a read of the archived branch answered, which starts with the head it was archived at, or that head alone, quoted, which refuses with 412 a branch archived at another head since; * deletes it at whatever head it has.
+      schema:
+        type: string
     ifMatchViewed:
       name: If-Match
       in: header
@@ -9079,6 +9281,20 @@ components:
       name: If-Match
       in: header
       description: The ETag of the mirror the change was made from, which refuses with 412 one made meanwhile; * names whichever is there.
+      schema:
+        type: string
+    finding:
+      name: finding
+      in: path
+      required: true
+      description: The finding's ID.
+      schema:
+        type: string
+        format: uuid
+    ifMatchFinding:
+      name: If-Match
+      in: header
+      description: The ETag of the finding the decision was made on, which refuses with 412 one decided meanwhile; * names whichever is there.
       schema:
         type: string
     ifMatchArtifact:
@@ -9310,7 +9526,7 @@ components:
         page:
           type: string
           description: The Console's page.
-          enum: [sign-in, welcome, settings, help, help.components, organization, organization.members,
+          enum: [sign-in, welcome, settings, help, help.components, connect, organization, organization.members,
             organization.roles, organization.api-keys, organization.settings, organization.new-repository, organization.issues,
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
             organization.secrets, organization.usage, organization.artifacts, repository.code, repository.file,
@@ -9807,8 +10023,9 @@ components:
       description: >-
         One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
-        its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or
-        began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
+        its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a
+        delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A
+        push that restored an archived branch names it.
       required: [id, at, kind, actor, repository]
       properties:
         id:
@@ -9819,8 +10036,8 @@ components:
           format: date-time
         kind:
           type: string
-          enum: [pushed, merged, reviewed, delivered, created, mirror_drifted, mirror_failed]
-          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityMirrorDrifted, ActivityMirrorFailed]
+          enum: [pushed, merged, reviewed, delivered, created, branch_deleted, mirror_drifted, mirror_failed]
+          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityBranchDeleted, ActivityMirrorDrifted, ActivityMirrorFailed]
         actor:
           $ref: "#/components/schemas/Actor"
         repository:
@@ -9845,12 +10062,12 @@ components:
           description: The archived branch a push brought back to life, as the branch its ref names; left out for a push that restored none.
         sha:
           type: string
-          description: The commit a review is of, or a delivery delivered; none for a teardown.
+          description: The commit a review is of, a delivery delivered, or an archived branch deleted for good was at; none for a teardown.
         reviewState:
           $ref: "#/components/schemas/ReviewState"
         branch:
           type: string
-          description: The live branch whose head a review is of, if any.
+          description: The live branch whose head a review is of, if any, or the name an archived branch deleted for good had.
         delivery:
           $ref: "#/components/schemas/ActivityDelivery"
         mirror:
@@ -12076,6 +12293,171 @@ components:
           type: string
           enum: [active, paused]
           description: paused stops the mirror syncing, and active resumes it, due a sync at once when its repository changed meanwhile.
+    PublicationCheck:
+      type: object
+      description: >-
+        A check of what publishing a repository would make public: its whole Git history, scanned for credential
+        patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go
+        ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+      required: [id, orgID, repositoryID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, version, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        orgID:
+          type: string
+          format: uuid
+        repositoryID:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [pending, scanning, done, failed]
+          description: Where the check stands, waiting for the scan, being scanned, scanned with its findings recorded, or failed after a few attempts, with its reason.
+        reason:
+          type: string
+          description: Why the check failed, or why its last attempt did and it tries again; absent otherwise.
+        sources:
+          type: array
+          description: What the check reads; git is the repository's whole Git history, every file, commit message and annotated tag its refs reach.
+          items:
+            type: string
+            enum: [git]
+            x-enum-varnames: [PublicationCheckSourcesGit]
+        refs:
+          type: object
+          description: The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.
+          additionalProperties:
+            type: string
+        fileCount:
+          type: integer
+          description: How many files it read, each version once.
+        skippedFileCount:
+          type: integer
+          description: How many files it didn't read, binary ones and those over 16 MiB.
+        commitCount:
+          type: integer
+          description: How many commit messages it read.
+        tagCount:
+          type: integer
+          description: How many annotated tags' messages it read.
+        searchedSecretCount:
+          type: integer
+          description: How many of the organization's stored secrets, its repositories' included, it searched for by value, as they are and in base64, hex and URL encoding.
+        unsearchedSecretCount:
+          type: integer
+          description: How many it couldn't, shorter than 8 bytes, which ordinary text holds too often to tell.
+        findingCount:
+          type: integer
+          description: How many findings it recorded.
+        openFindingCount:
+          type: integer
+          description: How many of them nobody decided yet.
+        truncated:
+          type: boolean
+          description: Whether it found more than the 1000 findings a check records; such a check is never clean.
+        clean:
+          type: boolean
+          description: Whether the check lets the publication go ahead, done, not truncated, with every finding decided.
+        version:
+          type: integer
+          format: int64
+          description: Its version, which every change of its own bumps.
+        createdByID:
+          type: string
+          format: uuid
+          description: Who started it, a person or a mirror; absent once they are gone.
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+          description: When its last scan began; absent before.
+        finishedAt:
+          type: string
+          format: date-time
+          description: When it was done or failed; absent before.
+    PublicationReport:
+      type: object
+      description: A publication check with its findings.
+      required: [check, findings]
+      properties:
+        check:
+          $ref: "#/components/schemas/PublicationCheck"
+        findings:
+          type: array
+          description: What the check found, in the order it found it.
+          items:
+            $ref: "#/components/schemas/PublicationFinding"
+    PublicationFinding:
+      type: object
+      description: What a publication check found that looks like a secret, and where; never the value.
+      required: [id, checkID, kind, object, objectSHA, occurrenceCount, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        checkID:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [pattern, secret]
+          description: What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
+        rule:
+          type: string
+          description: The credential pattern that matched, such as private-key or github-token, for a finding of kind pattern.
+        secretID:
+          type: string
+          format: uuid
+          description: The stored secret whose value it is, for a finding of kind secret; absent once the secret is deleted.
+        secretName:
+          type: string
+          description: The stored secret's name, as it is now or as the check found it once the secret is gone, for a finding of kind secret.
+        object:
+          type: string
+          enum: [file, commit, tag]
+          description: What holds it, a file's content, a commit's message, or an annotated tag's.
+        objectSHA:
+          type: string
+          description: The blob, commit or tag that holds it.
+        commitSHA:
+          type: string
+          description: For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit.
+        path:
+          type: string
+          description: The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref.
+        line:
+          type: integer
+          description: The line of its first match, from 1.
+        occurrenceCount:
+          type: integer
+          description: How many versions of the file hold it.
+        decision:
+          type: string
+          enum: [fixed, dismissed]
+          description: What a person decided of it, fixed (the secret is gone from the history, or rotated) or dismissed (it is no secret); absent while nobody has.
+        decidedByID:
+          type: string
+          format: uuid
+          description: Who decided; absent while nobody has, or once they are gone.
+        decidedAt:
+          type: string
+          format: date-time
+          description: When they decided; absent while nobody has.
+        version:
+          type: integer
+          format: int64
+          description: Its version, which every decision bumps and its ETag carries.
+    PublicationFindingPatch:
+      type: object
+      description: What a person decided of a finding.
+      required: [decision]
+      properties:
+        decision:
+          type: [string, "null"]
+          description: fixed or dismissed, the decisions a finding takes, or null to take the decision back.
     Secret:
       type: object
       description: >-

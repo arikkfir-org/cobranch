@@ -207,7 +207,14 @@ func (s *Service) refuseTasksAtWork(ctx context.Context, b Branch, by uuid.UUID)
 	if len(tasks) == 0 {
 		return nil
 	}
-	reader := auth.PrivateFor(ctx, by)
+	tasks, names := nameTasks(tasks, auth.PrivateFor(ctx, by))
+	return &ArchiveError{Code: ArchiveTasksAtWork, Tasks: tasks,
+		Message: fmt.Sprintf("%s at work on %s: %s. Archiving it cancels %s: confirm to go ahead.", taskCount(len(tasks)), b.Name, names, taskPronoun(len(tasks)))}
+}
+
+// nameTasks is tasks as reader may see them, with their names as a refusal lists them: each by its number, title and
+// agent, and one private to another than reader by its number and agent only.
+func nameTasks(tasks []TaskAtWork, reader uuid.UUID) ([]TaskAtWork, string) {
 	named := make([]string, len(tasks))
 	for i, t := range tasks {
 		if t.hiddenFrom(reader) {
@@ -217,8 +224,7 @@ func (s *Service) refuseTasksAtWork(ctx context.Context, b Branch, by uuid.UUID)
 		}
 		named[i] = fmt.Sprintf("#%d %s (%s)", t.Number, t.Title, t.Agent)
 	}
-	return &ArchiveError{Code: ArchiveTasksAtWork, Tasks: tasks,
-		Message: fmt.Sprintf("%s at work on %s: %s. Archiving it cancels %s: confirm to go ahead.", taskCount(len(tasks)), b.Name, strings.Join(named, ", "), taskPronoun(len(tasks)))}
+	return tasks, strings.Join(named, ", ")
 }
 
 // taskCount is n tasks, in words.

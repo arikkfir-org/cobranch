@@ -231,8 +231,9 @@ type TasksAtWorkRow struct {
 	AgentName  string
 }
 
-// TasksAtWork lists the agent tasks on a live branch that haven't ended, but an agent's own, by number, with whether
-// each is private and who assigned it: those a person's archive cancels once they confirm.
+// TasksAtWork lists the agent tasks on a branch that haven't ended, but an agent's own, by number, with whether each
+// is private and who assigned it: those a person's archive cancels once they confirm, and those that hold back the
+// deletion of an archived branch for good.
 func (q *Queries) TasksAtWork(ctx context.Context, branchID *uuid.UUID, agentID uuid.UUID) ([]TasksAtWorkRow, error) {
 	rows, err := q.db.Query(ctx, tasksAtWork, branchID, agentID)
 	if err != nil {
