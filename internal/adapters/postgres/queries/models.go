@@ -405,6 +405,7 @@ type Organization struct {
 	Version             int64
 	DeletingAt          *time.Time
 	DeletedBy           *uuid.UUID
+	Public              bool
 }
 
 type OrganizationLimit struct {
@@ -442,6 +443,7 @@ type Repository struct {
 	ObjectFormat string
 	CreatedBy    *uuid.UUID
 	CreatedAt    time.Time
+	Public       bool
 }
 
 type Review struct {

@@ -1,7 +1,7 @@
 # Cobranch tenant isolation
 
 > **Snapshot.** This design lives in its [tenant isolation page](https://claude.ai/artifact/UAzVu9fZgwdA55TA2rFVHJ),
-> linked with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-11-25, and synced
+> linked with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-11-29, and synced
 > again once Cobranch's shape settles.
 
 **Status**: Agreed 2026-11-25 · [ENG-268](https://linear.app/arikkfir/issue/ENG-268) · Replaces “a later hardening” in
@@ -83,6 +83,9 @@ asked for.
   reads several organizations' rows for one person, so it runs `Everywhere`, filtered by the person.
 - **Finding an organization comes before pinning it.** A slug, a repository's path or a token's hash is looked up
   `Everywhere`; what follows is pinned.
+- **A visitor's request pins as `cobranch_public`.** The same scopes, `In` and `Of`, pin a request marked a visitor's to
+  the organization as the visitors' role, which reads public rows alone and writes nothing ([public
+  access](public-access.md#three-layers)).
 
 ## Roles and policies
 
@@ -107,9 +110,11 @@ The chart, its values and the operator’s Secret stay as they are. An operator 
   deleting an organization's row inside its own scope takes its rows with it.
 - **A new table gets its policy in its migration:** `SELECT isolate_organization('<table>');`. A test copies a database
   the package migrated once and fails for any table with `org_id` whose policy is missing or differs.
-- **Tables without `org_id` have no policy:** `grants`, `credentials`, and the rows that hang off a parent
+- **Tables without `org_id` have no policy of their own:** `grants`, `credentials`, and the rows that hang off a parent
   (`issue_labels`, `agent_task_entries`, `job_run_steps`, the tokens and counters). They are reached through a parent
-  that has one.
+  that has one. Those that visitors read (`job_run_steps`, `environment_objects`, `issue_labels`, `artifact_versions`)
+  have row-level security since [public access](public-access.md#three-layers): policy `members` lets `cobranch_tenant`
+  reach every row, as before, and policy `public` holds a visitor to the rows of the parents they read.
 
 ## Decisions
 
@@ -151,7 +156,8 @@ nothing refused.
 
 ## Open questions
 
-- **Children without `org_id`:** whether any deserves a policy through its parent.
+- **Children without `org_id`:** whether any deserves a policy through its parent for members too; those visitors read
+  have one for visitors.
 - **The trace in the session**, which the house rules ask the wrapper to set too: nothing reads it yet, so it waits for
   the audit trail to want it.
 

@@ -69,6 +69,12 @@
   ends with `SELECT isolate_organization('<table>');` (with `true` for a table whose rows without an organization
   every organization reads), and a test fails one that doesn't. The policies sit under the queries' own `org_id`
   filters, which stay.
+- A visitor (a caller who holds nothing of their own in the organization, `auth.AsVisitor`) reads as role
+  `cobranch_public`, which may only `SELECT`, only from the tables open to visitors, and only their public rows
+  (`db/migrations/00096_visitors.sql`, `docs/cobranch/designs/public-access.md`). Every table says whether visitors
+  read it: a migration that creates one ends with `SELECT open_to_visitors('<table>');` (the rows of public
+  repositories, or a condition of its own) or `SELECT close_to_visitors('<table>');`, and a test fails one that does
+  neither. Spend, settings, members, credentials, secrets and agents' work stay closed.
 - Every table of data people manage (principals, their emails and identities, sessions, roles, grants, organizations,
   their slugs, memberships, invitations, join requests, and each such table a slice adds) carries trigger `audit()` (`db/migrations/00003_audit.sql`), which writes `audit_log` with the
   principal from session variable `cobranch.principal_id`; a new table gets the trigger in its migration, with the

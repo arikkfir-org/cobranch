@@ -177,7 +177,7 @@ func (q *Queries) PublicRepositoryPermissions(ctx context.Context, anonymousID u
 }
 
 const repositoriesAmong = `-- name: RepositoriesAmong :many
-SELECT id, org_id, slug, name, description, object_format, created_by, created_at FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) ORDER BY slug
+SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) ORDER BY slug
 `
 
 // RepositoriesAmong lists those of ids that are the organization's repositories, by slug.
@@ -199,6 +199,7 @@ func (q *Queries) RepositoriesAmong(ctx context.Context, orgID uuid.UUID, ids []
 			&i.ObjectFormat,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.Public,
 		); err != nil {
 			return nil, err
 		}
@@ -248,7 +249,7 @@ func (q *Queries) RepositoriesWith(ctx context.Context, orgID uuid.UUID, princip
 }
 
 const repositoryByID = `-- name: RepositoryByID :one
-SELECT id, org_id, slug, name, description, object_format, created_by, created_at FROM repositories WHERE id = $1
+SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public FROM repositories WHERE id = $1
 `
 
 func (q *Queries) RepositoryByID(ctx context.Context, id uuid.UUID) (Repository, error) {
@@ -263,12 +264,13 @@ func (q *Queries) RepositoryByID(ctx context.Context, id uuid.UUID) (Repository,
 		&i.ObjectFormat,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Public,
 	)
 	return i, err
 }
 
 const repositoryByPath = `-- name: RepositoryByPath :one
-SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at FROM repositories r
+SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public FROM repositories r
 JOIN repository_slugs rs ON rs.repo_id = r.id
 JOIN organization_slugs os ON os.org_id = r.org_id
 WHERE os.slug = $1 AND rs.slug = $2
@@ -292,12 +294,13 @@ func (q *Queries) RepositoryByPath(ctx context.Context, orgSlug string, repoSlug
 		&i.Repository.ObjectFormat,
 		&i.Repository.CreatedBy,
 		&i.Repository.CreatedAt,
+		&i.Repository.Public,
 	)
 	return i, err
 }
 
 const repositoryBySlug = `-- name: RepositoryBySlug :one
-SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at FROM repositories r JOIN repository_slugs s ON s.repo_id = r.id WHERE s.org_id = $1 AND s.slug = $2
+SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public FROM repositories r JOIN repository_slugs s ON s.repo_id = r.id WHERE s.org_id = $1 AND s.slug = $2
 `
 
 type RepositoryBySlugRow struct {
@@ -317,6 +320,7 @@ func (q *Queries) RepositoryBySlug(ctx context.Context, orgID uuid.UUID, slug st
 		&i.Repository.ObjectFormat,
 		&i.Repository.CreatedBy,
 		&i.Repository.CreatedAt,
+		&i.Repository.Public,
 	)
 	return i, err
 }
