@@ -179,7 +179,7 @@ Console draws them from its export.
 ## Layout
 
 A fixed sidebar and top bar, and only the content scrolls. The sidebar holds, top to bottom: the logo (to Overview),
-Overview and Activity, then Issues, Repositories and Agents, each a section with its last five children (agents with a status dot),
+Overview and Activity, then Issues, Repositories, Agents and Artifacts, each a section with its last five children (agents with a status dot),
 then the organization switcher, Settings and the credit line. The top bar holds the breadcrumbs, the conversation
 toggle and the avatar menu (Account; Theme, a Light, Dark and System segmented control; Preferences; Log out). Tasks
 have no page of their own: they live on their agent's page and on the issue or branch they came from.
