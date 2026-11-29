@@ -1724,6 +1724,100 @@ type PrincipalRef struct {
 	DisplayName string `json:"displayName"`
 }
 
+// A check of what a repository would publish: its whole history, scanned for what looks like a secret.
+type PublicationCheck struct {
+	// What it found, in the order it found them; takes repo.manage.
+	Findings       []*PublicationFinding `json:"findings"`
+	ID             string                `json:"id"`
+	OrganizationID string                `json:"organizationID"`
+	RepositoryID   string                `json:"repositoryID"`
+	State          PublicationCheckState `json:"state"`
+	// Why it failed, or why its last attempt did; null otherwise.
+	Reason  *string                  `json:"reason,omitempty"`
+	Sources []PublicationCheckSource `json:"sources"`
+	// The repository's refs as it scanned them, by name; null before it scanned.
+	Refs []*PublicationCheckRef `json:"refs,omitempty"`
+	// How many files it read, each version once.
+	FileCount int `json:"fileCount"`
+	// How many files it skipped: binary ones, and those over 16 MiB.
+	SkippedFileCount int `json:"skippedFileCount"`
+	// How many commit messages it read.
+	CommitCount int `json:"commitCount"`
+	// How many annotated tags' messages it read.
+	TagCount int `json:"tagCount"`
+	// How many of the organization's stored secrets it searched for.
+	SearchedSecretCount int `json:"searchedSecretCount"`
+	// How many it couldn't search for, being shorter than 8 bytes.
+	UnsearchedSecretCount int `json:"unsearchedSecretCount"`
+	FindingCount          int `json:"findingCount"`
+	// How many of its findings nobody decided yet.
+	OpenFindingCount int `json:"openFindingCount"`
+	// Whether it found more than it records, 1000: such a check is never clean.
+	Truncated bool `json:"truncated"`
+	// Whether it lets the publication go ahead: done, not truncated, and every finding decided.
+	Clean bool `json:"clean"`
+	// Counts its changes from 1.
+	Version int `json:"version"`
+	// Who started it; null once they are gone, or for one a service started.
+	CreatedByID *string   `json:"createdByID,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	// When its last attempt began; null before the first.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// When it ended; null until it does.
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+}
+
+// A page of a repository's publication checks.
+type PublicationCheckPage struct {
+	Checks []*PublicationCheck `json:"checks"`
+	// Where the next page starts, as publicationChecks' after; null after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// A ref of a repository, and the commit it pointed at when a check scanned it.
+type PublicationCheckRef struct {
+	// The ref's full name, such as refs/heads/main.
+	Name string `json:"name"`
+	Sha  string `json:"sha"`
+}
+
+// What a check found that looks like a secret, and where: never the value.
+type PublicationFinding struct {
+	ID      string                 `json:"id"`
+	CheckID string                 `json:"checkID"`
+	Kind    PublicationFindingKind `json:"kind"`
+	// The rule whose pattern matched, such as private-key, for a PATTERN.
+	Rule *string `json:"rule,omitempty"`
+	// The stored secret whose value it is, for a SECRET; null once that secret is deleted.
+	SecretID *string `json:"secretID,omitempty"`
+	// The stored secret's name as the check found it, for a SECRET.
+	SecretName *string                  `json:"secretName,omitempty"`
+	Object     PublicationFindingObject `json:"object"`
+	// The blob, commit or tag that holds it.
+	ObjectSha string `json:"objectSHA"`
+	// The commit that brought the file's content in, its oldest, or the commit whose message it is; null for a TAG, and for a file no commit holds.
+	CommitSha *string `json:"commitSHA,omitempty"`
+	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; null for a COMMIT.
+	Path *string `json:"path,omitempty"`
+	// The line of its first match, from 1.
+	Line *int `json:"line,omitempty"`
+	// How many versions of the file hold it.
+	OccurrenceCount int `json:"occurrenceCount"`
+	// What a person decided of it; null while nobody has.
+	Decision *PublicationFindingDecision `json:"decision,omitempty"`
+	// Who decided it; null while nobody has, or once they are gone.
+	DecidedByID *string    `json:"decidedByID,omitempty"`
+	DecidedAt   *time.Time `json:"decidedAt,omitempty"`
+	// Counts its changes from 1: a decision names it as expectedVersion to refuse one made meanwhile.
+	Version int `json:"version"`
+}
+
+// What a person decides of a finding.
+type PublicationFindingPatch struct {
+	// FIXED or DISMISSED, or null to take a decision back.
+	Decision graphql.Omittable[*PublicationFindingDecision] `json:"decision,omitempty"`
+}
+
 // The push that first brought a commit.
 type Push struct {
 	ID string `json:"id"`
@@ -1842,6 +1936,10 @@ type Repository struct {
 	Mirror *Mirror `json:"mirror,omitempty"`
 	// How the repository would mirror to url, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, with GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the viewer to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here, at most 200 characters (BAD_USER_INPUT, mirror.state_too_long). A remote the installation's policy refuses is refused as adding its mirror would be.
 	MirrorConnection *MirrorConnection `json:"mirrorConnection"`
+	// A page of the repository's publication checks, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100.
+	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
+	// One of the repository's publication checks, or null when it has none by this ID; takes repo.manage.
+	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
@@ -4647,6 +4745,300 @@ func (e *MirrorVisibility) UnmarshalJSON(b []byte) error {
 }
 
 func (e MirrorVisibility) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What of an organization's content a check reads.
+type PublicationCheckSource string
+
+const (
+	// The repository's whole Git history: every file, commit message and annotated tag its refs reach.
+	PublicationCheckSourceGit PublicationCheckSource = "GIT"
+)
+
+var AllPublicationCheckSource = []PublicationCheckSource{
+	PublicationCheckSourceGit,
+}
+
+func (e PublicationCheckSource) IsValid() bool {
+	switch e {
+	case PublicationCheckSourceGit:
+		return true
+	}
+	return false
+}
+
+func (e PublicationCheckSource) String() string {
+	return string(e)
+}
+
+func (e *PublicationCheckSource) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PublicationCheckSource(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PublicationCheckSource", str)
+	}
+	return nil
+}
+
+func (e PublicationCheckSource) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PublicationCheckSource) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PublicationCheckSource) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a publication check stands.
+type PublicationCheckState string
+
+const (
+	// Waiting for the worker, or to be tried again after an attempt that failed, for reason.
+	PublicationCheckStatePending  PublicationCheckState = "PENDING"
+	PublicationCheckStateScanning PublicationCheckState = "SCANNING"
+	PublicationCheckStateDone     PublicationCheckState = "DONE"
+	// Its attempts ran out, for reason: start another.
+	PublicationCheckStateFailed PublicationCheckState = "FAILED"
+)
+
+var AllPublicationCheckState = []PublicationCheckState{
+	PublicationCheckStatePending,
+	PublicationCheckStateScanning,
+	PublicationCheckStateDone,
+	PublicationCheckStateFailed,
+}
+
+func (e PublicationCheckState) IsValid() bool {
+	switch e {
+	case PublicationCheckStatePending, PublicationCheckStateScanning, PublicationCheckStateDone, PublicationCheckStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e PublicationCheckState) String() string {
+	return string(e)
+}
+
+func (e *PublicationCheckState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PublicationCheckState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PublicationCheckState", str)
+	}
+	return nil
+}
+
+func (e PublicationCheckState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PublicationCheckState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PublicationCheckState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What a person decided of a finding.
+type PublicationFindingDecision string
+
+const (
+	// The secret is gone from what would be published, or rotated so that it works no more.
+	PublicationFindingDecisionFixed PublicationFindingDecision = "FIXED"
+	// It is no secret, or none that matters.
+	PublicationFindingDecisionDismissed PublicationFindingDecision = "DISMISSED"
+)
+
+var AllPublicationFindingDecision = []PublicationFindingDecision{
+	PublicationFindingDecisionFixed,
+	PublicationFindingDecisionDismissed,
+}
+
+func (e PublicationFindingDecision) IsValid() bool {
+	switch e {
+	case PublicationFindingDecisionFixed, PublicationFindingDecisionDismissed:
+		return true
+	}
+	return false
+}
+
+func (e PublicationFindingDecision) String() string {
+	return string(e)
+}
+
+func (e *PublicationFindingDecision) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PublicationFindingDecision(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PublicationFindingDecision", str)
+	}
+	return nil
+}
+
+func (e PublicationFindingDecision) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PublicationFindingDecision) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PublicationFindingDecision) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What made a finding.
+type PublicationFindingKind string
+
+const (
+	// A pattern of a well-known credential, by its rule.
+	PublicationFindingKindPattern PublicationFindingKind = "PATTERN"
+	// The value of one of the organization's stored secrets.
+	PublicationFindingKindSecret PublicationFindingKind = "SECRET"
+)
+
+var AllPublicationFindingKind = []PublicationFindingKind{
+	PublicationFindingKindPattern,
+	PublicationFindingKindSecret,
+}
+
+func (e PublicationFindingKind) IsValid() bool {
+	switch e {
+	case PublicationFindingKindPattern, PublicationFindingKindSecret:
+		return true
+	}
+	return false
+}
+
+func (e PublicationFindingKind) String() string {
+	return string(e)
+}
+
+func (e *PublicationFindingKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PublicationFindingKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PublicationFindingKind", str)
+	}
+	return nil
+}
+
+func (e PublicationFindingKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PublicationFindingKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PublicationFindingKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What of a repository's history holds a finding.
+type PublicationFindingObject string
+
+const (
+	// A file's content, at the commit that brought it in.
+	PublicationFindingObjectFile PublicationFindingObject = "FILE"
+	// A commit's message.
+	PublicationFindingObjectCommit PublicationFindingObject = "COMMIT"
+	// An annotated tag's message.
+	PublicationFindingObjectTag PublicationFindingObject = "TAG"
+)
+
+var AllPublicationFindingObject = []PublicationFindingObject{
+	PublicationFindingObjectFile,
+	PublicationFindingObjectCommit,
+	PublicationFindingObjectTag,
+}
+
+func (e PublicationFindingObject) IsValid() bool {
+	switch e {
+	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag:
+		return true
+	}
+	return false
+}
+
+func (e PublicationFindingObject) String() string {
+	return string(e)
+}
+
+func (e *PublicationFindingObject) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PublicationFindingObject(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PublicationFindingObject", str)
+	}
+	return nil
+}
+
+func (e PublicationFindingObject) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PublicationFindingObject) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PublicationFindingObject) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
