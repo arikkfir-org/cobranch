@@ -232,10 +232,12 @@ own ([artifacts](artifacts.md#access)).
   was granted: the grants on the repository, Direct, then the organization's roles that give any repository permission,
   through the organization, the Owners' included. Only the direct ones are granted and revoked there; the organization's
   change on its Members page.
-- **Public** once *Anonymous*, the built-in principal that stands for every caller, holds any role on the repository or
-  its organization. Anonymous can hold any repository role, even one with `repo.push` or `repo.merge`, the one exception
-  to grants staying inside an organization. An installation can forbid grants to Anonymous, and an organization can
-  refuse them.
+- **Public** once *Anonymous*, the built-in principal that stands for every caller, holds Public reader on the
+  repository, which it may only while it holds Visitor at the repository's organization, and while the installation
+  allows public access, which is off by default ([public access](public-access.md#how-a-read-is-answered)). Anonymous
+  holds those two roles and no other, and whatever it holds counts only for reading: `org.view`, `repo.read`,
+  `issues.read`, `artifacts.list` and `artifacts.read`. Its grant at an organization never reaches the organization's
+  repositories.
 - **Jobs for outside pushes.** A repository setting, off by default, decides whether jobs run for branch tips pushed
   from outside the organization, by Anonymous or by a user who is not a member. While it is off, such a branch's jobs
   wait for a member with `jobs.run` to start them.
@@ -272,7 +274,8 @@ No API returns a value: only a job run or an agent task receives it.
 
 Names are `<object>.<action>`. A release may add permissions but never renames one; later designs add theirs to the
 catalog, at the organization: issues add `issues.read`, `issues.write` and `issues.manage`
-([issues](issues.md#who-may-do-what)), and delivery and agents theirs in their own designs. Artifacts add
+([issues](issues.md#who-may-do-what)), `issues.read` at a repository too, where it reads the issues attached to it
+([public access](public-access.md#how-a-read-is-answered)), and delivery and agents theirs in their own designs. Artifacts add
 `artifacts.create` at the repository and the rest on an artifact, a person, a repository or the organization
 ([artifacts](artifacts.md#access)). The API lists the permissions a role may hold with a label for people and the area
 each is about (Organization, Repositories, Reviews, Issues, Agents, Secrets, Artifacts), which the Console's role editor
@@ -283,11 +286,12 @@ ticks; a test keeps every such permission labelled.
 | `installation.manage` | Change installation settings and identity providers; use the Admin API and the Back-office |
 | `installation.users.manage` | See every user; suspend and restore users; revoke their sessions |
 | `orgs.create` | Create organizations |
-| `org.read` | See the organization, its members, groups and principals |
+| `org.view` | See the organization's name and slug, and list the repositories one reads |
+| `org.read` | See the organization, its members, groups and principals; every role holding it holds `org.view` too |
 | `org.manage` | Rename the organization, change its settings, delete it |
 | `org.members.manage` | Invite, approve and remove members, and see their emails; manage groups |
 | `org.grants.manage` | Define custom roles; grant and revoke roles, within the granter's own permissions |
-| `org.principals.manage` | Create and delete API keys, OAuth apps and workload identities; manage agents |
+| `org.principals.manage` | List, create and delete API keys; create and delete OAuth apps and workload identities; manage agents |
 | `org.audit.read` | Read the organization's audit trail |
 | `agents.create` | Create agents, which the organization owns |
 | `agents.assign` | Assign tasks to agents, which then do no more than the assigner can |
@@ -331,6 +335,9 @@ roles from the same permissions.
 - **Artifacts add Artifact lister, viewer, editor and owner,** repository roles granted on a repository, on one artifact
   (all but lister) or on a person (lister and viewer); an artifact's owner, who asked for it, holds Artifact owner on it
   ([artifacts](artifacts.md#access)).
+- **Public access adds Visitor and Public reader,** which Anonymous alone holds: Visitor, an organization role holding
+  `org.view`; Public reader, a repository role holding `repo.read` and `issues.read`. Nobody grants either to anyone
+  else, and neither is listed among the roles to grant ([public access](public-access.md#how-a-read-is-answered)).
 - **The AI reviewer adds Automation at an organization,** an organization role holding `org.read` and the repositories'
   Automation, which reaches every repository of the organization: the role of its built-in reviewer, since a role has
   one scope ([AI review](reviews.md#the-ai-reviewer)).
@@ -403,6 +410,8 @@ and their consents add tables in their own slice.
 | Commits signed by a key of the committer's verified email show as Verified; a branch can require them | Authorship can be proven, not only claimed | Agreed |
 | Visibility is inferred from grants, never counting the Owners: Private, Internal once a user besides its creator can reach a repository, Public once Anonymous can | Review, 2026-10-27: one model for access, no setting to drift from it | Agreed |
 | Anonymous is the one built-in principal, a row of its own kind, and can hold any repository role at a repository or its organization; Signed-in users is gone | Review, 2026-10-27: Internal means the organization's own users | Changed |
+| Anonymous holds Visitor at an organization and Public reader on a repository, and nothing else; what it holds counts only for reading, its organization grant never reaches a repository, and only while the installation allows public access | Public access, 2026-11-29 ([public access](public-access.md#decisions)) | Changed |
+| Listing an organization's API keys takes `org.principals.manage`, not `org.read`: a Guest no longer lists them | Public access, 2026-11-29: the open question from the roles work | Changed |
 | Jobs for tips pushed from outside the organization run only where the repository allows it; off by default | Otherwise an anonymous push runs its code with the job's secrets | Agreed |
 | Secrets live in organization and repository settings; `secrets.read` on the organization, a repository or one secret decides who receives them | Review, 2026-10-27: how agents hold outside credentials | Agreed |
 | A job can receive `secrets.read`, its one grant | Review, 2026-10-27: jobs need outside credentials; phase 2 narrows which | Agreed |
@@ -415,7 +424,8 @@ and their consents add tables in their own slice.
 
 The core's eleven built-in roles and 25 permissions are agreed too; the review added the two secret permissions, and the
 AI reviewer Automation at an organization. The four artifact roles and five artifact permissions were agreed on
-2026-11-05 ([artifacts](artifacts.md#access)).
+2026-11-05 ([artifacts](artifacts.md#access)), and `org.view` with the roles Visitor and Public reader on 2026-11-29
+([public access](public-access.md#decisions)).
 
 ## Open questions
 
