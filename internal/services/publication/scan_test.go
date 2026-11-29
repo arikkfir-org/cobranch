@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -54,10 +54,7 @@ func TestRules(t *testing.T) {
 		{rule: "azure-storage-key", found: "AccountKey=" + repeat("k", 86) + "==", missing: "AccountKey=" + repeat("k", 40) + "=="},
 	} {
 		t.Run(tc.rule, func(t *testing.T) {
-			s, _, err := NewScanner(nil)
-			if err != nil {
-				t.Fatal(err)
-			}
+			s, _ := NewScanner(nil)
 			want := []Match{{Kind: KindPattern, Rule: tc.rule, Line: 2}}
 			if got := s.Scan([]byte("first line\n" + tc.found + "\n")); !slices.Equal(got, want) {
 				t.Errorf("Scan(%q) = %+v, want %+v", tc.found, got, want)
@@ -74,8 +71,8 @@ func TestScanStoredSecrets(t *testing.T) {
 	value := "p@ss/word+" + "42"
 	token := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte(value)}
 	pin := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "pin"}, Value: []byte("1234")}
-	s, unsearched, err := NewScanner([]secrets.Received{pin, token})
-	if err != nil || unsearched != 1 || s.SearchedCount() != 1 {
+	s, unsearched := NewScanner([]secrets.Received{pin, token})
+	if unsearched != 1 || s.SearchedCount() != 1 {
 		t.Fatalf("NewScanner searches %d and leaves out %d, want 1 and the short pin", s.SearchedCount(), unsearched)
 	}
 	for _, tc := range []struct {
@@ -109,10 +106,7 @@ func TestScanStoredSecrets(t *testing.T) {
 func TestScanOncePerRuleAndSecret(t *testing.T) {
 	t.Parallel()
 	secret := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte("hunter-two-" + "2026")}
-	s, _, err := NewScanner([]secrets.Received{secret})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s, _ := NewScanner([]secrets.Received{secret})
 	key := "AKIA" + repeat("Q", 16)
 	content := "a\n" + base64.StdEncoding.EncodeToString(secret.Value) + "\n" + key + "\n" + string(secret.Value) + "\n" + key + "\n"
 	want := []Match{{Kind: KindPattern, Rule: "aws-access-key-id", Line: 3}, {Kind: KindSecret, SecretID: secret.ID, SecretName: "token", Line: 2}}
@@ -238,38 +232,47 @@ func found(x *index, needles []string, text string) []string {
 	return out
 }
 
-// TestNewScannerBound builds a scanner of stored secrets that hold MaxSecretsSize together, one that finds the last of
-// them, and refuses those that hold a byte more, counting none too short to search for against the limit.
-func TestNewScannerBound(t *testing.T) {
-	t.Parallel()
-	short := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "pin"}, Value: []byte("1234")}
-	stored := append([]secrets.Received{short}, sized(MaxSecretsSize)...)
-	s, unsearched, err := NewScanner(stored)
-	if err != nil || unsearched != 1 || s.SearchedCount() != len(stored)-1 {
-		t.Fatalf("NewScanner of secrets at the limit = %d searched, %d unsearched, %v", s.SearchedCount(), unsearched, err)
-	}
-	last := stored[len(stored)-1]
-	if got := s.Scan(append([]byte("x\n"), last.Value...)); len(got) != 1 || got[0].SecretID != last.ID || got[0].Line != 2 {
-		t.Errorf("Scan of the last secret = %+v, want it found on line 2", got)
-	}
-	over := append(sized(MaxSecretsSize), secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "one more"}, Value: []byte("12345678")})
-	var tooLarge *SecretsTooLargeError
-	if _, _, err := NewScanner(over); !errors.As(err, &tooLarge) || tooLarge.Size != MaxSecretsSize+8 {
-		t.Errorf("NewScanner of secrets over the limit = %v, want them %d bytes, too large", err, MaxSecretsSize+8)
+// TestNewScannerMemory builds scanners of what a check opens at most, MaxSecretCount secrets that hold MaxSecretsSize
+// together and secrets of the largest value up to MaxSecretsSize, each of random bytes, which share no forms: each
+// finds the last of them, and holds less than maxScannerSize. It measures the heap, so it runs alone.
+func TestNewScannerMemory(t *testing.T) {
+	const maxScannerSize = 128 << 20
+	for _, tc := range []struct {
+		name         string
+		count, value int
+	}{
+		{name: "the most secrets", count: MaxSecretCount, value: MaxSecretsSize / MaxSecretCount},
+		{name: "the largest secrets", count: MaxSecretsSize / secrets.MaxValueLength, value: secrets.MaxValueLength},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := randomSecrets(tc.count, tc.value)
+			var before, after runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&before)
+			s, unsearched := NewScanner(stored)
+			runtime.GC()
+			runtime.ReadMemStats(&after)
+			if size := int64(after.HeapAlloc) - int64(before.HeapAlloc); size > maxScannerSize { //nolint:gosec // heap sizes, far below 2^63
+				t.Errorf("the scanner holds %d MiB, want less than %d MiB", size>>20, maxScannerSize>>20)
+			}
+			last := stored[len(stored)-1]
+			if got := s.Scan(append([]byte("x\n"), last.Value...)); unsearched != 0 || len(got) != 1 || got[0].SecretID != last.ID || got[0].Line != 2 {
+				t.Errorf("Scan of the last secret = %+v, %d unsearched; want it found on line 2", got, unsearched)
+			}
+		})
 	}
 }
 
-// sized are stored secrets of random values, each at most 64 KiB, that hold size bytes together.
-func sized(size int) []secrets.Received {
+// randomSecrets are count stored secrets, each of size random bytes.
+func randomSecrets(count, size int) []secrets.Received {
 	random := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // test data, not a secret
-	var out []secrets.Received
-	for i := 0; size > 0; i++ {
-		value := make([]byte, min(size, secrets.MaxValueLength))
+	out := make([]secrets.Received, count)
+	for i := range out {
+		value := make([]byte, size)
 		for j := range value {
 			value[j] = byte(random.Uint32())
 		}
-		out = append(out, secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: fmt.Sprintf("secret-%d", i)}, Value: value})
-		size -= len(value)
+		out[i] = secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: fmt.Sprintf("secret-%d", i)}, Value: value}
 	}
 	return out
 }

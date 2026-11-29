@@ -119,6 +119,19 @@ func (e *RefusedError) Error() string {
 	return "may not read " + e.String()
 }
 
+// TooManyError is what Values answers when an organization's secrets are more, or hold more, than it was asked to open
+// at most: it opens none of them then.
+type TooManyError struct {
+	// Count counts the organization's secrets, its repositories' included, and Size is how many bytes their values hold
+	// together, sealed as the store keeps them.
+	Count int
+	Size  int64
+}
+
+func (e *TooManyError) Error() string {
+	return fmt.Sprintf("the organization's %d secrets hold %d bytes, more than may be opened at once", e.Count, e.Size)
+}
+
 // About is what a secret's value is sealed for: its row alone, so a sealed value copied to another row doesn't open.
 func About(id uuid.UUID) string {
 	return "secrets/" + id.String() + "/value"
@@ -158,8 +171,9 @@ type Store interface {
 	// Sealed reads those of ids that are there, labelled, with their sealed values.
 	Sealed(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Received, error)
 	// SealedIn reads every secret of the organization, its repositories' included, labelled, with its sealed value, by
-	// ID.
-	SealedIn(ctx context.Context, orgID uuid.UUID) ([]Received, error)
+	// ID, unless they are more than maxCount or their sealed values hold more than maxSize bytes together: then it
+	// reads none of their values and answers a *TooManyError.
+	SealedIn(ctx context.Context, orgID uuid.UUID, maxCount int, maxSize int64) ([]Received, error)
 	// Access lists the principals holding a grant on the secret, by display name.
 	Access(ctx context.Context, id uuid.UUID) ([]Principal, error)
 	// Jobs lists the jobs of the organization's repository, by name.

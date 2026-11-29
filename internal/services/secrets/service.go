@@ -367,12 +367,14 @@ func (s *Service) Receive(ctx context.Context, principalID uuid.UUID, ids []uuid
 // Values opens the value of every secret of the organization, its repositories' included, for the publication check,
 // which searches what a repository would publish for each of them and names one it finds by its label alone. Receive
 // hands a principal only the secrets it may read; nothing but the check reads them all. An organization without
-// secrets has none to open, with a secrets key or without one.
-func (s *Service) Values(ctx context.Context, orgID uuid.UUID) (_ []Received, err error) {
+// secrets has none to open, with a secrets key or without one. One whose secrets are more than maxCount, or hold more
+// than maxSize bytes as the store keeps them, gets a *TooManyError, none of its values read: the check bounds what it
+// holds in memory so.
+func (s *Service) Values(ctx context.Context, orgID uuid.UUID, maxCount int, maxSize int64) (_ []Received, err error) {
 	ctx, span := tracer.Start(ctx, "secrets.Service.Values", trace.WithAttributes(orgAttr(orgID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	sealed, err := s.store.SealedIn(ctx, orgID)
+	sealed, err := s.store.SealedIn(ctx, orgID, maxCount, maxSize)
 	switch {
 	case err != nil:
 		return nil, fmt.Errorf("reading the secrets: %w", err)
@@ -408,9 +410,10 @@ func wrap(what string, err error) error {
 func record(span trace.Span, err error) {
 	var verr *orgs.ValidationError
 	var refused *RefusedError
+	var tooMany *TooManyError
 	switch {
 	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrNameTaken), errors.Is(err, ErrChanged), errors.Is(err, ErrGranted),
-		errors.Is(err, ErrNoSecretsKey), errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), errors.As(err, &refused):
+		errors.Is(err, ErrNoSecretsKey), errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), errors.As(err, &refused), errors.As(err, &tooMany):
 		return
 	}
 	span.RecordError(err)

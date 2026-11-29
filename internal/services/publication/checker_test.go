@@ -28,13 +28,21 @@ func (s snapshots) Snapshot(context.Context, uuid.UUID) (git.Snapshot, error) {
 	return git.Snapshot{Refs: s.refs}, s.err
 }
 
-// values answers every organization's stored secrets as stored, or fails with err.
+// values answers every organization's stored secrets as stored, but too many when they are more, or hold more, than
+// asked for, or fails with err.
 type values struct {
 	stored []secrets.Received
 	err    error
 }
 
-func (v values) Values(context.Context, uuid.UUID) ([]secrets.Received, error) {
+func (v values) Values(_ context.Context, _ uuid.UUID, maxCount int, maxSize int64) ([]secrets.Received, error) {
+	var size int64
+	for _, secret := range v.stored {
+		size += int64(len(secret.Value))
+	}
+	if v.err == nil && (len(v.stored) > maxCount || size > maxSize) {
+		return nil, &secrets.TooManyError{Count: len(v.stored), Size: size}
+	}
 	return v.stored, v.err
 }
 
@@ -184,6 +192,8 @@ func TestProcessFails(t *testing.T) {
 		walk      history
 		wantState publication.State
 		wantWait  time.Duration
+		// wantReason is what the check's reason says, among the rest.
+		wantReason string
 	}{
 		{name: "the history fails: tried again", walk: history{err: errGit}, wantState: publication.StatePending, wantWait: settings.Retry},
 		{name: "the second attempt waits twice as long", attempts: 1, walk: history{err: errGit}, wantState: publication.StatePending,
@@ -196,8 +206,10 @@ func TestProcessFails(t *testing.T) {
 		{name: "a commit too large to read: no use trying again",
 			walk:      history{err: fmt.Errorf("walking: %w", &publication.TooLargeError{Object: "commit 1a2b3c", Size: publication.MaxMessageSize + 1})},
 			wantState: publication.StateFailed},
-		{name: "secrets too large to search for: no use trying again", vals: values{stored: largeSecrets(publication.MaxSecretsSize + publication.MinSecretLength)},
-			wantState: publication.StateFailed},
+		{name: "secrets that hold too much to search for: no use trying again", vals: values{stored: largeSecrets(publication.MaxSecretsSize + 1)},
+			wantState: publication.StateFailed, wantReason: "65 secrets hold 4.0 MiB"},
+		{name: "too many secrets to search for: no use trying again", vals: values{stored: make([]secrets.Received, publication.MaxSecretCount+1)},
+			wantState: publication.StateFailed, wantReason: "10001 secrets hold 0.0 MiB"},
 		{name: "every attempt stopped before its scan ended: failed, not scanned again", attempts: settings.Attempts, wantState: publication.StateFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -205,8 +217,8 @@ func TestProcessFails(t *testing.T) {
 			before := time.Now()
 			got := process(t, tc.attempts, tc.snap, tc.vals, tc.walk)
 			after := time.Now()
-			if got.check.State != tc.wantState || got.check.Reason == "" || len(got.findings) != 0 {
-				t.Errorf("check = %+v, want it %s with a reason and no findings", got.check, tc.wantState)
+			if got.check.State != tc.wantState || !strings.Contains(got.check.Reason, tc.wantReason) || got.check.Reason == "" || len(got.findings) != 0 {
+				t.Errorf("check = %+v, want it %s with a reason that says %q, and no findings", got.check, tc.wantState, tc.wantReason)
 			}
 			switch {
 			case tc.wantState == publication.StatePending && (got.due.Before(before.Add(tc.wantWait)) || got.due.After(after.Add(tc.wantWait))):

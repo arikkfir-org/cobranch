@@ -162,13 +162,19 @@ func (s *Store) Sealed(_ context.Context, ids []uuid.UUID) (map[uuid.UUID]secret
 	return out, nil
 }
 
-// SealedIn reads every secret of the organization, by ID.
-func (s *Store) SealedIn(_ context.Context, orgID uuid.UUID) ([]secrets.Received, error) {
+// SealedIn reads every secret of the organization, by ID, unless they are more than maxCount or hold more than maxSize
+// bytes.
+func (s *Store) SealedIn(_ context.Context, orgID uuid.UUID, maxCount int, maxSize int64) ([]secrets.Received, error) {
 	var out []secrets.Received
+	var size int64
 	for id, secret := range s.Secrets {
 		if secret.OrgID == orgID {
 			out = append(out, secrets.Received{Label: s.label(secret), Value: s.Values[id]})
+			size += int64(len(s.Values[id]))
 		}
+	}
+	if len(out) > maxCount || size > maxSize {
+		return nil, &secrets.TooManyError{Count: len(out), Size: size}
 	}
 	slices.SortFunc(out, func(a, b secrets.Received) int { return slices.Compare(a.ID[:], b.ID[:]) })
 	return out, nil

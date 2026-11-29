@@ -119,14 +119,14 @@ func (c *Checker) Process(ctx context.Context) (processed bool, err error) {
 // saying why, and any other failure is an attempt that failed.
 func (c *Checker) outcome(ctx context.Context, claimed Claimed, result Result, err error) Result {
 	var tooLarge *TooLargeError
-	var secretsTooLarge *SecretsTooLargeError
+	var tooMany *secrets.TooManyError
 	switch {
 	case errors.As(err, &tooLarge):
 		return Result{State: StateFailed, Reason: "The scan can't read " + tooLarge.Object + ", which is larger than the 16 MiB a check reads whole: " +
 			"remove it from the repository's history, then start another."}
-	case errors.As(err, &secretsTooLarge):
-		return Result{State: StateFailed, Reason: fmt.Sprintf("The organization's secrets hold %s of values, more than the %d MiB a check searches for: "+
-			"delete those it no longer uses, then start another.", mebibytes(secretsTooLarge.Size), MaxSecretsSize>>20)}
+	case errors.As(err, &tooMany):
+		return Result{State: StateFailed, Reason: fmt.Sprintf("The organization's %d secrets hold %s, more than the %d secrets or %d MiB a check "+
+			"searches for: delete those it no longer uses, then start another.", tooMany.Count, mebibytes(tooMany.Size), MaxSecretCount, MaxSecretsSize>>20)}
 	case errors.Is(err, secrets.ErrNoSecretsKey):
 		return Result{State: StateFailed, Reason: "The organization has secrets, but the installation has no secrets key to search for them with: " +
 			"its operator sets one, then start another."}
@@ -160,14 +160,11 @@ func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("reading the repository: %w", err)
 	}
-	stored, err := c.values.Values(ctx, claimed.OrgID)
+	stored, err := c.values.Values(ctx, claimed.OrgID, MaxSecretCount, MaxSecretsSize)
 	if err != nil {
 		return Result{}, fmt.Errorf("opening the organization's secrets: %w", err)
 	}
-	scanner, unsearched, err := NewScanner(stored)
-	if err != nil {
-		return Result{}, fmt.Errorf("searching for the organization's secrets: %w", err)
-	}
+	scanner, unsearched := NewScanner(stored)
 	found := newFindings(claimed.ID)
 	result := Result{State: StateDone, Refs: map[string]string{}, SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}
 	for _, ref := range snapshot.Refs {

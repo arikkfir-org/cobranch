@@ -410,20 +410,39 @@ func TestJobs(t *testing.T) {
 
 func TestValues(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		org     func(*fixture) uuid.UUID
-		sealer  auth.Sealer
-		want    map[string]string
-		wantErr error
+		name   string
+		org    func(*fixture) uuid.UUID
+		sealer auth.Sealer
+		// maxCount and maxSize bound what Values opens, the fixture's secrets and their sealed size plus these.
+		maxCount    int
+		maxSize     int64
+		want        map[string]string
+		wantErr     error
+		wantTooMany bool
 	}{
 		{name: "every secret of the organization, its repositories' included", org: func(f *fixture) uuid.UUID { return f.acme }, sealer: authtest.Sealer{},
+			maxCount: 100, maxSize: 1 << 20, want: map[string]string{"npm": "npm-token", "deploy": "deploy-key"}},
+		{name: "at the bounds exactly", org: func(f *fixture) uuid.UUID { return f.acme }, sealer: authtest.Sealer{},
 			want: map[string]string{"npm": "npm-token", "deploy": "deploy-key"}},
+		{name: "more secrets than it may open: it opens none", org: func(f *fixture) uuid.UUID { return f.acme }, sealer: authtest.Sealer{}, maxCount: -1,
+			wantTooMany: true},
+		{name: "secrets that hold more than it may open: it opens none", org: func(f *fixture) uuid.UUID { return f.acme }, sealer: authtest.Sealer{}, maxSize: -1,
+			wantTooMany: true},
+		{name: "too many, without a secrets key", org: func(f *fixture) uuid.UUID { return f.acme }, maxCount: -1, wantTooMany: true},
 		{name: "an organization without secrets has none", org: func(*fixture) uuid.UUID { return uuid.New() }, want: map[string]string{}},
 		{name: "without a secrets key", org: func(f *fixture) uuid.UUID { return f.acme }, wantErr: secrets.ErrNoSecretsKey},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
-			got, err := secrets.NewService(f.store, auth.NewAuthorizer(f.orgs), tc.sealer).Values(t.Context(), tc.org(f))
+			count, size := sealedIn(f, f.acme)
+			got, err := secrets.NewService(f.store, auth.NewAuthorizer(f.orgs), tc.sealer).Values(t.Context(), tc.org(f), count+tc.maxCount, size+tc.maxSize)
+			if tc.wantTooMany {
+				var tooMany *secrets.TooManyError
+				if !errors.As(err, &tooMany) || *tooMany != (secrets.TooManyError{Count: count, Size: size}) || got != nil {
+					t.Errorf("Values() = %v, %v; want none, too many: %d secrets of %d bytes", got, err, count, size)
+				}
+				return
+			}
 			assertErr(t, err, tc.wantErr)
 			if tc.want == nil {
 				return
@@ -435,4 +454,15 @@ func TestValues(t *testing.T) {
 			assertValues(t, f, byID, tc.want)
 		})
 	}
+}
+
+// sealedIn counts the organization's secrets in f's store and the bytes their sealed values hold.
+func sealedIn(f *fixture, orgID uuid.UUID) (count int, size int64) {
+	for id, secret := range f.store.Secrets {
+		if secret.OrgID == orgID {
+			count++
+			size += int64(len(f.store.Values[id]))
+		}
+	}
+	return count, size
 }

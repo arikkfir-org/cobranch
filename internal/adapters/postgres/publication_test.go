@@ -261,19 +261,42 @@ func TestSecretStoreSealedIn(t *testing.T) {
 	ctx := context.Background()
 	npm := f.create(t, uuid.Nil, "npm", "sealed-npm")
 	deploy := f.create(t, f.website.ID, "deploy", "sealed-deploy")
-	got, err := f.store.SealedIn(ctx, f.acme.ID)
-	want := map[uuid.UUID]secrets.Received{
+	all := map[uuid.UUID]secrets.Received{
 		npm.ID:    {Label: secrets.Label{ID: npm.ID, Name: "npm"}, Value: []byte("sealed-npm")},
 		deploy.ID: {Label: secrets.Label{ID: deploy.ID, Name: "deploy", Repo: "website"}, Value: []byte("sealed-deploy")},
 	}
-	byID := map[uuid.UUID]secrets.Received{}
-	for _, r := range got {
-		byID[r.ID] = r
-	}
-	if err != nil || len(got) != 2 || !maps.EqualFunc(byID, want, func(a, b secrets.Received) bool { return a.Label == b.Label && string(a.Value) == string(b.Value) }) {
-		t.Errorf("SealedIn() = %+v, %v; want %+v", got, err, want)
-	}
-	if other, err := f.store.SealedIn(ctx, uuid.New()); err != nil || len(other) != 0 {
-		t.Errorf("SealedIn() of another organization = %+v, %v; want none", other, err)
+	size := int64(len("sealed-npm") + len("sealed-deploy"))
+	for _, tc := range []struct {
+		name     string
+		orgID    uuid.UUID
+		maxCount int
+		maxSize  int64
+		want     map[uuid.UUID]secrets.Received
+		// wantTooMany is the count and size it answers, reading none, when they are over the bounds.
+		wantTooMany *secrets.TooManyError
+	}{
+		{name: "every secret, its repositories' included", orgID: f.acme.ID, maxCount: 100, maxSize: 1 << 20, want: all},
+		{name: "at the bounds exactly", orgID: f.acme.ID, maxCount: 2, maxSize: size, want: all},
+		{name: "more secrets than the bound", orgID: f.acme.ID, maxCount: 1, maxSize: size, wantTooMany: &secrets.TooManyError{Count: 2, Size: size}},
+		{name: "more bytes than the bound", orgID: f.acme.ID, maxCount: 2, maxSize: size - 1, wantTooMany: &secrets.TooManyError{Count: 2, Size: size}},
+		{name: "another organization's", orgID: uuid.New(), maxCount: 0, maxSize: 0, want: map[uuid.UUID]secrets.Received{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := f.store.SealedIn(ctx, tc.orgID, tc.maxCount, tc.maxSize)
+			if tc.wantTooMany != nil {
+				var tooMany *secrets.TooManyError
+				if !errors.As(err, &tooMany) || *tooMany != *tc.wantTooMany || got != nil {
+					t.Errorf("SealedIn() = %+v, %v; want none, %+v", got, err, tc.wantTooMany)
+				}
+				return
+			}
+			byID := map[uuid.UUID]secrets.Received{}
+			for _, r := range got {
+				byID[r.ID] = r
+			}
+			if err != nil || len(got) != len(tc.want) || !maps.EqualFunc(byID, tc.want, func(a, b secrets.Received) bool { return a.Label == b.Label && string(a.Value) == string(b.Value) }) {
+				t.Errorf("SealedIn() = %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
 	}
 }

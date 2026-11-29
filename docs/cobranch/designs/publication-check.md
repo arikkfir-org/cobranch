@@ -91,11 +91,14 @@ A secret shorter than 8 bytes can’t be told from ordinary text: it isn’t sea
 - **In the forms a value is written in:** as it is, in hex (lower and upper case), URL-encoded (as a query and as a
   path), and in base64 (standard and URL-safe, at each of the three alignments a value can start at inside a longer
   encoded text). One index searches for every form of every secret at once: it knows each form by the 8 bytes of it
-  that the fewest others share, and compares a form whole only where a text holds those, so it holds little more than
-  the forms themselves, about 15 times the values.
-- **At most 4 MiB of values.** An organization whose secrets' values hold more fails its checks at once, saying so:
-  their forms would hold too much of the worker's memory, and a check that searched for only some of them couldn't
-  vouch for the rest. 4 MiB is two thousand certificates or keys of 2 KiB.
+  that the fewest others share, and compares a form whole only where a text holds those, so it holds the forms and a few
+  hundred bytes for each, about twenty times the values: 87 MiB at the bounds below, measured with random values, which
+  share no forms.
+- **At most 10,000 secrets, holding 4 MiB.** An organization with more secrets, or whose secrets hold more as Cobranch
+  keeps them (sealed, a few dozen bytes more than each value), fails its checks at once, saying so, before the worker
+  opens any: their forms would hold too much of the worker's memory, and a check that searched for only some of them
+  couldn't vouch for the rest. One query reads the count and the size with the values, and no value when they pass
+  the bounds. 4 MiB is two thousand certificates or keys of 2 KiB.
 - **Short secrets aren't searched.** A value shorter than 8 bytes can't be told from ordinary text; the report counts
   how many weren't searched, so a person knows to look.
 - **Values stay in the scan.** The worker opens the secrets into memory for the scan alone. A finding names the secret
@@ -201,7 +204,7 @@ secret leaves its findings, without the link.
 | A report leaks a secret | It can't: a finding holds the place and the secret's name, never the value |
 | The installation has no secrets key but the organization has secrets | The check fails at once, saying so: it can't search for values it can't open, and trying again won't help |
 | A commit or a tag is larger than 16 MiB | The check fails at once, naming it: the worker reads no message whole that it can't hold, and a check can't vouch for what it didn't read |
-| The organization's secrets hold more than 4 MiB of values | The check fails at once, saying how much they hold: their forms would take too much of the worker's memory |
+| The organization has more than 10,000 secrets, or they hold more than 4 MiB | The check fails at once, saying how many there are and how much they hold, before any is opened: their forms would take too much of the worker's memory |
 | A tag names a tree or a blob that no commit holds | The scan reads its files too, by `<ref>:<path>`, or by the ref for a blob |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |

@@ -168,8 +168,11 @@ const (
 	// MinSecretLength is the shortest stored secret, in bytes, whose value a check searches for: a shorter one is
 	// found in ordinary text too often to mean anything.
 	MinSecretLength = 8
-	// MaxSecretsSize is the most bytes the stored secrets' values a check searches for hold together; an organization
-	// whose secrets hold more fails its repositories' checks, which would hold too much of the worker's memory.
+	// MaxSecretCount is the most stored secrets a check searches for, and MaxSecretsSize the most bytes they hold
+	// together, sealed as Cobranch keeps them (a few dozen bytes more than each value). A check of a repository whose
+	// organization has more fails before it opens any, since their forms would hold too much of the worker's memory,
+	// and a check that searched for only some of them couldn't vouch for the rest.
+	MaxSecretCount = 10_000
 	MaxSecretsSize = 4 << 20
 	// DefaultPage and MaxPage are how many checks a page holds unasked, and at most.
 	DefaultPage = 30
@@ -212,10 +215,11 @@ type Snapshots interface {
 	Snapshot(ctx context.Context, repoID uuid.UUID) (git.Snapshot, error)
 }
 
-// Values opens the values of an organization's stored secrets, its repositories' included, for a check to search for:
+// Values opens the values of an organization's stored secrets, its repositories' included, for a check to search for,
+// or answers a *secrets.TooManyError, opening none, when they are more than maxCount or hold more than maxSize bytes:
 // secrets.Service.
 type Values interface {
-	Values(ctx context.Context, orgID uuid.UUID) ([]secrets.Received, error)
+	Values(ctx context.Context, orgID uuid.UUID, maxCount int, maxSize int64) ([]secrets.Received, error)
 }
 
 // Object is one of the things a repository's history holds that a check reads.

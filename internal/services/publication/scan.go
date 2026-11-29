@@ -5,10 +5,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
-	"fmt"
+	"hash/maphash"
 	mathbits "math/bits"
 	"net/url"
-	"strings"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -37,20 +37,15 @@ type Scanner struct {
 }
 
 // NewScanner returns a scanner of Rules and of the values of stored, but those shorter than MinSecretLength, and how
-// many it left out for that. The values it searches for hold at most MaxSecretsSize together, or it answers a
-// *SecretsTooLargeError: their forms take about fifteen times their size.
-func NewScanner(stored []secrets.Received) (_ *Scanner, unsearched int, _ error) {
+// many it left out for that. It holds about twenty times the values' size, and a few hundred bytes for each: a check
+// opens at most MaxSecretCount secrets, holding at most MaxSecretsSize together.
+func NewScanner(stored []secrets.Received) (_ *Scanner, unsearched int) {
 	s := &Scanner{rules: Rules}
 	var forms [][]byte
-	var size int64
 	for _, secret := range stored {
 		if len(secret.Value) < MinSecretLength {
 			unsearched++
 			continue
-		}
-		size += int64(len(secret.Value))
-		if size > MaxSecretsSize {
-			return nil, 0, &SecretsTooLargeError{Size: totalSize(stored)}
 		}
 		for _, form := range valueForms(secret.Value) {
 			forms = append(forms, form)
@@ -59,30 +54,7 @@ func NewScanner(stored []secrets.Received) (_ *Scanner, unsearched int, _ error)
 		s.stored = append(s.stored, secret.Label)
 	}
 	s.needles = newIndex(forms)
-	return s, unsearched, nil
-}
-
-// totalSize is how many bytes the values of stored that a scanner searches for hold together.
-func totalSize(stored []secrets.Received) int64 {
-	var size int64
-	for _, secret := range stored {
-		if len(secret.Value) >= MinSecretLength {
-			size += int64(len(secret.Value))
-		}
-	}
-	return size
-}
-
-// SecretsTooLargeError is what NewScanner answers when the stored secrets' values it would search for hold more than
-// MaxSecretsSize together: a check of their organization's repository fails, saying so, since a check that searched
-// for only some of them couldn't vouch for the rest.
-type SecretsTooLargeError struct {
-	// Size is how many bytes the values hold together.
-	Size int64
-}
-
-func (e *SecretsTooLargeError) Error() string {
-	return fmt.Sprintf("the stored secrets' values hold %d bytes, more than a check searches for", e.Size)
+	return s, unsearched
 }
 
 // SearchedCount counts the stored secrets the scanner searches for.
@@ -95,8 +67,8 @@ func (s *Scanner) SearchedCount() int {
 // credential), in hex in either case, and URL-encoded. Each form drops the characters that depend on the bytes around
 // the value, and forms shorter than MinSecretLength are left out.
 func valueForms(value []byte) [][]byte {
-	forms := [][]byte{value, []byte(hex.EncodeToString(value)), []byte(strings.ToUpper(hex.EncodeToString(value))),
-		[]byte(url.QueryEscape(string(value))), []byte(url.PathEscape(string(value)))}
+	lower := hex.AppendEncode(nil, value)
+	forms := [][]byte{value, lower, bytes.ToUpper(lower), []byte(url.QueryEscape(string(value))), []byte(url.PathEscape(string(value)))}
 	for _, encoding := range []*base64.Encoding{base64.RawStdEncoding, base64.RawURLEncoding} {
 		for offset := range 3 {
 			forms = append(forms, base64Form(encoding, value, offset))
@@ -114,8 +86,8 @@ func valueForms(value []byte) [][]byte {
 // base64Form is value's base64 where it starts offset bytes into a group of three, without the characters its
 // neighbours change: the first offset+1 characters when it starts inside a group, and the last when it ends inside one.
 func base64Form(encoding *base64.Encoding, value []byte, offset int) []byte {
-	padded := append(make([]byte, offset), value...)
-	encoded := []byte(encoding.EncodeToString(padded))
+	padded := append(make([]byte, offset, offset+len(value)), value...)
+	encoded := encoding.AppendEncode(nil, padded)
 	if offset > 0 {
 		encoded = encoded[min(offset+1, len(encoded)):]
 	}
@@ -215,14 +187,19 @@ type index struct {
 
 // newIndex builds the index of needles, every one at least windowSize bytes long.
 func newIndex(needles [][]byte) *index {
-	x := &index{windows: map[uint64][]int32{}}
-	distinct := map[string]int{}
+	x := &index{needles: make([][]byte, 0, len(needles)), ids: make([][]int, 0, len(needles)), offsets: make([]int, 0, len(needles)),
+		windows: make(map[uint64][]int32, len(needles))}
+	// distinct are the needles kept so far by their hash, which holds none of their bytes.
+	distinct := make(map[uint64][]int32, len(needles))
+	seed := maphash.MakeSeed()
 	for id, needle := range needles {
-		if n, seen := distinct[string(needle)]; seen {
+		h := maphash.Bytes(seed, needle)
+		if at := slices.IndexFunc(distinct[h], func(n int32) bool { return bytes.Equal(x.needles[n], needle) }); at >= 0 {
+			n := distinct[h][at]
 			x.ids[n] = append(x.ids[n], id)
 			continue
 		}
-		distinct[string(needle)] = len(x.needles)
+		distinct[h] = append(distinct[h], int32(len(x.needles))) //nolint:gosec // the needles a scanner builds, far fewer than 2^31
 		x.needles, x.ids = append(x.needles, needle), append(x.ids, []int{id})
 	}
 	bits := max(1<<12, 1<<mathbits.Len(uint(16*len(x.needles))))

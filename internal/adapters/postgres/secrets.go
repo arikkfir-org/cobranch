@@ -158,15 +158,24 @@ func (s *SecretStore) Sealed(ctx context.Context, ids []uuid.UUID) (map[uuid.UUI
 	return out, nil
 }
 
-// SealedIn reads every secret of the organization, its repositories' included, with its sealed value, by ID.
-func (s *SecretStore) SealedIn(ctx context.Context, orgID uuid.UUID) ([]secrets.Received, error) {
-	rows, err := s.db.In(orgID).OrganizationSealedSecrets(ctx, orgID)
-	if err != nil {
+// SealedIn reads every secret of the organization, its repositories' included, with its sealed value, by ID, unless
+// they are more than maxCount or their sealed values hold more than maxSize bytes together: a *secrets.TooManyError
+// then, and none of their values read.
+func (s *SecretStore) SealedIn(ctx context.Context, orgID uuid.UUID, maxCount int, maxSize int64) ([]secrets.Received, error) {
+	rows, err := s.db.In(orgID).OrganizationSealedSecrets(ctx, orgID, int64(maxCount), maxSize)
+	switch {
+	case err != nil:
 		return nil, fmt.Errorf("reading the organization's sealed values: %w", err)
+	case len(rows) == 0:
+		return nil, fmt.Errorf("reading the organization's sealed values: no count of them")
+	case int(rows[0].SecretCount) > maxCount || rows[0].SealedSize > maxSize:
+		return nil, &secrets.TooManyError{Count: int(rows[0].SecretCount), Size: rows[0].SealedSize}
 	}
 	out := make([]secrets.Received, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, secrets.Received{Label: secrets.Label{ID: r.ID, Name: r.Name, Repo: derefString(r.RepoSlug)}, Value: r.SealedValue})
+		if r.ID != nil {
+			out = append(out, secrets.Received{Label: secrets.Label{ID: *r.ID, Name: derefString(r.Name), Repo: derefString(r.RepoSlug)}, Value: r.SealedValue})
+		}
 	}
 	return out, nil
 }

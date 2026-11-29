@@ -49,10 +49,20 @@ SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOI
 WHERE s.id = ANY (@ids::uuid[]);
 
 -- OrganizationSealedSecrets reads every secret of an organization, its repositories' included, with its sealed value,
--- its name and its repository's slug, by ID: what the publication check searches for.
+-- its name and its repository's slug, by ID: what the publication check searches for. Each row also counts the
+-- organization's secrets and the bytes their sealed values hold together. When they are more than @max_count, or hold
+-- more than @max_size, it reads one row of those counts alone, with no secret, so that no value over the bound is
+-- loaded; so too for an organization without secrets.
 -- name: OrganizationSealedSecrets :many
-SELECT s.id, s.name, s.sealed_value, r.slug AS repo_slug FROM secrets s LEFT JOIN repositories r ON r.id = s.repo_id
-WHERE s.org_id = @org_id ORDER BY s.id;
+WITH total AS (
+    SELECT count(*)::int AS secret_count, coalesce(sum(octet_length(sealed_value)), 0)::bigint AS sealed_size
+    FROM secrets WHERE org_id = @org_id
+)
+SELECT t.secret_count, t.sealed_size, s.id, s.name, s.sealed_value, r.slug AS repo_slug
+FROM total t
+LEFT JOIN secrets s ON s.org_id = @org_id AND t.secret_count <= @max_count::bigint AND t.sealed_size <= @max_size::bigint
+LEFT JOIN repositories r ON r.id = s.repo_id
+ORDER BY s.id;
 
 -- SecretGrantees lists the principals holding a grant on a secret, by display name.
 -- name: SecretGrantees :many
