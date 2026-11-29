@@ -15,6 +15,8 @@ import { showTask } from "../../lib/task.js";
 // /<organization>/agents, what they did at agents/activity and what they spent at agents/quotas; one agent's page
 // (lib/agent.js) at agents/<its ID>, and one of its tasks (lib/task.js) at agents/<its ID>/tasks/<number>.
 export const nav = { label: "Agents", order: 50, icon: "bot", items: agentItems };
+// allowed keeps the agents, their tasks and their spend to members.
+export const allowed = (can) => can("org.read");
 
 // agentID is whether a part of the route after agents/ names an agent, by its ID, rather than a tab.
 const agentID = (part) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(part || "");

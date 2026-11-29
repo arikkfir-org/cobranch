@@ -58,6 +58,9 @@
 .targets-table th:nth-child(2) { width: 232px; }
 .targets-table th:nth-child(3) { width: 232px; }
 .targets-table th:nth-child(4) { width: 282px; }
+/* As the public reads it, without Cluster: Namespace takes its width. */
+.targets-table-public th:nth-child(3) { width: 282px; }
+.targets-table-public th:nth-child(4) { width: auto; }
 .targets-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .targets-table td.environment-target { color: var(--color-fg-default); font: var(--text-body-medium-strong); }
 .targets-card > .card-note { padding-block: calc(var(--space-8) + var(--space-2)) var(--space-12); border-top: 1px solid var(--color-border-subtle); }
@@ -65,5 +68,5 @@
 @container (max-width: 1000px) {
   .environment-objects th:nth-child(2) { width: 120px; }
   .environment-objects th:nth-child(3) { width: 200px; }
-  .targets-table :is(th, td):nth-child(5) { display: none; }
+  .targets-table:not(.targets-table-public) :is(th, td):nth-child(5), .targets-table-public :is(th, td):nth-child(4) { display: none; }
 }

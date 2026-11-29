@@ -16,7 +16,7 @@ export default (ctx) => ctx.rest.length ? environmentPage(ctx, ctx.rest[0]) : de
 
 // deliveryPage is the repository's Delivery tab: its environments and the targets main's /cobranch.yaml declares, or
 // how to declare them when it declares none. It follows both with follow(path, tag).
-async function deliveryPage({ path, at, follow }) {
+async function deliveryPage({ path, at, follow, orgCan }) {
   const [envs, targets] = await Promise.all(["environments", "targets"].map(async (list) => {
     const { data, tag } = await readTagged(path + "/" + list);
     follow(path + "/" + list, tag);
@@ -30,7 +30,7 @@ async function deliveryPage({ path, at, follow }) {
   const order = new Map(targets.map((t, i) => [t.name, i]));
   const rank = (e) => (order.has(e.target.displayName) ? order.get(e.target.displayName) : targets.length);
   envs.sort((a, b) => rank(a) - rank(b));
-  return [environmentsCard(at, envs), targetsCard(at, targets)];
+  return [environmentsCard(at, envs), targetsCard(at, targets, !orgCan("org.read"))];
 }
 
 // environmentPage is an environment's page: its card, the full width, under a button back to Delivery. It follows the

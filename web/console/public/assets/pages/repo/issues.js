@@ -2,10 +2,10 @@ import { api } from "../../lib/api.js";
 import { h } from "../../lib/dom.js";
 import { issueList, listTabLinks } from "../../lib/issues.js";
 
-// nav makes Issues one of a repository's tabs, after Delivery, for a viewer who reads the organization's issues, and
-// count counts the open ones about the repository.
+// nav makes Issues one of a repository's tabs, after Delivery, for a viewer who reads the organization's issues, or the
+// repository's, as a visitor of a public one does, and count counts the open ones about the repository.
 export const nav = { label: "Issues", order: 40 };
-export const allowed = (can, orgCan) => orgCan("issues.read");
+export const allowed = (can, orgCan) => orgCan("issues.read") || can("issues.read");
 export const accepts = (rest) => !rest.length;
 export const crumbs = ({ root }) => [{ label: "Issues", href: root + "/issues" }];
 export const count = ({ org, repo }) => api("GET", "/orgs/" + org.slug + "/issues?" + new URLSearchParams({ limit: "1", repository: repo.id }))

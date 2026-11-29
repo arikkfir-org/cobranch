@@ -51,7 +51,7 @@ export function countReads(r) {
 // pageOf names the page at the route's parts, as the REST API's page views do: by its module's view, a name or a
 // function of the parts after the page's own, or else organization. or repository. and the page's part of the route.
 function pageOf(parts) {
-  if (!me) return "sign-in";
+  if (!me && !visitable(parts)) return "sign-in";
   const [org, page = "", sub = "", ...rest] = parts;
   const viewNameOf = (m, name, after = rest) => typeof m.view === "function" ? m.view(after) : m.view || name;
   if (consolePages.has(org)) return viewNameOf(consolePages.get(org), org, parts.slice(1));
@@ -86,10 +86,14 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// visitable is whether the route is an organization's page, which a signed-out browser may visit: its own pages (the
+// Console's and its home) ask it to sign in, and so does an organization that answers it nothing (lib/organization.js).
+const visitable = (parts) => parts.length > 0 && parts[0] !== "new" && !consolePages.has(parts[0]) && !reserved.includes(parts[0]);
+
 export function render() {
   follows(null);
   const parts = route();
-  if (!me) return showSignIn();
+  if (!me && !visitable(parts)) return showSignIn();
   if (parts.length === 0) {
     const remembered = (() => { try { return localStorage.getItem("cobranch.org"); } catch { return null; } })();
     const first = orgs.find((o) => o.slug === remembered) || orgs[0];

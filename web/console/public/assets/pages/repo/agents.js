@@ -10,6 +10,8 @@ import { base } from "../../lib/state.js";
 // nav makes Agents one of a repository's tabs, after Issues, and count counts the agents main's /cobranch.yaml
 // declares.
 export const nav = { label: "Agents", order: 50 };
+// allowed keeps the agents, and their spend, to members.
+export const allowed = (can, orgCan) => orgCan("org.read");
 export const accepts = (rest) => !rest.length;
 export const crumbs = ({ root }) => [{ label: "Agents", href: root + "/agents" }];
 export const count = ({ org, repo }) => api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents.filter((a) => a.repositoryID === repo.id && !a.retiredAt).length);

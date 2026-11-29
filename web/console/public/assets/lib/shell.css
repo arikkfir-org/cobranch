@@ -52,6 +52,7 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 .app-org-switcher { display: flex; align-items: center; gap: var(--space-8); flex: none; width: 100%; height: var(--size-control-lg); padding: 0 var(--space-8);
   border: 0; border-radius: var(--radius-md); background: none; color: var(--color-fg-default); font: var(--text-body-small-strong); text-align: left; cursor: pointer; }
 .app-org-switcher:hover, .app-org-switcher[aria-expanded="true"] { background: var(--color-bg-hover); }
+.app-org-visited, .app-org-visited:hover { background: none; cursor: default; }
 .app-org-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The switcher's menu opens above it, as wide as its longest item, from the sidebar's width to the pane's, under its
    caption. */
@@ -179,6 +180,11 @@ a.app-thread-lines:hover code { text-decoration: underline; }
 .app-pane-composer > .code-marks-box { flex: 1; }
 .app-pane-composer textarea:placeholder-shown { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .app-pane-composer[aria-disabled="true"] { border-color: var(--color-border-subtle); }
+/* The read-only note that takes the composer's place for a visitor: who writes here, beside a lock. */
+.app-pane-note { flex: none; padding: var(--space-8) var(--space-12) var(--space-12); }
+.app-pane-note p { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border-radius: var(--radius-md);
+  background: var(--color-bg-sunken); color: var(--color-fg-muted); font: var(--text-body-small); }
+.app-pane-note .icon svg { width: calc(var(--space-12) + var(--space-2)); height: calc(var(--space-12) + var(--space-2)); }
 .app-pane-composer textarea:disabled::placeholder { color: var(--color-fg-disabled); }
 /* Ask, at the composer's end, opens the organization's agents; the agent picked shows as its AI tag at the start, in
    Ask's place, whose × asks nobody again. A thread's reply is the same box, under its actions. */

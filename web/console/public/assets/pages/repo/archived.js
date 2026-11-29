@@ -27,6 +27,8 @@ export const accepts = (rest) => rest.length === 1;
 // The branch's name takes the last crumb's place once the page has read it.
 export const crumbs = ({ root }) => [{ label: "Branches", href: root + "?state=archived" }, { label: "Archived branch" }];
 // The pane shows the conversation the branch had, or the repository's when the branch can't be read.
+// visitorsSeeSubject says that a visitor reads an archived branch's chat on its page, as on a live branch's.
+export const visitorsSeeSubject = true;
 export const subject = ({ org, repo, path, at, rest, can }) => readArchived(path, rest[0]).then(({ data }) => archivedSubject(org, repo, path, at, data, can), () => null);
 export default (ctx) => archivedBranch(ctx, ctx.rest[0]);
 

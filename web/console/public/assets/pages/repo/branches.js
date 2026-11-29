@@ -14,6 +14,7 @@ import { authorAvatar, icon } from "../../lib/icons.js";
 import { issueBadge } from "../../lib/issues.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
+import { visiting } from "../../lib/organization.js";
 import { commitReviews, reviewDrafting } from "../../lib/reviews.js";
 import { go, render } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
@@ -27,6 +28,8 @@ export const view = (rest) => rest.length ? branchView() : "repository.branches"
 // A branch's page has a heading of its own, and the pane shows its conversation.
 export const heading = (rest) => !rest.length;
 export const crumbs = ({ root, rest }) => rest.length ? [{ label: "Branches", href: root }, { label: rest.join("/") }] : [{ label: "Branches" }];
+// visitorsSeeSubject says that a visitor reads a branch's chat on its page, as anyone who reads the repository does.
+export const visitorsSeeSubject = true;
 export const subject = ({ org, repo, path, at, rest, can }) => rest.length ? branchSubject(org, repo, path, at, rest.join("/"), can) : null;
 export default (ctx) => ctx.rest.length ? repositoryBranch(ctx, ctx.rest.join("/")) : repositoryBranches(ctx);
 
@@ -123,14 +126,14 @@ function branchTabBar({ path, at }, b, shownTab) {
 
 // branchHeader is b's heading: its name and status, who wants to merge what into its base, when it was created and the
 // issue it works on; and Environment, which opens the address of its one environment that has one, then Merge and the
-// branch's menu, for a viewer who may use them.
+// branch's menu, for a viewer who may use them: a member, since a visitor reaches its history from its commits.
 function branchHeader(ctx, b, envs) {
   const title = h("div", { class: "branch-title" }, icon("git-branch"), h("h1", {}, b.name),
     b.status ? branchBadge(b.status) : h("span", { class: "tag" }, "Default branch"));
   const merge = mayMerge(ctx, b) ? h("button", { class: "btn btn-primary", type: "button", disabled: b.status !== "ready",
     title: b.status === "ready" ? null : "It merges once it is Ready", onclick: () => mergeDialog(ctx, b) }, icon("git-merge"), "Merge") : null;
-  const more = h("button", { class: "icon-btn", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
-  more.onclick = () => branchMenu(more, ctx, b);
+  const more = visiting(ctx.org) ? null : h("button", { class: "icon-btn", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
+  if (more) more.onclick = () => branchMenu(more, ctx, b);
   const actions = h("div", { class: "page-header-actions" }, merge, more);
   // Environments that fail to arrive leave the header without the button.
   envs.then((list) => {
@@ -141,8 +144,8 @@ function branchHeader(ctx, b, envs) {
 }
 
 // branchMeta is the line under b's name: whose head it is and what it would merge, or what it is, when it was created,
-// and the issue it works on, for a viewer who may read issues.
-function branchMeta({ org, at, orgCan }, b) {
+// and the issue it works on, for a viewer who may read issues: the organization's, or the repository's, as a visitor.
+function branchMeta({ org, at, can, orgCan }, b) {
   const author = b.commit && b.commit.author;
   const who = author ? [authorAvatar(author), h("strong", {}, author.principal ? author.principal.displayName : author.name)] : [];
   const into = [" into ", h("code", {}, b.base)];
@@ -153,7 +156,7 @@ function branchMeta({ org, at, orgCan }, b) {
   else if (b.ahead === undefined) what = [...who, " pushed ", head, "; Cobranch is working out what it would merge", ...into];
   else if (!b.ahead) what = ["Nothing to merge: every commit of it is in ", h("code", {}, b.base), " already"];
   else what = [...who, " wants to merge ", plural(b.ahead, "commit"), ...into];
-  const issue = b.issue && orgCan("issues.read") ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
+  const issue = b.issue && (orgCan("issues.read") || can("issues.read")) ? [" · linked to ", h("a", { href: base + org.slug + "/issues/" + b.issue.identifier, "data-nav": "",
     title: b.issue.title }, b.issue.identifier)] : null;
   return [...what, b.status ? [" · created ", h("span", { title: whenExactly(b.createdAt) }, fromNow(b.createdAt))] : null, issue];
 }

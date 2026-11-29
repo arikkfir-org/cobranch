@@ -9,6 +9,9 @@ import { base } from "../../lib/state.js";
 
 // nav puts Artifacts in the sidebar after Agents, with the artifacts the viewer may open under it.
 export const nav = { label: "Artifacts", order: 60, icon: "file", items: artifactItems };
+// allowed opens the list to members and an artifact's page to anyone: a visitor reads one its public repository
+// shows, and the API answers no other.
+export const allowed = (can, sub) => can("org.read") || !!sub;
 export const crumbs = ({ root, sub }) => sub ? [{ label: "Artifacts", href: root + "/artifacts" }, { label: titleOf(sub) }] : [{ label: "Artifacts" }];
 // subject is, on an artifact's page, the viewer's conversation about its repository, where they ask an agent to revise it.
 export const subject = ({ org, can, sub }) => (sub ? artifactSubject(org, can, sub) : null);

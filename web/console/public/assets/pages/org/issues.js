@@ -9,10 +9,11 @@ import { ago, capitalized, since, when, whenExactly } from "../../lib/format.js"
 import { banner, failure, field, input, selectBox, textarea } from "../../lib/forms.js";
 import { avatar, icon } from "../../lib/icons.js";
 import { branchHref, issueChoices, issueList, issuePath, issueStates, item, labelTag, labelTones, listTabLinks } from "../../lib/issues.js";
-import { pageHeading } from "../../lib/layout.js";
+import { pageHeading, recrumb } from "../../lib/layout.js";
 import { drawAgain, followLists, readTagged } from "../../lib/live.js";
 import { renderedFrame } from "../../lib/markdown.js";
 import { checkButton, closeMenu, popover, saving, showSaving } from "../../lib/menu.js";
+import { visiting } from "../../lib/organization.js";
 import { go } from "../../lib/router.js";
 import { remember } from "../../lib/sidebar.js";
 import { base, me } from "../../lib/state.js";
@@ -23,10 +24,19 @@ const sidebarPath = (org) => "/orgs/" + org.slug + "/issues?limit=5";
 export const nav = { label: "Issues", order: 10, icon: "circle-dot",
   items: ({ org }) => readTagged(sidebarPath(org)).then(({ data: d, tag }) => ({ count: d.counts.openCount, items: d.issues.map((i) => issueItem(org, i)),
     follow: [[sidebarPath(org), tag]] })) };
-export const allowed = (can) => can("issues.read");
-export const crumbs = ({ org, sub }) => sub === "labels" ? [{ label: "Labels" }] : [{ label: "Issues", href: base + org.slug + "/issues" },
+// allowed opens the list and the labels to a viewer with issues.read at the organization, and an issue's page to anyone
+// else too: a visitor reads the issues of the repositories it makes public, one by one, and the API answers no other.
+export const allowed = (can, sub) => can("issues.read") || (!!sub && sub !== "new" && sub !== "labels");
+// crumbs names the list, its labels, its form or an issue; a visitor's issue alone, until its page names its repository's
+// issues before it (visitorCrumbs), since a visitor has no list of the organization's.
+export const crumbs = ({ org, sub }) => sub === "labels" ? [{ label: "Labels" }] : visiting(org) ? [{ label: sub }] : [{ label: "Issues", href: base + org.slug + "/issues" },
   ...(sub === "new" ? [{ label: "New" }] : sub ? [{ label: sub }] : [])];
-// subject is an issue's conversation, its comments, on the issue's page.
+// visitorCrumbs is an issue's breadcrumbs as a visitor reads it: under its repository's issues, where they found it.
+const visitorCrumbs = (org, issue) => recrumb([{ label: org.name, href: base + org.slug },
+  ...(issue.repository ? [{ label: issue.repository.slug, href: base + org.slug + "/" + issue.repository.slug },
+    { label: "Issues", href: base + org.slug + "/" + issue.repository.slug + "/issues" }] : []), { label: issue.identifier }]);
+// visitorsSeeSubject says that a visitor reads an issue's comments on its page; subject is that conversation.
+export const visitorsSeeSubject = true;
 export const subject = ({ org, can, sub }) => {
   const number = sub && /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(sub);
   return number ? issueSubject(org, Number(number[1]), sub, can) : null;
@@ -154,7 +164,7 @@ async function labelsNamed(org, labels, text, manage) {
 // properties, each changed from its menu for a viewer with issues.write, from the version the page shows, and Assign
 // to an agent. It opens the issue by the number its identifier ends in, so a link made before the organization
 // changed its key still opens it. It follows the issue, its activity and its branches, and draws itself again once one
-// changes, or once the issue is deleted.
+// changes, or once the issue is deleted. A visitor finds it under its repository's issues in the breadcrumbs.
 async function showIssue(org, main, can, identifier, notice) {
   const number = /^(?:[A-Za-z][A-Za-z0-9]*-)?(\d+)$/.exec(identifier);
   if (!number) return go("/" + org.slug + "/issues", true);
@@ -165,13 +175,15 @@ async function showIssue(org, main, can, identifier, notice) {
   } catch (err) {
     if (err.status !== 404) throw err;
     return main.replaceChildren(h("div", { class: "card" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("circle-dot")),
-      h("h2", { class: "empty-title" }, "No such issue"), h("p", { class: "empty-description" }, "There is no issue " + identifier + " in " + org.name + "."),
-      h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Back to the issues"))));
+      h("h2", { class: "empty-title" }, "No such issue"), h("p", { class: "empty-description" }, "There is no " + (visiting(org) ? "public issue " : "issue ") + identifier + " in " + org.name + "."),
+      visiting(org) ? h("a", { class: "btn", href: base + org.slug, "data-nav": "" }, "Back to its repositories")
+        : h("a", { class: "btn", href: base + org.slug + "/issues", "data-nav": "" }, "Back to the issues"))));
   }
   const issue = answer.data;
   if (issue.identifier !== identifier) return go(issuePath(org, issue), true);
   const write = can("issues.write");
-  remember(org, "issues", issueItem(org, issue));
+  if (visiting(org)) visitorCrumbs(org, issue);
+  else remember(org, "issues", issueItem(org, issue));
   const [activity, linkedBranches, choices] = await Promise.all([readTagged(path + "/activity"), readTagged(path + "/branches"), issueChoices(org)]);
   const [events, branches] = [activity.data.events, linkedBranches.data.branches];
   const error = failure();
@@ -194,14 +206,14 @@ async function showIssue(org, main, can, identifier, notice) {
 }
 
 // issueHeader is the top of an issue's page: its key line, its key and state, then, for a viewer with issues.write,
-// Edit, which edits its title and description, and More: its branch name and its link to copy, and Delete for
-// issues.manage; then its title.
+// Edit, which edits its title and description, and, for a member, More: its branch name and its link to copy, and
+// Delete for issues.manage; then its title.
 function issueHeader({ org, issue, can, save, fail, path, tag }) {
   const name = branchName(issue);
   const copy = (word, glyph, text) => h("button", { class: "menu-item", type: "button", role: "menuitem", title: text,
     onclick: () => { closeMenu(); navigator.clipboard.writeText(text).catch(fail); } }, icon(glyph), h("span", {}, word));
-  const more = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
-  more.addEventListener("click", () => popover(more, "end", (close) => [copy("Copy branch name", "git-branch", name),
+  const more = visiting(org) ? null : h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
+  more?.addEventListener("click", () => popover(more, "end", (close) => [copy("Copy branch name", "git-branch", name),
     copy("Copy link", "link", location.origin + base + issuePath(org, issue).slice(1)),
     can("issues.manage") ? [h("hr", { class: "menu-divider" }), h("button", { class: "menu-item menu-item-danger", type: "button", role: "menuitem", onclick: () => {
       close();
@@ -223,7 +235,7 @@ function issueHeader({ org, issue, can, save, fail, path, tag }) {
 
 // branchesCard is the card of the branches linked to an issue: each as a Branch row, its name, linked to its page,
 // which opens the archived branch's once it is archived, over its repository and how it was linked, and its status, or
-// that it is archived.
+// that it is archived; with none, how a member links one.
 function branchesCard(org, issue, branches) {
   const row = (b) => h("li", { class: "branch-row" }, icon("git-branch"), h("div", { class: "row-text" },
     h("a", { class: "row-title", href: branchHref(org, b.repository.slug, b.name), "data-nav": "" }, b.name),
@@ -231,7 +243,7 @@ function branchesCard(org, issue, branches) {
   b.deleted ? h("span", { class: "tag" }, "Archived") : b.status ? branchBadge(b.status) : null);
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Branches"), h("span", { class: "card-meta" }, branches.length + " linked")),
     branches.length ? h("ul", { class: "list" }, branches.map(row))
-      : h("p", { class: "card-body card-note" }, "No branch works on it yet: push one whose name holds " + issue.identifier.toLowerCase() + ", or link one from its page."));
+      : h("p", { class: "card-body card-note" }, "No branch works on it yet" + (visiting(org) ? "." : ": push one whose name holds " + issue.identifier.toLowerCase() + ", or link one from its page.")));
 }
 
 // issueActivity is an issue's activity, newest first: each event a line of who did what, and when.

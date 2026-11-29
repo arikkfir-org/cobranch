@@ -37,7 +37,7 @@ export const artifactHref = (org, a, n) => base + org.slug + "/artifacts/" + a.i
 // audienceBadge is an artifact's widest audience as a quiet badge.
 export function audienceBadge(a) {
   if (listedOnly(a)) return h("span", { class: "badge-quiet tone-neutral", title: "You may see that it exists, not open it" }, "Listed");
-  const s = a.audience === "private" && a.owner && a.owner.id === me.id ? { word: "Only you", tone: "neutral" } : audiences[a.audience] || audiences.private;
+  const s = a.audience === "private" && me && a.owner && a.owner.id === me.id ? { word: "Only you", tone: "neutral" } : audiences[a.audience] || audiences.private;
   return h("span", { class: "badge-quiet tone-" + s.tone }, s.word);
 }
 

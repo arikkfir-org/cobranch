@@ -10,6 +10,8 @@ import { base } from "../../lib/state.js";
 
 // nav puts Activity in the sidebar beside Overview.
 export const nav = { label: "Activity", order: 5, icon: "activity" };
+// allowed keeps the activity to members: a visitor reads no agent, task or member.
+export const allowed = (can) => can("org.read");
 export const crumbs = [{ label: "Activity" }];
 export const view = "organization";
 

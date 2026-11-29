@@ -12,9 +12,18 @@ const signInErrors = {
   internal: "Something went wrong on our side. Try again in a moment.",
 };
 
+// returnPath is the Console's page a sign-in from this one returns to: the page a visitor was reading, which its Sign
+// in button names (lib/layout.js), when it is one of the Console's paths, or else its home. The Auth server keeps only
+// such a path, too.
+const returnPath = (params) => {
+  const path = params.get("return") || "/";
+  return path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : "/";
+};
+
 export async function showSignIn() {
   const card = [];
   const params = new URLSearchParams(location.search);
+  const back = returnPath(params);
   const code = params.get("error");
   if (code) card.push(h("p", { class: "alert" }, signInErrors[code] || signInErrors.internal));
   if (!config.authURL) {
@@ -23,10 +32,10 @@ export async function showSignIn() {
   try {
     const { providers, seeded } = await (await fetch(config.authURL + "/providers", { headers: { Accept: "application/json" } })).json();
     if (providers.length === 0 && seeded.length === 0) card.push(h("p", {}, "Sign-in isn't set up yet: this installation lists no identity provider."));
-    card.push(h("div", { class: "buttons" }, providers.map((p) => h("a", { class: "button primary", href: config.authURL + "/sign-in?" + new URLSearchParams({ provider: p.id, return: "/" }) }, "Sign in with " + p.name))));
+    card.push(h("div", { class: "buttons" }, providers.map((p) => h("a", { class: "button primary", href: config.authURL + "/sign-in?" + new URLSearchParams({ provider: p.id, return: back }) }, "Sign in with " + p.name))));
     if (seeded.length) {
       card.push(h("div", { class: "demo" }, h("p", {}, "Demo data is on: sign in as one of its users."),
-        h("div", { class: "buttons" }, seeded.map((u) => h("a", { class: "button", href: config.authURL + "/sign-in?" + new URLSearchParams({ user: u.subject, return: "/" }) }, u.displayName + " (" + u.subject + ")")))));
+        h("div", { class: "buttons" }, seeded.map((u) => h("a", { class: "button", href: config.authURL + "/sign-in?" + new URLSearchParams({ user: u.subject, return: back }) }, u.displayName + " (" + u.subject + ")")))));
     }
   } catch {
     card.push(h("p", {}, "Sign-in isn't answering. Try again in a moment."));

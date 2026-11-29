@@ -120,9 +120,9 @@ function tornDown(e, list, live) {
 const fact = (label, value, code) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label),
   h("span", { class: "fact-value" + (code ? " environment-code" : "") }, value));
 
-// facts are e's cluster, namespace, what its branch's head renders, and when it is torn down.
-const facts = (e, list, live) => h("div", { class: "facts environment-facts" },
-  fact("Cluster", clusterName(e, "This installation’s cluster")),
+// facts are e's cluster, but to a visitor, its namespace, what its branch's head renders, and when it is torn down.
+const facts = (e, list, live, visitor) => h("div", { class: "facts environment-facts" },
+  visitor ? null : fact("Cluster", clusterName(e, "This installation’s cluster")),
   fact("Namespace", e.namespace, true),
   fact("Renders", e.renders.length ? e.renders.map((r) => r.kind + " " + r.path).join(" · ") : h("span", { class: "environment-quiet" }, "Nothing: no root renders for it"), e.renders.length > 0),
   fact("Torn down", tornDown(e, list, live)));
@@ -232,7 +232,7 @@ function actions(ctx, e, list, page) {
 // its status; its facts; its objects; and its deliveries, which it follows with ctx.follow(path, tag) as an apply
 // progresses. head is its branch's head, when known, and live whether the branch still is.
 export async function environmentCard(ctx, e, { page = false, head = "", live = true } = {}) {
-  const { path, at, follow } = ctx;
+  const { path, at, follow, orgCan } = ctx;
   const base = path + "/environments/" + e.id;
   const deliveries = base + "/deliveries?" + new URLSearchParams([["kind", "deliver"], ["kind", "teardown"]]);
   const [objectsAnswer, first] = await Promise.all([readTagged(base + "/objects"), apiPage(deliveries)]);
@@ -245,7 +245,7 @@ export async function environmentCard(ctx, e, { page = false, head = "", live = 
   return h("section", { class: "card environment-card", "aria-label": e.target.displayName + " of " + e.branch },
     h("div", { class: "card-header" }, title, actions(ctx, e, list, page)),
     h("div", { class: "environment-status" }, statusLines(at, e, list, head)),
-    facts(e, list, live), objectsTable(objects), deliveriesList(ctx, e, first, live));
+    facts(e, list, live, !orgCan("org.read")), objectsTable(objects), deliveriesList(ctx, e, first, live));
 }
 
 // shortStanding is how e stands on the Delivery page's row, from its newest delivery of any kind.
@@ -278,15 +278,16 @@ export function environmentsCard(at, envs) {
     : h("p", { class: "card-body card-note" }, "No environments yet. Each target makes one for every branch it matches, on that branch's first push."));
 }
 
-// targetsCard lists the targets main's /cobranch.yaml declares, their variables unexpanded.
-export function targetsCard(at, targets) {
+// targetsCard lists the targets main's /cobranch.yaml declares, their variables unexpanded: to a visitor, without
+// their clusters, and without how to change them.
+export function targetsCard(at, targets, visitor) {
   const row = (t) => h("tr", {}, h("td", { class: "environment-target" }, t.name), h("td", { class: "cell-mono" }, t.branches.join(", ")),
-    h("td", {}, clusterName(t)), h("td", { class: "cell-mono" }, t.namespace), h("td", { class: "cell-mono", title: t.url || null }, t.url || ""));
+    visitor ? null : h("td", {}, clusterName(t)), h("td", { class: "cell-mono" }, t.namespace), h("td", { class: "cell-mono", title: t.url || null }, t.url || ""));
   return h("section", { class: "card targets-card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Targets")),
-    h("table", { class: "table targets-table" }, h("thead", {}, h("tr", {}, ["Target", "Branches", "Cluster", "Namespace", "URL"].map((c) => h("th", {}, c)))),
+    h("table", { class: "table targets-table" + (visitor ? " targets-table-public" : "") }, h("thead", {}, h("tr", {}, ["Target", "Branches", visitor ? null : "Cluster", "Namespace", "URL"].filter(Boolean).map((c) => h("th", {}, c)))),
       h("tbody", {}, targets.map(row))),
     h("p", { class: "card-body card-note" }, h("span", {}, "Declared under ", h("code", {}, "delivery"), " in ", h("a", { href: at.blob("main", "cobranch.yaml"), "data-nav": "" },
-      h("code", {}, "/cobranch.yaml")), " on main. Change the file on main to add, rename or drop a target; a branch’s own targets count for nothing.")));
+      h("code", {}, "/cobranch.yaml")), " on main." + (visitor ? "" : " Change the file on main to add, rename or drop a target; a branch’s own targets count for nothing."))));
 }
 
 // emptyCentred is an Empty state, centred on the page: an icon in a sunken circle, a title and what would fill it.

@@ -56,7 +56,7 @@ const formats = { "text/markdown": "Markdown", "image/svg+xml": "SVG", "text/htm
 // artifacts stay theirs until they share them; someone who shared it; or its repository's or organization's readers.
 const audienceOf = (a) => a.audience === "organization" ? "everyone in the organization"
   : a.audience === "repository" ? "members of " + (a.repository ? a.repository.slug : "the repository")
-    : a.owner && a.owner.id === me.id ? "only you" : "shared with you";
+    : me && a.owner && a.owner.id === me.id ? "only you" : "shared with you";
 
 // branchSubject is a branch's conversation, as the pane shows it on the branch's pages and those of its commits,
 // files and runs (lib/pane.js): its chat, shared with everyone who reads the repository, agents included, to which a
@@ -306,7 +306,7 @@ export async function conversation(s, signal) {
   // finds its agent.
   const taskAt = (agent, number) => base + org + (agent ? "/agents/" + agent.id : "") + "/tasks/" + number;
   const messageView = (v, m) => {
-    const mine = m.author && m.author.id === me.id;
+    const mine = !!(me && m.author && m.author.id === me.id); // a signed-out visitor wrote nothing
     const agent = !!m.taskNumber || (m.author && agents.has(m.author.id));
     const target = chat + "/threads/" + v.t.id + "/messages/" + m.id;
     const content = m.deletedAt ? h("p", { class: "muted" }, "Deleted" + (m.deletedBy ? " by " + m.deletedBy.displayName : "") + ", " + whenExactly(m.deletedAt) + ".")
@@ -528,6 +528,8 @@ export async function conversation(s, signal) {
     composer = composerBox(placeholder, "New thread", { ask: s.ask && !s.asks, button: s.asks ? null : "Send" }, (text, picker, done) =>
       api("POST", chat + "/threads", { body: text.value, ...asking(picker) }).then((t) => { place(t); keepDown(true); }).finally(done));
   }
+  // A visitor reads the conversation and writes nothing: where the composer would be, the pane says who writes (s.note).
+  if (!composer && s.note) composer = h("div", { class: "app-pane-note" }, h("p", {}, icon("lock"), s.note));
   const el = h("div", { class: "app-pane-conversation" }, error, gone && threadViews.size ? goneBanner(s) : null, gone ? null : live, messages, composer);
   el.reveal = reveal;
   if (!gone) followChat(chat, page.data.updatesCursor, apply, live, signal);
