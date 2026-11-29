@@ -40,6 +40,11 @@ type Claimed struct {
 	// RemoteRefs is what its last listing found on its remote, by ref: what the last sync left there. Nil for a
 	// remote no sync has left anything on yet.
 	RemoteRefs map[string]string
+	// OrgSlug and RepoSlug name its repository in the Console's paths, which a GitHub mirror's description points to.
+	OrgSlug, RepoSlug string
+	// OrgDeleting is whether its organization is being deleted, with the repository: a GitHub mirror being deleted
+	// then archives its repository, rather than only let it go.
+	OrgDeleting bool
 }
 
 // Trigger is what made a mirror due its sync.
@@ -85,6 +90,13 @@ type Outcome struct {
 	// RemoteRefs is what the sync knows the remote to hold now, by ref, when that is news: nil keeps what the mirror
 	// has.
 	RemoteRefs map[string]string
+	// Protection is what the host's adapter found of the remote's protection, with the reason it is Broken; empty for
+	// a sync that didn't inspect it, which keeps the mirror's.
+	Protection       Protection
+	ProtectionReason string
+	// Removed is whether a mirror being deleted may go now, its remote let go: with Reason empty once the host's
+	// adapter undid its protection, and otherwise saying why the remote keeps it.
+	Removed bool
 }
 
 // Result is how a sync ended, as the mirror's history keeps it.
@@ -358,6 +370,9 @@ type SyncSettings struct {
 	// ReconcileInterval is how long a mirror in sync waits for its next check, a tenth more or less so that mirrors
 	// don't sync at once.
 	ReconcileInterval time.Duration
+	// ConsoleURL is where the Console serves, whose page of a repository its GitHub mirrors' descriptions and
+	// homepages point to; empty names the repository by its path alone.
+	ConsoleURL string
 }
 
 // Syncer syncs the mirrors that are due, one at a time: the mirror worker's domain.
@@ -388,8 +403,9 @@ func (s *Syncer) WithGitHub(apps GitHubApps, opener Opener, github GitHub) *Sync
 	return s
 }
 
-// Process syncs the mirror that has been due longest, and reports whether one was due. A sync that fails is the
-// mirror's own, recorded on it for whoever manages it; Process fails only when the database does.
+// Process syncs the mirror that has been due longest, or lets the remote of one being deleted go, and reports whether
+// one was due. A sync that fails is the mirror's own, recorded on it for whoever manages it; Process fails only when
+// the database does.
 func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	ctx, span := tracer.Start(ctx, "mirrors.Syncer.Process")
 	defer span.End()
@@ -407,7 +423,7 @@ func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	outcome := s.sync(syncCtx, claimed)
 	cancel()
 	outcome.StartedAt = startedAt
-	span.SetAttributes(attribute.Bool("cobranch.mirror.synced", outcome.Synced))
+	span.SetAttributes(attribute.Bool("cobranch.mirror.synced", outcome.Synced), attribute.Bool("cobranch.mirror.removed", outcome.Removed))
 	held, err := s.store.Finish(ctx, claimed, outcome)
 	if err != nil {
 		return true, fmt.Errorf("recording the sync of mirror %s: %w", claimed.ID, err)
@@ -418,8 +434,11 @@ func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	return true, nil
 }
 
-// sync syncs one claimed mirror and says how it ended.
+// sync syncs one claimed mirror, or lets the remote of one being deleted go, and says how it ended.
 func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
+	if c.State == StateDeleting {
+		return s.remove(ctx, c)
+	}
 	target, reason, err := s.target(ctx, c)
 	if err != nil {
 		return s.failed(ctx, c, false, err)
@@ -453,7 +472,11 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 			return o
 		}
 	}
-	return Outcome{Synced: true, Checked: true, Pushed: commands, Drift: drift, DueAt: s.nextCheck(), RemoteRefs: news(wanted, c)}
+	o := Outcome{Synced: true, Checked: true, Pushed: commands, Drift: drift, DueAt: s.nextCheck(), RemoteRefs: news(wanted, c)}
+	if inspects(c) {
+		o.Protection, o.ProtectionReason = s.protect(ctx, c, wanted)
+	}
+	return o
 }
 
 // news is refs when it isn't what c already knows its remote to hold, and nil when it is.
@@ -567,26 +590,28 @@ func (s *Syncer) failed(ctx context.Context, c Claimed, checked bool, err error)
 	return o
 }
 
-// Standing is where a mirror stands for whoever operates the installation: a waiting or paused one by its state, a
-// public one that waits for its repository's publication check as checking, any other active one by its sync.
+// Standing is where a mirror stands for whoever operates the installation: a waiting, paused or deleting one by its
+// state, a public one that waits for its repository's publication check as checking, any other active one by its sync.
 type Standing string
 
 // The standings of a mirror.
 const (
-	StandingInSync  Standing = "in_sync"
-	StandingPending Standing = "pending"
-	StandingSyncing Standing = "syncing"
-	StandingFailed  Standing = "failed"
-	StandingWaiting Standing = "waiting"
-	StandingPaused  Standing = "paused"
+	StandingInSync   Standing = "in_sync"
+	StandingPending  Standing = "pending"
+	StandingSyncing  Standing = "syncing"
+	StandingFailed   Standing = "failed"
+	StandingWaiting  Standing = "waiting"
+	StandingPaused   Standing = "paused"
+	StandingDeleting Standing = "deleting"
 	// StandingChecking is an active mirror on a public remote whose repository's newest publication check isn't clean,
 	// which it waits for.
 	StandingChecking Standing = "checking"
 )
 
-// Standings is the installation's mirrors, counted by where they stand, and how long the active one furthest behind
-// its repository has been: zero when none is behind.
+// Standings is the installation's mirrors, counted by where they stand and, but those being deleted, by their remotes'
+// protection, and how long the active one furthest behind its repository has been: zero when none is behind.
 type Standings struct {
-	MirrorCounts map[Standing]int64
-	Lag          time.Duration
+	MirrorCounts     map[Standing]int64
+	ProtectionCounts map[Protection]int64
+	Lag              time.Duration
 }

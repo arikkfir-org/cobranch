@@ -263,6 +263,14 @@ type AnnotationInput struct {
 	Link string `json:"link"`
 }
 
+// When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task.
+type ArchivePolicy struct {
+	// How long after its merge a branch merged at its head is archived, in seconds; 0 at once.
+	MergedAfterSeconds *int `json:"mergedAfterSeconds,omitempty"`
+	// How long after its last push, message in its conversation or review of its head any other branch is archived, in seconds.
+	InactiveAfterSeconds *int `json:"inactiveAfterSeconds,omitempty"`
+}
+
 // A page of a repository's archived branches.
 type ArchivedBranchPage struct {
 	Branches []*ArchivedBranch `json:"branches"`
@@ -4459,17 +4467,20 @@ const (
 	MirrorStateWaiting MirrorState = "WAITING"
 	MirrorStateActive  MirrorState = "ACTIVE"
 	MirrorStatePaused  MirrorState = "PAUSED"
+	// It syncs and changes no more, while Cobranch removes the protection it applied to its remote on GitHub, or archives the remote when the repository is deleted, before the mirror goes.
+	MirrorStateDeleting MirrorState = "DELETING"
 )
 
 var AllMirrorState = []MirrorState{
 	MirrorStateWaiting,
 	MirrorStateActive,
 	MirrorStatePaused,
+	MirrorStateDeleting,
 }
 
 func (e MirrorState) IsValid() bool {
 	switch e {
-	case MirrorStateWaiting, MirrorStateActive, MirrorStatePaused:
+	case MirrorStateWaiting, MirrorStateActive, MirrorStatePaused, MirrorStateDeleting:
 		return true
 	}
 	return false

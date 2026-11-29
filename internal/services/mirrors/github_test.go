@@ -330,6 +330,64 @@ func TestChangeMirrorOnGitHub(t *testing.T) {
 	}
 }
 
+// errorOf is the error of a call whose mirror a test doesn't look at.
+func errorOf(_ mirrors.Mirror, err error) error { return err }
+
+// TestDeleteMirrorOnGitHub deletes GitHub mirrors, which turn deleting for the worker to let their repositories go, and
+// syncs and changes no more.
+func TestDeleteMirrorOnGitHub(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		// state is the mirror's before act; wantState after, empty for a mirror gone.
+		state     mirrors.State
+		act       func(*fixture, mirrors.Mirror) error
+		wantErr   error
+		wantState mirrors.State
+	}{
+		{name: "deleting it turns it deleting", state: mirrors.StateActive, wantState: mirrors.StateDeleting,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return f.service.Delete(t.Context(), f.max, f.acme, f.website, m.ID, m.Version)
+			}},
+		{name: "a paused one too", state: mirrors.StatePaused, wantState: mirrors.StateDeleting,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return f.service.Delete(t.Context(), f.olivia, f.acme, f.website, m.ID, mirrors.AnyVersion)
+			}},
+		{name: "from a version it no longer is", state: mirrors.StateActive, wantErr: mirrors.ErrChanged, wantState: mirrors.StateActive,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return f.service.Delete(t.Context(), f.max, f.acme, f.website, m.ID, m.Version-1)
+			}},
+		{name: "deleting one being deleted does nothing more", state: mirrors.StateDeleting, wantState: mirrors.StateDeleting,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return f.service.Delete(t.Context(), f.max, f.acme, f.website, m.ID, m.Version-1)
+			}},
+		{name: "one being deleted changes no more", state: mirrors.StateDeleting, wantErr: mirrors.ErrDeleting, wantState: mirrors.StateDeleting,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return errorOf(f.service.Change(t.Context(), f.olivia, f.acme, f.website, m.ID, mirrors.AnyVersion, mirrors.Patch{State: ptr(mirrors.StatePaused)}))
+			}},
+		{name: "one being deleted syncs no more", state: mirrors.StateDeleting, wantErr: mirrors.ErrDeleting, wantState: mirrors.StateDeleting,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return errorOf(f.service.Sync(t.Context(), f.olivia, f.acme, f.website, m.ID, ""))
+			}},
+		{name: "a Reader may not delete it", state: mirrors.StateActive, wantErr: auth.ErrForbidden, wantState: mirrors.StateActive,
+			act: func(f *fixture, m mirrors.Mirror) error {
+				return f.service.Delete(t.Context(), f.gwen, f.acme, f.website, m.ID, m.Version)
+			}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			withGitHub(f)
+			site := mirrors.Mirror{ID: uuid.New(), OrgID: f.acme, RepoID: f.website, PrincipalID: uuid.New(), URL: "https://github.com/acme/site.git",
+				Host: mirrors.HostGitHub, Username: mirrors.GitHubUsername, Visibility: mirrors.VisibilityPrivate, OnDrift: mirrors.OnDriftRepair,
+				State: tt.state, Sync: mirrors.SyncInSync, GitHubInstallationID: gitHubInstallation, GitHubRepositoryID: gitHubRepository, Version: 2}
+			f.store.Add(site)
+			assertErr(t, tt.act(f, site), tt.wantErr)
+			if got, err := f.store.Get(t.Context(), site.ID); err != nil || got.State != tt.wantState {
+				t.Errorf("the mirror is %+v (%v), want it %s", got, err, tt.wantState)
+			}
+		})
+	}
+}
+
 func TestSyncerOnGitHub(t *testing.T) {
 	main := []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}
 	for _, tt := range []struct {
@@ -337,7 +395,8 @@ func TestSyncerOnGitHub(t *testing.T) {
 		before func(*mirrorstest.Store, *mirrorstest.GitHub)
 		want   mirrors.Outcome
 	}{
-		{name: "pushes with a token of the installation, leaving GitHub's refs", want: mirrors.Outcome{Synced: true, Checked: true}},
+		{name: "pushes with a token of the installation, leaving GitHub's refs", want: mirrors.Outcome{Synced: true, Checked: true,
+			Protection: mirrors.ProtectionEnforced}},
 		{name: "waits while the installation has no App", before: func(s *mirrorstest.Store, _ *mirrorstest.GitHub) { s.App = nil },
 			want: mirrors.Outcome{Reason: "The installation has no GitHub App to push with: its operator sets one in the Back-office."}},
 		{name: "waits while the App isn't installed on the repository", before: func(_ *mirrorstest.Store, g *mirrorstest.GitHub) {

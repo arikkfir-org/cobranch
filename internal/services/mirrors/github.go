@@ -118,6 +118,36 @@ type GitHub interface {
 	Repository(ctx context.Context, app GitHubApp, installationID int64, owner, name, login string) (GitHubRepository, error)
 	// Token mints a token of the installation that pushes to the one repository, and lives an hour at most.
 	Token(ctx context.Context, app GitHubApp, installationID, repositoryID int64) (string, error)
+	// Protect sets the repository, through the installation, as want says, writable by the App alone, and names what of
+	// its protection it found someone had removed or loosened, which it set back.
+	Protect(ctx context.Context, app GitHubApp, installationID, repositoryID int64, want GitHubProtection) (loosened []string, err error)
+	// Release has the repository, through the installation, let go of its deleted mirror as release says: its rulesets
+	// dropped, so that its owner may write there again, and archived when its own repository was deleted.
+	Release(ctx context.Context, app GitHubApp, installationID, repositoryID int64, release GitHubRelease) error
+}
+
+// GitHubProtection is what the GitHub adapter sets a mirror's repository to, besides the rulesets that let the App alone
+// write it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Read-only
+// and access"): the rest of what GitHub would let others do there turned off.
+type GitHubProtection struct {
+	// DefaultBranch is the branch GitHub shows first; empty leaves it, for a repository that holds no main.
+	DefaultBranch string
+	// Private makes the repository private; false leaves its visibility, which a public mirror's publication sets.
+	Private bool
+	// Description and Homepage say where the repository lives, and that changes go there.
+	Description, Homepage string
+}
+
+// GitHubRelease is what becomes of a GitHub mirror's repository once the mirror is deleted: GitHub drops the rulesets
+// that let the App alone write it, and the description and homepage of the mirror's, while the repository still says
+// them; what else Protect set, the default branch and the features and Actions off, stays for its owner to change.
+type GitHubRelease struct {
+	// Description and Homepage are what the mirror's protection had the repository say of where it lives.
+	Description, Homepage string
+	// Archived archives the repository, read-only to everyone, saying ArchivedDescription instead: the repository it
+	// mirrored was deleted, with its organization.
+	Archived            bool
+	ArchivedDescription string
 }
 
 // GitHubApps reads the installation's GitHub App: ErrNoGitHubApp while it has none.

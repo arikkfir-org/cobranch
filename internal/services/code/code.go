@@ -106,6 +106,10 @@ type Branch struct {
 	// ManualJobs are the jobs the /cobranch.yaml at its head declares with a manual trigger, which a member starts on
 	// it, by name.
 	ManualJobs []string
+	// ArchivePolicy is the repository's policy as it applies to it: when Cobranch archives it by itself, with both waits
+	// nil when the policy archives nothing. Nil when the policy doesn't apply: for the default branch, one main's
+	// /cobranch.yaml names under branches, and every branch while main's file doesn't parse.
+	ArchivePolicy *ArchivePolicy
 }
 
 // Merge is a merge of a branch into its base that a push made: the head it brought in, the base's tip it was made

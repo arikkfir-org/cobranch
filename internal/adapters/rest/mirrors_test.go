@@ -213,7 +213,23 @@ func TestMirrorsAPISync(t *testing.T) {
 				f.mirrorStore.Mirrors[0].State = mirrors.StatePaused
 			}},
 		{name: "sync one as a Reader", viewer: maxim, before: withMirror, method: "POST", path: fixed(originPath + "/syncs"), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "sync one being deleted", viewer: olivia, before: withDeletingMirror, method: "POST", path: fixed(originPath + "/syncs"), wantStatus: 409,
+			wantCode: "mirror.deleting"},
+		{name: "pause one being deleted", viewer: olivia, before: withDeletingMirror, method: "PATCH", path: fixed(originPath), body: `{"state":"paused"}`,
+			header: mergePatchAt(`*`), wantStatus: 409, wantCode: "mirror.deleting"},
+		{name: "read one being deleted", viewer: maxim, before: withDeletingMirror, method: "GET", path: fixed(originPath), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if got := decode[Mirror](t, body); got.State != MirrorStateDeleting {
+					t.Errorf("the mirror is %s, want deleting", got.State)
+				}
+			}},
 	})
+}
+
+// withDeletingMirror is withMirror, the mirror being deleted.
+func withDeletingMirror(f *orgFixture) {
+	withMirror(f)
+	f.mirrorStore.Mirrors[0].State = mirrors.StateDeleting
 }
 
 // withHistory is withMirror, with a repair and the failure before it in the mirror's history.

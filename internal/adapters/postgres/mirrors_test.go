@@ -734,6 +734,54 @@ func TestMirrorStoreStandings(t *testing.T) {
 	}
 }
 
+// TestMirrorStoreProtection claims a mirror with its repository's slugs, and keeps what a sync found of its remote's
+// protection until another sync inspects it again.
+func TestMirrorStoreProtection(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	f.add(t, "https://git.example.com/acme/other.git", true)
+	claimed := f.claim(t, m.ID)
+	if claimed.OrgSlug != f.acme.Slug || claimed.RepoSlug != f.website.Slug || claimed.Protection != mirrors.ProtectionUnverified {
+		t.Fatalf("Claim() = %+v, want %s/%s, unverified", claimed, f.acme.Slug, f.website.Slug)
+	}
+	const reason = "On GitHub, someone removed or loosened the ruleset on tags."
+	for i, step := range []struct {
+		name           string
+		outcome        mirrors.Outcome
+		wantProtection mirrors.Protection
+		wantReason     string
+	}{
+		{name: "an inspection that finds it whole", outcome: mirrors.Outcome{Synced: true, Checked: true, Protection: mirrors.ProtectionEnforced},
+			wantProtection: mirrors.ProtectionEnforced},
+		{name: "one that finds it loosened", outcome: mirrors.Outcome{Synced: true, Checked: true, Protection: mirrors.ProtectionBroken, ProtectionReason: reason},
+			wantProtection: mirrors.ProtectionBroken, wantReason: reason},
+		{name: "a sync that didn't inspect it", outcome: mirrors.Outcome{Synced: true, Checked: true}, wantProtection: mirrors.ProtectionBroken,
+			wantReason: reason},
+		{name: "a failed sync", outcome: mirrors.Outcome{Reason: "the remote timed out", DueAt: time.Now()}, wantProtection: mirrors.ProtectionBroken,
+			wantReason: reason},
+		{name: "the inspection after its repair", outcome: mirrors.Outcome{Synced: true, Checked: true, Protection: mirrors.ProtectionEnforced},
+			wantProtection: mirrors.ProtectionEnforced},
+	} {
+		if i > 0 {
+			claimed = f.claim(t, m.ID)
+		}
+		if held, err := f.store.Finish(ctx, claimed, step.outcome); err != nil || !held {
+			t.Fatalf("Finish() of %s = %v, %v", step.name, held, err)
+		}
+		got, err := f.store.Get(ctx, m.ID)
+		if err != nil || got.Protection != step.wantProtection || got.ProtectionReason != step.wantReason {
+			t.Errorf("after %s, the protection is %q (%q), %v, want %q (%q)", step.name, got.Protection, got.ProtectionReason, err, step.wantProtection, step.wantReason)
+		}
+		counts, err := f.store.Standings(ctx)
+		want := map[mirrors.Protection]int64{mirrors.ProtectionUnverified: 1, step.wantProtection: 1}
+		if err != nil || !maps.Equal(counts.ProtectionCounts, want) {
+			t.Errorf("after %s, Standings() counts protections %v, %v, want %v", step.name, counts.ProtectionCounts, err, want)
+		}
+	}
+}
+
 // TestMirrorStorePolicy checks that the store reads what the installation allows of mirrors from its settings, holds
 // a repository to the limit it is given, and claims no mirror while the installation forbids them.
 func TestMirrorStorePolicy(t *testing.T) {
@@ -814,6 +862,13 @@ func TestMirrorStorePublic(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.assertWaits(t, m.ID, "checked again")
+	if err := f.store.MarkDeleting(ctx, f.olivia, m.ID, mirrors.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	if deleting := f.claim(t, m.ID); deleting.State != mirrors.StateDeleting {
+		t.Errorf("Claim() of the mirror being deleted = %+v, want it claimed though its check isn't clean: letting its remote go publishes nothing",
+			deleting.Mirror)
+	}
 }
 
 // assertWaits fails t unless the mirror with id waits for its repository's publication check, as the API, the mirror
@@ -897,20 +952,26 @@ func TestMirrorStoreStartPublicationChecks(t *testing.T) {
 	tests := []struct {
 		name       string
 		visibility mirrors.Visibility
-		// before runs before the mirror is added, and with is the work its transaction runs after adding it.
+		// before runs before the mirror is added, with is the work its transaction runs after adding it, and finished
+		// finishes the check that work started.
 		before    func(t *testing.T, f *mirrorFixture)
-		with      func(ctx context.Context, f *mirrorFixture) error
+		with      func(ctx context.Context, f *mirrorFixture, id uuid.UUID) error
+		finished  bool
 		wantCount int64
 	}{
 		{name: "a repository never checked gets one", visibility: mirrors.VisibilityPublic, wantCount: 1},
 		{name: "a repository checked before the mirror was added gets one", visibility: mirrors.VisibilityPublic, wantCount: 1,
 			before: func(t *testing.T, f *mirrorFixture) { f.finishCheck(t) }},
-		{name: "a mirror added with its check gets none", visibility: mirrors.VisibilityPublic,
-			with: func(ctx context.Context, f *mirrorFixture) error {
+		{name: "a mirror added with its check gets none", visibility: mirrors.VisibilityPublic, finished: true,
+			with: func(ctx context.Context, f *mirrorFixture, _ uuid.UUID) error {
 				_, _, err := NewPublicationStore(f.pool).Create(ctx, f.olivia, f.websiteCheck())
 				return err
 			}},
 		{name: "a private mirror gets none", visibility: mirrors.VisibilityPrivate},
+		{name: "a mirror being deleted gets none", visibility: mirrors.VisibilityPublic,
+			with: func(ctx context.Context, f *mirrorFixture, id uuid.UUID) error {
+				return f.store.MarkDeleting(ctx, f.olivia, id, mirrors.AnyVersion)
+			}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -921,7 +982,7 @@ func TestMirrorStoreStartPublicationChecks(t *testing.T) {
 				tt.before(t, f)
 			}
 			f.addWith(t, tt.visibility, tt.with)
-			if tt.with != nil {
+			if tt.finished {
 				f.finishCheck(t)
 			}
 			if got, err := f.store.StartPublicationChecks(ctx); err != nil || got != tt.wantCount {
@@ -981,7 +1042,7 @@ func TestMirrorStoreStartPublicationChecksWaitsForAStart(t *testing.T) {
 }
 
 // addWith adds a mirror of website's with visibility and runs with, when given, in the transaction that adds it.
-func (f *mirrorFixture) addWith(t *testing.T, visibility mirrors.Visibility, with func(ctx context.Context, f *mirrorFixture) error) {
+func (f *mirrorFixture) addWith(t *testing.T, visibility mirrors.Visibility, with func(ctx context.Context, f *mirrorFixture, id uuid.UUID) error) {
 	t.Helper()
 	m := f.mirror("https://git.example.com/acme/public.git")
 	m.Visibility = visibility
@@ -989,7 +1050,7 @@ func (f *mirrorFixture) addWith(t *testing.T, visibility mirrors.Visibility, wit
 		if _, err := f.store.Create(ctx, f.olivia, m, true, mirrors.MaxPerRepository); err != nil || with == nil {
 			return err
 		}
-		return with(ctx, f)
+		return with(ctx, f, m.ID)
 	}); err != nil {
 		t.Fatal(err)
 	}

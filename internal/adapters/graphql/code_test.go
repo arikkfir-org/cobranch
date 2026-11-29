@@ -93,6 +93,19 @@ func broughtBy(id uuid.UUID, document func(*orgFixture) string) func(*orgFixture
 	}
 }
 
+// TestBranchArchivePolicyQuery checks that a branch says when the repository's policy archives it, and main doesn't.
+func TestBranchArchivePolicyQuery(t *testing.T) {
+	repo := func(fields string) func(*orgFixture) string {
+		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)
+	}
+	runOrgCases(t, []orgCase{
+		{name: "when the policy archives a branch", viewer: weekAfterMerging, document: repo(`branch(name: "feature") { archivePolicy { mergedAfterSeconds inactiveAfterSeconds } }`),
+			want: []string{`"branch":{"archivePolicy":{"mergedAfterSeconds":604800,"inactiveAfterSeconds":null}}`}},
+		{name: "main, which the policy never archives", viewer: weekAfterMerging, document: repo(`branch(name: "main") { archivePolicy { mergedAfterSeconds } }`),
+			want: []string{`"branch":{"archivePolicy":null}`}},
+	})
+}
+
 // TestPathQueries checks a path's history, what last changed a directory and each of its entries, a tree's paths and a
 // file's blame.
 func TestPathQueries(t *testing.T) {
@@ -323,6 +336,13 @@ func TestRestoreBranchMutation(t *testing.T) {
 		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), document: restore(one, ""),
 			wantCode: unavailable, wantReason: "git.unavailable"},
 	})
+}
+
+// weekAfterMerging is Olivia, with website's policy archiving a merged branch a week after its merge.
+func weekAfterMerging(f *orgFixture) *auth.Authentication {
+	week := int64(7 * 24 * 60 * 60)
+	f.codeStore.Policies = map[uuid.UUID]*code.ArchivePolicy{f.website.ID: {MergedAfterSeconds: &week}}
+	return &f.olivia
 }
 
 func TestDeleteArchivedBranchMutation(t *testing.T) {

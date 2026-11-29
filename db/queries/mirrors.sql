@@ -109,6 +109,21 @@ UPDATE principals SET display_name = @display_name WHERE id = @id AND kind = 'mi
 -- name: DeleteMirror :exec
 DELETE FROM mirrors WHERE id = $1;
 
+-- MarkMirrorDeleting turns a mirror deleting, as a person asks: it syncs no more, waits for nobody, and is due at once
+-- for the mirror worker, which has its host's adapter undo what it applied to the remote, then deletes it. A sync in
+-- flight keeps its lease, so the worker undoes what that sync applies too.
+-- name: MarkMirrorDeleting :exec
+UPDATE mirrors SET state = 'deleting', due_at = now(), due_trigger = 'change', attempts = 0, plan = NULL, plan_id = NULL,
+    confirmed_plan_id = NULL, sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
+    sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END,
+    updated_by = @actor_id::uuid, updated_at = now()
+WHERE id = @id AND state <> 'deleting';
+
+-- RemoveMirror deletes a mirror being deleted, if the worker still holds it under the lease it claimed, once its
+-- remote is let go; trigger delete_principal takes its principal and the grants it holds.
+-- name: RemoveMirror :execrows
+DELETE FROM mirrors WHERE id = @id AND lease_until = @lease_until AND state = 'deleting';
+
 -- DeleteMirrorGrants takes every role a mirror's principal holds on secrets: a mirror aimed elsewhere keeps no
 -- credential until someone who may grants it one again.
 -- name: DeleteMirrorGrants :execrows
@@ -123,23 +138,29 @@ UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'pus
     sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
 WHERE repo_id = @repo_id;
 
--- ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
--- answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
--- claiming are skipped, and so is every mirror while the installation forbids mirrors, and every public one whose
--- repository's newest publication check isn't clean: it publishes the repository.
+-- ClaimMirror claims the mirror that has been due longest and that no worker holds, an active one or one being
+-- deleted, for lease_seconds, and answers it with the generation its repository is at, which its sync will have
+-- carried, the slugs that name the repository in the Console's paths, and whether its organization is being deleted.
+-- Mirrors other workers are claiming are skipped, and so are active ones while the installation forbids mirrors or
+-- their organization is being deleted, and active public ones whose repository's newest publication check isn't clean:
+-- they publish the repository. One being deleted is claimed all the same, to let its remote go.
 -- name: ClaimMirror :one
 UPDATE mirrors SET lease_until = now() + make_interval(secs => @lease_seconds::float8), sync = 'syncing', sync_reason = NULL
 WHERE id = (
     SELECT m.id FROM mirrors m
-    WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
-        AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
-        AND (m.visibility = 'private' OR publication_check_clean(m.repo_id))
+    WHERE m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+        AND (m.state = 'deleting' OR (m.state = 'active' AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
+            AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.org_id AND o.deleting_at IS NOT NULL)
+            AND (m.visibility = 'private' OR publication_check_clean(m.repo_id))))
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
     created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared,
-    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs;
+    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs,
+    (SELECT o.slug FROM organizations o WHERE o.id = mirrors.org_id)::text AS org_slug,
+    (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug,
+    EXISTS (SELECT 1 FROM organizations o WHERE o.id = mirrors.org_id AND o.deleting_at IS NOT NULL) AS org_deleting;
 
 -- FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
 -- carried the generation it claimed is in sync, unless its repository moved on meanwhile, which makes it due at once;
@@ -147,25 +168,32 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 -- not at all without one, until someone changes it. One that found a remote whose history its first sync would
 -- overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
 -- with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
--- holds now.
+-- holds now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
+-- A sync of a mirror that turned deleting meanwhile leaves it deleting and due at once, so the worker undoes what the
+-- sync applied too; a mirror being deleted whose remote couldn't be let go is due again at due_at, as a failed sync is.
 -- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
-    state = CASE WHEN @waiting::bool THEN 'waiting' ELSE state END,
+    state = CASE WHEN @waiting::bool AND state <> 'deleting' THEN 'waiting' ELSE state END,
     plan = CASE WHEN @waiting::bool THEN sqlc.narg(plan)::jsonb ELSE NULL END,
     plan_id = CASE WHEN @waiting::bool THEN sqlc.narg(plan_id)::text ELSE NULL END,
     confirmed_plan_id = CASE WHEN @synced::bool OR @waiting::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN @synced::bool THEN @generation::bigint ELSE synced_generation END,
-    attempts = CASE WHEN @synced::bool OR @waiting::bool THEN 0 ELSE attempts + 1 END,
+    attempts = CASE WHEN state = 'deleting' AND NOT @claimed_deleting::bool THEN 0
+                    WHEN @synced::bool OR @waiting::bool THEN 0 ELSE attempts + 1 END,
     sync = CASE WHEN @waiting::bool THEN 'pending' WHEN NOT @synced::bool THEN 'failed'
                 WHEN wanted_generation > @generation::bigint THEN 'pending' ELSE 'in_sync' END,
     sync_reason = sqlc.narg(reason),
     synced_at = CASE WHEN @synced::bool THEN now() ELSE synced_at END,
     checked_at = CASE WHEN @checked::bool THEN now() ELSE checked_at END,
-    due_at = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
+    due_at = CASE WHEN state = 'deleting' AND NOT @claimed_deleting::bool THEN now()
+                  WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
                   ELSE sqlc.narg(due_at)::timestamptz END,
-    due_trigger = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN 'push'
+    due_trigger = CASE WHEN state = 'deleting' THEN due_trigger
+                       WHEN @synced::bool AND wanted_generation > @generation::bigint THEN 'push'
                        WHEN @synced::bool THEN 'reconcile' ELSE due_trigger END,
     remote_refs = coalesce(sqlc.narg(remote_refs)::jsonb, remote_refs),
+    protection = coalesce(sqlc.narg(protection)::text, protection),
+    protection_reason = CASE WHEN sqlc.narg(protection)::text IS NULL THEN protection_reason ELSE sqlc.narg(protection_reason)::text END,
     behind_since = CASE WHEN @synced::bool AND wanted_generation > @generation::bigint THEN now()
                         WHEN @synced::bool THEN NULL ELSE behind_since END
 WHERE id = @id AND lease_until = @lease_until;
@@ -207,17 +235,17 @@ WHERE mirror_id = @mirror_id
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (finished_at, id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))
 ORDER BY finished_at DESC, id DESC LIMIT @row_limit;
 
--- MirrorStandings counts every organization's mirrors by where they stand, a paused or waiting one by its state, a
--- public one whose repository's newest publication check isn't clean as checking, and any other active one by its
--- sync, with how long the one furthest behind its repository has been.
+-- MirrorStandings counts every organization's mirrors by where they stand, a paused, waiting or deleting one by its
+-- state, a public one whose repository's newest publication check isn't clean as checking, and any other active one
+-- by its sync, with how long the one furthest behind its repository has been.
 -- name: MirrorStandings :many
 SELECT (CASE WHEN state = 'active' AND visibility = 'public' AND NOT publication_check_clean(repo_id) THEN 'checking'
              WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
     coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
 FROM mirrors GROUP BY 1;
 
--- StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror
--- waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
+-- StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror,
+-- but one being deleted, waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
 -- was added. Adding a public mirror starts its check or joins the unfinished one, so only a mirror a server older than
 -- the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody. It locks each
 -- repository first, as LockCheckedRepository does, so a check someone starts meanwhile is made before or after it, never
@@ -231,9 +259,14 @@ WITH waiting AS (
         LEFT JOIN LATERAL (
             SELECT c.id, c.finished_at FROM publication_checks c WHERE c.repo_id = m.repo_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
         ) newest ON true
-        WHERE m.visibility = 'public' AND (newest.id IS NULL OR newest.finished_at < m.created_at))
+        WHERE m.visibility = 'public' AND m.state <> 'deleting' AND (newest.id IS NULL OR newest.finished_at < m.created_at))
     ORDER BY r.id FOR NO KEY UPDATE
 )
 INSERT INTO publication_checks (id, org_id, repo_id)
 SELECT uuidv7(), waiting.org_id, waiting.id FROM waiting
 ON CONFLICT DO NOTHING;
+
+-- MirrorProtections counts every organization's mirrors by their remotes' protection, but those being deleted, whose
+-- protection is going.
+-- name: MirrorProtections :many
+SELECT protection, count(*) AS mirror_count FROM mirrors WHERE state <> 'deleting' GROUP BY protection;

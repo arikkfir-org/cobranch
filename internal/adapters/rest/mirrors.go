@@ -76,6 +76,8 @@ func mirrorFail(err error, kind string) error {
 		return refuse(http.StatusConflict, "mirror.url_taken", "The repository already has a mirror on this remote.")
 	case errors.Is(err, mirrors.ErrPaused):
 		return refuse(http.StatusConflict, "mirror.paused", "The mirror is paused: resume it, and it syncs.")
+	case errors.Is(err, mirrors.ErrDeleting):
+		return refuse(http.StatusConflict, "mirror.deleting", "The mirror is being deleted: it syncs and changes no more.")
 	case errors.Is(err, mirrors.ErrUnconfirmed):
 		return refuse(http.StatusConflict, "mirror.plan_unconfirmed", "The mirror waits for its plan to be confirmed: read the plan and name its ID.")
 	case errors.Is(err, mirrors.ErrPlanChanged):

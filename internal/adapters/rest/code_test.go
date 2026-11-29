@@ -83,6 +83,26 @@ func history(want ...string) func(t *testing.T, f *orgFixture, body []byte) {
 	}
 }
 
+// TestBranchArchivePolicyAPI checks that a branch says when the repository's policy archives it, and main doesn't.
+func TestBranchArchivePolicyAPI(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a branch, with when the policy archives it", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches/feature"),
+			wantStatus: 200, before: weekAfterMerging, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				if want := `"archivePolicy":{"mergedAfterSeconds":604800}`; !strings.Contains(string(body), want) {
+					t.Errorf("branch = %s, want %s", body, want)
+				}
+			}},
+		{name: "the branches, main without the policy", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches"), wantStatus: 200,
+			before: weekAfterMerging, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				for _, b := range decode[struct{ Branches []Branch }](t, body).Branches {
+					if (b.ArchivePolicy == nil) != (b.Name == "main") {
+						t.Errorf("%s's archivePolicy = %+v", b.Name, b.ArchivePolicy)
+					}
+				}
+			}},
+	})
+}
+
 func TestBranchesAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "the branches, main first", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/branches"), wantStatus: 200,
@@ -439,6 +459,12 @@ func TestArchiveBranchAPI(t *testing.T) {
 		{name: "tasks at work, confirmed", viewer: olivia, method: "DELETE", path: fixed(feature + "?cancelTasks=true"), header: at(shaOf("d")),
 			before: fixingFeature, wantStatus: 204, check: archived("feature", shaOf("d"), false)},
 	})
+}
+
+// weekAfterMerging gives website the policy that archives a merged branch a week after its merge.
+func weekAfterMerging(f *orgFixture) {
+	week := int64(7 * 24 * 60 * 60)
+	f.codeStore.Policies = map[uuid.UUID]*code.ArchivePolicy{f.website.ID: {MergedAfterSeconds: &week}}
 }
 
 // fixingFeature has the agent Builder at work on website's feature, as task 12, Fix the login.
