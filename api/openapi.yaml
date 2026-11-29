@@ -5943,7 +5943,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}:
     get:
       operationId: getArchivedBranch
-      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+      summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5970,6 +5970,41 @@ paths:
         "401":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteArchivedBranch
+      summary: >-
+        Deletes the archived branch for good for the viewer: its record goes, its conversation, its issue link and the
+        Viewed marks on it, and nothing brings it back. Event branch.deleted keeps its name, its head, who deleted it
+        and when, which the organization's activity shows. What hangs from its commits stays with them, its reviews,
+        annotations and runs, and so do its deliveries and its agents' tasks, which name no branch any more; its commits
+        are still served by their SHAs, since Cobranch prunes nothing yet, and the audit log keeps a record of what was
+        deleted. Takes repo.manage, and answers 404 for an ID no archived branch of the repository has, a live branch's
+        included. It names the archived branch the viewer saw in If-Match, which refuses with 412 one archived at
+        another head since; without it, the answer is 428. A branch an agent task still works on answers 409
+        branch.at_work, naming the tasks, until they end. One archived branch at a time: no policy, push or other route
+        deletes one.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+        - $ref: "#/components/parameters/ifMatchArchivedBranch"
+      responses:
+        "204":
+          description: Deleted for good.
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -8994,6 +9029,12 @@ components:
       description: The head the viewer saw, quoted, such as "4b825dc642cb6eb9a060e54bf8d69288fbee4904", or the ETag a read of the branch answered, which starts with it, which refuses with 412 a branch that moved from it; * archives the branch wherever it is, at its new head when it moves meanwhile, and answers 412 only once it kept moving.
       schema:
         type: string
+    ifMatchArchivedBranch:
+      name: If-Match
+      in: header
+      description: The ETag a read of the archived branch answered, which starts with the head it was archived at, or that head alone, quoted, which refuses with 412 a branch archived at another head since; * deletes it at whatever head it has.
+      schema:
+        type: string
     ifMatchViewed:
       name: If-Match
       in: header
@@ -9744,8 +9785,9 @@ components:
       description: >-
         One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
-        its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or
-        began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
+        its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a
+        delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A
+        push that restored an archived branch names it.
       required: [id, at, kind, actor, repository]
       properties:
         id:
@@ -9756,8 +9798,8 @@ components:
           format: date-time
         kind:
           type: string
-          enum: [pushed, merged, reviewed, delivered, created, mirror_drifted, mirror_failed]
-          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityMirrorDrifted, ActivityMirrorFailed]
+          enum: [pushed, merged, reviewed, delivered, created, branch_deleted, mirror_drifted, mirror_failed]
+          x-enum-varnames: [ActivityPushed, ActivityMerged, ActivityReviewed, ActivityDelivered, ActivityCreated, ActivityBranchDeleted, ActivityMirrorDrifted, ActivityMirrorFailed]
         actor:
           $ref: "#/components/schemas/Actor"
         repository:
@@ -9782,12 +9824,12 @@ components:
           description: The archived branch a push brought back to life, as the branch its ref names; left out for a push that restored none.
         sha:
           type: string
-          description: The commit a review is of, or a delivery delivered; none for a teardown.
+          description: The commit a review is of, a delivery delivered, or an archived branch deleted for good was at; none for a teardown.
         reviewState:
           $ref: "#/components/schemas/ReviewState"
         branch:
           type: string
-          description: The live branch whose head a review is of, if any.
+          description: The live branch whose head a review is of, if any, or the name an archived branch deleted for good had.
         delivery:
           $ref: "#/components/schemas/ActivityDelivery"
         mirror:

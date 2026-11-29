@@ -39,6 +39,10 @@ type Store interface {
 	ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter ArchivedFilter, before ArchivedCursor, limit int) ([]ArchivedBranch, error)
 	// ArchivedBranchCount counts the repository's archived branches.
 	ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (int, error)
+	// DeleteArchivedBranch deletes one of the repository's archived branches for good for actor, at head, or at
+	// whatever head it has for "", and records event branch.deleted: repos.ErrNotFound when no archived branch has
+	// the ID, ErrBranchMoved when it isn't at head, and a *TasksAtWorkError while agent tasks on it haven't ended.
+	DeleteArchivedBranch(ctx context.Context, actor, repoID, id uuid.UUID, head string) error
 	// FirstParents lists at most limit of the repository's commits, from sha along each one's first parent, nearest
 	// first, only those whose message holds grep, ignoring case, when it is set: none when the repository recorded no
 	// commit sha.

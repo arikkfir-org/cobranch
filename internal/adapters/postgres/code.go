@@ -186,6 +186,38 @@ func (s *CodeStore) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (
 	return int(archivedCount), nil
 }
 
+// DeleteArchivedBranch deletes one of the repository's archived branches for good for actor, at head, or at whatever
+// head it has for "", with what hangs from its row (DeleteArchivedBranch's query names it), and records event
+// branch.deleted with the name, head and merge it had (code.Store). The row stays locked from the moment it is read,
+// so no restoring, thread or task on it slips in between the checks and the deletion.
+func (s *CodeStore) DeleteArchivedBranch(ctx context.Context, actor, repoID, id uuid.UUID, head string) error {
+	return s.db.Of(Repositories, repoID).Transact(ctx, "deleting the archived branch", actor, func(ctx context.Context, q *queries.Queries) error {
+		b, err := q.ArchivedBranchForUpdate(ctx, repoID, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return repos.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("locking archived branch %s: %w", id, err)
+		}
+		if head != "" && head != b.Head {
+			return code.ErrBranchMoved
+		}
+		atWork, err := q.BranchTasksAtWork(ctx, &id)
+		if err != nil {
+			return fmt.Errorf("listing the tasks at work on archived branch %s: %w", id, err)
+		}
+		if len(atWork) > 0 {
+			return &code.TasksAtWorkError{Branch: b.Name, Numbers: atWork}
+		}
+		if _, err := q.DeleteArchivedBranch(ctx, id); err != nil {
+			return fmt.Errorf("deleting archived branch %s: %w", id, err)
+		}
+		return orgEvent(ctx, q, &b.OrgID, actor, "branch.deleted", repoID, map[string]any{
+			"branch": b.Name, "branchID": id, "head": b.Head, "merged": b.Merged,
+		})
+	})
+}
+
 // archivedBranchFrom is an archived branch as its row has it, without its head commit.
 func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 	b := code.ArchivedBranch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, Cause: git.ArchiveCause(derefString(r.ArchiveCause)),

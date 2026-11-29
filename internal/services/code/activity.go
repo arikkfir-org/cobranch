@@ -35,6 +35,8 @@ const (
 	ActivityDelivered ActivityKind = "delivered"
 	// ActivityCreated is the repository's creation.
 	ActivityCreated ActivityKind = "created"
+	// ActivityBranchDeleted is an archived branch deleted for good, by whoever deleted it: the name and head it had.
+	ActivityBranchDeleted ActivityKind = "branch_deleted"
 	// ActivityMirrorDrifted is a mirror of the repository finding refs on its remote that someone else wrote, which
 	// it put back, waits to or failed to, by the mirror.
 	ActivityMirrorDrifted ActivityKind = "mirror_drifted"
@@ -74,8 +76,8 @@ type ActivityMirror struct {
 // (Refs) and the commits it brought (Commits), and a merge the branches whose heads it brought into the default branch
 // (Merged), and one Cobranch recorded to restore an archived branch names that branch (RestoredBranchID); a review
 // names its commit (SHA), its verdict (Review) and the live branch whose head it is, if any
-// (Branch); a delivery names its commit (SHA, none for a teardown) and itself (Delivery); a mirror's drift or failure
-// names its mirror (Mirror).
+// (Branch); an archived branch deleted for good the name it had (Branch) and its head (SHA); a delivery names its
+// commit (SHA, none for a teardown) and itself (Delivery); a mirror's drift or failure names its mirror (Mirror).
 type Activity struct {
 	ID          uuid.UUID
 	At          time.Time
@@ -113,8 +115,8 @@ type ActivityPage struct {
 const MaxActivityPage = 100
 
 // Activity lists a page of what happened in the organization's repositories that v reads, newest first, from before
-// (the zero cursor for the newest): pushes, merges, reviews, deliveries that ended, repositories created and mirrors
-// that drifted or began to fail.
+// (the zero cursor for the newest): pushes, merges, reviews, archived branches deleted for good, deliveries that
+// ended, repositories created and mirrors that drifted or began to fail.
 // It takes org.read, and answers orgs.ErrNotFound without it; limit 0 asks for DefaultPageSize. The organization's
 // Activity page shows it.
 func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, before ActivityCursor, limit int) (ActivityPage, error) {

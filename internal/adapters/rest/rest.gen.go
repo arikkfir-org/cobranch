@@ -103,6 +103,7 @@ func (e AIReviewState) Valid() bool {
 
 // Defines values for ActivityKind.
 const (
+	ActivityBranchDeleted ActivityKind = "branch_deleted"
 	ActivityCreated       ActivityKind = "created"
 	ActivityDelivered     ActivityKind = "delivered"
 	ActivityMerged        ActivityKind = "merged"
@@ -115,6 +116,8 @@ const (
 // Valid indicates whether the value is a known member of the ActivityKind enum.
 func (e ActivityKind) Valid() bool {
 	switch e {
+	case ActivityBranchDeleted:
+		return true
 	case ActivityCreated:
 		return true
 	case ActivityDelivered:
@@ -1721,13 +1724,13 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
 }
 
-// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
+// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
 type Activity struct {
 	// Actor Who did something, by its principal; a principal deleted since keeps only its ID.
 	Actor Actor     `json:"actor"`
 	At    time.Time `json:"at"`
 
-	// Branch The live branch whose head a review is of, if any.
+	// Branch The live branch whose head a review is of, if any, or the name an archived branch deleted for good had.
 	Branch *string `json:"branch,omitempty"`
 
 	// Commits How many commits a push brought.
@@ -1756,7 +1759,7 @@ type Activity struct {
 	// ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 	ReviewState *ReviewState `json:"reviewState,omitempty"`
 
-	// Sha The commit a review is of, or a delivery delivered; none for a teardown.
+	// Sha The commit a review is of, a delivery delivered, or an archived branch deleted for good was at; none for a teardown.
 	Sha *string `json:"sha,omitempty"`
 }
 
@@ -4786,6 +4789,9 @@ type IfMatchAgent = string
 // IfMatchAnnotation defines model for ifMatchAnnotation.
 type IfMatchAnnotation = string
 
+// IfMatchArchivedBranch defines model for ifMatchArchivedBranch.
+type IfMatchArchivedBranch = string
+
 // IfMatchArtifact defines model for ifMatchArtifact.
 type IfMatchArtifact = string
 
@@ -5514,6 +5520,12 @@ type ListArchivedBranchesParams struct {
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// DeleteArchivedBranchParams defines parameters for DeleteArchivedBranch.
+type DeleteArchivedBranchParams struct {
+	// IfMatch The ETag a read of the archived branch answered, which starts with the head it was archived at, or that head alone, quoted, which refuses with 412 a branch archived at another head since; * deletes it at whatever head it has.
+	IfMatch *IfMatchArchivedBranch `json:"If-Match,omitempty"`
 }
 
 // GetArchivedBranchParams defines parameters for GetArchivedBranch.
@@ -6805,7 +6817,10 @@ type ServerInterface interface {
 	// ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches)
 	ListArchivedBranches(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArchivedBranchesParams)
-	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+	// DeleteArchivedBranch Deletes the archived branch for good for the viewer: its record goes, its conversation, its issue link and the Viewed marks on it, and nothing brings it back. Event branch.deleted keeps its name, its head, who deleted it and when, which the organization's activity shows. What hangs from its commits stays with them, its reviews, annotations and runs, and so do its deliveries and its agents' tasks, which name no branch any more; its commits are still served by their SHAs, since Cobranch prunes nothing yet, and the audit log keeps a record of what was deleted. Takes repo.manage, and answers 404 for an ID no archived branch of the repository has, a live branch's included. It names the archived branch the viewer saw in If-Match, which refuses with 412 one archived at another head since; without it, the answer is 428. A branch an agent task still works on answers 409 branch.at_work, naming the tasks, until they end. One archived branch at a time: no policy, push or other route deletes one.
+	// (DELETE /orgs/{org}/repos/{repo}/archived-branches/{id})
+	DeleteArchivedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params DeleteArchivedBranchParams)
+	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id})
 	GetArchivedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchParams)
 	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
@@ -13433,6 +13448,74 @@ func (siw *ServerInterfaceWrapper) ListArchivedBranches(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListArchivedBranches(w, r, org, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteArchivedBranch operation middleware
+func (siw *ServerInterfaceWrapper) DeleteArchivedBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteArchivedBranchParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchArchivedBranch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteArchivedBranch(w, r, org, repo, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21385,6 +21468,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/branches/{branch}/review", wrapper.RequestReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/deleted-branches/{branch}", wrapper.GetDeletedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches", wrapper.ListArchivedBranches)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}", wrapper.DeleteArchivedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}", wrapper.GetArchivedBranch)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/restore", wrapper.RestoreBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff", wrapper.GetArchivedBranchDiff)
@@ -34431,6 +34515,128 @@ type ListArchivedBranchesdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListArchivedBranchesdefaultApplicationProblemPlusJSONResponse) VisitListArchivedBranchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranchRequestObject struct {
+	Org    Org              `json:"org"`
+	Repo   Repo             `json:"repo"`
+	Id     ArchivedBranchID `json:"id"`
+	Params DeleteArchivedBranchParams
+}
+
+type DeleteArchivedBranchResponseObject interface {
+	VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error
+}
+
+type DeleteArchivedBranch204Response struct {
+}
+
+func (response DeleteArchivedBranch204Response) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteArchivedBranch401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteArchivedBranch401ApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranch403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedBranch403ApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranch404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedBranch404ApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranch409ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedBranch409ApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranch412ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedBranch412ApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranch428ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteArchivedBranch428ApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteArchivedBranchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteArchivedBranchdefaultApplicationProblemPlusJSONResponse) VisitDeleteArchivedBranchResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -48161,7 +48367,10 @@ type StrictServerInterface interface {
 	// ListArchivedBranches A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches)
 	ListArchivedBranches(ctx context.Context, request ListArchivedBranchesRequestObject) (ListArchivedBranchesResponseObject, error)
-	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+	// DeleteArchivedBranch Deletes the archived branch for good for the viewer: its record goes, its conversation, its issue link and the Viewed marks on it, and nothing brings it back. Event branch.deleted keeps its name, its head, who deleted it and when, which the organization's activity shows. What hangs from its commits stays with them, its reviews, annotations and runs, and so do its deliveries and its agents' tasks, which name no branch any more; its commits are still served by their SHAs, since Cobranch prunes nothing yet, and the audit log keeps a record of what was deleted. Takes repo.manage, and answers 404 for an ID no archived branch of the repository has, a live branch's included. It names the archived branch the viewer saw in If-Match, which refuses with 412 one archived at another head since; without it, the answer is 428. A branch an agent task still works on answers 409 branch.at_work, naming the tasks, until they end. One archived branch at a time: no policy, push or other route deletes one.
+	// (DELETE /orgs/{org}/repos/{repo}/archived-branches/{id})
+	DeleteArchivedBranch(ctx context.Context, request DeleteArchivedBranchRequestObject) (DeleteArchivedBranchResponseObject, error)
+	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id})
 	GetArchivedBranch(ctx context.Context, request GetArchivedBranchRequestObject) (GetArchivedBranchResponseObject, error)
 	// ListArchivedChatThreads A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it answers every change the page may lack.
@@ -52215,6 +52424,35 @@ func (sh *strictHandler) ListArchivedBranches(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListArchivedBranchesResponseObject); ok {
 		if err := validResponse.VisitListArchivedBranchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteArchivedBranch operation middleware
+func (sh *strictHandler) DeleteArchivedBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params DeleteArchivedBranchParams) {
+	var request DeleteArchivedBranchRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteArchivedBranch(ctx, request.(DeleteArchivedBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteArchivedBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteArchivedBranchResponseObject); ok {
+		if err := validResponse.VisitDeleteArchivedBranchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

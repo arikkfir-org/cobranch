@@ -76,6 +76,35 @@ func (q *Queries) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (in
 	return count, err
 }
 
+const archivedBranchForUpdate = `-- name: ArchivedBranchForUpdate :one
+SELECT b.org_id, b.name, b.head, (b.merged_head IS NOT DISTINCT FROM b.head)::boolean AS merged
+FROM branches b
+WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL
+FOR UPDATE
+`
+
+type ArchivedBranchForUpdateRow struct {
+	OrgID  uuid.UUID
+	Name   string
+	Head   string
+	Merged bool
+}
+
+// ArchivedBranchForUpdate locks one of the repository's archived branches by its ID until the transaction ends, so
+// that nothing restores it, or opens a thread or a task on it, meanwhile, and answers its organization, its name, its
+// head and whether it merged at its head.
+func (q *Queries) ArchivedBranchForUpdate(ctx context.Context, repoID uuid.UUID, iD uuid.UUID) (ArchivedBranchForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, archivedBranchForUpdate, repoID, iD)
+	var i ArchivedBranchForUpdateRow
+	err := row.Scan(
+		&i.OrgID,
+		&i.Name,
+		&i.Head,
+		&i.Merged,
+	)
+	return i, err
+}
+
 const archivedBranchNamed = `-- name: ArchivedBranchNamed :one
 SELECT b.id, b.name, b.head, b.created_at, b.archived_at, b.archived_by, d.display_name AS archived_by_name,
     b.archive_cause, b.archived_base, b.ahead,
@@ -236,6 +265,31 @@ func (q *Queries) ArchivedBranches(ctx context.Context, arg ArchivedBranchesPara
 	return items, nil
 }
 
+const branchTasksAtWork = `-- name: BranchTasksAtWork :many
+SELECT t.number FROM agent_tasks t WHERE t.branch_id = $1 AND t.ended_at IS NULL ORDER BY t.number
+`
+
+// BranchTasksAtWork lists the numbers of a branch's agent tasks that haven't ended, lowest first.
+func (q *Queries) BranchTasksAtWork(ctx context.Context, branchID *uuid.UUID) ([]int64, error) {
+	rows, err := q.db.Query(ctx, branchTasksAtWork, branchID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var number int64
+		if err := rows.Scan(&number); err != nil {
+			return nil, err
+		}
+		items = append(items, number)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const commitsAt = `-- name: CommitsAt :many
 SELECT c.repo_id, c.sha, c.org_id, c.tree, c.parents, c.message, c.author_id, c.author_name, c.author_email, c.authored_at, c.author_zone, c.committer_id, c.committer_name, c.committer_email, c.committed_at, c.committer_zone, c.signature, c.first_push_id, c.first_branch_id, a.display_name AS author_display_name, m.display_name AS committer_display_name,
     fb.name AS first_branch_name, fb.archived_at AS first_branch_archived_at
@@ -318,6 +372,21 @@ func (q *Queries) CountFirstParents(ctx context.Context, messageQuery string, re
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const deleteArchivedBranch = `-- name: DeleteArchivedBranch :execrows
+DELETE FROM branches WHERE id = $1 AND archived_at IS NOT NULL
+`
+
+// DeleteArchivedBranch deletes an archived branch's row for good, and with it what hangs from it: its chat's threads
+// and messages, its issue link and the Viewed marks on it. Its tasks stay, naming no branch, and so do the commits it
+// brought, naming none.
+func (q *Queries) DeleteArchivedBranch(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteArchivedBranch, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const firstParents = `-- name: FirstParents :many

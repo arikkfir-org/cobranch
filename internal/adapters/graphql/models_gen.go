@@ -62,7 +62,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 }
 
-// One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
+// One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
 type Activity struct {
 	ID    string       `json:"id"`
 	At    time.Time    `json:"at"`
@@ -78,10 +78,10 @@ type Activity struct {
 	MergedHeads []*MergedHead `json:"mergedHeads,omitempty"`
 	// The archived branch a push brought back to life, as the branch its ref names; null for a push that restored none.
 	RestoredBranchID *string `json:"restoredBranchID,omitempty"`
-	// The commit a review is of, or a delivery delivered; none for a teardown.
+	// The commit a review is of, a delivery delivered, or an archived branch deleted for good was at; none for a teardown.
 	Sha         *string      `json:"sha,omitempty"`
 	ReviewState *ReviewState `json:"reviewState,omitempty"`
-	// The live branch whose head a review is of, if any.
+	// The live branch whose head a review is of, if any, or the name an archived branch deleted for good had.
 	Branch   *string           `json:"branch,omitempty"`
 	Delivery *ActivityDelivery `json:"delivery,omitempty"`
 	Mirror   *ActivityMirror   `json:"mirror,omitempty"`
@@ -2480,6 +2480,8 @@ const (
 	ActivityKindDelivered ActivityKind = "DELIVERED"
 	// The repository's creation.
 	ActivityKindCreated ActivityKind = "CREATED"
+	// An archived branch deleted for good: the name and head it had.
+	ActivityKindBranchDeleted ActivityKind = "BRANCH_DELETED"
 	// A mirror of the repository finding refs on its remote that someone else wrote.
 	ActivityKindMirrorDrifted ActivityKind = "MIRROR_DRIFTED"
 	// A mirror of the repository beginning to fail: once, not for each retry.
@@ -2492,13 +2494,14 @@ var AllActivityKind = []ActivityKind{
 	ActivityKindReviewed,
 	ActivityKindDelivered,
 	ActivityKindCreated,
+	ActivityKindBranchDeleted,
 	ActivityKindMirrorDrifted,
 	ActivityKindMirrorFailed,
 }
 
 func (e ActivityKind) IsValid() bool {
 	switch e {
-	case ActivityKindPushed, ActivityKindMerged, ActivityKindReviewed, ActivityKindDelivered, ActivityKindCreated, ActivityKindMirrorDrifted, ActivityKindMirrorFailed:
+	case ActivityKindPushed, ActivityKindMerged, ActivityKindReviewed, ActivityKindDelivered, ActivityKindCreated, ActivityKindBranchDeleted, ActivityKindMirrorDrifted, ActivityKindMirrorFailed:
 		return true
 	}
 	return false

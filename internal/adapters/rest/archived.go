@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -195,14 +196,55 @@ func (a api) GetArchivedBranch(ctx context.Context, req GetArchivedBranchRequest
 			issue := branchIssue(*branchView.link)
 			out.Issue = &issue
 		}
-		return listAnswer("archived branch", out, req.Params.IfNoneMatch,
-			func(etag string) GetArchivedBranchResponseObject {
-				return GetArchivedBranch200JSONResponse{Body: out, Headers: GetArchivedBranch200ResponseHeaders{ETag: etag}}
-			},
-			func(etag string) GetArchivedBranchResponseObject {
-				return GetArchivedBranch304Response{Headers: GetArchivedBranch304ResponseHeaders{ETag: etag}}
-			})
+		digest, err := bodyTag("archived branch", out, nil)
+		if err != nil {
+			return nil, false, err
+		}
+		// Its head leads, as a live branch's ETag's does, so the tag names the branch a deletion for good expects.
+		etag := `"` + branchView.branch.Head + "-" + strings.Trim(digest, `"`) + `"`
+		if matches(req.Params.IfNoneMatch, etag) {
+			return GetArchivedBranch304Response{Headers: GetArchivedBranch304ResponseHeaders{ETag: etag}}, true, nil
+		}
+		return GetArchivedBranch200JSONResponse{Body: out, Headers: GetArchivedBranch200ResponseHeaders{ETag: etag}}, false, nil
 	})
+}
+
+// DeleteArchivedBranch deletes one of the repository's archived branches for good for the viewer, at the head If-Match
+// names.
+func (a api) DeleteArchivedBranch(ctx context.Context, req DeleteArchivedBranchRequestObject) (DeleteArchivedBranchResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Params.IfMatch == nil || strings.TrimSpace(*req.Params.IfMatch) == "" {
+		return nil, refuse(http.StatusPreconditionRequired, "precondition.required",
+			"Name the archived branch you saw in If-Match, by its ETag or its head, quoted, or * to delete it whatever its head.")
+	}
+	head, err := taggedHead(*req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.code.DeleteArchivedBranch(ctx, v, repo.ID, req.Id, head); err != nil {
+		return nil, deleteArchivedFail(err)
+	}
+	return DeleteArchivedBranch204Response{}, nil
+}
+
+// deleteArchivedFail is fail for deletions for good: 412 for an archived branch at another head than If-Match named,
+// and 409 for one agent tasks still work on.
+func deleteArchivedFail(err error) error {
+	var atWork *code.TasksAtWorkError
+	switch {
+	case errors.Is(err, code.ErrBranchMoved):
+		return refuse(http.StatusPreconditionFailed, "precondition.failed", "The archived branch is at another head than you saw: read it again.")
+	case errors.As(err, &atWork):
+		return refuse(http.StatusConflict, code.DeleteAtWork, atWork.Error())
+	}
+	return fail(err, "branch")
 }
 
 // ListArchivedBranches lists a page of the repository's archived branches that the query keeps, and links the next;

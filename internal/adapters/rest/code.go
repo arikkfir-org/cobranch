@@ -55,6 +55,7 @@ type Code interface {
 	UpdateViewed(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch, tag string, changes []code.ViewedChange) ([]code.ViewedFile, error)
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
+	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
 	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
 	FollowArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (<-chan code.ArchivedBranch, error)
@@ -346,7 +347,13 @@ func headIfMatch(header *IfMatchBranch) (string, error) {
 		return "", refuse(http.StatusPreconditionRequired, "precondition.required",
 			"Name the head you saw in If-Match to archive the branch, quoted, or * to archive it wherever it is.")
 	}
-	tag := strings.TrimSpace(*header)
+	return taggedHead(*header)
+}
+
+// taggedHead is the head an If-Match tag names, alone or as the start of a branch's ETag, live or archived: "" for *;
+// a refusal with 412 for a tag that names no commit, a weak one included, since If-Match compares strongly.
+func taggedHead(header string) (string, error) {
+	tag := strings.TrimSpace(header)
 	if tag == "*" {
 		return "", nil
 	}
