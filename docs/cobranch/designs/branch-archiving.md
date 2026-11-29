@@ -255,7 +255,7 @@ Restore dialog, and Delete for good's danger card and dialog are new there.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
 - **Figma first:** the switch, the archived row, the banner, the archive and restore icons, the Restore dialog with a
-  name a live branch holds, and the empty and no-match states are added to the design system before any page changes.
+  name a live branch holds, Delete for good's danger card and dialog, and the empty and no-match states are added to the design system before any page changes.
 
 ## Finding archived work
 
