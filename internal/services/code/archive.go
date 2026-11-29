@@ -218,7 +218,7 @@ func (s *Service) refuseTasksAtWork(ctx context.Context, b Branch, by uuid.UUID)
 		named[i] = fmt.Sprintf("#%d %s (%s)", t.Number, t.Title, t.Agent)
 	}
 	return &ArchiveError{Code: ArchiveTasksAtWork, Tasks: tasks,
-		Message: fmt.Sprintf("%s at work on %s: %s. Archiving it cancels them: confirm to go ahead.", taskCount(len(tasks)), b.Name, strings.Join(named, ", "))}
+		Message: fmt.Sprintf("%s at work on %s: %s. Archiving it cancels %s: confirm to go ahead.", taskCount(len(tasks)), b.Name, strings.Join(named, ", "), taskPronoun(len(tasks)))}
 }
 
 // taskCount is n tasks, in words.
@@ -227,6 +227,14 @@ func taskCount(n int) string {
 		return "A task is"
 	}
 	return fmt.Sprintf("%d tasks are", n)
+}
+
+// taskPronoun is what n tasks are called once named: it, or them.
+func taskPronoun(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
 }
 
 // archiveRequest is the archiving the Git server records of b, as it stands, at head: refused when b is the default

@@ -120,13 +120,18 @@ func TestArchiveBranchNamesTasksAtWork(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		// private makes Write the docs private to the assigner it names, Dana or another.
-		private   func(f *mergeFixture) *uuid.UUID
+		private func(f *mergeFixture) *uuid.UUID
+		// alone leaves Fix the login the only task at work.
+		alone     bool
 		want      string
 		wantTasks []code.TaskAtWork
 	}{
 		{name: "tasks anyone sees",
 			want:      "2 tasks are at work on feature/x: #12 Fix the login (Builder), #14 Write the docs (Scribe). Archiving it cancels them: confirm to go ahead.",
 			wantTasks: []code.TaskAtWork{{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}, writing}},
+		{name: "one task", alone: true,
+			want:      "A task is at work on feature/x: #12 Fix the login (Builder). Archiving it cancels it: confirm to go ahead.",
+			wantTasks: []code.TaskAtWork{{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}}},
 		{name: "a private task of the archiver's", private: func(f *mergeFixture) *uuid.UUID { return &f.dana.ID },
 			want: "2 tasks are at work on feature/x: #12 Fix the login (Builder), #14 Write the docs (Scribe). Archiving it cancels them: confirm to go ahead."},
 		{name: "a private task of another's", private: func(*mergeFixture) *uuid.UUID { other := uuid.New(); return &other },
@@ -140,7 +145,11 @@ func TestArchiveBranchNamesTasksAtWork(t *testing.T) {
 			if tc.private != nil {
 				task.Private, task.AssignedBy = true, tc.private(f)
 			}
-			f.store.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.repo, "feature/x"): append(fixingLogin(false)(f), codetest.TaskAtWork{AgentID: uuid.New(), Task: task})}
+			atWork := fixingLogin(false)(f)
+			if !tc.alone {
+				atWork = append(atWork, codetest.TaskAtWork{AgentID: uuid.New(), Task: task})
+			}
+			f.store.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.repo, "feature/x"): atWork}
 			_, err := f.service.ArchiveBranch(t.Context(), f.dana, f.repo, "feature/x", "", false)
 			var refused *code.ArchiveError
 			if !errors.As(err, &refused) || refused.Code != code.ArchiveTasksAtWork || refused.Message != tc.want {
