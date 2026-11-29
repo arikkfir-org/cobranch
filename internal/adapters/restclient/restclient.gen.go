@@ -2323,7 +2323,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches (the `ListArchivedBranches` operationId).
 	ListArchivedBranches(ctx context.Context, org Org, repo Repo, params *ListArchivedBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+	// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 	//
 	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
 	GetArchivedBranch(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3076,7 +3076,7 @@ func (c *Client) ListArchivedBranches(ctx context.Context, org Org, repo Repo, p
 	return c.Client.Do(req)
 }
 
-// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+// GetArchivedBranch One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 //
 // Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches/{id} (the `GetArchivedBranch` operationId).
 func (c *Client) GetArchivedBranch(ctx context.Context, org Org, repo Repo, id ArchivedBranchID, params *GetArchivedBranchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7680,7 +7680,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/repos/{repo}/archived-branches (the `ListArchivedBranches` operationId).
 	ListArchivedBranchesWithResponse(ctx context.Context, org Org, repo Repo, params *ListArchivedBranchesParams, reqEditors ...RequestEditorFn) (*ListArchivedBranchesResponse, error)
 
-	// GetArchivedBranchWithResponse One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+	// GetArchivedBranchWithResponse One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12929,7 +12929,7 @@ func (c *ClientWithResponses) ListArchivedBranchesWithResponse(ctx context.Conte
 	return ParseListArchivedBranchesResponse(rsp)
 }
 
-// GetArchivedBranchWithResponse One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
+// GetArchivedBranchWithResponse One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
 //
 // Returns a wrapper object for the known response body format(s).
 //
