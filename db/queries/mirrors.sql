@@ -130,12 +130,13 @@ DELETE FROM mirrors WHERE id = @id AND lease_until = @lease_until AND state = 'd
 DELETE FROM grants WHERE principal_id = @principal_id AND scope = 'secret';
 
 -- WantMirrors marks the repository's mirrors behind it, as its refs move: each wants one generation more, and an
--- active one is due two seconds on at the latest, so a burst of pushes is one sync.
+-- active one is due two seconds on at the latest, so a burst of pushes is one sync. A paused mirror whose last sync
+-- failed keeps saying why, which is what paused it when its remote turned public, until someone resumes it.
 -- name: WantMirrors :exec
 UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push', behind_since = coalesce(behind_since, now()),
     due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
-    sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
-    sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
+    sync = CASE WHEN sync = 'syncing' OR (state = 'paused' AND sync = 'failed') THEN sync ELSE 'pending' END,
+    sync_reason = CASE WHEN sync = 'syncing' OR (state = 'paused' AND sync = 'failed') THEN sync_reason ELSE NULL END
 WHERE repo_id = @repo_id;
 
 -- ClaimMirror claims the mirror that has been due longest and that no worker holds, an active one or one being

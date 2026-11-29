@@ -422,7 +422,7 @@ Migration numbers come from the registry when each slice starts.
 | The repository holds a file the host refuses | The first sync fails naming the file and the host's limit |
 | GitHub's push protection finds a secret | The sync fails with GitHub's reason; the secret is in Cobranch and is rotated there |
 | A mirror's URL resolves into the installation's network | The guard refuses the connection; the sync fails saying so |
-| The remote turns public by itself | A private GitHub mirror pauses before pushing again, and the adapter sets the repository back to private; a reason that says so stays on the mirror until someone resumes it |
+| The remote turns public by itself | A private GitHub mirror pauses before pushing again, and the adapter sets the repository back to private; a reason that says so stays on the mirror, pushes to its repository included, until someone resumes it |
 | The remote's plan has no rulesets (GitHub, a private repository on a free plan) | Protection stays Broken, saying why; the mirror still syncs and repairs, as a plain remote does |
 | `main` is deleted in Cobranch | GitHub refuses to delete its default branch: the mirror fails, naming it, until `main` exists again |
 | The App is uninstalled or suspended on GitHub | The mirror fails at its next sync or check, saying so, and waits for the App to be installed again |
