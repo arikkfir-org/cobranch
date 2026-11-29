@@ -28,7 +28,7 @@ Nothing a person wrote is lost by archiving, and nothing an archived branch held
 - **Out of Git.** An archived branch is no longer a ref: clones, fetches and `git branch -r` stop showing it, and so do
   [remote mirrors](https://claude.ai/artifact/A9S5Jo6DbpDBUe7HByEkWo#parity).
 - **Out of the way.** The Branches tab shows live branches. Archived ones are a switch away, never mixed in.
-- **Nothing running.** Its environments are torn down and its unfinished runs cancelled.
+- **Nothing running.** Its environments are torn down and its unfinished runs and agent tasks cancelled.
 - **Everything recorded stays:** its conversation, reviews and approvals, its changes, its runs and deliveries, its
   merge, for as long as the repository lives. Its code and approvals are frozen; its conversation stays open.
 - **Findable,** by browsing and by tracing a line of code back to the branch that brought it, for people in the Console
@@ -186,7 +186,7 @@ archive:
 | Runs queued or running | Cancelled by the push worker as it processes the archiving, saying the branch was archived, for whoever archived it; their jobs' annotations fail with the same words. Runs queued on its name after the archiving are a later namesake's and stay | Shown Cancelled |
 | Finished runs, their annotations | Kept; logs for as long as the installation keeps logs | The Jobs tab, as it was |
 | Scheduled and manual jobs | None start on it; Run is not offered | |
-| Agent tasks working on it | A person's Archive names them, 409 `branch.tasks_at_work`, and with `cancelTasks` the push worker cancels them, for that person, saying the branch was archived; a task private to someone else is named only as a private task. The policy waits for them. An agent that archives the branch it works on keeps its own task, and a task asked in the archived branch's conversation afterwards is left to run | Each task's page stays, linked from the conversation |
+| Agent tasks working on it, the AI reviewer's review of its head among them | A person's Archive names them, 409 `branch.tasks_at_work`, and with `cancelTasks` the push worker cancels them, for that person, saying the branch was archived; a task private to someone else is named only as a private task. The policy waits for them. An agent that archives the branch it works on keeps its own task, and a task asked in the archived branch's conversation afterwards is left to run | Each task's page stays, linked from the conversation |
 | Its conversation | Stays open: threads, messages and resolving. A question to an agent there asks for a task that reads the branch at its head and pushes nothing ([ENG-325](https://linear.app/arikkfir/issue/ENG-325)) | Read and written, as on a live branch |
 | Reviews and approvals | Refused with 409: there is nothing left to merge | Shown as they were |
 | Linked issue | The link stays; the issue lists the branch as Archived | Linked from the banner |
