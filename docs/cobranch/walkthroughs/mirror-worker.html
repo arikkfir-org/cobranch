@@ -14,15 +14,16 @@
 <header style="display:flex;flex-direction:column;gap:12px">
   <span class="eyebrow">Workload · cobranch mirror-worker</span>
   <h1>mirror-worker: a repository's branches and tags, pushed to its remotes</h1>
-  <p class="muted">A repository names the remotes it mirrors itself to. Each push the <a href="git-server.html">git-server</a> records marks those mirrors behind, and the mirror worker pushes what the repository holds to each, over HTTPS or SSH, then checks the remote holds it. It is the one workload that connects to Git hosts.</p>
+  <p class="muted">A repository names the remotes it mirrors itself to. Each push the <a href="git-server.html">git-server</a> records marks those mirrors behind, and the mirror worker pushes what the repository holds to each, over HTTPS or SSH, then checks the remote holds it. It is the one workload that connects to Git hosts. Beside the syncs, it scans the repositories' publication checks: what publishing a repository would make public, its whole history, read for what looks like a secret.</p>
 </header>
 
 <section>
   <div class="facts">
     <div class="fact"><b>Runs as</b>Deployment, 2 replicas, an ephemeral disk for the pack cache, no Kubernetes token</div>
     <div class="fact"><b>Wiring</b><code>cmd/cobranch/mirror.go</code> (<code>runMirrorWorker</code>, <code>runTunnel</code>)</div>
-    <div class="fact"><b>Loop</b><code>adapters/pushworker</code>, on a poll alone</div>
-    <div class="fact"><b>Domain</b><code>mirrors.Syncer.Process</code>, <code>mirrors.Plan</code></div>
+    <div class="fact"><b>Loops</b>Two of <code>adapters/pushworker</code>, one for syncs and one for checks, each on a poll alone</div>
+    <div class="fact"><b>Domain</b><code>mirrors.Syncer.Process</code>, <code>mirrors.Plan</code>, <code>publication.Checker.Process</code></div>
+    <div class="fact"><b>Reads histories</b><code>adapters/githistory</code>: the git CLI over the same throwaway repository a sync pushes from</div>
     <div class="fact"><b>Reaches remotes</b><code>adapters/mirrorremote</code>: the git CLI, behind <code>egress.Guard.Proxy</code></div>
     <div class="fact"><b>Reaches GitHub</b><code>adapters/github</code>: an installation token for each GitHub mirror's sync</div>
     <div class="fact"><b>Serves</b>Only <code>/healthz</code> and <code>/readyz</code></div>
@@ -60,11 +61,25 @@
 </section>
 
 <section>
+  <span class="eyebrow">One check</span>
+  <h2>Claim under a lease, open the secrets, walk the history</h2>
+  <div class="fig"><svg class="dg" id="d3"></svg></div>
+  <ul class="know">
+    <li><b>One check at a time,</b> claimed like a sync: <code>ClaimPublicationCheck</code> takes the check due longest with <code>FOR UPDATE SKIP LOCKED</code> and a 35-minute lease for a scan that may take 30, and <code>FinishPublicationCheck</code> writes only while that lease still names the claim. A claim of a check whose lease ran out mid-scan counts that scan as a failed attempt, so a check that stops its worker each time fails after the third.</li>
+    <li><b>Every secret of the organization,</b> its repositories' included, opened into memory for the scan alone (<code>secrets.Service.Values</code>): a secret one repository's runs use can be pasted into another. Their values hold at most 4 MiB together, or the check fails at once, saying so.</li>
+    <li><b>One index of every form.</b> <code>publication.Scanner</code> searches for each value as it is, in hex, URL-encoded and in base64 at each alignment, all at once: it knows each form by the 8 bytes of it the fewest others share, and compares a form whole only where a text holds those. The credential rules run beside it, each only on text that holds one of its keywords.</li>
+    <li><b>Each blob once.</b> <code>githistory.History.Walk</code> reads each file version with the oldest commit that brought it in, through one <code>git cat-file --batch-command</code>, then every commit's message, then each annotated tag and what refs name that no commit holds: a tree's files, a blob, a tag a tag names. Files over 16 MiB are skipped and counted; a commit or a tag over 16 MiB fails the check, naming it.</li>
+    <li><b>Findings by place.</b> A rule or a secret found in one file over many versions is one finding that counts them, up to 1,000; a check that finds more is truncated and never clean.</li>
+  </ul>
+</section>
+
+<section>
   <span class="eyebrow">Review leads</span>
   <h2>Worth a closer look</h2>
   <div class="leads">
     <div class="lead"><h3>Refusals are read from git's output</h3><p><code>mirrorremote</code> maps what git and its transports print to the reason a mirror shows. A new git or curl version may word one differently, and the mirror then says only that the remote refused.</p></div>
     <div class="lead"><h3>The loop is the push worker's</h3><p><code>pushworker.Run</code> drives both workers, and the mirror worker gives it no notifications, so a mirror waits up to the poll interval. A listener on the mirrors' changes would remove the wait.</p></div>
+    <div class="lead"><h3>A scan holds the organization's secrets</h3><p>The checker opens every secret of a check's organization into the worker's memory, where only mirrors' credentials were before. The values never leave it, and a finding names a secret, never its value; a change to the scanner is worth reading for any path that logs or stores what it compares.</p></div>
   </div>
 </section>
 
@@ -73,6 +88,10 @@ seq("d1",[["mirror-worker","adp"],["mirrors","store"],["secrets","store"],["refs
  [0,1,"ClaimMirror (SKIP LOCKED): lease, generation"],[0,2,"Receive the credential, as the mirror's own principal"],[0,3,"Snapshot: the refs and their packs at one moment"],
  [0,4,"git ls-remote: what the remote holds"],[0,4,"git push --atomic, a lease on every ref"],[0,4,"git ls-remote again: does it hold what was pushed?"],
  [0,1,"FinishMirror, if the lease still names the claim"]]);
+seq("d3",[["mirror-worker","adp"],["publication checks","store"],["secrets","store"],["refs · packs","store"],["git CLI","sys"]],[
+ [0,1,"ClaimPublicationCheck (SKIP LOCKED): lease, attempts"],[0,2,"Values: every secret of the organization, opened"],[0,3,"Snapshot: the refs and their packs at one moment"],
+ [0,4,"rev-list, diff-tree, cat-file: each blob once, every message"],[0,4,"for-each-ref: tags, and trees and blobs refs name"],
+ [0,1,"FinishPublicationCheck with its findings, if the lease still names the claim"]]);
 flow("d2",[[["g","adp","git\nls-remote, push"],["s","adp","ssh\nProxyCommand: cobranch tunnel"]],
  [["p","adp","the worker's proxy\nCONNECT only"]],[["e","adp","egress.Guard\nchecks each address"]],[["r","sys","the remote\nHTTPS or SSH"]]],
  [["g","p","HTTPS"],["g","s","SSH"],["s","p"],["p","e"],["e","r","allowed"]],{w:230,gap:75});
