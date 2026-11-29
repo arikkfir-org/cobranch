@@ -354,24 +354,18 @@ func TestChangeMirror(t *testing.T) {
 // the repository's newest check isn't clean.
 func TestPublicMirrorChecks(t *testing.T) {
 	public, private, pause := mirrors.VisibilityPublic, mirrors.VisibilityPrivate, mirrors.OnDriftPause
-	addPublic := func(f *fixture) (mirrors.Mirror, error) {
-		return f.service.Create(t.Context(), f.max, f.acme, f.website, mirrors.Input{URL: "https://code.example.com/w.git", SecretID: f.token,
-			Visibility: public})
+	addPublicOn := func(remoteURL string) func(f *fixture) (mirrors.Mirror, error) {
+		return func(f *fixture) (mirrors.Mirror, error) {
+			return f.service.Create(t.Context(), f.max, f.acme, f.website, mirrors.Input{URL: remoteURL, SecretID: f.token, Visibility: public})
+		}
 	}
+	addPublic := addPublicOn("https://code.example.com/w.git")
 	change := func(p mirrors.Patch) func(f *fixture) (mirrors.Mirror, error) {
 		return func(f *fixture) (mirrors.Mirror, error) {
 			return f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, p)
 		}
 	}
-	tests := []struct {
-		name        string
-		before      func(*fixture)
-		act         func(*fixture) (mirrors.Mirror, error)
-		wantErr     bool
-		wantChecks  int
-		wantStarted bool
-		wantCleared bool
-	}{
+	tests := []publicMirrorCase{
 		{name: "adding one starts a check, which it waits for", act: addPublic, wantChecks: 1, wantStarted: true},
 		{name: "adding one while a check is unfinished waits for that one", act: addPublic, wantChecks: 1,
 			before: func(f *fixture) { f.check(publication.StateScanning) }},
@@ -388,26 +382,72 @@ func TestPublicMirrorChecks(t *testing.T) {
 			wantCleared: true},
 		{name: "a check that can't start refuses the mirror", before: func(f *fixture) { f.checks.Fail = errors.New("the database is gone") },
 			act: addPublic, wantErr: true},
+		{name: "a mirror the store refuses starts no check", act: addPublicOn("https://git.example.com/acme/website.git"), wantErr: true},
+		{name: "a change the store refuses starts no check", act: func(f *fixture) (mirrors.Mirror, error) {
+			return f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, f.origin.Version-1, mirrors.Patch{Visibility: &public})
+		}, wantErr: true},
 		{name: "a server that starts no checks refuses it", before: func(f *fixture) { f.service = mirrors.NewService(f.store, auth.NewAuthorizer(f.orgs)) },
 			act: change(mirrors.Patch{Visibility: &public}), wantErr: true},
 	}
 	for _, tt := range tests {
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// publicMirrorCase is a case of TestPublicMirrorChecks: what the fixture holds before, what is done, and what follows.
+type publicMirrorCase struct {
+	name        string
+	before      func(*fixture)
+	act         func(*fixture) (mirrors.Mirror, error)
+	wantErr     bool
+	wantChecks  int
+	wantStarted bool
+	wantCleared bool
+}
+
+// run runs the case on a fixture of its own: a refused one changes no mirror and starts no check.
+func (tt publicMirrorCase) run(t *testing.T) {
+	f := newFixture(t)
+	if tt.before != nil {
+		tt.before(f)
+	}
+	mirrorCount := len(f.store.Mirrors)
+	got, err := tt.act(f)
+	if tt.wantErr {
+		f.assertRefused(t, err, mirrorCount)
+		if len(f.checks.Checks) != 0 {
+			t.Errorf("checks %+v, want none started", f.checks.Checks)
+		}
+		return
+	}
+	if err != nil || len(f.checks.Checks) != tt.wantChecks || got.PublicationCleared != tt.wantCleared {
+		t.Fatalf("= %+v, %v, with %d checks, want %d and cleared %v", got, err, len(f.checks.Checks), tt.wantChecks, tt.wantCleared)
+	}
+	if started := len(f.checks.Events) == 1; started != tt.wantStarted || (started && f.checks.Checks[tt.wantChecks-1].CreatedBy != f.max.ID) {
+		t.Errorf("checks %+v, events %v, want one started by Max %v", f.checks.Checks, f.checks.Events, tt.wantStarted)
+	}
+}
+
+// TestStartPublicationChecks starts the checks that public mirrors wait for and nothing started, for maintenance.
+func TestStartPublicationChecks(t *testing.T) {
+	tests := []struct {
+		name      string
+		unchecked int64
+		fail      error
+		wantCount int64
+		wantErr   bool
+	}{
+		{name: "it starts one for each repository whose public mirror waits for one", unchecked: 2, wantCount: 2},
+		{name: "it starts none when every public mirror has its check"},
+		{name: "a store that fails fails it", unchecked: 1, fail: errors.New("the database is gone"), wantErr: true},
+	}
+	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
-			if tt.before != nil {
-				tt.before(f)
-			}
-			mirrorCount := len(f.store.Mirrors)
-			got, err := tt.act(f)
-			if tt.wantErr {
-				f.assertRefused(t, err, mirrorCount)
-				return
-			}
-			if err != nil || len(f.checks.Checks) != tt.wantChecks || got.PublicationCleared != tt.wantCleared {
-				t.Fatalf("= %+v, %v, with %d checks, want %d and cleared %v", got, err, len(f.checks.Checks), tt.wantChecks, tt.wantCleared)
-			}
-			if started := len(f.checks.Events) == 1; started != tt.wantStarted || (started && f.checks.Checks[tt.wantChecks-1].CreatedBy != f.max.ID) {
-				t.Errorf("checks %+v, events %v, want one started by Max %v", f.checks.Checks, f.checks.Events, tt.wantStarted)
+			f.store.Unchecked, f.store.Fail = tt.unchecked, tt.fail
+			got, err := f.service.StartPublicationChecks(t.Context())
+			if (err != nil) != tt.wantErr || got != tt.wantCount {
+				t.Errorf("StartPublicationChecks() = %d, %v, want %d and an error %v", got, err, tt.wantCount, tt.wantErr)
 			}
 		})
 	}

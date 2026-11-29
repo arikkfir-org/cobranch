@@ -439,4 +439,10 @@ type Store interface {
 	// Syncs lists the mirror's history, the newest sync first, from before (the zero cursor for the newest), at most
 	// limit.
 	Syncs(ctx context.Context, id uuid.UUID, before SyncCursor, limit int) ([]PastSync, error)
+	// Transact runs fn in one transaction that acts for actor: the writes of this store and of the publication checks
+	// that fn makes with the context it gets all happen, or none do.
+	Transact(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error
+	// StartPublicationChecks starts a publication check of each repository, in every organization, whose public mirror
+	// waits for one that nothing started, and answers how many it started.
+	StartPublicationChecks(ctx context.Context) (int64, error)
 }

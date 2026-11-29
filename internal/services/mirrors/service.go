@@ -163,20 +163,54 @@ func publishes(m Mirror, permissions []string) error {
 	return nil
 }
 
-// publish starts, for v, the publication check of its repository that a mirror on a public remote waits on, unless
-// one is unfinished: the mirror publishes the repository, so it syncs only while the newest check is clean, and one
+// saved writes m through write and, when it puts m on a public remote (publishing), starts the publication check of
+// its repository that m then waits on, unless one is unfinished, in one transaction: a write the store refuses starts
+// no check, which would hold the repository's other public mirrors, and a check that can't start leaves no public
+// mirror without one. The mirror publishes the repository, so it syncs only while the newest check is clean, and one
 // newly public needs a check of the history as it is now. Its caller checked that v may publish the repository.
-func (s *Service) publish(ctx context.Context, v Viewer, m Mirror) error {
+func (s *Service) saved(ctx context.Context, v Viewer, m Mirror, publishing bool, write func(ctx context.Context) (Mirror, error)) (Mirror, error) {
 	switch {
-	case m.Visibility != VisibilityPublic:
-		return nil
+	case !publishing || m.Visibility != VisibilityPublic:
+		return write(ctx)
 	case s.checks == nil:
-		return errors.New("this server starts no publication checks, which a mirror on a public remote waits on")
+		return Mirror{}, errors.New("this server starts no publication checks, which a mirror on a public remote waits on")
 	}
-	if _, _, err := s.checks.Begin(ctx, v.ID, m.OrgID, m.RepoID); err != nil {
-		return fmt.Errorf("starting the repository's publication check: %w", err)
+	var out Mirror
+	var writeErr error
+	err := s.store.Transact(ctx, v.ID, func(ctx context.Context) error {
+		if out, writeErr = write(ctx); writeErr != nil {
+			return writeErr
+		}
+		if _, _, err := s.checks.Begin(ctx, v.ID, m.OrgID, m.RepoID); err != nil {
+			return fmt.Errorf("starting the repository's publication check: %w", err)
+		}
+		return nil
+	})
+	switch {
+	case writeErr != nil:
+		return Mirror{}, writeErr
+	case err != nil:
+		return Mirror{}, fmt.Errorf("saving the mirror with its repository's publication check: %w", err)
 	}
-	return nil
+	// The check it started, or joined, is unfinished: the repository's newest, which the mirror waits for.
+	out.PublicationCleared = false
+	return out, nil
+}
+
+// StartPublicationChecks starts a publication check of each repository, in every organization, whose public mirror
+// waits for one that nothing started, and answers how many it started. Adding a mirror on a public remote starts its
+// check, but a server from before the checks doesn't, and while they roll out it may add one that then waits for a
+// check nobody started: maintenance sweeps for them.
+func (s *Service) StartPublicationChecks(ctx context.Context) (_ int64, err error) {
+	ctx, span := tracer.Start(ctx, "mirrors.Service.StartPublicationChecks")
+	defer span.End()
+	defer func() { record(span, err) }()
+	startedCount, err := s.store.StartPublicationChecks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("starting the publication checks public mirrors wait for: %w", err)
+	}
+	span.SetAttributes(attribute.Int64("cobranch.publication_check.started_count", startedCount))
+	return startedCount, nil
 }
 
 // withGrants returns list with whether each mirror's principal may read its secret.
@@ -358,10 +392,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err != nil {
 		return Mirror{}, err
 	}
-	if err := s.publish(ctx, v, m); err != nil {
-		return Mirror{}, err
-	}
-	created, err := s.store.Create(ctx, v.ID, m, granted, policy.Limit())
+	created, err := s.saved(ctx, v, m, true, func(ctx context.Context) (Mirror, error) {
+		return s.store.Create(ctx, v.ID, m, granted, policy.Limit())
+	})
 	if err != nil {
 		return Mirror{}, wrap("creating the mirror", err)
 	}
@@ -470,11 +503,9 @@ func (s *Service) change(ctx context.Context, v Viewer, permissions []string, ta
 	case before.State == StateWaiting && after.State == StateActive && Aimed(before, after):
 		return Mirror{}, ErrUnconfirmed
 	}
-	if after.Visibility != before.Visibility {
+	publishing := after.Visibility != before.Visibility
+	if publishing {
 		if err := publishes(after, permissions); err != nil {
-			return Mirror{}, err
-		}
-		if err := s.publish(ctx, v, after); err != nil {
 			return Mirror{}, err
 		}
 	}
@@ -494,7 +525,9 @@ func (s *Service) change(ctx context.Context, v Viewer, permissions []string, ta
 			return Mirror{}, err
 		}
 	}
-	changed, err := s.store.Change(ctx, v.ID, version, after, grant)
+	changed, err := s.saved(ctx, v, after, publishing, func(ctx context.Context) (Mirror, error) {
+		return s.store.Change(ctx, v.ID, version, after, grant)
+	})
 	return changed, wrap("changing the mirror", err)
 }
 

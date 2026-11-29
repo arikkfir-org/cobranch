@@ -980,6 +980,30 @@ func (q *Queries) NameMirrorPrincipal(ctx context.Context, displayName string, i
 	return err
 }
 
+const startPublicationChecks = `-- name: StartPublicationChecks :execrows
+INSERT INTO publication_checks (id, org_id, repo_id)
+SELECT uuidv7(), waiting.org_id, waiting.repo_id FROM (
+    SELECT DISTINCT m.org_id, m.repo_id FROM mirrors m
+    LEFT JOIN LATERAL (
+        SELECT c.id, c.finished_at FROM publication_checks c WHERE c.repo_id = m.repo_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+    ) newest ON true
+    WHERE m.visibility = 'public' AND (newest.id IS NULL OR newest.finished_at < m.created_at)
+) waiting
+ON CONFLICT DO NOTHING
+`
+
+// StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror
+// waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
+// was added. Adding a public mirror starts its check or joins the unfinished one, so only a mirror a server older than
+// the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody.
+func (q *Queries) StartPublicationChecks(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, startPublicationChecks)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const syncMirror = `-- name: SyncMirror :one
 UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', attempts = 0,
     confirmed_plan_id = CASE WHEN state = 'waiting' THEN plan_id ELSE confirmed_plan_id END,

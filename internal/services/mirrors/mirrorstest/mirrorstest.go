@@ -6,6 +6,7 @@ package mirrorstest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -41,6 +42,8 @@ type Store struct {
 	App *mirrors.SealedGitHubApp
 	// Linked holds the organization that linked each installation of the GitHub App.
 	Linked map[int64]uuid.UUID
+	// Unchecked is how many repositories have a public mirror that waits for a publication check nothing started.
+	Unchecked int64
 }
 
 var _ mirrors.Store = (*Store)(nil)
@@ -215,6 +218,27 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 	s.Mirrors = slices.Delete(s.Mirrors, i, i+1)
 	s.Events = append(s.Events, "mirror.deleted")
 	return nil
+}
+
+// Transact runs fn, and puts the mirrors, their events, the installations' links and the grants back as they were
+// when it fails.
+func (s *Store) Transact(ctx context.Context, _ uuid.UUID, fn func(ctx context.Context) error) error {
+	saved, events, linked, grants := slices.Clone(s.Mirrors), slices.Clone(s.Events), maps.Clone(s.Linked), slices.Clone(s.Orgs.Grants)
+	if err := fn(ctx); err != nil {
+		s.Mirrors, s.Events, s.Linked, s.Orgs.Grants = saved, events, linked, grants
+		return err
+	}
+	return nil
+}
+
+// StartPublicationChecks answers Unchecked, as the checks it started, and leaves none unchecked, or fails with Fail.
+func (s *Store) StartPublicationChecks(context.Context) (int64, error) {
+	if s.Fail != nil {
+		return 0, s.Fail
+	}
+	startedCount := s.Unchecked
+	s.Unchecked = 0
+	return startedCount, nil
 }
 
 // Syncs lists the mirror's history from History, which holds it newest first, from before.

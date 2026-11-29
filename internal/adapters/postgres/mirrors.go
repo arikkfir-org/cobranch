@@ -323,7 +323,7 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			Visibility: r.Visibility, OnDrift: r.OnDrift, State: r.State, Sync: r.Sync, SyncReason: r.SyncReason, SyncedAt: r.SyncedAt,
 			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, GithubInstallationID: r.GithubInstallationID,
 			GithubRepositoryID: r.GithubRepositoryID, Version: r.Version, CreatedBy: r.CreatedBy,
-			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
+			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt, PublicationCleared: r.PublicationCleared}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
 			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger)}, true
 		if r.RemoteRefs != nil {
@@ -438,6 +438,22 @@ func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mi
 		return orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.failed", c.ID, map[string]any{"repo": c.RepoID, "url": c.URL, "reason": o.Reason})
 	}
 	return nil
+}
+
+// Transact runs fn in one transaction that acts for actor, which the writes of the stores it calls with its context
+// join (mirrors.Store).
+func (s *MirrorStore) Transact(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.db.Deferred().Transact(ctx, "saving the mirror", actor, func(ctx context.Context, _ *queries.Queries) error { return fn(ctx) })
+}
+
+// StartPublicationChecks starts a publication check of each repository whose public mirror waits for one that nothing
+// started, in every organization, and answers how many it started (mirrors.Store).
+func (s *MirrorStore) StartPublicationChecks(ctx context.Context) (int64, error) {
+	startedCount, err := s.db.Everywhere(maintenance).StartPublicationChecks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("inserting the checks: %w", err)
+	}
+	return startedCount, nil
 }
 
 // Syncs lists the mirror's history, the newest sync first, from before, at most limit.

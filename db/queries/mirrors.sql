@@ -215,3 +215,18 @@ SELECT (CASE WHEN state = 'active' AND visibility = 'public' AND NOT publication
              WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
     coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
 FROM mirrors GROUP BY 1;
+
+-- StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror
+-- waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
+-- was added. Adding a public mirror starts its check or joins the unfinished one, so only a mirror a server older than
+-- the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody.
+-- name: StartPublicationChecks :execrows
+INSERT INTO publication_checks (id, org_id, repo_id)
+SELECT uuidv7(), waiting.org_id, waiting.repo_id FROM (
+    SELECT DISTINCT m.org_id, m.repo_id FROM mirrors m
+    LEFT JOIN LATERAL (
+        SELECT c.id, c.finished_at FROM publication_checks c WHERE c.repo_id = m.repo_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+    ) newest ON true
+    WHERE m.visibility = 'public' AND (newest.id IS NULL OR newest.finished_at < m.created_at)
+) waiting
+ON CONFLICT DO NOTHING;

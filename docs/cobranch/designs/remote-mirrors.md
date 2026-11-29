@@ -334,6 +334,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
   while the repository's newest check is clean, which it says (`publicationCleared`). A check that failed, or found
   more than it records, gives way to the next one someone starts, and one started later holds the mirror until it is
   clean too.
+  The mirror's write and the check's start are one transaction, so a write the store refuses holds no other public mirror. A public mirror that a server from before the checks added while they rolled out gets its check from maintenance, within the hour.
 - **Once public, every push is published as it lands,** as for a public repository in Cobranch. The host's own scanning,
   GitHub's push protection for one, may refuse a sync that carries a secret: the mirror fails, naming the host's reason,
   and the secret is already in Cobranch, where it must be rotated.
