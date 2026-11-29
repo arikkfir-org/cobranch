@@ -129,6 +129,7 @@ models:
       jobPrincipals: { resolver: true }
       mirrors: { resolver: true }
       mirror: { resolver: true }
+      mirrorConnection: { resolver: true }
       artifacts: { resolver: true }
   Mirror:
     fields:

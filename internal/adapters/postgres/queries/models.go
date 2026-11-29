@@ -271,6 +271,8 @@ type InstallationSetting struct {
 	GithubAppID                 *int64
 	GithubAppSlug               *string
 	GithubAppPrivateKey         []byte
+	GithubAppClientID           *string
+	GithubAppClientSecret       []byte
 }
 
 type Invitation struct {

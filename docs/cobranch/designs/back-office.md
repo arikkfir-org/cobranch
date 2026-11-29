@@ -171,11 +171,11 @@ organizations. Lifetimes and mail come with later slices.
   list is declarative ([sign-up](sign-in-and-organizations.md#sign-up)).
 - **Mirrors and the GitHub App are the Back-office's alone.** An administrator says whether repositories may be
   mirrored to other Git hosts, on which hosts (none listed allows any) and how many a repository (5 until they say, 50
-  at most), and sets the installation's GitHub App: its ID, its slug and its private key
-  ([remote mirrors](remote-mirrors.md#connecting-github)). The key is sealed with the installation's secrets key as a
-  provider's client secret is, kept out of the audit log, and never shown again: the settings answer the App's ID and
-  slug only, a change that leaves the key out keeps it while the ID stays, and `DELETE /v1/settings/github-app` forgets
-  the App. No value of the chart sets any of them, so none is ever locked.
+  at most), and sets the installation's GitHub App: its ID, its slug, its private key and its OAuth client's ID and
+  secret ([remote mirrors](remote-mirrors.md#connecting-github)). The key and the client secret are sealed with the
+  installation's secrets key as a provider's client secret is, kept out of the audit log, and never shown again: the
+  settings answer the App's ID, slug and client ID only, a change that leaves the key or the client secret out keeps it
+  while the ID stays, and `DELETE /v1/settings/github-app` forgets the App. No value of the chart sets any of them, so none is ever locked.
 
 ## Identity providers
 

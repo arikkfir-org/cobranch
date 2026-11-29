@@ -148,8 +148,11 @@ type Entry struct {
 	Slug string `json:"slug"`
 }
 
-// GitHubApp The installation's GitHub App, which people install on the repositories they mirror to; absent while the installation has none. Its private key is never shown.
+// GitHubApp The installation's GitHub App, which people install on the repositories they mirror to; absent while the installation has none. Its private key and its client secret are never shown.
 type GitHubApp struct {
+	// ClientID The App's client ID, from its settings page, which learns who installs or authorizes the App; absent for an App set before the installation took one, which adds no GitHub mirror until it is set.
+	ClientID *string `json:"clientID,omitempty"`
+
 	// Id The App ID GitHub shows on the App's settings page.
 	Id int64 `json:"id"`
 
@@ -157,9 +160,14 @@ type GitHubApp struct {
 	Slug string `json:"slug"`
 }
 
-// GitHubAppChange The installation's GitHub App to set. Its private key is sealed with the installation's secrets key and never read back; leave it out to keep the key of the App already set, when the ID still names it.
+// GitHubAppChange The installation's GitHub App to set. Its private key and its client secret are sealed with the installation's secrets key and never read back; leave either out to keep the one of the App already set, when the ID still names it.
 type GitHubAppChange struct {
-	Id int64 `json:"id"`
+	// ClientID The App's client ID, from its settings page.
+	ClientID string `json:"clientID"`
+
+	// ClientSecret A client secret GitHub generated for the App, on its settings page.
+	ClientSecret *string `json:"clientSecret,omitempty"`
+	Id           int64   `json:"id"`
 
 	// PrivateKey The whole .pem file GitHub generated for the App, one RSA private key.
 	PrivateKey *string `json:"privateKey,omitempty"`
@@ -331,7 +339,7 @@ type Settings struct {
 	// GitDataPerOrganization The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
 	GitDataPerOrganization int64 `json:"gitDataPerOrganization"`
 
-	// GithubApp The installation's GitHub App, which people install on the repositories they mirror to; absent while the installation has none. Its private key is never shown.
+	// GithubApp The installation's GitHub App, which people install on the repositories they mirror to; absent while the installation has none. Its private key and its client secret are never shown.
 	GithubApp *GitHubApp `json:"githubApp,omitempty"`
 
 	// Locked The settings the chart's values set, which only they change.
@@ -376,7 +384,7 @@ type SettingsChange struct {
 	// GitDataPerOrganization In bytes; 0 caps nothing.
 	GitDataPerOrganization *int64 `json:"gitDataPerOrganization,omitempty"`
 
-	// GithubApp The installation's GitHub App to set. Its private key is sealed with the installation's secrets key and never read back; leave it out to keep the key of the App already set, when the ID still names it.
+	// GithubApp The installation's GitHub App to set. Its private key and its client secret are sealed with the installation's secrets key and never read back; leave either out to keep the one of the App already set, when the ID still names it.
 	GithubApp *GitHubAppChange `json:"githubApp,omitempty"`
 
 	// MirrorHosts The hosts a mirror's remote may be on, such as github.com; empty for any.

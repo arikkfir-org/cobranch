@@ -29,6 +29,9 @@ type Service struct {
 	// notifier says when an organization's mirrors may have changed, for those who follow them; nil, which never says,
 	// leaves them to read again once a minute.
 	notifier live.Notifier
+	// github reaches GitHub as the installation's App; while it reaches nothing, a GitHub remote is mirrored as plain
+	// Git.
+	github gitHubAccess
 }
 
 // NewService returns a Service over store, checking permissions with authz.
@@ -40,6 +43,13 @@ func NewService(store Store, authz *auth.Authorizer) *Service {
 // without it, they read them once a minute.
 func (s *Service) WithNotifier(n live.Notifier) *Service {
 	s.notifier = n
+	return s
+}
+
+// WithGitHub has the service add mirrors on GitHub through the installation's GitHub App, which apps reads and opener
+// opens, reaching GitHub through github; without it, a GitHub remote is mirrored as plain Git.
+func (s *Service) WithGitHub(apps GitHubApps, opener Opener, github GitHub) *Service {
+	s.github = gitHubAccess{apps: apps, opener: opener, github: github}
 	return s
 }
 
@@ -79,8 +89,12 @@ func (s *Service) manage(ctx context.Context, v Viewer, repoID uuid.UUID) ([]str
 	return permissions, nil
 }
 
-// granted says whether the mirror's principal may read its secret.
+// granted says whether the mirror's principal may read its secret; a GitHub mirror, which uses the installation's App,
+// always may.
 func (s *Service) granted(ctx context.Context, m Mirror) (bool, error) {
+	if m.Host == HostGitHub {
+		return true, nil
+	}
 	return s.holds(ctx, m.PrincipalID, secrets.PermRead, auth.ScopeSecret, m.SecretID)
 }
 
@@ -285,6 +299,13 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID, repoID uuid.UUID,
 	if err != nil {
 		return Mirror{}, err
 	}
+	switch in.Host {
+	case HostGitHub:
+		return s.createOnGitHub(ctx, v, permissions, orgID, repoID, in)
+	case "", HostGit:
+	default:
+		return Mirror{}, invalid("host", "mirror.host_invalid", "a mirror's host is git or github")
+	}
 	m, err := Validate(Mirror{ID: s.newID(), OrgID: orgID, RepoID: repoID, PrincipalID: s.newID(), URL: in.URL, Host: HostGit, Username: in.Username,
 		SecretID: in.SecretID, SSHHostKey: in.SSHHostKey, CACertificate: in.CACertificate, Visibility: in.Visibility, OnDrift: in.OnDrift})
 	if err != nil {
@@ -405,6 +426,8 @@ func (s *Service) change(ctx context.Context, v Viewer, permissions []string, ta
 	switch {
 	case err != nil:
 		return Mirror{}, err
+	case before.Host == HostGitHub && !Aimed(before, after):
+		return Mirror{}, ErrGitHubFixed
 	case p.State != nil && *p.State == StateWaiting:
 		return Mirror{}, invalid("state", "mirror.state_invalid", "a mirror is set active or paused")
 	case before.State == StateWaiting && after.State == StateActive && Aimed(before, after):
@@ -475,7 +498,7 @@ func wrap(what string, err error) error {
 		return nil
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged), errors.Is(err, ErrPaused),
 		errors.Is(err, ErrForbidden), errors.Is(err, ErrHostRefused),
-		errors.Is(err, ErrUnconfirmed), errors.Is(err, ErrPlanChanged):
+		errors.Is(err, ErrUnconfirmed), errors.Is(err, ErrPlanChanged), gitHubRefusal(err):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)
@@ -486,7 +509,7 @@ func record(span trace.Span, err error) {
 	var verr *orgs.ValidationError
 	switch {
 	case err == nil, errors.Is(err, ErrNotFound), errors.Is(err, ErrURLTaken), errors.Is(err, ErrTooMany), errors.Is(err, ErrChanged),
-		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr):
+		errors.Is(err, auth.ErrForbidden), errors.As(err, &verr), gitHubRefusal(err):
 		return
 	}
 	span.RecordError(err)

@@ -5171,6 +5171,50 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/mirror-connection:
+    get:
+      operationId: getMirrorConnection
+      summary: How the repository would mirror to a remote, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, and the answer names GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the caller to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here. Any other remote, or a GitHub one while the installation has no App, is any Git host's. A remote the installation's policy refuses is refused as adding its mirror would be.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - name: url
+          in: query
+          required: true
+          description: The remote, as NewMirror's url takes it.
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: What GitHub sends back beside the code, unchanged, so the caller knows where it was; at most 200 characters.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: How the repository would mirror to the remote.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorConnection"
+        "304":
+          description: The caller holds the answer as it is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/mirrors/{id}:
     get:
       operationId: getMirror
@@ -10103,7 +10147,9 @@ components:
           type: string
           format: date-time
         archivedBy:
-          $ref: "#/components/schemas/Principal"
+          description: Who archived it, a person or Cobranch by the policy of main's /cobranch.yaml; left out when no one was recorded, or once they are gone.
+          allOf:
+            - $ref: "#/components/schemas/Principal"
         cause:
           $ref: "#/components/schemas/ArchiveCause"
         base:
@@ -10122,8 +10168,10 @@ components:
     ArchiveCause:
       type: string
       description: >-
-        Why a branch was archived: someone asked Cobranch to (request), or a client's push deleted its ref (push).
-      enum: [request, push]
+        Why a branch was archived: someone asked Cobranch to (request), a client's push deleted its ref (push), or
+        Cobranch archived it by the policy of main's /cobranch.yaml, for having merged at its head (merged) or for
+        nobody having pushed to it, written in its conversation or reviewed its head for long enough (inactive).
+      enum: [request, push, merged, inactive]
     DeletedBranch:
       type: object
       description: The latest deletion of a branch of a name, which keeps what it was at and its merge.
@@ -11771,18 +11819,19 @@ components:
           description: The mirror's own principal, which holds Secret reader on its secret and nothing else.
         host:
           type: string
-          enum: [git]
-          description: The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect.
+          enum: [git, github]
+          x-enum-varnames: [MirrorHostGit, MirrorHostGitHub]
+          description: The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect, and github a repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub.
         url:
           type: string
           description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment.
         username:
           type: string
-          description: Who the mirror signs in to the remote as.
+          description: Who the mirror signs in to the remote as; a GitHub mirror signs in as x-access-token, with a token of the App's installation.
         secretID:
           type: string
           format: uuid
-          description: The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted.
+          description: The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted, and on a GitHub mirror, which pushes as the installation's GitHub App.
         sshHostKey:
           type: string
           description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
@@ -11946,9 +11995,17 @@ components:
             $ref: "#/components/schemas/Mirror"
     NewMirror:
       type: object
-      description: What makes a mirror.
-      required: [url, secretID]
+      description: What makes a mirror. A mirror on any Git host names its secret; a GitHub one names the code GitHub sent its adder back with instead, and no secret, username, host key or certificate.
+      required: [url]
       properties:
+        host:
+          type: string
+          enum: [git, github]
+          x-enum-varnames: [NewMirrorHostGit, NewMirrorHostGitHub]
+          description: The kind of Git host the remote is on, git by default; github takes a repository on github.com that the installation's GitHub App is installed on, as getMirrorConnection says.
+        githubCode:
+          type: string
+          description: A GitHub mirror's code, which GitHub sent the caller back with from the page getMirrorConnection names, as its word that the account the caller signed in to GitHub with administers the repository; good once, for ten minutes.
         url:
           type: string
           description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment; Git's short SSH form, user@host:path, is taken too and kept as an ssh:// URL.
@@ -11958,7 +12015,7 @@ components:
         secretID:
           type: string
           format: uuid
-          description: "The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's."
+          description: "The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's. A mirror on any Git host needs one."
         sshHostKey:
           type: string
           description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host; an SSH remote needs it, and an HTTPS remote has none.
@@ -11968,11 +12025,30 @@ components:
         visibility:
           type: string
           enum: [private, public]
-          description: Who reads the remote; private by default. A public one publishes the repository.
+          description: Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
         onDrift:
           type: string
           enum: [repair, pause]
           description: What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
+    MirrorConnection:
+      type: object
+      description: How the repository would mirror to a remote.
+      required: [host, installed]
+      properties:
+        host:
+          type: string
+          enum: [git, github]
+          x-enum-varnames: [MirrorConnectionHostGit, MirrorConnectionHostGitHub]
+          description: The kind of Git host the remote's mirror would be on.
+        repository:
+          type: string
+          description: A GitHub remote's repository, owner/name; absent on any other host.
+        installed:
+          type: boolean
+          description: Whether the installation's GitHub App is installed on the repository already, so that GitHub needs only to authorize it; false on any other host.
+        connectURL:
+          type: string
+          description: GitHub's page that installs the App on the repository, or authorizes it when it is installed, and sends the caller back with the code the mirror is added with; absent on any other host.
     MirrorPatch:
       type: object
       description: What changes a mirror; it keeps what the body leaves out. An empty sshHostKey or caCertificate takes it away.

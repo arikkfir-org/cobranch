@@ -163,15 +163,17 @@ func wantMirrorsForbidden(t *testing.T, _ *fixture, body []byte) {
 	}
 }
 
-// wantGitHubAppWithoutKey fails a test whose settings don't show App 42, whose store holds no sealed key, or whose answer carries the key.
+// wantGitHubAppWithoutKey fails a test whose settings don't show App 42 with its client ID, whose store holds no sealed key or client
+// secret, or whose answer carries either.
 func wantGitHubAppWithoutKey(t *testing.T, f *fixture, body []byte) {
 	t.Helper()
 	got := decode[Settings](t, body)
 	stored := f.store.Installation.GitHubApp
-	shown := got.GithubApp != nil && got.GithubApp.Id == 42 && got.GithubApp.Slug == "cobranch-mirrors"
-	sealed := stored != nil && len(stored.SealedKey) != 0
-	if !shown || !sealed || strings.Contains(string(body), "PRIVATE KEY") {
-		t.Errorf("settings = %s, stored %+v, want the App without its key", body, stored)
+	shown := got.GithubApp != nil && got.GithubApp.Id == 42 && got.GithubApp.Slug == "cobranch-mirrors" && got.GithubApp.ClientID != nil &&
+		*got.GithubApp.ClientID == "Iv23liTest"
+	sealed := stored != nil && len(stored.SealedKey) != 0 && len(stored.SealedClientSecret) != 0
+	if !shown || !sealed || strings.Contains(string(body), "PRIVATE KEY") || strings.Contains(string(body), "client-secret") {
+		t.Errorf("settings = %s, stored %+v, want the App without its key and client secret", body, stored)
 	}
 }
 
@@ -189,7 +191,8 @@ func TestMirrorSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	privateKey := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}))
-	app, err := json.Marshal(map[string]any{"githubApp": map[string]any{"id": 42, "slug": "cobranch-mirrors", "privateKey": privateKey}})
+	app, err := json.Marshal(map[string]any{"githubApp": map[string]any{"id": 42, "slug": "cobranch-mirrors", "clientID": "Iv23liTest", "clientSecret": "client-secret",
+		"privateKey": privateKey}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,8 +214,10 @@ func TestMirrorSettings(t *testing.T) {
 			check: wantGitHubAppWithoutKey},
 		{name: "not a host", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: `{"mirrorHosts":["https://github.com"]}`,
 			wantStatus: 400, wantCode: "mirror_host.invalid"},
-		{name: "an App without its key", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: `{"githubApp":{"id":42,"slug":"cobranch"}}`,
+		{name: "an App without its key", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: `{"githubApp":{"id":42,"slug":"cobranch","clientID":"Iv23liTest","clientSecret":"client-secret"}}`,
 			wantStatus: 400, wantCode: "github_app.private_key_required"},
+		{name: "an App without its client", viewer: ada, method: "PATCH", path: "/v1/settings", ifMatch: same, body: `{"githubApp":{"id":42,"slug":"cobranch"}}`,
+			wantStatus: 400, wantCode: "github_app.client_id_invalid"},
 		{name: "the App removed", viewer: ada, method: "DELETE", path: "/v1/settings/github-app", ifMatch: same, wantStatus: 204, check: wantNoGitHubApp},
 		{name: "the App removed with no If-Match", viewer: ada, method: "DELETE", path: "/v1/settings/github-app", wantStatus: 428, wantCode: "precondition.required"},
 		{name: "the App removed from an old ETag", viewer: ada, method: "DELETE", path: "/v1/settings/github-app", ifMatch: func(string) string { return `"0123"` },

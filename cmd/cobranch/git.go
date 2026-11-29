@@ -124,7 +124,8 @@ func serveTogether(ctx context.Context, servers ...func(context.Context) error) 
 	return errors.Join(errs...)
 }
 
-// runPushWorker processes the pushes the Git server recorded, and serves the health endpoints, until ctx ends.
+// runPushWorker processes the pushes the Git server recorded, archiving the branches each merged that their
+// repository's policy archives at once, and serves the health endpoints, until ctx ends.
 func runPushWorker(ctx context.Context, logs io.Writer) error {
 	flush, err := telemetry.Setup(ctx, logs, "push-worker", buildinfo.Version())
 	if err != nil {
@@ -149,7 +150,8 @@ func runPushWorker(ctx context.Context, logs io.Writer) error {
 	loopsDone := make(chan struct{})
 	go func() {
 		defer close(loopsDone)
-		pushworker.Run(work, gitservice(pool), postgres.ListenPushes(work, pool), cfg.PollInterval)
+		store := postgres.NewGitStore(pool)
+		pushworker.Run(work, git.NewService(store).WithArchiving(store), postgres.ListenPushes(work, pool), cfg.PollInterval)
 	}()
 	// The worker stops with the server, even one that failed before ctx ended, and the push in hand commits or rolls
 	// back before the pool closes.

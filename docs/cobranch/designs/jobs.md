@@ -38,7 +38,8 @@ questions](#open-questions).
 Jobs live beside the merge requirements, in the same file. Its three top-level keys are read in different places:
 `repository` and `branches` only from `main`, `jobs` from wherever the event happened. Two more came later: `delivery`
 ([delivery](delivery.md)) and `agents`, read only from `main`, which declares the repository's own agents
-([repository agents](repo-agents.md#repository-agents)).
+([repository agents](repo-agents.md#repository-agents)), then `archive`, read only from `main`, when Cobranch archives
+the repository's branches by itself ([the policy](branch-archiving.md#the-policy)).
 
 ```yaml
 # /cobranch.yaml

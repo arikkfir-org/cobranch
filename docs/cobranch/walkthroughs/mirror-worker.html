@@ -24,6 +24,7 @@
     <div class="fact"><b>Loop</b><code>adapters/pushworker</code>, on a poll alone</div>
     <div class="fact"><b>Domain</b><code>mirrors.Syncer.Process</code>, <code>mirrors.Plan</code></div>
     <div class="fact"><b>Reaches remotes</b><code>adapters/mirrorremote</code>: the git CLI, behind <code>egress.Guard.Proxy</code></div>
+    <div class="fact"><b>Reaches GitHub</b><code>adapters/github</code>: an installation token for each GitHub mirror's sync</div>
     <div class="fact"><b>Serves</b>Only <code>/healthz</code> and <code>/readyz</code></div>
   </div>
 </section>
@@ -53,6 +54,7 @@
     <li><b>One proxy on loopback</b> (<code>mirrorremote.ServeProxy</code>) takes CONNECT only and checks each address it connects to: the ranges jobs may not reach are refused, unless the operator allowed them for mirrors.</li>
     <li><b>HTTPS</b> goes through it as git's <code>http.proxy</code>. <b>SSH</b> goes through it as a <code>ProxyCommand</code>, <code>cobranch tunnel</code>, this same binary.</li>
     <li><b>Git is held to what a mirror needs:</b> HTTPS and SSH only, no redirects, no credential helpers, no hooks, no system or user configuration. The token travels as a header from the environment, the key in a file of the sync's own directory, deleted with it.</li>
+    <li><b>A GitHub mirror has no secret.</b> Its sync asks GitHub, as the installation's App, for a token for that one repository (<code>mirrors.GitHub.Token</code>), with <code>x-access-token</code> as its user name; GitHub's API is a fixed host, called without the guard, waiting out GitHub's rate limits for up to a minute. A sync that can't get one fails with GitHub's reason, as a remote's refusal does.</li>
     <li><b>No second copy of a repository.</b> The worker builds a throwaway repository from one snapshot of the refs and packs (<code>gitserver.Workspaces</code>), as the Git server does for a fetch.</li>
   </ul>
 </section>

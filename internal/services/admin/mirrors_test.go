@@ -91,61 +91,93 @@ func TestChangeMirrorSettings(t *testing.T) {
 	}
 }
 
-// TestGitHubApp checks that an administrator sets the installation's GitHub App with its private key, which is sealed
-// and never shown, changes it keeping the key, and removes it; and what isn't an App is refused.
+// TestGitHubApp checks that an administrator sets the installation's GitHub App with its private key and its OAuth
+// client's secret, which are sealed and never shown, changes it keeping them, and removes it; and what isn't an App is
+// refused.
 func TestGitHubApp(t *testing.T) {
 	t.Parallel()
 	pkcs1, pkcs8, ec := appKeys(t)
 	set := func(id int64, slug, key string) *admin.GitHubAppChange {
-		return &admin.GitHubAppChange{ID: id, Slug: slug, PrivateKey: key}
+		return &admin.GitHubAppChange{ID: id, Slug: slug, ClientID: "Iv23liTest", ClientSecret: "client-secret", PrivateKey: key}
 	}
-	tests := []struct {
-		name     string
-		noKey    bool
-		stored   *admin.StoredGitHubApp
-		change   *admin.GitHubAppChange
-		want     admin.GitHubApp
-		wantKey  string
-		wantErr  error
-		wantCode string
-	}{
-		{name: "a new App, its key as GitHub generates it", change: set(42, " Cobranch-Mirrors ", pkcs1), want: admin.GitHubApp{ID: 42, Slug: "cobranch-mirrors"},
-			wantKey: "sealed:" + admin.GitHubAppKeyAbout + ":" + pkcs1},
-		{name: "a key as PKCS #8", change: set(42, "cobranch", "\n"+pkcs8+"\n"), want: admin.GitHubApp{ID: 42, Slug: "cobranch"},
-			wantKey: "sealed:" + admin.GitHubAppKeyAbout + ":" + pkcs8},
-		{name: "another slug keeps the App's key", stored: &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: 42, Slug: "old"}, SealedKey: []byte("kept")},
-			change: set(42, "new", ""), want: admin.GitHubApp{ID: 42, Slug: "new"}, wantKey: "kept"},
-		{name: "another App needs its own key", stored: &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: 42, Slug: "old"}, SealedKey: []byte("kept")},
-			change: set(43, "new", ""), wantCode: "github_app.private_key_required"},
+	withClient := func(change *admin.GitHubAppChange, clientID, secret string) *admin.GitHubAppChange {
+		change.ClientID, change.ClientSecret = clientID, secret
+		return change
+	}
+	kept := func(slug string, secret string) *admin.StoredGitHubApp {
+		return &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: 42, Slug: slug, ClientID: "Iv23liTest"}, SealedKey: []byte("kept"),
+			SealedClientSecret: []byte(secret)}
+	}
+	sealedSecret := "sealed:" + admin.GitHubAppSecretAbout + ":client-secret"
+	for _, tt := range []gitHubAppCase{
+		{name: "a new App, its key as GitHub generates it", change: set(42, " Cobranch-Mirrors ", pkcs1),
+			want:    admin.GitHubApp{ID: 42, Slug: "cobranch-mirrors", ClientID: "Iv23liTest"},
+			wantKey: "sealed:" + admin.GitHubAppKeyAbout + ":" + pkcs1, wantSecret: sealedSecret},
+		{name: "a key as PKCS #8", change: set(42, "cobranch", "\n"+pkcs8+"\n"), want: admin.GitHubApp{ID: 42, Slug: "cobranch", ClientID: "Iv23liTest"},
+			wantKey: "sealed:" + admin.GitHubAppKeyAbout + ":" + pkcs8, wantSecret: sealedSecret},
+		{name: "another slug keeps the App's key and client secret", stored: kept("old", "kept secret"),
+			change: withClient(set(42, "new", ""), " Iv23liTest ", ""), want: admin.GitHubApp{ID: 42, Slug: "new", ClientID: "Iv23liTest"},
+			wantKey: "kept", wantSecret: "kept secret"},
+		{name: "a new client secret for the App", stored: kept("cobranch", "kept secret"), change: set(42, "cobranch", ""),
+			want: admin.GitHubApp{ID: 42, Slug: "cobranch", ClientID: "Iv23liTest"}, wantKey: "kept", wantSecret: sealedSecret},
+		{name: "an App set before its client takes one", stored: kept("cobranch", ""), change: set(42, "cobranch", ""),
+			want: admin.GitHubApp{ID: 42, Slug: "cobranch", ClientID: "Iv23liTest"}, wantKey: "kept", wantSecret: sealedSecret},
+		{name: "an App set before its client needs its secret", stored: kept("cobranch", ""), change: withClient(set(42, "cobranch", ""), "Iv23liTest", ""),
+			wantCode: "github_app.client_secret_required"},
+		{name: "another App needs its own key", stored: kept("old", "kept secret"), change: set(43, "new", ""), wantCode: "github_app.private_key_required"},
+		{name: "another App needs its own client secret", stored: kept("old", "kept secret"), change: withClient(set(43, "new", pkcs1), "Iv23liOther", ""),
+			wantCode: "github_app.client_secret_required"},
 		{name: "a new App without a key", change: set(42, "cobranch", " "), wantCode: "github_app.private_key_required"},
+		{name: "a new App without a client ID", change: withClient(set(42, "cobranch", pkcs1), "", "client-secret"), wantCode: "github_app.client_id_invalid"},
+		{name: "a client ID that isn't one", change: withClient(set(42, "cobranch", pkcs1), "Iv23 li", "client-secret"), wantCode: "github_app.client_id_invalid"},
+		{name: "a client secret with a space", change: withClient(set(42, "cobranch", pkcs1), "Iv23liTest", "client secret"),
+			wantCode: "github_app.client_secret_invalid"},
 		{name: "no App ID", change: set(0, "cobranch", pkcs1), wantCode: "github_app.id_invalid"},
 		{name: "a link for a slug", change: set(42, "github.com/apps/cobranch", pkcs1), wantCode: "github_app.slug_invalid"},
 		{name: "a key that isn't PEM", change: set(42, "cobranch", "hunter2"), wantCode: "github_app.private_key_invalid"},
 		{name: "a key that isn't RSA", change: set(42, "cobranch", ec), wantCode: "github_app.private_key_invalid"},
 		{name: "two keys", change: set(42, "cobranch", pkcs1+pkcs1), wantCode: "github_app.private_key_invalid"},
 		{name: "an installation without a secrets key", noKey: true, change: set(42, "cobranch", pkcs1), wantErr: admin.ErrNoSecretsKey},
-	}
-	for _, tt := range tests {
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			f := newFixture(t)
-			if !tt.noKey {
-				f.service.SetProviders(admin.ProviderSetup{Sealer: authtest.Sealer{}})
-			}
-			f.store.Installation.GitHubApp = tt.stored
-			got, err := f.service.ChangeSettings(context.Background(), f.ada, "*", admin.SettingsChange{GitHubApp: tt.change})
-			if failed(t, "ChangeSettings", err, tt.wantErr, tt.wantCode) {
-				if f.store.Installation.GitHubApp != tt.stored {
-					t.Errorf("a refused App was written: %+v", f.store.Installation.GitHubApp)
-				}
-				return
-			}
-			stored := f.store.Installation.GitHubApp
-			if got.GitHubApp == nil || *got.GitHubApp != tt.want || stored == nil || stored.GitHubApp != tt.want ||
-				!bytes.Equal(bytes.TrimSpace(stored.SealedKey), []byte(strings.TrimSpace(tt.wantKey))) {
-				t.Errorf("ChangeSettings() = %+v, stored %+v, want %+v with its key sealed", got.GitHubApp, stored, tt.want)
-			}
+			tt.run(t)
 		})
+	}
+}
+
+// gitHubAppCase is a change of the installation's GitHub App, made over the App stored, and what it should leave.
+type gitHubAppCase struct {
+	name       string
+	noKey      bool
+	stored     *admin.StoredGitHubApp
+	change     *admin.GitHubAppChange
+	want       admin.GitHubApp
+	wantKey    string
+	wantSecret string
+	wantErr    error
+	wantCode   string
+}
+
+// run makes the case's change, by an administrator, and checks what it stored and answered, or that it stored nothing.
+func (tt gitHubAppCase) run(t *testing.T) {
+	t.Helper()
+	f := newFixture(t)
+	if !tt.noKey {
+		f.service.SetProviders(admin.ProviderSetup{Sealer: authtest.Sealer{}})
+	}
+	f.store.Installation.GitHubApp = tt.stored
+	got, err := f.service.ChangeSettings(context.Background(), f.ada, "*", admin.SettingsChange{GitHubApp: tt.change})
+	if failed(t, "ChangeSettings", err, tt.wantErr, tt.wantCode) {
+		if f.store.Installation.GitHubApp != tt.stored {
+			t.Errorf("a refused App was written: %+v", f.store.Installation.GitHubApp)
+		}
+		return
+	}
+	stored := f.store.Installation.GitHubApp
+	if got.GitHubApp == nil || *got.GitHubApp != tt.want || stored == nil || stored.GitHubApp != tt.want ||
+		!bytes.Equal(bytes.TrimSpace(stored.SealedKey), []byte(strings.TrimSpace(tt.wantKey))) || string(stored.SealedClientSecret) != tt.wantSecret {
+		t.Errorf("ChangeSettings() = %+v, stored %+v, want %+v with its key and client secret sealed", got.GitHubApp, stored, tt.want)
 	}
 }
 

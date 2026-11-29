@@ -54,7 +54,8 @@ func storedSettings(row queries.InstallationSetting) admin.StoredSettings {
 		out.Mirrors.MaxPerRepository = int(*row.MirrorsPerRepository)
 	}
 	if row.GithubAppID != nil && row.GithubAppSlug != nil {
-		out.GitHubApp = &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: *row.GithubAppID, Slug: *row.GithubAppSlug}, SealedKey: row.GithubAppPrivateKey}
+		out.GitHubApp = &admin.StoredGitHubApp{GitHubApp: admin.GitHubApp{ID: *row.GithubAppID, Slug: *row.GithubAppSlug,
+			ClientID: derefString(row.GithubAppClientID)}, SealedKey: row.GithubAppPrivateKey, SealedClientSecret: row.GithubAppClientSecret}
 	}
 	return out
 }
@@ -90,6 +91,9 @@ func (s *OrgStore) ChangeInstallationSettings(ctx context.Context, actor uuid.UU
 	}
 	if app := settings.GitHubApp; app != nil {
 		params.GithubAppID, params.GithubAppSlug, params.GithubAppPrivateKey = &app.ID, &app.Slug, app.SealedKey
+		if app.ClientID != "" {
+			params.GithubAppClientID, params.GithubAppClientSecret = &app.ClientID, app.SealedClientSecret
+		}
 	}
 	if settings.SignUp != nil {
 		policy := string(*settings.SignUp)

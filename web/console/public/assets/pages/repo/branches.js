@@ -324,7 +324,8 @@ function branchMenu(anchor, ctx, b) {
 // mergeDialog asks how to merge b into its base, at the head the page shows: a merge commit or a fast-forward, where
 // the base requires linear history a fast-forward alone, and only a merge commit for a branch behind it. A viewer who
 // may archive b also has it archived once merged, unless they uncheck it; a branch that moved meanwhile is kept, and the
-// merge stands. anyway merges a branch that isn't Ready, past its requirements.
+// merge stands, and one the repository's policy archived first is already as asked. anyway merges a branch that isn't
+// Ready, past its requirements.
 function mergeDialog({ path, can }, b, anyway) {
   // Until the push worker counts a branch's commits, Cobranch picks the method its base allows.
   const known = b.ahead != null;
@@ -343,7 +344,7 @@ function mergeDialog({ path, can }, b, anyway) {
     if (known && !methods.length) throw new Error("It can't be merged: " + b.base + " requires linear history, and it is behind it.");
     const picked = radios.find((r) => r.checked);
     await api("POST", path + "/branches/" + encodeURIComponent(b.name) + "/merge", { head: b.head, method: picked ? picked.value : methods.length ? methods[0][0] : undefined });
-    if (archive && archive.checked) await archiveBranch(path, b).catch((err) => { setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
+    if (archive && archive.checked) await archiveBranch(path, b).catch((err) => { if (err.status !== 404) setCarried(new Error("Merged, but the branch was kept: " + err.message)); });
     render();
   };
   dialog("Merge " + b.name + " into " + b.base, [warning, how, archive ? checkbox(archive, "Archive the branch once merged") : null],
