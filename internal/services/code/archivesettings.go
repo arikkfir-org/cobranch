@@ -75,15 +75,15 @@ func archiveAfter(node *yaml.Node, what string) (*int64, error) {
 	if m == nil {
 		return nil, &SettingsError{Line: node.Line, Message: what + " " + archiveAfterMessage}
 	}
-	count, _ := strconv.Atoi(m[1]) // the pattern matched at most six digits
+	count, _ := strconv.ParseInt(m[1], 10, 64) // the pattern matched at most six digits
 	unit := time.Hour
 	if m[2] == "d" {
 		unit = 24 * time.Hour
 	}
-	after := time.Duration(count) * unit
-	if after > maxArchiveAfter {
+	// In seconds, six digits of days fit, where in nanoseconds they would overflow past the maximum.
+	seconds := count * int64(unit/time.Second)
+	if seconds > int64(maxArchiveAfter/time.Second) {
 		return nil, &SettingsError{Line: node.Line, Message: what + " must be at most 3650d, or never"}
 	}
-	seconds := int64(after / time.Second)
 	return &seconds, nil
 }
