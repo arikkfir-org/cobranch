@@ -46,6 +46,9 @@ type Store interface {
 	// TasksAtWork lists the agent tasks that haven't ended on the live branch of branchID, by number, but agentID's
 	// own.
 	TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID) ([]TaskAtWork, error)
+	// ArchivePolicy reads the repository's archive policy from the /cobranch.yaml at its default branch: nil while that
+	// file doesn't parse, or without a default branch.
+	ArchivePolicy(ctx context.Context, repoID uuid.UUID) (*ArchivePolicy, error)
 	// FirstParents lists at most limit of the repository's commits, from sha along each one's first parent, nearest
 	// first, only those whose message holds grep, ignoring case, when it is set: none when the repository recorded no
 	// commit sha.
@@ -155,6 +158,9 @@ func (s *Service) Branches(ctx context.Context, v Viewer, repoID uuid.UUID) ([]B
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, headsOf(branches...))
 	}
+	if err == nil {
+		err = s.applyArchivePolicy(ctx, repoID, branches)
+	}
 	if err != nil {
 		return nil, recordFailure(span, "reading the branches", err)
 	}
@@ -164,8 +170,9 @@ func (s *Service) Branches(ctx context.Context, v Viewer, repoID uuid.UUID) ([]B
 	return branches, nil
 }
 
-// Branch finds one of the repository's live branches by name, with the commit it is at, its status and what a merge
-// into it needs; it takes repo.read. A branch that isn't there is repos.ErrNotFound.
+// Branch finds one of the repository's live branches by name, with the commit it is at, its status, what a merge into
+// it needs and when the repository's policy archives it; it takes repo.read. A branch that isn't there is
+// repos.ErrNotFound.
 func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name string) (Branch, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Branch")
 	defer span.End()
@@ -177,10 +184,35 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, headsOf(b))
 	}
+	found := []Branch{b}
+	if err == nil {
+		err = s.applyArchivePolicy(ctx, repoID, found)
+	}
 	if err != nil {
 		return Branch{}, recordFailure(span, "reading the branch", err)
 	}
-	return b, nil
+	return found[0], nil
+}
+
+// applyArchivePolicy gives each of the repository's branches the repository's archive policy as it applies to it.
+func (s *Service) applyArchivePolicy(ctx context.Context, repoID uuid.UUID, branches []Branch) error {
+	policy, err := s.store.ArchivePolicy(ctx, repoID)
+	if err != nil {
+		return fmt.Errorf("reading the archive policy: %w", err)
+	}
+	for i, b := range branches {
+		branches[i].ArchivePolicy = policyFor(policy, b)
+	}
+	return nil
+}
+
+// policyFor is the repository's archive policy as it applies to b: none for main or a branch main's /cobranch.yaml
+// names, which the policy never archives.
+func policyFor(policy *ArchivePolicy, b Branch) *ArchivePolicy {
+	if b.Name == git.DefaultBranch || b.Requirements != nil {
+		return nil
+	}
+	return policy
 }
 
 // headsOf lists the commits branches are at, those a push recorded.

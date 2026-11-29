@@ -64,6 +64,8 @@ type Store struct {
 	Viewed map[string][]code.ViewedFile
 	// AtWork holds the agent tasks at work on each branch, live or archived, by its ID.
 	AtWork map[uuid.UUID][]TaskAtWork
+	// Policies holds each repository's archive policy; one left out archives nothing.
+	Policies map[uuid.UUID]*code.ArchivePolicy
 }
 
 // TaskAtWork is an agent task at work on a branch, and its agent's ID.
@@ -196,6 +198,14 @@ func (s *Store) ArchivedBranchCount(_ context.Context, repoID uuid.UUID) (int, e
 		return 0, s.Fail
 	}
 	return len(s.Archived[repoID]), nil
+}
+
+// ArchivePolicy answers the repository's archive policy, as Policies holds it.
+func (s *Store) ArchivePolicy(_ context.Context, repoID uuid.UUID) (*code.ArchivePolicy, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	return s.Policies[repoID], nil
 }
 
 // DeleteArchivedBranch deletes one of the repository's archived branches for actor, at head or at whatever head it has

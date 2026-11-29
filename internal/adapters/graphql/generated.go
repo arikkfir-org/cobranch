@@ -185,6 +185,11 @@ type ComplexityRoot struct {
 		Version     func(childComplexity int) int
 	}
 
+	ArchivePolicy struct {
+		InactiveAfterSeconds func(childComplexity int) int
+		MergedAfterSeconds   func(childComplexity int) int
+	}
+
 	ArchivedBranch struct {
 		AheadCount func(childComplexity int) int
 		ArchivedAt func(childComplexity int) int
@@ -293,6 +298,7 @@ type ComplexityRoot struct {
 	Branch struct {
 		AIReview      func(childComplexity int) int
 		Ahead         func(childComplexity int) int
+		ArchivePolicy func(childComplexity int) int
 		Base          func(childComplexity int) int
 		Behind        func(childComplexity int) int
 		Checks        func(childComplexity int) int
@@ -2379,6 +2385,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Annotation.Version(childComplexity), true
 
+	case "ArchivePolicy.inactiveAfterSeconds":
+		if e.ComplexityRoot.ArchivePolicy.InactiveAfterSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArchivePolicy.InactiveAfterSeconds(childComplexity), true
+	case "ArchivePolicy.mergedAfterSeconds":
+		if e.ComplexityRoot.ArchivePolicy.MergedAfterSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArchivePolicy.MergedAfterSeconds(childComplexity), true
+
 	case "ArchivedBranch.aheadCount":
 		if e.ComplexityRoot.ArchivedBranch.AheadCount == nil {
 			break
@@ -2839,6 +2858,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Branch.Ahead(childComplexity), true
+	case "Branch.archivePolicy":
+		if e.ComplexityRoot.Branch.ArchivePolicy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Branch.ArchivePolicy(childComplexity), true
 	case "Branch.base":
 		if e.ComplexityRoot.Branch.Base == nil {
 			break
@@ -10517,6 +10542,16 @@ type Branch {
   aiReview: AIReview
   "The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it (runJob), by name."
   manualJobs: [String!]!
+  "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
+  archivePolicy: ArchivePolicy
+}
+
+"When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's /cobranch.yaml, a merged branch at once and the others never without it. A wait that is null is never. A branch an agent task works on waits for the task."
+type ArchivePolicy {
+  "How long after its merge a branch merged at its head is archived, in seconds; 0 at once."
+  mergedAfterSeconds: Int
+  "How long after its last push, message in its conversation or review of its head any other branch is archived, in seconds."
+  inactiveAfterSeconds: Int
 }
 
 "The AI reviewer's task for a branch's head, an agent task of kind review. Its review, once it submits one, is among the head's."
@@ -13035,6 +13070,16 @@ func (ec *executionContext) childFields_Annotation(ctx context.Context, field gr
 	return nil, fmt.Errorf("no field named %q was found under type Annotation", field.Name)
 }
 
+func (ec *executionContext) childFields_ArchivePolicy(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "mergedAfterSeconds":
+		return ec.fieldContext_ArchivePolicy_mergedAfterSeconds(ctx, field)
+	case "inactiveAfterSeconds":
+		return ec.fieldContext_ArchivePolicy_inactiveAfterSeconds(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ArchivePolicy", field.Name)
+}
+
 func (ec *executionContext) childFields_ArchivedBranch(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -13279,6 +13324,8 @@ func (ec *executionContext) childFields_Branch(ctx context.Context, field graphq
 		return ec.fieldContext_Branch_aiReview(ctx, field)
 	case "manualJobs":
 		return ec.fieldContext_Branch_manualJobs(ctx, field)
+	case "archivePolicy":
+		return ec.fieldContext_Branch_archivePolicy(ctx, field)
 	case "environments":
 		return ec.fieldContext_Branch_environments(ctx, field)
 	case "issue":
@@ -22477,6 +22524,52 @@ func (ec *executionContext) fieldContext_Annotation_version(_ context.Context, f
 	return graphql.NewScalarFieldContext("Annotation", field, false, false, "Int")
 }
 
+func (ec *executionContext) _ArchivePolicy_mergedAfterSeconds(ctx context.Context, field graphql.CollectedField, obj *ArchivePolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArchivePolicy_mergedAfterSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MergedAfterSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ArchivePolicy_mergedAfterSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArchivePolicy", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ArchivePolicy_inactiveAfterSeconds(ctx context.Context, field graphql.CollectedField, obj *ArchivePolicy) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArchivePolicy_inactiveAfterSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.InactiveAfterSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_ArchivePolicy_inactiveAfterSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArchivePolicy", field, false, false, "Int")
+}
+
 func (ec *executionContext) _ArchivedBranch_id(ctx context.Context, field graphql.CollectedField, obj *ArchivedBranch) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24718,6 +24811,38 @@ func (ec *executionContext) _Branch_manualJobs(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_Branch_manualJobs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Branch", field, false, false, "String")
+}
+
+func (ec *executionContext) _Branch_archivePolicy(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Branch_archivePolicy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ArchivePolicy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ArchivePolicy) graphql.Marshaler {
+			return ec.marshalOArchivePolicy2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArchivePolicy(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Branch_archivePolicy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Branch",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ArchivePolicy(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Branch_environments(ctx context.Context, field graphql.CollectedField, obj *Branch) (ret graphql.Marshaler) {
@@ -53990,6 +54115,44 @@ func (ec *executionContext) _Annotation(ctx context.Context, sel ast.SelectionSe
 	return out
 }
 
+var archivePolicyImplementors = []string{"ArchivePolicy"}
+
+func (ec *executionContext) _ArchivePolicy(ctx context.Context, sel ast.SelectionSet, obj *ArchivePolicy) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, archivePolicyImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ArchivePolicy")
+		case "mergedAfterSeconds":
+			out.Values[i] = ec._ArchivePolicy_mergedAfterSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "inactiveAfterSeconds":
+			out.Values[i] = ec._ArchivePolicy_inactiveAfterSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var archivedBranchImplementors = []string{"ArchivedBranch"}
 
 func (ec *executionContext) _ArchivedBranch(ctx context.Context, sel ast.SelectionSet, obj *ArchivedBranch) graphql.Marshaler {
@@ -54751,6 +54914,11 @@ func (ec *executionContext) _Branch(ctx context.Context, sel ast.SelectionSet, o
 		case "manualJobs":
 			out.Values[i] = ec._Branch_manualJobs(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "archivePolicy":
+			out.Values[i] = ec._Branch_archivePolicy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "environments":
@@ -66146,6 +66314,13 @@ func (ec *executionContext) marshalOAny2interface(ctx context.Context, sel ast.S
 	_ = ctx
 	res := graphql.MarshalAny(v)
 	return res
+}
+
+func (ec *executionContext) marshalOArchivePolicy2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArchivePolicy(ctx context.Context, sel ast.SelectionSet, v *ArchivePolicy) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._ArchivePolicy(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOArchivedBranch2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArchivedBranch(ctx context.Context, sel ast.SelectionSet, v *ArchivedBranch) graphql.Marshaler {

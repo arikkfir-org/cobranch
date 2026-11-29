@@ -87,7 +87,29 @@ func (s *Service) Attention(ctx context.Context, v Viewer, orgID uuid.UUID) ([]A
 	slices.SortStableFunc(out, func(a, b Attention) int {
 		return cmp.Compare(slices.Index(needOrder, a.Need), slices.Index(needOrder, b.Need))
 	})
-	return out[:min(len(out), attentionListed)], nil
+	listed := out[:min(len(out), attentionListed)]
+	if err := s.applyArchivePolicies(ctx, listed); err != nil {
+		return nil, recordFailure(span, "listing what needs the viewer", err)
+	}
+	return listed, nil
+}
+
+// applyArchivePolicies gives each listed branch its repository's archive policy as it applies to it, as Branches does,
+// reading each repository's policy once.
+func (s *Service) applyArchivePolicies(ctx context.Context, listed []Attention) error {
+	policies := map[uuid.UUID]*ArchivePolicy{}
+	for i, a := range listed {
+		policy, ok := policies[a.RepoID]
+		if !ok {
+			var err error
+			if policy, err = s.store.ArchivePolicy(ctx, a.RepoID); err != nil {
+				return fmt.Errorf("reading the archive policy of repository %s: %w", a.RepoID, err)
+			}
+			policies[a.RepoID] = policy
+		}
+		listed[i].ArchivePolicy = policyFor(policy, a.Branch)
+	}
+	return nil
 }
 
 // repositoriesWith lists, for each of permissions, the organization's repositories where v holds it.

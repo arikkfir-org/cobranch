@@ -336,6 +336,7 @@ type Branch struct {
 	SettingsError *string            `json:"settingsError,omitempty"`
 	AIReview      *AIReview          `json:"aiReview,omitempty"`
 	ManualJobs    []string           `json:"manualJobs"`
+	ArchivePolicy *ArchivePolicy     `json:"archivePolicy,omitempty"`
 
 	orgID, repoID uuid.UUID
 }
@@ -400,6 +401,9 @@ func branch(b code.Branch) *Branch {
 		out.SettingsError = &b.SettingsError
 	}
 	out.ManualJobs = append([]string{}, b.ManualJobs...)
+	if p := b.ArchivePolicy; p != nil {
+		out.ArchivePolicy = &ArchivePolicy{MergedAfterSeconds: seconds(p.MergedAfterSeconds), InactiveAfterSeconds: seconds(p.InactiveAfterSeconds)}
+	}
 	if b.AIReview != nil {
 		out.AIReview = aiReview(*b.AIReview)
 	}
@@ -599,4 +603,14 @@ func archiveFail(ctx context.Context, err error) error {
 		return refuse(ctx, unavailable, "git.unavailable", code.ErrUnavailable.Error())
 	}
 	return fail(ctx, err, "branch", "archiving the branch")
+}
+
+// seconds is a wait of whole seconds as GraphQL's Int holds it, nil for none: an archive policy's waits stay within ten
+// years, well inside it.
+func seconds(wait *int64) *int {
+	if wait == nil {
+		return nil
+	}
+	n := int(*wait)
+	return &n
 }

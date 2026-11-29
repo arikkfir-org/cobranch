@@ -137,3 +137,27 @@ func (tt attentionCase) run(t *testing.T) {
 		t.Errorf("Attention() = %q, want %q", names, tt.want)
 	}
 }
+
+// TestAttentionArchivePolicy checks that each branch Attention lists carries its repository's archive policy as Branches
+// gives it: website's, but to a branch main's /cobranch.yaml names, and none to handbook's, whose policy is unknown.
+func TestAttentionArchivePolicy(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture()
+	week := int64(7 * 24 * 60 * 60)
+	policy := &code.ArchivePolicy{MergedAfterSeconds: &week}
+	f.store.Policies = map[uuid.UUID]*code.ArchivePolicy{f.website: policy}
+	f.branch(f.website, "fix/mine", f.max.ID, code.StatusBlocked, 1)
+	f.branch(f.website, "release", f.max.ID, code.StatusBlocked, 2)
+	f.store.UpdateBranch(f.website, "release", func(b *code.Branch) { b.Requirements = &git.Requirements{Branch: "release"} })
+	f.branch(f.book, "fix/notes", f.max.ID, code.StatusBlocked, 3)
+	want := map[string]*code.ArchivePolicy{"website fix/mine": policy}
+	got, err := f.service.Attention(context.Background(), f.max, f.org)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Attention() = %d branches, %v, want 3", len(got), err)
+	}
+	for _, a := range got {
+		if a.ArchivePolicy != want[a.Repo+" "+a.Name] {
+			t.Errorf("Attention() gives %s %s the policy %+v, want %+v", a.Repo, a.Name, a.ArchivePolicy, want[a.Repo+" "+a.Name])
+		}
+	}
+}

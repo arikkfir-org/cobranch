@@ -1,6 +1,7 @@
+import { stateBadge, taskLink, taskTitle } from "./agent.js";
 import { annotationStatuses } from "./annotations.js";
 import { api } from "./api.js";
-import { ask } from "./dialog.js";
+import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { plural } from "./format.js";
 import { icon } from "./icons.js";
@@ -60,18 +61,63 @@ export function processingWhat(b) {
 export const mayArchive = (b, can) => b.name !== "main" && can("repo.push") && (!b.requirements || can("repo.bypass"));
 
 // archiveDialog asks before it archives b of the repository at path, at the head the page shows: plainly for a Merged
-// or Empty branch, and naming the commits main lacks for any other. Once it is archived, onArchived shows where the page
-// goes: the branch's page shows it archived, the repository's branches draw themselves without it.
-export function archiveDialog(path, b, onArchived) {
+// or Empty branch, and naming the commits main lacks for any other. It lists the agent tasks of org it finds at work on
+// b, which archiving cancels, as Branch · Archive · Tasks at work draws them. A task it can't list, private to another
+// or started since, comes back named in the archive's refusal, which the dialog shows as a warning before it asks to
+// confirm. Once it is archived, onArchived shows where the page goes: the branch's page shows it archived, the
+// repository's branches draw themselves without it.
+export async function archiveDialog({ org, path }, b, onArchived) {
   const done = b.status === "merged" || b.status === "empty";
   const lacks = b.ahead ? plural(b.ahead, "commit") + " main lacks" : "commits main may lack";
-  ask("Archive " + b.name + "?", (done ? "Its commits stay in main's history." : "It has " + lacks + ", which no live branch will hold any more.") +
-    " Its environments are torn down, and it moves to the archived branches with its conversation, changes, jobs and deliveries.", "Archive branch",
-  () => archiveBranch(path, b).then(onArchived));
+  const tasks = await tasksAtWork(org, b);
+  let cancelTasks = tasks.length > 0;
+  const them = tasks.length === 1 ? "it" : "them";
+  const el = openDialog({ title: "Archive " + b.name + "?", action: cancelTasks ? "Archive and cancel " + plural(tasks.length, "task") : "Archive branch", danger: true,
+    body: [h("p", {}, (done ? "Its commits stay in main's history." : "It has " + lacks + ", which no live branch will hold any more.") +
+      " Its environments are torn down, and it moves to the archived branches with its conversation, changes, jobs and deliveries."),
+    cancelTasks ? h("p", {}, (tasks.length === 1 ? "An agent task is" : plural(tasks.length, "agent task") + " are") + " at work on it. Archiving it cancels " + them + ":") : null,
+    cancelTasks ? h("ul", { class: "branch-tasks" }, tasks.map((t) => h("li", { class: "branch-task" },
+      taskLink(org, t, "branch-task-title", "#" + t.number + " " + taskTitle(t)), h("span", { class: "branch-task-agent" }, t.agent.displayName), stateBadge(t.state)))) : null],
+    submit: async () => {
+      try {
+        await archiveBranch(path, b, cancelTasks);
+      } catch (err) {
+        if (err.code === "branch.tasks_at_work" && !cancelTasks) {
+          cancelTasks = true;
+          el.querySelector(".dialog-footer .btn-danger").textContent = "Confirm and archive";
+          err.tone = "warning";
+        }
+        throw err;
+      }
+      onArchived();
+    } });
 }
 
-// archiveBranch archives b at the head the page showed, which refuses one that moved since.
-export const archiveBranch = (path, b) => api("DELETE", path + "/branches/" + encodeURIComponent(b.name), undefined, { "If-Match": '"' + b.head + '"' });
+// tasksAtWork are the agent tasks of org at work on b that the viewer may see, oldest first, or none when they can't be
+// read: the archive's refusal names the rest.
+const tasksAtWork = (org, b) => api("GET", "/orgs/" + org.slug + "/tasks?" + new URLSearchParams([["branchID", b.id],
+  ["state", "queued"], ["state", "running"], ["state", "waiting"], ["limit", "100"]])).then((page) => page.tasks.reverse(), () => []);
+
+// archiveBranch archives b at the head the page showed, which refuses one that moved since, and cancels the agent tasks
+// at work on it with cancelTasks, where without it they refuse it.
+export const archiveBranch = (path, b, cancelTasks) => api("DELETE", path + "/branches/" + encodeURIComponent(b.name) + (cancelTasks ? "?cancelTasks=true" : ""),
+  undefined, { "If-Match": '"' + b.head + '"' });
+
+// archivePolicyHelp says what becomes of b, merged, unless the person archives it: what the repository's policy does with
+// it, or why no policy archives it. offered says the person is offered to archive it, and the sentence then starts with
+// Otherwise; to one who may not, it says what happens once merged.
+export function archivePolicyHelp(b, offered = true) {
+  const after = b.archivePolicy && b.archivePolicy.mergedAfterSeconds;
+  if (after) return offered ? "Otherwise the repository's policy archives it " + archiveWait(after) + " after it merges."
+    : "Once merged, the repository's policy archives it " + archiveWait(after) + " later, and tears down its environments then.";
+  const lead = offered ? "Otherwise" : "Once merged,";
+  if (b.archivePolicy) return lead + " it stays: the repository's policy keeps merged branches.";
+  return lead + (b.requirements ? " it stays: main's /cobranch.yaml names it under branches, which its policy never archives."
+    : " it stays: main's /cobranch.yaml doesn't parse, so no policy archives it.");
+}
+
+// archiveWait is a policy's wait of seconds as /cobranch.yaml writes it, in days, or in hours when it isn't whole days.
+const archiveWait = (seconds) => seconds % 86400 ? plural(seconds / 3600, "hour") : plural(seconds / 86400, "day");
 
 // broughtByLink links b, the branch that brought a commit, as the Commit row and File · Blame draw it: icon/git-branch
 // for a live branch, which links its page, or icon/archive for an archived one, which links its archived page, then its

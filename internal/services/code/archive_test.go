@@ -404,3 +404,41 @@ func sameArchiveError(err, want error) bool {
 	}
 	return sameError(err, want)
 }
+
+// TestBranchesArchivePolicy checks that every branch the repository's policy may archive carries it, on the list and
+// read alone, and that main, a branch main's /cobranch.yaml names, and every branch of a repository whose policy is
+// unknown carry none.
+func TestBranchesArchivePolicy(t *testing.T) {
+	t.Parallel()
+	week := int64(7 * 24 * 60 * 60)
+	policy := &code.ArchivePolicy{MergedAfterSeconds: &week}
+	for _, tc := range []struct {
+		name   string
+		policy *code.ArchivePolicy
+		want   map[string]*code.ArchivePolicy
+	}{
+		{name: "a policy", policy: policy, want: map[string]*code.ArchivePolicy{"feature/x": policy, "stray": policy}},
+		{name: "none known", want: map[string]*code.ArchivePolicy{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture()
+			f.store.SetBranch(f.repo, "release", sha(4))
+			f.store.UpdateBranch(f.repo, "release", func(b *code.Branch) { b.Requirements = &git.Requirements{Branch: "release"} })
+			f.store.Policies = map[uuid.UUID]*code.ArchivePolicy{f.repo: tc.policy}
+			branches, err := f.service.Branches(t.Context(), f.max, f.repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, b := range branches {
+				if got, want := b.ArchivePolicy, tc.want[b.Name]; got != want {
+					t.Errorf("Branches() gives %s the policy %+v, want %+v", b.Name, got, want)
+				}
+				one, err := f.service.Branch(t.Context(), f.max, f.repo, b.Name)
+				if err != nil || one.ArchivePolicy != tc.want[b.Name] {
+					t.Errorf("Branch(%s) = policy %+v, %v, want %+v", b.Name, one.ArchivePolicy, err, tc.want[b.Name])
+				}
+			}
+		})
+	}
+}

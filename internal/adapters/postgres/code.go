@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -184,6 +185,28 @@ func (s *CodeStore) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (
 		return 0, fmt.Errorf("counting the archived branches of repository %s: %w", repoID, err)
 	}
 	return int(archivedCount), nil
+}
+
+// ArchivePolicy reads the repository's archive policy from the /cobranch.yaml at its main: the default without that
+// file or its archive key, nil while it doesn't parse or without a main (code.Store).
+func (s *CodeStore) ArchivePolicy(ctx context.Context, repoID uuid.UUID) (*code.ArchivePolicy, error) {
+	r, err := s.db.Of(Repositories, repoID).MainArchiveSettings(ctx, repoID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("reading the archive policy of repository %s: %w", repoID, err)
+	case r.SettingsError != "":
+		return nil, nil
+	}
+	policy := code.DefaultArchivePolicy()
+	if r.HasFile && len(r.Archive) > 0 && string(r.Archive) != "null" {
+		policy = code.ArchivePolicy{}
+		if err := json.Unmarshal(r.Archive, &policy); err != nil {
+			return nil, fmt.Errorf("reading the archive policy of repository %s: %w", repoID, err)
+		}
+	}
+	return &policy, nil
 }
 
 // DeleteArchivedBranch deletes one of the repository's archived branches for good for actor, at head, or at whatever
