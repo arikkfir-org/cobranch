@@ -3,15 +3,17 @@ import { api } from "../../lib/api.js";
 import { restoreButton } from "../../lib/archived.js";
 import { branchBadge } from "../../lib/branches.js";
 import { archivedSubject } from "../../lib/chat.js";
+import { openDialog } from "../../lib/dialog.js";
 import { diffView } from "../../lib/diff.js";
 import { h } from "../../lib/dom.js";
 import { archivedDeliveries } from "../../lib/environments.js";
-import { banner } from "../../lib/forms.js";
+import { banner, field, input } from "../../lib/forms.js";
 import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { authorAvatar, icon, principalAvatar } from "../../lib/icons.js";
 import { nameCrumb } from "../../lib/layout.js";
 import { readTagged } from "../../lib/live.js";
 import { commitReviews } from "../../lib/reviews.js";
+import { go } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
 import { base } from "../../lib/state.js";
 import { branchTabs, tabShown } from "./branches.js";
@@ -40,8 +42,9 @@ function readArchived(path, id) {
 }
 
 // archivedBranch is an archived branch's page: its heading, that it is archived, by whom and when, and its tabs, each
-// what the branch's was when it was archived. The one thing done there is Restore, in its banner for a viewer who may
-// push to the repository: it has no Merge, no menu and no review form. It
+// what the branch's was when it was archived. The things done there are Restore, in its banner for a viewer who may
+// push to the repository, and Delete for good, at the end of its Overview for one who manages it: it has no Merge, no
+// menu and no review form. It
 // follows the branch, and its Jobs and Environment tabs what they show; an ID no archived branch has says so.
 async function archivedBranch(ctx, id) {
   let b;
@@ -62,8 +65,9 @@ async function archivedBranch(ctx, id) {
   return [archivedHeader(ctx, b), archivedBanner(ctx, b), archivedTabBar(ctx, b, tab, changes), ...await tabContent(ctx, b, tab)].filter(Boolean);
 }
 
-// tabContent is what the archived branch b's tab shows: the annotations and reviews of its head, its changes with its
-// chat's threads on their lines, the runs it had, or the deliveries its environments took.
+// tabContent is what the archived branch b's tab shows: the annotations and reviews of its head, with Delete for good
+// after them for a viewer who manages the repository, its changes with its chat's threads on their lines, the runs it
+// had, or the deliveries its environments took.
 async function tabContent(ctx, b, tab) {
   const { org, repo, path, at, can, fail } = ctx;
   const nobody = () => false;
@@ -72,7 +76,38 @@ async function tabContent(ctx, b, tab) {
   if (tab === "environment") return archivedDeliveries(ctx, b);
   // A head whose commit can't be read any more leaves the overview to the banner, which names it.
   const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
-  return commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : [];
+  const head = commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : [];
+  return can("repo.manage") ? [...head, deleteCard(ctx, b)] : head;
+}
+
+// deleteCard is the danger card (Card Tone) whose Delete for good opens the dialog that deletes b for good, as the
+// organization's Danger zone does for the organization.
+const deleteCard = (ctx, b) => h("section", { class: "card card-danger" },
+  h("div", { class: "card-row" },
+    h("div", { class: "card-row-text" }, h("span", { class: "card-row-title" }, "Delete this branch for good"),
+      h("span", { class: "card-row-meta" }, "Its conversation, its issue link and the Viewed marks on it go. Its commits keep their reviews, annotations and runs.")),
+    h("div", { class: "card-row-actions" }, h("button", { class: "btn btn-danger", type: "button", onclick: () => deleteDialog(ctx, b) }, "Delete for good"))));
+
+// deleteDialog asks the viewer to type b's name before it deletes b for good at the head they saw, then opens the
+// repository's archived branches. A head that moved meanwhile, or agent tasks that still work on b, show in its banner
+// and keep it open.
+function deleteDialog({ path, root }, b) {
+  const name = input({ name: "confirm", required: true, autocomplete: "off", spellcheck: false });
+  const dialog = openDialog({ title: "Delete " + b.name + " for good?", action: "Delete for good", danger: true,
+    body: [h("p", {}, "Its conversation, its issue link and the Viewed marks on it go. Its commits are still served by their SHAs, " + shortSHA(b.head) +
+      " among them, with their reviews, annotations and runs; its deliveries and its agents’ tasks stay, naming no branch. The audit log keeps a record " +
+      "of what was deleted. This can’t be undone."),
+    field("Type " + b.name + " to confirm", name)],
+    submit: async () => {
+      await api("DELETE", path + "/archived-branches/" + encodeURIComponent(b.id), undefined, { "If-Match": `"${b.head}"` });
+      go((root + "?state=archived").slice(base.length - 1), true);
+    } });
+  // The action waits for the name, as typed.
+  const confirm = dialog.querySelector(".dialog-footer .btn-danger");
+  const check = () => { confirm.disabled = name.value.trim() !== b.name; };
+  name.addEventListener("input", check);
+  check();
+  name.focus();
 }
 
 // archivedTabBar is b's tabs (Tab), each a link to its page, Files changed, which a branch with changes to show has,

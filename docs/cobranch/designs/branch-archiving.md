@@ -223,8 +223,8 @@ archive:
 
 ![In the Console: one switch on the Branches tab, and an archived branch’s page that reads like a live one](branch-archiving/console.svg)
 
-Screens are drawn in Figma first: the switch, the archived row, the banner, the archive and restore icons and the
-Restore dialog are new there.
+Screens are drawn in Figma first: the switch, the archived row, the banner, the archive and restore icons, the
+Restore dialog, and Delete for good's danger card and dialog are new there.
 
 - **The switch is a segmented control on the Branches tab,** Active and Archived, each with its count, kept in the URL
   (`?state=archived`). A switch, not another tab: the repository's tabs name kinds of things, and these are the same
@@ -240,7 +240,9 @@ Restore dialog are new there.
   after its merge or without one, the head it was at, and, for one that never merged, that no branch holds its commits
   any more; and Restore, for those who may push. The Overview shows its head's annotations and reviews, Files changed its
   changes with its conversation's threads, Jobs the runs it had and Environment the deliveries its environments took,
-  all without buttons; the conversation keeps its composer. It replaces the deleted-branch page.
+  all without buttons but one: for those who manage the repository, the Overview ends in a danger card whose Delete for
+  good opens a dialog that waits for the branch's name ([Deleting for good](#deleting-for-good)). The conversation
+  keeps its composer. It replaces the deleted-branch page.
 - **Restore** opens a dialog that says what comes back (the same branch at its head, with its conversation, reviews
   and issue; its status worked out again, its environments delivered, its jobs run) and asks for the name, its own
   to start with. A name a live branch holds marks the field as soon as the dialog opens, or once the API answers
@@ -253,7 +255,7 @@ Restore dialog are new there.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
 - **Figma first:** the switch, the archived row, the banner, the archive and restore icons, the Restore dialog with a
-  name a live branch holds, and the empty and no-match states are added to the design system before any page changes.
+  name a live branch holds, Delete for good's danger card and dialog, and the empty and no-match states are added to the design system before any page changes.
 
 ## Finding archived work
 
@@ -319,7 +321,7 @@ One new tool, `branches`; the rest is Git and the chat tools an agent already ha
 ## Deleting for good
 
 - **For what must not stay:** a branch pushed to the wrong repository, a conversation that should not have been written.
-- **One archived branch at a time,** from its page, typing its name to confirm. Never in bulk, never by policy, never by
+- **One archived branch at a time,** from its page, where a danger card ends its Overview, typing its name to confirm. Never in bulk, never by policy, never by
   a Git client.
 - **Takes `repo.manage`.**
 - **Deletes the record:** the row, its conversation, its issue link and the Viewed marks on it. Event `branch.deleted` keeps its name, head, who and when, in the repository's activity, and the audit log keeps the row as it was, so the dialog says a record of what was deleted stays. What hangs from its commits stays with them, whether they reached `main` or not: their reviews, annotations and runs. So do its deliveries, and its agents' tasks with what they spent, naming no branch any more.
