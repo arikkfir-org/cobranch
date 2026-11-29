@@ -50,9 +50,10 @@ const submoduleMode = "160000"
 
 // Walk calls visit with every file version, commit message and annotated tag that the snapshot's refs reach: each
 // file's blob once, with the oldest commit that brought it in and its path there, in the order the commits were made,
-// without the content of one larger than maxFileSize; then each commit's message; then each annotated tag, by its ref.
-// A commit or tag larger than the history's limit stops it with a *publication.TooLargeError, as a record of git's
-// does: it reads nothing it holds whole that is larger.
+// without the content of one larger than maxFileSize; then each commit's message; then each annotated tag, by its ref,
+// and the files of a tree or blob a ref names, which no commit brings in. A commit or tag larger than the history's
+// limit stops it with a *publication.TooLargeError, as a record of git's does: it reads nothing it holds whole that is
+// larger.
 func (h *History) Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot, maxFileSize int64, visit func(publication.Object) error) error {
 	dir, remove, err := h.workspaces.Open(ctx, repoID, snapshot)
 	if err != nil {
@@ -66,13 +67,14 @@ func (h *History) Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snaps
 		return err
 	}
 	defer objects.close()
-	if err := h.files(ctx, dir, objects, maxFileSize, visit); err != nil {
+	seen := map[string]struct{}{}
+	if err := h.files(ctx, dir, objects, seen, maxFileSize, visit); err != nil {
 		return err
 	}
 	if err := h.commits(ctx, dir, objects, visit); err != nil {
 		return err
 	}
-	return h.tags(ctx, dir, objects, visit)
+	return h.refs(ctx, dir, objects, seen, maxFileSize, visit)
 }
 
 // command is the git CLI's command for args in the repository at dir, isolated from the pod's own configuration.
@@ -142,12 +144,14 @@ func (h *History) record(reader *bufio.Reader, command string) ([]byte, error) {
 // files visits each blob that a commit the refs reach brings in, the oldest commit first: diff-tree prints, for each
 // commit the refs reach, oldest first, the commit and then each file it changed against each parent (or every file of
 // a root commit), as ":<old mode> <new mode> <old blob> <new blob> <status>" and the path.
-func (h *History) files(ctx context.Context, dir string, objects *objects, maxFileSize int64, visit func(publication.Object) error) error {
+// It adds each blob it visits to seen.
+func (h *History) files(ctx context.Context, dir string, objects *objects, seen map[string]struct{}, maxFileSize int64,
+	visit func(publication.Object) error,
+) error {
 	commits, err := h.command(ctx, dir, "rev-list", "--all", "--reverse").Output()
 	if err != nil {
 		return fmt.Errorf("listing the repository's commits: %w", err)
 	}
-	seen := map[string]struct{}{}
 	var commit, pending string
 	return h.stream(ctx, dir, bytes.NewReader(commits), func(record []byte) error {
 		switch {
@@ -233,26 +237,86 @@ func (h *History) bounded(objects *objects, sha, named string) ([]byte, error) {
 	return objects.content(sha)
 }
 
-// tags visits each annotated tag of the refs, by its ref, with the tag object's text: its tagger and its message.
-func (h *History) tags(ctx context.Context, dir string, objects *objects, visit func(publication.Object) error) error {
-	listed, err := h.command(ctx, dir, "for-each-ref", "--format=%(objectname) %(objecttype) %(refname)", "refs/tags").Output()
+// refs visits what each ref reaches besides commits, which commits and files visit: each annotated tag it names, by
+// the ref, and each tag that one names in turn; then, when what it comes to is a tree or a blob, the files a commit
+// brings in nowhere, by the name git gives them, "<ref>:<path>" in a tree, or the ref for a blob, without the content of
+// one larger than maxFileSize.
+func (h *History) refs(ctx context.Context, dir string, objects *objects, seen map[string]struct{}, maxFileSize int64,
+	visit func(publication.Object) error,
+) error {
+	listed, err := h.command(ctx, dir, "for-each-ref", "--format=%(objectname) %(objecttype) %(refname)").Output()
 	if err != nil {
-		return fmt.Errorf("listing the repository's tags: %w", err)
+		return fmt.Errorf("listing the repository's refs: %w", err)
 	}
 	for line := range strings.Lines(string(listed)) {
 		fields := strings.SplitN(strings.TrimSpace(line), " ", 3)
-		if len(fields) != 3 || fields[1] != "tag" {
-			continue
+		if len(fields) != 3 {
+			return fmt.Errorf("reading for-each-ref's line %q", line)
 		}
-		content, err := h.bounded(objects, fields[0], "tag "+fields[2])
+		sha, kind, ref := fields[0], fields[1], fields[2]
+		for kind == "tag" {
+			if sha, kind, err = h.tag(objects, sha, ref, visit); err != nil {
+				return err
+			}
+		}
+		switch {
+		case kind == "tree":
+			err = h.tree(ctx, dir, objects, seen, sha, ref, maxFileSize, visit)
+		case kind == "blob" && !has(seen, sha):
+			seen[sha] = struct{}{}
+			err = h.file(ctx, objects, publication.Object{Kind: publication.ObjectFile, SHA: sha, Path: ref}, maxFileSize, visit)
+		}
 		if err != nil {
-			return err
-		}
-		if err := visit(publication.Object{Kind: publication.ObjectTag, SHA: fields[0], Path: fields[2], Size: int64(len(content)), Content: content}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// tag visits the annotated tag sha, by ref, with its text, its tagger and its message, and answers the object it names
+// and that object's type.
+func (h *History) tag(objects *objects, sha, ref string, visit func(publication.Object) error) (string, string, error) {
+	content, err := h.bounded(objects, sha, "tag "+ref)
+	if err != nil {
+		return "", "", err
+	}
+	if err := visit(publication.Object{Kind: publication.ObjectTag, SHA: sha, Path: ref, Size: int64(len(content)), Content: content}); err != nil {
+		return "", "", err
+	}
+	header, _, _ := bytes.Cut(content, []byte("\n\n"))
+	var target, kind string
+	for line := range strings.Lines(string(header)) {
+		key, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+		switch key {
+		case "object":
+			target = value
+		case "type":
+			kind = value
+		}
+	}
+	if target == "" || kind == "" {
+		return "", "", fmt.Errorf("reading the object tag %s names", ref)
+	}
+	return target, kind, nil
+}
+
+// tree visits each file of the tree sha, which ref names, that no commit brought in: ls-tree prints each of its files,
+// in its subtrees too, as "<mode> <type> <blob>" and a tab before the path.
+func (h *History) tree(ctx context.Context, dir string, objects *objects, seen map[string]struct{}, sha, ref string, maxFileSize int64,
+	visit func(publication.Object) error,
+) error {
+	return h.stream(ctx, dir, nil, func(record []byte) error {
+		entry, path, found := bytes.Cut(record, []byte{'\t'})
+		fields := strings.Fields(string(entry))
+		if !found || len(fields) != 3 {
+			return fmt.Errorf("reading ls-tree's line %q", record)
+		}
+		if blob := fields[2]; fields[1] == "blob" && !has(seen, blob) {
+			seen[blob] = struct{}{}
+			return h.file(ctx, objects, publication.Object{Kind: publication.ObjectFile, SHA: blob, Path: ref + ":" + string(path)}, maxFileSize, visit)
+		}
+		return nil
+	}, "ls-tree", "-r", "-z", "--full-tree", sha)
 }
 
 // objects reads objects one at a time from one git cat-file --batch-command, which answers each command as it comes.

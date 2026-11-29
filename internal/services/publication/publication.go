@@ -121,9 +121,10 @@ type Finding struct {
 	Object     ObjectKind
 	// ObjectSHA is the blob, commit or tag that holds it.
 	ObjectSHA string
-	// CommitSHA is the commit that brought the file's content in, its oldest; the commit itself for a commit's message.
+	// CommitSHA is the commit that brought the file's content in, its oldest, none for a file no commit holds; the commit
+	// itself for a commit's message.
 	CommitSHA string
-	// Path is the file's path, or the annotated tag's ref.
+	// Path is the file's path, as Object's is, or the annotated tag's ref.
 	Path string
 	// Line is the line of its first match, from 1.
 	Line int
@@ -167,6 +168,9 @@ const (
 	// MinSecretLength is the shortest stored secret, in bytes, whose value a check searches for: a shorter one is
 	// found in ordinary text too often to mean anything.
 	MinSecretLength = 8
+	// MaxSecretsSize is the most bytes the stored secrets' values a check searches for hold together; an organization
+	// whose secrets hold more fails its repositories' checks, which would hold too much of the worker's memory.
+	MaxSecretsSize = 4 << 20
 	// DefaultPage and MaxPage are how many checks a page holds unasked, and at most.
 	DefaultPage = 30
 	MaxPage     = 100
@@ -219,9 +223,11 @@ type Object struct {
 	Kind ObjectKind
 	// SHA is the object: a file's blob, a commit, an annotated tag.
 	SHA string
-	// Commit is, for a file, the oldest commit that brought its content in at Path, and for a commit, itself.
+	// Commit is, for a file, the oldest commit that brought its content in at Path, none for a file no commit holds,
+	// and for a commit, itself.
 	Commit string
-	// Path is a file's path, or an annotated tag's ref.
+	// Path is a file's path, or for a file no commit holds, the name Git gives it from the ref that names it
+	// ("refs/tags/v1:config.yml" in a tree, "refs/tags/v1" for a blob); or an annotated tag's ref.
 	Path string
 	// Size is the object's size in bytes.
 	Size int64

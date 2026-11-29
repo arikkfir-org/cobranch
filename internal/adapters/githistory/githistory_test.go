@@ -34,12 +34,19 @@ func (r *repository) Open(context.Context, uuid.UUID, git.Snapshot) (string, fun
 // it printed.
 func (r *repository) git(args ...string) string {
 	r.t.Helper()
+	return r.gitIn("", args...)
+}
+
+// gitIn runs the git CLI as git does, with stdin as its input.
+func (r *repository) gitIn(stdin string, args ...string) string {
+	r.t.Helper()
 	r.when++
 	date := fmt.Sprintf("2026-01-01T00:00:%02dZ", r.when)
 	cmd := exec.CommandContext(r.t.Context(), "git", args...)
 	cmd.Dir = r.dir
 	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_AUTHOR_NAME=Olivia", "GIT_AUTHOR_EMAIL=olivia@example.com",
 		"GIT_COMMITTER_NAME=Olivia", "GIT_COMMITTER_EMAIL=olivia@example.com", "GIT_AUTHOR_DATE="+date, "GIT_COMMITTER_DATE="+date)
+	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		r.t.Fatalf("git %v: %v: %s", args, err, out)
@@ -157,6 +164,50 @@ func TestWalk(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestWalkReadsWhatTagsName visits what tags reach that no commit brings in: a blob a lightweight tag names, the files
+// of a tree an annotated tag names, but the one a commit brought in, and an annotated tag that names another, after
+// what the repository's commits bring in.
+func TestWalkReadsWhatTagsName(t *testing.T) {
+	t.Parallel()
+	r := newRepository(t)
+	r.shas["leak"] = r.gitIn("leaked key\n", "hash-object", "-w", "--stdin")
+	r.git("tag", "leak", r.shas["leak"])
+	r.shas["app.yml"] = r.gitIn("token: x\n", "hash-object", "-w", "--stdin")
+	r.shas["conf"] = r.gitIn("100644 blob "+r.shas["app.yml"]+"\tapp.yml\n", "mktree")
+	tree := r.gitIn("040000 tree "+r.shas["conf"]+"\tconf\n100644 blob "+r.shas["a.txt"]+"\ta.txt\n", "mktree")
+	r.git("tag", "-a", "-m", "a tree", "tree", tree)
+	r.git("tag", "-a", "-m", "names v1", "outer", "v1")
+	r.shas["outer"], r.shas["tree"] = r.git("rev-parse", "refs/tags/outer"), r.git("rev-parse", "refs/tags/tree")
+	tagObject := func(name, ref string) publication.Object {
+		text := r.git("cat-file", "tag", r.shas[name]) + "\n"
+		return publication.Object{Kind: publication.ObjectTag, SHA: r.shas[name], Path: ref, Size: int64(len(text)), Content: []byte(text)}
+	}
+	want := r.want(publication.MaxFileSize)
+	want = append(want[:len(want)-1],
+		publication.Object{Kind: publication.ObjectFile, SHA: r.shas["leak"], Path: "refs/tags/leak", Size: 11, Content: []byte("leaked key\n")},
+		tagObject("outer", "refs/tags/outer"),
+		tagObject("v1", "refs/tags/outer"),
+		tagObject("tree", "refs/tags/tree"),
+		publication.Object{Kind: publication.ObjectFile, SHA: r.shas["app.yml"], Path: "refs/tags/tree:conf/app.yml", Size: 9, Content: []byte("token: x\n")},
+		want[len(want)-1])
+	var got []publication.Object
+	if err := New("", r).Walk(t.Context(), uuid.New(), git.Snapshot{}, publication.MaxFileSize, func(o publication.Object) error {
+		got = append(got, o)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("visited %d objects, want %d: %+v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i].Kind != want[i].Kind || got[i].SHA != want[i].SHA || got[i].Commit != want[i].Commit || got[i].Path != want[i].Path ||
+			got[i].Size != want[i].Size || string(got[i].Content) != string(want[i].Content) {
+			t.Errorf("object %d = %+v, want %+v", i, got[i], want[i])
+		}
 	}
 }
 

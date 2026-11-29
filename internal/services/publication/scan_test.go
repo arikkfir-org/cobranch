@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/rand/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -51,7 +54,10 @@ func TestRules(t *testing.T) {
 		{rule: "azure-storage-key", found: "AccountKey=" + repeat("k", 86) + "==", missing: "AccountKey=" + repeat("k", 40) + "=="},
 	} {
 		t.Run(tc.rule, func(t *testing.T) {
-			s, _ := NewScanner(nil)
+			s, _, err := NewScanner(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
 			want := []Match{{Kind: KindPattern, Rule: tc.rule, Line: 2}}
 			if got := s.Scan([]byte("first line\n" + tc.found + "\n")); !slices.Equal(got, want) {
 				t.Errorf("Scan(%q) = %+v, want %+v", tc.found, got, want)
@@ -68,8 +74,8 @@ func TestScanStoredSecrets(t *testing.T) {
 	value := "p@ss/word+" + "42"
 	token := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte(value)}
 	pin := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "pin"}, Value: []byte("1234")}
-	s, unsearched := NewScanner([]secrets.Received{pin, token})
-	if unsearched != 1 || s.SearchedCount() != 1 {
+	s, unsearched, err := NewScanner([]secrets.Received{pin, token})
+	if err != nil || unsearched != 1 || s.SearchedCount() != 1 {
 		t.Fatalf("NewScanner searches %d and leaves out %d, want 1 and the short pin", s.SearchedCount(), unsearched)
 	}
 	for _, tc := range []struct {
@@ -103,7 +109,10 @@ func TestScanStoredSecrets(t *testing.T) {
 func TestScanOncePerRuleAndSecret(t *testing.T) {
 	t.Parallel()
 	secret := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte("hunter-two-" + "2026")}
-	s, _ := NewScanner([]secrets.Received{secret})
+	s, _, err := NewScanner([]secrets.Received{secret})
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := "AKIA" + repeat("Q", 16)
 	content := "a\n" + base64.StdEncoding.EncodeToString(secret.Value) + "\n" + key + "\n" + string(secret.Value) + "\n" + key + "\n"
 	want := []Match{{Kind: KindPattern, Rule: "aws-access-key-id", Line: 3}, {Kind: KindSecret, SecretID: secret.ID, SecretName: "token", Line: 2}}
@@ -144,7 +153,7 @@ func TestValueFormsSkipShortForms(t *testing.T) {
 	}
 }
 
-func TestAutomaton(t *testing.T) {
+func TestIndex(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name    string
@@ -152,31 +161,117 @@ func TestAutomaton(t *testing.T) {
 		text    string
 		want    []string
 	}{
-		{name: "needles that overlap", needles: []string{"he", "she", "his", "hers"}, text: "ushers", want: []string{"she", "he", "hers"}},
-		{name: "a needle inside another", needles: []string{"abcd", "bc"}, text: "xabcdx", want: []string{"bc", "abcd"}},
-		{name: "a needle found twice", needles: []string{"aa"}, text: "aaa", want: []string{"aa", "aa"}},
-		{name: "a failure that falls back", needles: []string{"abab", "bac"}, text: "ababac", want: []string{"abab", "bac"}},
-		{name: "nothing found", needles: []string{"zz"}, text: "abc"},
-		{name: "no needles", text: "abc"},
+		{name: "needles that overlap", needles: []string{"abcdefghij", "efghijklmn"}, text: "xxabcdefghijklmnxx", want: []string{"abcdefghij@2", "efghijklmn@6"}},
+		{name: "a needle inside another", needles: []string{"abcdefghijkl", "cdefghij"}, text: "abcdefghijkl", want: []string{"abcdefghijkl@0", "cdefghij@2"}},
+		{name: "a needle found where it overlaps itself", needles: []string{"aaaaaaaaa"}, text: "aaaaaaaaaaa",
+			want: []string{"aaaaaaaaa@0", "aaaaaaaaa@1", "aaaaaaaaa@2"}},
+		{name: "one needle given twice", needles: []string{"abcdefgh", "abcdefgh"}, text: "-abcdefgh-", want: []string{"abcdefgh@1", "abcdefgh@1"}},
+		{name: "needles that share every window but one", needles: []string{"aaaaaaaaab", "aaaaaaaaac"}, text: "aaaaaaaaac",
+			want: []string{"aaaaaaaaac@0"}},
+		{name: "a needle at the text's end", needles: []string{"12345678"}, text: "0012345678", want: []string{"12345678@2"}},
+		{name: "a needle cut off by the text's end", needles: []string{"123456789"}, text: "0012345678"},
+		{name: "nothing found", needles: []string{"zzzzzzzz"}, text: "abcdefghijkl"},
+		{name: "a text shorter than a window", needles: []string{"abcdefgh"}, text: "abc"},
+		{name: "no needles", text: "abcdefghijkl"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			needles := make([][]byte, 0, len(tc.needles))
-			for _, n := range tc.needles {
-				needles = append(needles, []byte(n))
-			}
-			a := newAutomaton(needles)
-			var got []string
-			a.search([]byte(tc.text), func(needle, end int) {
-				if found := tc.text[end-a.lengths[needle] : end]; found != tc.needles[needle] {
-					t.Errorf("needle %q ends at %d, where the text holds %q", tc.needles[needle], end, found)
-				}
-				got = append(got, tc.needles[needle])
-			})
+			got := found(newIndex(byteStrings(tc.needles)), tc.needles, tc.text)
+			slices.Sort(tc.want)
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("search found %q, want %q", got, tc.want)
 			}
 		})
 	}
+}
+
+// TestIndexFindsWhatASearchFinds compares the index with a plain search of each needle, over needles and texts of two
+// letters, which share windows often.
+func TestIndexFindsWhatASearchFinds(t *testing.T) {
+	t.Parallel()
+	random := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // test data, not a secret
+	letters := func(n int) string {
+		b := make([]byte, n)
+		for i := range b {
+			b[i] = "ab"[random.IntN(2)]
+		}
+		return string(b)
+	}
+	for range 200 {
+		needles := make([]string, 1+random.IntN(30))
+		for i := range needles {
+			needles[i] = letters(windowSize + random.IntN(12))
+		}
+		text := letters(random.IntN(300))
+		var want []string
+		for _, needle := range needles {
+			for start := 0; start+len(needle) <= len(text); start++ {
+				if text[start:start+len(needle)] == needle {
+					want = append(want, fmt.Sprintf("%s@%d", needle, start))
+				}
+			}
+		}
+		slices.Sort(want)
+		if got := found(newIndex(byteStrings(needles)), needles, text); !slices.Equal(got, want) {
+			t.Fatalf("in %q, the index of %q found %q, want %q", text, needles, got, want)
+		}
+	}
+}
+
+func byteStrings(strs []string) [][]byte {
+	out := make([][]byte, 0, len(strs))
+	for _, s := range strs {
+		out = append(out, []byte(s))
+	}
+	return out
+}
+
+// found is what the index of needles finds in text, as needle@start, sorted, each where the text holds it.
+func found(x *index, needles []string, text string) []string {
+	var out []string
+	x.search([]byte(text), func(needle, start int) {
+		out = append(out, fmt.Sprintf("%s@%d", needles[needle], start))
+		if text[start:start+len(needles[needle])] != needles[needle] {
+			out = append(out, "not there: "+needles[needle])
+		}
+	})
+	slices.Sort(out)
+	return out
+}
+
+// TestNewScannerBound builds a scanner of stored secrets that hold MaxSecretsSize together, one that finds the last of
+// them, and refuses those that hold a byte more, counting none too short to search for against the limit.
+func TestNewScannerBound(t *testing.T) {
+	t.Parallel()
+	short := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "pin"}, Value: []byte("1234")}
+	stored := append([]secrets.Received{short}, sized(MaxSecretsSize)...)
+	s, unsearched, err := NewScanner(stored)
+	if err != nil || unsearched != 1 || s.SearchedCount() != len(stored)-1 {
+		t.Fatalf("NewScanner of secrets at the limit = %d searched, %d unsearched, %v", s.SearchedCount(), unsearched, err)
+	}
+	last := stored[len(stored)-1]
+	if got := s.Scan(append([]byte("x\n"), last.Value...)); len(got) != 1 || got[0].SecretID != last.ID || got[0].Line != 2 {
+		t.Errorf("Scan of the last secret = %+v, want it found on line 2", got)
+	}
+	over := append(sized(MaxSecretsSize), secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "one more"}, Value: []byte("12345678")})
+	var tooLarge *SecretsTooLargeError
+	if _, _, err := NewScanner(over); !errors.As(err, &tooLarge) || tooLarge.Size != MaxSecretsSize+8 {
+		t.Errorf("NewScanner of secrets over the limit = %v, want them %d bytes, too large", err, MaxSecretsSize+8)
+	}
+}
+
+// sized are stored secrets of random values, each at most 64 KiB, that hold size bytes together.
+func sized(size int) []secrets.Received {
+	random := rand.New(rand.NewPCG(3, 4)) //nolint:gosec // test data, not a secret
+	var out []secrets.Received
+	for i := 0; size > 0; i++ {
+		value := make([]byte, min(size, secrets.MaxValueLength))
+		for j := range value {
+			value[j] = byte(random.Uint32())
+		}
+		out = append(out, secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: fmt.Sprintf("secret-%d", i)}, Value: value})
+		size -= len(value)
+	}
+	return out
 }
 
 func TestBinary(t *testing.T) {

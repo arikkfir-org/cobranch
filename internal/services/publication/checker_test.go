@@ -1,6 +1,7 @@
 package publication_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -195,6 +196,9 @@ func TestProcessFails(t *testing.T) {
 		{name: "a commit too large to read: no use trying again",
 			walk:      history{err: fmt.Errorf("walking: %w", &publication.TooLargeError{Object: "commit 1a2b3c", Size: publication.MaxMessageSize + 1})},
 			wantState: publication.StateFailed},
+		{name: "secrets too large to search for: no use trying again", vals: values{stored: largeSecrets(publication.MaxSecretsSize + publication.MinSecretLength)},
+			wantState: publication.StateFailed},
+		{name: "every attempt stopped before its scan ended: failed, not scanned again", attempts: settings.Attempts, wantState: publication.StateFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -212,6 +216,18 @@ func TestProcessFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// largeSecrets are stored secrets whose values hold size bytes together, each different and at most 64 KiB.
+func largeSecrets(size int) []secrets.Received {
+	var out []secrets.Received
+	for i := 0; size > 0; i++ {
+		n := min(size, secrets.MaxValueLength)
+		value := bytes.Repeat([]byte{byte('a' + i%26), byte('A' + i/26%26)}, n/2+1)[:n]
+		out = append(out, secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: fmt.Sprintf("secret-%d", i)}, Value: value})
+		size -= n
+	}
+	return out
 }
 
 func TestProcessClaims(t *testing.T) {
@@ -255,6 +271,25 @@ func (s lostLease) Claim(ctx context.Context, lease time.Duration) (publication.
 	}
 	c.LeaseUntil = c.LeaseUntil.Add(-time.Second)
 	return c, found, nil
+}
+
+// TestProcessCountsAStoppedScan claims a check whose worker stopped while it scanned, as one that ran out of memory
+// on what it read would, after as many attempts as a check gets: the check fails rather than stop the worker again.
+func TestProcessCountsAStoppedScan(t *testing.T) {
+	t.Parallel()
+	o := orgstest.NewStore()
+	store := publicationtest.NewStore(o)
+	store.Now = time.Now()
+	c := store.Add(publication.Check{ID: uuid.New(), OrgID: uuid.New(), RepoID: uuid.New(), State: publication.StateScanning})
+	store.Due[c.ID], store.Leases[c.ID], store.Attempts[c.ID] = store.Now.Add(-time.Hour), store.Now.Add(-time.Minute), publication.DefaultCheckerSettings.Attempts-1
+	checker := publication.NewChecker(store, snapshots{}, values{}, history{err: errors.New("walked")}, publication.DefaultCheckerSettings)
+	if found, err := checker.Process(context.Background()); !found || err != nil {
+		t.Fatalf("Process = %t, %v; want it processed", found, err)
+	}
+	got, _ := store.Get(context.Background(), c.ID)
+	if got.State != publication.StateFailed || !strings.Contains(got.Reason, "stopped before the scan ended") {
+		t.Errorf("check = %+v, want it failed for its stopped scans, not scanned again", got)
+	}
 }
 
 func TestProcessLosesItsLease(t *testing.T) {

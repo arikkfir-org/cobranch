@@ -213,6 +213,9 @@ func (s *Store) Claim(_ context.Context, lease time.Duration) (publication.Claim
 		return publication.Claimed{}, false, nil
 	}
 	c := &s.Checks[best]
+	if c.State == publication.StateScanning {
+		s.Attempts[c.ID]++ // the worker that held it stopped before its scan ended
+	}
 	c.State, c.StartedAt = publication.StateScanning, s.Now
 	c.Version++
 	s.Leases[c.ID] = s.Now.Add(lease)

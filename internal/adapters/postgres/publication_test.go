@@ -145,6 +145,21 @@ func TestPublicationStoreScan(t *testing.T) {
 	f.start(t)
 }
 
+// TestPublicationStoreClaimAfterAStop claims a check whose worker stopped while it scanned, its lease over: the claim
+// counts that scan as a failed attempt.
+func TestPublicationStoreClaimAfterAStop(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	if stopped, found, err := f.checks.Claim(ctx, -time.Second); err != nil || !found || stopped.Attempts != 0 {
+		t.Fatalf("Claim() = %+v, %t, %v; want it claimed with no failed attempts", stopped, found, err)
+	}
+	if again := f.claim(t, c.ID); again.Attempts != 1 {
+		t.Errorf("Claim() after the worker stopped counts %d failed attempts, want 1", again.Attempts)
+	}
+}
+
 func TestPublicationStoreDecide(t *testing.T) {
 	t.Parallel()
 	f := newPublicationFixture(t)

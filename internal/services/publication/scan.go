@@ -3,7 +3,10 @@ package publication
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
+	"fmt"
+	mathbits "math/bits"
 	"net/url"
 	"strings"
 
@@ -23,25 +26,31 @@ type Match struct {
 }
 
 // Scanner finds what looks like a secret in an object's bytes: Rules' patterns, and the values of the stored secrets it
-// was made with, plain, in base64, in hex and URL-encoded, all at once in one pass of an automaton. It keeps the values
+// was made with, plain, in base64, in hex and URL-encoded, all at once in one pass of an index. It keeps the values
 // in memory alone, and a Match names a secret, never its value.
 type Scanner struct {
 	rules []Rule
 	// needles are the forms of the values searched for, and owners the stored secret each is a form of.
-	needles *automaton
+	needles *index
 	owners  []int
 	stored  []secrets.Label
 }
 
 // NewScanner returns a scanner of Rules and of the values of stored, but those shorter than MinSecretLength, and how
-// many it left out for that.
-func NewScanner(stored []secrets.Received) (_ *Scanner, unsearched int) {
+// many it left out for that. The values it searches for hold at most MaxSecretsSize together, or it answers a
+// *SecretsTooLargeError: their forms take about fifteen times their size.
+func NewScanner(stored []secrets.Received) (_ *Scanner, unsearched int, _ error) {
 	s := &Scanner{rules: Rules}
 	var forms [][]byte
+	var size int64
 	for _, secret := range stored {
 		if len(secret.Value) < MinSecretLength {
 			unsearched++
 			continue
+		}
+		size += int64(len(secret.Value))
+		if size > MaxSecretsSize {
+			return nil, 0, &SecretsTooLargeError{Size: totalSize(stored)}
 		}
 		for _, form := range valueForms(secret.Value) {
 			forms = append(forms, form)
@@ -49,8 +58,31 @@ func NewScanner(stored []secrets.Received) (_ *Scanner, unsearched int) {
 		}
 		s.stored = append(s.stored, secret.Label)
 	}
-	s.needles = newAutomaton(forms)
-	return s, unsearched
+	s.needles = newIndex(forms)
+	return s, unsearched, nil
+}
+
+// totalSize is how many bytes the values of stored that a scanner searches for hold together.
+func totalSize(stored []secrets.Received) int64 {
+	var size int64
+	for _, secret := range stored {
+		if len(secret.Value) >= MinSecretLength {
+			size += int64(len(secret.Value))
+		}
+	}
+	return size
+}
+
+// SecretsTooLargeError is what NewScanner answers when the stored secrets' values it would search for hold more than
+// MaxSecretsSize together: a check of their organization's repository fails, saying so, since a check that searched
+// for only some of them couldn't vouch for the rest.
+type SecretsTooLargeError struct {
+	// Size is how many bytes the values hold together.
+	Size int64
+}
+
+func (e *SecretsTooLargeError) Error() string {
+	return fmt.Sprintf("the stored secrets' values hold %d bytes, more than a check searches for", e.Size)
 }
 
 // SearchedCount counts the stored secrets the scanner searches for.
@@ -117,9 +149,8 @@ func (s *Scanner) Scan(content []byte) []Match {
 		}
 	}
 	first := make(map[int]int)
-	s.needles.search(content, func(needle, end int) {
+	s.needles.search(content, func(needle, start int) {
 		owner := s.owners[needle]
-		start := end - s.needles.lengths[needle]
 		if at, seen := first[owner]; !seen || start < at {
 			first[owner] = start
 		}
@@ -157,82 +188,98 @@ func lineOf(content []byte, offset int) int {
 	return bytes.Count(content[:offset], []byte{'\n'}) + 1
 }
 
-// automaton finds many needles in one pass over a text (Aho and Corasick's): a trie of the needles whose states each
-// know where to go on a byte that doesn't continue them, and which needles end there.
-type automaton struct {
-	next    []map[byte]int32
-	fail    []int32
-	ends    [][]int
-	lengths []int
+// windowSize is how many bytes of a needle an index knows it by, and so the shortest needle it finds; no form of a
+// value a check searches for is shorter (MinSecretLength).
+const windowSize = 8
+
+// golden spreads a window's bytes over the bits of its hash (Knuth's multiplicative hashing).
+const golden = 0x9E3779B97F4A7C15
+
+// index finds many needles, each at least windowSize bytes long, in one pass over a text. It knows each needle by one
+// window of windowSize bytes in it, the one the fewest other needles share, and compares a needle whole only where the
+// text holds its window. It keeps each distinct needle once, with a few words more, so its memory is about the
+// needles' total length, however many there are and whatever they share: a trie of them takes a state for each of
+// their bytes, scores of times as much. A bit set of the windows' hashes lets a search pass most of a text's offsets
+// without looking further.
+type index struct {
+	// needles are the distinct needles, ids the positions each holds in the list it was given, and offsets where each
+	// one's window starts in it.
+	needles [][]byte
+	ids     [][]int
+	offsets []int
+	// windows are the needles each window starts, and filter the bit of each window's hash, shifted by shift.
+	windows map[uint64][]int32
+	filter  []uint64
+	shift   uint
 }
 
-// newAutomaton builds the automaton of needles.
-func newAutomaton(needles [][]byte) *automaton {
-	a := &automaton{next: []map[byte]int32{{}}, fail: []int32{0}, ends: [][]int{nil}}
-	for i, needle := range needles {
-		state := int32(0)
-		for _, b := range needle {
-			to, found := a.next[state][b]
-			if !found {
-				to = int32(len(a.next)) //nolint:gosec // the needles' bytes, far fewer than 2^31
-				a.next = append(a.next, map[byte]int32{})
-				a.fail = append(a.fail, 0)
-				a.ends = append(a.ends, nil)
-				a.next[state][b] = to
-			}
-			state = to
+// newIndex builds the index of needles, every one at least windowSize bytes long.
+func newIndex(needles [][]byte) *index {
+	x := &index{windows: map[uint64][]int32{}}
+	distinct := map[string]int{}
+	for id, needle := range needles {
+		if n, seen := distinct[string(needle)]; seen {
+			x.ids[n] = append(x.ids[n], id)
+			continue
 		}
-		a.ends[state] = append(a.ends[state], i)
-		a.lengths = append(a.lengths, len(needle))
+		distinct[string(needle)] = len(x.needles)
+		x.needles, x.ids = append(x.needles, needle), append(x.ids, []int{id})
 	}
-	a.link()
-	return a
+	bits := max(1<<12, 1<<mathbits.Len(uint(16*len(x.needles))))
+	x.filter, x.shift = make([]uint64, bits/64), uint(64-mathbits.Len(uint(bits))+1)
+	for n, needle := range x.needles {
+		offset := x.window(needle)
+		w := binary.LittleEndian.Uint64(needle[offset:])
+		x.offsets = append(x.offsets, offset)
+		x.windows[w] = append(x.windows[w], int32(n)) //nolint:gosec // the needles a scanner builds, far fewer than 2^31
+		h := w * golden >> x.shift
+		x.filter[h/64] |= 1 << (h % 64)
+	}
+	return x
 }
 
-// link sets each state's failure, the longest proper suffix of its path that is a state too, breadth first, and lets
-// each state end what its failure ends.
-func (a *automaton) link() {
-	queue := make([]int32, 0, len(a.next))
-	for _, to := range a.next[0] {
-		queue = append(queue, to)
-	}
-	for len(queue) > 0 {
-		state := queue[0]
-		queue = queue[1:]
-		for b, to := range a.next[state] {
-			queue = append(queue, to)
-			fail := a.fail[state]
-			for fail != 0 && !a.has(fail, b) {
-				fail = a.fail[fail]
-			}
-			if next, found := a.next[fail][b]; found && next != to {
-				a.fail[to] = next
-			}
-			a.ends[to] = append(a.ends[to], a.ends[a.fail[to]]...)
+// windowTries is how many of a needle's windows newIndex weighs at most, so that a long needle takes no longer to
+// index than a short one.
+const windowTries = 64
+
+// window is where the window of needle that the fewest needles indexed so far share starts, of up to windowTries spread
+// evenly over it from its middle: the first that none shares, or else the least shared.
+func (x *index) window(needle []byte) int {
+	positions := len(needle) - windowSize + 1
+	tries := min(positions, windowTries)
+	best, shared := 0, -1
+	for k := range tries {
+		at := (positions/2 + k*positions/tries) % positions
+		count := len(x.windows[binary.LittleEndian.Uint64(needle[at:])])
+		if count == 0 {
+			return at
+		}
+		if shared < 0 || count < shared {
+			best, shared = at, count
 		}
 	}
+	return best
 }
 
-func (a *automaton) has(state int32, b byte) bool {
-	_, found := a.next[state][b]
-	return found
-}
-
-// search calls found with each needle that text holds and the offset just past where it ends, as text is read.
-func (a *automaton) search(text []byte, found func(needle, end int)) {
-	if len(a.lengths) == 0 {
+// search calls found with each needle that text holds, by its position in the list the index was built of, and the
+// offset where it starts, as text is read.
+func (x *index) search(text []byte, found func(needle, start int)) {
+	if len(x.needles) == 0 {
 		return
 	}
-	state := int32(0)
-	for i, b := range text {
-		for state != 0 && !a.has(state, b) {
-			state = a.fail[state]
+	for i := 0; i+windowSize <= len(text); i++ {
+		w := binary.LittleEndian.Uint64(text[i:])
+		if h := w * golden >> x.shift; x.filter[h/64]&(1<<(h%64)) == 0 {
+			continue
 		}
-		if to, ok := a.next[state][b]; ok {
-			state = to
-		}
-		for _, needle := range a.ends[state] {
-			found(needle, i+1)
+		for _, n := range x.windows[w] {
+			start, needle := i-x.offsets[n], x.needles[n]
+			if start < 0 || start+len(needle) > len(text) || !bytes.Equal(text[start:start+len(needle)], needle) {
+				continue
+			}
+			for _, id := range x.ids[n] {
+				found(id, start)
+			}
 		}
 	}
 }

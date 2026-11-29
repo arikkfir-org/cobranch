@@ -46,7 +46,7 @@ A check names its sources, and reads only those, at one snapshot of the reposito
 
 | Source | What it reads | Status |
 | --- | --- | --- |
-| `git` | Every file version the repository's refs reach, each blob once, with the oldest commit that brought it in and its path there; every commit's message; every annotated tag's message, by its ref | Built |
+| `git` | Every file version the repository's refs reach, each blob once, with the oldest commit that brought it in and its path there, or, for a tree or a blob a tag names that no commit holds, the name Git gives it (`refs/tags/v1:config.yml`); every commit's message; every annotated tag's message, by its ref, and the message of each tag one names in turn | Built |
 | Archived logs, runs and annotations | What the public access plan publishes of jobs | Later, with that plan |
 | Issues, comments, chats and reviews | The same, for conversation | Later |
 | Artifacts marked public, deliveries' messages and environment URLs | The same | Later |
@@ -90,7 +90,12 @@ A secret shorter than 8 bytes can’t be told from ordinary text: it isn’t sea
   repository uses can be pasted into another.
 - **In the forms a value is written in:** as it is, in hex (lower and upper case), URL-encoded (as a query and as a
   path), and in base64 (standard and URL-safe, at each of the three alignments a value can start at inside a longer
-  encoded text). One automaton searches for every form of every secret at once.
+  encoded text). One index searches for every form of every secret at once: it knows each form by the 8 bytes of it
+  that the fewest others share, and compares a form whole only where a text holds those, so it holds little more than
+  the forms themselves, about 15 times the values.
+- **At most 4 MiB of values.** An organization whose secrets' values hold more fails its checks at once, saying so:
+  their forms would hold too much of the worker's memory, and a check that searched for only some of them couldn't
+  vouch for the rest. 4 MiB is two thousand certificates or keys of 2 KiB.
 - **Short secrets aren't searched.** A value shorter than 8 bytes can't be told from ordinary text; the report counts
   how many weren't searched, so a person knows to look.
 - **Values stay in the scan.** The worker opens the secrets into memory for the scan alone. A finding names the secret
@@ -132,7 +137,9 @@ the scan changes nothing it reads.
 - **The mirror worker scans,** beside its mirrors' syncs, one check at a time: it already reads repositories' packs and
   opens secrets, and it starts no pod until something is due where the operator autoscales it.
 - **Claimed under a lease,** of 35 minutes for a scan that may take 30. A worker that dies mid-scan leaves the check to
-  another once its lease runs out, and one that lost its lease records nothing.
+  another once its lease runs out, and one that lost its lease records nothing. The scan it lost counts as a failed
+  attempt: a check that stops its worker each time, as one that runs it out of memory would, fails after its third
+  rather than stop every worker in turn.
 - **Retried, then failed.** A scan that fails inside Cobranch is due again a minute later, then two; the third failure
   fails the check, and the operator's logs say why. A failure that trying again can't mend, such as an installation
   without a secrets key or a commit too large to read, fails the check at once, saying so. Starting another check is
@@ -188,12 +195,14 @@ secret leaves its findings, without the link.
 | A secret sits in an old commit | The scan reads every version the refs reach: it is found, at the commit that brought it in |
 | A secret is printed transformed, or was never stored in Cobranch | A pattern may find it; one no rule knows is the residual risk a person's reading covers |
 | A stored secret is shorter than 8 bytes | It isn't searched, and the report counts it |
-| The worker dies mid-scan | Its lease runs out and another worker claims the check |
+| The worker dies mid-scan | Its lease runs out and another worker claims the check, counting the scan it lost as a failed attempt; the third fails the check |
 | The scan keeps failing | The third attempt fails the check, with its reason |
 | Someone without `repo.manage` reads a check | `403` in an organization they see, `404` in one they don't |
 | A report leaks a secret | It can't: a finding holds the place and the secret's name, never the value |
 | The installation has no secrets key but the organization has secrets | The check fails at once, saying so: it can't search for values it can't open, and trying again won't help |
 | A commit or a tag is larger than 16 MiB | The check fails at once, naming it: the worker reads no message whole that it can't hold, and a check can't vouch for what it didn't read |
+| The organization's secrets hold more than 4 MiB of values | The check fails at once, saying how much they hold: their forms would take too much of the worker's memory |
+| A tag names a tree or a blob that no commit holds | The scan reads its files too, by `<ref>:<path>`, or by the ref for a blob |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 

@@ -13,7 +13,8 @@ import (
 )
 
 const claimPublicationCheck = `-- name: ClaimPublicationCheck :one
-UPDATE publication_checks SET state = 'scanning', lease_until = now() + make_interval(secs => $1::float8), started_at = now()
+UPDATE publication_checks SET state = 'scanning', lease_until = now() + make_interval(secs => $1::float8), started_at = now(),
+    attempts = attempts + CASE WHEN state = 'scanning' THEN 1 ELSE 0 END
 WHERE id = (
     SELECT c.id FROM publication_checks c
     WHERE c.state IN ('pending', 'scanning') AND c.due_at <= now() AND (c.lease_until IS NULL OR c.lease_until < now())
@@ -49,7 +50,8 @@ type ClaimPublicationCheckRow struct {
 }
 
 // ClaimPublicationCheck claims the check that has been due longest and that no worker holds, for lease_seconds: a
-// pending one, or one a worker that stopped was scanning. Checks other workers are claiming are skipped.
+// pending one, or one a worker that stopped was scanning, whose scan counts as a failed attempt. Checks other workers
+// are claiming are skipped.
 func (q *Queries) ClaimPublicationCheck(ctx context.Context, leaseSeconds float64) (ClaimPublicationCheckRow, error) {
 	row := q.db.QueryRow(ctx, claimPublicationCheck, leaseSeconds)
 	var i ClaimPublicationCheckRow

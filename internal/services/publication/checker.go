@@ -44,7 +44,8 @@ type Result struct {
 // ScanStore is what the database keeps for the worker that scans.
 type ScanStore interface {
 	// Claim claims the check that has been due longest and that no worker holds, for lease, and reports whether there
-	// was one.
+	// was one. A check whose lease ended while it was scanned counts that scan among its failed attempts: the worker
+	// that held it stopped, perhaps because of what it scanned.
 	Claim(ctx context.Context, lease time.Duration) (Claimed, bool, error)
 	// Finish records how the scan of a claimed check ended, and reports whether the claim still held: a check claimed
 	// again once its lease ended, or deleted with its repository, keeps what it has.
@@ -96,18 +97,10 @@ func (c *Checker) Process(ctx context.Context) (processed bool, err error) {
 	}
 	span.SetAttributes(orgAttr(claimed.OrgID), repoAttr(claimed.RepoID), checkAttr(claimed.ID))
 	startedAt := c.now()
-	result, err := c.scan(ctx, claimed)
-	var tooLarge *TooLargeError
-	switch {
-	case errors.As(err, &tooLarge):
-		result = Result{State: StateFailed, Reason: "The scan can't read " + tooLarge.Object + ", which is larger than the 16 MiB a check reads whole: " +
-			"remove it from the repository's history, then start another."}
-	case errors.Is(err, secrets.ErrNoSecretsKey):
-		result = Result{State: StateFailed, Reason: "The organization has secrets, but the installation has no secrets key to search for them with: " +
-			"its operator sets one, then start another."}
-	case err != nil:
-		slog.ErrorContext(ctx, "Scanning a check failed", "error", err, "check", claimed.ID)
-		result = c.failed(claimed)
+	result := Result{State: StateFailed, Reason: "Each attempt stopped before the scan ended; its operator's logs say why. Start another."}
+	if claimed.Attempts < c.settings.Attempts {
+		result, err = c.scan(ctx, claimed)
+		result = c.outcome(ctx, claimed, result, err)
 	}
 	result.StartedAt = startedAt
 	span.SetAttributes(attribute.String("cobranch.publication_check.state", string(result.State)), attribute.Int("cobranch.publication_check.findings",
@@ -120,6 +113,33 @@ func (c *Checker) Process(ctx context.Context) (processed bool, err error) {
 		trace.SpanFromContext(ctx).AddEvent("the check was claimed again while it was scanned")
 	}
 	return true, nil
+}
+
+// outcome is how a scan that answered result and err ended: a check that can't be scanned as it is fails at once,
+// saying why, and any other failure is an attempt that failed.
+func (c *Checker) outcome(ctx context.Context, claimed Claimed, result Result, err error) Result {
+	var tooLarge *TooLargeError
+	var secretsTooLarge *SecretsTooLargeError
+	switch {
+	case errors.As(err, &tooLarge):
+		return Result{State: StateFailed, Reason: "The scan can't read " + tooLarge.Object + ", which is larger than the 16 MiB a check reads whole: " +
+			"remove it from the repository's history, then start another."}
+	case errors.As(err, &secretsTooLarge):
+		return Result{State: StateFailed, Reason: fmt.Sprintf("The organization's secrets hold %s of values, more than the %d MiB a check searches for: "+
+			"delete those it no longer uses, then start another.", mebibytes(secretsTooLarge.Size), MaxSecretsSize>>20)}
+	case errors.Is(err, secrets.ErrNoSecretsKey):
+		return Result{State: StateFailed, Reason: "The organization has secrets, but the installation has no secrets key to search for them with: " +
+			"its operator sets one, then start another."}
+	case err != nil:
+		slog.ErrorContext(ctx, "Scanning a check failed", "error", err, "check", claimed.ID)
+		return c.failed(claimed)
+	}
+	return result
+}
+
+// mebibytes is size in MiB, to a tenth.
+func mebibytes(size int64) string {
+	return fmt.Sprintf("%.1f MiB", float64(size)/(1<<20))
 }
 
 // failed is the result of an attempt that failed: another later, longer after each, or the check failed after its
@@ -144,7 +164,10 @@ func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("opening the organization's secrets: %w", err)
 	}
-	scanner, unsearched := NewScanner(stored)
+	scanner, unsearched, err := NewScanner(stored)
+	if err != nil {
+		return Result{}, fmt.Errorf("searching for the organization's secrets: %w", err)
+	}
 	found := newFindings(claimed.ID)
 	result := Result{State: StateDone, Refs: map[string]string{}, SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}
 	for _, ref := range snapshot.Refs {

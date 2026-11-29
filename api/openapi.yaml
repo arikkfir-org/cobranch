@@ -12340,10 +12340,10 @@ components:
           description: The blob, commit or tag that holds it.
         commitSHA:
           type: string
-          description: For a file, the oldest commit that brought that content in at path; for a commit's message, the commit.
+          description: For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit.
         path:
           type: string
-          description: The file's path, or the annotated tag's ref.
+          description: The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref.
         line:
           type: integer
           description: The line of its first match, from 1.

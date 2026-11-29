@@ -4249,7 +4249,7 @@ type PublicationCheckState string
 type PublicationFinding struct {
 	CheckID openapi_types.UUID `json:"checkID"`
 
-	// CommitSHA For a file, the oldest commit that brought that content in at path; for a commit's message, the commit.
+	// CommitSHA For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit.
 	CommitSHA *string `json:"commitSHA,omitempty"`
 
 	// DecidedAt When they decided; absent while nobody has.
@@ -4277,7 +4277,7 @@ type PublicationFinding struct {
 	// OccurrenceCount How many versions of the file hold it.
 	OccurrenceCount int `json:"occurrenceCount"`
 
-	// Path The file's path, or the annotated tag's ref.
+	// Path The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref.
 	Path *string `json:"path,omitempty"`
 
 	// Rule The credential pattern that matched, such as private-key or github-token, for a finding of kind pattern.
