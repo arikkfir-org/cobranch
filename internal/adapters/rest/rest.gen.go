@@ -1180,6 +1180,7 @@ func (e PageViewNavigation) Valid() bool {
 
 // Defines values for PageViewPage.
 const (
+	PageViewPageConnect                    PageViewPage = "connect"
 	PageViewPageHelp                       PageViewPage = "help"
 	PageViewPageHelpComponents             PageViewPage = "help.components"
 	PageViewPageOrganization               PageViewPage = "organization"
@@ -1222,6 +1223,8 @@ const (
 // Valid indicates whether the value is a known member of the PageViewPage enum.
 func (e PageViewPage) Valid() bool {
 	switch e {
+	case PageViewPageConnect:
+		return true
 	case PageViewPageHelp:
 		return true
 	case PageViewPageHelpComponents:
