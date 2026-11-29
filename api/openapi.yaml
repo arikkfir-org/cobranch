@@ -9291,7 +9291,7 @@ components:
         page:
           type: string
           description: The Console's page.
-          enum: [sign-in, welcome, settings, help, help.components, organization, organization.members,
+          enum: [sign-in, welcome, settings, help, help.components, connect, organization, organization.members,
             organization.roles, organization.api-keys, organization.settings, organization.new-repository, organization.issues,
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
             organization.secrets, organization.usage, organization.artifacts, repository.code, repository.file,

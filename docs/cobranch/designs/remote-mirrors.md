@@ -250,8 +250,9 @@ that one credential serves many repositories. A GitHub mirror has none: it uses 
 The App is the Cobranch installation’s own: its operator registers it once, and cobranch.app’s is Cobranch’s.
 
 - **One App per Cobranch installation, public on GitHub.** Its operator registers it once, with "Request user
-  authorization (OAuth) during installation" on, and gives Cobranch its ID, slug, private key and OAuth client (its
-  client ID and secret), in the Back-office; cobranch.app's is Cobranch's own. People who mirror only install it. An
+  authorization (OAuth) during installation" on and the Console's `/connect/github` as its first callback URL, and
+  gives Cobranch its ID, slug, private key and OAuth client (its client ID and secret), in the Back-office;
+  cobranch.app's is Cobranch's own. People who mirror only install it. An
   installation whose operator set none still mirrors to GitHub as plain Git, Unverified.
 - **Not one App for every installation.** A GitHub App is its private key, and whoever holds the key acts on every
   repository the App is installed on. A key shipped inside an open-source product would be everyone's, so each
@@ -263,6 +264,13 @@ The App is the Cobranch installation’s own: its operator registers it once, an
   GitHub, once; Cobranch then forgets the person's token. The mirror is added with that code, and only when that GitHub
   account administers the repository and an installation of the App covers it, which Cobranch asks GitHub for as the
   App. Nobody names an installation: an installation ID typed or guessed by someone else links nothing.
+- **The Console keeps the mirror while the person is on GitHub.** Add mirror keeps the mirror it adds (its URL and what
+  it does with drift) in the tab's session storage, under a random `state`, and GitHub sends the person back to the
+  callback URL, `/connect/github`, which adds the mirror with that state's code and returns to the repository's mirrors.
+  The Console names no `redirect_uri`, so GitHub sends the person to the App's first callback URL. A state the tab
+  didn't hand out finds no mirror, so a link someone else made, with their code, adds nothing; nor does a code without
+  its tab, as after an installation started on GitHub's own pages. A refusal says why on that page, with another try on
+  GitHub where one may help.
 - **A GitHub mirror names its repository by GitHub's number,** which a rename keeps, and its URL is fixed: aiming it
   elsewhere is refused (`mirror.github_fixed`); a person deletes it and adds another. Its user name is
   `x-access-token`, and each sync pushes with an installation token for that repository alone, minted for the sync.
