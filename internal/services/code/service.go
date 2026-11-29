@@ -197,11 +197,18 @@ func (s *Service) applyArchivePolicy(ctx context.Context, repoID uuid.UUID, bran
 		return fmt.Errorf("reading the archive policy: %w", err)
 	}
 	for i, b := range branches {
-		if policy != nil && b.Name != git.DefaultBranch && b.Requirements == nil {
-			branches[i].ArchivePolicy = policy
-		}
+		branches[i].ArchivePolicy = policyFor(policy, b)
 	}
 	return nil
+}
+
+// policyFor is the repository's archive policy as it applies to b: none for main or a branch main's /cobranch.yaml
+// names, which the policy never archives.
+func policyFor(policy *ArchivePolicy, b Branch) *ArchivePolicy {
+	if b.Name == git.DefaultBranch || b.Requirements != nil {
+		return nil
+	}
+	return policy
 }
 
 // headsOf lists the commits branches are at, those a push recorded.
