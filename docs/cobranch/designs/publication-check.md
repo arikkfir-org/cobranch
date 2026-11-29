@@ -210,7 +210,7 @@ secret leaves its findings, without the link.
 | The organization has more than 10,000 secrets, or they hold more than 4 MiB | The check fails at once, saying how many there are and how much they hold, before any is opened: their forms would take too much of the worker's memory |
 | A tag names a tree or a blob that no commit holds | The scan reads its files too, by `<ref>:<path>`, or by the ref for a blob |
 | Adding a public mirror, or turning one public, fails | No check starts: the mirror's write and the check's start are one transaction, so a refused write holds none of the repository's other public mirrors, and a check that can't start writes no mirror |
-| A server from before the checks adds a public mirror while they roll out | The mirror waits, and the next maintenance run, within the hour, starts a check of its repository: one never checked, or whose newest check finished before the mirror was added |
+| A server from before the checks adds a public mirror while they roll out | The mirror waits, and the next maintenance run, within the hour, starts a check of its repository: one never checked, or whose newest check finished before the mirror was added. It locks the repository as every start does, so a check someone starts meanwhile is made before or after it, and it starts none where one did |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 

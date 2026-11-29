@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
@@ -930,6 +931,52 @@ func TestMirrorStoreStartPublicationChecks(t *testing.T) {
 				t.Errorf("StartPublicationChecks() again = %d, %v, want none: the check it started is unfinished", again, err)
 			}
 		})
+	}
+}
+
+// TestMirrorStoreStartPublicationChecksWaitsForAStart has the sweep wait for a check someone starts meanwhile, which
+// holds the repository between its read of the unfinished check and its insert: started first, the sweep's check made
+// that insert fail on the repository's one unfinished check.
+func TestMirrorStoreStartPublicationChecksWaitsForAStart(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	f.addWith(t, mirrors.VisibilityPublic, nil)
+	holder, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Rollback(ctx) }) // committed already, unless the test failed first
+	q := queries.New(holder)
+	if _, err := q.LockCheckedRepository(ctx, f.website.ID, f.acme.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.UnfinishedPublicationCheck(ctx, &f.website.ID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("UnfinishedPublicationCheck() = %v, want none yet", err)
+	}
+	type swept struct {
+		count int64
+		err   error
+	}
+	done := make(chan swept, 1)
+	go func() {
+		n, err := f.store.StartPublicationChecks(ctx)
+		done <- swept{n, err}
+	}()
+	waitForLock(t, f.pool, "transactionid", "tuple")
+	c := f.websiteCheck()
+	if _, err := q.InsertPublicationCheck(ctx, queries.InsertPublicationCheckParams{ID: c.ID, OrgID: c.OrgID, RepoID: &c.RepoID,
+		Sources: []string{string(publication.SourceGit)}, ActorID: f.olivia}); err != nil {
+		t.Fatalf("inserting the check the sweep waits for: %v", err)
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || got.count != 0 {
+		t.Fatalf("StartPublicationChecks() = %d, %v, want none: the repository's check started while it waited", got.count, got.err)
+	}
+	if n := f.count(t, "publication_checks", f.website.ID); n != 1 {
+		t.Errorf("website has %d checks, want the one started", n)
 	}
 }
 

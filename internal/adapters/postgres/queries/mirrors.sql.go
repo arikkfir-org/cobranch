@@ -981,21 +981,28 @@ func (q *Queries) NameMirrorPrincipal(ctx context.Context, displayName string, i
 }
 
 const startPublicationChecks = `-- name: StartPublicationChecks :execrows
+WITH waiting AS (
+    SELECT r.id, r.org_id FROM repositories r
+    WHERE r.id IN (
+        SELECT m.repo_id FROM mirrors m
+        LEFT JOIN LATERAL (
+            SELECT c.id, c.finished_at FROM publication_checks c WHERE c.repo_id = m.repo_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+        ) newest ON true
+        WHERE m.visibility = 'public' AND (newest.id IS NULL OR newest.finished_at < m.created_at))
+    ORDER BY r.id FOR NO KEY UPDATE
+)
 INSERT INTO publication_checks (id, org_id, repo_id)
-SELECT uuidv7(), waiting.org_id, waiting.repo_id FROM (
-    SELECT DISTINCT m.org_id, m.repo_id FROM mirrors m
-    LEFT JOIN LATERAL (
-        SELECT c.id, c.finished_at FROM publication_checks c WHERE c.repo_id = m.repo_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
-    ) newest ON true
-    WHERE m.visibility = 'public' AND (newest.id IS NULL OR newest.finished_at < m.created_at)
-) waiting
+SELECT uuidv7(), waiting.org_id, waiting.id FROM waiting
 ON CONFLICT DO NOTHING
 `
 
 // StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror
 // waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
 // was added. Adding a public mirror starts its check or joins the unfinished one, so only a mirror a server older than
-// the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody.
+// the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody. It locks each
+// repository first, as LockCheckedRepository does, so a check someone starts meanwhile is made before or after it, never
+// between their read and write of the unfinished one; and it skips a repository whose check started while it waited
+// for the lock, which its snapshot, taken before, doesn't see.
 func (q *Queries) StartPublicationChecks(ctx context.Context) (int64, error) {
 	result, err := q.db.Exec(ctx, startPublicationChecks)
 	if err != nil {

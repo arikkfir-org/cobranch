@@ -15,10 +15,17 @@ CREATE FUNCTION publication_check_clean(repo uuid) RETURNS boolean LANGUAGE sql 
 $$;
 
 -- The public mirrors added before there were checks wait for one: their repository's unfinished check, or a new one,
--- which the mirror worker scans as any other.
+-- which the mirror worker scans as any other. It locks each repository first, as a check's start does, and skips one
+-- whose check a server started while it waited.
+WITH waiting AS (
+    SELECT r.id, r.org_id FROM repositories r
+    WHERE r.id IN (SELECT repo_id FROM mirrors WHERE visibility = 'public')
+    ORDER BY r.id FOR NO KEY UPDATE
+)
 INSERT INTO publication_checks (id, org_id, repo_id)
-SELECT uuidv7(), m.org_id, m.repo_id FROM (SELECT DISTINCT org_id, repo_id FROM mirrors WHERE visibility = 'public') m
-WHERE NOT EXISTS (SELECT 1 FROM publication_checks c WHERE c.repo_id = m.repo_id AND c.state IN ('pending', 'scanning'));
+SELECT uuidv7(), waiting.org_id, waiting.id FROM waiting
+WHERE NOT EXISTS (SELECT 1 FROM publication_checks c WHERE c.repo_id = waiting.id AND c.state IN ('pending', 'scanning'))
+ON CONFLICT DO NOTHING;
 
 -- +goose Down
 DROP FUNCTION publication_check_clean(uuid);
