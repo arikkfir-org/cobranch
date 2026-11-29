@@ -93,8 +93,6 @@ func broughtBy(id uuid.UUID, document func(*orgFixture) string) func(*orgFixture
 	}
 }
 
-// TestPathQueries checks a path's history, what last changed a directory and each of its entries, a tree's paths and a
-// file's blame.
 // TestBranchArchivePolicyQuery checks that a branch says when the repository's policy archives it, and main doesn't.
 func TestBranchArchivePolicyQuery(t *testing.T) {
 	repo := func(fields string) func(*orgFixture) string {
@@ -108,6 +106,8 @@ func TestBranchArchivePolicyQuery(t *testing.T) {
 	})
 }
 
+// TestPathQueries checks a path's history, what last changed a directory and each of its entries, a tree's paths and a
+// file's blame.
 func TestPathQueries(t *testing.T) {
 	repo := func(fields string) func(*orgFixture) string {
 		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)

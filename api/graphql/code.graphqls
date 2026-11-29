@@ -436,7 +436,7 @@ type Branch {
   aiReview: AIReview
   "The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it (runJob), by name."
   manualJobs: [String!]!
-  "When Cobranch archives it by itself, by the repository's policy; null when the policy never does: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
+  "When Cobranch archives it by itself, by the repository's policy, whose waits are both null when the policy archives nothing. Null only where the policy doesn't apply: for main, one main's /cobranch.yaml names under branches, and every branch while main's file doesn't parse."
   archivePolicy: ArchivePolicy
 }
 

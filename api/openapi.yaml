@@ -10426,9 +10426,10 @@ components:
       type: object
       description: >-
         When Cobranch archives a branch by itself, by the repository's policy: the archive key of main's
-        /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never. A branch
-        the policy never archives leaves it out: main, one main's file names under branches, and every branch while
-        main's file doesn't parse. A branch an agent task works on waits for the task.
+        /cobranch.yaml, a merged branch at once and the others never without it. A wait left out is never, and a
+        policy that archives nothing leaves both out. A branch the policy doesn't apply to leaves it out: main, one
+        main's file names under branches, and every branch while main's file doesn't parse. A branch an agent task
+        works on waits for the task.
       properties:
         mergedAfterSeconds:
           type: integer
