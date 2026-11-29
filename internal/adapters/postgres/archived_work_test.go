@@ -13,7 +13,8 @@ import (
 )
 
 // archivedWork is a feature branch of website with work on it, as archiving finds it: runs of job build at its head,
-// running, queued and ended, and one on main; Builder's tasks on it, running, queued and private to Olivia, and ended.
+// running, queued and ended, and one on main; Builder's tasks on it, running, queued and private to Olivia, and ended;
+// and the AI reviewer's review of its head, queued, as task 5.
 type archivedWork struct {
 	*jobsFixture
 	builder, job uuid.UUID
@@ -39,6 +40,10 @@ func newArchivedWork(t *testing.T) *archivedWork {
 	}{{"running", false}, {"queued", true}, {"succeeded", false}} {
 		f.task(t, number+1, task.state, task.private)
 	}
+	exec(ctx, t, f.pool, `INSERT INTO agent_tasks (id, org_id, number, agent_id, title, state, repo_id, branch_id, kind, sha, assigned_by)
+		SELECT $1, b.org_id, 5, a.principal_id, 'Review it', 'queued', b.repo_id, b.id, 'review', b.head, a.principal_id
+		FROM branches b JOIN agents a ON a.org_id = b.org_id AND a.purpose = 'review'
+		WHERE b.repo_id = $2 AND b.name = 'feature'`, v7(), f.website.ID)
 	return f
 }
 
@@ -88,8 +93,9 @@ func (f *archivedWork) tasks(t *testing.T, archiver uuid.UUID) []string {
 }
 
 // TestGitStoreEndsArchivedWork checks that the push worker ends the work on a branch a push archived: the runs on its
-// ref that hadn't ended, its job's annotation and its tasks, each for whoever archived it, but their own; and that it
-// keeps the work that came after the archiving, a namesake's run and a task asked in the archived branch's chat.
+// ref that hadn't ended, its job's annotation and its tasks, the AI reviewer's included, each for whoever archived it,
+// but their own; and that it keeps the work that came after the archiving, a namesake's run and a task asked in the
+// archived branch's chat.
 func TestGitStoreEndsArchivedWork(t *testing.T) {
 	t.Parallel()
 	const archived = "cancelled: The branch was archived."
@@ -100,9 +106,10 @@ func TestGitStoreEndsArchivedWork(t *testing.T) {
 		wantTasks []string
 	}{
 		{name: "a person", pusher: func(f *archivedWork) uuid.UUID { return f.olivia },
-			wantTasks: []string{"#1 " + archived + " by the archiver", "#2 " + archived + " by the archiver", "#3 succeeded", "#4 queued"}},
+			wantTasks: []string{"#1 " + archived + " by the archiver", "#2 " + archived + " by the archiver", "#3 succeeded", "#4 queued",
+				"#5 " + archived + " by the archiver"}},
 		{name: "the agent at work", pusher: func(f *archivedWork) uuid.UUID { return f.builder },
-			wantTasks: []string{"#1 running", "#2 queued", "#3 succeeded", "#4 queued"}},
+			wantTasks: []string{"#1 running", "#2 queued", "#3 succeeded", "#4 queued", "#5 " + archived + " by the archiver"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -150,17 +157,21 @@ func (f *archivedWork) checkEnded(t *testing.T, archiver uuid.UUID, wantTasks []
 	}
 }
 
-// TestCodeStoreTasksAtWork checks the tasks a person's archive of a live branch names: those at work, but the
-// archiving agent's own, with whether each is private and who assigned it.
+// TestCodeStoreTasksAtWork checks the tasks a person's archive of a live branch names: those at work, the AI
+// reviewer's included, but the archiving agent's own, with whether each is private and who assigned it.
 func TestCodeStoreTasksAtWork(t *testing.T) {
 	t.Parallel()
 	f := newArchivedWork(t)
 	ctx := context.Background()
-	var branchID uuid.UUID
+	var branchID, reviewer uuid.UUID
 	if err := f.pool.QueryRow(ctx, "SELECT id FROM branches WHERE repo_id = $1 AND name = 'feature' AND archived_at IS NULL",
 		f.website.ID).Scan(&branchID); err != nil {
 		t.Fatal(err)
 	}
+	if err := f.pool.QueryRow(ctx, "SELECT principal_id FROM agents WHERE org_id = $1 AND purpose = 'review'", f.acme.ID).Scan(&reviewer); err != nil {
+		t.Fatal(err)
+	}
+	review := code.TaskAtWork{Number: 5, Title: "Review it", Agent: "AI reviewer", State: "queued", AssignedBy: &reviewer}
 	for _, tc := range []struct {
 		name  string
 		agent uuid.UUID
@@ -168,8 +179,8 @@ func TestCodeStoreTasksAtWork(t *testing.T) {
 	}{
 		{name: "for a person", agent: f.olivia, want: []code.TaskAtWork{
 			{Number: 1, Title: "Build it", Agent: "Builder", State: "running", AssignedBy: &f.olivia},
-			{Number: 2, Title: "Build it", Agent: "Builder", State: "queued", Private: true, AssignedBy: &f.olivia}}},
-		{name: "for the agent at work", agent: f.builder, want: []code.TaskAtWork{}},
+			{Number: 2, Title: "Build it", Agent: "Builder", State: "queued", Private: true, AssignedBy: &f.olivia}, review}},
+		{name: "for the agent at work", agent: f.builder, want: []code.TaskAtWork{review}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := f.c.TasksAtWork(ctx, branchID, tc.agent)

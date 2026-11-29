@@ -19,8 +19,8 @@ import (
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/branch-archiving.md, "Jobs, environments
 // and tasks"): its runs that haven't ended, and its agent tasks, but those of whoever archived it, each cancelled for
 // them, saying the branch was archived. A push whose pusher is gone archived for nobody known: Cobranch cancels.
-// followPush runs it once the repository's run queue is locked, after the push's reviews, which cancel the branch's
-// own.
+// followPush runs it once the repository's run queue is locked, before the push's reviews, so that the branch's
+// review tasks too are cancelled for whoever archived it.
 func endArchivedWork(ctx context.Context, q *queries.Queries, push queries.ClaimPushRow) error {
 	var updates []refUpdateJSON
 	if err := json.Unmarshal(push.RefUpdates, &updates); err != nil {
