@@ -99,8 +99,9 @@ func mirrorSyncer(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Po
 	remotes := mirrorremote.New(mirrorremote.Config{Tunnel: []string{self, "tunnel"}, ProxyAddr: proxyAddr, ListTimeout: cfg.ListTimeout,
 		PushTimeout: cfg.PushTimeout}, workspaces)
 	credentials := secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(postgres.NewOrgStore(pool)), box)
-	// A lease outlasts the longest sync: a listing, a push and the listing that checks it.
-	lease := 2*cfg.ListTimeout + cfg.PushTimeout + time.Minute
+	// A sync stops a tenth before its lease ends, which leaves it time for the longest push, a listing before and after
+	// it, and a minute more; a push in steps that takes longer carries on in the next sync.
+	lease := (2*cfg.ListTimeout + cfg.PushTimeout + time.Minute) * 10 / 9
 	mirrorStore := postgres.NewMirrorStore(pool)
 	store, err := mirrormetrics.Observe(nil, mirrorStore)
 	if err != nil {

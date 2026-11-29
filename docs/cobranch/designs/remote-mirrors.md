@@ -215,9 +215,12 @@ Nothing in a sync depends on a host adapter: a GitHub URL can be mirrored as pla
 - **Limits.** An adapter names its host's limits, which a sync respects: GitHub refuses a file over 100 MiB, so a sync
   that would send one fails before it sends anything, naming the file, and a push over 2 GiB, so a sync that sends more
   than half of that (a first sync of a large repository) pushes its history in steps first, along each branch's first
-  parents, each step within half the limit, to `refs/cobranch/mirror-step`, which the sync's last push deletes. A sync
-  that fails partway may leave that ref; the next deletes it, never taking it for drift or for something a first sync
-  overwrites. A commit that alone sends more than the limit can't be mirrored there, and its sync says so.
+  parents, each step within half the limit, or a single commit up to the whole limit, to `refs/cobranch/mirror-step`,
+  which the sync's last push deletes. Both measure what a push sends beyond what the remote holds, so a tag at a commit
+  it has sends nothing. A sync that fails partway may leave that ref; the next deletes it, never taking it for drift or
+  for something a first sync overwrites. Steps that would outlast the sync's lease stop there, and the next sync carries
+  on from the last step sent. A commit that alone sends more than the limit can't be mirrored there, and its sync says
+  so.
 
 ## Credentials
 

@@ -94,6 +94,12 @@ func limitCases(t *testing.T) []limitCase {
 				commitParts(source, 8, 8<<10)
 				source.commitFiles("feature", 8<<10, "feature.bin")
 			}},
+		{name: "a tag at a commit the remote holds goes at once, however long its history", limits: mirrors.Limits{MaxPushBytes: 64 << 10},
+			prepare: func(source sourceRepo, dir string) {
+				commitParts(source, 8, 8<<10)
+				runGit(t, dir, "fetch", "-q", "--no-tags", source.dir, "refs/heads/main:refs/heads/main")
+				source.git("update-ref", "refs/tags/v1", "refs/heads/main")
+			}},
 		{name: "steps write over the step ref a failed sync left", limits: mirrors.Limits{MaxPushBytes: 64 << 10}, wantSteps: true,
 			prepare: func(source sourceRepo, dir string) {
 				runGit(t, dir, "fetch", "-q", "--no-tags", source.dir, "refs/heads/main:"+mirrors.StepRef)

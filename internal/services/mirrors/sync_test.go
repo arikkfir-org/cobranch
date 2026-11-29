@@ -68,6 +68,11 @@ type syncFixture struct {
 	afterPush []git.Ref
 	pushed    [][]mirrors.Command
 	target    mirrors.Target
+	// pushedOnto is what the last push was told the remote held; slowPush has a push run until its sync's time is up.
+	pushedOnto map[string]string
+	slowPush   bool
+	// finishedLate says Finish was called with its context done.
+	finishedLate bool
 }
 
 func (f *syncFixture) Claim(context.Context, time.Duration) (mirrors.Claimed, bool, error) {
@@ -79,8 +84,8 @@ func (f *syncFixture) Claim(context.Context, time.Duration) (mirrors.Claimed, bo
 	return c, true, nil
 }
 
-func (f *syncFixture) Finish(_ context.Context, _ mirrors.Claimed, o mirrors.Outcome) (bool, error) {
-	f.finished = append(f.finished, o)
+func (f *syncFixture) Finish(ctx context.Context, _ mirrors.Claimed, o mirrors.Outcome) (bool, error) {
+	f.finished, f.finishedLate = append(f.finished, o), ctx.Err() != nil
 	return f.held, nil
 }
 
@@ -100,8 +105,12 @@ func (f *syncFixture) List(_ context.Context, t mirrors.Target) ([]git.Ref, erro
 	return f.remote, f.listErr
 }
 
-func (f *syncFixture) Push(_ context.Context, _ mirrors.Target, _ uuid.UUID, snapshot git.Snapshot, commands []mirrors.Command) error {
-	f.pushed = append(f.pushed, commands)
+func (f *syncFixture) Push(ctx context.Context, _ mirrors.Target, _ uuid.UUID, snapshot git.Snapshot, commands []mirrors.Command, remoteRefs map[string]string) error {
+	f.pushed, f.pushedOnto = append(f.pushed, commands), remoteRefs
+	if f.slowPush {
+		<-ctx.Done()
+		return fmt.Errorf("pushing a step of the history: %w", ctx.Err())
+	}
 	if f.afterPush != nil {
 		f.remote = f.afterPush
 		return f.pushErr
@@ -193,6 +202,10 @@ func TestSyncerProcess(t *testing.T) {
 			if tt.set != nil {
 				tt.set(f)
 			}
+			listed := make(map[string]string, len(f.remote))
+			for _, ref := range f.remote {
+				listed[ref.Name] = ref.SHA
+			}
 			syncer := mirrors.NewSyncer(f, f, f, f, mirrors.SyncSettings{Lease: time.Minute, RetryMin: time.Minute, RetryMax: time.Hour,
 				ReconcileInterval: 10 * time.Minute})
 			before := time.Now()
@@ -207,11 +220,48 @@ func TestSyncerProcess(t *testing.T) {
 				t.Errorf("the sync ended %+v after pushes %v, want %+v", got, f.pushed, tt.want)
 			}
 			assertRetry(t, tt, before, dueAt)
-			if got.Checked && (f.target.URL != "https://git.example.com/w.git" || string(f.target.Credential) != "token" || f.target.CACertificate != "ca" ||
-				f.target.Limits != (mirrors.Limits{})) {
-				t.Errorf("the remote was reached as %+v", f.target)
-			}
+			f.assertReached(t, got.Checked, listed)
 		})
+	}
+}
+
+// assertReached fails t unless a sync that checked the remote reached it as its mirror says, and a push was told the
+// remote held what it listed.
+func (f *syncFixture) assertReached(t *testing.T, checked bool, listed map[string]string) {
+	t.Helper()
+	if len(f.pushed) > 0 && !reflect.DeepEqual(f.pushedOnto, listed) {
+		t.Errorf("the push was told the remote holds %v, want %v", f.pushedOnto, listed)
+	}
+	if checked && (f.target.URL != "https://git.example.com/w.git" || string(f.target.Credential) != "token" || f.target.CACertificate != "ca" ||
+		f.target.Limits != (mirrors.Limits{})) {
+		t.Errorf("the remote was reached as %+v", f.target)
+	}
+}
+
+// TestSyncerProcessOutlastsLease syncs a mirror whose push would outlast the worker's lease on it: the sync stops
+// before the lease ends, so no other worker claims the mirror while it pushes, and is due again at once, to carry on.
+func TestSyncerProcessOutlastsLease(t *testing.T) {
+	f := &syncFixture{held: true, slowPush: true, snapshot: git.Snapshot{Refs: []git.Ref{{Name: "refs/heads/main", SHA: sha("a")}}},
+		claimed: &mirrors.Claimed{Generation: 4, Mirror: mirrors.Mirror{ID: uuid.New(), RepoID: uuid.New(), PrincipalID: uuid.New(), SecretID: uuid.New(),
+			URL: "https://git.example.com/w.git"}}}
+	lease := 200 * time.Millisecond
+	syncer := mirrors.NewSyncer(f, f, f, f, mirrors.SyncSettings{Lease: lease, RetryMin: time.Minute, RetryMax: time.Hour, ReconcileInterval: 10 * time.Minute})
+	started := time.Now()
+	processed, err := syncer.Process(t.Context())
+	took := time.Since(started)
+	if err != nil || !processed || len(f.finished) != 1 {
+		t.Fatalf("Process() = %v, %v, recording %v", processed, err, f.finished)
+	}
+	got := f.finished[0]
+	switch {
+	case took >= lease:
+		t.Errorf("the sync took %s, outlasting its lease of %s", took, lease)
+	case f.finishedLate:
+		t.Error("the sync was recorded under the context its time ran out on")
+	case got.Synced || !got.Checked || got.Reason != "The push takes longer than one sync: the next sync carries on from what this one sent.":
+		t.Errorf("the sync ended %+v, want a reason that the next sync carries on", got)
+	case got.DueAt.After(time.Now()):
+		t.Errorf("the mirror is due again at %s, want at once", got.DueAt)
 	}
 }
 

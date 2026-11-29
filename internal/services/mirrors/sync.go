@@ -210,16 +210,17 @@ type Remotes interface {
 	// List lists every ref the remote holds.
 	List(ctx context.Context, t Target) ([]git.Ref, error)
 	// Push runs commands on the remote, all or none where the remote can, from the repository's snapshot: each moves
-	// a ref only if it is still where its command found it. It keeps within the target's limits: a file larger than
-	// the host takes fails it before anything is sent, and more than the host takes in one push goes in steps first.
-	Push(ctx context.Context, t Target, repoID uuid.UUID, snapshot git.Snapshot, commands []Command) error
+	// a ref only if it is still where its command found it. remoteRefs are the refs the remote held when the commands
+	// were planned, whose history it needn't be sent. It keeps within the target's limits: a file larger than the host
+	// takes fails it before anything is sent, and more than the host takes in one push goes in steps first.
+	Push(ctx context.Context, t Target, repoID uuid.UUID, snapshot git.Snapshot, commands []Command, remoteRefs map[string]string) error
 }
 
 // RemoteError is a sync the remote, or the way to it, refused: its message is for whoever manages the mirror.
 type RemoteError struct {
 	Message string
-	// Moved is whether the remote's refs moved between their listing and the push, which the next sync takes up at
-	// once.
+	// Moved is whether the remote's refs moved between their listing and the push, or the push's own steps did before
+	// it stopped, which the next sync takes up at once.
 	Moved bool
 }
 
@@ -341,6 +342,7 @@ const (
 	reasonNotGranted = "The mirror may not read its secret: someone who may grant secrets grants it Secret reader on it."
 	reasonNotEmpty   = "The remote already holds refs that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	reasonNotEqual   = "The remote doesn't hold what was pushed to it."
+	reasonOutlasted  = "The push takes longer than one sync: the next sync carries on from what this one sent."
 	reasonDrifted    = "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."
 	reasonNoApp      = "The installation has no GitHub App to push with: its operator sets one in the Back-office."
 	reasonNotOnApp   = "The installation's GitHub App is no longer installed on this repository, or was suspended: install it again on GitHub."
@@ -348,7 +350,8 @@ const (
 
 // SyncSettings is how the mirror worker syncs.
 type SyncSettings struct {
-	// Lease is how long a worker holds a mirror: longer than a sync may take, so no other worker syncs it meanwhile.
+	// Lease is how long a worker holds a mirror. A sync stops before it ends, so no other worker syncs the mirror
+	// meanwhile: one that takes longer, as a push in steps of a large history may, carries on in the next.
 	Lease time.Duration
 	// RetryMin and RetryMax bound the wait before a failed sync's next attempt, which doubles with each failure.
 	RetryMin, RetryMax time.Duration
@@ -400,7 +403,9 @@ func (s *Syncer) Process(ctx context.Context) (processed bool, err error) {
 	}
 	span.SetAttributes(orgAttr(claimed.OrgID), repoAttr(claimed.RepoID), mirrorAttr(claimed.ID))
 	startedAt := s.now()
-	outcome := s.sync(ctx, claimed)
+	syncCtx, cancel := context.WithTimeout(ctx, s.settings.Lease-s.settings.Lease/10)
+	outcome := s.sync(syncCtx, claimed)
+	cancel()
 	outcome.StartedAt = startedAt
 	span.SetAttributes(attribute.Bool("cobranch.mirror.synced", outcome.Synced))
 	held, err := s.store.Finish(ctx, claimed, outcome)
@@ -464,7 +469,11 @@ func news(refs map[string]string, c Claimed) map[string]string {
 // push the remote took all the same, so that the next sync tells it from what someone else wrote.
 func (s *Syncer) push(ctx context.Context, c Claimed, target Target, snapshot git.Snapshot, commands []Command, remote map[string]string, drift []Drift) (Outcome, bool) {
 	reservedNamespaces := c.Host.ReservedNamespaces()
-	pushErr := s.remotes.Push(ctx, target, c.RepoID, snapshot, commands)
+	pushErr := s.remotes.Push(ctx, target, c.RepoID, snapshot, commands, remote)
+	if pushErr != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		// The sync ran out of its lease: the steps it sent stay on the remote, and the next sync carries on from them.
+		pushErr = &RemoteError{Message: reasonOutlasted, Moved: true}
+	}
 	listed, listErr := s.remotes.List(ctx, target)
 	if pushErr == nil && listErr == nil && len(Plan(snapshot.Refs, listed, reservedNamespaces)) == 0 {
 		return Outcome{}, true

@@ -5,7 +5,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -57,22 +59,24 @@ func tips(commands []mirrors.Command) []string {
 	return out
 }
 
-// olds are the values commands find refs at, which the remote holds with their history.
-func olds(commands []mirrors.Command) []string {
-	var out []string
+// held are what the remote holds with their history: the values of remoteRefs, the refs it held when commands were
+// planned, and the values commands find refs at, the step ref's among them; sorted, each once.
+func held(commands []mirrors.Command, remoteRefs map[string]string) []string {
+	out := slices.Collect(maps.Values(remoteRefs))
 	for _, c := range commands {
 		if c.Old != git.ZeroSHA {
 			out = append(out, c.Old)
 		}
 	}
-	return out
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
-// largeFile answers the refusal of a push of commands that would send a file over maxBytes, naming it, before
-// anything is sent; nil while none is, or maxBytes is zero. A remote takes such a push from nobody, so only a history
-// without the file mirrors there.
-func (r *Remotes) largeFile(ctx context.Context, s *session, dir string, maxBytes int64, commands []mirrors.Command) error {
-	revs := revisions(tips(commands), olds(commands))
+// largeFile answers the refusal of a push of commands, to a remote that holds remoteHeld, that would send a file over
+// maxBytes, naming it, before anything is sent; nil while none is, or maxBytes is zero. A remote takes such a push from
+// nobody, so only a history without the file mirrors there.
+func (r *Remotes) largeFile(ctx context.Context, s *session, dir string, maxBytes int64, commands []mirrors.Command, remoteHeld []string) error {
+	revs := revisions(tips(commands), remoteHeld)
 	if maxBytes <= 0 || revs == "" {
 		return nil
 	}
@@ -162,20 +166,21 @@ type stepper struct {
 	s     *session
 	dir   string
 	limit int64
-	// held is what the remote holds already, with its history: the values the push's commands find refs at, and each
-	// step sent.
+	// held is what the remote holds already, with its history: what it held when the push's commands were planned,
+	// and each step sent.
 	held []string
 	// at is where the remote holds the step ref, "" while it holds none.
 	at string
 }
 
-// inSteps sends what commands push in steps, when it is more than half of maxBytes and maxBytes isn't zero, and
-// returns the commands of the push that follows: those given, which delete the step ref from where the steps left it.
-func (r *Remotes) inSteps(ctx context.Context, s *session, dir string, maxBytes int64, commands []mirrors.Command) ([]mirrors.Command, error) {
+// inSteps sends what commands push to a remote that holds remoteHeld in steps, when it is more than half of maxBytes
+// and maxBytes isn't zero, and returns the commands of the push that follows: those given, which delete the step ref
+// from where the steps left it.
+func (r *Remotes) inSteps(ctx context.Context, s *session, dir string, maxBytes int64, commands []mirrors.Command, remoteHeld []string) ([]mirrors.Command, error) {
 	if maxBytes <= 0 {
 		return commands, nil
 	}
-	st := &stepper{r: r, s: s, dir: dir, limit: maxBytes, held: olds(commands)}
+	st := &stepper{r: r, s: s, dir: dir, limit: maxBytes, held: remoteHeld}
 	var out []mirrors.Command
 	for _, c := range commands {
 		if c.Ref == mirrors.StepRef {
