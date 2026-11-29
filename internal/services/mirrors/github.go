@@ -118,6 +118,8 @@ type GitHub interface {
 	Repository(ctx context.Context, app GitHubApp, installationID int64, owner, name, login string) (GitHubRepository, error)
 	// Token mints a token of the installation that pushes to the one repository, and lives an hour at most.
 	Token(ctx context.Context, app GitHubApp, installationID, repositoryID int64) (string, error)
+	// Private reports whether GitHub has the repository private, read through the installation.
+	Private(ctx context.Context, app GitHubApp, installationID, repositoryID int64) (bool, error)
 	// Protect sets the repository, through the installation, as want says, writable by the App alone, and names what of
 	// its protection it found someone had removed or loosened, which it set back.
 	Protect(ctx context.Context, app GitHubApp, installationID, repositoryID int64, want GitHubProtection) (loosened []string, err error)

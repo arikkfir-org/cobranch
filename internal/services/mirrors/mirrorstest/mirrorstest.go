@@ -315,6 +315,11 @@ type GitHub struct {
 	Protected  map[int64]mirrors.GitHubProtection
 	Loosened   []string
 	ProtectErr error
+	// PrivacyReads counts the reads of a repository's privacy, which fail with PrivateErr while it is set, from read
+	// PrivateErrFrom on (counting from 1), or every read while that is 0.
+	PrivacyReads   int
+	PrivateErr     error
+	PrivateErrFrom int
 	// Released holds what each release asked, by repository ID.
 	Released   map[int64]mirrors.GitHubRelease
 	ReleaseErr error
@@ -390,7 +395,25 @@ func (g *GitHub) Token(_ context.Context, _ mirrors.GitHubApp, installationID, r
 	return "", mirrors.ErrGitHubNotInstalled
 }
 
-// Protect records what it sets the repository to, while an installation covers it, and answers Loosened.
+// Private reports whether the repository is private, while an installation covers it.
+func (g *GitHub) Private(_ context.Context, _ mirrors.GitHubApp, installationID, repositoryID int64) (bool, error) {
+	g.PrivacyReads++
+	switch {
+	case g.Fail != nil:
+		return false, g.Fail
+	case g.PrivateErr != nil && g.PrivacyReads >= g.PrivateErrFrom:
+		return false, g.PrivateErr
+	}
+	for fullName, repo := range g.Repositories {
+		if repo.ID == repositoryID && g.Installations[fullName].ID == installationID {
+			return repo.Private, nil
+		}
+	}
+	return false, mirrors.ErrGitHubNotInstalled
+}
+
+// Protect records what it sets the repository to, and makes it private when want says so, while an installation
+// covers it; it answers Loosened.
 func (g *GitHub) Protect(_ context.Context, _ mirrors.GitHubApp, installationID, repositoryID int64, want mirrors.GitHubProtection) ([]string, error) {
 	switch {
 	case g.Fail != nil:
@@ -404,6 +427,10 @@ func (g *GitHub) Protect(_ context.Context, _ mirrors.GitHubApp, installationID,
 				g.Protected = map[int64]mirrors.GitHubProtection{}
 			}
 			g.Protected[repositoryID] = want
+			if want.Private {
+				repo.Private = true
+				g.Repositories[fullName] = repo
+			}
 			return g.Loosened, nil
 		}
 	}

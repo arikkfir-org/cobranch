@@ -78,6 +78,26 @@ func TestMirrorStoreMarkDeleting(t *testing.T) {
 	}
 }
 
+// TestMirrorStorePauseWhileDeleting deletes a GitHub mirror while a sync that finds its repository made public is in
+// flight: the sync's pause leaves it deleting and due for its removal.
+func TestMirrorStorePauseWhileDeleting(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	site := f.createOnGitHub(ctx, t, f.olivia, onGitHub(f.acme.ID, f.website.ID, "acme/site", 1001))
+	inFlight := f.claim(t, site.ID)
+	if err := f.store.MarkDeleting(ctx, f.max, site.ID, mirrors.AnyVersion); err != nil {
+		t.Fatalf("MarkDeleting() = %v", err)
+	}
+	paused := mirrors.Outcome{Checked: true, Paused: true, Reason: "Someone made the repository public on GitHub."}
+	if held, err := f.store.Finish(ctx, inFlight, paused); err != nil || !held {
+		t.Fatalf("Finish() of the sync in flight = %v, %v", held, err)
+	}
+	if got := f.deleting(t, site.ID); got.state != "deleting" || got.leased || got.due == nil || got.due.After(time.Now()) {
+		t.Errorf("after the sync in flight paused it, the mirror is %+v, want deleting and due at once", got)
+	}
+}
+
 // TestMirrorStoreRemove has the worker remove a GitHub mirror being deleted: it claims it even while mirrors are
 // forbidden, retries a failed removal, and at last records it, taking the mirror, its principal and its installation's
 // link.
