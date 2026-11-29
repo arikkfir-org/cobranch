@@ -123,7 +123,10 @@ async function addMirror(org, repo, path) {
     body: [field("Remote URL", url, "An https:// or ssh:// URL, without credentials. The remote becomes an exact copy: what it holds that the repository doesn't is deleted."),
       github.field, usernameField, hostKeyField, secretField, field("When someone else writes to the remote", selectBox(onDrift), driftHelp), github.banner],
     submit: async () => {
-      if (await github.current()) return continueOnGitHub(repository, { url: url.value, onDrift: onDrift.value });
+      // The dialog doesn't ask yet whether the remote may be public, so a mirror through GitHub's App asks to stay
+      // private: the API refuses it on a public GitHub repository (mirror.github_public), whose first sync would
+      // publish this one with no confirmation that names the risk.
+      if (await github.current()) return continueOnGitHub(repository, { url: url.value, visibility: "private", onDrift: onDrift.value });
       return api("POST", path + "/mirrors", { url: url.value, username: username.value || undefined, secretID: secret.value,
         sshHostKey: overSSH() ? hostKey.value.trim() : undefined, onDrift: onDrift.value }).then(render);
     } });

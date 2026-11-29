@@ -27,8 +27,9 @@ export const crumbs = ({ rest }) => {
 };
 
 // retryable are the refusals that another trip to GitHub may answer: a code that expired, an App not installed yet, a
-// GitHub account that doesn't administer the repository, and GitHub failing.
-const retryable = new Set(["mirror.github_unauthorized", "mirror.github_not_installed", "mirror.github_not_admin", "mirror.github_refused"]);
+// GitHub account that doesn't administer the repository, a GitHub repository that is public until someone makes it
+// private, and GitHub failing.
+const retryable = new Set(["mirror.github_unauthorized", "mirror.github_not_installed", "mirror.github_not_admin", "mirror.github_public", "mirror.github_refused"]);
 
 export default async function show({ main, rest }) {
   if (rest[0] !== "github") return go("/", true);
