@@ -232,14 +232,19 @@ func (s *Service) CreationQuota(ctx context.Context, v Viewer) (limits.Quota, er
 }
 
 // Get finds the organization slug names, by its current slug or an old one, for a viewer with org.view there;
-// anyone else gets ErrNotFound, so nobody learns that an organization they can't see exists.
+// anyone else gets ErrNotFound, so nobody learns that an organization they can't see exists. A viewer without
+// org.read gets it without its settings.
 func (s *Service) Get(ctx context.Context, v Viewer, slug string) (Organization, error) {
 	org, err := s.store.BySlug(ctx, slug)
 	if err != nil {
 		return Organization{}, wrap("finding the organization", err)
 	}
-	if _, err := s.requireHeld(ctx, v, org.ID, PermView); err != nil {
+	permissions, err := s.requireHeld(ctx, v, org.ID, PermView)
+	if err != nil {
 		return Organization{}, err
+	}
+	if !slices.Contains(permissions, PermRead) {
+		return org.withoutSettings(), nil
 	}
 	return org, nil
 }

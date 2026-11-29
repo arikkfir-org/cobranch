@@ -214,11 +214,11 @@ type Organization {
   id: ID!
   slug: String!
   name: String!
-  "The role everyone who joins gets: Member by default."
-  membershipRoleID: ID!
-  "Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist."
-  acceptsJoinRequests: Boolean!
-  "The identity providers its members may sign in with, or null for all of the installation's."
+  "The role everyone who joins gets: Member by default. Null for a viewer without org.read, as are the other settings."
+  membershipRoleID: ID
+  "Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist. Null for a viewer without org.read."
+  acceptsJoinRequests: Boolean
+  "The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read."
   providers: [String!]
   createdAt: Time!
   "Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name."

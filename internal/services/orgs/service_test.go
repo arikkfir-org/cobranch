@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -206,6 +207,30 @@ func TestGetAndUpdate(t *testing.T) {
 			return got(err)
 		}},
 	})
+}
+
+func TestGetWithoutOrgRead(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		viewer func(f *fixture) orgs.Viewer
+		want   func(f *fixture) orgs.Organization
+	}{
+		{name: "a visitor to a public organization reads it without its settings", viewer: func(f *fixture) orgs.Viewer { return f.nia },
+			want: func(f *fixture) orgs.Organization {
+				return orgs.Organization{ID: f.acme.ID, Slug: "acme", Name: "Acme", CreatedAt: now, Version: 1, SettingsWithheld: true}
+			}},
+		{name: "a member of a public organization reads its settings", viewer: func(f *fixture) orgs.Viewer { return f.gwen },
+			want: func(f *fixture) orgs.Organization { return f.acme }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.store.PublicAccess = true
+			f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			if org, err := f.service.Get(t.Context(), tt.viewer(f), "acme"); err != nil || !reflect.DeepEqual(org, tt.want(f)) {
+				t.Errorf("Get() = %+v, %v, want %+v", org, err, tt.want(f))
+			}
+		})
+	}
 }
 
 func TestUpdateAtVersion(t *testing.T) {

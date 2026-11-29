@@ -42,6 +42,14 @@ type Organization struct {
 	CreatedAt time.Time
 	// Version counts its changes: its ETag, which a deletion names.
 	Version int64
+	// SettingsWithheld says the viewer holds org.view there but not org.read, so Get left out the settings that only
+	// org.read shows: MembershipRoleID, AcceptsJoinRequests, Providers and IssueKey.
+	SettingsWithheld bool
+}
+
+// withoutSettings is o as a viewer with org.view alone sees it: its name and slug, without its settings.
+func (o Organization) withoutSettings() Organization {
+	return Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: o.Version, SettingsWithheld: true}
 }
 
 // Settings is what a manager changes about an organization.

@@ -9631,8 +9631,8 @@ components:
           description: Whether this is the session the request itself came with.
     Organization:
       type: object
-      description: An organization, with what the viewer may do there.
-      required: [id, slug, name, membershipRoleID, acceptsJoinRequests, issueKey, createdAt, version, viewerPermissions]
+      description: An organization, with what the viewer may do there. Its settings (membershipRoleID, acceptsJoinRequests, providers and issueKey) are left out for a viewer without org.read there.
+      required: [id, slug, name, createdAt, version, viewerPermissions]
       properties:
         id:
           type: string
@@ -9645,17 +9645,18 @@ components:
         membershipRoleID:
           type: string
           format: uuid
-          description: The role everyone who joins gets.
+          description: The role everyone who joins gets; left out for a viewer without org.read.
         acceptsJoinRequests:
           type: boolean
+          description: Whether users may ask to join by slug; left out for a viewer without org.read.
         providers:
           type: array
-          description: The identity providers its members may sign in with; absent, all of the installation's.
+          description: The identity providers its members may sign in with; absent beside membershipRoleID, all of the installation's.
           items:
             type: string
         issueKey:
           type: string
-          description: The key its issues' identifiers start with, such as ACME in ACME-42.
+          description: The key its issues' identifiers start with, such as ACME in ACME-42; left out for a viewer without org.read.
         createdAt:
           type: string
           format: date-time

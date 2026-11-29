@@ -1491,11 +1491,11 @@ type Organization struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
-	// The role everyone who joins gets: Member by default.
-	MembershipRoleID string `json:"membershipRoleID"`
-	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist.
-	AcceptsJoinRequests bool `json:"acceptsJoinRequests"`
-	// The identity providers its members may sign in with, or null for all of the installation's.
+	// The role everyone who joins gets: Member by default. Null for a viewer without org.read, as are the other settings.
+	MembershipRoleID *string `json:"membershipRoleID,omitempty"`
+	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist. Null for a viewer without org.read.
+	AcceptsJoinRequests *bool `json:"acceptsJoinRequests,omitempty"`
+	// The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read.
 	Providers []string  `json:"providers,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name.
@@ -1538,8 +1538,8 @@ type Organization struct {
 	Activity *ActivityPage `json:"activity"`
 	// A page of the viewer's own conversation about the organization, which only they read: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes org.read. first is 1 to 100.
 	Conversation *ChatPage `json:"conversation"`
-	// The key its issues' identifiers start with, such as ACME in ACME-42.
-	IssueKey string `json:"issueKey"`
+	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
+	IssueKey *string `json:"issueKey,omitempty"`
 	// A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read.

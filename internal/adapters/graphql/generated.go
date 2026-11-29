@@ -11243,8 +11243,8 @@ enum DeliveryState {
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md).
 
 extend type Organization {
-  "The key its issues' identifiers start with, such as ACME in ACME-42."
-  issueKey: String!
+  "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
+  issueKey: String
   "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage!
   "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read."
@@ -12478,11 +12478,11 @@ type Organization {
   id: ID!
   slug: String!
   name: String!
-  "The role everyone who joins gets: Member by default."
-  membershipRoleID: ID!
-  "Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist."
-  acceptsJoinRequests: Boolean!
-  "The identity providers its members may sign in with, or null for all of the installation's."
+  "The role everyone who joins gets: Member by default. Null for a viewer without org.read, as are the other settings."
+  membershipRoleID: ID
+  "Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist. Null for a viewer without org.read."
+  acceptsJoinRequests: Boolean
+  "The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read."
   providers: [String!]
   createdAt: Time!
   "Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name."
@@ -39187,11 +39187,11 @@ func (ec *executionContext) _Organization_membershipRoleID(ctx context.Context, 
 			return obj.MembershipRoleID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Organization_membershipRoleID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -39210,11 +39210,11 @@ func (ec *executionContext) _Organization_acceptsJoinRequests(ctx context.Contex
 			return obj.AcceptsJoinRequests, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *bool) graphql.Marshaler {
+			return ec.marshalOBoolean2ᚖbool(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Organization_acceptsJoinRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -39988,11 +39988,11 @@ func (ec *executionContext) _Organization_issueKey(ctx context.Context, field gr
 			return obj.IssueKey, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Organization_issueKey(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -59413,12 +59413,12 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 			}
 		case "membershipRoleID":
 			out.Values[i] = ec._Organization_membershipRoleID(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "acceptsJoinRequests":
 			out.Values[i] = ec._Organization_acceptsJoinRequests(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "providers":
@@ -59552,7 +59552,7 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				})
 		case "issueKey":
 			out.Values[i] = ec._Organization_issueKey(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "issues":

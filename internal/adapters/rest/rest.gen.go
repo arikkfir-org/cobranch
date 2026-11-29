@@ -3908,20 +3908,21 @@ type NewSecret struct {
 	Value string `json:"value"`
 }
 
-// Organization An organization, with what the viewer may do there.
+// Organization An organization, with what the viewer may do there. Its settings (membershipRoleID, acceptsJoinRequests, providers and issueKey) are left out for a viewer without org.read there.
 type Organization struct {
-	AcceptsJoinRequests bool               `json:"acceptsJoinRequests"`
+	// AcceptsJoinRequests Whether users may ask to join by slug; left out for a viewer without org.read.
+	AcceptsJoinRequests *bool              `json:"acceptsJoinRequests,omitempty"`
 	CreatedAt           time.Time          `json:"createdAt"`
 	Id                  openapi_types.UUID `json:"id"`
 
-	// IssueKey The key its issues' identifiers start with, such as ACME in ACME-42.
-	IssueKey string `json:"issueKey"`
+	// IssueKey The key its issues' identifiers start with, such as ACME in ACME-42; left out for a viewer without org.read.
+	IssueKey *string `json:"issueKey,omitempty"`
 
-	// MembershipRoleID The role everyone who joins gets.
-	MembershipRoleID openapi_types.UUID `json:"membershipRoleID"`
-	Name             string             `json:"name"`
+	// MembershipRoleID The role everyone who joins gets; left out for a viewer without org.read.
+	MembershipRoleID *openapi_types.UUID `json:"membershipRoleID,omitempty"`
+	Name             string              `json:"name"`
 
-	// Providers The identity providers its members may sign in with; absent, all of the installation's.
+	// Providers The identity providers its members may sign in with; absent beside membershipRoleID, all of the installation's.
 	Providers *[]string `json:"providers,omitempty"`
 
 	// Slug The current slug; a request by an old one gets the organization with this one.
