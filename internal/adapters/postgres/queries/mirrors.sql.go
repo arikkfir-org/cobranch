@@ -1135,13 +1135,14 @@ func (q *Queries) SyncMirror(ctx context.Context, actorID uuid.UUID, iD uuid.UUI
 const wantMirrors = `-- name: WantMirrors :exec
 UPDATE mirrors SET wanted_generation = wanted_generation + 1, due_trigger = 'push', behind_since = coalesce(behind_since, now()),
     due_at = CASE WHEN state = 'active' THEN least(due_at, now() + interval '2 seconds') ELSE due_at END,
-    sync = CASE WHEN sync = 'syncing' THEN sync ELSE 'pending' END,
-    sync_reason = CASE WHEN sync = 'syncing' THEN sync_reason ELSE NULL END
+    sync = CASE WHEN sync = 'syncing' OR (state = 'paused' AND sync = 'failed') THEN sync ELSE 'pending' END,
+    sync_reason = CASE WHEN sync = 'syncing' OR (state = 'paused' AND sync = 'failed') THEN sync_reason ELSE NULL END
 WHERE repo_id = $1
 `
 
 // WantMirrors marks the repository's mirrors behind it, as its refs move: each wants one generation more, and an
-// active one is due two seconds on at the latest, so a burst of pushes is one sync.
+// active one is due two seconds on at the latest, so a burst of pushes is one sync. A paused mirror whose last sync
+// failed keeps saying why, which is what paused it when its remote turned public, until someone resumes it.
 func (q *Queries) WantMirrors(ctx context.Context, repoID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, wantMirrors, repoID)
 	return err

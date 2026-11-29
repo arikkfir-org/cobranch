@@ -395,8 +395,8 @@ func TestMirrorStoreFinish(t *testing.T) {
 }
 
 // TestMirrorStorePause pauses a mirror whose sync found its private remote made public, failing that sync for its
-// reason, due nothing and claimed no more, which tells the organization even after earlier failures; a resume makes it
-// due at once, its failures forgotten.
+// reason, which a push keeps, due nothing and claimed no more, which tells the organization even after earlier
+// failures; a resume makes it due at once, its failures forgotten.
 func TestMirrorStorePause(t *testing.T) {
 	t.Parallel()
 	f := newMirrorFixture(t)
@@ -424,6 +424,12 @@ func TestMirrorStorePause(t *testing.T) {
 	}
 	if _, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {
 		t.Errorf("Claim() of a paused mirror = %v, %v, want none", found, err)
+	}
+	if err := f.g.Record(ctx, pushOf(f.website.ID, f.olivia, "", []git.RefUpdate{{Name: "refs/tags/v1", Old: git.ZeroSHA, New: shaA}})); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = f.store.Get(ctx, m.ID); err != nil || got.Sync != mirrors.SyncFailed || got.SyncReason != reason {
+		t.Errorf("after a push, the paused mirror is %+v, %v, want its sync still failed for %q", got, err, reason)
 	}
 	h := f.history(t, m.ID)
 	if want := []string{"mirror.failed", "mirror.failed"}; !slices.Equal(h.events, want) || len(h.syncs) != 2 || h.syncs[0].Result != mirrors.ResultFailed ||
