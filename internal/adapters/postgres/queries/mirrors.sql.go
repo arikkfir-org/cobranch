@@ -37,7 +37,8 @@ UPDATE mirrors SET url = $1, username = $2, secret_id = $3::uuid, ssh_host_key =
     updated_by = $10::uuid, updated_at = now()
 WHERE id = $11
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 `
 
 type ChangeMirrorParams struct {
@@ -55,30 +56,32 @@ type ChangeMirrorParams struct {
 }
 
 type ChangeMirrorRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
 }
 
 // ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
@@ -122,6 +125,8 @@ func (q *Queries) ChangeMirror(ctx context.Context, arg ChangeMirrorParams) (Cha
 		&i.Protection,
 		&i.ProtectionReason,
 		&i.CheckedAt,
+		&i.GithubInstallationID,
+		&i.GithubRepositoryID,
 		&i.Version,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -136,50 +141,54 @@ UPDATE mirrors SET lease_until = now() + make_interval(secs => $1::float8), sync
 WHERE id = (
     SELECT m.id FROM mirrors m
     WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+        AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at,
     wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs
 `
 
 type ClaimMirrorRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
-	WantedGeneration int64
-	SyncedGeneration int64
-	Attempts         int32
-	LeaseUntil       *time.Time
-	ConfirmedPlanID  *string
-	DueTrigger       string
-	RemoteRefs       []byte
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
+	WantedGeneration     int64
+	SyncedGeneration     int64
+	Attempts             int32
+	LeaseUntil           *time.Time
+	ConfirmedPlanID      *string
+	DueTrigger           string
+	RemoteRefs           []byte
 }
 
 // ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
 // answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
-// claiming are skipped.
+// claiming are skipped, and so is every mirror while the installation forbids mirrors.
 func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
 	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
 	var i ClaimMirrorRow
@@ -203,6 +212,8 @@ func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimM
 		&i.Protection,
 		&i.ProtectionReason,
 		&i.CheckedAt,
+		&i.GithubInstallationID,
+		&i.GithubRepositoryID,
 		&i.Version,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -328,63 +339,110 @@ func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int
 	return result.RowsAffected(), nil
 }
 
+const gitHubApp = `-- name: GitHubApp :one
+SELECT github_app_id, github_app_slug, github_app_client_id, github_app_client_secret, github_app_private_key FROM installation_settings
+`
+
+type GitHubAppRow struct {
+	GithubAppID           *int64
+	GithubAppSlug         *string
+	GithubAppClientID     *string
+	GithubAppClientSecret []byte
+	GithubAppPrivateKey   []byte
+}
+
+// GitHubApp reads the installation's GitHub App, its private key and its client's secret sealed.
+func (q *Queries) GitHubApp(ctx context.Context) (GitHubAppRow, error) {
+	row := q.db.QueryRow(ctx, gitHubApp)
+	var i GitHubAppRow
+	err := row.Scan(
+		&i.GithubAppID,
+		&i.GithubAppSlug,
+		&i.GithubAppClientID,
+		&i.GithubAppClientSecret,
+		&i.GithubAppPrivateKey,
+	)
+	return i, err
+}
+
+const gitHubInstallationLinked = `-- name: GitHubInstallationLinked :one
+SELECT EXISTS (SELECT 1 FROM github_installations WHERE id = $1 AND org_id = $2)
+`
+
+// GitHubInstallationLinked reports whether the organization linked the installation of the GitHub App: as policy
+// organization shows it, the installation another organization linked isn't there.
+func (q *Queries) GitHubInstallationLinked(ctx context.Context, iD int64, orgID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, gitHubInstallationLinked, iD, orgID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertMirror = `-- name: InsertMirror :one
 WITH principal AS (
     INSERT INTO principals (id, kind, display_name, created_at, org_id, created_by)
-    VALUES ($4, 'mirror', $13, now(), $2, $12::uuid)
+    VALUES ($4, 'mirror', $16, now(), $2, $15::uuid)
 )
-INSERT INTO mirrors (id, org_id, repo_id, principal_id, url, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift,
-    due_at, created_by, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7::uuid, $8, $9,
-    $10, $11, now(), $12::uuid, $12::uuid)
+INSERT INTO mirrors (id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift,
+    github_installation_id, github_repository_id, due_at, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, $9,
+    $10, $11, $12, $13::bigint, $14::bigint,
+    now(), $15::uuid, $15::uuid)
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 `
 
 type InsertMirrorParams struct {
-	ID            uuid.UUID
-	OrgID         uuid.UUID
-	RepoID        uuid.UUID
-	PrincipalID   uuid.UUID
-	Url           string
-	Username      string
-	SecretID      uuid.UUID
-	SshHostKey    *string
-	CaCertificate *string
-	Visibility    string
-	OnDrift       string
-	ActorID       uuid.UUID
-	DisplayName   string
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	ActorID              uuid.UUID
+	DisplayName          string
 }
 
 type InsertMirrorRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
 }
 
 // InsertMirror makes a mirror a principal of its organization, named after its remote, and due its first sync at once.
+// A GitHub mirror names no secret, and the installation and the repository of GitHub's it pushes to.
 func (q *Queries) InsertMirror(ctx context.Context, arg InsertMirrorParams) (InsertMirrorRow, error) {
 	row := q.db.QueryRow(ctx, insertMirror,
 		arg.ID,
@@ -392,12 +450,15 @@ func (q *Queries) InsertMirror(ctx context.Context, arg InsertMirrorParams) (Ins
 		arg.RepoID,
 		arg.PrincipalID,
 		arg.Url,
+		arg.Host,
 		arg.Username,
 		arg.SecretID,
 		arg.SshHostKey,
 		arg.CaCertificate,
 		arg.Visibility,
 		arg.OnDrift,
+		arg.GithubInstallationID,
+		arg.GithubRepositoryID,
 		arg.ActorID,
 		arg.DisplayName,
 	)
@@ -422,6 +483,8 @@ func (q *Queries) InsertMirror(ctx context.Context, arg InsertMirrorParams) (Ins
 		&i.Protection,
 		&i.ProtectionReason,
 		&i.CheckedAt,
+		&i.GithubInstallationID,
+		&i.GithubRepositoryID,
 		&i.Version,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -468,6 +531,35 @@ func (q *Queries) InsertMirrorSync(ctx context.Context, arg InsertMirrorSyncPara
 	return err
 }
 
+const linkGitHubInstallation = `-- name: LinkGitHubInstallation :exec
+INSERT INTO github_installations (id, org_id, account_id, account_login, account_type, linked_by)
+VALUES ($1, $2, $3, $4, $5, $6::uuid)
+ON CONFLICT (id) DO NOTHING
+`
+
+type LinkGitHubInstallationParams struct {
+	ID           int64
+	OrgID        uuid.UUID
+	AccountID    int64
+	AccountLogin string
+	AccountType  string
+	ActorID      uuid.UUID
+}
+
+// LinkGitHubInstallation links an installation of the GitHub App to the organization, unless one has already: then it
+// keeps the one it is.
+func (q *Queries) LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInstallationParams) error {
+	_, err := q.db.Exec(ctx, linkGitHubInstallation,
+		arg.ID,
+		arg.OrgID,
+		arg.AccountID,
+		arg.AccountLogin,
+		arg.AccountType,
+		arg.ActorID,
+	)
+	return err
+}
+
 const lockMirroredRepository = `-- name: LockMirroredRepository :one
 SELECT id FROM repositories WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE
 `
@@ -483,35 +575,38 @@ func (q *Queries) LockMirroredRepository(ctx context.Context, repoID uuid.UUID, 
 
 const mirror = `-- name: Mirror :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 FROM mirrors WHERE id = $1
 `
 
 type MirrorRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
 }
 
 func (q *Queries) Mirror(ctx context.Context, id uuid.UUID) (MirrorRow, error) {
@@ -537,6 +632,8 @@ func (q *Queries) Mirror(ctx context.Context, id uuid.UUID) (MirrorRow, error) {
 		&i.Protection,
 		&i.ProtectionReason,
 		&i.CheckedAt,
+		&i.GithubInstallationID,
+		&i.GithubRepositoryID,
 		&i.Version,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -566,35 +663,38 @@ func (q *Queries) MirrorCredential(ctx context.Context, iD uuid.UUID, orgID uuid
 
 const mirrorForUpdate = `-- name: MirrorForUpdate :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 FROM mirrors WHERE id = $1 FOR UPDATE
 `
 
 type MirrorForUpdateRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
 }
 
 // MirrorForUpdate locks a mirror to the end of the transaction.
@@ -621,6 +721,8 @@ func (q *Queries) MirrorForUpdate(ctx context.Context, id uuid.UUID) (MirrorForU
 		&i.Protection,
 		&i.ProtectionReason,
 		&i.CheckedAt,
+		&i.GithubInstallationID,
+		&i.GithubRepositoryID,
 		&i.Version,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -645,6 +747,25 @@ func (q *Queries) MirrorPlan(ctx context.Context, id uuid.UUID) (MirrorPlanRow, 
 	row := q.db.QueryRow(ctx, mirrorPlan, id)
 	var i MirrorPlanRow
 	err := row.Scan(&i.Plan, &i.PlanID, &i.CheckedAt)
+	return i, err
+}
+
+const mirrorPolicy = `-- name: MirrorPolicy :one
+SELECT mirrors, mirror_hosts, mirrors_per_repository FROM installation_settings
+`
+
+type MirrorPolicyRow struct {
+	Mirrors              string
+	MirrorHosts          []string
+	MirrorsPerRepository *int64
+}
+
+// MirrorPolicy reads what the installation allows of mirrors: whether it allows them, the hosts their remotes may be on,
+// none for any, and the most a repository keeps, NULL for the default.
+func (q *Queries) MirrorPolicy(ctx context.Context) (MirrorPolicyRow, error) {
+	row := q.db.QueryRow(ctx, mirrorPolicy)
+	var i MirrorPolicyRow
+	err := row.Scan(&i.Mirrors, &i.MirrorHosts, &i.MirrorsPerRepository)
 	return i, err
 }
 
@@ -752,35 +873,38 @@ func (q *Queries) MirrorSyncs(ctx context.Context, arg MirrorSyncsParams) ([]Mir
 
 const mirrors = `-- name: Mirrors :many
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 FROM mirrors WHERE org_id = $1 AND repo_id = $2 ORDER BY created_at, id
 `
 
 type MirrorsRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
 }
 
 func (q *Queries) Mirrors(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID) ([]MirrorsRow, error) {
@@ -812,6 +936,8 @@ func (q *Queries) Mirrors(ctx context.Context, orgID uuid.UUID, repoID uuid.UUID
 			&i.Protection,
 			&i.ProtectionReason,
 			&i.CheckedAt,
+			&i.GithubInstallationID,
+			&i.GithubRepositoryID,
 			&i.Version,
 			&i.CreatedBy,
 			&i.CreatedAt,
@@ -847,34 +973,37 @@ UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', at
     updated_by = $1::uuid, updated_at = now()
 WHERE id = $2 AND (state = 'active' OR (state = 'waiting' AND plan_id = $3::text))
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 `
 
 type SyncMirrorRow struct {
-	ID               uuid.UUID
-	OrgID            uuid.UUID
-	RepoID           uuid.UUID
-	PrincipalID      uuid.UUID
-	Url              string
-	Host             string
-	Username         string
-	SecretID         *uuid.UUID
-	SshHostKey       *string
-	CaCertificate    *string
-	Visibility       string
-	OnDrift          string
-	State            string
-	Sync             string
-	SyncReason       *string
-	SyncedAt         *time.Time
-	Protection       string
-	ProtectionReason *string
-	CheckedAt        *time.Time
-	Version          int64
-	CreatedBy        *uuid.UUID
-	CreatedAt        time.Time
-	UpdatedBy        *uuid.UUID
-	UpdatedAt        time.Time
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	PrincipalID          uuid.UUID
+	Url                  string
+	Host                 string
+	Username             string
+	SecretID             *uuid.UUID
+	SshHostKey           *string
+	CaCertificate        *string
+	Visibility           string
+	OnDrift              string
+	State                string
+	Sync                 string
+	SyncReason           *string
+	SyncedAt             *time.Time
+	Protection           string
+	ProtectionReason     *string
+	CheckedAt            *time.Time
+	GithubInstallationID *int64
+	GithubRepositoryID   *int64
+	Version              int64
+	CreatedBy            *uuid.UUID
+	CreatedAt            time.Time
+	UpdatedBy            *uuid.UUID
+	UpdatedAt            time.Time
 }
 
 // SyncMirror makes a mirror due at once, as a person asks: an active one, or a waiting one whose plan they confirm by
@@ -903,6 +1032,8 @@ func (q *Queries) SyncMirror(ctx context.Context, actorID uuid.UUID, iD uuid.UUI
 		&i.Protection,
 		&i.ProtectionReason,
 		&i.CheckedAt,
+		&i.GithubInstallationID,
+		&i.GithubRepositoryID,
 		&i.Version,
 		&i.CreatedBy,
 		&i.CreatedAt,

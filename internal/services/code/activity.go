@@ -72,7 +72,8 @@ type ActivityMirror struct {
 // Activity is one thing that happened in a repository of an organization, by the ID of the event or delivery it is:
 // who did it, when, in which repository by its ID and slug, and what the kind names. A push names the refs it moved
 // (Refs) and the commits it brought (Commits), and a merge the branches whose heads it brought into the default branch
-// (Merged); a review names its commit (SHA), its verdict (Review) and the live branch whose head it is, if any
+// (Merged), and one Cobranch recorded to restore an archived branch names that branch (RestoredBranchID); a review
+// names its commit (SHA), its verdict (Review) and the live branch whose head it is, if any
 // (Branch); a delivery names its commit (SHA, none for a teardown) and itself (Delivery); a mirror's drift or failure
 // names its mirror (Mirror).
 type Activity struct {
@@ -85,11 +86,13 @@ type Activity struct {
 	Refs        []git.RefUpdate
 	CommitCount int
 	MergedHeads []git.Head
-	SHA         string
-	Review      ReviewState
-	Branch      string
-	Delivery    *ActivityDelivery
-	Mirror      *ActivityMirror
+	// RestoredBranchID names the archived branch a push brought back to life; uuid.Nil for a push that restored none.
+	RestoredBranchID uuid.UUID
+	SHA              string
+	Review           ReviewState
+	Branch           string
+	Delivery         *ActivityDelivery
+	Mirror           *ActivityMirror
 }
 
 // ActivityCursor is a point in an organization's activity, which a page starts before: an activity's time and ID, which

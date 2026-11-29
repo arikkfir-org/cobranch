@@ -44,6 +44,8 @@ type cobranch struct {
 	made      []harness.NewArtifact
 	cards     []uuid.UUID
 	queueErr  error
+	// repo is what Cobranch holds of the task's repository's branches; none when nil.
+	repo *repository
 }
 
 // wait is what a wait for the chat's updates sees: nothing, a message someone posts to a thread, the task's own when
@@ -93,6 +95,9 @@ func (c *cobranch) ChatUpdates(ctx context.Context, _ string, chat harness.Chat,
 type thread struct {
 	chat     harness.Chat
 	messages []harness.ChatMessage
+	// anchor is the lines it is about, nil for none, and resolved whether it is.
+	anchor   *harness.ChatAnchor
+	resolved bool
 }
 
 func (c *cobranch) Thread(_ context.Context, org string, chat harness.Chat, id uuid.UUID) ([]harness.ChatMessage, error) {
@@ -442,7 +447,7 @@ func kindCases() []harnessCase {
 				for _, s := range m.requests[0].Tools {
 					names = append(names, s.Name)
 				}
-				if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "echo", "stamp", "finish"}) ||
+				if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "branches", "echo", "stamp", "finish"}) ||
 					!strings.HasSuffix(m.requests[0].System, "Be brief.\n\nStamp it.") {
 					t.Errorf("the model is offered %v, with %q", names, m.requests[0].System)
 				}
@@ -455,7 +460,7 @@ func kindCases() []harnessCase {
 				for _, s := range m.requests[0].Tools {
 					names = append(names, s.Name)
 				}
-				if !slices.Equal(names, []string{"echo", "stamp", "finish"}) || strings.Contains(m.requests[0].System, "read_thread") {
+				if !slices.Equal(names, []string{"branches", "echo", "stamp", "finish"}) || strings.Contains(m.requests[0].System, "read_thread") {
 					t.Errorf("the model is offered %v, with %q", names, m.requests[0].System)
 				}
 			}},
@@ -529,7 +534,7 @@ func firstTask(t *testing.T, c *cobranch, m *model, e *echo) {
 	for _, s := range first.Tools {
 		names = append(names, s.Name)
 	}
-	if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "echo", "finish"}) {
+	if !slices.Equal(names, []string{"read_thread", "post_message", "ask", "create_artifact", "read_artifact", "update_artifact", "branches", "echo", "finish"}) {
 		t.Errorf("the model is offered %v", names)
 	}
 	second := m.requests[1].Messages

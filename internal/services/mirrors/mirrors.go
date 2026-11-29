@@ -29,8 +29,12 @@ type Host string
 const HostGit Host = "git"
 
 // ReservedNamespaces are the ref namespaces h keeps for itself, such as a host's pull requests, which a mirror neither
-// writes nor deletes. Every other ref of a remote is its mirror's. A plain Git remote reserves none.
+// writes nor deletes. Every other ref of a remote is its mirror's. A plain Git remote reserves none; GitHub its pull
+// requests' refs.
 func (h Host) ReservedNamespaces() []string {
+	if h == HostGitHub {
+		return []string{"refs/pull/"}
+	}
 	return nil
 }
 
@@ -119,6 +123,11 @@ type Mirror struct {
 	ProtectionReason string
 	// CheckedAt is when the remote was last compared with the repository; zero before the first.
 	CheckedAt time.Time
+	// GitHubInstallationID is the installation of the App a GitHub mirror reaches its repository through, as GitHub
+	// numbers it; 0 on another host.
+	GitHubInstallationID int64
+	// GitHubRepositoryID is a GitHub mirror's repository, as GitHub numbers it, which a rename keeps; 0 on another host.
+	GitHubRepositoryID int64
 	// Version counts the mirror's changes: its ETag.
 	Version   int64
 	CreatedBy uuid.UUID
@@ -127,8 +136,12 @@ type Mirror struct {
 	UpdatedAt time.Time
 }
 
-// Input is what makes a mirror. Username, Visibility and OnDrift may be empty, for git, private and repair.
+// Input is what makes a mirror. Host, Username, Visibility and OnDrift may be empty, for any Git host, git, private and
+// repair. A mirror on GitHub names no secret, user, host key or certificate: GitHubCode, the code GitHub sent its
+// adder back with, proves they administer its repository.
 type Input struct {
+	Host          Host
+	GitHubCode    string
 	URL           string
 	Username      string
 	SecretID      uuid.UUID
@@ -191,8 +204,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrURLTaken is a remote another mirror of the repository pushes to.
 	ErrURLTaken = errors.New("the repository already has a mirror on this remote")
-	// ErrTooMany is a mirror more than a repository keeps.
-	ErrTooMany = fmt.Errorf("a repository keeps at most %d mirrors", MaxPerRepository)
+	// ErrTooMany is a mirror more than a repository keeps: MaxPerRepository, or what the installation's Policy says.
+	ErrTooMany = errors.New("the repository keeps as many mirrors as it may")
 	// ErrChanged is a change that names a version of the mirror it no longer is.
 	ErrChanged = errors.New("the mirror changed since it was read")
 	// ErrPaused is a sync asked of a mirror someone paused.
@@ -373,10 +386,16 @@ type Store interface {
 	Get(ctx context.Context, id uuid.UUID) (Mirror, error)
 	// Credential finds a secret of the organization's, or ErrNotFound.
 	Credential(ctx context.Context, orgID, secretID uuid.UUID) (Credential, error)
+	// Policy reads what the installation allows of mirrors.
+	Policy(ctx context.Context) (Policy, error)
 	// Create writes the mirror with its principal, due its first sync, grants the principal Secret reader on its
 	// secret when granted, and records the event: ErrNotFound when its repository isn't the organization's, ErrTooMany
-	// when the repository keeps MaxPerRepository, ErrURLTaken when one of them is on its remote.
-	Create(ctx context.Context, actor uuid.UUID, m Mirror, granted bool) (Mirror, error)
+	// when the repository keeps limit mirrors, ErrURLTaken when one of them is on its remote.
+	Create(ctx context.Context, actor uuid.UUID, m Mirror, granted bool, limit int) (Mirror, error)
+	// CreateOnGitHub writes a GitHub mirror as Create does, its organization linking the installation it reaches its
+	// repository through unless it did already: ErrGitHubInstallationTaken when another organization did, and
+	// ErrGitHubRepositoryTaken when another mirror is on its repository.
+	CreateOnGitHub(ctx context.Context, actor uuid.UUID, m Mirror, installation GitHubInstallation, limit int) (Mirror, error)
 	// Change writes what m sets of the mirror, if it is still at version, and records the event: ErrChanged
 	// otherwise, ErrNotFound when it's gone, ErrURLTaken. A grant other than GrantKept marks a new aim: the mirror
 	// forgets what it synced and its principal loses every grant, then with GrantMade receives Secret reader on its

@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { broughtByLink } from "./branches.js";
 import { linesAnchor } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { h } from "./dom.js";
@@ -427,7 +428,8 @@ function blameButton(path, at, f, code, source) {
   return { button, banner };
 }
 
-// annotate puts a file's blame beside its lines: each line a Blame cell, its run's first line its commit.
+// annotate puts a file's blame beside its lines: each line a Blame cell, its run's first line its commit and its second
+// the branch that brought it.
 function annotate(code, blame, at) {
   const rows = code.querySelectorAll(".file-line");
   const commits = new Map(blame.commits.map((c) => [c.sha, c]));
@@ -440,14 +442,21 @@ function annotate(code, blame, at) {
       const row = rows[run.start - 1 + i];
       if (!row) continue;
       const age = h("span", { class: "blame-age", style: "opacity: " + strength(c).toFixed(2) });
-      const blameCells = i ? [] : c ? [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
-        h("span", { class: "blame-when", title: whenExactly(c.author.at) }, fromNow(c.author.at))]
-        : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSHA(run.sha))];
-      row.prepend(h("span", { class: "blame" }, age, blameCells));
+      row.prepend(h("span", { class: "blame" }, age, blameCells(at, run, c, i)));
       row.classList.toggle("blame-start", i === 0);
     }
   }
   code.classList.add("blamed");
+}
+
+// blameCells is what the Blame cell of line i of a run of commit c holds: on its first, c's author, subject and age,
+// with the branch that brought c as its icon alone when the run has no second line; on its second, that branch, under
+// the subject; on the rest, nothing. A commit no push recorded shows the run's short SHA alone.
+function blameCells(at, run, c, i) {
+  if (!c) return i ? [] : [h("a", { class: "blame-title", href: at.commit(run.sha), "data-nav": "" }, shortSHA(run.sha))];
+  if (i === 0) return [authorAvatar(c.author), h("a", { class: "blame-title", href: at.commit(c.sha), "data-nav": "", title: subject(c.message) }, subject(c.message)),
+    c.branch && run.lines === 1 ? broughtByLink(at, c.branch, false) : null, h("span", { class: "blame-when", title: whenExactly(c.author.at) }, fromNow(c.author.at))];
+  return i === 1 && c.branch ? [h("span", { class: "blame-indent" }), broughtByLink(at, c.branch)] : [];
 }
 
 // unannotate takes a file's blame from beside its lines.

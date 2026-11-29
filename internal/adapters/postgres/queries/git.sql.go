@@ -440,6 +440,38 @@ func (q *Queries) RefsOf(ctx context.Context, repoID uuid.UUID) ([]RefsOfRow, er
 	return items, nil
 }
 
+const restoreBranch = `-- name: RestoreBranch :one
+WITH archived AS (SELECT b.id, b.name FROM branches b WHERE b.id = $3 AND b.repo_id = $4 AND b.head = $5 AND b.archived_at IS NOT NULL FOR UPDATE)
+UPDATE branches b SET name = $1, archived_at = NULL, archived_by = NULL, archive_cause = NULL, archived_base = NULL,
+    updated_at = $2::timestamptz, status = NULL, checks = NULL, pending_push_id = NULL
+FROM archived WHERE b.id = archived.id
+RETURNING archived.name AS archived_name
+`
+
+type RestoreBranchParams struct {
+	Name   string
+	At     time.Time
+	ID     uuid.UUID
+	RepoID uuid.UUID
+	Head   string
+}
+
+// RestoreBranch brings an archived branch back as the live branch of a name, at the head it was archived at: its row
+// lives again, with nothing of its archiving, and without a status until the push's facts give it one. It answers the
+// name it was archived under; no row for a branch that isn't archived at that head.
+func (q *Queries) RestoreBranch(ctx context.Context, arg RestoreBranchParams) (string, error) {
+	row := q.db.QueryRow(ctx, restoreBranch,
+		arg.Name,
+		arg.At,
+		arg.ID,
+		arg.RepoID,
+		arg.Head,
+	)
+	var archived_name string
+	err := row.Scan(&archived_name)
+	return archived_name, err
+}
+
 const setRef = `-- name: SetRef :exec
 INSERT INTO refs (repo_id, name, org_id, sha) VALUES ($1, $2, $3, $4)
 ON CONFLICT (repo_id, name) DO UPDATE SET sha = EXCLUDED.sha

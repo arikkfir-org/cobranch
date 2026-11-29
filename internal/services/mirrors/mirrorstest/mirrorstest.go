@@ -5,6 +5,7 @@ package mirrorstest
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -31,6 +32,12 @@ type Store struct {
 	History map[uuid.UUID][]mirrors.PastSync
 	// Now is the time the store writes.
 	Now time.Time
+	// Allowed is what the installation allows of mirrors.
+	Allowed mirrors.Policy
+	// App is the installation's GitHub App, sealed by authtest.Sealer; nil while it has none.
+	App *mirrors.SealedGitHubApp
+	// Linked holds the organization that linked each installation of the GitHub App.
+	Linked map[int64]uuid.UUID
 }
 
 var _ mirrors.Store = (*Store)(nil)
@@ -89,15 +96,48 @@ func (s *Store) taken(m mirrors.Mirror) bool {
 	})
 }
 
+// Policy answers what the installation allows of mirrors: Allowed.
+func (s *Store) Policy(context.Context) (mirrors.Policy, error) {
+	return s.Allowed, nil
+}
+
+// GitHubApp answers App: mirrors.ErrNoGitHubApp while it is nil.
+func (s *Store) GitHubApp(context.Context) (mirrors.SealedGitHubApp, error) {
+	if s.App == nil {
+		return mirrors.SealedGitHubApp{}, mirrors.ErrNoGitHubApp
+	}
+	return *s.App, nil
+}
+
+// CreateOnGitHub links the installation to the mirror's organization, unless another did, and writes the mirror as
+// Create does, once no other mirror is on its GitHub repository.
+func (s *Store) CreateOnGitHub(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, installation mirrors.GitHubInstallation, limit int) (mirrors.Mirror, error) {
+	if org, linked := s.Linked[installation.ID]; linked && org != m.OrgID {
+		return mirrors.Mirror{}, mirrors.ErrGitHubInstallationTaken
+	}
+	if slices.ContainsFunc(s.Mirrors, func(other mirrors.Mirror) bool { return other.GitHubRepositoryID == m.GitHubRepositoryID }) {
+		return mirrors.Mirror{}, mirrors.ErrGitHubRepositoryTaken
+	}
+	created, err := s.Create(ctx, actor, m, false, limit)
+	if err != nil {
+		return mirrors.Mirror{}, err
+	}
+	if s.Linked == nil {
+		s.Linked = map[int64]uuid.UUID{}
+	}
+	s.Linked[installation.ID] = m.OrgID
+	return created, nil
+}
+
 // Create writes the mirror and, when granted, grants its principal Secret reader on its secret.
-func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool) (mirrors.Mirror, error) {
+func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, granted bool, limit int) (mirrors.Mirror, error) {
 	list, _ := s.List(ctx, m.OrgID, m.RepoID)
 	switch {
 	case s.Fail != nil:
 		return mirrors.Mirror{}, s.Fail
 	case s.Orgs.Repos[m.RepoID] != m.OrgID:
 		return mirrors.Mirror{}, mirrors.ErrNotFound
-	case len(list) >= mirrors.MaxPerRepository:
+	case len(list) >= limit:
 		return mirrors.Mirror{}, mirrors.ErrTooMany
 	case s.taken(m):
 		return mirrors.Mirror{}, mirrors.ErrURLTaken
@@ -202,4 +242,96 @@ func (s *Store) Sync(_ context.Context, actor uuid.UUID, id uuid.UUID, planID st
 	m.Version++
 	s.Events = append(s.Events, "mirror.sync_requested")
 	return *m, nil
+}
+
+// GitHub is a mirrors.GitHub in memory: the accounts that gave each code, the App's installations and the
+// repositories they cover. Fail, when set, fails every call.
+type GitHub struct {
+	// Codes holds the account that gave each authorization code.
+	Codes map[string]mirrors.GitHubAccount
+	// Installations holds the installation that covers each repository, by owner/name.
+	Installations map[string]mirrors.GitHubInstallation
+	// Repositories holds each repository by owner/name, and Permissions what each login holds on it.
+	Repositories map[string]mirrors.GitHubRepository
+	Permissions  map[string]map[string]string
+	// Tokens holds the repository each token was minted for, in order.
+	Tokens []int64
+	Fail   error
+}
+
+var _ mirrors.GitHub = (*GitHub)(nil)
+
+// NewGitHub returns a GitHub on which the account login installed the App, as installation, on the repository
+// owner/name it administers, which it numbers repositoryID, and gave code.
+func NewGitHub(code, login, owner, name string, installation, repositoryID int64) *GitHub {
+	account := mirrors.GitHubAccount{ID: 1, Login: login, Type: "User"}
+	fullName := owner + "/" + name
+	return &GitHub{
+		Codes:         map[string]mirrors.GitHubAccount{code: account},
+		Installations: map[string]mirrors.GitHubInstallation{fullName: {ID: installation, Account: mirrors.GitHubAccount{ID: 2, Login: owner, Type: "Organization"}}},
+		Repositories:  map[string]mirrors.GitHubRepository{fullName: {ID: repositoryID, FullName: fullName, Private: true}},
+		Permissions:   map[string]map[string]string{fullName: {login: "admin"}},
+	}
+}
+
+// Installation finds the installation that covers owner/name.
+func (g *GitHub) Installation(_ context.Context, _ mirrors.GitHubApp, owner, name string) (mirrors.GitHubInstallation, error) {
+	if g.Fail != nil {
+		return mirrors.GitHubInstallation{}, g.Fail
+	}
+	installation, ok := g.Installations[owner+"/"+name]
+	if !ok {
+		return mirrors.GitHubInstallation{}, mirrors.ErrGitHubNotInstalled
+	}
+	return installation, nil
+}
+
+// Authorized answers the account that gave code.
+func (g *GitHub) Authorized(_ context.Context, _ mirrors.GitHubApp, code string) (mirrors.GitHubAccount, error) {
+	if g.Fail != nil {
+		return mirrors.GitHubAccount{}, g.Fail
+	}
+	account, ok := g.Codes[code]
+	if !ok {
+		return mirrors.GitHubAccount{}, mirrors.ErrGitHubUnauthorized
+	}
+	return account, nil
+}
+
+// Repository reads owner/name through the installation that covers it, with what login holds on it.
+func (g *GitHub) Repository(_ context.Context, _ mirrors.GitHubApp, installationID int64, owner, name, login string) (mirrors.GitHubRepository, error) {
+	fullName := owner + "/" + name
+	repo, ok := g.Repositories[fullName]
+	switch {
+	case g.Fail != nil:
+		return mirrors.GitHubRepository{}, g.Fail
+	case !ok || g.Installations[fullName].ID != installationID:
+		return mirrors.GitHubRepository{}, mirrors.ErrGitHubNotInstalled
+	}
+	repo.Permission = g.Permissions[fullName][login]
+	if repo.Permission == "" {
+		repo.Permission = "none"
+	}
+	return repo, nil
+}
+
+// Token mints a token for the repository, while an installation covers it.
+func (g *GitHub) Token(_ context.Context, _ mirrors.GitHubApp, installationID, repositoryID int64) (string, error) {
+	if g.Fail != nil {
+		return "", g.Fail
+	}
+	for fullName, repo := range g.Repositories {
+		if repo.ID == repositoryID && g.Installations[fullName].ID == installationID {
+			g.Tokens = append(g.Tokens, repositoryID)
+			return fmt.Sprintf("ghs_token_%d", repositoryID), nil
+		}
+	}
+	return "", mirrors.ErrGitHubNotInstalled
+}
+
+// SealedApp is a GitHub App sealed as authtest.Sealer seals, with the client ID and secret given.
+func SealedApp(clientID, clientSecret string) *mirrors.SealedGitHubApp {
+	return &mirrors.SealedGitHubApp{ID: 42, Slug: "cobranch-test", ClientID: clientID,
+		SealedClientSecret: []byte("sealed:" + mirrors.GitHubAppSecretAbout + ":" + clientSecret),
+		SealedPrivateKey:   []byte("sealed:" + mirrors.GitHubAppKeyAbout + ":-----BEGIN RSA PRIVATE KEY-----")}
 }

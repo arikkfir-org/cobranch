@@ -267,6 +267,56 @@ func TestArchiveBranchMutation(t *testing.T) {
 	})
 }
 
+func TestRestoreBranchMutation(t *testing.T) {
+	// restore is the mutation that restores the archived branch of id, under name unless "", once website has its
+	// archived branches.
+	restore := func(id, name string) func(*orgFixture) string {
+		return func(f *orgFixture) string {
+			addArchived(f)
+			args := `repositoryID: "` + f.website.ID.String() + `", id: "` + id + `"`
+			if name != "" {
+				args += `, name: "` + name + `"`
+			}
+			return `mutation { restoreBranch(` + args + `) }`
+		}
+	}
+	one := archivedID(1).String()
+	// restoringOf checks that the Git server was asked to restore fix/one as branch for the viewer, past merge
+	// requirements when bypass, or nothing for "".
+	restoringOf := func(branch string, bypass bool) func(t *testing.T, f *orgFixture, body string) {
+		return func(t *testing.T, f *orgFixture, _ string) {
+			var want []code.RestoreRequest
+			if branch != "" {
+				want = []code.RestoreRequest{{ID: archivedID(1), Branch: branch, Head: shaOf("a"), By: f.olivia.User.ID, Bypass: bypass}}
+			}
+			if !slices.Equal(f.objects.Restorings, want) {
+				t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Restorings, want)
+			}
+		}
+	}
+	runOrgCases(t, []orgCase{
+		{name: "under the name it was archived with", viewer: olivia, document: restore(one, ""), want: []string{`"restoreBranch":"fix/one"`},
+			check: restoringOf("fix/one", true)},
+		{name: "under another name", viewer: olivia, document: restore(one, "fix-one"), want: []string{`"restoreBranch":"fix-one"`},
+			check: restoringOf("fix-one", true)},
+		{name: "a name a live branch has", viewer: failingFor(&code.RestoreError{Code: code.RestoreNameTaken, Message: "taken"}),
+			document: restore(one, ""), wantCode: conflict, wantReason: code.RestoreNameTaken},
+		{name: "a restoring the push refuses", viewer: failingFor(&code.RestoreError{Code: code.RestoreRefused, Message: "refused"}),
+			document: restore(one, ""), wantCode: conflict, wantReason: code.RestoreRefused},
+		{name: "a name that is no branch's", viewer: olivia, document: restore(one, "fix one"), wantCode: badUserInput, wantReason: "name.invalid",
+			check: restoringOf("", false)},
+		{name: "never as main", viewer: olivia, document: restore(one, "main"), wantCode: badUserInput, wantReason: "name.default"},
+		{name: "a Reader may not restore", viewer: maxHolding(auth.RoleReader), document: restore(one, ""), wantCode: forbidden},
+		{name: "a live branch's ID", viewer: olivia, wantCode: notFound, wantReason: "branch.not_found", document: func(f *orgFixture) string {
+			return restore(codetest.BranchID(f.website.ID, "feature").String(), "")(f)
+		}},
+		{name: "an ID that is none", viewer: olivia, document: restore("one", ""), wantCode: notFound, wantReason: "branch.not_found"},
+		{name: "a Member who doesn't read it finds no repository", viewer: maxim, document: restore(one, ""), wantCode: notFound},
+		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), document: restore(one, ""),
+			wantCode: unavailable, wantReason: "git.unavailable"},
+	})
+}
+
 // archivingOf checks that the Git server was asked to archive branch at head for Olivia, or nothing for "".
 func archivingOf(branch, head string) func(t *testing.T, f *orgFixture, body string) {
 	return func(t *testing.T, f *orgFixture, _ string) {
@@ -290,23 +340,27 @@ func archivedAt(n int) time.Time {
 	return time.Date(2026, 11, 2, 9+n, 0, 0, 0, time.UTC)
 }
 
-// ofArchived is a query of website's fields once it has three archived branches, an hour apart: fix/one, which Olivia
-// archived unmerged; feature/two, which she merged at its head, works on issue 7 and a push archived; and fix/three,
-// the latest.
+// ofArchived is a query of website's fields once it has the archived branches addArchived gives it.
 func ofArchived(fields func(f *orgFixture) string) func(*orgFixture) string {
 	return func(f *orgFixture) string {
-		by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
-		ahead := 2
-		f.codeStore.Archived[f.website.ID] = []code.ArchivedBranch{
-			{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
-				Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
-			{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
-				Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)}},
-			{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
-		}
-		f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
+		addArchived(f)
 		return `{ organization(slug: "acme") { repository(slug: "website") { ` + fields(f) + ` } } }`
 	}
+}
+
+// addArchived gives website three archived branches, an hour apart: fix/one, which Olivia archived unmerged;
+// feature/two, which she merged at its head, works on issue 7 and a push archived; and fix/three, the latest.
+func addArchived(f *orgFixture) {
+	by := &code.Principal{ID: f.olivia.User.ID, DisplayName: "Olivia"}
+	ahead := 2
+	f.codeStore.Archived[f.website.ID] = []code.ArchivedBranch{
+		{ID: archivedID(1), Name: "fix/one", Head: shaOf("a"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(1), ArchivedBy: by,
+			Cause: git.ArchiveRequested, Base: shaOf("c"), Ahead: &ahead},
+		{ID: archivedID(2), Name: "feature/two", Head: shaOf("d"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(2), Cause: git.ArchivePushed,
+			Base: shaOf("d"), Merge: &code.Merge{Head: shaOf("d"), By: by, At: archivedAt(0)}},
+		{ID: archivedID(3), Name: "fix/three", Head: shaOf("b"), CreatedAt: archivedAt(0), ArchivedAt: archivedAt(3), Cause: git.ArchiveRequested},
+	}
+	f.codeStore.IssueBranches = map[int64][]uuid.UUID{7: {archivedID(2)}}
 }
 
 // withArchivedLink is viewer with archived branch feature/two linked to ACME-1 by its name, as it was when archived.

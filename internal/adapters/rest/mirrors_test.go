@@ -46,7 +46,7 @@ func TestMirrorsAPIAdd(t *testing.T) {
 			wantHeader: http.Header{"Etag": []string{`"1"`}},
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[Mirror](t, body)
-				if got.Url != "ssh://code.example.com/acme/website.git" || got.Username != "git" || !got.CredentialGranted || got.Host != Git ||
+				if got.Url != "ssh://code.example.com/acme/website.git" || got.Username != "git" || !got.CredentialGranted || got.Host != MirrorHostGit ||
 					got.RepositoryID != f.website.ID || got.OrgID != f.acme.ID || got.SecretID == nil || *got.SecretID != mirrorToken ||
 					got.SshHostKey == nil || strings.Contains(*got.SshHostKey, "code.example.com") || got.State != MirrorStateActive ||
 					got.Sync != MirrorSyncPending || got.Protection != Unverified || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID {
@@ -71,6 +71,15 @@ func TestMirrorsAPIAdd(t *testing.T) {
 				}
 			},
 			body: `{"url":"https://code.example.com/w.git","secretID":"` + mirrorToken.String() + `"}`, wantStatus: 409, wantCode: "mirror.too_many"},
+		{name: "add one while the installation forbids mirrors", viewer: olivia, method: "POST", path: fixed(mirrorsPath),
+			before: func(f *orgFixture) { withMirror(f); f.mirrorStore.Allowed = mirrors.Policy{Forbidden: true} }, body: newMirror,
+			wantStatus: 403, wantCode: "mirror.forbidden"},
+		{name: "add one on a host the installation doesn't allow", viewer: olivia, method: "POST", path: fixed(mirrorsPath),
+			before: func(f *orgFixture) {
+				withMirror(f)
+				f.mirrorStore.Allowed = mirrors.Policy{Hosts: []string{"git.example.com"}}
+			},
+			body: `{"url":"https://code.example.com/w.git","secretID":"` + mirrorToken.String() + `"}`, wantStatus: 400, wantCode: "mirror.host_refused"},
 	})
 }
 

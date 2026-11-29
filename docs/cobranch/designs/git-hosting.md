@@ -254,7 +254,7 @@ may take.
   history: first-parent, from PostgreSQL, a page at a time, until [code browsing](code-browsing.md#history) follows
   every parent. Its **Settings** page renames it (General), lists every role that reaches it, granted on it or at the organization, and changes its grants (Access), and keeps its secrets (Secrets).
 - **A commit's page** shows its message, author and committer with the principals behind them, its parents, and the push
-  that first brought it, with its pusher and the branches it moved.
+  that first brought it, with its pusher and the branch it brought the commit to, live or archived.
 - **As soon as the push returns.** The push's transaction committed before Git returned, so the next page load shows it;
   its commits' principals follow once the push worker has processed it. Live updates of an open page come with the web
   app's build-out, over the NOTIFY the architecture describes.

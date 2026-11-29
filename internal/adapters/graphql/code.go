@@ -28,6 +28,7 @@ type Code interface {
 	RequestReview(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (code.AIReview, error)
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string) (uuid.UUID, error)
+	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
 	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
 	ArchivedBranches(ctx context.Context, v code.Viewer, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
@@ -556,6 +557,19 @@ func mergeFail(ctx context.Context, err error) error {
 		return refuse(ctx, unavailable, "git.unavailable", code.ErrUnavailable.Error())
 	}
 	return fail(ctx, err, "branch", "merging the branch")
+}
+
+// restoreFail is fail for restorings: CONFLICT for a restoring Cobranch won't make, under a name a live branch has
+// included, and UNAVAILABLE without a Git server.
+func restoreFail(ctx context.Context, err error) error {
+	var refused *code.RestoreError
+	switch {
+	case errors.As(err, &refused):
+		return refuse(ctx, conflict, refused.Code, refused.Message)
+	case errors.Is(err, code.ErrUnavailable):
+		return refuse(ctx, unavailable, "git.unavailable", code.ErrUnavailable.Error())
+	}
+	return fail(ctx, err, "branch", "restoring the branch")
 }
 
 // archiveFail is fail for archivings: CONFLICT for a branch that moved and an archiving Cobranch won't make, and

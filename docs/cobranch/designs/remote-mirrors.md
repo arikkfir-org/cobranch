@@ -249,19 +249,34 @@ that one credential serves many repositories. A GitHub mirror has none: it uses 
 
 The App is the Cobranch installation’s own: its operator registers it once, and cobranch.app’s is Cobranch’s.
 
-- **One App per Cobranch installation, public on GitHub.** Its operator registers it once and gives Cobranch its ID,
-  slug and private key, in the Back-office; cobranch.app's is Cobranch's own. People who mirror only install it. An
+- **One App per Cobranch installation, public on GitHub.** Its operator registers it once, with "Request user
+  authorization (OAuth) during installation" on, and gives Cobranch its ID, slug, private key and OAuth client (its
+  client ID and secret), in the Back-office; cobranch.app's is Cobranch's own. People who mirror only install it. An
   installation whose operator set none still mirrors to GitHub as plain Git, Unverified.
 - **Not one App for every installation.** A GitHub App is its private key, and whoever holds the key acts on every
   repository the App is installed on. A key shipped inside an open-source product would be everyone's, so each
   installation has its own App and can reach only what was installed for it.
-- **Installing proves who you are.** Add mirror sends the person to GitHub to install the App on the repository or its
-  organization, and GitHub sends them back, signed in to GitHub, with the installation's ID. Cobranch keeps the link
-  only when that GitHub account administers the repository and the App's installation covers it. An installation ID
-  typed or guessed by someone else links nothing.
+- **Installing proves who you are.** Add mirror first asks how the repository would mirror to the URL
+  (`mirror-connection`), which names the GitHub repository and the page to send the person to: the App's installation
+  page where no installation covers the repository, its authorization page where one does, each carrying the Console's
+  `state`. GitHub sends the person back with a code, which only the App's OAuth client turns into who they are on
+  GitHub, once; Cobranch then forgets the person's token. The mirror is added with that code, and only when that GitHub
+  account administers the repository and an installation of the App covers it, which Cobranch asks GitHub for as the
+  App. Nobody names an installation: an installation ID typed or guessed by someone else links nothing.
+- **A GitHub mirror names its repository by GitHub's number,** which a rename keeps, and its URL is fixed: aiming it
+  elsewhere is refused (`mirror.github_fixed`); a person deletes it and adds another. Its user name is
+  `x-access-token`, and each sync pushes with an installation token for that repository alone, minted for the sync.
 - **An App installation belongs to the Cobranch organization that linked it,** and a GitHub repository is the mirror of
   one Cobranch repository at a time. Without both rules, one organization on a shared installation could aim a mirror at
-  a GitHub repository that another connected, and overwrite it.
+  a GitHub repository that another connected, and overwrite it. The first GitHub mirror through an installation links
+  it to its organization, another organization's is refused (`mirror.github_installation_taken`), as is a second mirror
+  on the same GitHub repository (`mirror.github_repository_taken`), and the installation is let go with its last
+  mirror, for any organization to link again.
+- **GitHub's refusals are named.** Without a code the mirror is refused as unauthorized (`mirror.github_unauthorized`),
+  by an account that doesn't administer the repository (`mirror.github_not_admin`), where no installation covers it
+  (`mirror.github_not_installed`), while the installation has no App (`mirror.github_unavailable`), and when GitHub
+  refuses the App, or is down, with GitHub's reason (`mirror.github_refused`, 502). Calls to GitHub retry within
+  GitHub's rate limits: the servers wait up to 10 seconds for them, the mirror worker a minute.
 - **The App's permissions:** Contents and Workflows read and write (pushing a change to `.github/workflows` takes the
   second), Administration read and write (rulesets, default branch, visibility, features), Metadata read. It subscribes
   to no webhooks: the reconciler finds an uninstalled or suspended App at its next check.
@@ -281,8 +296,8 @@ The App is the Cobranch installation’s own: its operator registers it once, an
 - **The installation can forbid mirrors,** or limit them to listed hosts, in the Back-office, beside public access, from
   slice 4, where the Back-office gets its mirrors settings. Allowed by default, since reading a repository already lets
   anyone push it elsewhere; an operator who wants no copies outside forbids them.
-- **Limits:** a repository keeps at most 5 mirrors, each on a remote of its own. An organization limit beside the others
-  ([quotas](quotas.md)) comes with the Back-office's setting, in slice 4.
+- **Limits:** a repository keeps at most 5 mirrors, each on a remote of its own, unless the installation's
+  administrator set another number, 50 at most, in the Back-office's Settings.
 
 ## Publishing through a mirror
 
@@ -295,7 +310,9 @@ A mirror on a public remote publishes the repository, whatever its visibility in
 An adapter reads a remote’s visibility; for a plain Git remote the person adding it says, and the Console asks plainly.
 
 - **The mirror says whether its remote is public.** An adapter reads and sets it; for a plain Git remote, the person
-  adding the mirror says, and Cobranch can't check, so the Console asks plainly.
+  adding the mirror says, and Cobranch can't check, so the Console asks plainly. A GitHub repository that is public when
+  its mirror is added makes the mirror public, and refuses one asked for as private: its first sync would publish the
+  repository before the adapter could make the remote private, by whoever may only manage mirrors.
 - **A public mirror waits for the publication check** of the [public access
   plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing): the same scan of the whole history for patterns
   and the organization's stored secret values, the same rule that findings are fixed or dismissed by a person. Until
@@ -308,7 +325,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 
 ## Network and safety
 
-- **Only the mirror worker connects,** and only outside the ranges runs may not reach, unless the operator allowed them,
+- **Only the mirror worker connects to remotes,** and only outside the ranges runs may not reach, unless the operator allowed them,
   as the controller does for [other clusters](delivery.md#other-clusters). Git dials through the same guard: HTTPS
   through a local proxy that checks each address it connects to, SSH through a proxy command that does the same, so a
   name that resolves into the installation's network is refused.
@@ -316,7 +333,9 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
   another host, no credential helpers, no hooks, no system or user configuration.
 - **A remote can't harm the worker.** The sync only lists and pushes, so a remote sends no objects; listing and pushing
   each have a timeout, and a sync's scratch space is capped.
-- **Host API calls** go through the same guard, with retries that honour the host's rate limits.
+- **Host API calls** go to the host's own API, never to an address a person names: GitHub's, from the REST and GraphQL
+  servers when a GitHub mirror is connected and added, and from the mirror worker for its tokens, with retries that
+  honour GitHub's rate limits. The worker's guard is for remotes; GitHub's API needs none.
 - **The worker holds little.** It reads refs, packs and mirrors, opens only the secrets mirrors' principals may read,
   and has no rights in the cluster. The operator's network policy lets it, and nothing else that holds repositories,
   reach Git hosts outside.
@@ -325,8 +344,8 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 
 | Where | What |
 | --- | --- |
-| REST | `GET`, `POST …/repos/{repo}/mirrors`; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what a waiting mirror's first sync would create, move and delete on the remote, as the worker last found it, changing nothing; `POST …/mirrors/{id}/syncs` (202, the mirror's `Location`), Sync now, which for a waiting mirror takes `planID`, the plan it confirms; `GET …/mirrors/{id}/syncs`, a page of the mirror's history, newest first, each sync with its trigger, result, reason, the refs it created, moved and deleted, and the drift it found, the next page by `Link` |
-| GraphQL | `repository.mirrors` and `repository.mirror`, each with its `plan` and a page of its `syncs`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
+| REST | `GET …/repos/{repo}/mirror-connection?url=&state=`, how the repository would mirror to a URL: its host, the GitHub repository, whether the App is installed on it and the page of GitHub's that installs or authorizes it, with an `ETag`; `GET`, `POST …/repos/{repo}/mirrors`, a GitHub mirror with `host: github` and the `githubCode` GitHub sent the person back with; `GET`, `PATCH`, `DELETE …/mirrors/{id}` with `If-Match`; `GET …/mirrors/{id}/plan`, what a waiting mirror's first sync would create, move and delete on the remote, as the worker last found it, changing nothing; `POST …/mirrors/{id}/syncs` (202, the mirror's `Location`), Sync now, which for a waiting mirror takes `planID`, the plan it confirms; `GET …/mirrors/{id}/syncs`, a page of the mirror's history, newest first, each sync with its trigger, result, reason, the refs it created, moved and deleted, and the drift it found, the next page by `Link` |
+| GraphQL | `repository.mirrorConnection(url, state)`, `repository.mirrors` and `repository.mirror`, each with its `plan` and a page of its `syncs`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
 | Events | `mirror.synced`, for a sync that pushed; `mirror.drifted`; `mirror.failed`, once when a mirror starts failing, not for each retry; each by the mirror's own principal, in the audit trail; the organization's activity (`GET /v1/orgs/{org}/activity`, GraphQL `activity`, the Console's Activity page) lists a drift and a failure, as kinds `mirror_drifted` and `mirror_failed` with the mirror's remote, and leaves out the syncs that only pushed |
 | Metrics | From the mirror worker: `cobranch.mirror.syncs` by result and trigger, `cobranch.mirror.drift`, `cobranch.mirror.count` by where the mirrors stand, and `cobranch.mirror.lag`, how long the one furthest behind has been (`behind_since`), leaving out mirrors that wait for their plan or are paused. None names a mirror: its history does. An operator alerts on a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
@@ -337,13 +356,12 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 
 | Table | Change |
 | --- | --- |
-| `mirrors` | New: `id`, `org_id`, `repo_id`, `principal_id`, `url`, `host` (`git`, `github`), `username`, `secret_id` (none for GitHub), `github_installation_id`, `ssh_host_key`, `visibility` (`private`, `public`), `on_drift` (`repair`, `pause`), `ca_certificate`, `state` (`waiting` for its first sync, or the repair of one that pauses on drift, to be confirmed, `active`, `paused`, `deleting`), `plan`, `plan_id` and `confirmed_plan_id` (what a waiting mirror would do, what of the remote that overwrites, and the plan someone confirmed), `wanted_generation`, `synced_generation`, `due_at`, `due_trigger` (what made it due: `push`, `reconcile`, `request`, `change`), `lease_until`, `attempts`, `sync` (pending, syncing, in sync, failed) and `protection` (enforced, unverified, broken) with their reasons, `remote_refs` (what the last sync left on the remote, by ref), `behind_since` (when it fell behind its repository), `checked_at`, `version`; policy `organization`, trigger `audit()` without `remote_refs` |
+| `mirrors` | New: `id`, `org_id`, `repo_id`, `principal_id`, `url`, `host` (`git`, `github`), `username`, `secret_id` (none for GitHub), `github_installation_id` and `github_repository_id` (GitHub's number for the repository, which no other mirror names), `ssh_host_key`, `visibility` (`private`, `public`), `on_drift` (`repair`, `pause`), `ca_certificate`, `state` (`waiting` for its first sync, or the repair of one that pauses on drift, to be confirmed, `active`, `paused`, `deleting`), `plan`, `plan_id` and `confirmed_plan_id` (what a waiting mirror would do, what of the remote that overwrites, and the plan someone confirmed), `wanted_generation`, `synced_generation`, `due_at`, `due_trigger` (what made it due: `push`, `reconcile`, `request`, `change`), `lease_until`, `attempts`, `sync` (pending, syncing, in sync, failed) and `protection` (enforced, unverified, broken) with their reasons, `remote_refs` (what the last sync left on the remote, by ref), `behind_since` (when it fell behind its repository), `checked_at`, `version`; policy `organization`, trigger `audit()` without `remote_refs` |
 | `mirror_syncs` | New, a row for each sync that pushed, found drift, failed or left the mirror waiting, none for a check that found the remote as it should be: `id`, `org_id`, `mirror_id`, `trigger`, `generation`, `started_at` and `finished_at`, `created_count`, `moved_count` and `deleted_count`, `drift` (ref, expected, found), `result` (`synced`, `failed`, `waiting`) and `reason`; kept 30 days; policy `organization` |
 | `principals` | Kind `mirror` |
 | `roles` | `repo.mirrors.manage`, in Maintainer |
-| `installation_settings` | `mirrors` (`forbidden`, `allowed`) and its allowed hosts, empty for any; the GitHub App's ID, slug and private key, the key sealed as identity providers' secrets are |
-| `github_installations` | New: the App installation's ID, the GitHub account it is on, the `org_id` that linked it, who linked it and when; policy `organization`, trigger `audit()` |
-| `organization_limits` | `mirrors_per_repository` |
+| `installation_settings` | `mirrors` (`forbidden`, `allowed`), `mirror_hosts`, its allowed hosts, empty for any, and `mirrors_per_repository`, 5 when unset and 50 at most; the GitHub App's `github_app_id`, `github_app_slug` and `github_app_private_key`, and its OAuth client's `github_app_client_id` and `github_app_client_secret`, the key and the secret sealed as identity providers' secrets are and kept out of the audit log. An administrator sets them in the Back-office's Settings ([back-office](back-office.md#installation-settings)). While mirrors are forbidden, none is added, resumed or asked to sync (`mirror.forbidden`) and the mirror worker claims none; a remote on a host that isn't listed is refused when a mirror is added or aimed anew (`mirror.host_refused`), and mirrors already on it keep syncing |
+| `github_installations` | New: the App installation's `id`, as GitHub numbers it, the GitHub account it is on (`account_id`, `account_login`, `account_type`), the `org_id` that linked it, `linked_by` and `linked_at`; linked by the first GitHub mirror through it and let go with the last (trigger `release_github_installation` on `mirrors`); policy `organization`, triggers `audit()` and `notify_changes` |
 
 Migration numbers come from the registry when each slice starts.
 
@@ -402,7 +420,7 @@ One Linear project, "Remote mirrors", an issue per slice: [ENG-327](https://line
 | 1 · Mirrors and their sync | A Maintainer adds a mirror on a plain HTTPS or SSH remote through the API; every create, move, force-move and delete of a branch or tag reaches it within seconds, verified by listing; a push during a sync is picked up; a remote that holds refs waits for its plan to be confirmed; the guard refuses a private address | 4: the model, permission, principal and REST API; GraphQL; the mirror worker and its chart; the sync |
 | 2 · The reconciler and drift | A ref written on the remote by someone else is forced back within the interval, its foreign SHA recorded; pause on drift works; syncs' history, events, metrics and the alert are in | 1 |
 | 3 · The Console | Settings · Mirrors and Add mirror match their Figma screens, light and dark; the header links the mirror; states follow live | 2: the list and history; adding, Sync now and Pause |
-| 4 · GitHub | An operator sets the installation's GitHub App, and forbids mirrors or limits their hosts and their number; a Maintainer installs it on a repository from Add mirror and the mirror gets its rulesets, default branch, visibility and features; a push from anyone else is refused; deleting a ruleset is repaired; an installation someone else made links nothing; a large repository's first sync pushes in steps | 3: the App setting and the install flow; tokens and limits; protections and their inspection |
+| 4 · GitHub | An operator sets the installation's GitHub App, and forbids mirrors or limits their hosts and their number; a Maintainer installs it on a repository from Add mirror and the mirror gets its rulesets, default branch, visibility and features; a push from anyone else is refused; deleting a ruleset is repaired; an installation someone else made links nothing; a large repository's first sync pushes in steps | 4: the App setting and the mirror policy; connecting GitHub, its installations and tokens; GitHub's limits; protections and their inspection |
 | 5 · Public mirrors | A public mirror waits for a clean publication check; a remote turning public pauses its mirror | 1, after the public access plan's check |
 
 Tests run the sync against real Git remotes started by the test, over HTTPS and SSH, and the GitHub adapter against a

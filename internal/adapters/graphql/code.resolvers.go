@@ -79,6 +79,27 @@ func (r *mutationResolver) ArchiveBranch(ctx context.Context, repositoryID strin
 	return id.String(), nil
 }
 
+// RestoreBranch is the resolver for the restoreBranch field.
+func (r *mutationResolver) RestoreBranch(ctx context.Context, repositoryID string, id string, name *string) (string, error) {
+	v, repoID, err := codeRepo(ctx, repositoryID)
+	if err != nil {
+		return "", err
+	}
+	branchID, err := uuid.Parse(id)
+	if err != nil {
+		return "", restoreFail(ctx, repos.ErrNotFound)
+	}
+	as := ""
+	if name != nil {
+		as = *name
+	}
+	restoredName, err := r.Code.RestoreBranch(ctx, v, repoID, branchID, as)
+	if err != nil {
+		return "", restoreFail(ctx, err)
+	}
+	return restoredName, nil
+}
+
 // DeleteBranch is the resolver for the deleteBranch field.
 func (r *mutationResolver) DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error) {
 	_, err := r.ArchiveBranch(ctx, repositoryID, branch, expectedHead)

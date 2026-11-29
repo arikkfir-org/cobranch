@@ -850,13 +850,16 @@ func (e MergeMethod) Valid() bool {
 
 // Defines values for MirrorHost.
 const (
-	Git MirrorHost = "git"
+	MirrorHostGit    MirrorHost = "git"
+	MirrorHostGitHub MirrorHost = "github"
 )
 
 // Valid indicates whether the value is a known member of the MirrorHost enum.
 func (e MirrorHost) Valid() bool {
 	switch e {
-	case Git:
+	case MirrorHostGit:
+		return true
+	case MirrorHostGitHub:
 		return true
 	default:
 		return false
@@ -959,6 +962,24 @@ func (e MirrorVisibility) Valid() bool {
 	case MirrorVisibilityPrivate:
 		return true
 	case MirrorVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MirrorConnectionHost.
+const (
+	MirrorConnectionHostGit    MirrorConnectionHost = "git"
+	MirrorConnectionHostGitHub MirrorConnectionHost = "github"
+)
+
+// Valid indicates whether the value is a known member of the MirrorConnectionHost enum.
+func (e MirrorConnectionHost) Valid() bool {
+	switch e {
+	case MirrorConnectionHostGit:
+		return true
+	case MirrorConnectionHostGitHub:
 		return true
 	default:
 		return false
@@ -1079,6 +1100,24 @@ func (e MirrorPlanChangeAction) Valid() bool {
 	case Delete:
 		return true
 	case Move:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewMirrorHost.
+const (
+	NewMirrorHostGit    NewMirrorHost = "git"
+	NewMirrorHostGitHub NewMirrorHost = "github"
+)
+
+// Valid indicates whether the value is a known member of the NewMirrorHost enum.
+func (e NewMirrorHost) Valid() bool {
+	switch e {
+	case NewMirrorHostGit:
+		return true
+	case NewMirrorHostGitHub:
 		return true
 	default:
 		return false
@@ -1727,7 +1766,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time         `json:"revokedAt,omitempty"`
 }
 
-// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
+// Activity One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
 type Activity struct {
 	// Actor Who did something, by its principal; a principal deleted since keeps only its ID.
 	Actor Actor     `json:"actor"`
@@ -1755,6 +1794,9 @@ type Activity struct {
 
 	// Repository The repository's slug.
 	Repository string `json:"repository"`
+
+	// RestoredBranchID The archived branch a push brought back to life, as the branch its ref names; left out for a push that restored none.
+	RestoredBranchID *openapi_types.UUID `json:"restoredBranchID,omitempty"`
 
 	// ReviewState A review's verdict: approved; changes_requested, which holds back a branch whose base requires reviews until its reviewer submits another; or neutral, a comment that takes back its reviewer's earlier verdict.
 	ReviewState *ReviewState `json:"reviewState,omitempty"`
@@ -3312,7 +3354,7 @@ type Mirror struct {
 	// CredentialGranted Whether the mirror's principal may read its secret. While it may not, the mirror can't sync; someone holding org.grants.manage and secrets.read on the secret grants it Secret reader there.
 	CredentialGranted bool `json:"credentialGranted"`
 
-	// Host The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect.
+	// Host The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect, and github a repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub.
 	Host MirrorHost         `json:"host"`
 	Id   openapi_types.UUID `json:"id"`
 
@@ -3330,7 +3372,7 @@ type Mirror struct {
 	ProtectionReason *string            `json:"protectionReason,omitempty"`
 	RepositoryID     openapi_types.UUID `json:"repositoryID"`
 
-	// SecretID The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted.
+	// SecretID The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted, and on a GitHub mirror, which pushes as the installation's GitHub App.
 	SecretID *openapi_types.UUID `json:"secretID,omitempty"`
 
 	// SshHostKey The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
@@ -3355,7 +3397,7 @@ type Mirror struct {
 	// Url The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment.
 	Url string `json:"url"`
 
-	// Username Who the mirror signs in to the remote as.
+	// Username Who the mirror signs in to the remote as; a GitHub mirror signs in as x-access-token, with a token of the App's installation.
 	Username string `json:"username"`
 
 	// Version Its version, which every change bumps and its ETag carries.
@@ -3365,7 +3407,7 @@ type Mirror struct {
 	Visibility MirrorVisibility `json:"visibility"`
 }
 
-// MirrorHost The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect.
+// MirrorHost The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect, and github a repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub.
 type MirrorHost string
 
 // MirrorOnDrift What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks.
@@ -3382,6 +3424,24 @@ type MirrorSync string
 
 // MirrorVisibility Who reads the remote. A public one publishes the repository.
 type MirrorVisibility string
+
+// MirrorConnection How the repository would mirror to a remote.
+type MirrorConnection struct {
+	// ConnectURL GitHub's page that installs the App on the repository, or authorizes it when it is installed, and sends the caller back with the code the mirror is added with; absent on any other host.
+	ConnectURL *string `json:"connectURL,omitempty"`
+
+	// Host The kind of Git host the remote's mirror would be on.
+	Host MirrorConnectionHost `json:"host"`
+
+	// Installed Whether the installation's GitHub App is installed on the repository already, so that GitHub needs only to authorize it; false on any other host.
+	Installed bool `json:"installed"`
+
+	// Repository A GitHub remote's repository, owner/name; absent on any other host.
+	Repository *string `json:"repository,omitempty"`
+}
+
+// MirrorConnectionHost The kind of Git host the remote's mirror would be on.
+type MirrorConnectionHost string
 
 // MirrorDrift A ref of a mirror's remote that someone else wrote.
 type MirrorDrift struct {
@@ -3677,16 +3737,22 @@ type NewArtifactVersion struct {
 	Note *string `json:"note,omitempty"`
 }
 
-// NewMirror What makes a mirror.
+// NewMirror What makes a mirror. A mirror on any Git host names its secret; a GitHub one names the code GitHub sent its adder back with instead, and no secret, username, host key or certificate.
 type NewMirror struct {
 	// CaCertificate The PEM certificates an HTTPS remote's own is checked against, besides the system's, for a host behind a private certificate authority.
 	CaCertificate *string `json:"caCertificate,omitempty"`
 
+	// GithubCode A GitHub mirror's code, which GitHub sent the caller back with from the page getMirrorConnection names, as its word that the account the caller signed in to GitHub with administers the repository; good once, for ten minutes.
+	GithubCode *string `json:"githubCode,omitempty"`
+
+	// Host The kind of Git host the remote is on, git by default; github takes a repository on github.com that the installation's GitHub App is installed on, as getMirrorConnection says.
+	Host *NewMirrorHost `json:"host,omitempty"`
+
 	// OnDrift What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
 	OnDrift *NewMirrorOnDrift `json:"onDrift,omitempty"`
 
-	// SecretID The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's.
-	SecretID openapi_types.UUID `json:"secretID"`
+	// SecretID The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's. A mirror on any Git host needs one.
+	SecretID *openapi_types.UUID `json:"secretID,omitempty"`
 
 	// SshHostKey The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host; an SSH remote needs it, and an HTTPS remote has none.
 	SshHostKey *string `json:"sshHostKey,omitempty"`
@@ -3697,14 +3763,17 @@ type NewMirror struct {
 	// Username Who the mirror signs in to the remote as; the user an SSH remote names, or git, by default.
 	Username *string `json:"username,omitempty"`
 
-	// Visibility Who reads the remote; private by default. A public one publishes the repository.
+	// Visibility Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
 	Visibility *NewMirrorVisibility `json:"visibility,omitempty"`
 }
+
+// NewMirrorHost The kind of Git host the remote is on, git by default; github takes a repository on github.com that the installation's GitHub App is installed on, as getMirrorConnection says.
+type NewMirrorHost string
 
 // NewMirrorOnDrift What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
 type NewMirrorOnDrift string
 
-// NewMirrorVisibility Who reads the remote; private by default. A public one publishes the repository.
+// NewMirrorVisibility Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
 type NewMirrorVisibility string
 
 // NewSecret What makes a secret.
@@ -4171,6 +4240,21 @@ type RepositoryUsage struct {
 	Id           openapi_types.UUID `json:"id"`
 	Name         string             `json:"name"`
 	Slug         string             `json:"slug"`
+}
+
+// RestoreInput How to restore an archived branch.
+type RestoreInput struct {
+	// Name The name it lives under; left out, the name it was archived with.
+	Name *string `json:"name,omitempty"`
+}
+
+// RestoredBranch An archived branch brought back to life.
+type RestoredBranch struct {
+	// Id The branch's ID, which it had while archived and before.
+	Id openapi_types.UUID `json:"id"`
+
+	// Name The name it lives under.
+	Name string `json:"name"`
 }
 
 // Review A principal's verdict on a commit, with what they wrote. It belongs to the commit, so every branch at that commit shows it, and it is never changed.
@@ -5900,6 +5984,18 @@ type ListEnvironmentObjectsParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// GetMirrorConnectionParams defines parameters for GetMirrorConnection.
+type GetMirrorConnectionParams struct {
+	// Url The remote, as NewMirror's url takes it.
+	Url string `form:"url" json:"url"`
+
+	// State What GitHub sends back beside the code, unchanged, so the caller knows where it was; at most 200 characters.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
 // ListMirrorsParams defines parameters for ListMirrors.
 type ListMirrorsParams struct {
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
@@ -6337,6 +6433,9 @@ type PostArchivedChatMessageJSONRequestBody = ChatMessageInput
 
 // EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody defines body for EditArchivedChatMessage for application/merge-patch+json ContentType.
 type EditArchivedChatMessageApplicationMergePatchPlusJSONRequestBody = ChatMessagePatch
+
+// RestoreBranchJSONRequestBody defines body for RestoreBranch for application/json ContentType.
+type RestoreBranchJSONRequestBody = RestoreInput
 
 // CreateArtifactJSONRequestBody defines body for CreateArtifact for application/json ContentType.
 type CreateArtifactJSONRequestBody = NewArtifact
@@ -6829,6 +6928,9 @@ type ServerInterface interface {
 	// GetArchivedBranchDiffCounts How much the archived branch's diff changes, without its files: the files and lines it adds and removes, counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts)
 	GetArchivedBranchDiffCounts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID, params GetArchivedBranchDiffCountsParams)
+	// RestoreBranch Restores the archived branch for the viewer as the same branch, live again, and answers once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of answers 409 branch.refused. An ID no archived branch has, one restored already included, answers 404 branch.not_found. It records the push on the Git server: an installation without one answers 503.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/restore)
+	RestoreBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArtifactsParams)
@@ -6996,10 +7098,13 @@ type ServerInterface interface {
 	// ListRepositoryJobs The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
 	// (GET /orgs/{org}/repos/{repo}/jobs)
 	ListRepositoryJobs(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
+	// GetMirrorConnection How the repository would mirror to a remote, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, and the answer names GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the caller to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here. Any other remote, or a GitHub one while the installation has no App, is any Git host's. A remote the installation's policy refuses is refused as adding its mirror would be.
+	// (GET /orgs/{org}/repos/{repo}/mirror-connection)
+	GetMirrorConnection(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetMirrorConnectionParams)
 	// ListMirrors The repository's mirrors, the remotes on other Git hosts that Cobranch keeps as exact copies of it, oldest first and never with their credentials; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/mirrors)
 	ListMirrors(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListMirrorsParams)
-	// CreateMirror Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps at most 5 mirrors, each on a remote of its own.
+	// CreateMirror Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
 	// (POST /orgs/{org}/repos/{repo}/mirrors)
 	CreateMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
 	// DeleteMirror Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
@@ -7008,7 +7113,7 @@ type ServerInterface interface {
 	// GetMirror One of the repository's mirrors, without its credential; takes repo.read.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id})
 	GetMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetMirrorParams)
-	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ChangeMirrorParams)
 	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
@@ -7017,7 +7122,7 @@ type ServerInterface interface {
 	// ListMirrorSyncs A page of the mirror's history, newest first, for the last 30 days; takes repo.read. It holds the syncs that pushed to the remote, found what someone else wrote there, failed, or left the mirror waiting; a check that found the remote as it should be isn't one.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	ListMirrorSyncs(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params ListMirrorSyncsParams)
-	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
+	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state. While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
 	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	SyncMirror(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id)
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
@@ -14403,6 +14508,50 @@ func (siw *ServerInterfaceWrapper) GetArchivedBranchDiffCounts(w http.ResponseWr
 	handler.ServeHTTP(w, r)
 }
 
+// RestoreBranch operation middleware
+func (siw *ServerInterfaceWrapper) RestoreBranch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id ArchivedBranchID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreBranch(w, r, org, repo, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListArtifacts operation middleware
 func (siw *ServerInterfaceWrapper) ListArtifacts(w http.ResponseWriter, r *http.Request) {
 
@@ -18093,6 +18242,91 @@ func (siw *ServerInterfaceWrapper) ListRepositoryJobs(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// GetMirrorConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetMirrorConnection(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMirrorConnectionParams
+
+	// ------------- Required query parameter "url" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "url", r.URL.Query(), &params.Url, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "url"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "url", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMirrorConnection(w, r, org, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMirrors operation middleware
 func (siw *ServerInterfaceWrapper) ListMirrors(w http.ResponseWriter, r *http.Request) {
 
@@ -21304,6 +21538,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/secrets", wrapper.CreateRepositorySecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors", wrapper.ListMirrors)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors", wrapper.CreateMirror)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirror-connection", wrapper.GetMirrorConnection)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.DeleteMirror)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.GetMirror)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}", wrapper.ChangeMirror)
@@ -21324,6 +21559,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/deleted-branches/{branch}", wrapper.GetDeletedBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches", wrapper.ListArchivedBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}", wrapper.GetArchivedBranch)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/restore", wrapper.RestoreBranch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff", wrapper.GetArchivedBranchDiff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts", wrapper.GetArchivedBranchDiffCounts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries", wrapper.ListArchivedBranchDeliveries)
@@ -35878,6 +36114,142 @@ func (response GetArchivedBranchDiffCountsdefaultApplicationProblemPlusJSONRespo
 	return err
 }
 
+type RestoreBranchRequestObject struct {
+	Org  Org              `json:"org"`
+	Repo Repo             `json:"repo"`
+	Id   ArchivedBranchID `json:"id"`
+	Body *RestoreBranchJSONRequestBody
+}
+
+type RestoreBranchResponseObject interface {
+	VisitRestoreBranchResponse(w http.ResponseWriter) error
+}
+
+type RestoreBranch201ResponseHeaders struct {
+	Location string
+}
+
+type RestoreBranch201JSONResponse struct {
+	Body    RestoredBranch
+	Headers RestoreBranch201ResponseHeaders
+}
+
+func (response RestoreBranch201JSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RestoreBranch400ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch401ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch401ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch403ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch403ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch404ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch404ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch409ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch409ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranch503ApplicationProblemPlusJSONResponse Problem
+
+func (response RestoreBranch503ApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreBranchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RestoreBranchdefaultApplicationProblemPlusJSONResponse) VisitRestoreBranchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListArtifactsRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -42184,6 +42556,127 @@ func (response ListRepositoryJobsdefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type GetMirrorConnectionRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Params GetMirrorConnectionParams
+}
+
+type GetMirrorConnectionResponseObject interface {
+	VisitGetMirrorConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetMirrorConnection200ResponseHeaders struct {
+	ETag string
+}
+
+type GetMirrorConnection200JSONResponse struct {
+	Body    MirrorConnection
+	Headers GetMirrorConnection200ResponseHeaders
+}
+
+func (response GetMirrorConnection200JSONResponse) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorConnection304ResponseHeaders struct {
+	ETag string
+}
+
+type GetMirrorConnection304Response struct {
+	Headers GetMirrorConnection304ResponseHeaders
+}
+
+func (response GetMirrorConnection304Response) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetMirrorConnection400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetMirrorConnection400ApplicationProblemPlusJSONResponse) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorConnection401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMirrorConnection401ApplicationProblemPlusJSONResponse) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorConnection403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMirrorConnection403ApplicationProblemPlusJSONResponse) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorConnection404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetMirrorConnection404ApplicationProblemPlusJSONResponse) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMirrorConnectiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMirrorConnectiondefaultApplicationProblemPlusJSONResponse) VisitGetMirrorConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMirrorsRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -48001,6 +48494,9 @@ type StrictServerInterface interface {
 	// GetArchivedBranchDiffCounts How much the archived branch's diff changes, without its files: the files and lines it adds and removes, counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts)
 	GetArchivedBranchDiffCounts(ctx context.Context, request GetArchivedBranchDiffCountsRequestObject) (GetArchivedBranchDiffCountsResponseObject, error)
+	// RestoreBranch Restores the archived branch for the viewer as the same branch, live again, and answers once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of answers 409 branch.refused. An ID no archived branch has, one restored already included, answers 404 branch.not_found. It records the push on the Git server: an installation without one answers 503.
+	// (POST /orgs/{org}/repos/{repo}/archived-branches/{id}/restore)
+	RestoreBranch(ctx context.Context, request RestoreBranchRequestObject) (RestoreBranchResponseObject, error)
 	// ListArtifacts The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/artifacts)
 	ListArtifacts(ctx context.Context, request ListArtifactsRequestObject) (ListArtifactsResponseObject, error)
@@ -48168,10 +48664,13 @@ type StrictServerInterface interface {
 	// ListRepositoryJobs The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
 	// (GET /orgs/{org}/repos/{repo}/jobs)
 	ListRepositoryJobs(ctx context.Context, request ListRepositoryJobsRequestObject) (ListRepositoryJobsResponseObject, error)
+	// GetMirrorConnection How the repository would mirror to a remote, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, and the answer names GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the caller to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here. Any other remote, or a GitHub one while the installation has no App, is any Git host's. A remote the installation's policy refuses is refused as adding its mirror would be.
+	// (GET /orgs/{org}/repos/{repo}/mirror-connection)
+	GetMirrorConnection(ctx context.Context, request GetMirrorConnectionRequestObject) (GetMirrorConnectionResponseObject, error)
 	// ListMirrors The repository's mirrors, the remotes on other Git hosts that Cobranch keeps as exact copies of it, oldest first and never with their credentials; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/mirrors)
 	ListMirrors(ctx context.Context, request ListMirrorsRequestObject) (ListMirrorsResponseObject, error)
-	// CreateMirror Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps at most 5 mirrors, each on a remote of its own.
+	// CreateMirror Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
 	// (POST /orgs/{org}/repos/{repo}/mirrors)
 	CreateMirror(ctx context.Context, request CreateMirrorRequestObject) (CreateMirrorResponseObject, error)
 	// DeleteMirror Deletes a mirror, its principal and the grants it holds; takes repo.mirrors.manage. The remote keeps what it holds. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
@@ -48180,7 +48679,7 @@ type StrictServerInterface interface {
 	// GetMirror One of the repository's mirrors, without its credential; takes repo.read.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id})
 	GetMirror(ctx context.Context, request GetMirrorRequestObject) (GetMirrorResponseObject, error)
-	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// ChangeMirror Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/repos/{repo}/mirrors/{id})
 	ChangeMirror(ctx context.Context, request ChangeMirrorRequestObject) (ChangeMirrorResponseObject, error)
 	// GetMirrorPlan What a waiting mirror's sync would do on its remote, as Cobranch last found it, changing nothing; takes repo.read. It is the first sync onto a remote that holds history, or the repair of a mirror that pauses on drift. A mirror that waits for no confirmation has no changes and no ID.
@@ -48189,7 +48688,7 @@ type StrictServerInterface interface {
 	// ListMirrorSyncs A page of the mirror's history, newest first, for the last 30 days; takes repo.read. It holds the syncs that pushed to the remote, found what someone else wrote there, failed, or left the mirror waiting; a check that found the remote as it should be isn't one.
 	// (GET /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	ListMirrorSyncs(ctx context.Context, request ListMirrorSyncsRequestObject) (ListMirrorSyncsResponseObject, error)
-	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
+	// SyncMirror Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state. While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
 	// (POST /orgs/{org}/repos/{repo}/mirrors/{id}/syncs)
 	SyncMirror(ctx context.Context, request SyncMirrorRequestObject) (SyncMirrorResponseObject, error)
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
@@ -52432,6 +52931,44 @@ func (sh *strictHandler) GetArchivedBranchDiffCounts(w http.ResponseWriter, r *h
 	}
 }
 
+// RestoreBranch operation middleware
+func (sh *strictHandler) RestoreBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id ArchivedBranchID) {
+	var request RestoreBranchRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+
+	var body RestoreBranchJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RestoreBranch(ctx, request.(RestoreBranchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreBranch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreBranchResponseObject); ok {
+		if err := validResponse.VisitRestoreBranchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListArtifacts operation middleware
 func (sh *strictHandler) ListArtifacts(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListArtifactsParams) {
 	var request ListArtifactsRequestObject
@@ -54113,6 +54650,34 @@ func (sh *strictHandler) ListRepositoryJobs(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListRepositoryJobsResponseObject); ok {
 		if err := validResponse.VisitListRepositoryJobsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMirrorConnection operation middleware
+func (sh *strictHandler) GetMirrorConnection(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetMirrorConnectionParams) {
+	var request GetMirrorConnectionRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMirrorConnection(ctx, request.(GetMirrorConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMirrorConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMirrorConnectionResponseObject); ok {
+		if err := validResponse.VisitGetMirrorConnectionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

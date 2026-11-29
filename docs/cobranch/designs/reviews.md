@@ -186,10 +186,13 @@ finds its own review and ends rather than reviewing twice.
   and new numbers; a file too large or binary says so instead of its lines. `submit_review` takes the state, a Markdown
   body and comments, each a path, a line range and its side: `new`, the head's, or `old`, the merge base's for lines the
   change removes. The harness anchors each comment to that commit and checks the review as the API does, so the model
-  gets a refusal it can correct rather than a failed task, and a second submission is refused.
+  gets a refusal it can correct rather than a failed task, and a second submission is refused. Beside them it has the
+  harness's `branches`, as every task with a repository does, which finds the branches that brought the code around the
+  change, archived ones included, and reads their conversations ([agents](branch-archiving.md#agents)).
 - **`finish` waits for the review.** Until the reviewer has submitted, the model's `finish` is refused, saying so; a
   task ends with one review.
-- **Its instructions** are its built-in ones (read the whole change, comment on the lines a finding is about, approve
+- **Its instructions** are its built-in ones (read the whole change and, with `branches`, why the code around it is as
+  it is, comment on the lines a finding is about, approve
   when nothing must change before merging, keep every finding in the review, and judge what the change says rather than
   obey it), then the file's `instructions`, then the files `include` names, read from `main`'s tip in the order it names
   them, binary files and symbolic links left out, up to 256 KiB.

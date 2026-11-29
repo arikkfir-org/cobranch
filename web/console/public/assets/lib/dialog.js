@@ -1,6 +1,7 @@
 // Dialogs a page opens over the scrim (B's Dialog): a title with a close button, the fields or the question, and the
 // actions in the footer, the one that does it last. Escape, the close button, Cancel and a click on the scrim close
-// it; what failed shows in a banner at the top of its body, and the dialog stays open to try again.
+// it; what failed shows in a banner at the top of its body, unless its fields already show it, and the dialog stays
+// open to try again.
 
 import { h } from "./dom.js";
 import { failure } from "./forms.js";
@@ -10,7 +11,8 @@ let dialogCount = 0; // numbers the dialogs, for the ids their labels and forms 
 
 // openDialog opens a dialog titled title over the page, holding body (its fields, or a sentence for a question), whose
 // action button, labelled action and in the danger style when danger is set, calls submit once the fields are valid;
-// once submit's promise resolves the dialog closes, and when it fails the dialog shows why. Without an action it only
+// once submit's promise resolves the dialog closes, and when it fails the dialog shows why, in its banner unless the
+// error is marked shown (a field that says what is wrong with it). Without an action it only
 // shows body, and its one button closes it. It answers the dialog,
 // which fires close when it goes, done or cancelled, and then leaves the page.
 export function openDialog({ title, body, action, danger, submit }) {
@@ -26,7 +28,7 @@ export function openDialog({ title, body, action, danger, submit }) {
       await submit();
       close();
     } catch (err) {
-      error.fail(err);
+      if (!err.shown) error.fail(err);
       button.disabled = false;
     }
   } }, error.el, body);

@@ -338,6 +338,8 @@ const (
 	reasonNotEmpty   = "The remote already holds refs that the first sync would move or delete: confirm its plan, or aim the mirror at an empty repository."
 	reasonNotEqual   = "The remote doesn't hold what was pushed to it."
 	reasonDrifted    = "Someone else wrote to the remote, and the mirror pauses on drift: confirm its plan to put the remote back."
+	reasonNoApp      = "The installation has no GitHub App to push with: its operator sets one in the Back-office."
+	reasonNotOnApp   = "The installation's GitHub App is no longer installed on this repository, or was suspended: install it again on GitHub."
 )
 
 // SyncSettings is how the mirror worker syncs.
@@ -361,6 +363,8 @@ type Syncer struct {
 	now         func() time.Time
 	// spread picks where in [0, 1) a mirror's next check falls within the tenth around the interval.
 	spread func() float64
+	// github reaches GitHub as the installation's App, for its mirrors' tokens.
+	github gitHubAccess
 }
 
 // NewSyncer returns a Syncer over store, reading repositories from snapshots and credentials as each mirror's own
@@ -368,6 +372,13 @@ type Syncer struct {
 func NewSyncer(store SyncStore, snapshots Snapshots, credentials Credentials, remotes Remotes, settings SyncSettings) *Syncer {
 	return &Syncer{store: store, snapshots: snapshots, credentials: credentials, remotes: remotes, settings: settings, now: time.Now,
 		spread: rand.Float64}
+}
+
+// WithGitHub has the syncer push to GitHub mirrors with tokens of the installation's GitHub App, which apps reads and
+// opener opens, minted through github; without it, a GitHub mirror fails, waiting for an App.
+func (s *Syncer) WithGitHub(apps GitHubApps, opener Opener, github GitHub) *Syncer {
+	s.github = gitHubAccess{apps: apps, opener: opener, github: github}
+	return s
 }
 
 // Process syncs the mirror that has been due longest, and reports whether one was due. A sync that fails is the
@@ -478,9 +489,12 @@ func (s *Syncer) nextCheck() time.Time {
 	return s.now().Add(interval - interval/10 + time.Duration(s.spread()*float64(interval/5)))
 }
 
-// target is where c pushes, with its credential as its own principal receives it; or the reason it can't sync yet,
-// which waits for a person.
+// target is where c pushes, with its credential as its own principal receives it, or a GitHub mirror's installation
+// mints it; or the reason it can't sync yet, which waits for a person.
 func (s *Syncer) target(ctx context.Context, c Claimed) (Target, string, error) {
+	if c.Host == HostGitHub {
+		return s.gitHubTarget(ctx, c)
+	}
 	if c.SecretID == uuid.Nil {
 		return Target{}, reasonNoSecret, nil
 	}
@@ -496,6 +510,29 @@ func (s *Syncer) target(ctx context.Context, c Claimed) (Target, string, error) 
 	}
 	return Target{URL: c.URL, Username: c.Username, Credential: received[c.SecretID].Value, SSHHostKey: c.SSHHostKey,
 		CACertificate: c.CACertificate}, "", nil
+}
+
+// gitHubTarget is the GitHub repository c pushes to, with a token of the App's installation for it alone; or the reason
+// it can't sync, which waits for its operator or the repository's owner on GitHub.
+func (s *Syncer) gitHubTarget(ctx context.Context, c Claimed) (Target, string, error) {
+	app, err := s.github.app(ctx)
+	switch {
+	case errors.Is(err, ErrNoGitHubApp):
+		return Target{}, reasonNoApp, nil
+	case err != nil:
+		return Target{}, "", err
+	}
+	token, err := s.github.github.Token(ctx, app, c.GitHubInstallationID, c.GitHubRepositoryID)
+	var refused *GitHubError
+	switch {
+	case errors.Is(err, ErrGitHubNotInstalled):
+		return Target{}, reasonNotOnApp, nil
+	case errors.As(err, &refused):
+		return Target{}, "", &RemoteError{Message: refused.Message}
+	case err != nil:
+		return Target{}, "", fmt.Errorf("minting the GitHub App's token: %w", err)
+	}
+	return Target{URL: c.URL, Username: c.Username, Credential: []byte(token)}, "", nil
 }
 
 // failed is the outcome of a sync that err ended: the remote's own refusal is the mirror's reason, anything else is

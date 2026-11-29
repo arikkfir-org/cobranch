@@ -1,23 +1,47 @@
 -- name: Mirrors :many
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 FROM mirrors WHERE org_id = @org_id AND repo_id = @repo_id ORDER BY created_at, id;
 
 -- name: Mirror :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 FROM mirrors WHERE id = $1;
 
 -- MirrorForUpdate locks a mirror to the end of the transaction.
 -- name: MirrorForUpdate :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at
 FROM mirrors WHERE id = $1 FOR UPDATE;
 
 -- LockMirroredRepository locks the organization's repository to the end of the transaction, so two mirrors added at
 -- once are counted one after the other: no row when the repository isn't the organization's.
 -- name: LockMirroredRepository :one
 SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id FOR NO KEY UPDATE;
+
+-- MirrorPolicy reads what the installation allows of mirrors: whether it allows them, the hosts their remotes may be on,
+-- none for any, and the most a repository keeps, NULL for the default.
+-- name: MirrorPolicy :one
+SELECT mirrors, mirror_hosts, mirrors_per_repository FROM installation_settings;
+
+-- LinkGitHubInstallation links an installation of the GitHub App to the organization, unless one has already: then it
+-- keeps the one it is.
+-- name: LinkGitHubInstallation :exec
+INSERT INTO github_installations (id, org_id, account_id, account_login, account_type, linked_by)
+VALUES (@id, @org_id, @account_id, @account_login, @account_type, @actor_id::uuid)
+ON CONFLICT (id) DO NOTHING;
+
+-- GitHubInstallationLinked reports whether the organization linked the installation of the GitHub App: as policy
+-- organization shows it, the installation another organization linked isn't there.
+-- name: GitHubInstallationLinked :one
+SELECT EXISTS (SELECT 1 FROM github_installations WHERE id = @id AND org_id = @org_id);
+
+-- GitHubApp reads the installation's GitHub App, its private key and its client's secret sealed.
+-- name: GitHubApp :one
+SELECT github_app_id, github_app_slug, github_app_client_id, github_app_client_secret, github_app_private_key FROM installation_settings;
 
 -- name: CountMirrors :one
 SELECT count(*) FROM mirrors WHERE repo_id = @repo_id;
@@ -28,17 +52,20 @@ SELECT count(*) FROM mirrors WHERE repo_id = @repo_id;
 SELECT id, repo_id FROM secrets WHERE id = @id AND org_id = @org_id;
 
 -- InsertMirror makes a mirror a principal of its organization, named after its remote, and due its first sync at once.
+-- A GitHub mirror names no secret, and the installation and the repository of GitHub's it pushes to.
 -- name: InsertMirror :one
 WITH principal AS (
     INSERT INTO principals (id, kind, display_name, created_at, org_id, created_by)
     VALUES (@principal_id, 'mirror', @display_name, now(), @org_id, @actor_id::uuid)
 )
-INSERT INTO mirrors (id, org_id, repo_id, principal_id, url, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift,
-    due_at, created_by, updated_by)
-VALUES (@id, @org_id, @repo_id, @principal_id, @url, @username, @secret_id::uuid, sqlc.narg(ssh_host_key), sqlc.narg(ca_certificate),
-    @visibility, @on_drift, now(), @actor_id::uuid, @actor_id::uuid)
+INSERT INTO mirrors (id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift,
+    github_installation_id, github_repository_id, due_at, created_by, updated_by)
+VALUES (@id, @org_id, @repo_id, @principal_id, @url, @host, @username, sqlc.narg(secret_id)::uuid, sqlc.narg(ssh_host_key),
+    sqlc.narg(ca_certificate), @visibility, @on_drift, sqlc.narg(github_installation_id)::bigint, sqlc.narg(github_repository_id)::bigint,
+    now(), @actor_id::uuid, @actor_id::uuid)
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at;
 
 -- ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
 -- what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
@@ -71,7 +98,8 @@ UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secre
     updated_by = @actor_id::uuid, updated_at = now()
 WHERE id = @id
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at;
 
 -- NameMirrorPrincipal names a mirror's principal after its remote.
 -- name: NameMirrorPrincipal :exec
@@ -97,16 +125,18 @@ WHERE repo_id = @repo_id;
 
 -- ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
 -- answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
--- claiming are skipped.
+-- claiming are skipped, and so is every mirror while the installation forbids mirrors.
 -- name: ClaimMirror :one
 UPDATE mirrors SET lease_until = now() + make_interval(secs => @lease_seconds::float8), sync = 'syncing', sync_reason = NULL
 WHERE id = (
     SELECT m.id FROM mirrors m
     WHERE m.state = 'active' AND m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
+        AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at,
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at,
     wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs;
 
 -- FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
@@ -154,7 +184,8 @@ UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', at
     updated_by = @actor_id::uuid, updated_at = now()
 WHERE id = @id AND (state = 'active' OR (state = 'waiting' AND plan_id = sqlc.narg(plan_id)::text))
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
-    sync, sync_reason, synced_at, protection, protection_reason, checked_at, version, created_by, created_at, updated_by, updated_at;
+    sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
+    created_at, updated_by, updated_at;
 
 -- InsertMirrorSync keeps a sync in its mirror's history.
 -- name: InsertMirrorSync :exec
