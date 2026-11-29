@@ -17,8 +17,11 @@ const standings = {
   waiting: ["Waiting", "warning"], paused: ["Paused", "neutral"], deleting: ["Deleting", "neutral"], checking: ["Checking", "info"],
   in_sync: ["In sync", "success"], pending: ["Pending", "info"], syncing: ["Syncing", "info"], failed: ["Failed", "danger"],
 };
+// waitsForCheck is whether a mirror syncs nothing until its repository's newest publication check is clean: an active,
+// public one whose check isn't. A paused or deleted one waits for more than the check.
+const waitsForCheck = (m) => m.state === "active" && !m.publicationCleared;
 // standingOf is where a mirror stands, as its Status says it.
-const standingOf = (m) => m.state !== "active" ? m.state : m.publicationCleared ? m.sync : "checking";
+const standingOf = (m) => waitsForCheck(m) ? "checking" : m.state === "active" ? m.sync : m.state;
 // protections is how a mirror's Protection reads, in which tone, and what it means; a Broken one says why instead.
 const protections = {
   enforced: ["Enforced", "success", "The remote's host refuses every write but Cobranch's."],
@@ -41,7 +44,7 @@ const remoteName = (m) => m.url.replace(/^[a-z]+:\/\/([^@/]*@)?/, "");
 // what it does with drift.
 const summary = (m) => m.state === "waiting" ? "Its next sync overwrites what the remote holds: review the plan."
   : m.state === "deleting" ? "Cobranch removes its rulesets from GitHub, then deletes it."
-  : !m.publicationCleared ? "Public: it waits for a clean publication check of the repository."
+  : waitsForCheck(m) ? "Public: it waits for a clean publication check of the repository."
     : !m.credentialGranted ? "The mirror may not read its secret: grant its principal Secret reader on it."
       : m.sync === "failed" && m.syncReason ? m.syncReason
         : [hosts[m.host] || m.host, m.visibility === "public" ? "public" : null, "signs in as " + m.username, m.onDrift === "pause" ? "pauses on drift" : "repairs drift"]
@@ -69,7 +72,7 @@ export default async ({ org, repo, path, root, can, fail, follow }) => {
   const change = (m, state) => api("PATCH", item(m), { state }, { ...ifMatch(m), "Content-Type": "application/merge-patch+json" }).then(render).catch(fail);
   const actions = (m) => [
     manage && m.state === "waiting" ? h("button", { class: "btn btn-sm", type: "button", onclick: () => reviewPlan(item(m), m).catch(fail) }, "Review plan") : null,
-    publish && !m.publicationCleared && m.state !== "deleting" ? h("a", { class: "btn btn-sm", href: root + "/settings/publication", "data-nav": "" }, "View check") : null,
+    publish && waitsForCheck(m) ? h("a", { class: "btn btn-sm", href: root + "/settings/publication", "data-nav": "" }, "View check") : null,
     ghost("History", () => showHistory(item(m), m).catch(fail)),
     manage && m.state === "active" && m.publicationCleared ? ghost("Sync now", () => api("POST", item(m) + "/syncs", {}).then(render).catch(fail)) : null,
     manage && m.state !== "paused" && m.state !== "deleting" ? ghost("Pause", () => change(m, "paused")) : null,

@@ -72,12 +72,12 @@ export default async ({ org, path, at, fail, follow }) => {
     { "If-Match": '"' + f.version + '"', "Content-Type": "application/merge-patch+json" }).then(render).catch(fail);
   return [h("div", { class: "repo-publication" },
     header(unfinished ? null : start(failed)),
-    waitingBanner(mirrors.filter((m) => m.visibility === "public" && !m.publicationCleared), unfinished, failed),
+    waitingBanner(mirrors.filter((m) => m.state === "active" && m.visibility === "public" && !m.publicationCleared), unfinished, failed),
     checkCard(check, whoIs),
     !unfinished && findings.length ? findingsCard(findings, at, whoIs, decide) : null)];
 };
 
-// waitingBanner names the public mirrors that wait for a clean check, and what they wait for: this check to end and its
+// waitingBanner names the active public mirrors that wait for a clean check, and what they wait for: this check to end and its
 // findings to be decided, or, once it failed or found too much to be clean, a newer one.
 function waitingBanner(waiting, unfinished, failed) {
   if (!waiting.length) return null;
