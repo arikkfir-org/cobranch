@@ -1180,6 +1180,7 @@ func (e PageViewNavigation) Valid() bool {
 
 // Defines values for PageViewPage.
 const (
+	PageViewPageConnect                    PageViewPage = "connect"
 	PageViewPageHelp                       PageViewPage = "help"
 	PageViewPageHelpComponents             PageViewPage = "help.components"
 	PageViewPageOrganization               PageViewPage = "organization"
@@ -1222,6 +1223,8 @@ const (
 // Valid indicates whether the value is a known member of the PageViewPage enum.
 func (e PageViewPage) Valid() bool {
 	switch e {
+	case PageViewPageConnect:
+		return true
 	case PageViewPageHelp:
 		return true
 	case PageViewPageHelpComponents:
@@ -1295,6 +1298,102 @@ func (e PageViewPage) Valid() bool {
 	case PageViewPageSignIn:
 		return true
 	case PageViewPageWelcome:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationCheckSources.
+const (
+	PublicationCheckSourcesGit PublicationCheckSources = "git"
+)
+
+// Valid indicates whether the value is a known member of the PublicationCheckSources enum.
+func (e PublicationCheckSources) Valid() bool {
+	switch e {
+	case PublicationCheckSourcesGit:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationCheckState.
+const (
+	PublicationCheckStateDone     PublicationCheckState = "done"
+	PublicationCheckStateFailed   PublicationCheckState = "failed"
+	PublicationCheckStatePending  PublicationCheckState = "pending"
+	PublicationCheckStateScanning PublicationCheckState = "scanning"
+)
+
+// Valid indicates whether the value is a known member of the PublicationCheckState enum.
+func (e PublicationCheckState) Valid() bool {
+	switch e {
+	case PublicationCheckStateDone:
+		return true
+	case PublicationCheckStateFailed:
+		return true
+	case PublicationCheckStatePending:
+		return true
+	case PublicationCheckStateScanning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationFindingDecision.
+const (
+	Dismissed PublicationFindingDecision = "dismissed"
+	Fixed     PublicationFindingDecision = "fixed"
+)
+
+// Valid indicates whether the value is a known member of the PublicationFindingDecision enum.
+func (e PublicationFindingDecision) Valid() bool {
+	switch e {
+	case Dismissed:
+		return true
+	case Fixed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationFindingKind.
+const (
+	PublicationFindingKindPattern PublicationFindingKind = "pattern"
+	PublicationFindingKindSecret  PublicationFindingKind = "secret"
+)
+
+// Valid indicates whether the value is a known member of the PublicationFindingKind enum.
+func (e PublicationFindingKind) Valid() bool {
+	switch e {
+	case PublicationFindingKindPattern:
+		return true
+	case PublicationFindingKindSecret:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicationFindingObject.
+const (
+	PublicationFindingObjectCommit PublicationFindingObject = "commit"
+	PublicationFindingObjectFile   PublicationFindingObject = "file"
+	PublicationFindingObjectTag    PublicationFindingObject = "tag"
+)
+
+// Valid indicates whether the value is a known member of the PublicationFindingObject enum.
+func (e PublicationFindingObject) Valid() bool {
+	switch e {
+	case PublicationFindingObjectCommit:
+		return true
+	case PublicationFindingObjectFile:
+		return true
+	case PublicationFindingObjectTag:
 		return true
 	default:
 		return false
@@ -4088,6 +4187,145 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// PublicationCheck A check of what publishing a repository would make public: its whole Git history, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+type PublicationCheck struct {
+	// Clean Whether the check lets the publication go ahead, done, not truncated, with every finding decided.
+	Clean bool `json:"clean"`
+
+	// CommitCount How many commit messages it read.
+	CommitCount int       `json:"commitCount"`
+	CreatedAt   time.Time `json:"createdAt"`
+
+	// CreatedByID Who started it, a person or a mirror; absent once they are gone.
+	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+
+	// FileCount How many files it read, each version once.
+	FileCount int `json:"fileCount"`
+
+	// FindingCount How many findings it recorded.
+	FindingCount int `json:"findingCount"`
+
+	// FinishedAt When it was done or failed; absent before.
+	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// OpenFindingCount How many of them nobody decided yet.
+	OpenFindingCount int                `json:"openFindingCount"`
+	OrgID            openapi_types.UUID `json:"orgID"`
+
+	// Reason Why the check failed, or why its last attempt did and it tries again; absent otherwise.
+	Reason *string `json:"reason,omitempty"`
+
+	// Refs The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.
+	Refs         *map[string]string `json:"refs,omitempty"`
+	RepositoryID openapi_types.UUID `json:"repositoryID"`
+
+	// SearchedSecretCount How many of the organization's stored secrets, its repositories' included, it searched for by value, as they are and in base64, hex and URL encoding.
+	SearchedSecretCount int `json:"searchedSecretCount"`
+
+	// SkippedFileCount How many files it didn't read, binary ones and those over 16 MiB.
+	SkippedFileCount int `json:"skippedFileCount"`
+
+	// Sources What the check reads; git is the repository's whole Git history, every file, commit message and annotated tag its refs reach.
+	Sources []PublicationCheckSources `json:"sources"`
+
+	// StartedAt When its last scan began; absent before.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+
+	// State Where the check stands, waiting for the scan, being scanned, scanned with its findings recorded, or failed after a few attempts, with its reason.
+	State PublicationCheckState `json:"state"`
+
+	// TagCount How many annotated tags' messages it read.
+	TagCount int `json:"tagCount"`
+
+	// Truncated Whether it found more than the 1000 findings a check records; such a check is never clean.
+	Truncated bool `json:"truncated"`
+
+	// UnsearchedSecretCount How many it couldn't, shorter than 8 bytes, which ordinary text holds too often to tell.
+	UnsearchedSecretCount int `json:"unsearchedSecretCount"`
+
+	// Version Its version, which every change of its own bumps.
+	Version int64 `json:"version"`
+}
+
+// PublicationCheckSources defines model for PublicationCheck.Sources.
+type PublicationCheckSources string
+
+// PublicationCheckState Where the check stands, waiting for the scan, being scanned, scanned with its findings recorded, or failed after a few attempts, with its reason.
+type PublicationCheckState string
+
+// PublicationFinding What a publication check found that looks like a secret, and where; never the value.
+type PublicationFinding struct {
+	CheckID openapi_types.UUID `json:"checkID"`
+
+	// CommitSHA For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit.
+	CommitSHA *string `json:"commitSHA,omitempty"`
+
+	// DecidedAt When they decided; absent while nobody has.
+	DecidedAt *time.Time `json:"decidedAt,omitempty"`
+
+	// DecidedByID Who decided; absent while nobody has, or once they are gone.
+	DecidedByID *openapi_types.UUID `json:"decidedByID,omitempty"`
+
+	// Decision What a person decided of it, fixed (the secret is gone from the history, or rotated) or dismissed (it is no secret); absent while nobody has.
+	Decision *PublicationFindingDecision `json:"decision,omitempty"`
+	Id       openapi_types.UUID          `json:"id"`
+
+	// Kind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
+	Kind PublicationFindingKind `json:"kind"`
+
+	// Line The line of its first match, from 1.
+	Line *int `json:"line,omitempty"`
+
+	// Object What holds it, a file's content, a commit's message, or an annotated tag's.
+	Object PublicationFindingObject `json:"object"`
+
+	// ObjectSHA The blob, commit or tag that holds it.
+	ObjectSHA string `json:"objectSHA"`
+
+	// OccurrenceCount How many versions of the file hold it.
+	OccurrenceCount int `json:"occurrenceCount"`
+
+	// Path The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref.
+	Path *string `json:"path,omitempty"`
+
+	// Rule The credential pattern that matched, such as private-key or github-token, for a finding of kind pattern.
+	Rule *string `json:"rule,omitempty"`
+
+	// SecretID The stored secret whose value it is, for a finding of kind secret; absent once the secret is deleted.
+	SecretID *openapi_types.UUID `json:"secretID,omitempty"`
+
+	// SecretName The stored secret's name, as it is now or as the check found it once the secret is gone, for a finding of kind secret.
+	SecretName *string `json:"secretName,omitempty"`
+
+	// Version Its version, which every decision bumps and its ETag carries.
+	Version int64 `json:"version"`
+}
+
+// PublicationFindingDecision What a person decided of it, fixed (the secret is gone from the history, or rotated) or dismissed (it is no secret); absent while nobody has.
+type PublicationFindingDecision string
+
+// PublicationFindingKind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
+type PublicationFindingKind string
+
+// PublicationFindingObject What holds it, a file's content, a commit's message, or an annotated tag's.
+type PublicationFindingObject string
+
+// PublicationFindingPatch What a person decided of a finding.
+type PublicationFindingPatch struct {
+	// Decision fixed or dismissed, the decisions a finding takes, or null to take the decision back.
+	Decision nullable.Nullable[string] `json:"decision"`
+}
+
+// PublicationReport A publication check with its findings.
+type PublicationReport struct {
+	// Check A check of what publishing a repository would make public: its whole Git history, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+	Check PublicationCheck `json:"check"`
+
+	// Findings What the check found, in the order it found it.
+	Findings []PublicationFinding `json:"findings"`
+}
+
 // Push The push that first brought a commit; getCommit alone answers it.
 type Push struct {
 	// At When Cobranch recorded it.
@@ -4849,6 +5087,9 @@ type DeliveryNumber = int64
 // EnvironmentID defines model for environmentID.
 type EnvironmentID = openapi_types.UUID
 
+// Finding defines model for finding.
+type Finding = openapi_types.UUID
+
 // Id defines model for id.
 type Id = openapi_types.UUID
 
@@ -4866,6 +5107,9 @@ type IfMatchBranch = string
 
 // IfMatchChat defines model for ifMatchChat.
 type IfMatchChat = string
+
+// IfMatchFinding defines model for ifMatchFinding.
+type IfMatchFinding = string
 
 // IfMatchIssue defines model for ifMatchIssue.
 type IfMatchIssue = string
@@ -6053,6 +6297,33 @@ type GetPathsParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// ListPublicationChecksParams defines parameters for ListPublicationChecks.
+type ListPublicationChecksParams struct {
+	// Cursor Where the page starts, as the previous page's Link names it; the newest check when left out. Opaque.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many checks the page holds at most.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// GetPublicationCheckParams defines parameters for GetPublicationCheck.
+type GetPublicationCheckParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// DecidePublicationFindingParams defines parameters for DecidePublicationFinding.
+type DecidePublicationFindingParams struct {
+	// IfMatch The ETag of the finding the decision was made on, which refuses with 412 one decided meanwhile; * names whichever is there.
+	IfMatch *IfMatchFinding `json:"If-Match,omitempty"`
+}
+
 // GetRawParams defines parameters for GetRaw.
 type GetRawParams struct {
 	// Ref The commit to read: a branch's or a tag's name, without refs/heads/ or refs/tags/, or a commit's full name. A full name is tried first, then a branch, then a tag.
@@ -6496,6 +6767,9 @@ type ChangeMirrorApplicationMergePatchPlusJSONRequestBody = MirrorPatch
 
 // SyncMirrorJSONRequestBody defines body for SyncMirror for application/json ContentType.
 type SyncMirrorJSONRequestBody = MirrorSyncRequest
+
+// DecidePublicationFindingApplicationMergePatchPlusJSONRequestBody defines body for DecidePublicationFinding for application/merge-patch+json ContentType.
+type DecidePublicationFindingApplicationMergePatchPlusJSONRequestBody = PublicationFindingPatch
 
 // CreateRepositorySecretJSONRequestBody defines body for CreateRepositorySecret for application/json ContentType.
 type CreateRepositorySecretJSONRequestBody = NewSecret
@@ -7134,6 +7408,18 @@ type ServerInterface interface {
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/paths)
 	GetPaths(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetPathsParams)
+	// ListPublicationChecks A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history, for what looks like a secret.
+	// (GET /orgs/{org}/repos/{repo}/publication-checks)
+	ListPublicationChecks(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListPublicationChecksParams)
+	// StartPublicationCheck Starts a publication check of the repository's whole Git history, every file, commit message and annotated tag its refs reach, for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+	// (POST /orgs/{org}/repos/{repo}/publication-checks)
+	StartPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
+	// GetPublicationCheck One of the repository's publication checks with its findings, in the order it found them; takes repo.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
+	// (GET /orgs/{org}/repos/{repo}/publication-checks/{id})
+	GetPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetPublicationCheckParams)
+	// DecidePublicationFinding Records what a person decided of one of the check's findings, fixed (the secret is gone from the history, or rotated, so publishing it harms nobody) or dismissed (it is no secret), or takes the decision back with null; takes repo.manage. The decision names the finding's ETag in If-Match; without it, the answer is 428.
+	// (PATCH /orgs/{org}/repos/{repo}/publication-checks/{id}/findings/{finding})
+	DecidePublicationFinding(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, finding Finding, params DecidePublicationFindingParams)
 	// GetRaw The bytes of the file or symlink at a path of the commit a ref names, served as nothing that runs: an image as its type, text as text/plain, anything else as an attachment; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/raw)
 	GetRaw(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetRawParams)
@@ -18935,6 +19221,284 @@ func (siw *ServerInterfaceWrapper) GetPaths(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// ListPublicationChecks operation middleware
+func (siw *ServerInterfaceWrapper) ListPublicationChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListPublicationChecksParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPublicationChecks(w, r, org, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartPublicationCheck operation middleware
+func (siw *ServerInterfaceWrapper) StartPublicationCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPublicationCheck(w, r, org, repo)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPublicationCheck operation middleware
+func (siw *ServerInterfaceWrapper) GetPublicationCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPublicationCheckParams
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPublicationCheck(w, r, org, repo, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecidePublicationFinding operation middleware
+func (siw *ServerInterfaceWrapper) DecidePublicationFinding(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "finding" -------------
+	var finding Finding
+
+	err = runtime.BindStyledParameterWithOptions("simple", "finding", r.PathValue("finding"), &finding, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "finding", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DecidePublicationFindingParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchFinding
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecidePublicationFinding(w, r, org, repo, id, finding, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetRaw operation middleware
 func (siw *ServerInterfaceWrapper) GetRaw(w http.ResponseWriter, r *http.Request) {
 
@@ -21577,6 +22141,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/plan", wrapper.GetMirrorPlan)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/syncs", wrapper.ListMirrorSyncs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/mirrors/{id}/syncs", wrapper.SyncMirror)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks", wrapper.ListPublicationChecks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks", wrapper.StartPublicationCheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks/{id}", wrapper.GetPublicationCheck)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks/{id}/findings/{finding}", wrapper.DecidePublicationFinding)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.ListArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.CreateArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/jobs", wrapper.ListRepositoryJobs)
@@ -43801,6 +44369,487 @@ func (response GetPathsdefaultApplicationProblemPlusJSONResponse) VisitGetPathsR
 	return err
 }
 
+type ListPublicationChecksRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Params ListPublicationChecksParams
+}
+
+type ListPublicationChecksResponseObject interface {
+	VisitListPublicationChecksResponse(w http.ResponseWriter) error
+}
+
+type ListPublicationChecks200ResponseHeaders struct {
+	ETag string
+	Link *string
+}
+
+type ListPublicationChecks200JSONResponse struct {
+	Body struct {
+		Checks []PublicationCheck `json:"checks"`
+	}
+	Headers ListPublicationChecks200ResponseHeaders
+}
+
+func (response ListPublicationChecks200JSONResponse) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	if response.Headers.Link != nil {
+		w.Header().Set("Link", fmt.Sprint(*response.Headers.Link))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicationChecks304ResponseHeaders struct {
+	ETag string
+}
+
+type ListPublicationChecks304Response struct {
+	Headers ListPublicationChecks304ResponseHeaders
+}
+
+func (response ListPublicationChecks304Response) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListPublicationChecks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListPublicationChecks400ApplicationProblemPlusJSONResponse) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicationChecks401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListPublicationChecks401ApplicationProblemPlusJSONResponse) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicationChecks403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListPublicationChecks403ApplicationProblemPlusJSONResponse) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicationChecks404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListPublicationChecks404ApplicationProblemPlusJSONResponse) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPublicationChecksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListPublicationChecksdefaultApplicationProblemPlusJSONResponse) VisitListPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPublicationCheckRequestObject struct {
+	Org  Org  `json:"org"`
+	Repo Repo `json:"repo"`
+}
+
+type StartPublicationCheckResponseObject interface {
+	VisitStartPublicationCheckResponse(w http.ResponseWriter) error
+}
+
+type StartPublicationCheck202ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type StartPublicationCheck202JSONResponse struct {
+	Body    PublicationCheck
+	Headers StartPublicationCheck202ResponseHeaders
+}
+
+func (response StartPublicationCheck202JSONResponse) VisitStartPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPublicationCheck401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartPublicationCheck401ApplicationProblemPlusJSONResponse) VisitStartPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPublicationCheck403ApplicationProblemPlusJSONResponse Problem
+
+func (response StartPublicationCheck403ApplicationProblemPlusJSONResponse) VisitStartPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPublicationCheck404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartPublicationCheck404ApplicationProblemPlusJSONResponse) VisitStartPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPublicationCheckdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartPublicationCheckdefaultApplicationProblemPlusJSONResponse) VisitStartPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationCheckRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Id     Id   `json:"id"`
+	Params GetPublicationCheckParams
+}
+
+type GetPublicationCheckResponseObject interface {
+	VisitGetPublicationCheckResponse(w http.ResponseWriter) error
+}
+
+type GetPublicationCheck200ResponseHeaders struct {
+	ETag string
+}
+
+type GetPublicationCheck200JSONResponse struct {
+	Body    PublicationReport
+	Headers GetPublicationCheck200ResponseHeaders
+}
+
+func (response GetPublicationCheck200JSONResponse) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationCheck304ResponseHeaders struct {
+	ETag string
+}
+
+type GetPublicationCheck304Response struct {
+	Headers GetPublicationCheck304ResponseHeaders
+}
+
+func (response GetPublicationCheck304Response) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetPublicationCheck400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetPublicationCheck400ApplicationProblemPlusJSONResponse) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationCheck401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPublicationCheck401ApplicationProblemPlusJSONResponse) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationCheck403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPublicationCheck403ApplicationProblemPlusJSONResponse) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationCheck404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetPublicationCheck404ApplicationProblemPlusJSONResponse) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicationCheckdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPublicationCheckdefaultApplicationProblemPlusJSONResponse) VisitGetPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFindingRequestObject struct {
+	Org     Org     `json:"org"`
+	Repo    Repo    `json:"repo"`
+	Id      Id      `json:"id"`
+	Finding Finding `json:"finding"`
+	Params  DecidePublicationFindingParams
+	Body    *DecidePublicationFindingApplicationMergePatchPlusJSONRequestBody
+}
+
+type DecidePublicationFindingResponseObject interface {
+	VisitDecidePublicationFindingResponse(w http.ResponseWriter) error
+}
+
+type DecidePublicationFinding200ResponseHeaders struct {
+	ETag string
+}
+
+type DecidePublicationFinding200JSONResponse struct {
+	Body    PublicationFinding
+	Headers DecidePublicationFinding200ResponseHeaders
+}
+
+func (response DecidePublicationFinding200JSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFinding400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DecidePublicationFinding400ApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFinding401ApplicationProblemPlusJSONResponse Problem
+
+func (response DecidePublicationFinding401ApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFinding403ApplicationProblemPlusJSONResponse Problem
+
+func (response DecidePublicationFinding403ApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFinding404ApplicationProblemPlusJSONResponse Problem
+
+func (response DecidePublicationFinding404ApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFinding412ApplicationProblemPlusJSONResponse Problem
+
+func (response DecidePublicationFinding412ApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFinding428ApplicationProblemPlusJSONResponse Problem
+
+func (response DecidePublicationFinding428ApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecidePublicationFindingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DecidePublicationFindingdefaultApplicationProblemPlusJSONResponse) VisitDecidePublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetRawRequestObject struct {
 	Org    Org  `json:"org"`
 	Repo   Repo `json:"repo"`
@@ -48726,6 +49775,18 @@ type StrictServerInterface interface {
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/paths)
 	GetPaths(ctx context.Context, request GetPathsRequestObject) (GetPathsResponseObject, error)
+	// ListPublicationChecks A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history, for what looks like a secret.
+	// (GET /orgs/{org}/repos/{repo}/publication-checks)
+	ListPublicationChecks(ctx context.Context, request ListPublicationChecksRequestObject) (ListPublicationChecksResponseObject, error)
+	// StartPublicationCheck Starts a publication check of the repository's whole Git history, every file, commit message and annotated tag its refs reach, for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+	// (POST /orgs/{org}/repos/{repo}/publication-checks)
+	StartPublicationCheck(ctx context.Context, request StartPublicationCheckRequestObject) (StartPublicationCheckResponseObject, error)
+	// GetPublicationCheck One of the repository's publication checks with its findings, in the order it found them; takes repo.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
+	// (GET /orgs/{org}/repos/{repo}/publication-checks/{id})
+	GetPublicationCheck(ctx context.Context, request GetPublicationCheckRequestObject) (GetPublicationCheckResponseObject, error)
+	// DecidePublicationFinding Records what a person decided of one of the check's findings, fixed (the secret is gone from the history, or rotated, so publishing it harms nobody) or dismissed (it is no secret), or takes the decision back with null; takes repo.manage. The decision names the finding's ETag in If-Match; without it, the answer is 428.
+	// (PATCH /orgs/{org}/repos/{repo}/publication-checks/{id}/findings/{finding})
+	DecidePublicationFinding(ctx context.Context, request DecidePublicationFindingRequestObject) (DecidePublicationFindingResponseObject, error)
 	// GetRaw The bytes of the file or symlink at a path of the commit a ref names, served as nothing that runs: an image as its type, text as text/plain, anything else as an attachment; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/raw)
 	GetRaw(ctx context.Context, request GetRawRequestObject) (GetRawResponseObject, error)
@@ -54990,6 +56051,127 @@ func (sh *strictHandler) GetPaths(w http.ResponseWriter, r *http.Request, org Or
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetPathsResponseObject); ok {
 		if err := validResponse.VisitGetPathsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPublicationChecks operation middleware
+func (sh *strictHandler) ListPublicationChecks(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListPublicationChecksParams) {
+	var request ListPublicationChecksRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListPublicationChecks(ctx, request.(ListPublicationChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPublicationChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPublicationChecksResponseObject); ok {
+		if err := validResponse.VisitListPublicationChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPublicationCheck operation middleware
+func (sh *strictHandler) StartPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, repo Repo) {
+	var request StartPublicationCheckRequestObject
+
+	request.Org = org
+	request.Repo = repo
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartPublicationCheck(ctx, request.(StartPublicationCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPublicationCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPublicationCheckResponseObject); ok {
+		if err := validResponse.VisitStartPublicationCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPublicationCheck operation middleware
+func (sh *strictHandler) GetPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, params GetPublicationCheckParams) {
+	var request GetPublicationCheckRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPublicationCheck(ctx, request.(GetPublicationCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicationCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPublicationCheckResponseObject); ok {
+		if err := validResponse.VisitGetPublicationCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecidePublicationFinding operation middleware
+func (sh *strictHandler) DecidePublicationFinding(w http.ResponseWriter, r *http.Request, org Org, repo Repo, id Id, finding Finding, params DecidePublicationFindingParams) {
+	var request DecidePublicationFindingRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Id = id
+	request.Finding = finding
+	request.Params = params
+
+	var body DecidePublicationFindingApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DecidePublicationFinding(ctx, request.(DecidePublicationFindingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecidePublicationFinding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecidePublicationFindingResponseObject); ok {
+		if err := validResponse.VisitDecidePublicationFindingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

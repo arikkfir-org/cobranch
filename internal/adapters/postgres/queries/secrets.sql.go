@@ -103,6 +103,59 @@ func (q *Queries) InsertSecret(ctx context.Context, arg InsertSecretParams) (Ins
 	return i, err
 }
 
+const organizationSealedSecrets = `-- name: OrganizationSealedSecrets :many
+WITH total AS (
+    SELECT count(*)::int AS secret_count, coalesce(sum(octet_length(sealed_value)), 0)::bigint AS sealed_size
+    FROM secrets WHERE org_id = $1
+)
+SELECT t.secret_count, t.sealed_size, s.id, s.name, s.sealed_value, r.slug AS repo_slug
+FROM total t
+LEFT JOIN secrets s ON s.org_id = $1 AND t.secret_count <= $2::bigint AND t.sealed_size <= $3::bigint
+LEFT JOIN repositories r ON r.id = s.repo_id
+ORDER BY s.id
+`
+
+type OrganizationSealedSecretsRow struct {
+	SecretCount int32
+	SealedSize  int64
+	ID          *uuid.UUID
+	Name        *string
+	SealedValue []byte
+	RepoSlug    *string
+}
+
+// OrganizationSealedSecrets reads every secret of an organization, its repositories' included, with its sealed value,
+// its name and its repository's slug, by ID: what the publication check searches for. Each row also counts the
+// organization's secrets and the bytes their sealed values hold together. When they are more than @max_count, or hold
+// more than @max_size, it reads one row of those counts alone, with no secret, so that no value over the bound is
+// loaded; so too for an organization without secrets.
+func (q *Queries) OrganizationSealedSecrets(ctx context.Context, orgID uuid.UUID, maxCount int64, maxSize int64) ([]OrganizationSealedSecretsRow, error) {
+	rows, err := q.db.Query(ctx, organizationSealedSecrets, orgID, maxCount, maxSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OrganizationSealedSecretsRow
+	for rows.Next() {
+		var i OrganizationSealedSecretsRow
+		if err := rows.Scan(
+			&i.SecretCount,
+			&i.SealedSize,
+			&i.ID,
+			&i.Name,
+			&i.SealedValue,
+			&i.RepoSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const replaceSecret = `-- name: ReplaceSecret :one
 UPDATE secrets SET name = $1, sealed_value = coalesce($2::bytea, sealed_value), updated_by = $3::uuid, updated_at = now()
 WHERE id = $4

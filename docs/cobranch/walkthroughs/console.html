@@ -47,7 +47,7 @@
   <div class="tw"><table>
     <tr><th>Path</th><th>Module</th><th>Examples</th></tr>
     <tr><td class="p">/sign-in · /new · /join · /invitations</td><td><code>pages/sign-in.js</code>, <code>pages/welcome.js</code></td><td>Reserved words no organization may take</td></tr>
-    <tr><td class="p">/me · /help</td><td><code>pages/settings.js</code>, <code>pages/help.js</code></td><td>Modules of <code>pages/</code> with a default export draw inside the shell</td></tr>
+    <tr><td class="p">/settings · /help · /connect</td><td><code>pages/settings.js</code>, <code>pages/help.js</code>, <code>pages/connect.js</code></td><td>Modules of <code>pages/</code> with a default export draw inside the shell</td></tr>
     <tr><td class="p">/&lt;org&gt;[/&lt;page&gt;]</td><td><code>pages/org/&lt;page&gt;.js</code>, <code>index.js</code> for the root</td><td>issues, agents, tasks, artifacts, activity, repos, members, roles, secrets, api-keys, settings</td></tr>
     <tr><td class="p">/&lt;org&gt;/&lt;repo&gt;[/&lt;page&gt;/…]</td><td><code>pages/repo/&lt;page&gt;.js</code></td><td>branches, commits, commit, tree, blob, changes, runs, environments, issues, artifacts, access, secrets, settings</td></tr>
     <tr><td class="p">…/settings/&lt;tab&gt;</td><td><code>pages/org/settings/*.js</code>, <code>pages/repo/settings/*.js</code></td><td>A page whose views are tabs: each tab a module in the page's directory (<code>lib/tabs.js</code>)</td></tr>
