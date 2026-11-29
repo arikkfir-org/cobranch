@@ -44,7 +44,7 @@ func (f *mirrorFixture) mirror(url string) mirrors.Mirror {
 // add creates a mirror of website's on url, its principal granted its secret or not.
 func (f *mirrorFixture) add(t *testing.T, url string, granted bool) mirrors.Mirror {
 	t.Helper()
-	m, err := f.store.Create(context.Background(), f.olivia, f.mirror(url), granted)
+	m, err := f.store.Create(context.Background(), f.olivia, f.mirror(url), granted, mirrors.MaxPerRepository)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestMirrorStoreCreate(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if _, err := f.store.Create(ctx, f.olivia, tt.mirror, false); !errors.Is(err, tt.want) {
+			if _, err := f.store.Create(ctx, f.olivia, tt.mirror, false, mirrors.MaxPerRepository); !errors.Is(err, tt.want) {
 				t.Errorf("Create() = %v, want %v", err, tt.want)
 			}
 		})
@@ -123,7 +123,7 @@ func TestMirrorStoreCreate(t *testing.T) {
 	for i := len(list); i < mirrors.MaxPerRepository; i++ {
 		f.add(t, fmt.Sprintf("https://git.example.com/acme/copy-%d.git", i), false)
 	}
-	if _, err := f.store.Create(ctx, f.olivia, f.mirror("https://git.example.com/acme/one-too-many.git"), false); !errors.Is(err, mirrors.ErrTooMany) {
+	if _, err := f.store.Create(ctx, f.olivia, f.mirror("https://git.example.com/acme/one-too-many.git"), false, mirrors.MaxPerRepository); !errors.Is(err, mirrors.ErrTooMany) {
 		t.Errorf("Create() past the limit = %v, want %v", err, mirrors.ErrTooMany)
 	}
 }
@@ -729,5 +729,32 @@ func TestMirrorStoreStandings(t *testing.T) {
 	}
 	if err := f.pool.QueryRow(ctx, "SELECT behind_since IS NOT NULL FROM mirrors WHERE id = $1", inSync.ID).Scan(&behind); err != nil || behind {
 		t.Errorf("a mirror whose sync carried the push is behind: %v, %v", behind, err)
+	}
+}
+
+// TestMirrorStorePolicy checks that the store reads what the installation allows of mirrors from its settings, holds
+// a repository to the limit it is given, and claims no mirror while the installation forbids them.
+func TestMirrorStorePolicy(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	if got, err := f.store.Policy(ctx); err != nil || got.Forbidden || len(got.Hosts) != 0 || got.Limit() != mirrors.MaxPerRepository {
+		t.Fatalf("Policy() of a new installation = %+v, %v, want every host and %d mirrors", got, err, mirrors.MaxPerRepository)
+	}
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	exec(ctx, t, f.pool, "UPDATE installation_settings SET mirrors = 'forbidden', mirror_hosts = '{git.example.com}', mirrors_per_repository = 1")
+	got, err := f.store.Policy(ctx)
+	if err != nil || !got.Forbidden || !slices.Equal(got.Hosts, []string{"git.example.com"}) || got.Limit() != 1 {
+		t.Errorf("Policy() = %+v, %v, want mirrors forbidden, one host and one mirror", got, err)
+	}
+	if _, err := f.store.Create(ctx, f.olivia, f.mirror("https://git.example.com/acme/second.git"), false, got.Limit()); !errors.Is(err, mirrors.ErrTooMany) {
+		t.Errorf("Create() past the policy's limit = %v, want %v", err, mirrors.ErrTooMany)
+	}
+	if _, found, err := f.store.Claim(ctx, time.Minute); found || err != nil {
+		t.Errorf("Claim() while mirrors are forbidden = %v, %v, want none", found, err)
+	}
+	exec(ctx, t, f.pool, "UPDATE installation_settings SET mirrors = 'allowed'")
+	if c, found, err := f.store.Claim(ctx, time.Minute); !found || err != nil || c.ID != m.ID {
+		t.Errorf("Claim() once mirrors are allowed again = %+v, %v, %v, want the mirror", c, found, err)
 	}
 }

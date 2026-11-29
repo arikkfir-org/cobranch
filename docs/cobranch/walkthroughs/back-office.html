@@ -20,7 +20,7 @@
 <section>
   <div class="facts">
     <div class="fact"><b>Runs as</b>Deployment, 1 replica, image <code>cobranch-back-office</code> (Caddy)</div>
-    <div class="fact"><b>Source</b><code>web/back-office/public/index.html</code>: 568 lines, of which 130 are styles and 410 one ES module</div>
+    <div class="fact"><b>Source</b><code>web/back-office/public/index.html</code>: 613 lines, of which 129 are styles and 458 one ES module</div>
     <div class="fact"><b>Server</b><code>web/back-office/Caddyfile</code>: static files, <code>/healthz</code>, <code>config.json</code></div>
     <div class="fact"><b>Calls</b><a href="admin-server.html">admin-server</a> <code>/v1</code>, and the <a href="auth-server.html">auth-server</a> to sign in and out</div>
     <div class="fact"><b>Who gets in</b>A user holding <code>installation.manage</code> or <code>installation.users.manage</code></div>
@@ -43,7 +43,7 @@
     <tr><td class="p">Organizations</td><td><code>showOrganizations</code></td><td><code>GET /orgs</code>, <code>POST /orgs</code>, <code>POST /orgs/{org}/entries</code>, <code>GET</code> and <code>PATCH /orgs/{org}/limits</code></td><td>Search, create one for a user, set its limits, and enter it with a reason, which opens it in the Console</td></tr>
     <tr><td class="p">Users</td><td><code>showUsers</code></td><td><code>GET /users</code></td><td>Search; shows which provider each identity came from</td></tr>
     <tr><td class="p">Providers</td><td><code>showProviders</code></td><td><code>/providers</code>, <code>/providers/{id}</code></td><td>Add, change and remove OpenID Connect providers; those the chart's values set are read-only</td></tr>
-    <tr><td class="p">Settings</td><td><code>showSettings</code></td><td><code>GET</code> and <code>PATCH /settings</code></td><td>Sign-up policy, self-serve organizations, default limits; a locked field says which chart value sets it</td></tr>
+    <tr><td class="p">Settings</td><td><code>showSettings</code></td><td><code>GET</code> and <code>PATCH /settings</code>, <code>DELETE /settings/github-app</code></td><td>Sign-up policy, self-serve organizations, default limits, mirrors (allowed or forbidden, their hosts, how many a repository keeps) and the GitHub App (its ID, slug and client ID, and its private key and client secret, which the page only writes); a locked field says which chart value sets it</td></tr>
   </table></div>
   <p>Shared inside the file: <code>api</code> (fetch with the cookie, problem details to errors, ETag out and <code>If-Match</code> in), <code>h</code> (a DOM builder), <code>go</code> and <code>route</code> (history routing), <code>list</code> (a searched, paged table that follows <code>next</code> links), and <code>showSignIn</code>.</p>
 </section>

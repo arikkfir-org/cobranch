@@ -71,6 +71,15 @@ func TestMirrorsAPIAdd(t *testing.T) {
 				}
 			},
 			body: `{"url":"https://code.example.com/w.git","secretID":"` + mirrorToken.String() + `"}`, wantStatus: 409, wantCode: "mirror.too_many"},
+		{name: "add one while the installation forbids mirrors", viewer: olivia, method: "POST", path: fixed(mirrorsPath),
+			before: func(f *orgFixture) { withMirror(f); f.mirrorStore.Allowed = mirrors.Policy{Forbidden: true} }, body: newMirror,
+			wantStatus: 403, wantCode: "mirror.forbidden"},
+		{name: "add one on a host the installation doesn't allow", viewer: olivia, method: "POST", path: fixed(mirrorsPath),
+			before: func(f *orgFixture) {
+				withMirror(f)
+				f.mirrorStore.Allowed = mirrors.Policy{Hosts: []string{"git.example.com"}}
+			},
+			body: `{"url":"https://code.example.com/w.git","secretID":"` + mirrorToken.String() + `"}`, wantStatus: 400, wantCode: "mirror.host_refused"},
 	})
 }
 

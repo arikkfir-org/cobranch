@@ -273,7 +273,7 @@ async function branchCommits({ path, at }, b) {
   }
   const limit = Math.min(b.ahead, 100);
   const page = await apiPage(path + "/commits?" + new URLSearchParams({ branch: b.name, limit }));
-  card.append(h("ul", { class: "list" }, page.data.commits.map(commitListRow(at))));
+  card.append(h("ul", { class: "list" }, page.data.commits.map(commitListRow(at, b.name))));
   if (b.ahead > limit) card.append(h("div", { class: "card-body" }, h("a", { class: "btn btn-sm", href: at.history(b.name), "data-nav": "" }, "All its history")));
   return card;
 }
@@ -283,7 +283,7 @@ async function recentCommits({ path, at }, b) {
   const page = await apiPage(path + "/commits?" + new URLSearchParams({ branch: b.name, limit: 10 }));
   return h("section", { class: "card" }, h("div", { class: "card-header" }, h("h2", { class: "card-title" }, "Commits"),
     h("a", { class: "card-meta", href: at.history(b.name), "data-nav": "" }, "History")),
-  h("ul", { class: "list" }, page.data.commits.map(commitListRow(at))));
+  h("ul", { class: "list" }, page.data.commits.map(commitListRow(at, b.name))));
 }
 
 // noLiveBranch is what a name no live branch has shows: the page of the branch archived last under it, which it opens

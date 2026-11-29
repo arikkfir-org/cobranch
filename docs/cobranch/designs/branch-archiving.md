@@ -163,7 +163,7 @@ archive:
 - **In `/cobranch.yaml` on `main`,** beside `branches`, because it is a rule about the repository's branches that should
   change by review, as merge requirements do. Either key may be `never`.
 - **Defaults:** `merged: 0d`, so a branch is archived as soon as it merges, however it merged, and `inactive: never`.
-  Archiving loses nothing and restoring is one click, so the safe default is the tidy one.
+  Archiving loses nothing and restoring takes one dialog, so the safe default is the tidy one.
 - **Never by policy:** `main`; a branch `/cobranch.yaml` names under `branches`, such as a release branch; a branch an
   agent task hasn't finished working on.
 - **Maintenance runs it,** hourly, asking the Git server for the same push a person's archive is, recorded for nobody
@@ -196,7 +196,18 @@ archive:
 - **Under its own name, or another** when a live branch has taken the name: the Console asks for one, and the API
   answers 409 `branch.name_taken` until given one.
 - **Takes `repo.push`,** and `repo.bypass` for a name `/cobranch.yaml` protects, as creating that branch by a push does.
+  Without it, the push that restores is refused as that push would be: 409 `branch.refused`.
 - **A merged branch may be restored too;** it comes back Merged, or Empty, as a branch that was never archived would be.
+- **Recorded as a push over the API** (`POST …/archived-branches/{id}/restore`, GraphQL `restoreBranch`), which names the
+  branch it brings back. Event `branch.restored` names the branch's ID, the name it lives under, its head and the name it
+  was archived under; the push's activity says which archived branch it restored (`restoredBranchID`). A branch already
+  restored is archived no longer, so its ID answers 404 `branch.not_found`.
+- **A restoring another push overtakes is made again** over the repository as it then stands: a name that push took
+  answers 409 `branch.name_taken`, and a branch it restored, or archived again at another head, is refused (409
+  `branch.refused`), as is a restoring that other pushes keep overtaking.
+- **Its past runs and deliveries are found by name and time,** as an archived branch's are: those on its name since it
+  was created and before another branch took the name. Restored under another name, or after a namesake held its name,
+  it lists them incompletely until runs and environments name their branch by ID.
 
 ## In the Console
 
@@ -204,29 +215,37 @@ archive:
 
 ![In the Console: one switch on the Branches tab, and an archived branch’s page that reads like a live one](branch-archiving/console.svg)
 
-Screens are drawn in Figma first: the switch, the archived row, the banner and the archive icon are new there.
+Screens are drawn in Figma first: the switch, the archived row, the banner, the archive and restore icons and the
+Restore dialog are new there.
 
 - **The switch is a segmented control on the Branches tab,** Active and Archived, each with its count, kept in the URL
   (`?state=archived`). A switch, not another tab: the repository's tabs name kinds of things, and these are the same
   kind in another state. The Archived count is the list's `archivedCount`, which the tab follows.
 - **The archived list** is paged, newest archived first, Older branches adding the next page. A row shows the name,
   who archived it and when, who merged it or that it never merged, Merged or Not merged, and its archiver's avatar;
-  it ends in Restore for those who may, once restoring ships (slice 3). Its linked issue shows on its page, as a live
+  it ends in Restore for those who may push. Its linked issue shows on its page, as a live
   branch's does.
 - **Filters,** all kept in the URL beside the state: a part of the name, All, Merged or Not merged, the person who
   pushed, merged or archived (Anyone, Me, or one of the organization's members and agents), the linked issue's number,
   and the days it was archived between. A filter that keeps nothing says so, with Clear filters.
 - **The archived branch's page** is the branch's page with a banner in place of its actions: Archived by whom and when,
   after its merge or without one, the head it was at, and, for one that never merged, that no branch holds its commits
-  any more; Restore joins it with slice 3. The Overview shows its head's annotations and reviews, Files changed its
+  any more; and Restore, for those who may push. The Overview shows its head's annotations and reviews, Files changed its
   changes with its conversation's threads, Jobs the runs it had and Environment the deliveries its environments took,
   all without buttons; the conversation keeps its composer. It replaces the deleted-branch page.
+- **Restore** opens a dialog that says what comes back (the same branch at its head, with its conversation, reviews
+  and issue; its status worked out again, its environments delivered, its jobs run) and asks for the name, its own
+  to start with. A name a live branch holds marks the field as soon as the dialog opens, or once the API answers
+  `branch.name_taken`, and takes another; any other refusal shows above the field. Once restored, the live branch's
+  page opens, and the organization's activity says who restored which branch. A branch someone else restored
+  meanwhile (`branch.not_found`) opens as the live branch it became when it kept its name; otherwise the dialog says
+  it is no longer archived.
 - **Addresses.** `/acme/web/branches/add-sso` shows the live branch, or else opens the latest archived one of that
   name; `/acme/web/archived/<id>` always names one archived branch, and is what lists and agents link.
 - **Live updates.** Both lists follow changes as the Branches tab does today: a branch archived elsewhere leaves Active
   and joins Archived without a reload.
-- **Figma first:** the switch, the archived row, the banner, the archive and restore icons, and the empty and no-match
-  states are added to the design system before any page changes.
+- **Figma first:** the switch, the archived row, the banner, the archive and restore icons, the Restore dialog with a
+  name a live branch holds, and the empty and no-match states are added to the design system before any page changes.
 
 ## Finding archived work
 
@@ -239,8 +258,10 @@ message. Search across branches is its own discussion, later.
 
 - **Browse** the archived list with its filters. Enough when you know roughly what and when.
 - **Trace.** Every commit knows the branch its first push brought it to. A commit's page, a file's blame and a line's
-  history each link "Came in with `sso-retries`", live or archived, so a line of code leads to the discussion and the
-  approvals behind it.
+  history each link it, live or archived, so a line of code leads to the discussion and the approvals behind it: the
+  page says the commit was committed on `sso-retries`, tagged Archived once it is; a blamed run names it under its
+  subject, or shows its icon alone on a run of one line; a history's row names it, unless it is the live branch whose
+  history it is. A live branch shows `git-branch` and links its page, an archived one `archive` and its archived page.
 - **Which branch brought a commit.** The push's transaction records it with the commit: a move of a branch to a commit
   brings it the push's new commits its head reaches. One that several moves of one push reach came with `main`, when
   `main` is one of them, since a branch moved with it no longer changes it, and otherwise with the first branch the
@@ -262,8 +283,12 @@ One new tool, `branches`; the rest is Git and the chat tools an agent already ha
 
 - **One new tool, `branches`,** in every task kind that has a repository: `find` (a name, a commit, an issue, a person,
   live or archived) and `read` (a branch's record: status, merge, issue, people, and its conversation by thread).
+  `find` keeps the branches that match every filter given, live ones first; a person is who wrote a branch's head,
+  merged it or archived it, by ID or a member's name; a commit, by its full SHA, finds the one branch that brought it
+  (`getCommit`'s `branch`). `read` takes a branch's ID, live or archived, or its name, the live branch of it or else
+  the one archived last, and lists the other archived branches of that name.
 - **It calls the front door,** REST with the task token, as the chat tools do: an agent sees the branches its assigner
-  may read, capped as ever ([agents](agents.md)).
+  may read, capped as ever ([agents](agents.md)), and an issue's branches only with `issues.read`.
 - **Git covers the code.** Merged work is in `main`'s history in the agent's checkout; an archived branch that never
   merged is fetched by its head's SHA.
 - **The prompt says when:** before answering why something is as it is, or how a feature evolved, trace the lines to
@@ -316,7 +341,7 @@ No new permission and no change to any role.
 | `GET …/repos/{repo}/archived-branches` | The archived list: filters `name`, `person`, `issue`, `merged`, `since`, `until`; an opaque cursor and `Link: rel="next"`; its ETag and `wait` follow changes. Beside the page, `archivedCount`: how many the repository has, whatever the filters keep, which the Branches tab's switch shows |
 | `GET …/archived-branches/{id}` | One archived branch, with its ETag and, for those who read issues, the `issue` it worked on, which the list leaves out as the live list does; beneath it `/chat…`, read and written as a live branch's, and, read-only, `/diff` and `/diff-counts`, its change as it was when archived, and `/deliveries`, those to every environment it had, its teardowns among them |
 | `GET …/runs?branchID={id}` | A branch's runs by its ID, live or archived: those on its name queued before another branch took it. Its reviews are its head commit's, `GET …/commits/{sha}/reviews` |
-| `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`; 409 `branch.name_taken` |
+| `POST …/archived-branches/{id}/restore` | Restores, optionally under another `name`: 201 with the live branch's `Location`, its ID and name; 409 `branch.name_taken`, or `branch.refused` for a push the restoring breaks a rule of; 404 `branch.not_found` for an ID no archived branch has, one restored already included |
 | `DELETE …/archived-branches/{id}` | Deletes for good: `If-Match`, 204 |
 | `GET …/commits/{sha}` | Gains `branch`, `{id, name, archived}`: the branch that brought the commit, live or archived, read at `branches/{name}` or `archived-branches/{id}`; left out for a commit no branch brought. Every commit the API answers carries it, in history, blame and branches' heads too |
 | `GET …/deleted-branches/{branch}` | Superseded: keeps answering, with `Deprecation` and `Sunset`, and a link to its successor |
@@ -384,7 +409,7 @@ One Linear project, "Archived branches", an issue per slice. Implementation star
 | --- | --- | --- |
 | 1 · Deleting archives | Removing a branch's ref any way records it archived, with who and why; every branch deleted before appears archived with its conversation; the archived list and one archived branch read through REST and GraphQL by ID, with changes, chat, runs and deliveries; `deleted-branches` answers deprecated; archived heads are roots in maintenance | 2: the model and migration; the APIs |
 | 2 · The Console | The Branches tab switches between Active and Archived; rows and the archived page match their Figma screens, light and dark; Delete reads Archive everywhere; both lists follow live | 2: the list and switch; the archived page |
-| 3 · Restoring | An archived branch comes back as the same branch through the API and the Console, under its name or another; its conversation continues and its environments are delivered | 1 |
+| 3 · Restoring | An archived branch comes back as the same branch through the API and the Console, under its name or another; its conversation continues and its environments are delivered | 2: the APIs; the Console |
 | 4 · Automatic archiving | `archive` in `/cobranch.yaml` is parsed with the push; maintenance archives merged and idle branches and skips protected ones and those at work; unfinished runs and tasks are cancelled or waited for as the plan says | 2: the policy and maintenance; runs and tasks |
 | 5 · Tracing | A commit's page, a file's blame and a line's history link the branch that brought the commit, live or archived, through REST, GraphQL and the Console | 1 |
 | 6 · Agents | An agent asked "why" in a chat traces a line to an archived branch, reads its conversation and cites it; the AI reviewer has the tool | 1 |

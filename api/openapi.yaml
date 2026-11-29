@@ -5134,7 +5134,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createMirror
-      summary: Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps at most 5 mirrors, each on a remote of its own.
+      summary: Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5168,6 +5168,50 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/mirror-connection:
+    get:
+      operationId: getMirrorConnection
+      summary: How the repository would mirror to a remote, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, and the answer names GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the caller to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here. Any other remote, or a GitHub one while the installation has no App, is any Git host's. A remote the installation's policy refuses is refused as adding its mirror would be.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - name: url
+          in: query
+          required: true
+          description: The remote, as NewMirror's url takes it.
+          schema:
+            type: string
+        - name: state
+          in: query
+          description: What GitHub sends back beside the code, unchanged, so the caller knows where it was; at most 200 characters.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: How the repository would mirror to the remote.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MirrorConnection"
+        "304":
+          description: The caller holds the answer as it is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -5205,7 +5249,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: changeMirror
-      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5357,7 +5401,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: syncMirror
-      summary: Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state.
+      summary: Makes a mirror due a sync at once, after someone fixed its credential or its remote; takes repo.mirrors.manage. A waiting mirror takes planID, the ID of the plan the caller read and confirms, and then carries that plan out, moving and deleting what it lists on the remote; if the remote changed what the plan would overwrite meanwhile, the mirror waits again, with its new plan. A paused mirror is refused, since resuming it is a change of its state. While the installation forbids mirrors, none syncs (403, mirror.forbidden); one on a host it no longer allows still does.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -6130,6 +6174,52 @@ paths:
         "401":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/archived-branches/{id}/restore:
+    post:
+      operationId: restoreBranch
+      summary: >-
+        Restores the archived branch for the viewer as the same branch, live again, and answers once Cobranch has
+        recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are
+        the ones it had, its status is worked out again against today's main, its environments are delivered and jobs
+        a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has
+        answers 409 branch.name_taken. Takes repo.push; the push passes the name's merge requirements only for a viewer
+        with repo.bypass, and one it breaks a rule of answers 409 branch.refused. An ID no archived branch has, one
+        restored already included, answers 404 branch.not_found. It records the push on the Git server: an
+        installation without one answers 503.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/archivedBranchID"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreInput"
+      responses:
+        "201":
+          description: The branch, live again.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoredBranch"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "503":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -9873,7 +9963,7 @@ components:
         One thing that happened in one of an organization's repositories: who did it, when and what. A push names the
         refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review
         its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or
-        began to fail its mirror, which is also who did it.
+        began to fail its mirror, which is also who did it. A push that restored an archived branch names it.
       required: [id, at, kind, actor, repository]
       properties:
         id:
@@ -9904,6 +9994,10 @@ components:
           description: The branches a merge brought into main, each at the head it brought.
           items:
             $ref: "#/components/schemas/MergedHead"
+        restoredBranchID:
+          type: string
+          format: uuid
+          description: The archived branch a push brought back to life, as the branch its ref names; left out for a push that restored none.
         sha:
           type: string
           description: The commit a review is of, or a delivery delivered; none for a teardown.
@@ -10141,6 +10235,25 @@ components:
           type: string
           format: date-time
           description: When Cobranch recorded the push.
+    RestoreInput:
+      type: object
+      description: How to restore an archived branch.
+      properties:
+        name:
+          type: string
+          description: The name it lives under; left out, the name it was archived with.
+    RestoredBranch:
+      type: object
+      description: An archived branch brought back to life.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The branch's ID, which it had while archived and before.
+        name:
+          type: string
+          description: The name it lives under.
     ArchivedBranch:
       type: object
       description: >-
@@ -11834,18 +11947,19 @@ components:
           description: The mirror's own principal, which holds Secret reader on its secret and nothing else.
         host:
           type: string
-          enum: [git]
-          description: The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect.
+          enum: [git, github]
+          x-enum-varnames: [MirrorHostGit, MirrorHostGitHub]
+          description: The kind of Git host the remote is on; git is any, reached with Git alone, which Cobranch can neither configure nor inspect, and github a repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub.
         url:
           type: string
           description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment.
         username:
           type: string
-          description: Who the mirror signs in to the remote as.
+          description: Who the mirror signs in to the remote as; a GitHub mirror signs in as x-access-token, with a token of the App's installation.
         secretID:
           type: string
           format: uuid
-          description: The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted.
+          description: The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one; absent once that secret is deleted, and on a GitHub mirror, which pushes as the installation's GitHub App.
         sshHostKey:
           type: string
           description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host.
@@ -12009,9 +12123,17 @@ components:
             $ref: "#/components/schemas/Mirror"
     NewMirror:
       type: object
-      description: What makes a mirror.
-      required: [url, secretID]
+      description: What makes a mirror. A mirror on any Git host names its secret; a GitHub one names the code GitHub sent its adder back with instead, and no secret, username, host key or certificate.
+      required: [url]
       properties:
+        host:
+          type: string
+          enum: [git, github]
+          x-enum-varnames: [NewMirrorHostGit, NewMirrorHostGitHub]
+          description: The kind of Git host the remote is on, git by default; github takes a repository on github.com that the installation's GitHub App is installed on, as getMirrorConnection says.
+        githubCode:
+          type: string
+          description: A GitHub mirror's code, which GitHub sent the caller back with from the page getMirrorConnection names, as its word that the account the caller signed in to GitHub with administers the repository; good once, for ten minutes.
         url:
           type: string
           description: The remote, an https:// or ssh:// URL of at most 2000 characters without credentials, a query or a fragment; Git's short SSH form, user@host:path, is taken too and kept as an ssh:// URL.
@@ -12021,7 +12143,7 @@ components:
         secretID:
           type: string
           format: uuid
-          description: "The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's."
+          description: "The secret that holds the mirror's token, for an HTTPS remote, or its private key, for an SSH one: one of the organization's own or of the repository's. A mirror on any Git host needs one."
         sshHostKey:
           type: string
           description: The public key an SSH remote must present, its type and its key as ssh-keyscan prints them without the host; an SSH remote needs it, and an HTTPS remote has none.
@@ -12031,11 +12153,30 @@ components:
         visibility:
           type: string
           enum: [private, public]
-          description: Who reads the remote; private by default. A public one publishes the repository.
+          description: Who reads the remote; private by default, but a GitHub mirror's is public when GitHub has its repository public, which refuses private. A public one publishes the repository.
         onDrift:
           type: string
           enum: [repair, pause]
           description: What the mirror does with what someone else wrote to its remote, force it back or stop syncing until someone looks; repair by default.
+    MirrorConnection:
+      type: object
+      description: How the repository would mirror to a remote.
+      required: [host, installed]
+      properties:
+        host:
+          type: string
+          enum: [git, github]
+          x-enum-varnames: [MirrorConnectionHostGit, MirrorConnectionHostGitHub]
+          description: The kind of Git host the remote's mirror would be on.
+        repository:
+          type: string
+          description: A GitHub remote's repository, owner/name; absent on any other host.
+        installed:
+          type: boolean
+          description: Whether the installation's GitHub App is installed on the repository already, so that GitHub needs only to authorize it; false on any other host.
+        connectURL:
+          type: string
+          description: GitHub's page that installs the App on the repository, or authorizes it when it is installed, and sends the caller back with the code the mirror is added with; absent on any other host.
     MirrorPatch:
       type: object
       description: What changes a mirror; it keeps what the body leaves out. An empty sshHostKey or caCertificate takes it away.
@@ -12098,6 +12239,7 @@ components:
           items:
             type: string
             enum: [git]
+            x-enum-varnames: [PublicationCheckSourcesGit]
         refs:
           type: object
           description: The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.

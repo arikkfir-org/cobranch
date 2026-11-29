@@ -81,19 +81,20 @@ type ComplexityRoot struct {
 	}
 
 	Activity struct {
-		Actor       func(childComplexity int) int
-		At          func(childComplexity int) int
-		Branch      func(childComplexity int) int
-		Commits     func(childComplexity int) int
-		Delivery    func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Kind        func(childComplexity int) int
-		MergedHeads func(childComplexity int) int
-		Mirror      func(childComplexity int) int
-		Refs        func(childComplexity int) int
-		Repository  func(childComplexity int) int
-		ReviewState func(childComplexity int) int
-		Sha         func(childComplexity int) int
+		Actor            func(childComplexity int) int
+		At               func(childComplexity int) int
+		Branch           func(childComplexity int) int
+		Commits          func(childComplexity int) int
+		Delivery         func(childComplexity int) int
+		ID               func(childComplexity int) int
+		Kind             func(childComplexity int) int
+		MergedHeads      func(childComplexity int) int
+		Mirror           func(childComplexity int) int
+		Refs             func(childComplexity int) int
+		Repository       func(childComplexity int) int
+		RestoredBranchID func(childComplexity int) int
+		ReviewState      func(childComplexity int) int
+		Sha              func(childComplexity int) int
 	}
 
 	ActivityDelivery struct {
@@ -780,6 +781,13 @@ type ComplexityRoot struct {
 		Visibility        func(childComplexity int) int
 	}
 
+	MirrorConnection struct {
+		ConnectURL func(childComplexity int) int
+		Host       func(childComplexity int) int
+		Installed  func(childComplexity int) int
+		Repository func(childComplexity int) int
+	}
+
 	MirrorDrift struct {
 		ExpectedSha func(childComplexity int) int
 		FoundSha    func(childComplexity int) int
@@ -916,6 +924,7 @@ type ComplexityRoot struct {
 		ResolveChatThread         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, resolved bool, expectedVersion *int) int
 		ResolveConversationThread func(childComplexity int, scope ConversationScope, threadID string, resolved bool, expectedVersion *int) int
 		ResolveIssueChatThread    func(childComplexity int, organizationID string, number int, threadID string, resolved bool, expectedVersion *int) int
+		RestoreBranch             func(childComplexity int, repositoryID string, id string, name *string) int
 		ResumeEnvironment         func(childComplexity int, repositoryID string, environmentID string) int
 		RevokeAPIKeyRole          func(childComplexity int, organizationID string, id string, roleID string) int
 		RevokeAPIKeySecret        func(childComplexity int, organizationID string, id string, secretID string) int
@@ -1170,6 +1179,7 @@ type ComplexityRoot struct {
 		ID                       func(childComplexity int) int
 		JobPrincipals            func(childComplexity int) int
 		Mirror                   func(childComplexity int, id string) int
+		MirrorConnection         func(childComplexity int, url string, state *string) int
 		Mirrors                  func(childComplexity int) int
 		Name                     func(childComplexity int) int
 		ObjectFormat             func(childComplexity int) int
@@ -1539,6 +1549,7 @@ type MutationResolver interface {
 	DeleteAnnotation(ctx context.Context, repositoryID string, sha string, name string, expectedVersion *int) (bool, error)
 	MergeBranch(ctx context.Context, repositoryID string, branch string, input *MergeInput) (*MergeResult, error)
 	ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (string, error)
+	RestoreBranch(ctx context.Context, repositoryID string, id string, name *string) (string, error)
 	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string) (bool, error)
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
 	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
@@ -1677,6 +1688,7 @@ type RepositoryResolver interface {
 	Run(ctx context.Context, obj *Repository, number int) (*Run, error)
 	Mirrors(ctx context.Context, obj *Repository) ([]*Mirror, error)
 	Mirror(ctx context.Context, obj *Repository, id string) (*Mirror, error)
+	MirrorConnection(ctx context.Context, obj *Repository, url string, state *string) (*MirrorConnection, error)
 	Secrets(ctx context.Context, obj *Repository) ([]*Secret, error)
 	JobPrincipals(ctx context.Context, obj *Repository) ([]*Grantee, error)
 }
@@ -1905,6 +1917,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Activity.Repository(childComplexity), true
+	case "Activity.restoredBranchID":
+		if e.ComplexityRoot.Activity.RestoredBranchID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Activity.RestoredBranchID(childComplexity), true
 	case "Activity.reviewState":
 		if e.ComplexityRoot.Activity.ReviewState == nil {
 			break
@@ -4857,6 +4875,31 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Mirror.Visibility(childComplexity), true
 
+	case "MirrorConnection.connectURL":
+		if e.ComplexityRoot.MirrorConnection.ConnectURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorConnection.ConnectURL(childComplexity), true
+	case "MirrorConnection.host":
+		if e.ComplexityRoot.MirrorConnection.Host == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorConnection.Host(childComplexity), true
+	case "MirrorConnection.installed":
+		if e.ComplexityRoot.MirrorConnection.Installed == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorConnection.Installed(childComplexity), true
+	case "MirrorConnection.repository":
+		if e.ComplexityRoot.MirrorConnection.Repository == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MirrorConnection.Repository(childComplexity), true
+
 	case "MirrorDrift.expectedSHA":
 		if e.ComplexityRoot.MirrorDrift.ExpectedSha == nil {
 			break
@@ -5856,6 +5899,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ResolveIssueChatThread(childComplexity, args["organizationID"].(string), args["number"].(int), args["threadID"].(string), args["resolved"].(bool), args["expectedVersion"].(*int)), true
+	case "Mutation.restoreBranch":
+		if e.ComplexityRoot.Mutation.RestoreBranch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_restoreBranch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RestoreBranch(childComplexity, args["repositoryID"].(string), args["id"].(string), args["name"].(*string)), true
 	case "Mutation.resumeEnvironment":
 		if e.ComplexityRoot.Mutation.ResumeEnvironment == nil {
 			break
@@ -7393,6 +7447,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.Mirror(childComplexity, args["id"].(string)), true
+	case "Repository.mirrorConnection":
+		if e.ComplexityRoot.Repository.MirrorConnection == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_mirrorConnection_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.MirrorConnection(childComplexity, args["url"].(string), args["state"].(*string)), true
 	case "Repository.mirrors":
 		if e.ComplexityRoot.Repository.Mirrors == nil {
 			break
@@ -9947,6 +10012,8 @@ extend type Mutation {
   mergeBranch(repositoryID: ID!, branch: String!, input: MergeInput): MergeResult!
   "Archives one of the repository's branches for the viewer, and answers its ID once Cobranch has recorded a push that removes its ref, as git push --delete does: the branch leaves branches and Git, and its record stays as an archived branch, with its commits, their annotations, its merge, its chat and its runs; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. With expectedHead, a branch that moved from it, or that moved while Cobranch recorded the push, is refused (CONFLICT, branch.moved); without it, the branch is archived wherever it is, at its new head when it moves meanwhile, and refused so only once it kept moving. main is never archived (CONFLICT, branch.default), and a push the archiving breaks a rule of is refused (CONFLICT, branch.refused). It records the push on the Git server: an installation without one answers UNAVAILABLE."
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String): ID!
+  "Restores one of the repository's archived branches for the viewer as the same branch, live again, and answers the name it lives under once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has is refused (CONFLICT, branch.name_taken). Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of is refused (CONFLICT, branch.refused). An ID no archived branch has, one restored already included, is refused (NOT_FOUND, branch.not_found). It records the push on the Git server: an installation without one answers UNAVAILABLE."
+  restoreBranch(repositoryID: ID!, id: ID!, name: String): String!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
@@ -10408,6 +10475,8 @@ type Activity {
   commits: Int
   "The branches a merge brought into main, each at the head it brought."
   mergedHeads: [MergedHead!]
+  "The archived branch a push brought back to life, as the branch its ref names; null for a push that restored none."
+  restoredBranchID: ID
   "The commit a review is of, or a delivery delivered; none for a teardown."
   sha: String
   reviewState: ReviewState
@@ -11245,16 +11314,18 @@ extend type Repository {
   mirrors: [Mirror!]!
   "One of the repository's mirrors, or null when it has none by this ID; takes repo.read."
   mirror(id: ID!): Mirror
+  "How the repository would mirror to url, before someone adds the mirror; takes repo.mirrors.manage. A remote on github.com, while the installation has a GitHub App, is a GitHub mirror's, with GitHub's page that installs the App on its repository, or only authorizes it when it is installed already; GitHub then sends the viewer to the App's callback URL with code, which adds the mirror as githubCode, and state, the state given here, at most 200 characters (BAD_USER_INPUT, mirror.state_too_long). A remote the installation's policy refuses is refused as adding its mirror would be."
+  mirrorConnection(url: String!, state: String): MirrorConnection!
 }
 
 extend type Mutation {
-  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than a repository keeps (CONFLICT, mirror.too_many)."
+  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than the installation lets a repository keep (CONFLICT, mirror.too_many). While the installation forbids mirrors, none is added (FORBIDDEN, mirror.forbidden), and a remote on a host it doesn't allow is refused (BAD_USER_INPUT, mirror.host_refused). A GitHub mirror is refused without GitHub's word, its code, that the viewer administers the repository (FORBIDDEN, mirror.github_unauthorized or mirror.github_not_admin), on a repository the App isn't installed on (BAD_USER_INPUT, mirror.github_not_installed), through an installation of the App another organization mirrors through (CONFLICT, mirror.github_installation_taken), on a repository another mirror is on (CONFLICT, mirror.github_repository_taken), and while the installation has no App (BAD_USER_INPUT, mirror.github_unavailable)."
   createMirror(organizationID: ID!, repositoryID: ID!, input: NewMirror!): Mirror!
-  "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
+  "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. While the installation forbids mirrors, none is resumed or aimed anew (FORBIDDEN, mirror.forbidden), and none is aimed at a host it doesn't allow (BAD_USER_INPUT, mirror.host_refused); one already on such a host is resumed. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
   updateMirror(organizationID: ID!, repositoryID: ID!, id: ID!, input: MirrorChange!, expectedVersion: Int): Mirror!
   "Deletes a mirror, its principal and the grants it holds, and answers true; takes repo.mirrors.manage on its repository. The remote keeps what it holds. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
   deleteMirror(organizationID: ID!, repositoryID: ID!, id: ID!, expectedVersion: Int): Boolean!
-  "Makes a mirror due a sync at once; takes repo.mirrors.manage on its repository. A waiting mirror takes planID, the ID of the plan the viewer read and confirms, and then carries it out, moving and deleting what it lists on the remote; one whose plan changed meanwhile is refused (CONFLICT, mirror.plan_changed), one named no plan too (CONFLICT, mirror.plan_unconfirmed), and a paused one too (CONFLICT, mirror.paused)."
+  "Makes a mirror due a sync at once; takes repo.mirrors.manage on its repository. A waiting mirror takes planID, the ID of the plan the viewer read and confirms, and then carries it out, moving and deleting what it lists on the remote; one whose plan changed meanwhile is refused (CONFLICT, mirror.plan_changed), one named no plan too (CONFLICT, mirror.plan_unconfirmed), and a paused one too (CONFLICT, mirror.paused). While the installation forbids mirrors, none syncs (FORBIDDEN, mirror.forbidden); one on a host it no longer allows still does."
   syncMirror(organizationID: ID!, repositoryID: ID!, id: ID!, planID: ID): Mirror!
 }
 
@@ -11262,6 +11333,20 @@ extend type Mutation {
 enum MirrorHost {
   "Any Git remote, which Cobranch pushes to and can't protect."
   GIT
+  "A repository on github.com, reached as the installation's GitHub App, which leaves its pull requests' refs to GitHub."
+  GITHUB
+}
+
+"How a repository would mirror to a remote."
+type MirrorConnection {
+  "The kind of host the remote's mirror would be on."
+  host: MirrorHost!
+  "A GitHub remote's repository, owner/name; null on any other host."
+  repository: String
+  "Whether the installation's GitHub App is installed on the repository already, so that GitHub needs only to authorize it; false on any other host."
+  installed: Boolean!
+  "GitHub's page that installs the App on the repository, or authorizes it once installed, and sends the viewer back with the code the mirror is added with; null on any other host."
+  connectURL: String
 }
 
 "Who reads a mirror's remote."
@@ -11407,9 +11492,9 @@ type Mirror {
   "The remote, over HTTPS or SSH, without credentials."
   url: String!
   host: MirrorHost!
-  "Who it signs in to the remote as."
+  "Who it signs in to the remote as; x-access-token for a GitHub mirror, which pushes with a token of the App's installation."
   username: String!
-  "The secret that holds its token or private key; null once that secret is deleted."
+  "The secret that holds its token or private key; null once that secret is deleted, and for a GitHub mirror."
   secretID: ID
   "Whether its principal may read its secret; until it may, the mirror doesn't sync."
   credentialGranted: Boolean!
@@ -11440,19 +11525,23 @@ type Mirror {
   updatedAt: Time!
 }
 
-"What makes a mirror."
+"What makes a mirror. A mirror on any Git host names its secret; a GitHub one names the code GitHub sent its adder back with instead, and no secret, username, host key or certificate."
 input NewMirror {
+  "GIT when left out; GITHUB takes a repository on github.com that the installation's GitHub App is installed on, as mirrorConnection says."
+  host: MirrorHost
+  "A GitHub mirror's code, which GitHub sent the viewer back with from the page mirrorConnection names, as its word that the account the viewer signed in to GitHub with administers the repository; good once, for ten minutes."
+  githubCode: String
   "The remote: https://host/path, ssh://host/path or user@host:path, without a password."
   url: String!
   "Who it signs in as; git when left out, or the user the remote names."
   username: String
-  "One of the organization's own secrets or the repository's, holding the token or the private key."
-  secretID: ID!
+  "One of the organization's own secrets or the repository's, holding the token or the private key; a mirror on any Git host needs one."
+  secretID: ID
   "The public key an SSH remote must present; an SSH remote needs one."
   sshHostKey: String
   "PEM certificates to check an HTTPS remote's own against, besides the system's."
   caCertificate: String
-  "PRIVATE when left out."
+  "PRIVATE when left out, but a GitHub mirror's is PUBLIC when GitHub has its repository public, which refuses PRIVATE."
   visibility: MirrorVisibility
   "REPAIR when left out."
   onDrift: MirrorOnDrift
@@ -12207,6 +12296,8 @@ func (ec *executionContext) childFields_Activity(ctx context.Context, field grap
 		return ec.fieldContext_Activity_commits(ctx, field)
 	case "mergedHeads":
 		return ec.fieldContext_Activity_mergedHeads(ctx, field)
+	case "restoredBranchID":
+		return ec.fieldContext_Activity_restoredBranchID(ctx, field)
 	case "sha":
 		return ec.fieldContext_Activity_sha(ctx, field)
 	case "reviewState":
@@ -13589,6 +13680,20 @@ func (ec *executionContext) childFields_Mirror(ctx context.Context, field graphq
 	return nil, fmt.Errorf("no field named %q was found under type Mirror", field.Name)
 }
 
+func (ec *executionContext) childFields_MirrorConnection(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "host":
+		return ec.fieldContext_MirrorConnection_host(ctx, field)
+	case "repository":
+		return ec.fieldContext_MirrorConnection_repository(ctx, field)
+	case "installed":
+		return ec.fieldContext_MirrorConnection_installed(ctx, field)
+	case "connectURL":
+		return ec.fieldContext_MirrorConnection_connectURL(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MirrorConnection", field.Name)
+}
+
 func (ec *executionContext) childFields_MirrorDrift(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "ref":
@@ -14169,6 +14274,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_mirrors(ctx, field)
 	case "mirror":
 		return ec.fieldContext_Repository_mirror(ctx, field)
+	case "mirrorConnection":
+		return ec.fieldContext_Repository_mirrorConnection(ctx, field)
 	case "secrets":
 		return ec.fieldContext_Repository_secrets(ctx, field)
 	case "jobPrincipals":
@@ -16851,6 +16958,36 @@ func (ec *executionContext) field_Mutation_resolveIssueChatThread_args(ctx conte
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_restoreBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "name",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["name"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_resumeEnvironment_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -18847,6 +18984,28 @@ func (ec *executionContext) field_Repository_history_args(ctx context.Context, r
 	return args, nil
 }
 
+func (ec *executionContext) field_Repository_mirrorConnection_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "url",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["url"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "state",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["state"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Repository_mirror_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -19867,6 +20026,29 @@ func (ec *executionContext) fieldContext_Activity_mergedHeads(_ context.Context,
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Activity_restoredBranchID(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Activity_restoredBranchID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RestoredBranchID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Activity_restoredBranchID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Activity", field, false, false, "ID")
 }
 
 func (ec *executionContext) _Activity_sha(ctx context.Context, field graphql.CollectedField, obj *Activity) (ret graphql.Marshaler) {
@@ -31747,6 +31929,98 @@ func (ec *executionContext) fieldContext_Mirror_updatedAt(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Time")
 }
 
+func (ec *executionContext) _MirrorConnection_host(ctx context.Context, field graphql.CollectedField, obj *MirrorConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorConnection_host(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Host, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v MirrorHost) graphql.Marshaler {
+			return ec.marshalNMirrorHost2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorConnection_host(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorConnection", field, false, false, "MirrorHost")
+}
+
+func (ec *executionContext) _MirrorConnection_repository(ctx context.Context, field graphql.CollectedField, obj *MirrorConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorConnection_repository(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Repository, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorConnection_repository(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorConnection", field, false, false, "String")
+}
+
+func (ec *executionContext) _MirrorConnection_installed(ctx context.Context, field graphql.CollectedField, obj *MirrorConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorConnection_installed(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Installed, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorConnection_installed(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorConnection", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MirrorConnection_connectURL(ctx context.Context, field graphql.CollectedField, obj *MirrorConnection) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MirrorConnection_connectURL(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ConnectURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_MirrorConnection_connectURL(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MirrorConnection", field, false, false, "String")
+}
+
 func (ec *executionContext) _MirrorDrift_ref(ctx context.Context, field graphql.CollectedField, obj *MirrorDrift) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -34701,6 +34975,50 @@ func (ec *executionContext) fieldContext_Mutation_archiveBranch(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_archiveBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_restoreBranch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_restoreBranch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RestoreBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["id"].(string), fc.Args["name"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_restoreBranch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type String does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_restoreBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -42596,6 +42914,50 @@ func (ec *executionContext) fieldContext_Repository_mirror(ctx context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Repository_mirrorConnection(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_mirrorConnection(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().MirrorConnection(ctx, obj, fc.Args["url"].(string), fc.Args["state"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *MirrorConnection) graphql.Marshaler {
+			return ec.marshalNMirrorConnection2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorConnection(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_mirrorConnection(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MirrorConnection(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_mirrorConnection_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Repository_secrets(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -49708,13 +50070,27 @@ func (ec *executionContext) unmarshalInputNewMirror(ctx context.Context, obj any
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"url", "username", "secretID", "sshHostKey", "caCertificate", "visibility", "onDrift"}
+	fieldsInOrder := [...]string{"host", "githubCode", "url", "username", "secretID", "sshHostKey", "caCertificate", "visibility", "onDrift"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "host":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("host"))
+			data, err := ec.unmarshalOMirrorHost2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Host = data
+		case "githubCode":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("githubCode"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.GithubCode = data
 		case "url":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("url"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -49731,7 +50107,7 @@ func (ec *executionContext) unmarshalInputNewMirror(ctx context.Context, obj any
 			it.Username = data
 		case "secretID":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("secretID"))
-			data, err := ec.unmarshalNID2string(ctx, v)
+			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}
@@ -50904,6 +51280,11 @@ func (ec *executionContext) _Activity(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "mergedHeads":
 			out.Values[i] = ec._Activity_mergedHeads(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "restoredBranchID":
+			out.Values[i] = ec._Activity_restoredBranchID(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
@@ -55293,6 +55674,54 @@ func (ec *executionContext) _Mirror(ctx context.Context, sel ast.SelectionSet, o
 	return out
 }
 
+var mirrorConnectionImplementors = []string{"MirrorConnection"}
+
+func (ec *executionContext) _MirrorConnection(ctx context.Context, sel ast.SelectionSet, obj *MirrorConnection) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, mirrorConnectionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MirrorConnection")
+		case "host":
+			out.Values[i] = ec._MirrorConnection_host(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "repository":
+			out.Values[i] = ec._MirrorConnection_repository(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "installed":
+			out.Values[i] = ec._MirrorConnection_installed(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "connectURL":
+			out.Values[i] = ec._MirrorConnection_connectURL(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mirrorDriftImplementors = []string{"MirrorDrift"}
 
 func (ec *executionContext) _MirrorDrift(ctx context.Context, sel ast.SelectionSet, obj *MirrorDrift) graphql.Marshaler {
@@ -56056,6 +56485,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "archiveBranch":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_archiveBranch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "restoreBranch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_restoreBranch(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -58011,6 +58447,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_mirror(ctx, field, obj)
+				})
+		case "mirrorConnection":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_mirrorConnection(ctx, field, obj)
 				})
 		case "secrets":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -61634,6 +62076,14 @@ func (ec *executionContext) unmarshalNMirrorChange2cobranchᚗdevᚋinternalᚋa
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) marshalNMirrorConnection2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorConnection(ctx context.Context, sel ast.SelectionSet, v *MirrorConnection) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "MirrorConnection!")
+		return graphql.Null
+	}
+	return ec._MirrorConnection(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNMirrorDrift2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorDriftᚄ(ctx context.Context, sel ast.SelectionSet, v []*MirrorDrift) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -63711,6 +64161,22 @@ func (ec *executionContext) marshalOMirror2ᚖcobranchᚗdevᚋinternalᚋadapte
 		return graphql.Null
 	}
 	return ec._Mirror(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOMirrorHost2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx context.Context, v any) (*MirrorHost, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(MirrorHost)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOMirrorHost2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorHost(ctx context.Context, sel ast.SelectionSet, v *MirrorHost) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOMirrorOnDrift2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMirrorOnDrift(ctx context.Context, v any) (*MirrorOnDrift, error) {

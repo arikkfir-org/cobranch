@@ -175,13 +175,14 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	codeService.WithNotifier(changeHub)
 	agentStore := postgres.NewAgentStore(pool)
 	agentService := agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changeHub)
+	mirrorStore := postgres.NewMirrorStore(pool)
 	return services{sessions: authService, organizations: orgs.NewService(orgStore, authorizer).WithLimits(quotas).WithNotifier(orgHub).WithChanges(changeHub),
 		repositories: repos.NewService(postgres.NewRepoStore(pool), authorizer).WithLimits(quotas).WithNotifier(changeHub), code: codeService,
 		issues:      issues.NewService(postgres.NewIssueStore(pool), renderer, authorizer).WithAgents(agentService, agentStore).WithNotifier(changeHub),
 		chats:       chats.NewService(postgres.NewChatStore(pool), chatHub, renderer, authorizer).WithAgents(agentService, agentStore),
 		agents:      agentService,
 		secrets:     secrets.NewService(postgres.NewSecretStore(pool), authorizer, box).WithNotifier(changeHub),
-		mirrors:     mirrors.NewService(postgres.NewMirrorStore(pool), authorizer).WithNotifier(changeHub),
+		mirrors:     mirrors.NewService(mirrorStore, authorizer).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
 		publication: publication.NewService(postgres.NewPublicationStore(pool), authorizer).WithNotifier(changeHub),
 		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
 		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub), administration: administration}, closeLogs, nil

@@ -26,7 +26,7 @@ const builtIn = `## Your review
 
 You review branch %[1]s of repository %[2]s at commit %[3]s, as a request to merge into %[4]s: the change from its merge base with %[4]s to that commit. Your workspace holds the repository at that commit.
 
-1. Read the whole change with ` + readDiffName + `, page by page, and whatever else you need to judge it: the files around it in your workspace, and their history.
+1. Read the whole change with ` + readDiffName + `, page by page, and whatever else you need to judge it: the files around it in your workspace, their history, and with branches the branches that brought them and their conversations, which say why they are as they are.
 2. Submit one review of the commit with ` + submitName + `: approved when nothing must change before it merges; changes_requested when something must, saying what and why; neutral when you can't judge it, saying why. Put each finding in a comment on the lines it is about, on the commit's side of the diff (new) or, for lines the change removes, on %[4]s's side (old), and sum the review up in its body. Both are Markdown.
 3. Then call finish, with your verdict as its summary.
 

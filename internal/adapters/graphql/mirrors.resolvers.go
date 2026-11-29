@@ -49,11 +49,11 @@ func (r *mutationResolver) CreateMirror(ctx context.Context, organizationID stri
 	if err != nil {
 		return nil, err
 	}
-	secretID, err := uuid.Parse(input.SecretID)
+	in, err := newMirror(ctx, input)
 	if err != nil {
-		return nil, refuse(ctx, badUserInput, "mirror.secret_invalid", "a mirror's secret is one of the organization's own or of the repository's")
+		return nil, err
 	}
-	createdMirror, err := r.Mirrors.Create(ctx, target.viewer, target.orgID, target.repoID, newMirror(input, secretID))
+	createdMirror, err := r.Mirrors.Create(ctx, target.viewer, target.orgID, target.repoID, in)
 	if err != nil {
 		return nil, mirrorFail(ctx, err, "repository", "adding the mirror")
 	}
@@ -145,6 +145,19 @@ func (r *repositoryResolver) Mirror(ctx context.Context, obj *Repository, id str
 		return nil, mirrorFail(ctx, err, "repository", "reading the mirror")
 	}
 	return mirror(got), nil
+}
+
+// MirrorConnection is the resolver for the mirrorConnection field.
+func (r *repositoryResolver) MirrorConnection(ctx context.Context, obj *Repository, url string, state *string) (*MirrorConnection, error) {
+	target, err := mirrorsOf(ctx, obj.OrganizationID, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	c, err := r.Resolver.Mirrors.Connect(ctx, target.viewer, target.orgID, target.repoID, url, orEmpty(state))
+	if err != nil {
+		return nil, mirrorFail(ctx, err, "repository", "connecting the mirror")
+	}
+	return mirrorConnection(c), nil
 }
 
 // Mirror returns MirrorResolver implementation.

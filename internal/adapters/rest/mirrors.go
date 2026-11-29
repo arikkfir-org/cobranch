@@ -21,6 +21,7 @@ type Mirrors interface {
 	FollowList(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID) (<-chan []mirrors.Mirror, error)
 	Get(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.Mirror, error)
 	Create(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, in mirrors.Input) (mirrors.Mirror, error)
+	Connect(ctx context.Context, v mirrors.Viewer, orgID, repoID uuid.UUID, rawURL, state string) (mirrors.Connection, error)
 	Change(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64, p mirrors.Patch) (mirrors.Mirror, error)
 	Delete(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID, version int64) error
 	Plan(ctx context.Context, v mirrors.Viewer, orgID, repoID, id uuid.UUID) (mirrors.AwaitedPlan, error)
@@ -80,9 +81,40 @@ func mirrorFail(err error, kind string) error {
 	case errors.Is(err, mirrors.ErrPlanChanged):
 		return refuse(http.StatusConflict, "mirror.plan_changed", "The mirror's plan changed since you read it: read it again.")
 	case errors.Is(err, mirrors.ErrTooMany):
-		return refuse(http.StatusConflict, "mirror.too_many", "A repository keeps at most "+strconv.Itoa(mirrors.MaxPerRepository)+" mirrors.")
+		return refuse(http.StatusConflict, "mirror.too_many", "The repository keeps as many mirrors as this installation lets it.")
+	case errors.Is(err, mirrors.ErrForbidden):
+		return refuse(http.StatusForbidden, "mirror.forbidden", "This installation forbids mirrors: its administrator allows them in the Back-office.")
+	case errors.Is(err, mirrors.ErrHostRefused):
+		return refuse(http.StatusBadRequest, "mirror.host_refused", "This installation doesn't allow mirrors on this host: its administrator lists the hosts it allows.")
+	}
+	if problem := gitHubFail(err); problem != nil {
+		return problem
 	}
 	return fail(err, kind)
+}
+
+// gitHubFail maps the refusals of a GitHub mirror to problems, and answers nil for any other error.
+func gitHubFail(err error) error {
+	var refused *mirrors.GitHubError
+	switch {
+	case errors.Is(err, mirrors.ErrNoGitHubApp):
+		return refuse(http.StatusBadRequest, "mirror.github_unavailable", "This installation has no GitHub App: add the remote as any Git host's, with a secret.")
+	case errors.Is(err, mirrors.ErrGitHubUnauthorized):
+		return refuse(http.StatusForbidden, "mirror.github_unauthorized", "GitHub hasn't said who you are there, or its code was used or expired: connect the repository through GitHub again.")
+	case errors.Is(err, mirrors.ErrGitHubNotInstalled):
+		return refuse(http.StatusBadRequest, "mirror.github_not_installed", "The installation's GitHub App isn't installed on this repository: install it through GitHub.")
+	case errors.Is(err, mirrors.ErrGitHubNotAdmin):
+		return refuse(http.StatusForbidden, "mirror.github_not_admin", "Your GitHub account doesn't administer this repository: someone who does adds its mirror.")
+	case errors.Is(err, mirrors.ErrGitHubInstallationTaken):
+		return refuse(http.StatusConflict, "mirror.github_installation_taken", "Another organization mirrors through this installation of the GitHub App.")
+	case errors.Is(err, mirrors.ErrGitHubRepositoryTaken):
+		return refuse(http.StatusConflict, "mirror.github_repository_taken", "Another repository mirrors to this GitHub repository.")
+	case errors.Is(err, mirrors.ErrGitHubFixed):
+		return refuse(http.StatusBadRequest, "mirror.github_fixed", "A GitHub mirror's remote and credential are its installation's: delete the mirror and add another.")
+	case errors.As(err, &refused):
+		return refuse(http.StatusBadGateway, "mirror.github_refused", refused.Message)
+	}
+	return nil
 }
 
 // mirrorMatch is the version of a mirror that If-Match names, mirrors.AnyVersion for *, refusing with 428 a change
@@ -141,8 +173,14 @@ func (a api) CreateMirror(ctx context.Context, req CreateMirrorRequestObject) (C
 	if err != nil {
 		return nil, err
 	}
-	in := mirrors.Input{URL: req.Body.Url, Username: orEmpty(req.Body.Username), SecretID: req.Body.SecretID,
+	in := mirrors.Input{URL: req.Body.Url, GitHubCode: orEmpty(req.Body.GithubCode), Username: orEmpty(req.Body.Username),
 		SSHHostKey: orEmpty(req.Body.SshHostKey), CACertificate: orEmpty(req.Body.CaCertificate)}
+	if req.Body.Host != nil {
+		in.Host = mirrors.Host(*req.Body.Host)
+	}
+	if req.Body.SecretID != nil {
+		in.SecretID = *req.Body.SecretID
+	}
 	if req.Body.Visibility != nil {
 		in.Visibility = mirrors.Visibility(*req.Body.Visibility)
 	}
@@ -154,6 +192,32 @@ func (a api) CreateMirror(ctx context.Context, req CreateMirrorRequestObject) (C
 		return nil, mirrorFail(err, "repository")
 	}
 	return CreateMirror201JSONResponse{Body: mirror(m), Headers: CreateMirror201ResponseHeaders{ETag: mirrorTag(m), Location: mirrorLocation(req.Org, req.Repo, m)}}, nil
+}
+
+// GetMirrorConnection answers how the repository would mirror to a remote, with GitHub's page that connects a GitHub
+// one, or 304 while the caller holds the answer.
+func (a api) GetMirrorConnection(ctx context.Context, req GetMirrorConnectionRequestObject) (GetMirrorConnectionResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, _, err := a.repo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	c, err := a.mirrors.Connect(ctx, v, repo.OrgID, repo.ID, req.Params.Url, orEmpty(req.Params.State))
+	if err != nil {
+		return nil, mirrorFail(err, "repository")
+	}
+	body := MirrorConnection{Host: MirrorConnectionHost(c.Host), Installed: c.Installed, Repository: optional(c.Repository), ConnectURL: optional(c.ConnectURL)}
+	tag, err := bodyTag("mirror connection", body, nil)
+	if err != nil {
+		return nil, err
+	}
+	if matches(req.Params.IfNoneMatch, tag) {
+		return GetMirrorConnection304Response{Headers: GetMirrorConnection304ResponseHeaders{ETag: tag}}, nil
+	}
+	return GetMirrorConnection200JSONResponse{Body: body, Headers: GetMirrorConnection200ResponseHeaders{ETag: tag}}, nil
 }
 
 // GetMirror answers one of the repository's mirrors, or 304 while the caller holds its version.

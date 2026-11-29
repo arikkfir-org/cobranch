@@ -18,7 +18,8 @@ import (
 // /raw, /last-commits and /blame, each with the query parameters ref and path, and blob with limit; /paths, with ref;
 // /log, with ref, path, skip and limit; /diff, with
 // ref, the head, and base and mergeBase; POST <ReposPath>{id}/merge, with a MergeRequest; and POST
-// <ReposPath>{id}/delete, with a ArchiveRequest, which answers 204.
+// <ReposPath>{id}/delete, with a ArchiveRequest, which answers 204, and <ReposPath>{id}/restore, with a RestoreRequest,
+// which answers 204.
 const ReposPath = "/internal/v1/repos/"
 
 // The headers of a raw answer, beside its Content-Length, which name what its bytes are.
@@ -315,8 +316,29 @@ func (r ArchiveRequest) Domain() code.ArchiveRequest {
 	return code.ArchiveRequest(r)
 }
 
+// RestoreRequest is the restoring of an archived branch the internal call asks the Git server to record:
+// code.RestoreRequest.
+type RestoreRequest struct {
+	ID     uuid.UUID `json:"id"`
+	Branch string    `json:"branch"`
+	Head   string    `json:"head"`
+	By     uuid.UUID `json:"by"`
+	Bypass bool      `json:"bypass"`
+}
+
+// RestoreRequestOf is req as the internal call carries it.
+func RestoreRequestOf(req code.RestoreRequest) RestoreRequest {
+	return RestoreRequest(req)
+}
+
+// Domain is the domain's restoring request.
+func (r RestoreRequest) Domain() code.RestoreRequest {
+	return code.RestoreRequest(r)
+}
+
 // CodeMoved is the code of the 409 of a merge whose branch or base moved, or of a deletion whose branch moved; any
-// other 409 carries a *code.MergeError's code, or a deletion's a *code.ArchiveError's.
+// other 409 carries a *code.MergeError's code, a deletion's a *code.ArchiveError's, or a restoring's a
+// *code.RestoreError's.
 const CodeMoved = "branch.moved"
 
 // Problem is the body of an answer other than 200: a code, for one that finds nothing, and what went wrong.
