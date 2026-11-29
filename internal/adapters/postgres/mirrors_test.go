@@ -13,9 +13,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/publication"
 )
 
 // mirrorFixture is Acme's secretFixture with a MirrorStore and Git hosting's, and two secrets: token, the
@@ -856,5 +858,269 @@ func TestMirrorStorePolicy(t *testing.T) {
 	exec(ctx, t, f.pool, "UPDATE installation_settings SET mirrors = 'allowed'")
 	if c, found, err := f.store.Claim(ctx, time.Minute); !found || err != nil || c.ID != m.ID {
 		t.Errorf("Claim() once mirrors are allowed again = %+v, %v, %v, want the mirror", c, found, err)
+	}
+}
+
+// TestMirrorStorePublic holds a mirror on a public remote back while its repository's newest publication check isn't
+// clean, since it publishes the repository: unchecked, scanned with a finding open, and checked again after its sync.
+func TestMirrorStorePublic(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	checks := NewPublicationStore(f.pool)
+	public := f.mirror("https://git.example.com/acme/public.git")
+	public.Visibility = mirrors.VisibilityPublic
+	m, err := f.store.Create(ctx, f.olivia, public, true, mirrors.MaxPerRepository)
+	if err != nil || m.PublicationCleared {
+		t.Fatalf("Create() of a public mirror = %+v, %v, want it waiting for a check", m, err)
+	}
+	f.assertWaits(t, m.ID, "unchecked")
+	check, _, err := checks.Create(ctx, f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID,
+		Sources: []publication.Source{publication.SourceGit}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed, found, err := checks.Claim(ctx, time.Minute)
+	if err != nil || !found {
+		t.Fatalf("Claim() of the check = %v, %v", found, err)
+	}
+	finding := publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: check.ID, Kind: publication.KindPattern, Rule: "private-key",
+		Object: publication.ObjectFile, ObjectSHA: "b1", CommitSHA: "c1", Path: "id_rsa", Line: 1, OccurrenceCount: 1}
+	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, Findings: []publication.Finding{finding}}); err != nil {
+		t.Fatal(err)
+	}
+	f.assertWaits(t, m.ID, "with a finding open")
+	if _, err := checks.Decide(ctx, f.olivia, finding.ID, publication.AnyVersion, publication.DecisionFixed); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.store.Get(ctx, m.ID); err != nil || !got.PublicationCleared {
+		t.Fatalf("with its check clean, the mirror is %+v, %v, want it cleared", got, err)
+	}
+	if standings, err := f.store.Standings(ctx); err != nil || standings.MirrorCounts[mirrors.StandingPending] != 1 {
+		t.Errorf("Standings() with its check clean = %+v, %v, want it pending", standings, err)
+	}
+	syncing := f.claim(t, m.ID)
+	if !syncing.PublicationCleared {
+		t.Errorf("Claim() with its check clean = %+v, want it cleared", syncing.Mirror)
+	}
+	if _, err := f.store.Finish(ctx, syncing, mirrors.Outcome{Synced: true, Checked: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := checks.Create(ctx, f.max, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID,
+		Sources: []publication.Source{publication.SourceGit}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE mirrors SET due_at = now() WHERE id = $1", m.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.assertWaits(t, m.ID, "checked again")
+	if err := f.store.MarkDeleting(ctx, f.olivia, m.ID, mirrors.AnyVersion); err != nil {
+		t.Fatal(err)
+	}
+	if deleting := f.claim(t, m.ID); deleting.State != mirrors.StateDeleting {
+		t.Errorf("Claim() of the mirror being deleted = %+v, want it claimed though its check isn't clean: letting its remote go publishes nothing",
+			deleting.Mirror)
+	}
+}
+
+// assertWaits fails t unless the mirror with id waits for its repository's publication check, as the API, the mirror
+// worker and the metrics see it, when its check is as described.
+func (f *mirrorFixture) assertWaits(t *testing.T, id uuid.UUID, described string) {
+	t.Helper()
+	ctx := context.Background()
+	if got, err := f.store.Get(ctx, id); err != nil || got.PublicationCleared {
+		t.Errorf("%s, the mirror is %+v, %v, want it waiting", described, got, err)
+	}
+	if claimed, found, err := f.store.Claim(ctx, time.Minute); err != nil || found {
+		t.Errorf("%s, Claim() = %+v, %v, %v, want nothing claimed", described, claimed, found, err)
+	}
+	if standings, err := f.store.Standings(ctx); err != nil || !maps.Equal(standings.MirrorCounts, map[mirrors.Standing]int64{mirrors.StandingChecking: 1}) {
+		t.Errorf("%s, Standings() = %+v, %v, want it checking", described, standings, err)
+	}
+}
+
+// TestMirrorStoreTransact writes a public mirror and starts its repository's publication check in one transaction:
+// both stay when it commits, and neither when it fails after both.
+func TestMirrorStoreTransact(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		fnErr     error
+		wantCount int
+	}{
+		{name: "a transaction that commits keeps the mirror and its check", wantCount: 1},
+		{name: "a transaction that fails keeps neither", fnErr: errors.New("the check's event wasn't recorded")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMirrorFixture(t)
+			ctx := context.Background()
+			public := f.mirror("https://git.example.com/acme/public.git")
+			public.Visibility = mirrors.VisibilityPublic
+			err := f.store.Transact(ctx, f.olivia, func(ctx context.Context) error {
+				if _, err := f.store.Create(ctx, f.olivia, public, true, mirrors.MaxPerRepository); err != nil {
+					return err
+				}
+				if _, _, err := NewPublicationStore(f.pool).Create(ctx, f.olivia, f.websiteCheck()); err != nil {
+					return err
+				}
+				return tt.fnErr
+			})
+			if !errors.Is(err, tt.fnErr) {
+				t.Fatalf("Transact() = %v, want %v", err, tt.fnErr)
+			}
+			if mirrorCount, checkCount := f.count(t, "mirrors", public.ID), f.count(t, "publication_checks", f.website.ID); mirrorCount != tt.wantCount ||
+				checkCount != tt.wantCount {
+				t.Errorf("after Transact(), %d mirrors and %d checks, want %d of each", mirrorCount, checkCount, tt.wantCount)
+			}
+		})
+	}
+}
+
+// websiteCheck is a check of website's Git history, to start.
+func (f *mirrorFixture) websiteCheck() publication.Check {
+	return publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID, Sources: []publication.Source{publication.SourceGit}}
+}
+
+// count counts the rows of table whose id, or for publication_checks whose repo_id, is id.
+func (f *mirrorFixture) count(t *testing.T, table string, id uuid.UUID) int {
+	t.Helper()
+	column := "id"
+	if table == "publication_checks" {
+		column = "repo_id"
+	}
+	var n int
+	if err := f.pool.QueryRow(context.Background(), fmt.Sprintf("SELECT count(*) FROM %s WHERE %s = $1", table, column), id).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestMirrorStoreStartPublicationChecks starts a check of each repository whose public mirror waits for one that
+// nothing started, as one a server from before the checks added does, and of no other.
+func TestMirrorStoreStartPublicationChecks(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		visibility mirrors.Visibility
+		// before runs before the mirror is added, with is the work its transaction runs after adding it, and finished
+		// finishes the check that work started.
+		before    func(t *testing.T, f *mirrorFixture)
+		with      func(ctx context.Context, f *mirrorFixture, id uuid.UUID) error
+		finished  bool
+		wantCount int64
+	}{
+		{name: "a repository never checked gets one", visibility: mirrors.VisibilityPublic, wantCount: 1},
+		{name: "a repository checked before the mirror was added gets one", visibility: mirrors.VisibilityPublic, wantCount: 1,
+			before: func(t *testing.T, f *mirrorFixture) { f.finishCheck(t) }},
+		{name: "a mirror added with its check gets none", visibility: mirrors.VisibilityPublic, finished: true,
+			with: func(ctx context.Context, f *mirrorFixture, _ uuid.UUID) error {
+				_, _, err := NewPublicationStore(f.pool).Create(ctx, f.olivia, f.websiteCheck())
+				return err
+			}},
+		{name: "a private mirror gets none", visibility: mirrors.VisibilityPrivate},
+		{name: "a mirror being deleted gets none", visibility: mirrors.VisibilityPublic,
+			with: func(ctx context.Context, f *mirrorFixture, id uuid.UUID) error {
+				return f.store.MarkDeleting(ctx, f.olivia, id, mirrors.AnyVersion)
+			}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMirrorFixture(t)
+			ctx := context.Background()
+			if tt.before != nil {
+				tt.before(t, f)
+			}
+			f.addWith(t, tt.visibility, tt.with)
+			if tt.finished {
+				f.finishCheck(t)
+			}
+			if got, err := f.store.StartPublicationChecks(ctx); err != nil || got != tt.wantCount {
+				t.Fatalf("StartPublicationChecks() = %d, %v, want %d", got, err, tt.wantCount)
+			}
+			if again, err := f.store.StartPublicationChecks(ctx); err != nil || again != 0 {
+				t.Errorf("StartPublicationChecks() again = %d, %v, want none: the check it started is unfinished", again, err)
+			}
+		})
+	}
+}
+
+// TestMirrorStoreStartPublicationChecksWaitsForAStart has the sweep wait for a check someone starts meanwhile, which
+// holds the repository between its read of the unfinished check and its insert: started first, the sweep's check made
+// that insert fail on the repository's one unfinished check.
+func TestMirrorStoreStartPublicationChecksWaitsForAStart(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	f.addWith(t, mirrors.VisibilityPublic, nil)
+	holder, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = holder.Rollback(ctx) }) // committed already, unless the test failed first
+	q := queries.New(holder)
+	if _, err := q.LockCheckedRepository(ctx, f.website.ID, f.acme.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.UnfinishedPublicationCheck(ctx, &f.website.ID); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("UnfinishedPublicationCheck() = %v, want none yet", err)
+	}
+	type swept struct {
+		count int64
+		err   error
+	}
+	done := make(chan swept, 1)
+	go func() {
+		n, err := f.store.StartPublicationChecks(ctx)
+		done <- swept{n, err}
+	}()
+	waitForLock(t, f.pool, "transactionid", "tuple")
+	c := f.websiteCheck()
+	if _, err := q.InsertPublicationCheck(ctx, queries.InsertPublicationCheckParams{ID: c.ID, OrgID: c.OrgID, RepoID: &c.RepoID,
+		Sources: []string{string(publication.SourceGit)}, ActorID: f.olivia}); err != nil {
+		t.Fatalf("inserting the check the sweep waits for: %v", err)
+	}
+	if err := holder.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-done; got.err != nil || got.count != 0 {
+		t.Fatalf("StartPublicationChecks() = %d, %v, want none: the repository's check started while it waited", got.count, got.err)
+	}
+	if n := f.count(t, "publication_checks", f.website.ID); n != 1 {
+		t.Errorf("website has %d checks, want the one started", n)
+	}
+}
+
+// addWith adds a mirror of website's with visibility and runs with, when given, in the transaction that adds it.
+func (f *mirrorFixture) addWith(t *testing.T, visibility mirrors.Visibility, with func(ctx context.Context, f *mirrorFixture, id uuid.UUID) error) {
+	t.Helper()
+	m := f.mirror("https://git.example.com/acme/public.git")
+	m.Visibility = visibility
+	if err := f.store.Transact(context.Background(), f.olivia, func(ctx context.Context) error {
+		if _, err := f.store.Create(ctx, f.olivia, m, true, mirrors.MaxPerRepository); err != nil || with == nil {
+			return err
+		}
+		return with(ctx, f, m.ID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// finishCheck finishes website's unfinished check, starting one first if it has none, clean.
+func (f *mirrorFixture) finishCheck(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	checks := NewPublicationStore(f.pool)
+	if _, _, err := checks.Create(ctx, f.olivia, f.websiteCheck()); err != nil {
+		t.Fatal(err)
+	}
+	claimed, found, err := checks.Claim(ctx, time.Minute)
+	if err != nil || !found {
+		t.Fatalf("Claim() of the check = %v, %v", found, err)
+	}
+	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone}); err != nil {
+		t.Fatal(err)
 	}
 }

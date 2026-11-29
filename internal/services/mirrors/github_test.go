@@ -271,9 +271,14 @@ func TestCreateMirrorOnGitHub(t *testing.T) {
 }
 
 // assertOnGitHub checks that viewer added got on acme/site through the installation, which it linked to Acme, with
-// its credential granted, and visibility.
+// its credential granted, and visibility: a public one started a publication check of website, which it waits for.
 func assertOnGitHub(t *testing.T, f *fixture, viewer mirrors.Viewer, got mirrors.Mirror, visibility mirrors.Visibility) {
 	t.Helper()
+	public := visibility == mirrors.VisibilityPublic
+	if started := len(f.checks.Checks) == 1 && f.checks.Checks[0].RepoID == f.website; started != public || got.PublicationCleared == public {
+		t.Errorf("Create() of a %s mirror cleared it %v with checks %+v, want a check started and the mirror waiting for it %v", visibility,
+			got.PublicationCleared, f.checks.Checks, public)
+	}
 	want := mirrors.Mirror{URL: "https://github.com/acme/site.git", Host: mirrors.HostGitHub, Username: mirrors.GitHubUsername, Visibility: visibility,
 		OnDrift: mirrors.OnDriftRepair, State: mirrors.StateActive, Sync: mirrors.SyncPending, GitHubInstallationID: gitHubInstallation,
 		GitHubRepositoryID: gitHubRepository, CredentialGranted: true}

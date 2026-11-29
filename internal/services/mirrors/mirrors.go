@@ -143,9 +143,12 @@ type Mirror struct {
 	// CACertificate is the PEM certificates an HTTPS remote's own is checked against, besides the system's.
 	CACertificate string
 	Visibility    Visibility
-	OnDrift       OnDrift
-	State         State
-	Sync          Sync
+	// PublicationCleared is whether the mirror may publish its repository: always on a private remote, and on a public
+	// one while its repository's newest publication check is clean. Until it is, the mirror's syncs wait.
+	PublicationCleared bool
+	OnDrift            OnDrift
+	State              State
+	Sync               Sync
 	// SyncReason says why the last sync failed; empty otherwise.
 	SyncReason string
 	// SyncedAt is when the remote last held what the repository held; zero before the first sync.
@@ -450,4 +453,10 @@ type Store interface {
 	// Syncs lists the mirror's history, the newest sync first, from before (the zero cursor for the newest), at most
 	// limit.
 	Syncs(ctx context.Context, id uuid.UUID, before SyncCursor, limit int) ([]PastSync, error)
+	// Transact runs fn in one transaction that acts for actor: the writes of this store and of the publication checks
+	// that fn makes with the context it gets all happen, or none do.
+	Transact(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error
+	// StartPublicationChecks starts a publication check of each repository, in every organization, whose public mirror
+	// waits for one that nothing started, and answers how many it started.
+	StartPublicationChecks(ctx context.Context) (int64, error)
 }

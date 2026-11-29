@@ -79,7 +79,7 @@ func mirror(m mirrors.Mirror) *Mirror {
 	return &Mirror{ID: m.ID.String(), OrganizationID: m.OrgID.String(), RepositoryID: m.RepoID.String(), PrincipalID: m.PrincipalID.String(),
 		URL: m.URL, Host: MirrorHost(strings.ToUpper(string(m.Host))), Username: m.Username, SecretID: idOrNil(m.SecretID),
 		CredentialGranted: m.CredentialGranted, SSHHostKey: text(m.SSHHostKey), CaCertificate: text(m.CACertificate),
-		Visibility: MirrorVisibility(strings.ToUpper(string(m.Visibility))), OnDrift: MirrorOnDrift(strings.ToUpper(string(m.OnDrift))),
+		Visibility: MirrorVisibility(strings.ToUpper(string(m.Visibility))), PublicationCleared: m.PublicationCleared, OnDrift: MirrorOnDrift(strings.ToUpper(string(m.OnDrift))),
 		State: MirrorState(strings.ToUpper(string(m.State))), Sync: MirrorSync(strings.ToUpper(string(m.Sync))), SyncReason: text(m.SyncReason),
 		SyncedAt: timeOrNil(m.SyncedAt.UTC()), Protection: MirrorProtection(strings.ToUpper(string(m.Protection))),
 		ProtectionReason: text(m.ProtectionReason), CheckedAt: timeOrNil(m.CheckedAt.UTC()), Version: int(m.Version), CreatedByID: idOrNil(m.CreatedBy),

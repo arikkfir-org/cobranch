@@ -156,15 +156,15 @@ the scan changes nothing it reads.
 
 | Caller | How | What waits |
 | --- | --- | --- |
-| A mirror on a public remote | The mirrors service calls `Begin` when a public mirror is added, or a mirror turns public, having checked that its caller may publish the repository ([public mirrors](remote-mirrors.md#publishing-through-a-mirror)) | The mirror's first sync, until the check is clean |
+| A mirror on a public remote | The mirrors service calls `Begin` when a public mirror is added, or a mirror turns public, having checked that its caller may publish the repository, in the transaction that writes the mirror; maintenance starts one for a public mirror that a server from before the checks added ([public mirrors](remote-mirrors.md#publishing-through-a-mirror)) | The mirror's syncs, while the repository's newest check isn't clean |
 | A person | Start, in the API or the Console: to see where a repository stands before publishing it | Nothing |
 | Making a repository public | The public access plan calls the same service, with more sources | The switch to public |
 
 - **One unfinished check per repository.** Starting one while another is unfinished answers that one, so a person and a
   mirror asking at once share a scan.
 - **A check is of a moment.** It reads the history as it was; a push afterwards isn't in it. A caller that publishes as
-  it lands, as a mirror does, waits for the check once, before the first push: what is pushed after is published as it
-  lands, as for a public repository.
+  it lands, as a mirror does, waits for the check before its first push, and for any newer check someone starts: what is
+  pushed after a clean one is published as it lands, as for a public repository.
 
 ## Permissions and API
 
@@ -209,6 +209,8 @@ secret leaves its findings, without the link.
 | A commit or a tag is larger than 16 MiB | The check fails at once, naming it: the worker reads no message whole that it can't hold, and a check can't vouch for what it didn't read |
 | The organization has more than 10,000 secrets, or they hold more than 4 MiB | The check fails at once, saying how many there are and how much they hold, before any is opened: their forms would take too much of the worker's memory |
 | A tag names a tree or a blob that no commit holds | The scan reads its files too, by `<ref>:<path>`, or by the ref for a blob |
+| Adding a public mirror, or turning one public, fails | No check starts: the mirror's write and the check's start are one transaction, so a refused write holds none of the repository's other public mirrors, and a check that can't start writes no mirror |
+| A server from before the checks adds a public mirror while they roll out | The mirror waits, and the next maintenance run, within the hour, starts a check of its repository: one never checked, or whose newest check finished before the mirror was added. It locks the repository as every start does, so a check someone starts meanwhile is made before or after it, and it starts none where one did |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 
@@ -236,7 +238,7 @@ unchanged.
 | Pull request | Done when |
 | --- | --- |
 | 1 · The check | A person starts a check through the REST API, then GraphQL in a pull request after it; a planted key, token and stored secret, in a file, an old commit and a tag, are each found once; decisions take `If-Match`; nothing publishes |
-| 2 · Public mirrors wait | A mirror on a public remote doesn't sync until its check is clean; adding one takes `repo.manage` |
+| 2 · Public mirrors wait | A mirror on a public remote syncs only while its repository's newest check is clean; adding one takes `repo.manage` |
 | 3 · The Console | The report and its decisions, and the mirror's wait, match their Figma screens, light and dark, and follow live |
 | 4 · Turned public on GitHub | A GitHub remote turned public pauses its mirror before the next push and is set back to private |
 

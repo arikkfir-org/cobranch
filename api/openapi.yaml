@@ -5144,7 +5144,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: createMirror
-      summary: Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
+      summary: Adds a mirror to the repository, due its first sync at once; takes repo.mirrors.manage, and repo.manage too for a public remote, which publishes the repository, so it starts a publication check of the repository, unless one is unfinished, and the mirror waits, publicationCleared false, until the check is clean. Its principal receives its secret when the caller may grant it, org.grants.manage and secrets.read on the secret; otherwise the mirror waits, credentialGranted false, until someone who may grants its principal Secret reader on the secret. A repository keeps as many mirrors as the installation allows, 5 unless its administrator sets otherwise, each on a remote of its own. While the installation forbids mirrors, none is added (403, mirror.forbidden), and a remote on a host it doesn't allow is refused (400, mirror.host_refused).
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5259,7 +5259,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: changeMirror
-      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (409, mirror.deleting). The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Changes what the body sets of a mirror, pausing or resuming it among them; takes repo.mirrors.manage, and repo.manage too to turn its remote public, which starts a publication check of the repository, as when adding one, and waits for it. A change of where its credential goes (url, username, secretID, sshHostKey or caCertificate) aims the mirror anew, so it syncs again from nothing and its principal keeps its secret only when the caller may grant it, as when adding one; otherwise it loses it and waits. While the installation forbids mirrors, none is resumed or aimed anew (403, mirror.forbidden), and none is aimed at a host it doesn't allow (400, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (409, mirror.deleting). The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -12015,7 +12015,7 @@ components:
       description: >-
         A mirror of a repository: a remote on another Git host that Cobranch keeps as an exact, read-only copy of it,
         never shown with its credential.
-      required: [id, orgID, repositoryID, principalID, url, host, username, credentialGranted, visibility, onDrift, state, sync, protection, version, createdAt, updatedAt]
+      required: [id, orgID, repositoryID, principalID, url, host, username, credentialGranted, visibility, publicationCleared, onDrift, state, sync, protection, version, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -12055,6 +12055,9 @@ components:
           type: string
           enum: [private, public]
           description: Who reads the remote. A public one publishes the repository.
+        publicationCleared:
+          type: boolean
+          description: Whether the mirror may publish the repository, always on a private remote and on a public one while the repository's newest publication check is clean. While it isn't, the mirror doesn't sync; someone holding repo.manage decides the check's findings, or starts another once it failed or was truncated.
         onDrift:
           type: string
           enum: [repair, pause]

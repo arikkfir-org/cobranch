@@ -58,7 +58,8 @@ func mirrorOf(r queries.MirrorRow) mirrors.Mirror {
 		Username: r.Username, SSHHostKey: derefString(r.SshHostKey), CACertificate: derefString(r.CaCertificate),
 		Visibility: mirrors.Visibility(r.Visibility), OnDrift: mirrors.OnDrift(r.OnDrift), State: mirrors.State(r.State),
 		Sync: mirrors.Sync(r.Sync), SyncReason: derefString(r.SyncReason), Protection: mirrors.Protection(r.Protection),
-		ProtectionReason: derefString(r.ProtectionReason), Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		ProtectionReason: derefString(r.ProtectionReason), PublicationCleared: r.PublicationCleared, Version: r.Version, CreatedAt: r.CreatedAt,
+		UpdatedAt: r.UpdatedAt}
 	if r.GithubInstallationID != nil && r.GithubRepositoryID != nil {
 		out.GitHubInstallationID, out.GitHubRepositoryID = *r.GithubInstallationID, *r.GithubRepositoryID
 	}
@@ -337,7 +338,7 @@ func (s *MirrorStore) Claim(ctx context.Context, lease time.Duration) (mirrors.C
 			Visibility: r.Visibility, OnDrift: r.OnDrift, State: r.State, Sync: r.Sync, SyncReason: r.SyncReason, SyncedAt: r.SyncedAt,
 			Protection: r.Protection, ProtectionReason: r.ProtectionReason, CheckedAt: r.CheckedAt, GithubInstallationID: r.GithubInstallationID,
 			GithubRepositoryID: r.GithubRepositoryID, Version: r.Version, CreatedBy: r.CreatedBy,
-			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}),
+			CreatedAt: r.CreatedAt, UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt, PublicationCleared: r.PublicationCleared}),
 			Generation: r.WantedGeneration, SyncedGeneration: r.SyncedGeneration, Attempts: int(r.Attempts), LeaseUntil: derefTime(r.LeaseUntil),
 			ConfirmedPlanID: derefString(r.ConfirmedPlanID), Trigger: mirrors.Trigger(r.DueTrigger), OrgSlug: r.OrgSlug, RepoSlug: r.RepoSlug,
 			OrgDeleting: r.OrgDeleting}, true
@@ -482,6 +483,22 @@ func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mi
 	return nil
 }
 
+// Transact runs fn in one transaction that acts for actor, which the writes of the stores it calls with its context
+// join (mirrors.Store).
+func (s *MirrorStore) Transact(ctx context.Context, actor uuid.UUID, fn func(ctx context.Context) error) error {
+	return s.db.Deferred().Transact(ctx, "saving the mirror", actor, func(ctx context.Context, _ *queries.Queries) error { return fn(ctx) })
+}
+
+// StartPublicationChecks starts a publication check of each repository whose public mirror waits for one that nothing
+// started, in every organization, and answers how many it started (mirrors.Store).
+func (s *MirrorStore) StartPublicationChecks(ctx context.Context) (int64, error) {
+	startedCount, err := s.db.Everywhere(maintenance).StartPublicationChecks(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("inserting the checks: %w", err)
+	}
+	return startedCount, nil
+}
+
 // Syncs lists the mirror's history, the newest sync first, from before, at most limit.
 func (s *MirrorStore) Syncs(ctx context.Context, id uuid.UUID, before mirrors.SyncCursor, limit int) ([]mirrors.PastSync, error) {
 	params := queries.MirrorSyncsParams{MirrorID: id, BeforeID: before.ID, RowLimit: int32(limit)} //nolint:gosec // a page's size
@@ -574,7 +591,7 @@ func (s *MirrorStore) Sync(ctx context.Context, actor uuid.UUID, id uuid.UUID, p
 }
 
 // Standings counts every organization's mirrors by where they stand and by their remotes' protection, with the lag of
-// the active one furthest behind its repository: what the mirror worker's metrics report.
+// the active one furthest behind its repository, among those that sync: what the mirror worker's metrics report.
 func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) {
 	everywhere := s.db.Everywhere(mirrorStandings)
 	rows, err := everywhere.MirrorStandings(ctx)
@@ -593,7 +610,7 @@ func (s *MirrorStore) Standings(ctx context.Context) (mirrors.Standings, error) 
 		standing := mirrors.Standing(r.Standing)
 		out.MirrorCounts[standing] = r.MirrorCount
 		if lag := time.Duration(r.LagSeconds * float64(time.Second)); standing != mirrors.StandingWaiting && standing != mirrors.StandingPaused &&
-			standing != mirrors.StandingDeleting {
+			standing != mirrors.StandingDeleting && standing != mirrors.StandingChecking {
 			out.Lag = max(out.Lag, lag)
 		}
 	}

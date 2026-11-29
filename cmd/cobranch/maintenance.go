@@ -16,6 +16,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/mirrors"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
@@ -23,7 +24,8 @@ import (
 )
 
 // runMaintenance deletes what expired, sign-in flows, sessions, invitations and join requests, purges the deleted
-// organizations whose environments are torn down, archives the branches the repositories' policies name, and, given a
+// organizations whose environments are torn down, archives the branches the repositories' policies name, starts the
+// publication checks public mirrors wait for that nothing started, and, given a
 // number of packs to compact at, deletes the packs nobody lists any more and compacts the repositories that have too
 // many, and, while objects move between stores, copies the old store over, and, given a retention, deletes the runs'
 // logs kept past it and those of repositories that are gone, once, and exits. The chart runs it as an hourly CronJob.
@@ -43,7 +45,7 @@ func runMaintenance(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("connecting to the database: %w", err)
 	}
 	defer pool.Close()
-	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), archiveBranches(ctx, pool))
+	expireErr := errors.Join(deleteExpired(ctx, pool), purgeOrganizations(ctx, pool), archiveBranches(ctx, pool), checkPublicMirrors(ctx, pool))
 	if cfg.CompactMinPacks == 0 && cfg.BlobMoveFromURL == "" && cfg.LogsRetention == 0 {
 		return expireErr
 	}
@@ -71,6 +73,18 @@ func archiveBranches(ctx context.Context, pool *pgxpool.Pool) error {
 		"moved", archiveResult.MovedCount, "perRepository", git.ArchivePerRun)
 	if err != nil {
 		return fmt.Errorf("archiving branches: %w", err)
+	}
+	return nil
+}
+
+// checkPublicMirrors starts a publication check of each repository whose public mirror waits for one that nothing
+// started: one a server from before the checks added while they rolled out.
+func checkPublicMirrors(ctx context.Context, pool *pgxpool.Pool) error {
+	orgStore := postgres.NewOrgStore(pool)
+	startedCount, err := mirrors.NewService(postgres.NewMirrorStore(pool), auth.NewAuthorizer(orgStore)).StartPublicationChecks(ctx)
+	slog.InfoContext(ctx, "Started the publication checks public mirrors wait for", "checks", startedCount)
+	if err != nil {
+		return fmt.Errorf("checking what public mirrors publish: %w", err)
 	}
 	return nil
 }

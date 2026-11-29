@@ -759,33 +759,34 @@ type ComplexityRoot struct {
 	}
 
 	Mirror struct {
-		CaCertificate     func(childComplexity int) int
-		CheckedAt         func(childComplexity int) int
-		CreatedAt         func(childComplexity int) int
-		CreatedByID       func(childComplexity int) int
-		CredentialGranted func(childComplexity int) int
-		Host              func(childComplexity int) int
-		ID                func(childComplexity int) int
-		OnDrift           func(childComplexity int) int
-		OrganizationID    func(childComplexity int) int
-		Plan              func(childComplexity int) int
-		PrincipalID       func(childComplexity int) int
-		Protection        func(childComplexity int) int
-		ProtectionReason  func(childComplexity int) int
-		RepositoryID      func(childComplexity int) int
-		SSHHostKey        func(childComplexity int) int
-		SecretID          func(childComplexity int) int
-		State             func(childComplexity int) int
-		Sync              func(childComplexity int) int
-		SyncReason        func(childComplexity int) int
-		SyncedAt          func(childComplexity int) int
-		Syncs             func(childComplexity int, first int, after *string) int
-		URL               func(childComplexity int) int
-		UpdatedAt         func(childComplexity int) int
-		UpdatedByID       func(childComplexity int) int
-		Username          func(childComplexity int) int
-		Version           func(childComplexity int) int
-		Visibility        func(childComplexity int) int
+		CaCertificate      func(childComplexity int) int
+		CheckedAt          func(childComplexity int) int
+		CreatedAt          func(childComplexity int) int
+		CreatedByID        func(childComplexity int) int
+		CredentialGranted  func(childComplexity int) int
+		Host               func(childComplexity int) int
+		ID                 func(childComplexity int) int
+		OnDrift            func(childComplexity int) int
+		OrganizationID     func(childComplexity int) int
+		Plan               func(childComplexity int) int
+		PrincipalID        func(childComplexity int) int
+		Protection         func(childComplexity int) int
+		ProtectionReason   func(childComplexity int) int
+		PublicationCleared func(childComplexity int) int
+		RepositoryID       func(childComplexity int) int
+		SSHHostKey         func(childComplexity int) int
+		SecretID           func(childComplexity int) int
+		State              func(childComplexity int) int
+		Sync               func(childComplexity int) int
+		SyncReason         func(childComplexity int) int
+		SyncedAt           func(childComplexity int) int
+		Syncs              func(childComplexity int, first int, after *string) int
+		URL                func(childComplexity int) int
+		UpdatedAt          func(childComplexity int) int
+		UpdatedByID        func(childComplexity int) int
+		Username           func(childComplexity int) int
+		Version            func(childComplexity int) int
+		Visibility         func(childComplexity int) int
 	}
 
 	MirrorConnection struct {
@@ -4879,6 +4880,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mirror.ProtectionReason(childComplexity), true
+	case "Mirror.publicationCleared":
+		if e.ComplexityRoot.Mirror.PublicationCleared == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Mirror.PublicationCleared(childComplexity), true
 	case "Mirror.repositoryID":
 		if e.ComplexityRoot.Mirror.RepositoryID == nil {
 			break
@@ -11749,9 +11756,9 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than the installation lets a repository keep (CONFLICT, mirror.too_many). While the installation forbids mirrors, none is added (FORBIDDEN, mirror.forbidden), and a remote on a host it doesn't allow is refused (BAD_USER_INPUT, mirror.host_refused). A GitHub mirror is refused without GitHub's word, its code, that the viewer administers the repository (FORBIDDEN, mirror.github_unauthorized or mirror.github_not_admin), on a repository the App isn't installed on (BAD_USER_INPUT, mirror.github_not_installed), through an installation of the App another organization mirrors through (CONFLICT, mirror.github_installation_taken), on a repository another mirror is on (CONFLICT, mirror.github_repository_taken), and while the installation has no App (BAD_USER_INPUT, mirror.github_unavailable)."
+  "Adds a mirror to one of the organization's repositories; takes repo.mirrors.manage on it, and repo.manage too for a public remote, which starts a publication check of the repository, unless one is unfinished, and waits until it is clean. Its principal receives its secret when the viewer holds org.grants.manage and secrets.read on that secret, and otherwise the mirror waits for someone who does to grant it. A remote the repository already mirrors to is refused (CONFLICT, mirror.url_taken), and so is one mirror more than the installation lets a repository keep (CONFLICT, mirror.too_many). While the installation forbids mirrors, none is added (FORBIDDEN, mirror.forbidden), and a remote on a host it doesn't allow is refused (BAD_USER_INPUT, mirror.host_refused). A GitHub mirror is refused without GitHub's word, its code, that the viewer administers the repository (FORBIDDEN, mirror.github_unauthorized or mirror.github_not_admin), on a repository the App isn't installed on (BAD_USER_INPUT, mirror.github_not_installed), through an installation of the App another organization mirrors through (CONFLICT, mirror.github_installation_taken), on a repository another mirror is on (CONFLICT, mirror.github_repository_taken), and while the installation has no App (BAD_USER_INPUT, mirror.github_unavailable)."
   createMirror(organizationID: ID!, repositoryID: ID!, input: NewMirror!): Mirror!
-  "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. While the installation forbids mirrors, none is resumed or aimed anew (FORBIDDEN, mirror.forbidden), and none is aimed at a host it doesn't allow (BAD_USER_INPUT, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (CONFLICT, mirror.deleting). With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
+  "Changes what the input sets of a mirror; takes repo.mirrors.manage on its repository, and repo.manage too to make its remote public, which starts a publication check as adding one does. A change of its remote, username, secret, host key or certificate takes its secret from its principal unless the viewer holds org.grants.manage and secrets.read on the secret it names. While the installation forbids mirrors, none is resumed or aimed anew (FORBIDDEN, mirror.forbidden), and none is aimed at a host it doesn't allow (BAD_USER_INPUT, mirror.host_refused); one already on such a host is resumed. One being deleted is refused (CONFLICT, mirror.deleting). With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
   updateMirror(organizationID: ID!, repositoryID: ID!, id: ID!, input: MirrorChange!, expectedVersion: Int): Mirror!
   "Deletes a mirror, its principal and the grants it holds, and answers true; takes repo.mirrors.manage on its repository. The remote keeps what it holds. A GitHub mirror turns DELETING instead, and syncs no more, until Cobranch has removed its rulesets from the GitHub repository, so that its owner may write there again, and then goes; deleting one being deleted does nothing more. With expectedVersion, a mirror at another version is refused (CONFLICT, precondition.failed)."
   deleteMirror(organizationID: ID!, repositoryID: ID!, id: ID!, expectedVersion: Int): Boolean!
@@ -11935,6 +11942,8 @@ type Mirror {
   "The PEM certificates its HTTPS remote's own is checked against, besides the system's."
   caCertificate: String
   visibility: MirrorVisibility!
+  "Whether it may publish its repository: always on a private remote, and on a public one while the repository's newest publication check is clean. Until it is, the mirror doesn't sync."
+  publicationCleared: Boolean!
   onDrift: MirrorOnDrift!
   state: MirrorState!
   sync: MirrorSync!
@@ -14248,6 +14257,8 @@ func (ec *executionContext) childFields_Mirror(ctx context.Context, field graphq
 		return ec.fieldContext_Mirror_caCertificate(ctx, field)
 	case "visibility":
 		return ec.fieldContext_Mirror_visibility(ctx, field)
+	case "publicationCleared":
+		return ec.fieldContext_Mirror_publicationCleared(ctx, field)
 	case "onDrift":
 		return ec.fieldContext_Mirror_onDrift(ctx, field)
 	case "state":
@@ -32584,6 +32595,29 @@ func (ec *executionContext) _Mirror_visibility(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_Mirror_visibility(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Mirror", field, false, false, "MirrorVisibility")
+}
+
+func (ec *executionContext) _Mirror_publicationCleared(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mirror_publicationCleared(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicationCleared, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mirror_publicationCleared(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Mirror", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _Mirror_onDrift(ctx context.Context, field graphql.CollectedField, obj *Mirror) (ret graphql.Marshaler) {
@@ -57866,6 +57900,11 @@ func (ec *executionContext) _Mirror(ctx context.Context, sel ast.SelectionSet, o
 			}
 		case "visibility":
 			out.Values[i] = ec._Mirror_visibility(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "publicationCleared":
+			out.Values[i] = ec._Mirror_publicationCleared(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

@@ -33,7 +33,7 @@ type Mirrors interface {
 func mirror(m mirrors.Mirror) Mirror {
 	out := Mirror{Id: m.ID, OrgID: m.OrgID, RepositoryID: m.RepoID, PrincipalID: m.PrincipalID, Url: m.URL, Host: MirrorHost(m.Host),
 		Username: m.Username, CredentialGranted: m.CredentialGranted, Visibility: MirrorVisibility(m.Visibility), OnDrift: MirrorOnDrift(m.OnDrift),
-		State: MirrorState(m.State), Sync: MirrorSync(m.Sync), Protection: MirrorProtection(m.Protection), Version: m.Version,
+		PublicationCleared: m.PublicationCleared, State: MirrorState(m.State), Sync: MirrorSync(m.Sync), Protection: MirrorProtection(m.Protection), Version: m.Version,
 		CreatedAt: m.CreatedAt.UTC(), UpdatedAt: m.UpdatedAt.UTC()}
 	for to, from := range map[**uuid.UUID]uuid.UUID{&out.SecretID: m.SecretID, &out.CreatedByID: m.CreatedBy, &out.UpdatedByID: m.UpdatedBy} {
 		if from != uuid.Nil {

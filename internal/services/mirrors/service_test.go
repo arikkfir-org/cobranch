@@ -17,15 +17,18 @@ import (
 	"cobranch.dev/internal/services/mirrors/mirrorstest"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/orgs/orgstest"
+	"cobranch.dev/internal/services/publication"
+	"cobranch.dev/internal/services/publication/publicationtest"
 )
 
 // fixture is Acme, with Olivia its Owner, Max a Member who maintains website, Rita a Member whose custom role manages
 // website's mirrors and nothing else of it, Gwen a Guest who reads website, and Nia, who belongs nowhere. Acme keeps a
 // secret, token, website one, key, and Acme's other repository, docs, one too, docsKey. Website has one mirror, origin,
-// on an HTTPS remote with token, which its principal may read.
+// on an HTTPS remote with token, which its principal may read. Its service starts publication checks in checks.
 type fixture struct {
 	orgs                         *orgstest.Store
 	store                        *mirrorstest.Store
+	checks                       *publicationtest.Store
 	service                      *mirrors.Service
 	acme, website, docs          uuid.UUID
 	olivia, max, rita, gwen, nia mirrors.Viewer
@@ -41,8 +44,11 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	o := orgstest.NewStore()
 	s := mirrorstest.NewStore(o)
-	f := &fixture{orgs: o, store: s, service: mirrors.NewService(s, auth.NewAuthorizer(o)), acme: uuid.New(), website: uuid.New(), docs: uuid.New(),
-		token: uuid.New(), key: uuid.New(), docsKey: uuid.New()}
+	checks := publicationtest.NewStore(o)
+	f := &fixture{orgs: o, store: s, checks: checks, acme: uuid.New(), website: uuid.New(), docs: uuid.New(), token: uuid.New(), key: uuid.New(),
+		docsKey: uuid.New()}
+	f.service = mirrors.NewService(s, auth.NewAuthorizer(o)).WithChecks(publication.NewService(checks, auth.NewAuthorizer(o)))
+	s.Cleared = f.cleared
 	f.olivia, f.max, f.rita, f.gwen, f.nia = user("Olivia"), user("Max"), user("Rita"), user("Gwen"), user("Nia")
 	for _, v := range []mirrors.Viewer{f.olivia, f.max, f.rita, f.gwen, f.nia} {
 		o.AddUser(v.ID, v.DisplayName)
@@ -65,6 +71,12 @@ func newFixture(t *testing.T) *fixture {
 	s.Add(f.origin)
 	o.Grant(f.origin.PrincipalID, auth.RoleSecretReader, auth.ScopeSecret, f.token)
 	return f
+}
+
+// cleared reports whether the newest of the repository's checks in the fixture's store is clean.
+func (f *fixture) cleared(ctx context.Context, repoID uuid.UUID) bool {
+	newest, _ := f.checks.List(ctx, f.acme, repoID, publication.Cursor{}, 1)
+	return len(newest) == 1 && newest[0].Clean()
 }
 
 // reads reports which of the secrets the mirror's principal may read, by the fixture's names for them.
@@ -336,6 +348,128 @@ func TestChangeMirror(t *testing.T) {
 		_, err := f.service.Change(t.Context(), f.olivia, f.acme, f.docs, f.origin.ID, mirrors.AnyVersion, mirrors.Patch{State: ptr(mirrors.StatePaused)})
 		assertErr(t, err, mirrors.ErrNotFound)
 	})
+}
+
+// TestPublicMirrorChecks has a mirror on a public remote start a publication check of its repository, and wait while
+// the repository's newest check isn't clean.
+func TestPublicMirrorChecks(t *testing.T) {
+	public, private, pause := mirrors.VisibilityPublic, mirrors.VisibilityPrivate, mirrors.OnDriftPause
+	addPublicOn := func(remoteURL string) func(f *fixture) (mirrors.Mirror, error) {
+		return func(f *fixture) (mirrors.Mirror, error) {
+			return f.service.Create(t.Context(), f.max, f.acme, f.website, mirrors.Input{URL: remoteURL, SecretID: f.token, Visibility: public})
+		}
+	}
+	addPublic := addPublicOn("https://code.example.com/w.git")
+	change := func(p mirrors.Patch) func(f *fixture) (mirrors.Mirror, error) {
+		return func(f *fixture) (mirrors.Mirror, error) {
+			return f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, mirrors.AnyVersion, p)
+		}
+	}
+	tests := []publicMirrorCase{
+		{name: "adding one starts a check, which it waits for", act: addPublic, wantChecks: 1, wantStarted: true},
+		{name: "adding one while a check is unfinished waits for that one", act: addPublic, wantChecks: 1,
+			before: func(f *fixture) { f.check(publication.StateScanning) }},
+		{name: "adding one after a clean check waits for a new one", act: addPublic, wantChecks: 2, wantStarted: true,
+			before: func(f *fixture) { f.check(publication.StateDone) }},
+		{name: "turning one public starts a check", act: change(mirrors.Patch{Visibility: &public}), wantChecks: 1, wantStarted: true},
+		{name: "a public one whose check is clean syncs, and a change that keeps it public starts none",
+			before: func(f *fixture) { f.publicOrigin(); f.check(publication.StateDone) }, act: change(mirrors.Patch{OnDrift: &pause}),
+			wantChecks: 1, wantCleared: true},
+		{name: "a public one waits while its repository's newest check failed",
+			before: func(f *fixture) { f.publicOrigin(); f.check(publication.StateFailed) }, act: change(mirrors.Patch{OnDrift: &pause}),
+			wantChecks: 1},
+		{name: "turning one private needs no check", before: func(f *fixture) { f.publicOrigin() }, act: change(mirrors.Patch{Visibility: &private}),
+			wantCleared: true},
+		{name: "a check that can't start refuses the mirror", before: func(f *fixture) { f.checks.Fail = errors.New("the database is gone") },
+			act: addPublic, wantErr: true},
+		{name: "a mirror the store refuses starts no check", act: addPublicOn("https://git.example.com/acme/website.git"), wantErr: true},
+		{name: "a change the store refuses starts no check", act: func(f *fixture) (mirrors.Mirror, error) {
+			return f.service.Change(t.Context(), f.max, f.acme, f.website, f.origin.ID, f.origin.Version-1, mirrors.Patch{Visibility: &public})
+		}, wantErr: true},
+		{name: "a server that starts no checks refuses it", before: func(f *fixture) { f.service = mirrors.NewService(f.store, auth.NewAuthorizer(f.orgs)) },
+			act: change(mirrors.Patch{Visibility: &public}), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, tt.run)
+	}
+}
+
+// publicMirrorCase is a case of TestPublicMirrorChecks: what the fixture holds before, what is done, and what follows.
+type publicMirrorCase struct {
+	name        string
+	before      func(*fixture)
+	act         func(*fixture) (mirrors.Mirror, error)
+	wantErr     bool
+	wantChecks  int
+	wantStarted bool
+	wantCleared bool
+}
+
+// run runs the case on a fixture of its own: a refused one changes no mirror and starts no check.
+func (tt publicMirrorCase) run(t *testing.T) {
+	f := newFixture(t)
+	if tt.before != nil {
+		tt.before(f)
+	}
+	mirrorCount := len(f.store.Mirrors)
+	got, err := tt.act(f)
+	if tt.wantErr {
+		f.assertRefused(t, err, mirrorCount)
+		if len(f.checks.Checks) != 0 {
+			t.Errorf("checks %+v, want none started", f.checks.Checks)
+		}
+		return
+	}
+	if err != nil || len(f.checks.Checks) != tt.wantChecks || got.PublicationCleared != tt.wantCleared {
+		t.Fatalf("= %+v, %v, with %d checks, want %d and cleared %v", got, err, len(f.checks.Checks), tt.wantChecks, tt.wantCleared)
+	}
+	if started := len(f.checks.Events) == 1; started != tt.wantStarted || (started && f.checks.Checks[tt.wantChecks-1].CreatedBy != f.max.ID) {
+		t.Errorf("checks %+v, events %v, want one started by Max %v", f.checks.Checks, f.checks.Events, tt.wantStarted)
+	}
+}
+
+// TestStartPublicationChecks starts the checks that public mirrors wait for and nothing started, for maintenance.
+func TestStartPublicationChecks(t *testing.T) {
+	tests := []struct {
+		name      string
+		unchecked int64
+		fail      error
+		wantCount int64
+		wantErr   bool
+	}{
+		{name: "it starts one for each repository whose public mirror waits for one", unchecked: 2, wantCount: 2},
+		{name: "it starts none when every public mirror has its check"},
+		{name: "a store that fails fails it", unchecked: 1, fail: errors.New("the database is gone"), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.store.Unchecked, f.store.Fail = tt.unchecked, tt.fail
+			got, err := f.service.StartPublicationChecks(t.Context())
+			if (err != nil) != tt.wantErr || got != tt.wantCount {
+				t.Errorf("StartPublicationChecks() = %d, %v, want %d and an error %v", got, err, tt.wantCount, tt.wantErr)
+			}
+		})
+	}
+}
+
+// assertRefused fails t unless err refused a mirror, leaving mirrorCount mirrors and the fixture's mirror as it was.
+func (f *fixture) assertRefused(t *testing.T, err error, mirrorCount int) {
+	t.Helper()
+	if kept, _ := f.store.Get(t.Context(), f.origin.ID); err == nil || len(f.store.Mirrors) != mirrorCount || kept.Visibility != f.origin.Visibility {
+		t.Errorf("err = %v, with %d mirrors and the first %s, want it refused and nothing changed", err, len(f.store.Mirrors), kept.Visibility)
+	}
+}
+
+// publicOrigin turns the fixture's mirror public, as someone who may publish the repository did.
+func (f *fixture) publicOrigin() {
+	f.store.Mirrors[0].Visibility = mirrors.VisibilityPublic
+	f.origin = f.store.Mirrors[0]
+}
+
+// check adds a check of website, in state and an hour old, with no findings.
+func (f *fixture) check(state publication.State) {
+	f.checks.Add(publication.Check{ID: uuid.New(), OrgID: f.acme, RepoID: f.website, State: state, CreatedAt: f.checks.Now.Add(-time.Hour)})
 }
 
 // TestChangeMirrorPushedTo changes a mirror that pushes to its repository change between its read and its write.

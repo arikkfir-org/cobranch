@@ -49,8 +49,16 @@ func TestMirrorsAPIAdd(t *testing.T) {
 				if got.Url != "ssh://code.example.com/acme/website.git" || got.Username != "git" || !got.CredentialGranted || got.Host != MirrorHostGit ||
 					got.RepositoryID != f.website.ID || got.OrgID != f.acme.ID || got.SecretID == nil || *got.SecretID != mirrorToken ||
 					got.SshHostKey == nil || strings.Contains(*got.SshHostKey, "code.example.com") || got.State != MirrorStateActive ||
-					got.Sync != MirrorSyncPending || got.Protection != Unverified || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID {
+					got.Sync != MirrorSyncPending || got.Protection != Unverified || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID ||
+					!got.PublicationCleared {
 					t.Errorf("created %s", body)
+				}
+			}},
+		{name: "add a public one, which waits for the check it starts", viewer: olivia, before: withMirror, method: "POST", path: fixed(mirrorsPath),
+			body: `{"url":"https://code.example.com/w.git","secretID":"` + mirrorToken.String() + `","visibility":"public"}`, wantStatus: 201,
+			check: func(t *testing.T, f *orgFixture, body []byte) {
+				if got := decode[Mirror](t, body); got.Visibility != MirrorVisibilityPublic || got.PublicationCleared || len(f.publicationStore.Checks) != 1 {
+					t.Errorf("created %s, with checks %+v", body, f.publicationStore.Checks)
 				}
 			}},
 		{name: "add one as a Reader", viewer: maxim, before: withMirror, method: "POST", path: fixed(mirrorsPath), body: newMirror, wantStatus: 403, wantCode: "auth.forbidden"},

@@ -101,7 +101,7 @@ func TestObserve(t *testing.T) {
 		"cobranch.mirror.syncs" + result + "synced" + trigger: 2, "cobranch.mirror.syncs" + result + "failed" + trigger: 1,
 		"cobranch.mirror.drift": 2, "cobranch.mirror.lag": 90,
 		standing + "in_sync": 4, standing + "failed": 1, standing + "pending": 0, standing + "syncing": 0, standing + "waiting": 0, standing + "paused": 0,
-		standing + "deleting":   0,
+		standing + "deleting": 0, standing + "checking": 0,
 		protection + "enforced": 0, protection + "unverified": 3, protection + "broken": 2,
 	}
 	if got := collect(t, reader); !maps.Equal(got, want) {

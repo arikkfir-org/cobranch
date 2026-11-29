@@ -6,6 +6,7 @@ package mirrorstest
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -30,6 +31,9 @@ type Store struct {
 	Plans map[uuid.UUID]mirrors.AwaitedPlan
 	// History holds each mirror's past syncs, newest first.
 	History map[uuid.UUID][]mirrors.PastSync
+	// Cleared, when set, says whether a repository's newest publication check is clean, which its public mirrors wait
+	// for; without it, none is.
+	Cleared func(ctx context.Context, repoID uuid.UUID) bool
 	// Now is the time the store writes.
 	Now time.Time
 	// Allowed is what the installation allows of mirrors.
@@ -38,6 +42,8 @@ type Store struct {
 	App *mirrors.SealedGitHubApp
 	// Linked holds the organization that linked each installation of the GitHub App.
 	Linked map[int64]uuid.UUID
+	// Unchecked is how many repositories have a public mirror that waits for a publication check nothing started.
+	Unchecked int64
 }
 
 var _ mirrors.Store = (*Store)(nil)
@@ -144,6 +150,7 @@ func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, g
 	}
 	m.Version, m.CreatedBy, m.CreatedAt, m.UpdatedBy, m.UpdatedAt = 1, actor, s.Now, actor, s.Now
 	m.State, m.Sync, m.Protection = mirrors.StateActive, mirrors.SyncPending, mirrors.ProtectionUnverified
+	m.PublicationCleared = s.cleared(ctx, m)
 	s.Mirrors = append(s.Mirrors, m)
 	if granted {
 		s.Orgs.Grant(m.PrincipalID, auth.RoleSecretReader, auth.ScopeSecret, m.SecretID)
@@ -152,9 +159,15 @@ func (s *Store) Create(ctx context.Context, actor uuid.UUID, m mirrors.Mirror, g
 	return m, nil
 }
 
+// cleared reports whether m may publish its repository: on a private remote, or once Cleared says its repository's
+// newest check is clean.
+func (s *Store) cleared(ctx context.Context, m mirrors.Mirror) bool {
+	return m.Visibility != mirrors.VisibilityPublic || (s.Cleared != nil && s.Cleared(ctx, m.RepoID))
+}
+
 // Change writes what m sets of the mirror, and with a new aim takes its principal's grants and, with GrantMade,
 // grants it its secret.
-func (s *Store) Change(_ context.Context, actor uuid.UUID, version int64, m mirrors.Mirror, grant mirrors.Grant) (mirrors.Mirror, error) {
+func (s *Store) Change(ctx context.Context, actor uuid.UUID, version int64, m mirrors.Mirror, grant mirrors.Grant) (mirrors.Mirror, error) {
 	if s.BeforeChange != nil {
 		s.BeforeChange()
 	}
@@ -175,6 +188,7 @@ func (s *Store) Change(_ context.Context, actor uuid.UUID, version int64, m mirr
 	}
 	out.URL, out.Username, out.SecretID, out.SSHHostKey, out.CACertificate = m.URL, m.Username, m.SecretID, m.SSHHostKey, m.CACertificate
 	out.Visibility, out.OnDrift, out.State = m.Visibility, m.OnDrift, m.State
+	out.PublicationCleared = s.cleared(ctx, out)
 	out.Version, out.UpdatedBy, out.UpdatedAt = out.Version+1, actor, s.Now
 	if grant != mirrors.GrantKept {
 		out.Sync, out.SyncReason = mirrors.SyncPending, ""
@@ -204,6 +218,27 @@ func (s *Store) Delete(_ context.Context, _ uuid.UUID, id uuid.UUID, version int
 	s.Mirrors = slices.Delete(s.Mirrors, i, i+1)
 	s.Events = append(s.Events, "mirror.deleted")
 	return nil
+}
+
+// Transact runs fn, and puts the mirrors, their events, the installations' links and the grants back as they were
+// when it fails.
+func (s *Store) Transact(ctx context.Context, _ uuid.UUID, fn func(ctx context.Context) error) error {
+	saved, events, linked, grants := slices.Clone(s.Mirrors), slices.Clone(s.Events), maps.Clone(s.Linked), slices.Clone(s.Orgs.Grants)
+	if err := fn(ctx); err != nil {
+		s.Mirrors, s.Events, s.Linked, s.Orgs.Grants = saved, events, linked, grants
+		return err
+	}
+	return nil
+}
+
+// StartPublicationChecks answers Unchecked, as the checks it started, and leaves none unchecked, or fails with Fail.
+func (s *Store) StartPublicationChecks(context.Context) (int64, error) {
+	if s.Fail != nil {
+		return 0, s.Fail
+	}
+	startedCount := s.Unchecked
+	s.Unchecked = 0
+	return startedCount, nil
 }
 
 // MarkDeleting turns the mirror deleting, due its removal.

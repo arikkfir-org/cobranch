@@ -56,6 +56,9 @@ func TestMirrorsAdd(t *testing.T) {
 		{name: "add one", viewer: olivia, document: mirroring("createMirror", overSSH, ` { url username host credentialGranted secretID visibility onDrift state sync protection version syncedAt }`),
 			want: []string{`"url":"ssh://code.example.com/acme/website.git","username":"git","host":"GIT","credentialGranted":true,"secretID":"` + mirrorToken.String() +
 				`","visibility":"PRIVATE","onDrift":"PAUSE","state":"ACTIVE","sync":"PENDING","protection":"UNVERIFIED","version":1,"syncedAt":null`}},
+		{name: "add a public one, which waits for the check it starts", viewer: olivia,
+			document: mirroring("createMirror", `, input: {url: "https://code.example.com/w.git", `+secret+`, visibility: PUBLIC}`, ` { visibility publicationCleared }`),
+			want:     []string{`"visibility":"PUBLIC","publicationCleared":false`}},
 		{name: "add one as a Reader", viewer: maxim, document: mirroring("createMirror", overHTTPS, ` { id }`), wantCode: forbidden},
 		{name: "add one from outside", viewer: nia, document: mirroring("createMirror", overHTTPS, ` { id }`), wantCode: notFound, wantReason: "repository.not_found"},
 		{name: "add one signed out", document: mirroring("createMirror", overHTTPS, ` { id }`), wantCode: unauthenticated},

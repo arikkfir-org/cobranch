@@ -25,7 +25,7 @@ const (
 	attrResult = attribute.Key("cobranch.mirror.sync.result")
 	// attrTrigger is what made a sync's mirror due: push, reconcile, request or change.
 	attrTrigger = attribute.Key("cobranch.mirror.sync.trigger")
-	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting, paused or deleting.
+	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting, paused, deleting or checking.
 	attrStanding = attribute.Key("cobranch.mirror.standing")
 	// attrProtection is how a mirror's remote is kept read-only: enforced, unverified or broken.
 	attrProtection = attribute.Key("cobranch.mirror.protection")
@@ -33,7 +33,7 @@ const (
 
 // standings are every standing a mirror has, so each is reported, at zero too.
 var standings = []mirrors.Standing{mirrors.StandingInSync, mirrors.StandingPending, mirrors.StandingSyncing, mirrors.StandingFailed,
-	mirrors.StandingWaiting, mirrors.StandingPaused, mirrors.StandingDeleting}
+	mirrors.StandingWaiting, mirrors.StandingPaused, mirrors.StandingDeleting, mirrors.StandingChecking}
 
 // protections are every protection a mirror's remote has, so each is reported, at zero too.
 var protections = []mirrors.Protection{mirrors.ProtectionEnforced, mirrors.ProtectionUnverified, mirrors.ProtectionBroken}

@@ -1,20 +1,20 @@
 -- name: Mirrors :many
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 FROM mirrors WHERE org_id = @org_id AND repo_id = @repo_id ORDER BY created_at, id;
 
 -- name: Mirror :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 FROM mirrors WHERE id = $1;
 
 -- MirrorForUpdate locks a mirror to the end of the transaction.
 -- name: MirrorForUpdate :one
 SELECT id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared
 FROM mirrors WHERE id = $1 FOR UPDATE;
 
 -- LockMirroredRepository locks the organization's repository to the end of the transaction, so two mirrors added at
@@ -65,7 +65,7 @@ VALUES (@id, @org_id, @repo_id, @principal_id, @url, @host, @username, sqlc.narg
     now(), @actor_id::uuid, @actor_id::uuid)
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at;
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared;
 
 -- ChangeMirror writes what a person sets of a mirror. A stale mirror, one whose remote or credential changed, forgets
 -- what it synced and is due at once; a paused one is due nothing, and one resumed behind its repository is due at once.
@@ -99,7 +99,7 @@ UPDATE mirrors SET url = @url, username = @username, secret_id = sqlc.narg(secre
 WHERE id = @id
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at;
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared;
 
 -- NameMirrorPrincipal names a mirror's principal after its remote.
 -- name: NameMirrorPrincipal :exec
@@ -143,19 +143,21 @@ WHERE repo_id = @repo_id;
 -- deleted, for lease_seconds, and answers it with the generation its repository is at, which its sync will have
 -- carried, the slugs that name the repository in the Console's paths, and whether its organization is being deleted.
 -- Mirrors other workers are claiming are skipped, and so are active ones while the installation forbids mirrors or
--- their organization is being deleted; one being deleted is claimed all the same, to let its remote go.
+-- their organization is being deleted, and active public ones whose repository's newest publication check isn't clean:
+-- they publish the repository. One being deleted is claimed all the same, to let its remote go.
 -- name: ClaimMirror :one
 UPDATE mirrors SET lease_until = now() + make_interval(secs => @lease_seconds::float8), sync = 'syncing', sync_reason = NULL
 WHERE id = (
     SELECT m.id FROM mirrors m
     WHERE m.due_at <= now() AND (m.lease_until IS NULL OR m.lease_until < now())
         AND (m.state = 'deleting' OR (m.state = 'active' AND (SELECT s.mirrors FROM installation_settings s) = 'allowed'
-            AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.org_id AND o.deleting_at IS NOT NULL)))
+            AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id = m.org_id AND o.deleting_at IS NOT NULL)
+            AND (m.visibility = 'private' OR publication_check_clean(m.repo_id))))
     ORDER BY m.due_at, m.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at,
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared,
     wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs,
     (SELECT o.slug FROM organizations o WHERE o.id = mirrors.org_id)::text AS org_slug,
     (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug,
@@ -215,7 +217,7 @@ UPDATE mirrors SET state = 'active', due_at = now(), due_trigger = 'request', at
 WHERE id = @id AND (state = 'active' OR (state = 'waiting' AND plan_id = sqlc.narg(plan_id)::text))
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
-    created_at, updated_by, updated_at;
+    created_at, updated_by, updated_at, (visibility = 'private' OR publication_check_clean(repo_id))::bool AS publication_cleared;
 
 -- InsertMirrorSync keeps a sync in its mirror's history.
 -- name: InsertMirrorSync :exec
@@ -236,11 +238,35 @@ WHERE mirror_id = @mirror_id
 ORDER BY finished_at DESC, id DESC LIMIT @row_limit;
 
 -- MirrorStandings counts every organization's mirrors by where they stand, a paused, waiting or deleting one by its
--- state and an active one by its sync, with how long the one furthest behind its repository has been.
+-- state, a public one whose repository's newest publication check isn't clean as checking, and any other active one
+-- by its sync, with how long the one furthest behind its repository has been.
 -- name: MirrorStandings :many
-SELECT (CASE WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
+SELECT (CASE WHEN state = 'active' AND visibility = 'public' AND NOT publication_check_clean(repo_id) THEN 'checking'
+             WHEN state = 'active' THEN sync ELSE state END)::text AS standing, count(*) AS mirror_count,
     coalesce(extract(epoch FROM now() - min(behind_since)), 0)::float8 AS lag_seconds
 FROM mirrors GROUP BY 1;
+
+-- StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror,
+-- but one being deleted, waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
+-- was added. Adding a public mirror starts its check or joins the unfinished one, so only a mirror a server older than
+-- the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody. It locks each
+-- repository first, as LockCheckedRepository does, so a check someone starts meanwhile is made before or after it, never
+-- between their read and write of the unfinished one; and it skips a repository whose check started while it waited
+-- for the lock, which its snapshot, taken before, doesn't see.
+-- name: StartPublicationChecks :execrows
+WITH waiting AS (
+    SELECT r.id, r.org_id FROM repositories r
+    WHERE r.id IN (
+        SELECT m.repo_id FROM mirrors m
+        LEFT JOIN LATERAL (
+            SELECT c.id, c.finished_at FROM publication_checks c WHERE c.repo_id = m.repo_id ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+        ) newest ON true
+        WHERE m.visibility = 'public' AND m.state <> 'deleting' AND (newest.id IS NULL OR newest.finished_at < m.created_at))
+    ORDER BY r.id FOR NO KEY UPDATE
+)
+INSERT INTO publication_checks (id, org_id, repo_id)
+SELECT uuidv7(), waiting.org_id, waiting.id FROM waiting
+ON CONFLICT DO NOTHING;
 
 -- MirrorProtections counts every organization's mirrors by their remotes' protection, but those being deleted, whose
 -- protection is going.
