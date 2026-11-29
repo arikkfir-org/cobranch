@@ -62,7 +62,7 @@ type APIKeySecret struct {
 	RevokedAt  *time.Time `json:"revokedAt,omitempty"`
 }
 
-// One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
+// One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it.
 type Activity struct {
 	ID    string       `json:"id"`
 	At    time.Time    `json:"at"`
@@ -78,10 +78,10 @@ type Activity struct {
 	MergedHeads []*MergedHead `json:"mergedHeads,omitempty"`
 	// The archived branch a push brought back to life, as the branch its ref names; null for a push that restored none.
 	RestoredBranchID *string `json:"restoredBranchID,omitempty"`
-	// The commit a review is of, or a delivery delivered; none for a teardown.
+	// The commit a review is of, a delivery delivered, or an archived branch deleted for good was at; none for a teardown.
 	Sha         *string      `json:"sha,omitempty"`
 	ReviewState *ReviewState `json:"reviewState,omitempty"`
-	// The live branch whose head a review is of, if any.
+	// The live branch whose head a review is of, if any, or the name an archived branch deleted for good had.
 	Branch   *string           `json:"branch,omitempty"`
 	Delivery *ActivityDelivery `json:"delivery,omitempty"`
 	Mirror   *ActivityMirror   `json:"mirror,omitempty"`
@@ -1524,7 +1524,7 @@ type Organization struct {
 	Artifacts []*Artifact `json:"artifacts"`
 	// The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read.
 	Attention []*AttentionBranch `json:"attention"`
-	// A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
+	// A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, mirrors that found refs someone else wrote or began to fail, and archived branches deleted for good; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100.
 	Activity *ActivityPage `json:"activity"`
 	// A page of the viewer's own conversation about the organization, which only they read: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes org.read. first is 1 to 100.
 	Conversation *ChatPage `json:"conversation"`
@@ -2498,6 +2498,8 @@ const (
 	ActivityKindDelivered ActivityKind = "DELIVERED"
 	// The repository's creation.
 	ActivityKindCreated ActivityKind = "CREATED"
+	// An archived branch deleted for good: the name and head it had.
+	ActivityKindBranchDeleted ActivityKind = "BRANCH_DELETED"
 	// A mirror of the repository finding refs on its remote that someone else wrote.
 	ActivityKindMirrorDrifted ActivityKind = "MIRROR_DRIFTED"
 	// A mirror of the repository beginning to fail: once, not for each retry.
@@ -2510,13 +2512,14 @@ var AllActivityKind = []ActivityKind{
 	ActivityKindReviewed,
 	ActivityKindDelivered,
 	ActivityKindCreated,
+	ActivityKindBranchDeleted,
 	ActivityKindMirrorDrifted,
 	ActivityKindMirrorFailed,
 }
 
 func (e ActivityKind) IsValid() bool {
 	switch e {
-	case ActivityKindPushed, ActivityKindMerged, ActivityKindReviewed, ActivityKindDelivered, ActivityKindCreated, ActivityKindMirrorDrifted, ActivityKindMirrorFailed:
+	case ActivityKindPushed, ActivityKindMerged, ActivityKindReviewed, ActivityKindDelivered, ActivityKindCreated, ActivityKindBranchDeleted, ActivityKindMirrorDrifted, ActivityKindMirrorFailed:
 		return true
 	}
 	return false

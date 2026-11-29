@@ -29,6 +29,7 @@ type Code interface {
 	Merge(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string, in code.MergeInput) (code.MergeResult, error)
 	ArchiveBranch(ctx context.Context, v code.Viewer, repoID uuid.UUID, name, head string, cancelTasks bool) (uuid.UUID, error)
 	RestoreBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, name string) (string, error)
+	DeleteArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID, head string) error
 	ArchivedBranchNamed(ctx context.Context, v code.Viewer, repoID uuid.UUID, name string) (code.ArchivedBranch, error)
 	ArchivedBranch(ctx context.Context, v code.Viewer, repoID, id uuid.UUID) (code.ArchivedBranch, error)
 	ArchivedBranches(ctx context.Context, v code.Viewer, repoID uuid.UUID, filter code.ArchivedFilter, before code.ArchivedCursor,
@@ -570,6 +571,19 @@ func restoreFail(ctx context.Context, err error) error {
 		return refuse(ctx, unavailable, "git.unavailable", code.ErrUnavailable.Error())
 	}
 	return fail(ctx, err, "branch", "restoring the branch")
+}
+
+// deleteArchivedFail is fail for deletions for good: CONFLICT for an archived branch at another head than expected and
+// for one agent tasks still work on.
+func deleteArchivedFail(ctx context.Context, err error) error {
+	var atWork *code.TasksAtWorkError
+	switch {
+	case errors.Is(err, code.ErrBranchMoved):
+		return refuse(ctx, conflict, "precondition.failed", "The archived branch is at another head than you saw: read it again.")
+	case errors.As(err, &atWork):
+		return refuse(ctx, conflict, code.DeleteTasksAtWork, atWork.Error())
+	}
+	return fail(ctx, err, "branch", "deleting the archived branch")
 }
 
 // archiveFail is fail for archivings: CONFLICT for a branch that moved and an archiving Cobranch won't make, and

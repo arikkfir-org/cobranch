@@ -89,6 +89,8 @@ func activity(x code.Activity) *Activity {
 		if x.Branch != "" {
 			out.Branch = &x.Branch
 		}
+	case code.ActivityBranchDeleted:
+		out.Sha, out.Branch = &x.SHA, &x.Branch
 	case code.ActivityDelivered:
 		out.Sha = nonEmpty(x.SHA)
 		d := x.Delivery

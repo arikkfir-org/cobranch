@@ -885,6 +885,7 @@ type ComplexityRoot struct {
 		DeleteAPIKey              func(childComplexity int, organizationID string, id string) int
 		DeleteAgent               func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteAnnotation          func(childComplexity int, repositoryID string, sha string, name string, expectedVersion *int) int
+		DeleteArchivedBranch      func(childComplexity int, repositoryID string, id string, expectedHead string) int
 		DeleteArtifact            func(childComplexity int, organizationID string, id string, expectedVersion *int) int
 		DeleteBranch              func(childComplexity int, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) int
 		DeleteChatMessage         func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, threadID string, messageID string, expectedVersion *int) int
@@ -1550,6 +1551,7 @@ type MutationResolver interface {
 	MergeBranch(ctx context.Context, repositoryID string, branch string, input *MergeInput) (*MergeResult, error)
 	ArchiveBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (string, error)
 	RestoreBranch(ctx context.Context, repositoryID string, id string, name *string) (string, error)
+	DeleteArchivedBranch(ctx context.Context, repositoryID string, id string, expectedHead string) (bool, error)
 	DeleteBranch(ctx context.Context, repositoryID string, branch string, expectedHead *string, cancelTasks *bool) (bool, error)
 	SubmitReview(ctx context.Context, repositoryID string, sha string, input ReviewInput) (*Review, error)
 	RequestReview(ctx context.Context, repositoryID string, branch string) (*AIReview, error)
@@ -5470,6 +5472,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteAnnotation(childComplexity, args["repositoryID"].(string), args["sha"].(string), args["name"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.deleteArchivedBranch":
+		if e.ComplexityRoot.Mutation.DeleteArchivedBranch == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteArchivedBranch_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteArchivedBranch(childComplexity, args["repositoryID"].(string), args["id"].(string), args["expectedHead"].(string)), true
 	case "Mutation.deleteArtifact":
 		if e.ComplexityRoot.Mutation.DeleteArtifact == nil {
 			break
@@ -10014,6 +10027,8 @@ extend type Mutation {
   archiveBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): ID!
   "Restores one of the repository's archived branches for the viewer as the same branch, live again, and answers the name it lives under once Cobranch has recorded a push that creates its ref at the head it was archived at: its ID, conversation, reviews and links are the ones it had, its status is worked out again against today's main, its environments are delivered and jobs a push triggers run. It comes back under the name it was archived with, or under name; a name a live branch has is refused (CONFLICT, branch.name_taken). Takes repo.push; the push passes the name's merge requirements only for a viewer with repo.bypass, and one it breaks a rule of is refused (CONFLICT, branch.refused). An ID no archived branch has, one restored already included, is refused (NOT_FOUND, branch.not_found). It records the push on the Git server: an installation without one answers UNAVAILABLE."
   restoreBranch(repositoryID: ID!, id: ID!, name: String): String!
+  "Deletes one of the repository's archived branches for good for the viewer, and answers true: its record goes, its conversation, its issue link and the Viewed marks on it, and nothing brings it back. Event branch.deleted keeps its name, its head, who deleted it and when, which the organization's activity shows. What hangs from its commits stays with them, its reviews, annotations and runs, and so do its deliveries and its agents' tasks, which name no branch any more; its commits are still served by their SHAs, since Cobranch prunes nothing yet, and the audit log keeps a record of what was deleted. Takes repo.manage. An ID no archived branch of the repository has, a live branch's included, is refused (NOT_FOUND, branch.not_found); so is a branch archived at another head than expectedHead (CONFLICT, precondition.failed) and one an agent task still works on (CONFLICT, branch.tasks_at_work), naming the tasks, until they end. One archived branch at a time: no policy, push or other route deletes one."
+  deleteArchivedBranch(repositoryID: ID!, id: ID!, expectedHead: String!): Boolean!
   "Archives one of the repository's branches, as archiveBranch does, and answers true."
   deleteBranch(repositoryID: ID!, branch: String!, expectedHead: String, cancelTasks: Boolean = false): Boolean! @deprecated(reason: "Deleting a branch archives it: archiveBranch does, and answers the archived branch's ID. Removed two minor releases after 0.2.")
   "Submits the viewer's review of one of the repository's commits, which works out again the status of the branches at it, opens its comments as threads of the chat of the branch it names, and answers it; takes reviews.submit, and messages.post with comments. A review is never changed: its reviewer submits another, and their latest is the one that counts. A branch deleted meanwhile is refused (CONFLICT, branch.archived)."
@@ -10435,7 +10450,7 @@ type Push {
 extend type Organization {
   "The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read."
   attention: [AttentionBranch!]!
-  "A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, and mirrors that found refs someone else wrote or began to fail; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
+  "A page of what happened in the organization's repositories that the viewer reads, newest first: pushes, merges into main, reviews, deliveries that ended (but those that applied a render again), repositories created, mirrors that found refs someone else wrote or began to fail, and archived branches deleted for good; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.read. first is 1 to 100."
   activity(first: Int! = 30, after: String): ActivityPage!
 }
 
@@ -10465,7 +10480,7 @@ type ActivityPage {
   nextCursor: String
 }
 
-"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it."
+"One thing that happened in one of an organization's repositories: who did it, when and what. A push names the refs it moved and how many commits it brought; a merge the branches whose heads it brought into main; a review its commit, verdict and the live branch at it; an archived branch deleted for good the name and head it had; a delivery its commit and itself; a mirror that drifted or began to fail its mirror, which is also who did it."
 type Activity {
   id: ID!
   at: Time!
@@ -10481,10 +10496,10 @@ type Activity {
   mergedHeads: [MergedHead!]
   "The archived branch a push brought back to life, as the branch its ref names; null for a push that restored none."
   restoredBranchID: ID
-  "The commit a review is of, or a delivery delivered; none for a teardown."
+  "The commit a review is of, a delivery delivered, or an archived branch deleted for good was at; none for a teardown."
   sha: String
   reviewState: ReviewState
-  "The live branch whose head a review is of, if any."
+  "The live branch whose head a review is of, if any, or the name an archived branch deleted for good had."
   branch: String
   delivery: ActivityDelivery
   mirror: ActivityMirror
@@ -10502,6 +10517,8 @@ enum ActivityKind {
   DELIVERED
   "The repository's creation."
   CREATED
+  "An archived branch deleted for good: the name and head it had."
+  BRANCH_DELETED
   "A mirror of the repository finding refs on its remote that someone else wrote."
   MIRROR_DRIFTED
   "A mirror of the repository beginning to fail: once, not for each retry."
@@ -15685,6 +15702,36 @@ func (ec *executionContext) field_Mutation_deleteAnnotation_args(ctx context.Con
 		return nil, err
 	}
 	args["expectedVersion"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_deleteArchivedBranch_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedHead",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedHead"] = arg2
 	return args, nil
 }
 
@@ -35047,6 +35094,50 @@ func (ec *executionContext) fieldContext_Mutation_restoreBranch(ctx context.Cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_restoreBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteArchivedBranch(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteArchivedBranch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteArchivedBranch(ctx, fc.Args["repositoryID"].(string), fc.Args["id"].(string), fc.Args["expectedHead"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteArchivedBranch(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return nil, errors.New("field of type Boolean does not have child fields")
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteArchivedBranch_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -56520,6 +56611,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "restoreBranch":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_restoreBranch(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteArchivedBranch":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteArchivedBranch(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

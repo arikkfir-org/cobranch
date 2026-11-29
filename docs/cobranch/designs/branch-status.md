@@ -352,7 +352,7 @@ flowchart LR
   M -- no --> W{"Processing, and its head<br/>is the viewer's?"}
   W -- yes --> WAT["watch"]
   W -- no --> N["Not listed"]
-  E["events: repo.pushed, repo.created,<br/>review.submitted, mirror.drifted,<br/>mirror.failed"] --> A["Activity, newest first"]
+  E["events: repo.pushed, repo.created,<br/>review.submitted, mirror.drifted,<br/>mirror.failed, branch.deleted"] --> A["Activity, newest first"]
   D["deliveries that ended,<br/>succeeded or failed"] --> A
 ```
 
@@ -364,7 +364,7 @@ flowchart LR
   brought; merges into `main`, a push that brought branches' heads into it; reviews, with the live branch at the
   reviewed commit; deliveries that ended, succeeded or failed, by their environment's target (applying a render again
   is left out); repositories created; and a mirror's drift, with how the sync that found it ended, or its starting
-  to fail, by the mirror ([remote mirrors](remote-mirrors.md)). It reads the organization's events beside its deliveries' ends, newest
+  to fail, by the mirror ([remote mirrors](remote-mirrors.md)); and archived branches deleted for good, by the name and head they had ([branch archiving](branch-archiving.md#deleting-for-good)). It reads the organization's events beside its deliveries' ends, newest
   first, a page at a time: the next page starts before the cursor the previous page's `Link` names, opaque to clients.
 - **The Console's Activity page** shows both: Needs your attention as Branch rows, each saying why
   ("changes requested by Noa", "waiting for your merge"); the three repositories pushed to last; the organization's
@@ -412,6 +412,7 @@ Branch names carry `/`; the Console takes the rest of the path after `branches/`
 | `DELETE /branches/{branch}` | `archiveBranch`; `deleteBranch`, deprecated | `repo.push`, and `repo.bypass` for a branch `/cobranch.yaml` names |
 | `GET /archived-branches`, `GET /archived-branches/{id}` | `Repository.archivedBranches`, `Repository.archivedBranch` | `repo.read` |
 | `GET /archived-branches/{id}/diff`, `/diff-counts`, `/deliveries` | `Repository.archivedBranchDiff`, `archivedBranchDiffCounts`, `archivedBranchDeliveries` | `repo.read` |
+| `DELETE /archived-branches/{id}`, for good | `deleteArchivedBranch` | `repo.manage` |
 | `GET /deleted-branches/{branch}`, deprecated | `Repository.deletedBranch`, deprecated | `repo.read` |
 
 A name or a branch with a `/` travels escaped in a path, as `ci%2Fbuild`. A branch carries its base, status, checks,

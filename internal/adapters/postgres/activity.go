@@ -18,6 +18,7 @@ var activityKinds = map[string]code.ActivityKind{
 	"repo.pushed":      code.ActivityPushed,
 	"repo.created":     code.ActivityCreated,
 	"review.submitted": code.ActivityReviewed,
+	"branch.deleted":   code.ActivityBranchDeleted,
 	"delivery.ended":   code.ActivityDelivered,
 	"mirror.drifted":   code.ActivityMirrorDrifted,
 	"mirror.failed":    code.ActivityMirrorFailed,
@@ -72,7 +73,9 @@ func activityOf(r queries.OrganizationActivityRow) (code.Activity, error) {
 		a.CommitCount = int(r.Commits)
 		a.RestoredBranchID = r.RestoredBranchID
 	case code.ActivityReviewed:
-		a.SHA, a.Review, a.Branch = r.Sha, code.ReviewState(r.ReviewState), r.ReviewBranch
+		a.SHA, a.Review, a.Branch = r.Sha, code.ReviewState(r.ReviewState), r.Branch
+	case code.ActivityBranchDeleted:
+		a.SHA, a.Branch = r.Sha, r.Branch
 	case code.ActivityDelivered:
 		a.SHA = r.Sha
 		a.Delivery = &code.ActivityDelivery{Number: r.DeliveryNumber, Kind: code.DeliveryKind(r.DeliveryKind), Environment: r.EnvironmentBranch,

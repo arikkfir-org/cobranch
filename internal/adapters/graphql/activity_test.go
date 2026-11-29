@@ -116,3 +116,39 @@ func TestActivityOfMirrors(t *testing.T) {
 		})
 	}
 }
+
+// TestActivityOfBranches checks that an archived branch deleted for good shows the name and head it had, and a review
+// its commit and the live branch whose head it is, if any.
+func TestActivityOfBranches(t *testing.T) {
+	t.Parallel()
+	maxActor := code.Actor{ID: uuid.New(), DisplayName: "Max", Kind: "user"}
+	tests := []struct {
+		name     string
+		give     code.Activity
+		wantKind ActivityKind
+		want     string
+	}{
+		{name: "an archived branch deleted for good", give: code.Activity{Kind: code.ActivityBranchDeleted, Actor: maxActor, Repo: "website",
+			Branch: "fix/one", SHA: shaOf("a")}, wantKind: ActivityKindBranchDeleted,
+			want: `{"branch":"fix/one","reviewState":null,"sha":"` + shaOf("a") + `"}`},
+		{name: "a review of a live branch's head", give: code.Activity{Kind: code.ActivityReviewed, Actor: maxActor, Repo: "website",
+			Review: code.ReviewApproved, Branch: "feature", SHA: shaOf("b")}, wantKind: ActivityKindReviewed,
+			want: `{"branch":"feature","reviewState":"APPROVED","sha":"` + shaOf("b") + `"}`},
+		{name: "a review of a commit no live branch is at", give: code.Activity{Kind: code.ActivityReviewed, Actor: maxActor, Repo: "website",
+			Review: code.ReviewApproved, SHA: shaOf("c")}, wantKind: ActivityKindReviewed,
+			want: `{"branch":null,"reviewState":"APPROVED","sha":"` + shaOf("c") + `"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := activity(tt.give)
+			encoded, err := json.Marshal(map[string]any{"sha": got.Sha, "branch": got.Branch, "reviewState": got.ReviewState})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(encoded) != tt.want || got.Kind != tt.wantKind || got.Delivery != nil || got.Refs != nil || got.Mirror != nil {
+				t.Errorf("activity() = %s of kind %s, want %s of kind %s", encoded, got.Kind, tt.want, tt.wantKind)
+			}
+		})
+	}
+}

@@ -108,7 +108,8 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 	one := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String()
 	two := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(2).String()
 	runOrgCases(t, []orgCase{
-		{name: "who archived it, why, and what it had", viewer: withArchived(olivia), method: "GET", path: fixed(one), wantStatus: 200, wantTag: `"`,
+		{name: "who archived it, why, and what it had", viewer: withArchived(olivia), method: "GET", path: fixed(one), wantStatus: 200,
+			wantTag: `"` + shaOf("a") + "-",
 			check: func(t *testing.T, f *orgFixture, body []byte) {
 				got := decode[ArchivedBranch](t, body)
 				if got.Id != archivedID(1) || got.Name != "fix/one" || got.Head != shaOf("a") || !got.ArchivedAt.Equal(now.Add(time.Hour)) ||
@@ -150,6 +151,64 @@ func TestGetArchivedBranchAPI(t *testing.T) {
 			}},
 		{name: "an ID that is none", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/archived-branches/one"), wantStatus: 400},
 		{name: "a Member who doesn't read it finds no repository", viewer: withArchived(maxim), method: "GET", path: fixed(one),
+			wantStatus: 404, wantCode: "repository.not_found"},
+	})
+}
+
+func TestDeleteArchivedBranchAPI(t *testing.T) {
+	one := "/v1/orgs/acme/repos/website/archived-branches/" + archivedID(1).String()
+	// tagged is If-Match with the ETag Olivia reads fix/one by.
+	tagged := func(f *orgFixture) http.Header {
+		return ifMatchHeader(f.call(&f.olivia, "GET", one, "").Header().Get("Etag"))
+	}
+	// atWork is Olivia, with website's archived branches, while the agents Builder and Scribe work on fix/one, as tasks 3,
+	// Fix the login, and 5, Write the docs.
+	atWork := withArchived(func(f *orgFixture) *auth.Authentication {
+		f.codeStore.AtWork[archivedID(1)] = []codetest.TaskAtWork{
+			{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 3, Title: "Fix the login", Agent: "Builder", State: "running"}},
+			{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 5, Title: "Write the docs", Agent: "Scribe", State: "queued"}}}
+		return &f.olivia
+	})
+	// deleted checks that Olivia deleted fix/one for good, or that nobody did.
+	deleted := func(want bool) func(t *testing.T, f *orgFixture, _ []byte) {
+		return func(t *testing.T, f *orgFixture, _ []byte) {
+			by, ok := f.codeStore.Deleted[archivedID(1)]
+			if ok != want || ok && by != f.olivia.User.ID {
+				t.Errorf("fix/one deleted by %v (%t), want deleted by Olivia %t", by, ok, want)
+			}
+		}
+	}
+	anyHead := ifMatchHeader("*")
+	runOrgCases(t, []orgCase{
+		{name: "at the ETag it was read by", viewer: withArchived(olivia), method: "DELETE", path: fixed(one), headerFor: tagged, wantStatus: 204,
+			check: deleted(true)},
+		{name: "at its head", viewer: withArchived(olivia), method: "DELETE", path: fixed(one), header: ifMatchHeader(`"` + shaOf("a") + `"`),
+			wantStatus: 204, check: deleted(true)},
+		{name: "whatever its head", viewer: withArchived(olivia), method: "DELETE", path: fixed(one), header: anyHead, wantStatus: 204,
+			check: deleted(true)},
+		{name: "without If-Match", viewer: withArchived(olivia), method: "DELETE", path: fixed(one), wantStatus: 428, wantCode: "precondition.required",
+			check: deleted(false)},
+		{name: "at another head", viewer: withArchived(olivia), method: "DELETE", path: fixed(one), header: ifMatchHeader(`"` + shaOf("b") + `"`),
+			wantStatus: 412, wantCode: "precondition.failed", check: deleted(false)},
+		{name: "a tag that names no commit", viewer: withArchived(olivia), method: "DELETE", path: fixed(one), header: ifMatchHeader(`"1-0a"`),
+			wantStatus: 412, wantCode: "precondition.failed", check: deleted(false)},
+		{name: "while agent tasks work on it", viewer: atWork, method: "DELETE", path: fixed(one), header: anyHead, wantStatus: 409,
+			wantCode: code.DeleteTasksAtWork, check: func(t *testing.T, f *orgFixture, body []byte) {
+				const want = "2 tasks are at work on fix/one: #3 Fix the login (Builder), #5 Write the docs (Scribe). Delete it once they end."
+				if p := decode[Problem](t, body); p.Detail == nil || *p.Detail != want {
+					t.Errorf("answered %s, want %q", body, want)
+				}
+				deleted(false)(t, f, body)
+			}},
+		{name: "a token without repo.manage may not", viewer: withArchived(oliviaToken("repo.read", "repo.push")), method: "DELETE", path: fixed(one),
+			header: anyHead, wantStatus: 403, wantCode: "auth.forbidden", check: deleted(false)},
+		{name: "a live branch's ID", viewer: withArchived(olivia), method: "DELETE", header: anyHead, wantStatus: 404, wantCode: "branch.not_found",
+			path: func(f *orgFixture) string {
+				return "/v1/orgs/acme/repos/website/archived-branches/" + codetest.BranchID(f.website.ID, "feature").String()
+			}},
+		{name: "an ID that is none", viewer: olivia, method: "DELETE", path: fixed("/v1/orgs/acme/repos/website/archived-branches/one"), header: anyHead,
+			wantStatus: 400},
+		{name: "a Member who doesn't read it finds no repository", viewer: withArchived(maxim), method: "DELETE", path: fixed(one), header: anyHead,
 			wantStatus: 404, wantCode: "repository.not_found"},
 	})
 }

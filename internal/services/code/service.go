@@ -39,6 +39,10 @@ type Store interface {
 	ArchivedBranches(ctx context.Context, repoID uuid.UUID, filter ArchivedFilter, before ArchivedCursor, limit int) ([]ArchivedBranch, error)
 	// ArchivedBranchCount counts the repository's archived branches.
 	ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (int, error)
+	// DeleteArchivedBranch deletes one of the repository's archived branches for good for actor, at head, or at
+	// whatever head it has for "", and records event branch.deleted: repos.ErrNotFound when no archived branch has
+	// the ID, ErrBranchMoved when it isn't at head, and a *TasksAtWorkError, naming them by number, while agent tasks but actor's own haven't ended on it.
+	DeleteArchivedBranch(ctx context.Context, actor, repoID, id uuid.UUID, head string) error
 	// TasksAtWork lists the agent tasks that haven't ended on the live branch of branchID, by number, but agentID's
 	// own.
 	TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID) ([]TaskAtWork, error)
