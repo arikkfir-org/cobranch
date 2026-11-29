@@ -388,6 +388,9 @@ type MirrorWorker struct {
 	RetryMax time.Duration `envconfig:"MIRRORS_RETRY_MAX" default:"15m"`
 	// ReconcileInterval is how often a mirror in sync is compared with its remote again.
 	ReconcileInterval time.Duration `envconfig:"MIRRORS_RECONCILE_INTERVAL" default:"15m"`
+	// ConsoleURL is the Console's public URL, whose page of a repository its GitHub mirrors point to; empty names the
+	// repository by its path alone.
+	ConsoleURL URL `envconfig:"CONSOLE_URL"`
 	// EgressExcept are the address ranges runs may not reach, which mirrors' remotes may not be in either, and
 	// AllowedCIDRs the ranges of those where a remote may be all the same: a private Git host's.
 	EgressExcept    []string      `envconfig:"JOBS_EGRESS_EXCEPT"`

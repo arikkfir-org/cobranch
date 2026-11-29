@@ -66,7 +66,8 @@ func collect(t *testing.T, reader sdkmetric.Reader) map[string]float64 {
 func TestObserve(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	fake := &fakeStore{held: true, found: mirrors.Standings{Lag: 90 * time.Second,
-		MirrorCounts: map[mirrors.Standing]int64{mirrors.StandingInSync: 4, mirrors.StandingFailed: 1}}}
+		MirrorCounts:     map[mirrors.Standing]int64{mirrors.StandingInSync: 4, mirrors.StandingFailed: 1},
+		ProtectionCounts: map[mirrors.Protection]int64{mirrors.ProtectionUnverified: 3, mirrors.ProtectionBroken: 2}}}
 	store, err := Observe(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)), fake)
 	if err != nil {
 		t.Fatal(err)
@@ -89,10 +90,12 @@ func TestObserve(t *testing.T) {
 		t.Errorf("Finish() without a database = %v, want the store's error", err)
 	}
 	const result, trigger, standing = "cobranch.mirror.sync.result=", ",cobranch.mirror.sync.trigger=reconcile", "cobranch.mirror.count" + "cobranch.mirror.standing="
+	const protection = "cobranch.mirror.protection.count" + "cobranch.mirror.protection="
 	want := map[string]float64{
 		"cobranch.mirror.syncs" + result + "synced" + trigger: 2, "cobranch.mirror.syncs" + result + "failed" + trigger: 1,
 		"cobranch.mirror.drift": 2, "cobranch.mirror.lag": 90,
 		standing + "in_sync": 4, standing + "failed": 1, standing + "pending": 0, standing + "syncing": 0, standing + "waiting": 0, standing + "paused": 0,
+		protection + "enforced": 0, protection + "unverified": 3, protection + "broken": 2,
 	}
 	if got := collect(t, reader); !maps.Equal(got, want) {
 		t.Errorf("the metrics are %s, want %s", fmt.Sprint(got), fmt.Sprint(want))

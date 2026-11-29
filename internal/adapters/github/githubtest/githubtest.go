@@ -22,11 +22,22 @@ import (
 	"testing"
 )
 
-// Repository is a repository on the fake GitHub: its number, whether it is private, and what each login holds on it.
+// Repository is a repository on the fake GitHub: its number, whether it is private, what each login holds on it, and
+// its settings and rulesets, which the App sets to protect it.
 type Repository struct {
 	ID          int64
 	Private     bool
 	Permissions map[string]string
+	// DefaultBranch, Description and Homepage are what GitHub shows of it; HasIssues, HasWiki, HasProjects and
+	// ActionsEnabled what it turns on.
+	DefaultBranch, Description, Homepage            string
+	HasIssues, HasWiki, HasProjects, ActionsEnabled bool
+	// Rulesets holds its rulesets by ID; NoRulesets has GitHub refuse them, as it does on a private repository of a
+	// free plan.
+	Rulesets   map[int64]*Ruleset
+	NoRulesets bool
+	// Patches counts the changes to its settings.
+	Patches int
 }
 
 // Installation is an installation of the App on an account, covering the repositories it names by owner/name.
@@ -37,6 +48,8 @@ type Installation struct {
 	AccountType  string
 	Repositories []string
 	Suspended    bool
+	// Permissions are what the App may do on its repositories, by permission; nil grants every permission.
+	Permissions map[string]string
 }
 
 // User is a GitHub account that may authorize the App.
@@ -62,6 +75,8 @@ type Server struct {
 	// user tokens reach the user under their login.
 	Tokens     map[string][]int64
 	UserTokens map[string]User
+	// TokenPermissions holds what each installation token may do, as it was asked for.
+	TokenPermissions map[string]map[string]string
 	// Revoked counts the user tokens revoked.
 	Revoked int
 	// Fail, when set, answers every call with it as status.
@@ -81,7 +96,7 @@ func NewServer(t testing.TB) *Server {
 	}
 	s := &Server{AppID: 42, ClientID: "Iv23liTest", ClientSecret: "client-secret", Key: key, Repositories: map[string]*Repository{},
 		Installations: map[int64]*Installation{}, Codes: map[string]User{}, Tokens: map[string][]int64{}, UserTokens: map[string]User{},
-		Calls: map[string]int{}}
+		TokenPermissions: map[string]map[string]string{}, Calls: map[string]int{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/{owner}/{name}/installation", s.installation)
 	mux.HandleFunc("POST /app/installations/{id}/access_tokens", s.accessToken)
@@ -90,6 +105,7 @@ func NewServer(t testing.TB) *Server {
 	mux.HandleFunc("DELETE /applications/{client}/token", s.revoke)
 	mux.HandleFunc("GET /repos/{owner}/{name}", s.repository)
 	mux.HandleFunc("GET /repos/{owner}/{name}/collaborators/{login}/permission", s.permission)
+	s.handleProtection(mux)
 	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.Lock()
 		defer s.Unlock()
@@ -122,7 +138,8 @@ func (s *Server) Install(id int64, owner, name string, repoID int64, login, code
 	s.Lock()
 	defer s.Unlock()
 	fullName := owner + "/" + name
-	s.Repositories[fullName] = &Repository{ID: repoID, Private: true, Permissions: map[string]string{login: "admin"}}
+	s.Repositories[fullName] = &Repository{ID: repoID, Private: true, Permissions: map[string]string{login: "admin"}, DefaultBranch: "main",
+		HasIssues: true, HasWiki: true, HasProjects: true, ActionsEnabled: true, Rulesets: map[int64]*Ruleset{}}
 	s.Installations[id] = &Installation{ID: id, AccountID: id * 10, AccountLogin: owner, AccountType: "Organization", Repositories: []string{fullName}}
 	s.Codes[code] = User{ID: repoID * 10, Login: login}
 }
@@ -193,11 +210,16 @@ func (s *Server) accessToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Repositories  []string `json:"repositories"`
-		RepositoryIDs []int64  `json:"repository_ids"`
+		Repositories  []string          `json:"repositories"`
+		RepositoryIDs []int64           `json:"repository_ids"`
+		Permissions   map[string]string `json:"permissions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		answer(w, http.StatusBadRequest, map[string]string{"message": err.Error()})
+		return
+	}
+	if !granted(inst, body.Permissions) {
+		answer(w, http.StatusUnprocessableEntity, map[string]string{"message": "The permissions requested are not granted to this installation."})
 		return
 	}
 	ids, ok := s.reached(inst, body.Repositories, body.RepositoryIDs)
@@ -207,6 +229,7 @@ func (s *Server) accessToken(w http.ResponseWriter, r *http.Request) {
 	}
 	token := fmt.Sprintf("ghs_%d_%d", id, len(s.Tokens)+1)
 	s.Tokens[token] = append([]int64{id}, ids...)
+	s.TokenPermissions[token] = body.Permissions
 	answer(w, http.StatusCreated, map[string]any{"token": token})
 }
 

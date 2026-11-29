@@ -1,7 +1,7 @@
 // Package mirrormetrics records what the mirror worker does and how the installation's mirrors stand as metrics
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/monitoring.md): the syncs by how they
-// ended, the drift they found, the mirrors by where they stand and the lag of the one furthest behind. An operator
-// alerts on them; nothing here names a mirror, whose history says the rest.
+// ended, the drift they found, the mirrors by where they stand and by their remotes' protection, and the lag of the one
+// furthest behind. An operator alerts on them; nothing here names a mirror, whose history says the rest.
 package mirrormetrics
 
 import (
@@ -27,11 +27,16 @@ const (
 	attrTrigger = attribute.Key("cobranch.mirror.sync.trigger")
 	// attrStanding is where a mirror stands: in_sync, pending, syncing, failed, waiting or paused.
 	attrStanding = attribute.Key("cobranch.mirror.standing")
+	// attrProtection is how a mirror's remote is kept read-only: enforced, unverified or broken.
+	attrProtection = attribute.Key("cobranch.mirror.protection")
 )
 
 // standings are every standing a mirror has, so each is reported, at zero too.
 var standings = []mirrors.Standing{mirrors.StandingInSync, mirrors.StandingPending, mirrors.StandingSyncing, mirrors.StandingFailed,
 	mirrors.StandingWaiting, mirrors.StandingPaused}
+
+// protections are every protection a mirror's remote has, so each is reported, at zero too.
+var protections = []mirrors.Protection{mirrors.ProtectionEnforced, mirrors.ProtectionUnverified, mirrors.ProtectionBroken}
 
 // Store is what the metrics read and watch: the mirror worker's store, and its count of the mirrors.
 type Store interface {
@@ -66,6 +71,9 @@ func Observe(mp metric.MeterProvider, s Store) (mirrors.SyncStore, error) {
 	mirrorCount, e := meter.Int64ObservableGauge("cobranch.mirror.count", metric.WithUnit("{mirror}"),
 		metric.WithDescription("The installation's mirrors, by where they stand."))
 	err = errors.Join(err, e)
+	protectionCount, e := meter.Int64ObservableGauge("cobranch.mirror.protection.count", metric.WithUnit("{mirror}"),
+		metric.WithDescription("The installation's mirrors, by how their remotes are kept read-only."))
+	err = errors.Join(err, e)
 	lag, e := meter.Float64ObservableGauge("cobranch.mirror.lag", metric.WithUnit("s"),
 		metric.WithDescription("How long the mirror furthest behind its repository has been behind; zero when none is."))
 	err = errors.Join(err, e)
@@ -80,9 +88,12 @@ func Observe(mp metric.MeterProvider, s Store) (mirrors.SyncStore, error) {
 		for _, standing := range standings {
 			o.ObserveInt64(mirrorCount, found.MirrorCounts[standing], metric.WithAttributes(attrStanding.String(string(standing))))
 		}
+		for _, protection := range protections {
+			o.ObserveInt64(protectionCount, found.ProtectionCounts[protection], metric.WithAttributes(attrProtection.String(string(protection))))
+		}
 		o.ObserveFloat64(lag, found.Lag.Seconds())
 		return nil
-	}, mirrorCount, lag); err != nil {
+	}, mirrorCount, protectionCount, lag); err != nil {
 		return nil, fmt.Errorf("observing the mirrors: %w", err)
 	}
 	return out, nil

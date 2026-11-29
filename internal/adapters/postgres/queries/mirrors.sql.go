@@ -147,7 +147,9 @@ WHERE id = (
 RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh_host_key, ca_certificate, visibility, on_drift, state,
     sync, sync_reason, synced_at, protection, protection_reason, checked_at, github_installation_id, github_repository_id, version, created_by,
     created_at, updated_by, updated_at,
-    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs
+    wanted_generation, synced_generation, attempts, lease_until, confirmed_plan_id, due_trigger, remote_refs,
+    (SELECT o.slug FROM organizations o WHERE o.id = mirrors.org_id)::text AS org_slug,
+    (SELECT r.slug FROM repositories r WHERE r.id = mirrors.repo_id)::text AS repo_slug
 `
 
 type ClaimMirrorRow struct {
@@ -184,11 +186,14 @@ type ClaimMirrorRow struct {
 	ConfirmedPlanID      *string
 	DueTrigger           string
 	RemoteRefs           []byte
+	OrgSlug              string
+	RepoSlug             string
 }
 
 // ClaimMirror claims the active mirror that has been due longest and that no worker holds, for lease_seconds, and
-// answers it with the generation its repository is at, which its sync will have carried. Mirrors other workers are
-// claiming are skipped, and so is every mirror while the installation forbids mirrors.
+// answers it with the generation its repository is at, which its sync will have carried, and the slugs that name the
+// repository in the Console's paths. Mirrors other workers are claiming are skipped, and so is every mirror while the
+// installation forbids mirrors.
 func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimMirrorRow, error) {
 	row := q.db.QueryRow(ctx, claimMirror, leaseSeconds)
 	var i ClaimMirrorRow
@@ -226,6 +231,8 @@ func (q *Queries) ClaimMirror(ctx context.Context, leaseSeconds float64) (ClaimM
 		&i.ConfirmedPlanID,
 		&i.DueTrigger,
 		&i.RemoteRefs,
+		&i.OrgSlug,
+		&i.RepoSlug,
 	)
 	return i, err
 }
@@ -293,23 +300,27 @@ UPDATE mirrors SET lease_until = NULL,
     due_trigger = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN 'push'
                        WHEN $4::bool THEN 'reconcile' ELSE due_trigger END,
     remote_refs = coalesce($9::jsonb, remote_refs),
+    protection = coalesce($10::text, protection),
+    protection_reason = CASE WHEN $10::text IS NULL THEN protection_reason ELSE $11::text END,
     behind_since = CASE WHEN $4::bool AND wanted_generation > $5::bigint THEN now()
                         WHEN $4::bool THEN NULL ELSE behind_since END
-WHERE id = $10 AND lease_until = $11
+WHERE id = $12 AND lease_until = $13
 `
 
 type FinishMirrorParams struct {
-	Waiting    bool
-	Plan       []byte
-	PlanID     *string
-	Synced     bool
-	Generation int64
-	Reason     *string
-	Checked    bool
-	DueAt      *time.Time
-	RemoteRefs []byte
-	ID         uuid.UUID
-	LeaseUntil *time.Time
+	Waiting          bool
+	Plan             []byte
+	PlanID           *string
+	Synced           bool
+	Generation       int64
+	Reason           *string
+	Checked          bool
+	DueAt            *time.Time
+	RemoteRefs       []byte
+	Protection       *string
+	ProtectionReason *string
+	ID               uuid.UUID
+	LeaseUntil       *time.Time
 }
 
 // FinishMirror records how a sync ended, if the worker still holds the mirror under the lease it claimed: one that
@@ -318,7 +329,7 @@ type FinishMirrorParams struct {
 // not at all without one, until someone changes it. One that found a remote whose history its first sync would
 // overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
 // with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
-// holds now.
+// holds now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
 func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishMirror,
 		arg.Waiting,
@@ -330,6 +341,8 @@ func (q *Queries) FinishMirror(ctx context.Context, arg FinishMirrorParams) (int
 		arg.Checked,
 		arg.DueAt,
 		arg.RemoteRefs,
+		arg.Protection,
+		arg.ProtectionReason,
 		arg.ID,
 		arg.LeaseUntil,
 	)
@@ -767,6 +780,36 @@ func (q *Queries) MirrorPolicy(ctx context.Context) (MirrorPolicyRow, error) {
 	var i MirrorPolicyRow
 	err := row.Scan(&i.Mirrors, &i.MirrorHosts, &i.MirrorsPerRepository)
 	return i, err
+}
+
+const mirrorProtections = `-- name: MirrorProtections :many
+SELECT protection, count(*) AS mirror_count FROM mirrors GROUP BY protection
+`
+
+type MirrorProtectionsRow struct {
+	Protection  string
+	MirrorCount int64
+}
+
+// MirrorProtections counts every organization's mirrors by their remotes' protection.
+func (q *Queries) MirrorProtections(ctx context.Context) ([]MirrorProtectionsRow, error) {
+	rows, err := q.db.Query(ctx, mirrorProtections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MirrorProtectionsRow
+	for rows.Next() {
+		var i MirrorProtectionsRow
+		if err := rows.Scan(&i.Protection, &i.MirrorCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const mirrorStandings = `-- name: MirrorStandings :many

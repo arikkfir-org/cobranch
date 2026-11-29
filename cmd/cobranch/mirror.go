@@ -109,7 +109,7 @@ func mirrorSyncer(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Po
 	}
 	return mirrors.NewSyncer(store, gitservice(pool), credentials, remotes,
 		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax,
-			ReconcileInterval: cfg.ReconcileInterval}).WithGitHub(mirrorStore, box, gitHubClient(gitHubWorkerWait)), nil
+			ReconcileInterval: cfg.ReconcileInterval, ConsoleURL: textOf(cfg.ConsoleURL)}).WithGitHub(mirrorStore, box, gitHubClient(gitHubWorkerWait)), nil
 }
 
 // How long a call to GitHub waits out its rate limits and failures: a request to the REST or GraphQL server briefly,
@@ -125,6 +125,14 @@ const gitHubTimeout = 30 * time.Second
 // gitHubClient reaches GitHub as the installation's GitHub App, waiting out its rate limits for maxWait at most.
 func gitHubClient(maxWait time.Duration) *github.Client {
 	return github.New(github.Config{HTTP: &http.Client{Timeout: gitHubTimeout}, MaxWait: maxWait})
+}
+
+// textOf is u as text, or "" for no URL.
+func textOf(u config.URL) string {
+	if u.URL == nil {
+		return ""
+	}
+	return u.String()
 }
 
 // runTunnel connects its standard streams to a remote's host and port through the mirror worker's proxy, as the

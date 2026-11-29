@@ -40,6 +40,8 @@ type Claimed struct {
 	// RemoteRefs is what its last listing found on its remote, by ref: what the last sync left there. Nil for a
 	// remote no sync has left anything on yet.
 	RemoteRefs map[string]string
+	// OrgSlug and RepoSlug name its repository in the Console's paths, which a GitHub mirror's description points to.
+	OrgSlug, RepoSlug string
 }
 
 // Trigger is what made a mirror due its sync.
@@ -85,6 +87,10 @@ type Outcome struct {
 	// RemoteRefs is what the sync knows the remote to hold now, by ref, when that is news: nil keeps what the mirror
 	// has.
 	RemoteRefs map[string]string
+	// Protection is what the host's adapter found of the remote's protection, with the reason it is Broken; empty for
+	// a sync that didn't inspect it, which keeps the mirror's.
+	Protection       Protection
+	ProtectionReason string
 }
 
 // Result is how a sync ended, as the mirror's history keeps it.
@@ -358,6 +364,9 @@ type SyncSettings struct {
 	// ReconcileInterval is how long a mirror in sync waits for its next check, a tenth more or less so that mirrors
 	// don't sync at once.
 	ReconcileInterval time.Duration
+	// ConsoleURL is where the Console serves, whose page of a repository its GitHub mirrors' descriptions and
+	// homepages point to; empty names the repository by its path alone.
+	ConsoleURL string
 }
 
 // Syncer syncs the mirrors that are due, one at a time: the mirror worker's domain.
@@ -453,7 +462,11 @@ func (s *Syncer) sync(ctx context.Context, c Claimed) Outcome {
 			return o
 		}
 	}
-	return Outcome{Synced: true, Checked: true, Pushed: commands, Drift: drift, DueAt: s.nextCheck(), RemoteRefs: news(wanted, c)}
+	o := Outcome{Synced: true, Checked: true, Pushed: commands, Drift: drift, DueAt: s.nextCheck(), RemoteRefs: news(wanted, c)}
+	if inspects(c) {
+		o.Protection, o.ProtectionReason = s.protect(ctx, c, wanted)
+	}
+	return o
 }
 
 // news is refs when it isn't what c already knows its remote to hold, and nil when it is.
@@ -581,9 +594,10 @@ const (
 	StandingPaused  Standing = "paused"
 )
 
-// Standings is the installation's mirrors, counted by where they stand, and how long the active one furthest behind
-// its repository has been: zero when none is behind.
+// Standings is the installation's mirrors, counted by where they stand and by their remotes' protection, and how long
+// the active one furthest behind its repository has been: zero when none is behind.
 type Standings struct {
-	MirrorCounts map[Standing]int64
-	Lag          time.Duration
+	MirrorCounts     map[Standing]int64
+	ProtectionCounts map[Protection]int64
+	Lag              time.Duration
 }

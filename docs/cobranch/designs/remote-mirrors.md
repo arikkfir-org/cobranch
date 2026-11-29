@@ -113,7 +113,9 @@ Both, because each covers what the other can't.
 - **One road.** Every trigger marks the mirror due and the mirror worker runs the same sync. A reconcile that finds
   nothing to push and nothing drifted only stamps the mirror as checked.
 - **The reconciler also checks the host.** With an adapter, each reconcile reads the remote's protections, default
-  branch and visibility, and restores any that changed ([read-only](#read-only-and-access)).
+  branch and visibility, and restores any that changed ([read-only](#read-only-and-access)). So does every other sync
+  that ends in sync but a push's while the protection is Enforced, which leaves it to the reconciler rather than call
+  the host on every push.
 
 ## Drift and repair
 
@@ -165,7 +167,7 @@ Protection is a mirror’s second status: Enforced, Unverified on a plain remote
 | --- | --- |
 | Enforced | A host adapter configured the remote so that only Cobranch's credential may create, move or delete refs, and its last inspection found it so |
 | Unverified | A plain Git remote: Cobranch can't configure or inspect it, so it relies on the reconciler to repair what others write |
-| Broken | The adapter found the protection missing, loosened, or a second writer it can't remove; repaired on the next reconcile, alerting until then |
+| Broken | The adapter found the protection missing or loosened since its last inspection found it whole, and set it back; or the host refuses it, saying why. It alerts until an inspection finds the protection whole |
 
 What the GitHub adapter applies, through the installation's GitHub App, installed on the remote ([connecting
 GitHub](#connecting-github)):
@@ -175,14 +177,20 @@ GitHub](#connecting-github)):
 | Rulesets on branches and on tags, every ref (`~ALL`), active | Restrict creations, updates and deletions; the App alone in the bypass list, always. Nobody else, repository admins included, pushes |
 | Default branch | `main` |
 | Visibility | What the mirror says, public or private ([publishing](#publishing-through-a-mirror)) |
-| GitHub Actions | Off, unless the mirror allows them: a mirror's workflows would otherwise run on GitHub for every sync |
+| GitHub Actions | Off: a mirror's workflows would otherwise run on GitHub for every sync |
 | Issues, wiki, projects | Off, so nobody files work where Cobranch won't see it; the description says where the repository lives. Pull requests can still be opened from forks where GitHub doesn't let a repository turn them off; none can be merged |
 | Description and homepage | "Mirror of `<the repository's Cobranch URL>`; changes go there" |
 
-- **Access to the remote stays the remote's,** in this plan: who may read a private mirror is managed on its host. The
-  adapter reports every principal with write or admin access besides Cobranch's, which Protection shows as Broken until
-  someone removes them. Syncing a repository's readers to the host's collaborators is out of scope ([settled
+- **Access to the remote stays the remote's,** in this plan: who may read a private mirror is managed on its host.
+  The rulesets refuse every write but the App's, whoever holds write or admin access, collaborators and deploy keys
+  included, so the second writer the adapter looks for is in the rulesets' bypass list: anyone there but the App
+  loosens them, and is removed. Syncing a repository's readers to the host's collaborators is out of scope ([settled
   questions](#settled-questions)).
+- **What counts as loosened** is what keeps the remote read-only and private: a ruleset deleted, disabled, narrowed to
+  fewer refs, missing a rule, letting updates through from forks or anyone else through, and a private mirror's
+  repository made public. The default branch, Actions, issues, the wiki, projects, the description and the homepage are
+  set back on each inspection without turning Protection Broken: they don't let anyone write. What the first inspection
+  of a mirror sets is no breach either.
 - **Plain Git remotes can't be made read-only by Cobranch.** The Console says so where the mirror is added and on its
   row. An operator who needs it configures the remote by hand and keeps Cobranch's credential its only writer.
 - **What installing grants.** The App's permissions are the same wherever it is installed, Administration write among
@@ -354,7 +362,7 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 | GraphQL | `repository.mirrorConnection(url, state)`, `repository.mirrors` and `repository.mirror`, each with its `plan` and a page of its `syncs`, and the mutations that add, change, sync and delete one. No subscription: a page follows the list with REST's `wait`, as every Console page does |
 | Live updates | Changes to mirrors and their syncs notify `cobranch_changes`, so Settings · Mirrors and the repository's header follow them as the other Settings pages do |
 | Events | `mirror.synced`, for a sync that pushed; `mirror.drifted`; `mirror.failed`, once when a mirror starts failing, not for each retry; each by the mirror's own principal, in the audit trail; the organization's activity (`GET /v1/orgs/{org}/activity`, GraphQL `activity`, the Console's Activity page) lists a drift and a failure, as kinds `mirror_drifted` and `mirror_failed` with the mirror's remote, and leaves out the syncs that only pushed |
-| Metrics | From the mirror worker: `cobranch.mirror.syncs` by result and trigger, `cobranch.mirror.drift`, `cobranch.mirror.count` by where the mirrors stand, and `cobranch.mirror.lag`, how long the one furthest behind has been (`behind_since`), leaving out mirrors that wait for their plan or are paused. None names a mirror: its history does. An operator alerts on a mirror failing or Broken for 15 minutes ([monitoring](monitoring.md)) |
+| Metrics | From the mirror worker: `cobranch.mirror.syncs` by result and trigger, `cobranch.mirror.drift`, `cobranch.mirror.count` by where the mirrors stand, and `cobranch.mirror.lag`, how long the one furthest behind has been (`behind_since`), leaving out mirrors that wait for their plan or are paused. None names a mirror: its history does. `cobranch.mirror.protection.count` counts them by Protection. An operator alerts on a mirror failing for 15 minutes, and on one Broken at all ([monitoring](monitoring.md)) |
 | Chart | Workload `mirror-worker`, with `urls.git`: `mirrorWorker.replicas` (two, or null for an autoscaler), `mirrorWorker.cache.size` and `mirrorWorker.storage.sizeLimit`, its packs' cache and disk, as the Git server's; `mirrorWorker.pushTimeout`; `mirrorWorker.allowedCIDRs`, ranges of `jobs.egress.except` a private Git host may be in; `mirrorWorker.reconcileInterval`, how often each mirror is checked (15 minutes) |
 | Console | Settings · Mirrors, which everyone who reads the repository opens: each mirror's remote, host, status, protection and when it was last in sync, its history with the drift each sync found, and for a waiting one its plan to review and confirm; Add mirror (URL, who it signs in as, an SSH remote's host key, the secret, what it does with drift), Sync now, Pause, Resume and Delete for whoever manages mirrors. The repository's heading counts its mirrors and links to them. The page and the heading follow the list. A CA certificate is set through the API; a public remote and GitHub's installation come with their slices. Each screen is in Figma first |
 

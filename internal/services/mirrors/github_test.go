@@ -332,7 +332,8 @@ func TestSyncerOnGitHub(t *testing.T) {
 		before func(*mirrorstest.Store, *mirrorstest.GitHub)
 		want   mirrors.Outcome
 	}{
-		{name: "pushes with a token of the installation, leaving GitHub's refs", want: mirrors.Outcome{Synced: true, Checked: true}},
+		{name: "pushes with a token of the installation, leaving GitHub's refs", want: mirrors.Outcome{Synced: true, Checked: true,
+			Protection: mirrors.ProtectionEnforced}},
 		{name: "waits while the installation has no App", before: func(s *mirrorstest.Store, _ *mirrorstest.GitHub) { s.App = nil },
 			want: mirrors.Outcome{Reason: "The installation has no GitHub App to push with: its operator sets one in the Back-office."}},
 		{name: "waits while the App isn't installed on the repository", before: func(_ *mirrorstest.Store, g *mirrorstest.GitHub) {

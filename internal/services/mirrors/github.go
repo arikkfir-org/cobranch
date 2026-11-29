@@ -118,6 +118,21 @@ type GitHub interface {
 	Repository(ctx context.Context, app GitHubApp, installationID int64, owner, name, login string) (GitHubRepository, error)
 	// Token mints a token of the installation that pushes to the one repository, and lives an hour at most.
 	Token(ctx context.Context, app GitHubApp, installationID, repositoryID int64) (string, error)
+	// Protect sets the repository, through the installation, as want says, writable by the App alone, and names what of
+	// its protection it found someone had removed or loosened, which it set back.
+	Protect(ctx context.Context, app GitHubApp, installationID, repositoryID int64, want GitHubProtection) (loosened []string, err error)
+}
+
+// GitHubProtection is what the GitHub adapter sets a mirror's repository to, besides the rulesets that let the App alone
+// write it (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/remote-mirrors.md, "Read-only
+// and access"): the rest of what GitHub would let others do there turned off.
+type GitHubProtection struct {
+	// DefaultBranch is the branch GitHub shows first; empty leaves it, for a repository that holds no main.
+	DefaultBranch string
+	// Private makes the repository private; false leaves its visibility, which a public mirror's publication sets.
+	Private bool
+	// Description and Homepage say where the repository lives, and that changes go there.
+	Description, Homepage string
 }
 
 // GitHubApps reads the installation's GitHub App: ErrNoGitHubApp while it has none.

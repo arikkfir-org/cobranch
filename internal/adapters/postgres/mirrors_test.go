@@ -732,6 +732,54 @@ func TestMirrorStoreStandings(t *testing.T) {
 	}
 }
 
+// TestMirrorStoreProtection claims a mirror with its repository's slugs, and keeps what a sync found of its remote's
+// protection until another sync inspects it again.
+func TestMirrorStoreProtection(t *testing.T) {
+	t.Parallel()
+	f := newMirrorFixture(t)
+	ctx := context.Background()
+	m := f.add(t, "https://git.example.com/acme/website.git", true)
+	f.add(t, "https://git.example.com/acme/other.git", true)
+	claimed := f.claim(t, m.ID)
+	if claimed.OrgSlug != f.acme.Slug || claimed.RepoSlug != f.website.Slug || claimed.Protection != mirrors.ProtectionUnverified {
+		t.Fatalf("Claim() = %+v, want %s/%s, unverified", claimed, f.acme.Slug, f.website.Slug)
+	}
+	const reason = "On GitHub, someone removed or loosened the ruleset on tags."
+	for i, step := range []struct {
+		name           string
+		outcome        mirrors.Outcome
+		wantProtection mirrors.Protection
+		wantReason     string
+	}{
+		{name: "an inspection that finds it whole", outcome: mirrors.Outcome{Synced: true, Checked: true, Protection: mirrors.ProtectionEnforced},
+			wantProtection: mirrors.ProtectionEnforced},
+		{name: "one that finds it loosened", outcome: mirrors.Outcome{Synced: true, Checked: true, Protection: mirrors.ProtectionBroken, ProtectionReason: reason},
+			wantProtection: mirrors.ProtectionBroken, wantReason: reason},
+		{name: "a sync that didn't inspect it", outcome: mirrors.Outcome{Synced: true, Checked: true}, wantProtection: mirrors.ProtectionBroken,
+			wantReason: reason},
+		{name: "a failed sync", outcome: mirrors.Outcome{Reason: "the remote timed out", DueAt: time.Now()}, wantProtection: mirrors.ProtectionBroken,
+			wantReason: reason},
+		{name: "the inspection after its repair", outcome: mirrors.Outcome{Synced: true, Checked: true, Protection: mirrors.ProtectionEnforced},
+			wantProtection: mirrors.ProtectionEnforced},
+	} {
+		if i > 0 {
+			claimed = f.claim(t, m.ID)
+		}
+		if held, err := f.store.Finish(ctx, claimed, step.outcome); err != nil || !held {
+			t.Fatalf("Finish() of %s = %v, %v", step.name, held, err)
+		}
+		got, err := f.store.Get(ctx, m.ID)
+		if err != nil || got.Protection != step.wantProtection || got.ProtectionReason != step.wantReason {
+			t.Errorf("after %s, the protection is %q (%q), %v, want %q (%q)", step.name, got.Protection, got.ProtectionReason, err, step.wantProtection, step.wantReason)
+		}
+		counts, err := f.store.Standings(ctx)
+		want := map[mirrors.Protection]int64{mirrors.ProtectionUnverified: 1, step.wantProtection: 1}
+		if err != nil || !maps.Equal(counts.ProtectionCounts, want) {
+			t.Errorf("after %s, Standings() counts protections %v, %v, want %v", step.name, counts.ProtectionCounts, err, want)
+		}
+	}
+}
+
 // TestMirrorStorePolicy checks that the store reads what the installation allows of mirrors from its settings, holds
 // a repository to the limit it is given, and claims no mirror while the installation forbids them.
 func TestMirrorStorePolicy(t *testing.T) {
