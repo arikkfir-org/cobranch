@@ -41,7 +41,7 @@ var Rules = []Rule{
 	{Name: "gitlab-token", Keywords: []string{"glpat-"}, Pattern: regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`)},
 	{Name: "google-api-key", Keywords: []string{"AIza"}, Pattern: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}\b`)},
 	{Name: "slack-token", Keywords: []string{"xoxb-", "xoxa-", "xoxp-", "xoxr-", "xoxs-"}, Pattern: regexp.MustCompile(`\bxox[baprs]-[A-Za-z0-9-]{10,}`)},
-	{Name: "slack-webhook", Keywords: []string{"hooks.slack.com"}, Pattern: regexp.MustCompile(`https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}`)},
+	{Name: "slack-webhook", Keywords: []string{"hooks.slack.com"}, Pattern: regexp.MustCompile(`https://hooks[.]slack[.]com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}`)},
 	{Name: "stripe-secret-key", Keywords: []string{"sk_live_", "rk_live_"}, Pattern: regexp.MustCompile(`\b[sr]k_live_[0-9a-zA-Z]{24,}\b`)},
 	{Name: "anthropic-api-key", Keywords: []string{"sk-ant-"}, Pattern: regexp.MustCompile(`\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_-]{80,}`)},
 	{Name: "openai-api-key", Keywords: []string{"T3BlbkFJ"}, Pattern: regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,}`)},

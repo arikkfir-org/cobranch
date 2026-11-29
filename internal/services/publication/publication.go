@@ -9,6 +9,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -158,6 +159,9 @@ type Page struct {
 const (
 	// MaxFileSize is the largest file a check reads, in bytes; a larger one is skipped and counted.
 	MaxFileSize = 16 << 20
+	// MaxMessageSize is the largest commit or annotated tag a check reads, in bytes, with its message; a larger one
+	// fails the check, since no message is that large but one that hides something.
+	MaxMessageSize = 16 << 20
 	// MaxFindings is the most findings a check records; one that finds more says so and is never clean.
 	MaxFindings = 1000
 	// MinSecretLength is the shortest stored secret, in bytes, whose value a check searches for: a shorter one is
@@ -229,6 +233,19 @@ type Object struct {
 type History interface {
 	// Walk calls visit with every file, commit and annotated tag that the snapshot's refs reach, each object once and
 	// the files in the order their commits were made, reading no file larger than maxFileSize, and stops at the first
-	// error visit returns.
+	// error visit returns. A commit or tag larger than MaxMessageSize stops it with a *TooLargeError.
 	Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot, maxFileSize int64, visit func(Object) error) error
+}
+
+// TooLargeError is what a History answers for a commit or annotated tag larger than MaxMessageSize, which it doesn't
+// read: a check of its repository fails, naming it, since what it can't read it can't vouch for.
+type TooLargeError struct {
+	// Object names what is too large as a person reads it: "commit 1a2b3c4d5e6f", "tag refs/tags/v1".
+	Object string
+	// Size is its size in bytes.
+	Size int64
+}
+
+func (e *TooLargeError) Error() string {
+	return fmt.Sprintf("%s is %d bytes, larger than a check reads", e.Object, e.Size)
 }

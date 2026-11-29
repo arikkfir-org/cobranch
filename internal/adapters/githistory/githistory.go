@@ -26,10 +26,12 @@ type Workspaces interface {
 	Open(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot) (string, func(), error)
 }
 
-// History reads repositories' histories with the git CLI at git, from the repositories workspaces builds.
+// History reads repositories' histories with the git CLI at git, from the repositories workspaces builds, reading no
+// commit, tag or record of git's larger than maxMessageSize.
 type History struct {
-	git        string
-	workspaces Workspaces
+	git            string
+	workspaces     Workspaces
+	maxMessageSize int64
 }
 
 // New returns the history of the repositories workspaces builds, read with the git CLI at bin: empty finds git on the
@@ -38,7 +40,7 @@ func New(bin string, workspaces Workspaces) *History {
 	if bin == "" {
 		bin = "git"
 	}
-	return &History{git: bin, workspaces: workspaces}
+	return &History{git: bin, workspaces: workspaces, maxMessageSize: publication.MaxMessageSize}
 }
 
 var _ publication.History = (*History)(nil)
@@ -49,6 +51,8 @@ const submoduleMode = "160000"
 // Walk calls visit with every file version, commit message and annotated tag that the snapshot's refs reach: each
 // file's blob once, with the oldest commit that brought it in and its path there, in the order the commits were made,
 // without the content of one larger than maxFileSize; then each commit's message; then each annotated tag, by its ref.
+// A commit or tag larger than the history's limit stops it with a *publication.TooLargeError, as a record of git's
+// does: it reads nothing it holds whole that is larger.
 func (h *History) Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot, maxFileSize int64, visit func(publication.Object) error) error {
 	dir, remove, err := h.workspaces.Open(ctx, repoID, snapshot)
 	if err != nil {
@@ -65,7 +69,7 @@ func (h *History) Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snaps
 	if err := h.files(ctx, dir, objects, maxFileSize, visit); err != nil {
 		return err
 	}
-	if err := h.commits(ctx, dir, visit); err != nil {
+	if err := h.commits(ctx, dir, objects, visit); err != nil {
 		return err
 	}
 	return h.tags(ctx, dir, objects, visit)
@@ -97,11 +101,14 @@ func (h *History) stream(ctx context.Context, dir string, stdin io.Reader, each 
 	reader := bufio.NewReaderSize(out, 64<<10)
 	var eachErr error
 	for eachErr == nil {
-		record, err := reader.ReadBytes(0)
+		record, err := h.record(reader, args[0])
 		if len(record) > 0 {
 			eachErr = each(bytes.TrimSuffix(record, []byte{0}))
 		}
 		if err != nil {
+			if eachErr == nil && !errors.Is(err, io.EOF) {
+				eachErr = err
+			}
 			break
 		}
 	}
@@ -114,6 +121,22 @@ func (h *History) stream(ctx context.Context, dir string, stdin io.Reader, each 
 		return fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+// record reads the next NUL-terminated record command prints, its NUL included, failing once it is larger than the
+// history's limit rather than hold more of it.
+func (h *History) record(reader *bufio.Reader, command string) ([]byte, error) {
+	var out []byte
+	for {
+		chunk, err := reader.ReadSlice(0)
+		if int64(len(out)+len(chunk)) > h.maxMessageSize+1 {
+			return nil, &publication.TooLargeError{Object: "a record of git " + command, Size: int64(len(out) + len(chunk))}
+		}
+		out = append(out, chunk...)
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return out, err //nolint:wrapcheck // io.EOF, which stream looks for, or a pipe's error it wraps
+		}
+	}
 }
 
 // files visits each blob that a commit the refs reach brings in, the oldest commit first: diff-tree prints, for each
@@ -177,12 +200,37 @@ func (h *History) file(ctx context.Context, objects *objects, o publication.Obje
 	return visit(o)
 }
 
-// commits visits each commit the refs reach with its message.
-func (h *History) commits(ctx context.Context, dir string, visit func(publication.Object) error) error {
-	return h.stream(ctx, dir, nil, func(record []byte) error {
-		sha, message, _ := bytes.Cut(record, []byte{'\n'})
-		return visit(publication.Object{Kind: publication.ObjectCommit, SHA: string(sha), Commit: string(sha), Size: int64(len(message)), Content: message})
-	}, "log", "--all", "-z", "--format=%H%n%B")
+// commits visits each commit the refs reach, newest first, with its message: the commit object after its headers.
+func (h *History) commits(ctx context.Context, dir string, objects *objects, visit func(publication.Object) error) error {
+	listed, err := h.command(ctx, dir, "rev-list", "--all").Output()
+	if err != nil {
+		return fmt.Errorf("listing the repository's commits: %w", err)
+	}
+	for sha := range strings.Lines(string(listed)) {
+		sha = strings.TrimSpace(sha)
+		content, err := h.bounded(objects, sha, "commit "+sha)
+		if err != nil {
+			return err
+		}
+		_, message, _ := bytes.Cut(content, []byte("\n\n"))
+		if err := visit(publication.Object{Kind: publication.ObjectCommit, SHA: sha, Commit: sha, Size: int64(len(message)), Content: message}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bounded is the content of the object sha, which a person knows as named, unless it is larger than the history's
+// limit.
+func (h *History) bounded(objects *objects, sha, named string) ([]byte, error) {
+	size, err := objects.size(sha)
+	if err != nil {
+		return nil, err
+	}
+	if size > h.maxMessageSize {
+		return nil, &publication.TooLargeError{Object: named, Size: size}
+	}
+	return objects.content(sha)
 }
 
 // tags visits each annotated tag of the refs, by its ref, with the tag object's text: its tagger and its message.
@@ -196,7 +244,7 @@ func (h *History) tags(ctx context.Context, dir string, objects *objects, visit 
 		if len(fields) != 3 || fields[1] != "tag" {
 			continue
 		}
-		content, err := objects.content(fields[0])
+		content, err := h.bounded(objects, fields[0], "tag "+fields[2])
 		if err != nil {
 			return err
 		}

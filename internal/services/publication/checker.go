@@ -97,7 +97,11 @@ func (c *Checker) Process(ctx context.Context) (processed bool, err error) {
 	span.SetAttributes(orgAttr(claimed.OrgID), repoAttr(claimed.RepoID), checkAttr(claimed.ID))
 	startedAt := c.now()
 	result, err := c.scan(ctx, claimed)
+	var tooLarge *TooLargeError
 	switch {
+	case errors.As(err, &tooLarge):
+		result = Result{State: StateFailed, Reason: "The scan can't read " + tooLarge.Object + ", which is larger than the 16 MiB a check reads whole: " +
+			"remove it from the repository's history, then start another."}
 	case errors.Is(err, secrets.ErrNoSecretsKey):
 		result = Result{State: StateFailed, Reason: "The organization has secrets, but the installation has no secrets key to search for them with: " +
 			"its operator sets one, then start another."}

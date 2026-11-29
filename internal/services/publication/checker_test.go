@@ -192,6 +192,9 @@ func TestProcessFails(t *testing.T) {
 		{name: "the secrets can't be opened", vals: values{err: errGit}, wantState: publication.StatePending, wantWait: settings.Retry},
 		{name: "the installation has no secrets key: no use trying again", vals: values{err: fmt.Errorf("opening: %w", secrets.ErrNoSecretsKey)},
 			wantState: publication.StateFailed},
+		{name: "a commit too large to read: no use trying again",
+			walk:      history{err: fmt.Errorf("walking: %w", &publication.TooLargeError{Object: "commit 1a2b3c", Size: publication.MaxMessageSize + 1})},
+			wantState: publication.StateFailed},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

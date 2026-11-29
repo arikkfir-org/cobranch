@@ -56,7 +56,8 @@ A check names its sources, and reads only those, at one snapshot of the reposito
 - **Each blob once.** A file that stays the same over a thousand commits is read once; the finding counts how many
   versions of the file hold it.
 - **Skipped, and counted.** A binary file (a NUL byte in its first 8,000) and a file over 16 MiB are skipped; the report
-  says how many. A submodule pins another repository's commit and holds no file to read.
+  says how many. A submodule pins another repository's commit and holds no file to read. A commit or an annotated tag
+  over 16 MiB isn't skipped: no message is that large but one that hides something, so the check fails, naming it.
 - **A repository's check alone, for now.** `repo_id` is empty for a check of an organization's own content, which no
   source reads yet.
 
@@ -134,7 +135,8 @@ the scan changes nothing it reads.
   another once its lease runs out, and one that lost its lease records nothing.
 - **Retried, then failed.** A scan that fails inside Cobranch is due again a minute later, then two; the third failure
   fails the check, and the operator's logs say why. A failure that trying again can't mend, such as an installation
-  without a secrets key, fails the check at once, saying so. Starting another check is the way on.
+  without a secrets key or a commit too large to read, fails the check at once, saying so. Starting another check is
+  the way on.
 - **Results in one transaction.** The check's counts, its findings and its state are written together, so a report is
   never half there.
 - **Followed live.** Every change to a check or a finding notifies its organization's followers, as every Console page
@@ -191,6 +193,7 @@ secret leaves its findings, without the link.
 | Someone without `repo.manage` reads a check | `403` in an organization they see, `404` in one they don't |
 | A report leaks a secret | It can't: a finding holds the place and the secret's name, never the value |
 | The installation has no secrets key but the organization has secrets | The check fails at once, saying so: it can't search for values it can't open, and trying again won't help |
+| A commit or a tag is larger than 16 MiB | The check fails at once, naming it: the worker reads no message whole that it can't hold, and a check can't vouch for what it didn't read |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 

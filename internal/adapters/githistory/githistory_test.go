@@ -196,6 +196,38 @@ func TestWalkStops(t *testing.T) {
 	}
 }
 
+// TestWalkTooLarge stops at a commit, a tag or a record of git's larger than the history reads: the repository's
+// records are under 100 bytes, its commits between 150 and 300, and the tag big that one case adds over 1,000.
+func TestWalkTooLarge(t *testing.T) {
+	t.Parallel()
+	r, tagged := newRepository(t), newRepository(t)
+	tagged.git("tag", "-a", "-m", strings.Repeat("a long message ", 70), "big")
+	for _, tc := range []struct {
+		name           string
+		repository     *repository
+		maxMessageSize int64
+		wantObject     string
+	}{
+		{name: "a record of git's", repository: r, maxMessageSize: 4, wantObject: "a record of git diff-tree"},
+		{name: "a commit", repository: r, maxMessageSize: 150, wantObject: "commit "},
+		{name: "a tag", repository: tagged, maxMessageSize: 600, wantObject: "tag refs/tags/big"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New("", tc.repository)
+			h.maxMessageSize = tc.maxMessageSize
+			var visited []publication.ObjectKind
+			err := h.Walk(t.Context(), uuid.New(), git.Snapshot{}, publication.MaxFileSize, func(o publication.Object) error {
+				visited = append(visited, o.Kind)
+				return nil
+			})
+			var tooLarge *publication.TooLargeError
+			if !errors.As(err, &tooLarge) || !strings.HasPrefix(tooLarge.Object, tc.wantObject) || tooLarge.Size <= tc.maxMessageSize {
+				t.Fatalf("Walk = %v after %v, want %s too large", err, visited, tc.wantObject)
+			}
+		})
+	}
+}
+
 func TestWalkFailsWithoutGit(t *testing.T) {
 	t.Parallel()
 	r := newRepository(t)

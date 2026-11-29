@@ -317,8 +317,9 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 - **A remote can't harm the worker.** The sync only lists and pushes, so a remote sends no objects; listing and pushing
   each have a timeout, and a sync's scratch space is capped.
 - **Host API calls** go through the same guard, with retries that honour the host's rate limits.
-- **The worker holds little.** It reads refs, packs and mirrors, opens only the secrets mirrors' principals may read,
-  and has no rights in the cluster. The operator's network policy lets it, and nothing else that holds repositories,
+- **The worker holds little.** It reads refs, packs and mirrors, opens the secrets mirrors' principals may read and,
+  for a [publication check](publication-check.md), every secret of the check's organization, which it searches for in
+  memory alone, and has no rights in the cluster. The operator's network policy lets it, and nothing else that holds repositories,
   reach Git hosts outside.
 
 ## API and Console
