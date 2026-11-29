@@ -3672,6 +3672,15 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: branchID
+          in: query
+          description: >-
+            Only the tasks that work on this branch, live or archived, by its ID: with states queued, running and
+            waiting, those that archiving it cancels. Like repositoryID, it leaves out the private tasks of others.
+          x-go-name: BranchID
+          schema:
+            type: string
+            format: uuid
         - name: cursor
           in: query
           description: Where the page starts, as the previous page's Link names it; the newest task when left out. Opaque.
@@ -5632,13 +5641,23 @@ paths:
         repository's archived branches; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. It
         names the head the viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved
         while Cobranch recorded the push; without it, the answer is 428. main is never archived, answering 409
-        branch.default, and a push that breaks a rule answers 409 branch.refused. The push is recorded on the Git
+        branch.default, and a push that breaks a rule answers 409 branch.refused. A branch agent tasks other than the
+        viewer's own are working on answers 409 branch.tasks_at_work, naming them, unless cancelTasks confirms that
+        archiving it cancels them; its runs that haven't ended are cancelled either way. The push is recorded on the Git
         server: an installation without one answers 503.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/branch"
         - $ref: "#/components/parameters/ifMatchBranch"
+        - name: cancelTasks
+          in: query
+          description: >-
+            Archive it though agent tasks are working on it, which the push worker then cancels, saying the branch was
+            archived. listTasks with branchID lists them first.
+          schema:
+            type: boolean
+            default: false
       responses:
         "204":
           description: Archived.

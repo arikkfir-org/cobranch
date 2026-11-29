@@ -271,6 +271,8 @@ type TaskFilter struct {
 	AgentID uuid.UUID
 	States  []TaskState
 	RepoID  uuid.UUID
+	// BranchID keeps the tasks that work on one branch, live or archived.
+	BranchID uuid.UUID
 	// Before keeps the tasks numbered below it, for the next page; 0 for the newest.
 	Before int64
 }

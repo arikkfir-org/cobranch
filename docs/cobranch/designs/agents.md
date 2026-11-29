@@ -224,7 +224,9 @@ nothing.
   branch's chat, which reads the head the branch was archived at. Its token is refused `repo.push`, `repo.merge` and
   `repo.bypass` whatever the agent and its assigner hold.
 - **Assigning** takes `agents.assign` in the organization, and `repo.read` on the repository a task names. Cancelling
-  takes being its assigner, or `org.principals.manage`.
+  takes being its assigner, or `org.principals.manage`. Archiving the branch a task works on cancels it too, for whoever
+  archived it, which takes `repo.push` there; a person confirms it first ([branch
+  archiving](branch-archiving.md#jobs-environments-and-tasks)).
 - **Reading** a task takes `org.read`, and `repo.read` on the repository it names. A slice whose tasks carry what one of
   its permissions guards guards their kind with it, so a task shows no more than the slice does: an issue's task, with
   its title and description, takes `issues.read` ([issues](issues.md#agents)).
@@ -250,7 +252,7 @@ Running meanwhile.
 | Waiting | The agent asked a question in its thread and waits for an answer; its pod stops after `agents.idleTimeout`, and the next message someone else posts in the thread starts its next pod |
 | Succeeded | The agent finished, with its summary |
 | Failed | The agent gave up, the model refused or failed past its retries, the task ran past its timeout or [reached its cap](#spend-and-caps), its pod failed three times, or it could not start: no model, a secret it may not read, an installation that runs no pods |
-| Cancelled | Its assigner or an admin cancelled it, or its assigner left the organization |
+| Cancelled | Its assigner or an admin cancelled it, its assigner left the organization, or the branch it works on was archived |
 
 ## The agent's pod
 

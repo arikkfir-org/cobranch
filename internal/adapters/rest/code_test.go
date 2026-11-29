@@ -430,7 +430,21 @@ func TestArchiveBranchAPI(t *testing.T) {
 			header: at(shaOf("d")), wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), method: "DELETE", path: fixed(feature),
 			header: at(shaOf("d")), wantStatus: 503, wantCode: "git.unavailable"},
+		{name: "tasks at work, named until confirmed", viewer: olivia, method: "DELETE", path: fixed(feature), header: at(shaOf("d")),
+			before: fixingFeature, wantStatus: 409, wantCode: code.ArchiveTasksAtWork, check: func(t *testing.T, f *orgFixture, body []byte) {
+				if want := "#12 Fix the login (Builder)"; !strings.Contains(string(body), want) || len(f.objects.Archivings) != 0 {
+					t.Errorf("answered %s and archived %+v, want %q named and nothing archived", body, f.objects.Archivings, want)
+				}
+			}},
+		{name: "tasks at work, confirmed", viewer: olivia, method: "DELETE", path: fixed(feature + "?cancelTasks=true"), header: at(shaOf("d")),
+			before: fixingFeature, wantStatus: 204, check: archived("feature", shaOf("d"), false)},
 	})
+}
+
+// fixingFeature has the agent Builder at work on website's feature, as task 12, Fix the login.
+func fixingFeature(f *orgFixture) {
+	f.codeStore.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.website.ID, "feature"): {
+		{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}}}}
 }
 
 // repositoryLists are what website's Branches tab, its archived list, a branch's page with its head's annotations and

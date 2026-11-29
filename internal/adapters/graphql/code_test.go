@@ -264,6 +264,14 @@ func TestArchiveBranchMutation(t *testing.T) {
 			want: []string{`"deleteBranch":true`}, check: archivingOf("feature", shaOf("d"))},
 		{name: "deleteBranch refuses as archiveBranch does", viewer: olivia, document: archiveBranch("deleteBranch", "main", ""),
 			wantCode: conflict, wantReason: code.ArchiveDefault},
+		{name: "tasks at work, named until confirmed", viewer: fixingFeature, document: archive("feature", ""), wantCode: conflict,
+			wantReason: code.ArchiveTasksAtWork, want: []string{"#12 Fix the login (Builder)"}, check: archivingOf("", "")},
+		{name: "tasks at work, confirmed", viewer: fixingFeature, check: answersID, document: func(f *orgFixture) string {
+			return strings.Replace(archive("feature", "")(f), `branch: "feature"`, `branch: "feature", cancelTasks: true`, 1)
+		}},
+		{name: "deleteBranch confirms as archiveBranch does", viewer: fixingFeature, want: []string{`"deleteBranch":true`}, document: func(f *orgFixture) string {
+			return strings.Replace(archiveBranch("deleteBranch", "feature", "")(f), `branch: "feature"`, `branch: "feature", cancelTasks: true`, 1)
+		}},
 	})
 }
 
@@ -315,6 +323,13 @@ func TestRestoreBranchMutation(t *testing.T) {
 		{name: "an installation without a Git server", viewer: failingFor(code.ErrUnavailable), document: restore(one, ""),
 			wantCode: unavailable, wantReason: "git.unavailable"},
 	})
+}
+
+// fixingFeature is Olivia, with the agent Builder at work on website's feature, as task 12, Fix the login.
+func fixingFeature(f *orgFixture) *auth.Authentication {
+	f.codeStore.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.website.ID, "feature"): {
+		{AgentID: uuid.New(), Task: code.TaskAtWork{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}}}}
+	return &f.olivia
 }
 
 // archivingOf checks that the Git server was asked to archive branch at head for Olivia, or nothing for "".

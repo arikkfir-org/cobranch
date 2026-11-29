@@ -288,6 +288,10 @@ page read it fails the compare-and-swap, and the request answers 412; nothing ch
 - **Then as any push.** The push worker processes it as it processes a client's, and whatever follows a push that
   deletes a branch, such as a job that runs on its deletion ([ENG-214](https://linear.app/arikkfir/issue/ENG-214)) or
   the teardown of its environments ([ENG-218](https://linear.app/arikkfir/issue/ENG-218)), follows this one too.
+- **Its work ends with it.** The push worker cancels the branch's runs and agent tasks that hadn't ended, for the
+  requester. While agent tasks other than the requester's own work on it, the request is refused, naming them, until
+  `cancelTasks=true` confirms that deleting it cancels them ([branch
+  archiving](branch-archiving.md#jobs-environments-and-tasks)).
 - **A merge's record outlives its branch.** A merge and a deletion asked in the same moment leave the push worker to
   process the merge after the branch is gone; the push keeps the IDs of the branches it merged, not only their names, so
   the merge is still recorded on the deleted branch's row.
@@ -302,6 +306,7 @@ page read it fails the compare-and-swap, and the request answers 412; nothing ch
 | 404 `branch.not_found` | No live branch has that name |
 | 409 `branch.default` | The branch is `main` |
 | 409 `branch.refused` | The push that deletes it breaks a rule, such as a branch under `cobranch/`, which only Cobranch writes |
+| 409 `branch.tasks_at_work` | Agent tasks other than the requester's own work on the branch, and `cancelTasks=true` doesn't confirm that deleting it cancels them; the message names each |
 | 412 `precondition.failed` | The branch moved from the head `If-Match` names |
 | 428 `precondition.required` | No `If-Match` |
 | 503 `git.unavailable` | The installation runs no Git server |

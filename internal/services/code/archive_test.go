@@ -1,6 +1,7 @@
 package code_test
 
 import (
+	"cmp"
 	"errors"
 	"reflect"
 	"strings"
@@ -17,16 +18,29 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// archiveCase archives branch, feature/x if none, as viewer at head, once change has changed feature/x; and expects the
-// archiving the Git server is asked for, or the error.
+// archiveCase archives branch, feature/x if none, as viewer at head, once change has changed feature/x and atWork are
+// working on it, cancelling them when cancelTasks; and expects the archiving the Git server is asked for, or the error.
 type archiveCase struct {
-	name    string
-	viewer  func(f *mergeFixture) code.Viewer
-	branch  string
-	head    string
-	change  func(b *code.Branch)
-	want    func(f *mergeFixture) code.ArchiveRequest
-	wantErr error
+	name        string
+	viewer      func(f *mergeFixture) code.Viewer
+	branch      string
+	head        string
+	change      func(b *code.Branch)
+	atWork      func(f *mergeFixture) []codetest.TaskAtWork
+	cancelTasks bool
+	want        func(f *mergeFixture) code.ArchiveRequest
+	wantErr     error
+}
+
+// fixingLogin is task #12, an agent's, at work on the branch; or Dana's own when dana.
+func fixingLogin(dana bool) func(f *mergeFixture) []codetest.TaskAtWork {
+	return func(f *mergeFixture) []codetest.TaskAtWork {
+		agent := uuid.New()
+		if dana {
+			agent = f.dana.ID
+		}
+		return []codetest.TaskAtWork{{AgentID: agent, Task: code.TaskAtWork{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}}}
+	}
 }
 
 // archiving is the archiving of feature/x at its head, for Dana, or for Mo past its requirements when bypass.
@@ -57,21 +71,29 @@ func archiveCases() []archiveCase {
 		{name: "a branch that isn't there", viewer: dana, branch: "gone", wantErr: repos.ErrNotFound},
 		{name: "a Reader may not archive", viewer: func(f *mergeFixture) code.Viewer { return f.max }, wantErr: auth.ErrForbidden},
 		{name: "a viewer who doesn't read the repository finds none", viewer: func(f *mergeFixture) code.Viewer { return f.nia }, wantErr: repos.ErrNotFound},
+		{name: "tasks at work name themselves", viewer: dana, atWork: fixingLogin(false), wantErr: &code.ArchiveError{Code: code.ArchiveTasksAtWork}},
+		{name: "confirmed, it archives what tasks work on", viewer: dana, atWork: fixingLogin(false), cancelTasks: true, want: archiving(false)},
+		{name: "the viewer's own task doesn't hold it back", viewer: dana, atWork: fixingLogin(true), want: archiving(false)},
 	}
+}
+
+// fixture is the merge fixture with feature/x as the case changes it and the tasks at work on it.
+func (tt archiveCase) fixture() *mergeFixture {
+	f := newMergeFixture()
+	if tt.change != nil {
+		f.store.UpdateBranch(f.repo, "feature/x", tt.change)
+	}
+	if tt.atWork != nil {
+		f.store.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.repo, "feature/x"): tt.atWork(f)}
+	}
+	return f
 }
 
 func TestArchiveBranch(t *testing.T) {
 	for _, tt := range archiveCases() {
 		t.Run(tt.name, func(t *testing.T) {
-			f := newMergeFixture()
-			if tt.change != nil {
-				f.store.UpdateBranch(f.repo, "feature/x", tt.change)
-			}
-			branch := tt.branch
-			if branch == "" {
-				branch = "feature/x"
-			}
-			id, err := f.service.ArchiveBranch(t.Context(), tt.viewer(f), f.repo, branch, tt.head)
+			f := tt.fixture()
+			id, err := f.service.ArchiveBranch(t.Context(), tt.viewer(f), f.repo, cmp.Or(tt.branch, "feature/x"), tt.head, tt.cancelTasks)
 			if !sameArchiveError(err, tt.wantErr) {
 				t.Fatalf("got error %v, want %v", err, tt.wantErr)
 			}
@@ -85,6 +107,59 @@ func TestArchiveBranch(t *testing.T) {
 			}
 			if !reflect.DeepEqual(f.objects.Archivings, want) {
 				t.Errorf("the Git server was asked for %+v, want %+v", f.objects.Archivings, want)
+			}
+		})
+	}
+}
+
+// TestArchiveBranchNamesTasksAtWork checks what an archiving that tasks at work hold back says: each task, by number,
+// title and agent, in the error's words and its Tasks.
+func TestArchiveBranchNamesTasksAtWork(t *testing.T) {
+	t.Parallel()
+	writing := code.TaskAtWork{Number: 14, Title: "Write the docs", Agent: "Scribe", State: "queued"}
+	for _, tc := range []struct {
+		name string
+		// private makes Write the docs private to the assigner it names, Dana or another.
+		private func(f *mergeFixture) *uuid.UUID
+		// alone leaves Fix the login the only task at work.
+		alone     bool
+		want      string
+		wantTasks []code.TaskAtWork
+	}{
+		{name: "tasks anyone sees",
+			want:      "2 tasks are at work on feature/x: #12 Fix the login (Builder), #14 Write the docs (Scribe). Archiving it cancels them: confirm to go ahead.",
+			wantTasks: []code.TaskAtWork{{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}, writing}},
+		{name: "one task", alone: true,
+			want:      "A task is at work on feature/x: #12 Fix the login (Builder). Archiving it cancels it: confirm to go ahead.",
+			wantTasks: []code.TaskAtWork{{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}}},
+		{name: "a private task of the archiver's", private: func(f *mergeFixture) *uuid.UUID { return &f.dana.ID },
+			want: "2 tasks are at work on feature/x: #12 Fix the login (Builder), #14 Write the docs (Scribe). Archiving it cancels them: confirm to go ahead."},
+		{name: "a private task of another's", private: func(*mergeFixture) *uuid.UUID { other := uuid.New(); return &other },
+			want:      "2 tasks are at work on feature/x: #12 Fix the login (Builder), #14, a private task (Scribe). Archiving it cancels them: confirm to go ahead.",
+			wantTasks: []code.TaskAtWork{{Number: 12, Title: "Fix the login", Agent: "Builder", State: "running"}, {Number: 14, Agent: "Scribe", State: "queued", Private: true}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newMergeFixture()
+			task := writing
+			if tc.private != nil {
+				task.Private, task.AssignedBy = true, tc.private(f)
+			}
+			atWork := fixingLogin(false)(f)
+			if !tc.alone {
+				atWork = append(atWork, codetest.TaskAtWork{AgentID: uuid.New(), Task: task})
+			}
+			f.store.AtWork = map[uuid.UUID][]codetest.TaskAtWork{codetest.BranchID(f.repo, "feature/x"): atWork}
+			_, err := f.service.ArchiveBranch(t.Context(), f.dana, f.repo, "feature/x", "", false)
+			var refused *code.ArchiveError
+			if !errors.As(err, &refused) || refused.Code != code.ArchiveTasksAtWork || refused.Message != tc.want {
+				t.Fatalf("ArchiveBranch() = %v, want %q", err, tc.want)
+			}
+			if tc.wantTasks != nil && !reflect.DeepEqual(refused.Tasks, tc.wantTasks) {
+				t.Errorf("the refusal's tasks = %+v, want %+v", refused.Tasks, tc.wantTasks)
+			}
+			if len(f.objects.Archivings) != 0 {
+				t.Errorf("the Git server was asked for %+v, want nothing", f.objects.Archivings)
 			}
 		})
 	}
@@ -105,7 +180,7 @@ func TestArchiveBranchRefused(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newMergeFixture()
 			f.objects.Fail = tt.fail
-			if _, err := f.service.ArchiveBranch(t.Context(), f.dana, f.repo, "feature/x", ""); !sameArchiveError(err, tt.wantErr) {
+			if _, err := f.service.ArchiveBranch(t.Context(), f.dana, f.repo, "feature/x", "", false); !sameArchiveError(err, tt.wantErr) {
 				t.Errorf("got error %v, want %v", err, tt.wantErr)
 			}
 		})
@@ -138,7 +213,7 @@ func TestArchiveBranchMovedMeanwhile(t *testing.T) {
 				f.store.UpdateBranch(f.repo, "feature/x", func(b *code.Branch) { b.Head = sha(next) })
 				return code.ErrBranchMoved
 			}
-			_, err := f.service.ArchiveBranch(t.Context(), f.dana, f.repo, "feature/x", tt.head)
+			_, err := f.service.ArchiveBranch(t.Context(), f.dana, f.repo, "feature/x", tt.head, false)
 			if !sameError(err, tt.wantErr) {
 				t.Fatalf("got error %v, want %v", err, tt.wantErr)
 			}

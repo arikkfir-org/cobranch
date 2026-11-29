@@ -5719,6 +5719,9 @@ type ListBranchesParams struct {
 
 // ArchiveBranchParams defines parameters for ArchiveBranch.
 type ArchiveBranchParams struct {
+	// CancelTasks Archive it though agent tasks are working on it, which the push worker then cancels, saying the branch was archived. listTasks with branchID lists them first.
+	CancelTasks *bool `form:"cancelTasks,omitempty" json:"cancelTasks,omitempty"`
+
 	// IfMatch The head the viewer saw, quoted, such as "4b825dc642cb6eb9a060e54bf8d69288fbee4904", or the ETag a read of the branch answered, which starts with it, which refuses with 412 a branch that moved from it; * archives the branch wherever it is, at its new head when it moves meanwhile, and answers 412 only once it kept moving.
 	IfMatch *IfMatchBranch `json:"If-Match,omitempty"`
 }
@@ -6224,6 +6227,9 @@ type ListTasksParams struct {
 
 	// RepositoryID Only the tasks that work in this repository, by its ID.
 	RepositoryID *openapi_types.UUID `form:"repositoryID,omitempty" json:"repositoryID,omitempty"`
+
+	// BranchID Only the tasks that work on this branch, live or archived, by its ID: with states queued, running and waiting, those that archiving it cancels. Like repositoryID, it leaves out the private tasks of others.
+	BranchID *openapi_types.UUID `form:"branchID,omitempty" json:"branchID,omitempty"`
 
 	// Cursor Where the page starts, as the previous page's Link names it; the newest task when left out. Opaque.
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
@@ -6946,7 +6952,7 @@ type ServerInterface interface {
 	// ListBranches The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches)
 	ListBranches(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListBranchesParams)
-	// ArchiveBranch Archives the branch for the viewer, and answers once Cobranch has recorded it as a push that removes its ref, as git push --delete does: the branch leaves Git and the list of live branches, and its record stays, among the repository's archived branches; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. It names the head the viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved while Cobranch recorded the push; without it, the answer is 428. main is never archived, answering 409 branch.default, and a push that breaks a rule answers 409 branch.refused. The push is recorded on the Git server: an installation without one answers 503.
+	// ArchiveBranch Archives the branch for the viewer, and answers once Cobranch has recorded it as a push that removes its ref, as git push --delete does: the branch leaves Git and the list of live branches, and its record stays, among the repository's archived branches; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. It names the head the viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved while Cobranch recorded the push; without it, the answer is 428. main is never archived, answering 409 branch.default, and a push that breaks a rule answers 409 branch.refused. A branch agent tasks other than the viewer's own are working on answers 409 branch.tasks_at_work, naming them, unless cancelTasks confirms that archiving it cancels them; its runs that haven't ended are cancelled either way. The push is recorded on the Git server: an installation without one answers 503.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch})
 	ArchiveBranch(w http.ResponseWriter, r *http.Request, org Org, repo Repo, branchName BranchName, params ArchiveBranchParams)
 	// GetBranch One of the repository's live branches, with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. Its ETag starts with its head, so a deletion may name it in If-Match. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
@@ -14950,6 +14956,19 @@ func (siw *ServerInterfaceWrapper) ArchiveBranch(w http.ResponseWriter, r *http.
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ArchiveBranchParams
 
+	// ------------- Optional query parameter "cancelTasks" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cancelTasks", r.URL.Query(), &params.CancelTasks, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cancelTasks"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cancelTasks", Err: err})
+		}
+		return
+	}
+
 	headers := r.Header
 
 	// ------------- Optional header parameter "If-Match" -------------
@@ -20723,6 +20742,19 @@ func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Requ
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repositoryID"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repositoryID", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "branchID" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "branchID", r.URL.Query(), &params.BranchID, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "branchID"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "branchID", Err: err})
 		}
 		return
 	}
@@ -48512,7 +48544,7 @@ type StrictServerInterface interface {
 	// ListBranches The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos/{repo}/branches)
 	ListBranches(ctx context.Context, request ListBranchesRequestObject) (ListBranchesResponseObject, error)
-	// ArchiveBranch Archives the branch for the viewer, and answers once Cobranch has recorded it as a push that removes its ref, as git push --delete does: the branch leaves Git and the list of live branches, and its record stays, among the repository's archived branches; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. It names the head the viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved while Cobranch recorded the push; without it, the answer is 428. main is never archived, answering 409 branch.default, and a push that breaks a rule answers 409 branch.refused. The push is recorded on the Git server: an installation without one answers 503.
+	// ArchiveBranch Archives the branch for the viewer, and answers once Cobranch has recorded it as a push that removes its ref, as git push --delete does: the branch leaves Git and the list of live branches, and its record stays, among the repository's archived branches; takes repo.push, and repo.bypass for a branch main's /cobranch.yaml names. It names the head the viewer saw in If-Match, which refuses with 412 a branch that moved from it, or that moved while Cobranch recorded the push; without it, the answer is 428. main is never archived, answering 409 branch.default, and a push that breaks a rule answers 409 branch.refused. A branch agent tasks other than the viewer's own are working on answers 409 branch.tasks_at_work, naming them, unless cancelTasks confirms that archiving it cancels them; its runs that haven't ended are cancelled either way. The push is recorded on the Git server: an installation without one answers 503.
 	// (DELETE /orgs/{org}/repos/{repo}/branches/{branch})
 	ArchiveBranch(ctx context.Context, request ArchiveBranchRequestObject) (ArchiveBranchResponseObject, error)
 	// GetBranch One of the repository's live branches, with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. Its ETag starts with its head, so a deletion may name it in If-Match. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.

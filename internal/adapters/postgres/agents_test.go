@@ -207,6 +207,8 @@ func TestAgentStoreAssign(t *testing.T) {
 		{name: "none of a hidden kind", readable: all, hidden: []string{agents.KindAssigned}},
 		{name: "those of kinds not hidden", readable: all, hidden: []string{"issue"}, want: []int64{2, 1}},
 		{name: "on website", filter: agents.TaskFilter{RepoID: f.website.ID}, readable: all, want: []int64{2}},
+		{name: "on feature", filter: agents.TaskFilter{BranchID: second.BranchID}, readable: all, want: []int64{2}},
+		{name: "on another branch", filter: agents.TaskFilter{BranchID: uuid.New()}, readable: all},
 		{name: "Scout's", filter: agents.TaskFilter{AgentID: f.scout.ID}, readable: all, want: []int64{2, 1}},
 		{name: "another agent's", filter: agents.TaskFilter{AgentID: uuid.New()}, readable: all},
 		{name: "queued", filter: agents.TaskFilter{States: []agents.TaskState{agents.TaskQueued}}, readable: all, want: []int64{2, 1}},

@@ -186,6 +186,20 @@ func (s *CodeStore) ArchivedBranchCount(ctx context.Context, repoID uuid.UUID) (
 	return int(archivedCount), nil
 }
 
+// TasksAtWork lists the agent tasks that haven't ended on the live branch of branchID, by number, but agentID's own
+// (code.Store).
+func (s *CodeStore) TasksAtWork(ctx context.Context, branchID, agentID uuid.UUID) ([]code.TaskAtWork, error) {
+	rows, err := s.db.Of(Branches, branchID).TasksAtWork(ctx, &branchID, agentID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the tasks at work on branch %s: %w", branchID, err)
+	}
+	out := make([]code.TaskAtWork, len(rows))
+	for i, r := range rows {
+		out[i] = code.TaskAtWork{Number: r.Number, Title: r.Title, Agent: r.AgentName, State: r.State, Private: r.Private, AssignedBy: r.AssignedBy}
+	}
+	return out, nil
+}
+
 // archivedBranchFrom is an archived branch as its row has it, without its head commit.
 func archivedBranchFrom(r queries.ArchivedBranchesRow) code.ArchivedBranch {
 	b := code.ArchivedBranch{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, Cause: git.ArchiveCause(derefString(r.ArchiveCause)),

@@ -104,6 +104,7 @@ WHERE t.org_id = @org_id
     AND (sqlc.narg(agent_id)::uuid IS NULL OR t.agent_id = sqlc.narg(agent_id)::uuid)
     AND (cardinality(@states::text[]) = 0 OR t.state = ANY (@states::text[]))
     AND (sqlc.narg(repo_id)::uuid IS NULL OR t.repo_id = sqlc.narg(repo_id)::uuid)
+    AND (sqlc.narg(branch_id)::uuid IS NULL OR t.branch_id = sqlc.narg(branch_id)::uuid)
     AND (t.repo_id IS NULL OR t.repo_id = ANY (@readable_repo_ids::uuid[]))
     AND NOT (t.kind = ANY (@hidden_kinds::text[]))
     AND (sqlc.narg(before)::bigint IS NULL OR t.number < sqlc.narg(before)::bigint)

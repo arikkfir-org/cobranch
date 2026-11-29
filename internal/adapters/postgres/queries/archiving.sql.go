@@ -12,6 +12,112 @@ import (
 	"github.com/google/uuid"
 )
 
+const archivedBranchAt = `-- name: ArchivedBranchAt :one
+SELECT id FROM branches WHERE repo_id = $1 AND name = $2 AND head = $3 AND archived_at IS NOT NULL
+ORDER BY archived_at DESC, id DESC LIMIT 1
+`
+
+// ArchivedBranchAt finds the branch of a name a push archived at a head: the latest archived so.
+func (q *Queries) ArchivedBranchAt(ctx context.Context, repoID uuid.UUID, name string, head string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, archivedBranchAt, repoID, name, head)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const cancelArchivedRuns = `-- name: CancelArchivedRuns :many
+UPDATE job_runs r SET state = 'cancelled', reason = 'The branch was archived.', ended_at = now(), lease_until = NULL
+FROM jobs j
+WHERE j.principal_id = r.job_id AND r.repo_id = $1 AND r.ref = $2 AND r.state IN ('waiting', 'queued', 'running')
+    AND r.queued_at <= $3::timestamptz
+RETURNING r.id, r.org_id, r.number, r.job_id, j.name AS job_name, r.sha
+`
+
+type CancelArchivedRunsRow struct {
+	ID      uuid.UUID
+	OrgID   uuid.UUID
+	Number  int64
+	JobID   uuid.UUID
+	JobName string
+	Sha     string
+}
+
+// CancelArchivedRuns cancels the runs on an archived branch's ref that haven't ended and were queued by the time its
+// archiving was recorded, saying the branch was archived, and answers each one's job and commit. Runs queued later
+// are a namesake's.
+func (q *Queries) CancelArchivedRuns(ctx context.Context, repoID uuid.UUID, ref string, pushedAt time.Time) ([]CancelArchivedRunsRow, error) {
+	rows, err := q.db.Query(ctx, cancelArchivedRuns, repoID, ref, pushedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelArchivedRunsRow
+	for rows.Next() {
+		var i CancelArchivedRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Number,
+			&i.JobID,
+			&i.JobName,
+			&i.Sha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cancelArchivedTasks = `-- name: CancelArchivedTasks :many
+UPDATE agent_tasks SET state = 'cancelled', cancelled_by = $1, ended_at = now(), reason = 'The branch was archived.'
+WHERE branch_id = $2 AND state IN ('queued', 'running', 'waiting') AND agent_id <> $1
+    AND created_at <= $3::timestamptz
+RETURNING id, org_id, number, kind, repo_id, sha
+`
+
+type CancelArchivedTasksRow struct {
+	ID     uuid.UUID
+	OrgID  uuid.UUID
+	Number int64
+	Kind   string
+	RepoID *uuid.UUID
+	Sha    *string
+}
+
+// CancelArchivedTasks cancels the agent tasks on an archived branch that haven't ended and were assigned by the time its
+// archiving was recorded, for whoever archived it, saying the branch was archived, but their own, and answers them.
+// Tasks assigned later were asked in its chat once it was archived, and read it as it was kept.
+func (q *Queries) CancelArchivedTasks(ctx context.Context, cancelledBy *uuid.UUID, branchID *uuid.UUID, pushedAt time.Time) ([]CancelArchivedTasksRow, error) {
+	rows, err := q.db.Query(ctx, cancelArchivedTasks, cancelledBy, branchID, pushedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelArchivedTasksRow
+	for rows.Next() {
+		var i CancelArchivedTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Number,
+			&i.Kind,
+			&i.RepoID,
+			&i.Sha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dueBranches = `-- name: DueBranches :many
 WITH policies AS (
     SELECT m.repo_id,
@@ -77,6 +183,51 @@ func (q *Queries) DueBranches(ctx context.Context, perRepository int64, pushID *
 			&i.Name,
 			&i.Head,
 			&i.Cause,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tasksAtWork = `-- name: TasksAtWork :many
+SELECT t.number, t.title, t.state, t.private, t.assigned_by, a.name AS agent_name
+FROM agent_tasks t JOIN agents a ON a.principal_id = t.agent_id
+WHERE t.branch_id = $1 AND t.state IN ('queued', 'running', 'waiting') AND t.agent_id <> $2
+ORDER BY t.number
+`
+
+type TasksAtWorkRow struct {
+	Number     int64
+	Title      string
+	State      string
+	Private    bool
+	AssignedBy *uuid.UUID
+	AgentName  string
+}
+
+// TasksAtWork lists the agent tasks on a live branch that haven't ended, but an agent's own, by number, with whether
+// each is private and who assigned it: those a person's archive cancels once they confirm.
+func (q *Queries) TasksAtWork(ctx context.Context, branchID *uuid.UUID, agentID uuid.UUID) ([]TasksAtWorkRow, error) {
+	rows, err := q.db.Query(ctx, tasksAtWork, branchID, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TasksAtWorkRow
+	for rows.Next() {
+		var i TasksAtWorkRow
+		if err := rows.Scan(
+			&i.Number,
+			&i.Title,
+			&i.State,
+			&i.Private,
+			&i.AssignedBy,
+			&i.AgentName,
 		); err != nil {
 			return nil, err
 		}

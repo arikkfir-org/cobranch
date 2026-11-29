@@ -74,6 +74,14 @@ func TestAgentQueries(t *testing.T) {
 		{name: "a repository's tasks", viewer: olivia,
 			document: withScout(`{ organization(slug: "acme") { tasks(repositoryID: "WEBSITE", agent: "SCOUT") { tasks { number branch repositorySlug } } } }`),
 			want:     []string{`"tasks":[{"number":2,"branch":"feature/login","repositorySlug":"website"}]`}},
+		{name: "a branch's tasks", viewer: olivia, want: []string{`"tasks":[{"number":2}]`},
+			document: func(f *orgFixture) string {
+				for id := range f.agentStore.Branches {
+					return `{ organization(slug: "acme") { tasks(branchID: "` + id.String() + `") { tasks { number } } } }`
+				}
+				return ""
+			}},
+		{name: "tasks on a branch of no ID", viewer: olivia, document: ofAcme(`tasks(branchID: "x") { tasks { number } }`), wantCode: "BAD_USER_INPUT", wantReason: "branch.invalid"},
 		{name: "tasks from a bad cursor", viewer: olivia, document: ofAcme(`tasks(after: "x") { tasks { number } }`), wantCode: "BAD_USER_INPUT", wantReason: "cursor.invalid"},
 		{name: "tasks past a page", viewer: olivia, document: ofAcme(`tasks(first: 101) { tasks { number } }`), wantCode: "BAD_USER_INPUT", wantReason: "limit.invalid"},
 		{name: "a task", viewer: olivia, document: ofAcme(`task(number: 2) { title assignedBy { displayName } startedAt version }`),
