@@ -115,7 +115,8 @@ func TestCodeStoreDeleteArchivedBranch(t *testing.T) {
 	}
 }
 
-// checkDeleted checks what went with spike and what stayed: the task and its spend, naming no branch.
+// checkDeleted checks what went with spike and what stayed: the task and its spend, naming no branch, and its row in
+// the audit log.
 func (f *agentFixture) checkDeleted(t *testing.T, spike chats.Subject, task agents.Task) {
 	t.Helper()
 	for what, query := range map[string]string{
@@ -138,5 +139,9 @@ func (f *agentFixture) checkDeleted(t *testing.T, spike chats.Subject, task agen
 	if n := count(t, f.pool, "SELECT count(*) FROM events WHERE kind = 'branch.deleted' AND actor_id = $1 AND subject_id = $2 AND details ->> 'branch' = 'spike'",
 		f.max, f.website.ID); n != 1 {
 		t.Errorf("after the deletion, %d events of Max's deleting spike, want 1", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM audit_log WHERE table_name = 'branches' AND action = 'delete' AND principal_id = $1 AND before ->> 'id' = $2::text "+
+		"AND before ->> 'name' = 'spike' AND before ->> 'archived_at' IS NOT NULL", f.max, spike.BranchID); n != 1 {
+		t.Errorf("after the deletion, the audit log keeps %d rows of spike as Max deleted it, want 1", n)
 	}
 }
