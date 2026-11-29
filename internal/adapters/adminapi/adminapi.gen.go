@@ -51,6 +51,24 @@ func (e NewProviderPreset) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationVisibility.
+const (
+	OrganizationPrivate OrganizationVisibility = "private"
+	OrganizationPublic  OrganizationVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationVisibility enum.
+func (e OrganizationVisibility) Valid() bool {
+	switch e {
+	case OrganizationPrivate:
+		return true
+	case OrganizationPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProviderSource.
 const (
 	BackOffice ProviderSource = "backOffice"
@@ -78,6 +96,24 @@ const (
 func (e ProviderChangePreset) Valid() bool {
 	switch e {
 	case ProviderChangePresetGoogle:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PublicAccessPolicy.
+const (
+	PublicAccessAllowed   PublicAccessPolicy = "allowed"
+	PublicAccessForbidden PublicAccessPolicy = "forbidden"
+)
+
+// Valid indicates whether the value is a known member of the PublicAccessPolicy enum.
+func (e PublicAccessPolicy) Valid() bool {
+	switch e {
+	case PublicAccessAllowed:
+		return true
+	case PublicAccessForbidden:
 		return true
 	default:
 		return false
@@ -225,7 +261,13 @@ type Organization struct {
 	// Repositories What an organization takes of what a limit caps, against the limit that applies.
 	Repositories Usage  `json:"repositories"`
 	Slug         string `json:"slug"`
+
+	// Visibility Whether everyone sees it, while the installation allows public access; it says public whatever the installation allows.
+	Visibility OrganizationVisibility `json:"visibility"`
 }
+
+// OrganizationVisibility Whether everyone sees it, while the installation allows public access; it says public whatever the installation allows.
+type OrganizationVisibility string
 
 // OrganizationLimit One of an organization's limits, 0 capping nothing; Git data's in bytes.
 type OrganizationLimit struct {
@@ -334,7 +376,10 @@ type ProviderChange struct {
 // ProviderChangePreset defines model for ProviderChange.Preset.
 type ProviderChangePreset string
 
-// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization; mirrors allowed on any host, 5 a repository; no GitHub App).
+// PublicAccessPolicy Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
+type PublicAccessPolicy string
+
+// Settings The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB of Git data per organization; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub App).
 type Settings struct {
 	// GitDataPerOrganization The most bytes of Git data an organization without its own limit stores; 0 caps nothing.
 	GitDataPerOrganization int64 `json:"gitDataPerOrganization"`
@@ -356,6 +401,9 @@ type Settings struct {
 
 	// OrganizationsPerUser The most organizations a user creates for themselves; 0 caps nothing.
 	OrganizationsPerUser int64 `json:"organizationsPerUser"`
+
+	// PublicAccess Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
+	PublicAccess PublicAccessPolicy `json:"publicAccess"`
 
 	// RepositoriesPerOrganization The most repositories an organization without its own limit holds; 0 caps nothing.
 	RepositoriesPerOrganization int64 `json:"repositoriesPerOrganization"`
@@ -396,6 +444,9 @@ type SettingsChange struct {
 
 	// OrganizationsPerUser 0 caps nothing.
 	OrganizationsPerUser *int64 `json:"organizationsPerUser,omitempty"`
+
+	// PublicAccess Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns public, and those that are public stay so, counting for nothing until it is allowed again.
+	PublicAccess *PublicAccessPolicy `json:"publicAccess,omitempty"`
 
 	// RepositoriesPerOrganization 0 caps nothing.
 	RepositoriesPerOrganization *int64 `json:"repositoriesPerOrganization,omitempty"`

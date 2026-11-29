@@ -1,0 +1,130 @@
+package rest
+
+import (
+	"net/http"
+	"slices"
+	"testing"
+
+	"cobranch.dev/internal/services/auth"
+)
+
+// allowPublicAccess has the installation allow public access.
+func allowPublicAccess(f *orgFixture) { f.store.AllowPublicAccess(true) }
+
+// publicAcme has the installation allow public access and turns Acme public.
+func publicAcme(f *orgFixture) {
+	f.store.AllowPublicAccess(true)
+	f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+}
+
+// etagOf is the header that names, in If-Match, the ETag of what path answers Olivia.
+func etagOf(path string) func(f *orgFixture) http.Header {
+	return func(f *orgFixture) http.Header {
+		return ifMatchHeader(f.call(&f.olivia, "GET", path, "").Header().Get("Etag"))
+	}
+}
+
+// installationIs checks that the answer is the installation with publicAccess as want.
+func installationIs(want InstallationPublicAccess) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, _ *orgFixture, body []byte) {
+		t.Helper()
+		if got := decode[Installation](t, body); got.PublicAccess != want {
+			t.Errorf("installation = %s, want publicAccess %s", body, want)
+		}
+	}
+}
+
+// organizationIs checks that the answer is Acme at visibility, and that the change recorded events.
+func organizationIs(visibility OrganizationVisibility, events ...string) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, f *orgFixture, body []byte) {
+		t.Helper()
+		if got := decode[Organization](t, body); got.Visibility != visibility || got.Slug != "acme" {
+			t.Errorf("organization = %s, want Acme %s", body, visibility)
+		}
+		if !slices.Equal(f.store.Events, events) {
+			t.Errorf("events = %v, want %v", f.store.Events, events)
+		}
+	}
+}
+
+// repositoryIs checks that the answer is the website at visibility, and that a read of it agrees.
+func repositoryIs(visibility RepositoryVisibility) func(t *testing.T, f *orgFixture, body []byte) {
+	return func(t *testing.T, f *orgFixture, body []byte) {
+		t.Helper()
+		read := decode[Repository](t, f.call(&f.olivia, "GET", "/v1/orgs/acme/repos/website", "").Body.Bytes())
+		if got := decode[Repository](t, body); got.Visibility != visibility || read.Visibility != visibility {
+			t.Errorf("repository = %s, read %s, want %s", body, read.Visibility, visibility)
+		}
+	}
+}
+
+func TestInstallationAPI(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "public access forbidden by default", viewer: nia, method: "GET", path: fixed("/v1/installation"), wantStatus: 200,
+			check: installationIs(InstallationPublicAccessForbidden)},
+		{name: "public access allowed", viewer: nia, method: "GET", path: fixed("/v1/installation"), before: allowPublicAccess, wantStatus: 200,
+			check: installationIs(InstallationPublicAccessAllowed)},
+		{name: "unchanged since the tag", viewer: nia, method: "GET", path: fixed("/v1/installation"), headerFor: func(f *orgFixture) http.Header {
+			return http.Header{"If-None-Match": {f.call(&f.nia, "GET", "/v1/installation", "").Header().Get("Etag")}}
+		}, wantStatus: 304},
+		{name: "anonymous", method: "GET", path: fixed("/v1/installation"), wantStatus: 401, wantCode: "auth.unauthenticated"},
+	})
+}
+
+func TestOrganizationVisibilityAPI(t *testing.T) {
+	const path = "/v1/orgs/acme/visibility"
+	public := `{"visibility":"public"}`
+	runOrgCases(t, []orgCase{
+		{name: "an Owner turns it public", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess,
+			headerFor: etagOf("/v1/orgs/acme"), wantStatus: 200, wantTag: `"2-`, check: organizationIs(OrganizationVisibilityPublic, "org.visibility_changed")},
+		{name: "and private again", viewer: olivia, method: "PUT", path: fixed(path), body: `{"visibility":"private"}`, before: publicAcme,
+			header: ifMatchHeader("*"), wantStatus: 200, wantTag: `"2-`, check: organizationIs(OrganizationVisibilityPrivate, "org.visibility_changed")},
+		{name: "public when it is public already", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: publicAcme,
+			header: ifMatchHeader("*"), wantStatus: 200, wantTag: `"1-`, check: organizationIs(OrganizationVisibilityPublic)},
+		{name: "without If-Match", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess,
+			wantStatus: 428, wantCode: "precondition.required"},
+		{name: "a version it changed since", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess,
+			header: ifMatchHeader(`"2-0a"`), wantStatus: 412, wantCode: "precondition.failed"},
+		{name: "the installation forbids public access", viewer: olivia, method: "PUT", path: fixed(path), body: public, header: ifMatchHeader("*"),
+			wantStatus: 403, wantCode: "public_access.forbidden"},
+		{name: "internal, which an organization isn't", viewer: olivia, method: "PUT", path: fixed(path), body: `{"visibility":"internal"}`,
+			before: allowPublicAccess, header: ifMatchHeader("*"), wantStatus: 400, wantCode: "visibility.invalid"},
+		{name: "a Member", viewer: maxim, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess, header: ifMatchHeader("*"),
+			wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "an outsider", viewer: nia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess, header: ifMatchHeader("*"),
+			wantStatus: 404, wantCode: "organization.not_found"},
+		{name: "a visitor to a public organization", viewer: nia, method: "PUT", path: fixed(path), body: `{"visibility":"private"}`, before: publicAcme,
+			header: ifMatchHeader("*"), wantStatus: 404, wantCode: "organization.not_found"},
+		{name: "anonymous", method: "PUT", path: fixed(path), body: public, header: ifMatchHeader("*"), wantStatus: 401, wantCode: "auth.unauthenticated"},
+	})
+}
+
+func TestRepositoryVisibilityAPI(t *testing.T) {
+	const path = "/v1/orgs/acme/repos/website/visibility"
+	public := `{"visibility":"public"}`
+	runOrgCases(t, []orgCase{
+		{name: "a Maintainer turns it public in a public organization", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: publicAcme,
+			headerFor: etagOf("/v1/orgs/acme/repos/website"), wantStatus: 200, check: repositoryIs(RepositoryVisibilityPublic)},
+		{name: "and private again", viewer: olivia, method: "PUT", path: fixed(path), body: `{"visibility":"private"}`,
+			before: func(f *orgFixture) {
+				publicAcme(f)
+				f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+			}, header: ifMatchHeader("*"), wantStatus: 200, check: repositoryIs(RepositoryVisibilityPrivate)},
+		{name: "in a private organization", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess,
+			header: ifMatchHeader("*"), wantStatus: 409, wantCode: "visibility.organization_private"},
+		{name: "without If-Match", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: publicAcme,
+			wantStatus: 428, wantCode: "precondition.required"},
+		{name: "a tag it changed since", viewer: olivia, method: "PUT", path: fixed(path), body: public, before: publicAcme,
+			header: ifMatchHeader(`"0a"`), wantStatus: 412, wantCode: "precondition.failed"},
+		{name: "the installation forbids public access", viewer: olivia, method: "PUT", path: fixed(path), body: public,
+			before: func(f *orgFixture) {
+				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			},
+			header: ifMatchHeader("*"), wantStatus: 403, wantCode: "public_access.forbidden"},
+		{name: "internal, which nobody sets", viewer: olivia, method: "PUT", path: fixed(path), body: `{"visibility":"internal"}`, before: publicAcme,
+			header: ifMatchHeader("*"), wantStatus: 400, wantCode: "visibility.invalid"},
+		{name: "an outsider", viewer: nia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess, header: ifMatchHeader("*"),
+			wantStatus: 404, wantCode: "organization.not_found"},
+		{name: "anonymous", method: "PUT", path: fixed(path), body: public, header: ifMatchHeader("*"), wantStatus: 401, wantCode: "auth.unauthenticated"},
+	})
+}

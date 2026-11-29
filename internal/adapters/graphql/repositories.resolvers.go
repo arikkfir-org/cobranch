@@ -48,6 +48,23 @@ func (r *mutationResolver) UpdateRepository(ctx context.Context, id string, inpu
 	return repository(updatedRepository), nil
 }
 
+// SetRepositoryVisibility is the resolver for the setRepositoryVisibility field.
+func (r *mutationResolver) SetRepositoryVisibility(ctx context.Context, id string, visibility RepositoryVisibility) (*Repository, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repoID, err := parseID(ctx, id, "repository")
+	if err != nil {
+		return nil, err
+	}
+	repo, err := r.Repos.SetVisibility(ctx, v.User, repoID, repos.Visibility(lower(visibility)))
+	if err != nil {
+		return nil, fail(ctx, err, "repository", "setting the repository's visibility")
+	}
+	return repository(repo), nil
+}
+
 // GrantRepositoryRole is the resolver for the grantRepositoryRole field.
 func (r *mutationResolver) GrantRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error) {
 	return r.changeRepositoryGrant(ctx, repositoryID, principalID, roleID, r.Repos.Grant, "principal", "granting the role")

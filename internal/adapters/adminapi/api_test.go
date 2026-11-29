@@ -122,6 +122,8 @@ type apiCase struct {
 	wantStatus int
 	wantCode   string
 	check      func(t *testing.T, f *fixture, rec *httptest.ResponseRecorder)
+	// before, when set, readies the fixture before the request.
+	before func(*fixture)
 }
 
 func fixed(p string) func(*fixture) string { return func(*fixture) string { return p } }
@@ -129,26 +131,33 @@ func fixed(p string) func(*fixture) string { return func(*fixture) string { retu
 func runCases(t *testing.T, cases []apiCase) {
 	t.Helper()
 	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newFixture(t)
-			var viewer *auth.Authentication
-			if tt.viewer != nil {
-				viewer = tt.viewer(f)
-			}
-			rec := f.call(viewer, tt.method, tt.path(f), tt.body)
-			if rec.Code != tt.wantStatus {
-				t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
-			}
-			if tt.wantCode != "" {
-				p := decode[Problem](t, rec.Body.Bytes())
-				if p.Code != tt.wantCode || p.Status != rec.Code || rec.Header().Get("Content-Type") != "application/problem+json" {
-					t.Errorf("problem = %+v as %s, want code %s", p, rec.Header().Get("Content-Type"), tt.wantCode)
-				}
-			}
-			if tt.check != nil {
-				tt.check(t, f, rec)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { runCase(t, tt) })
+	}
+}
+
+// runCase runs one case on a fixture of its own.
+func runCase(t *testing.T, tt apiCase) {
+	t.Helper()
+	f := newFixture(t)
+	if tt.before != nil {
+		tt.before(f)
+	}
+	var viewer *auth.Authentication
+	if tt.viewer != nil {
+		viewer = tt.viewer(f)
+	}
+	rec := f.call(viewer, tt.method, tt.path(f), tt.body)
+	if rec.Code != tt.wantStatus {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, tt.wantStatus, rec.Body)
+	}
+	if tt.wantCode != "" {
+		p := decode[Problem](t, rec.Body.Bytes())
+		if p.Code != tt.wantCode || p.Status != rec.Code || rec.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("problem = %+v as %s, want code %s", p, rec.Header().Get("Content-Type"), tt.wantCode)
+		}
+	}
+	if tt.check != nil {
+		tt.check(t, f, rec)
 	}
 }
 
@@ -197,6 +206,20 @@ func TestListOrganizations(t *testing.T) {
 				}
 				if !strings.Contains(rec.Body.String(), `"members":2`) {
 					t.Errorf("body = %s, want Acme's two members", rec.Body)
+				}
+			}},
+		{name: "each with its visibility", viewer: ada, method: "GET", path: fixed("/v1/orgs"),
+			before: func(f *fixture) { f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID) }, wantStatus: 200,
+			check: func(t *testing.T, _ *fixture, rec *httptest.ResponseRecorder) {
+				body := decode[struct {
+					Organizations []Organization `json:"organizations"`
+				}](t, rec.Body.Bytes())
+				got := map[string]OrganizationVisibility{}
+				for _, o := range body.Organizations {
+					got[o.Slug] = o.Visibility
+				}
+				if got["acme"] != OrganizationPublic || got["globex"] != OrganizationPrivate {
+					t.Errorf("visibilities = %v, want Acme public and Globex private", got)
 				}
 			}},
 		{name: "a first page names the next", viewer: ada, method: "GET", path: fixed("/v1/orgs?limit=1&q=e"), wantStatus: 200,

@@ -99,6 +99,27 @@ func (r *mutationResolver) UpdateOrganization(ctx context.Context, id string, in
 	return organization(org), nil
 }
 
+// SetOrganizationVisibility is the resolver for the setOrganizationVisibility field.
+func (r *mutationResolver) SetOrganizationVisibility(ctx context.Context, id string, visibility OrganizationVisibility, expectedVersion *int) (*Organization, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	orgID, err := parseID(ctx, id, "organization")
+	if err != nil {
+		return nil, err
+	}
+	version, err := organizationVersion(ctx, expectedVersion)
+	if err != nil {
+		return nil, err
+	}
+	org, err := r.Orgs.SetVisibility(ctx, v.User, orgID, version, orgs.Visibility(lower(visibility)))
+	if err != nil {
+		return nil, fail(ctx, err, "organization", "setting the organization's visibility")
+	}
+	return organization(org), nil
+}
+
 // DeleteOrganization is the resolver for the deleteOrganization field.
 func (r *mutationResolver) DeleteOrganization(ctx context.Context, id string, expectedVersion *int) (bool, error) {
 	v, err := viewer(ctx)
@@ -457,6 +478,18 @@ func (r *queryResolver) Viewer(ctx context.Context) (*User, error) {
 		return nil, nil
 	}
 	return user(v.User), nil
+}
+
+// Installation is the resolver for the installation field.
+func (r *queryResolver) Installation(ctx context.Context) (*Installation, error) {
+	if _, err := viewer(ctx); err != nil {
+		return nil, err
+	}
+	installation, err := r.Orgs.Installation(ctx)
+	if err != nil {
+		return nil, fail(ctx, err, "installation", "reading what the installation allows")
+	}
+	return &Installation{PublicAccess: PublicAccess(upper(installation.PublicAccess))}, nil
 }
 
 // Organization is the resolver for the organization field.

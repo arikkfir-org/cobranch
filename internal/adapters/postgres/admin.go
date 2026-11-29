@@ -38,7 +38,8 @@ func after(id uuid.UUID) *uuid.UUID {
 
 // AllOrganizations lists a page of the organizations, newest first, with their member counts.
 func (s *OrgStore) AllOrganizations(ctx context.Context, page admin.Page) ([]admin.Organization, error) {
-	rows, err := s.db.Everywhere(adminAPI).AdminOrganizations(ctx, after(page.After), contains(page.Query), int32(page.Limit))
+	rows, err := s.db.Everywhere(adminAPI).AdminOrganizations(ctx, queries.AdminOrganizationsParams{
+		After: after(page.After), Pattern: contains(page.Query), AnonymousID: auth.AnonymousID, MaxRows: int32(page.Limit)})
 	if err != nil {
 		return nil, fmt.Errorf("listing the organizations: %w", err)
 	}
@@ -46,7 +47,8 @@ func (s *OrgStore) AllOrganizations(ctx context.Context, page admin.Page) ([]adm
 	for _, r := range rows {
 		o := r.Organization
 		out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, MemberCount: int(r.Members),
-			Usage: limits.Usage{Repositories: r.Repositories, GitData: r.GitData}, Own: limits.Overrides{Repositories: r.OwnRepositories, GitData: r.OwnGitData}})
+			Usage: limits.Usage{Repositories: r.Repositories, GitData: r.GitData}, Own: limits.Overrides{Repositories: r.OwnRepositories, GitData: r.OwnGitData},
+			Visibility: organization(o, r.Public).Visibility})
 	}
 	return out, nil
 }

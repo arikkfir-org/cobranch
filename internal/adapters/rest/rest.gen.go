@@ -674,6 +674,24 @@ func (e GranteeKind) Valid() bool {
 	}
 }
 
+// Defines values for InstallationPublicAccess.
+const (
+	InstallationPublicAccessAllowed   InstallationPublicAccess = "allowed"
+	InstallationPublicAccessForbidden InstallationPublicAccess = "forbidden"
+)
+
+// Valid indicates whether the value is a known member of the InstallationPublicAccess enum.
+func (e InstallationPublicAccess) Valid() bool {
+	switch e {
+	case InstallationPublicAccessAllowed:
+		return true
+	case InstallationPublicAccessForbidden:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IssueChangeField.
 const (
 	IssueChangeFieldAssignee    IssueChangeField = "assignee"
@@ -1166,6 +1184,24 @@ func (e NewMirrorVisibility) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationVisibility.
+const (
+	OrganizationVisibilityPrivate OrganizationVisibility = "private"
+	OrganizationVisibilityPublic  OrganizationVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationVisibility enum.
+func (e OrganizationVisibility) Valid() bool {
+	switch e {
+	case OrganizationVisibilityPrivate:
+		return true
+	case OrganizationVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PageViewNavigation.
 const (
 	Load  PageViewNavigation = "load"
@@ -1521,6 +1557,7 @@ func (e RepositoryObjectFormat) Valid() bool {
 const (
 	RepositoryVisibilityInternal RepositoryVisibility = "internal"
 	RepositoryVisibilityPrivate  RepositoryVisibility = "private"
+	RepositoryVisibilityPublic   RepositoryVisibility = "public"
 )
 
 // Valid indicates whether the value is a known member of the RepositoryVisibility enum.
@@ -1529,6 +1566,8 @@ func (e RepositoryVisibility) Valid() bool {
 	case RepositoryVisibilityInternal:
 		return true
 	case RepositoryVisibilityPrivate:
+		return true
+	case RepositoryVisibilityPublic:
 		return true
 	default:
 		return false
@@ -1802,6 +1841,24 @@ func (e TreeEntryKind) Valid() bool {
 	case TreeEntryKindSymlink:
 		return true
 	case TreeEntryKindTree:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VisibilityChangeVisibility.
+const (
+	VisibilityChangeVisibilityPrivate VisibilityChangeVisibility = "private"
+	VisibilityChangeVisibilityPublic  VisibilityChangeVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the VisibilityChangeVisibility enum.
+func (e VisibilityChangeVisibility) Valid() bool {
+	switch e {
+	case VisibilityChangeVisibilityPrivate:
+		return true
+	case VisibilityChangeVisibilityPublic:
 		return true
 	default:
 		return false
@@ -3098,6 +3155,15 @@ type Hunk struct {
 	Section string `json:"section"`
 }
 
+// Installation What the installation allows.
+type Installation struct {
+	// PublicAccess Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without.
+	PublicAccess InstallationPublicAccess `json:"publicAccess"`
+}
+
+// InstallationPublicAccess Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without.
+type InstallationPublicAccess string
+
 // Invitation An invitation to an email, which only a user holding it, verified, accepts.
 type Invitation struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -3976,12 +4042,18 @@ type Organization struct {
 	// Slug The current slug; a request by an old one gets the organization with this one.
 	Slug string `json:"slug"`
 
-	// Version Counts its changes; its ETag, which changing or deleting it names in If-Match.
+	// Version Counts its changes, those of its visibility too; its ETag, which changing or deleting it names in If-Match.
 	Version int64 `json:"version"`
 
 	// ViewerPermissions The permissions the viewer holds at the organization.
 	ViewerPermissions []string `json:"viewerPermissions"`
+
+	// Visibility Who sees it. Public, everyone, while the installation allows public access (getInstallation): it says public whatever the installation allows, which turning public access off leaves as it is, counting for nothing until it is allowed again.
+	Visibility OrganizationVisibility `json:"visibility"`
 }
+
+// OrganizationVisibility Who sees it. Public, everyone, while the installation allows public access (getInstallation): it says public whatever the installation allows, which turning public access off leaves as it is, counting for nothing until it is allowed again.
+type OrganizationVisibility string
 
 // OrganizationOverview How an organization's work stands, and what it did over a period of days in a time zone. Amounts are US dollars, as decimals with at most six digits after the point, such as 42.18.
 type OrganizationOverview struct {
@@ -4509,14 +4581,14 @@ type Repository struct {
 	// ViewerPermissions The permissions the viewer holds on the repository.
 	ViewerPermissions []string `json:"viewerPermissions"`
 
-	// Visibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
+	// Visibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
 	Visibility RepositoryVisibility `json:"visibility"`
 }
 
 // RepositoryObjectFormat The hash its history's objects are named by.
 type RepositoryObjectFormat string
 
-// RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
+// RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
 type RepositoryVisibility string
 
 // RepositoryAccess A principal's roles on a repository.
@@ -5181,6 +5253,14 @@ type ViewerUsage struct {
 	Organizations Usage `json:"organizations"`
 }
 
+// VisibilityChange The visibility an organization or a repository turns to.
+type VisibilityChange struct {
+	Visibility VisibilityChangeVisibility `json:"visibility"`
+}
+
+// VisibilityChangeVisibility defines model for VisibilityChange.Visibility.
+type VisibilityChangeVisibility string
+
 // AgentID defines model for agent.
 type AgentID = openapi_types.UUID
 
@@ -5249,6 +5329,9 @@ type IfMatchOrganization = string
 
 // IfMatchPreferences defines model for ifMatchPreferences.
 type IfMatchPreferences = string
+
+// IfMatchRepository defines model for ifMatchRepository.
+type IfMatchRepository = string
 
 // IfMatchSecret defines model for ifMatchSecret.
 type IfMatchSecret = string
@@ -5330,6 +5413,12 @@ type UserID = openapi_types.UUID
 
 // WaitForChange defines model for waitForChange.
 type WaitForChange = int
+
+// GetInstallationParams defines parameters for GetInstallation.
+type GetInstallationParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
 
 // ListMyOrganizationsParams defines parameters for ListMyOrganizations.
 type ListMyOrganizationsParams struct {
@@ -6550,6 +6639,12 @@ type GetTreeCommitsParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// SetRepositoryVisibilityParams defines parameters for SetRepositoryVisibility.
+type SetRepositoryVisibilityParams struct {
+	// IfMatch The ETag of the repository the change was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
+	IfMatch *IfMatchRepository `json:"If-Match,omitempty"`
+}
+
 // ListRolesParams defines parameters for ListRoles.
 type ListRolesParams struct {
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
@@ -6673,6 +6768,12 @@ type GetOrganizationUsageParams struct {
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// SetOrganizationVisibilityParams defines parameters for SetOrganizationVisibility.
+type SetOrganizationVisibilityParams struct {
+	// IfMatch The ETag of the organization the change or deletion was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
+	IfMatch *IfMatchOrganization `json:"If-Match,omitempty"`
 }
 
 // ListPermissionsParams defines parameters for ListPermissions.
@@ -6898,6 +6999,9 @@ type DecidePublicationFindingApplicationMergePatchPlusJSONRequestBody = Publicat
 // CreateRepositorySecretJSONRequestBody defines body for CreateRepositorySecret for application/json ContentType.
 type CreateRepositorySecretJSONRequestBody = NewSecret
 
+// SetRepositoryVisibilityJSONRequestBody defines body for SetRepositoryVisibility for application/json ContentType.
+type SetRepositoryVisibilityJSONRequestBody = VisibilityChange
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = RoleInput
 
@@ -6919,11 +7023,17 @@ type AssignTaskJSONRequestBody = TaskInput
 // AppendTranscriptJSONRequestBody defines body for AppendTranscript for application/json ContentType.
 type AppendTranscriptJSONRequestBody = TranscriptEntryInput
 
+// SetOrganizationVisibilityJSONRequestBody defines body for SetOrganizationVisibility for application/json ContentType.
+type SetOrganizationVisibilityJSONRequestBody = VisibilityChange
+
 // ReportPageViewsJSONRequestBody defines body for ReportPageViews for application/json ContentType.
 type ReportPageViewsJSONRequestBody = PageViews
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetInstallation What the installation allows of public organizations and repositories, which its administrator sets in the Back-office; takes a signed-in caller.
+	// (GET /installation)
+	GetInstallation(w http.ResponseWriter, r *http.Request, params GetInstallationParams)
 	// GetMe Who the request's credential signs in.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -7598,6 +7708,9 @@ type ServerInterface interface {
 	// GetTreeCommits What last changed the directory at a path of the commit a ref names, for a listing of its entries to show beside each: how many commits changed it, the latest of them, and the latest that changed each of its entries, as git log -- path lists them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/tree/commits)
 	GetTreeCommits(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetTreeCommitsParams)
+	// SetRepositoryVisibility Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation that allows public access (403 public_access.forbidden) and a public organization (409 visibility.organization_private). Private is always allowed, and leaves it internal while others than its creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the repository changed.
+	// (PUT /orgs/{org}/repos/{repo}/visibility)
+	SetRepositoryVisibility(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params SetRepositoryVisibilityParams)
 	// ListRoles The roles the organization grants, the built-in ones first, then its own; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/roles)
 	ListRoles(w http.ResponseWriter, r *http.Request, org Org, params ListRolesParams)
@@ -7661,6 +7774,9 @@ type ServerInterface interface {
 	// GetOrganizationUsage What the organization takes of what its limits cap, each against the limit that applies, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too. With If-None-Match and wait, it waits up to wait seconds for the usage to change before it answers 304, so a client follows the usage by asking again with the answer's ETag.
 	// (GET /orgs/{org}/usage)
 	GetOrganizationUsage(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationUsageParams)
+	// SetOrganizationVisibility Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (403 public_access.forbidden). Private takes every one of its repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+	// (PUT /orgs/{org}/visibility)
+	SetOrganizationVisibility(w http.ResponseWriter, r *http.Request, org Org, params SetOrganizationVisibilityParams)
 	// ReportPageViews Reports how long Console pages took to show and how many Git reads each took, for the installation's metrics (cobranch.console.page.duration and cobranch.console.page.git.reads). Takes no credential: the sign-in page reports too. Records nothing about who viewed what.
 	// (POST /page-views)
 	ReportPageViews(w http.ResponseWriter, r *http.Request)
@@ -7685,6 +7801,47 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetInstallation operation middleware
+func (siw *ServerInterfaceWrapper) GetInstallation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetInstallationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInstallation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -20796,6 +20953,65 @@ func (siw *ServerInterfaceWrapper) GetTreeCommits(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SetRepositoryVisibility operation middleware
+func (siw *ServerInterfaceWrapper) SetRepositoryVisibility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRepositoryVisibilityParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchRepository
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRepositoryVisibility(w, r, org, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRoles operation middleware
 func (siw *ServerInterfaceWrapper) ListRoles(w http.ResponseWriter, r *http.Request) {
 
@@ -21963,6 +22179,56 @@ func (siw *ServerInterfaceWrapper) GetOrganizationUsage(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// SetOrganizationVisibility operation middleware
+func (siw *ServerInterfaceWrapper) SetOrganizationVisibility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetOrganizationVisibilityParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchOrganization
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOrganizationVisibility(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReportPageViews operation middleware
 func (siw *ServerInterfaceWrapper) ReportPageViews(w http.ResponseWriter, r *http.Request) {
 
@@ -22178,6 +22444,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/version", wrapper.GetVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/installation", wrapper.GetInstallation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/page-views", wrapper.ReportPageViews)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/task", wrapper.GetMyTask)
@@ -22207,6 +22474,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}", wrapper.DeleteOrganization)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}", wrapper.GetOrganization)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}", wrapper.UpdateOrganization)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/visibility", wrapper.SetOrganizationVisibility)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/usage", wrapper.GetOrganizationUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/overview", wrapper.GetOrganizationOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/attention", wrapper.ListOrganizationAttention)
@@ -22321,6 +22589,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos", wrapper.CreateRepository)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}", wrapper.GetRepository)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}", wrapper.UpdateRepository)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/visibility", wrapper.SetRepositoryVisibility)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/roles", wrapper.ListRepositoryRoles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/access", wrapper.ListRepositoryAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/access/{principal}/roles", wrapper.GrantRepositoryRole)
@@ -22431,6 +22700,83 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetInstallationRequestObject struct {
+	Params GetInstallationParams
+}
+
+type GetInstallationResponseObject interface {
+	VisitGetInstallationResponse(w http.ResponseWriter) error
+}
+
+type GetInstallation200ResponseHeaders struct {
+	ETag string
+}
+
+type GetInstallation200JSONResponse struct {
+	Body    Installation
+	Headers GetInstallation200ResponseHeaders
+}
+
+func (response GetInstallation200JSONResponse) VisitGetInstallationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstallation304ResponseHeaders struct {
+	ETag string
+}
+
+type GetInstallation304Response struct {
+	Headers GetInstallation304ResponseHeaders
+}
+
+func (response GetInstallation304Response) VisitGetInstallationResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetInstallation401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstallation401ApplicationProblemPlusJSONResponse) VisitGetInstallationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstallationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInstallationdefaultApplicationProblemPlusJSONResponse) VisitGetInstallationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -46916,6 +47262,156 @@ func (response GetTreeCommitsdefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type SetRepositoryVisibilityRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Params SetRepositoryVisibilityParams
+	Body   *SetRepositoryVisibilityJSONRequestBody
+}
+
+type SetRepositoryVisibilityResponseObject interface {
+	VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error
+}
+
+type SetRepositoryVisibility200ResponseHeaders struct {
+	ETag string
+}
+
+type SetRepositoryVisibility200JSONResponse struct {
+	Body    Repository
+	Headers SetRepositoryVisibility200ResponseHeaders
+}
+
+func (response SetRepositoryVisibility200JSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetRepositoryVisibility400ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility401ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility403ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility404ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility409ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility412ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility412ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility428ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility428ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRepositoryVisibilitydefaultApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRolesRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListRolesParams
@@ -49266,6 +49762,155 @@ func (response GetOrganizationUsagedefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type SetOrganizationVisibilityRequestObject struct {
+	Org    Org `json:"org"`
+	Params SetOrganizationVisibilityParams
+	Body   *SetOrganizationVisibilityJSONRequestBody
+}
+
+type SetOrganizationVisibilityResponseObject interface {
+	VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error
+}
+
+type SetOrganizationVisibility200ResponseHeaders struct {
+	ETag string
+}
+
+type SetOrganizationVisibility200JSONResponse struct {
+	Body    Organization
+	Headers SetOrganizationVisibility200ResponseHeaders
+}
+
+func (response SetOrganizationVisibility200JSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetOrganizationVisibility400ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility401ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility403ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility404ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility409ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility412ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility412ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility428ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility428ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetOrganizationVisibilitydefaultApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReportPageViewsRequestObject struct {
 	Body *ReportPageViewsJSONRequestBody
 }
@@ -49485,6 +50130,9 @@ func (response GetVersiondefaultApplicationProblemPlusJSONResponse) VisitGetVers
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetInstallation What the installation allows of public organizations and repositories, which its administrator sets in the Back-office; takes a signed-in caller.
+	// (GET /installation)
+	GetInstallation(ctx context.Context, request GetInstallationRequestObject) (GetInstallationResponseObject, error)
 	// GetMe Who the request's credential signs in.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -50159,6 +50807,9 @@ type StrictServerInterface interface {
 	// GetTreeCommits What last changed the directory at a path of the commit a ref names, for a listing of its entries to show beside each: how many commits changed it, the latest of them, and the latest that changed each of its entries, as git log -- path lists them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/tree/commits)
 	GetTreeCommits(ctx context.Context, request GetTreeCommitsRequestObject) (GetTreeCommitsResponseObject, error)
+	// SetRepositoryVisibility Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation that allows public access (403 public_access.forbidden) and a public organization (409 visibility.organization_private). Private is always allowed, and leaves it internal while others than its creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the repository changed.
+	// (PUT /orgs/{org}/repos/{repo}/visibility)
+	SetRepositoryVisibility(ctx context.Context, request SetRepositoryVisibilityRequestObject) (SetRepositoryVisibilityResponseObject, error)
 	// ListRoles The roles the organization grants, the built-in ones first, then its own; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/roles)
 	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
@@ -50222,6 +50873,9 @@ type StrictServerInterface interface {
 	// GetOrganizationUsage What the organization takes of what its limits cap, each against the limit that applies, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too. With If-None-Match and wait, it waits up to wait seconds for the usage to change before it answers 304, so a client follows the usage by asking again with the answer's ETag.
 	// (GET /orgs/{org}/usage)
 	GetOrganizationUsage(ctx context.Context, request GetOrganizationUsageRequestObject) (GetOrganizationUsageResponseObject, error)
+	// SetOrganizationVisibility Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (403 public_access.forbidden). Private takes every one of its repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+	// (PUT /orgs/{org}/visibility)
+	SetOrganizationVisibility(ctx context.Context, request SetOrganizationVisibilityRequestObject) (SetOrganizationVisibilityResponseObject, error)
 	// ReportPageViews Reports how long Console pages took to show and how many Git reads each took, for the installation's metrics (cobranch.console.page.duration and cobranch.console.page.git.reads). Takes no credential: the sign-in page reports too. Records nothing about who viewed what.
 	// (POST /page-views)
 	ReportPageViews(ctx context.Context, request ReportPageViewsRequestObject) (ReportPageViewsResponseObject, error)
@@ -50275,6 +50929,32 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetInstallation operation middleware
+func (sh *strictHandler) GetInstallation(w http.ResponseWriter, r *http.Request, params GetInstallationParams) {
+	var request GetInstallationRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInstallation(ctx, request.(GetInstallationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInstallation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInstallationResponseObject); ok {
+		if err := validResponse.VisitGetInstallationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetMe operation middleware
@@ -57012,6 +57692,41 @@ func (sh *strictHandler) GetTreeCommits(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// SetRepositoryVisibility operation middleware
+func (sh *strictHandler) SetRepositoryVisibility(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params SetRepositoryVisibilityParams) {
+	var request SetRepositoryVisibilityRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Params = params
+
+	var body SetRepositoryVisibilityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetRepositoryVisibility(ctx, request.(SetRepositoryVisibilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRepositoryVisibility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRepositoryVisibilityResponseObject); ok {
+		if err := validResponse.VisitSetRepositoryVisibilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRoles operation middleware
 func (sh *strictHandler) ListRoles(w http.ResponseWriter, r *http.Request, org Org, params ListRolesParams) {
 	var request ListRolesRequestObject
@@ -57628,6 +58343,40 @@ func (sh *strictHandler) GetOrganizationUsage(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOrganizationUsageResponseObject); ok {
 		if err := validResponse.VisitGetOrganizationUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetOrganizationVisibility operation middleware
+func (sh *strictHandler) SetOrganizationVisibility(w http.ResponseWriter, r *http.Request, org Org, params SetOrganizationVisibilityParams) {
+	var request SetOrganizationVisibilityRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body SetOrganizationVisibilityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetOrganizationVisibility(ctx, request.(SetOrganizationVisibilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetOrganizationVisibility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetOrganizationVisibilityResponseObject); ok {
+		if err := validResponse.VisitSetOrganizationVisibilityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

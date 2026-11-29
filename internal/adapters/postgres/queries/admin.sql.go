@@ -17,14 +17,22 @@ const adminOrganizations = `-- name: AdminOrganizations :many
 SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, (SELECT count(*) FROM memberships m WHERE m.org_id = o.id) AS members,
     (SELECT count(*) FROM repositories r WHERE r.org_id = o.id) AS repositories,
     (SELECT coalesce(sum(p.size), 0) FROM packs p WHERE p.org_id = o.id AND p.state = 'active')::bigint AS git_data,
-    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data
+    l.max_repositories AS own_repositories, l.max_git_data_bytes AS own_git_data,
+    EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o
 LEFT JOIN organization_limits l ON l.org_id = o.id
-WHERE o.deleting_at IS NULL AND ($1::uuid IS NULL OR o.id < $1::uuid)
-    AND (o.slug ILIKE $2 OR o.name ILIKE $2)
+WHERE o.deleting_at IS NULL AND ($2::uuid IS NULL OR o.id < $2::uuid)
+    AND (o.slug ILIKE $3 OR o.name ILIKE $3)
 ORDER BY o.id DESC
-LIMIT $3
+LIMIT $4
 `
+
+type AdminOrganizationsParams struct {
+	AnonymousID uuid.UUID
+	After       *uuid.UUID
+	Pattern     string
+	MaxRows     int32
+}
 
 type AdminOrganizationsRow struct {
 	Organization    Organization
@@ -33,14 +41,20 @@ type AdminOrganizationsRow struct {
 	GitData         int64
 	OwnRepositories *int64
 	OwnGitData      *int64
+	Public          bool
 }
 
 // The Back-office's lists: every organization and every user, newest first by ID (a UUIDv7), a page after a cursor's
 // ID, matching a pattern (ILIKE, its wildcards escaped by the caller).
 // AdminOrganizations lists the live organizations whose slug or name matches the pattern, with their member counts, what
-// they take of what their limits cap, and their own limits.
-func (q *Queries) AdminOrganizations(ctx context.Context, after *uuid.UUID, pattern string, maxRows int32) ([]AdminOrganizationsRow, error) {
-	rows, err := q.db.Query(ctx, adminOrganizations, after, pattern, maxRows)
+// they take of what their limits cap, their own limits, and whether each is public: Anonymous holds a role there.
+func (q *Queries) AdminOrganizations(ctx context.Context, arg AdminOrganizationsParams) ([]AdminOrganizationsRow, error) {
+	rows, err := q.db.Query(ctx, adminOrganizations,
+		arg.AnonymousID,
+		arg.After,
+		arg.Pattern,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -67,6 +81,7 @@ func (q *Queries) AdminOrganizations(ctx context.Context, after *uuid.UUID, patt
 			&i.GitData,
 			&i.OwnRepositories,
 			&i.OwnGitData,
+			&i.Public,
 		); err != nil {
 			return nil, err
 		}
