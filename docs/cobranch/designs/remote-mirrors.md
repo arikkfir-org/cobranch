@@ -5,8 +5,7 @@
 > again once Cobranch's shape settles.
 
 **Status**: Agreed 2026-11-28 · Pushes what [Git hosting](git-hosting.md#a-push) keeps · Credentials are
-[secrets](jobs.md#secrets) · Public mirrors meet [public
-access](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing)
+[secrets](jobs.md#secrets) · Public mirrors wait for the [publication check](publication-check.md)
 
 A repository can keep exact copies of itself on other Git hosts, GitHub or any remote Git speaks to. Cobranch pushes
 every change within seconds, deletions and force-moves included, checks the remote against itself on a schedule, and
@@ -319,10 +318,11 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
   adding the mirror says, and Cobranch can't check, so the Console asks plainly. A GitHub repository that is public when
   its mirror is added makes the mirror public, and refuses one asked for as private: its first sync would publish the
   repository before the adapter could make the remote private, by whoever may only manage mirrors.
-- **A public mirror waits for the publication check** of the [public access
-  plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing): the same scan of the whole history for patterns
-  and the organization's stored secret values, the same rule that findings are fixed or dismissed by a person. Until
-  that check exists, a public mirror needs `repo.manage` and a confirmation that names the risk.
+- **A public mirror waits for a clean [publication check](publication-check.md)**: the scan of the whole history for
+  credential patterns and the organization's stored secret values, whose findings a person with `repo.manage` fixes or
+  dismisses, and which the [public access plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing) uses too.
+  Adding a public mirror, or turning a mirror public, takes `repo.manage` and starts the check; the mirror's first sync
+  waits until the check is clean.
 - **Once public, every push is published as it lands,** as for a public repository in Cobranch. The host's own scanning,
   GitHub's push protection for one, may refuse a sync that carries a secret: the mirror fails, naming the host's reason,
   and the secret is already in Cobranch, where it must be rotated.
@@ -342,8 +342,9 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
 - **Host API calls** go to the host's own API, never to an address a person names: GitHub's, from the REST and GraphQL
   servers when a GitHub mirror is connected and added, and from the mirror worker for its tokens, with retries that
   honour GitHub's rate limits. The worker's guard is for remotes; GitHub's API needs none.
-- **The worker holds little.** It reads refs, packs and mirrors, opens only the secrets mirrors' principals may read,
-  and has no rights in the cluster. The operator's network policy lets it, and nothing else that holds repositories,
+- **The worker holds little.** It reads refs, packs and mirrors, opens the secrets mirrors' principals may read and,
+  for a [publication check](publication-check.md), every secret of the check's organization, which it searches for in
+  memory alone, and has no rights in the cluster. The operator's network policy lets it, and nothing else that holds repositories,
   reach Git hosts outside.
 
 ## API and Console
@@ -427,7 +428,7 @@ One Linear project, "Remote mirrors", an issue per slice: [ENG-327](https://line
 | 2 · The reconciler and drift | A ref written on the remote by someone else is forced back within the interval, its foreign SHA recorded; pause on drift works; syncs' history, events, metrics and the alert are in | 1 |
 | 3 · The Console | Settings · Mirrors and Add mirror match their Figma screens, light and dark; the header links the mirror; states follow live | 2: the list and history; adding, Sync now and Pause |
 | 4 · GitHub | An operator sets the installation's GitHub App, and forbids mirrors or limits their hosts and their number; a Maintainer installs it on a repository from Add mirror and the mirror gets its rulesets, default branch, visibility and features; a push from anyone else is refused; deleting a ruleset is repaired; an installation someone else made links nothing; a large repository's first sync pushes in steps | 4: the App setting and the mirror policy; connecting GitHub, its installations and tokens; GitHub's limits; protections and their inspection |
-| 5 · Public mirrors | A public mirror waits for a clean publication check; a remote turning public pauses its mirror | 1, after the public access plan's check |
+| 5 · Public mirrors | A public mirror waits for a clean publication check; a remote turning public pauses its mirror | 4: the [publication check](publication-check.md#slices); public mirrors wait for it; the Console; a GitHub remote turned public |
 
 Tests run the sync against real Git remotes started by the test, over HTTPS and SSH, and the GitHub adapter against a
 fake of GitHub's API; nothing in CI reaches a real host.
