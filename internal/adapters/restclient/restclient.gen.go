@@ -125,13 +125,19 @@ func (e AnnotationStatus) Valid() bool {
 
 // Defines values for ArchiveCause.
 const (
-	ArchiveCausePush    ArchiveCause = "push"
-	ArchiveCauseRequest ArchiveCause = "request"
+	ArchiveCauseInactive ArchiveCause = "inactive"
+	ArchiveCauseMerged   ArchiveCause = "merged"
+	ArchiveCausePush     ArchiveCause = "push"
+	ArchiveCauseRequest  ArchiveCause = "request"
 )
 
 // Valid indicates whether the value is a known member of the ArchiveCause enum.
 func (e ArchiveCause) Valid() bool {
 	switch e {
+	case ArchiveCauseInactive:
+		return true
+	case ArchiveCauseMerged:
+		return true
 	case ArchiveCausePush:
 		return true
 	case ArchiveCauseRequest:
@@ -260,25 +266,25 @@ func (e BranchCheckKind) Valid() bool {
 
 // Defines values for BranchStatus.
 const (
-	Blocked    BranchStatus = "blocked"
-	Empty      BranchStatus = "empty"
-	Merged     BranchStatus = "merged"
-	Processing BranchStatus = "processing"
-	Ready      BranchStatus = "ready"
+	BranchStatusBlocked    BranchStatus = "blocked"
+	BranchStatusEmpty      BranchStatus = "empty"
+	BranchStatusMerged     BranchStatus = "merged"
+	BranchStatusProcessing BranchStatus = "processing"
+	BranchStatusReady      BranchStatus = "ready"
 )
 
 // Valid indicates whether the value is a known member of the BranchStatus enum.
 func (e BranchStatus) Valid() bool {
 	switch e {
-	case Blocked:
+	case BranchStatusBlocked:
 		return true
-	case Empty:
+	case BranchStatusEmpty:
 		return true
-	case Merged:
+	case BranchStatusMerged:
 		return true
-	case Processing:
+	case BranchStatusProcessing:
 		return true
-	case Ready:
+	case BranchStatusReady:
 		return true
 	default:
 		return false
@@ -623,7 +629,7 @@ type Annotation struct {
 // AnnotationStatus Where an annotation stands, in any order its principal sets them.
 type AnnotationStatus string
 
-// ArchiveCause Why a branch was archived: someone asked Cobranch to (request), or a client's push deleted its ref (push).
+// ArchiveCause Why a branch was archived: someone asked Cobranch to (request), a client's push deleted its ref (push), or Cobranch archived it by the policy of main's /cobranch.yaml, for having merged at its head (merged) or for nobody having pushed to it, written in its conversation or reviewed its head for long enough (inactive).
 type ArchiveCause string
 
 // ArchivedBranch A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its name is free for a new branch, which is another branch.
@@ -632,13 +638,13 @@ type ArchivedBranch struct {
 	AheadCount *int      `json:"aheadCount,omitempty"`
 	ArchivedAt time.Time `json:"archivedAt"`
 
-	// ArchivedBy Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
+	// ArchivedBy Who archived it, a person or Cobranch by the policy of main's /cobranch.yaml; left out when no one was recorded, or once they are gone.
 	ArchivedBy *Principal `json:"archivedBy,omitempty"`
 
 	// Base main's tip when it was archived, which a branch archived unmerged shows its changes against; left out when the repository had no main then.
 	Base *string `json:"base,omitempty"`
 
-	// Cause Why a branch was archived: someone asked Cobranch to (request), or a client's push deleted its ref (push).
+	// Cause Why a branch was archived: someone asked Cobranch to (request), a client's push deleted its ref (push), or Cobranch archived it by the policy of main's /cobranch.yaml, for having merged at its head (merged) or for nobody having pushed to it, written in its conversation or reviewed its head for long enough (inactive).
 	Cause ArchiveCause `json:"cause"`
 
 	// Commit A commit a push brought, as the push recorded it. A branch's commit leaves it out while the branch's head is no commit a push recorded.
