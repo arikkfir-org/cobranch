@@ -7,7 +7,9 @@ SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id FOR NO KEY 
 -- one of at most.
 -- name: UnfinishedPublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
-    c.searched_secret_count, c.unsearched_secret_count, c.truncated, c.created_by, c.created_at, c.started_at, c.finished_at, c.version,
+    c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.started_at, c.finished_at, c.version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count
 FROM publication_checks c WHERE c.repo_id = @repo_id AND c.state IN ('pending', 'scanning');
 
@@ -16,13 +18,16 @@ FROM publication_checks c WHERE c.repo_id = @repo_id AND c.state IN ('pending', 
 INSERT INTO publication_checks (id, org_id, repo_id, sources, created_by)
 VALUES (@id, @org_id, @repo_id, @sources, @actor_id::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
-    searched_secret_count, unsearched_secret_count, truncated, created_by, created_at, started_at, finished_at, version,
+    searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
+    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count;
 
 -- PublicationCheck reads a check with how many findings it has, and how many of them nobody decided.
 -- name: PublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
-    c.searched_secret_count, c.unsearched_secret_count, c.truncated, c.created_by, c.created_at, c.started_at, c.finished_at, c.version,
+    c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
 FROM publication_checks c WHERE c.id = $1;
@@ -31,7 +36,9 @@ FROM publication_checks c WHERE c.id = $1;
 -- name, or from the newest without one, each with how many findings it has and how many nobody decided.
 -- name: PublicationChecks :many
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
-    c.searched_secret_count, c.unsearched_secret_count, c.truncated, c.created_by, c.created_at, c.started_at, c.finished_at, c.version,
+    c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
 FROM publication_checks c
@@ -43,14 +50,14 @@ ORDER BY c.created_at DESC, c.id DESC LIMIT @row_limit;
 -- or as the check found it once the secret is gone.
 -- name: PublicationFindings :many
 SELECT f.id, f.check_id, f.kind, f.rule, f.secret_id, coalesce(s.name, f.secret_name, '')::text AS secret_name, f.object_kind, f.object_sha,
-    f.commit_sha, f.path, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
+    f.object_id, f.object_number, f.commit_sha, f.path, f.field, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
 FROM publication_findings f LEFT JOIN secrets s ON s.id = f.secret_id
 WHERE f.check_id = $1 ORDER BY f.id;
 
 -- PublicationFinding reads a finding.
 -- name: PublicationFinding :one
 SELECT f.id, f.check_id, f.kind, f.rule, f.secret_id, coalesce(s.name, f.secret_name, '')::text AS secret_name, f.object_kind, f.object_sha,
-    f.commit_sha, f.path, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
+    f.object_id, f.object_number, f.commit_sha, f.path, f.field, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
 FROM publication_findings f LEFT JOIN secrets s ON s.id = f.secret_id
 WHERE f.id = $1;
 
@@ -79,7 +86,8 @@ WHERE id = (
     ORDER BY c.due_at, c.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
-    searched_secret_count, unsearched_secret_count, truncated, created_by, created_at, started_at, finished_at, version,
+    searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
+    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
     attempts, lease_until;
 
 -- FinishPublicationCheck records how a scan ended, if the worker still holds the check under the lease it claimed: a
@@ -91,15 +99,88 @@ UPDATE publication_checks SET state = @state, reason = sqlc.narg(reason), lease_
     finished_at = CASE WHEN @state::text IN ('done', 'failed') THEN now() ELSE NULL END,
     refs = coalesce(sqlc.narg(refs)::jsonb, refs),
     file_count = @file_count, skipped_file_count = @skipped_file_count, commit_count = @commit_count, tag_count = @tag_count,
-    searched_secret_count = @searched_secret_count, unsearched_secret_count = @unsearched_secret_count, truncated = @truncated
+    searched_secret_count = @searched_secret_count, unsearched_secret_count = @unsearched_secret_count,
+    annotation_count = @annotation_count, run_count = @run_count, log_count = @log_count, skipped_log_count = @skipped_log_count,
+    issue_count = @issue_count, label_count = @label_count, comment_count = @comment_count, review_count = @review_count,
+    delivery_count = @delivery_count, environment_count = @environment_count, scanned_at = sqlc.narg(scanned_at)::timestamptz,
+    truncated = @truncated
 WHERE id = @id AND lease_until = @lease_until;
 
 -- InsertPublicationFindings writes a check's findings, one for each element of the arrays, in their order: an empty
--- rule, secret ID, secret name, commit, path or line is none.
+-- rule, secret ID, secret name, object SHA, object ID, commit, path or field, and a zero object number or line, is none.
 -- name: InsertPublicationFindings :exec
-INSERT INTO publication_findings (id, org_id, check_id, kind, rule, secret_id, secret_name, object_kind, object_sha, commit_sha, path, line,
-    occurrence_count)
+INSERT INTO publication_findings (id, org_id, check_id, kind, rule, secret_id, secret_name, object_kind, object_sha, object_id, object_number,
+    commit_sha, path, field, line, occurrence_count)
 SELECT unnest(@ids::uuid[]), @org_id::uuid, @check_id::uuid, unnest(@kinds::text[]), nullif(unnest(@rules::text[]), ''),
     nullif(unnest(@secret_ids::text[]), '')::uuid, nullif(unnest(@secret_names::text[]), ''), unnest(@object_kinds::text[]),
-    unnest(@object_shas::text[]), nullif(unnest(@commit_shas::text[]), ''), nullif(unnest(@paths::text[]), ''),
+    nullif(unnest(@object_shas::text[]), ''), nullif(unnest(@object_ids::text[]), '')::uuid, nullif(unnest(@object_numbers::bigint[]), 0),
+    nullif(unnest(@commit_shas::text[]), ''), nullif(unnest(@paths::text[]), ''), nullif(unnest(@fields::text[]), ''),
     nullif(unnest(@lines::int[]), 0), unnest(@occurrence_counts::int[]);
+
+-- PublishedRepository reads what the repository says of itself. It and the queries after it read the rows of a
+-- repository's that a check reads beyond its history, what making the repository public publishes, each a page of
+-- them at a time in a stable order, from after the last row of the page before.
+-- name: PublishedRepository :one
+SELECT slug, name, description FROM repositories WHERE id = @repo_id;
+
+-- PublishedAnnotations lists a page of the annotations on the repository's commits, by ID.
+-- name: PublishedAnnotations :many
+SELECT id, sha, name, summary, link FROM annotations WHERE repo_id = @repo_id AND id > @after_id ORDER BY id LIMIT @row_limit;
+
+-- PublishedRuns lists a page of the repository's runs, by number, each with what triggered it, its job's definition
+-- then, why it ended, and its steps, one line each: the step's name and, if the cluster said one, why it ended.
+-- name: PublishedRuns :many
+SELECT r.id, r.number, r.job_id, r.trigger, r.definition, r.reason,
+    coalesce((SELECT string_agg(s.name || coalesce(': ' || nullif(s.reason, ''), ''), E'\n' ORDER BY s.position)
+        FROM job_run_steps s WHERE s.run_id = r.id), '')::text AS steps
+FROM job_runs r WHERE r.repo_id = @repo_id AND r.number > @after_number ORDER BY r.number LIMIT @row_limit;
+
+-- PublishedRunJobs lists the repository's runs, each with its job.
+-- name: PublishedRunJobs :many
+SELECT id, number, job_id FROM job_runs WHERE repo_id = @repo_id;
+
+-- PublishedIssues lists a page of the issues attached to the repository, by number, each with its activity, whose
+-- events keep what its title was before.
+-- name: PublishedIssues :many
+SELECT i.id, i.number, i.title, i.description,
+    coalesce((SELECT jsonb_agg(e.details ORDER BY e.seq) FROM events e WHERE e.subject_id = i.id AND e.kind LIKE 'issue.%'), '[]')::jsonb AS activity
+FROM issues i WHERE i.repo_id = @repo_id AND i.number > @after_number ORDER BY i.number LIMIT @row_limit;
+
+-- PublishedLabels lists the organization's labels that the issues attached to the repository bear.
+-- name: PublishedLabels :many
+SELECT l.id, l.name, l.description FROM labels l
+WHERE l.id IN (SELECT il.label_id FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE i.repo_id = @repo_id)
+ORDER BY l.id;
+
+-- PublishedIssueComments lists a page of the messages on the chats of the issues attached to the repository, by ID,
+-- each with its issue's number; never deleted ones.
+-- name: PublishedIssueComments :many
+SELECT m.id, m.body, i.number AS issue_number
+FROM chat_messages m JOIN chat_threads t ON t.id = m.thread_id JOIN issues i ON i.id = t.issue_id
+WHERE i.repo_id = @repo_id AND m.id > @after_id AND m.deleted_at IS NULL
+ORDER BY m.id LIMIT @row_limit;
+
+-- PublishedBranchComments lists a page of the messages on the chats of the repository's branches, its reviews' threads
+-- among them, by ID, each with its branch's name and the commit its thread points at; never deleted ones. A person's
+-- private conversation about the repository isn't a branch's.
+-- name: PublishedBranchComments :many
+SELECT m.id, m.body, t.sha, b.name AS branch_name
+FROM chat_messages m JOIN chat_threads t ON t.id = m.thread_id JOIN branches b ON b.id = t.branch_id
+WHERE t.repo_id = @repo_id AND m.id > @after_id AND m.deleted_at IS NULL
+ORDER BY m.id LIMIT @row_limit;
+
+-- PublishedReviews lists a page of the repository's reviews, by ID.
+-- name: PublishedReviews :many
+SELECT id, sha, body FROM reviews WHERE repo_id = @repo_id AND id > @after_id ORDER BY id LIMIT @row_limit;
+
+-- PublishedDeliveries lists a page of the repository's deliveries, by number.
+-- name: PublishedDeliveries :many
+SELECT id, number, trigger, reason FROM deliveries WHERE repo_id = @repo_id AND number > @after_number ORDER BY number LIMIT @row_limit;
+
+-- PublishedEnvironments lists a page of the repository's environments, by ID, each with its objects, one line each:
+-- the object's kind, namespace and name, and what the cluster says of it.
+-- name: PublishedEnvironments :many
+SELECT e.id, e.branch, e.namespace, coalesce(e.revision, '')::text AS revision,
+    coalesce((SELECT string_agg(concat_ws(' ', o.kind, concat_ws('/', nullif(o.namespace, ''), o.name), nullif(o.message, '')), E'\n' ORDER BY o.position)
+        FROM environment_objects o WHERE o.environment_id = e.id), '')::text AS objects
+FROM environments e WHERE e.repo_id = @repo_id AND e.id > @after_id ORDER BY e.id LIMIT @row_limit;

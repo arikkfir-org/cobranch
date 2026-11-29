@@ -103,8 +103,8 @@ func TestStart(t *testing.T) {
 	}
 }
 
-// assertStarted fails t unless Start answered a new pending check of the Git history by v when wantStarted, or the
-// unfinished check pending otherwise.
+// assertStarted fails t unless Start answered a new pending check of everything the repository publishes by v when
+// wantStarted, or the unfinished check pending otherwise.
 func assertStarted(t *testing.T, v publication.Viewer, c publication.Check, started, wantStarted bool, pending publication.Check) {
 	t.Helper()
 	if started != wantStarted {
@@ -113,8 +113,8 @@ func assertStarted(t *testing.T, v publication.Viewer, c publication.Check, star
 	switch {
 	case !wantStarted && c.ID != pending.ID:
 		t.Errorf("Start answered %s, want the unfinished %s", c.ID, pending.ID)
-	case wantStarted && (c.State != publication.StatePending || c.CreatedBy != v.ID || len(c.Sources) != 1 || c.Sources[0] != publication.SourceGit):
-		t.Errorf("Start = %+v, want a pending check of the Git history by %s", c, v.DisplayName)
+	case wantStarted && (c.State != publication.StatePending || c.CreatedBy != v.ID || !slices.Equal(c.Sources, publication.RepositorySources)):
+		t.Errorf("Start = %+v, want a pending check of everything the repository publishes by %s", c, v.DisplayName)
 	}
 }
 

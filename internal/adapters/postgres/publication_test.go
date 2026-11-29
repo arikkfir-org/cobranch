@@ -300,3 +300,79 @@ func TestSecretStoreSealedIn(t *testing.T) {
 		})
 	}
 }
+
+// TestPublicationStoreRowFindings finishes a check of every source with what it read of the rows and findings in them,
+// which name their row by ID and number, and its field, and no SHA.
+func TestPublicationStoreRowFindings(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c, _, err := f.checks.Create(ctx, f.olivia, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: f.website.ID,
+		Sources: publication.RepositorySources})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed := f.claim(t, c.ID)
+	runID, issueID := uuid.New(), uuid.New()
+	want := []publication.Finding{
+		{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token", Object: publication.ObjectLog,
+			ObjectID: runID, ObjectNumber: 12, Path: "build", Line: 40, OccurrenceCount: 3},
+		{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectIssue, ObjectID: issueID,
+			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1},
+		{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectRepository, ObjectID: f.website.ID,
+			Field: "description", Line: 1, OccurrenceCount: 1},
+	}
+	counts := publication.RowCounts{AnnotationCount: 1, RunCount: 2, LogCount: 3, SkippedLogCount: 4, IssueCount: 5, LabelCount: 6, CommentCount: 7,
+		ReviewCount: 8, DeliveryCount: 9, EnvironmentCount: 10}
+	scannedAt := time.Now().Add(-time.Minute).Truncate(time.Microsecond)
+	held, err := f.checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{}, RowCounts: counts, ScannedAt: scannedAt,
+		Findings: want})
+	if err != nil || !held {
+		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
+	}
+	got, err := f.checks.Get(ctx, c.ID)
+	if err != nil || got.RowCounts != counts || !got.ScannedAt.Equal(scannedAt) || got.FindingCount != len(want) {
+		t.Fatalf("after its scan, the check is %+v, %v; want counts %+v, scanned at %v", got, err, counts, scannedAt)
+	}
+	found, err := f.checks.Findings(ctx, c.ID)
+	if err != nil || len(found) != len(want) {
+		t.Fatalf("Findings() = %+v, %v; want %d", found, err, len(want))
+	}
+	for i := range want {
+		want[i].Version = 1
+		if found[i] != want[i] {
+			t.Errorf("finding %d = %+v, want %+v", i, found[i], want[i])
+		}
+	}
+}
+
+// TestPublicationFindingsNameTheirObject checks that a finding names an object of the history by its SHA and a row by
+// its ID, never both or neither.
+func TestPublicationFindingsNameTheirObject(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	for _, tc := range []struct {
+		name     string
+		object   string
+		sha      any
+		objectID any
+		valid    bool
+	}{
+		{name: "a file by its SHA", object: "file", sha: "b1", valid: true},
+		{name: "an issue by its ID", object: "issue", objectID: uuid.New(), valid: true},
+		{name: "a file by an ID", object: "file", sha: "b1", objectID: uuid.New()},
+		{name: "an issue by a SHA", object: "issue", sha: "b1"},
+		{name: "a log by neither", object: "log"},
+		{name: "a kind of object there is none of", object: "wiki", objectID: uuid.New()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := f.pool.Exec(ctx, `INSERT INTO publication_findings (id, check_id, org_id, kind, rule, object_kind, object_sha, object_id, path, line, occurrence_count)
+				VALUES ($1, $2, $3, 'pattern', 'private-key', $4, $5, $6, '', 1, 1)`, uuid.Must(uuid.NewV7()), c.ID, f.acme.ID, tc.object, tc.sha, tc.objectID)
+			if (err == nil) != tc.valid {
+				t.Errorf("inserting it = %v, want it valid: %t", err, tc.valid)
+			}
+		})
+	}
+}

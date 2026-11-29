@@ -1133,22 +1133,33 @@ type ComplexityRoot struct {
 	}
 
 	PublicationCheck struct {
+		AnnotationCount       func(childComplexity int) int
 		Clean                 func(childComplexity int) int
+		CommentCount          func(childComplexity int) int
 		CommitCount           func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
 		CreatedByID           func(childComplexity int) int
+		DeliveryCount         func(childComplexity int) int
+		EnvironmentCount      func(childComplexity int) int
 		FileCount             func(childComplexity int) int
 		FindingCount          func(childComplexity int) int
 		Findings              func(childComplexity int) int
 		FinishedAt            func(childComplexity int) int
 		ID                    func(childComplexity int) int
+		IssueCount            func(childComplexity int) int
+		LabelCount            func(childComplexity int) int
+		LogCount              func(childComplexity int) int
 		OpenFindingCount      func(childComplexity int) int
 		OrganizationID        func(childComplexity int) int
 		Reason                func(childComplexity int) int
 		Refs                  func(childComplexity int) int
 		RepositoryID          func(childComplexity int) int
+		ReviewCount           func(childComplexity int) int
+		RunCount              func(childComplexity int) int
+		ScannedAt             func(childComplexity int) int
 		SearchedSecretCount   func(childComplexity int) int
 		SkippedFileCount      func(childComplexity int) int
+		SkippedLogCount       func(childComplexity int) int
 		Sources               func(childComplexity int) int
 		StartedAt             func(childComplexity int) int
 		State                 func(childComplexity int) int
@@ -1174,10 +1185,13 @@ type ComplexityRoot struct {
 		DecidedAt       func(childComplexity int) int
 		DecidedByID     func(childComplexity int) int
 		Decision        func(childComplexity int) int
+		Field           func(childComplexity int) int
 		ID              func(childComplexity int) int
 		Kind            func(childComplexity int) int
 		Line            func(childComplexity int) int
 		Object          func(childComplexity int) int
+		ObjectID        func(childComplexity int) int
+		ObjectNumber    func(childComplexity int) int
 		ObjectSha       func(childComplexity int) int
 		OccurrenceCount func(childComplexity int) int
 		Path            func(childComplexity int) int
@@ -7192,12 +7206,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PrincipalRef.ID(childComplexity), true
 
+	case "PublicationCheck.annotationCount":
+		if e.ComplexityRoot.PublicationCheck.AnnotationCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.AnnotationCount(childComplexity), true
 	case "PublicationCheck.clean":
 		if e.ComplexityRoot.PublicationCheck.Clean == nil {
 			break
 		}
 
 		return e.ComplexityRoot.PublicationCheck.Clean(childComplexity), true
+	case "PublicationCheck.commentCount":
+		if e.ComplexityRoot.PublicationCheck.CommentCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.CommentCount(childComplexity), true
 	case "PublicationCheck.commitCount":
 		if e.ComplexityRoot.PublicationCheck.CommitCount == nil {
 			break
@@ -7216,6 +7242,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.CreatedByID(childComplexity), true
+	case "PublicationCheck.deliveryCount":
+		if e.ComplexityRoot.PublicationCheck.DeliveryCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.DeliveryCount(childComplexity), true
+	case "PublicationCheck.environmentCount":
+		if e.ComplexityRoot.PublicationCheck.EnvironmentCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.EnvironmentCount(childComplexity), true
 	case "PublicationCheck.fileCount":
 		if e.ComplexityRoot.PublicationCheck.FileCount == nil {
 			break
@@ -7246,6 +7284,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.ID(childComplexity), true
+	case "PublicationCheck.issueCount":
+		if e.ComplexityRoot.PublicationCheck.IssueCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.IssueCount(childComplexity), true
+	case "PublicationCheck.labelCount":
+		if e.ComplexityRoot.PublicationCheck.LabelCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.LabelCount(childComplexity), true
+	case "PublicationCheck.logCount":
+		if e.ComplexityRoot.PublicationCheck.LogCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.LogCount(childComplexity), true
 	case "PublicationCheck.openFindingCount":
 		if e.ComplexityRoot.PublicationCheck.OpenFindingCount == nil {
 			break
@@ -7276,6 +7332,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.RepositoryID(childComplexity), true
+	case "PublicationCheck.reviewCount":
+		if e.ComplexityRoot.PublicationCheck.ReviewCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.ReviewCount(childComplexity), true
+	case "PublicationCheck.runCount":
+		if e.ComplexityRoot.PublicationCheck.RunCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.RunCount(childComplexity), true
+	case "PublicationCheck.scannedAt":
+		if e.ComplexityRoot.PublicationCheck.ScannedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.ScannedAt(childComplexity), true
 	case "PublicationCheck.searchedSecretCount":
 		if e.ComplexityRoot.PublicationCheck.SearchedSecretCount == nil {
 			break
@@ -7288,6 +7362,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.SkippedFileCount(childComplexity), true
+	case "PublicationCheck.skippedLogCount":
+		if e.ComplexityRoot.PublicationCheck.SkippedLogCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.SkippedLogCount(childComplexity), true
 	case "PublicationCheck.sources":
 		if e.ComplexityRoot.PublicationCheck.Sources == nil {
 			break
@@ -7387,6 +7467,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationFinding.Decision(childComplexity), true
+	case "PublicationFinding.field":
+		if e.ComplexityRoot.PublicationFinding.Field == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.Field(childComplexity), true
 	case "PublicationFinding.id":
 		if e.ComplexityRoot.PublicationFinding.ID == nil {
 			break
@@ -7411,6 +7497,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationFinding.Object(childComplexity), true
+	case "PublicationFinding.objectID":
+		if e.ComplexityRoot.PublicationFinding.ObjectID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.ObjectID(childComplexity), true
+	case "PublicationFinding.objectNumber":
+		if e.ComplexityRoot.PublicationFinding.ObjectNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationFinding.ObjectNumber(childComplexity), true
 	case "PublicationFinding.objectSHA":
 		if e.ComplexityRoot.PublicationFinding.ObjectSha == nil {
 			break
@@ -12014,7 +12112,7 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Starts a check of a repository's whole Git history, or answers its unfinished one; takes repo.manage."
+  "Starts a check of everything a repository would publish, or answers its unfinished one; takes repo.manage."
   startPublicationCheck(organizationID: ID!, repositoryID: ID!): PublicationCheck!
   "Records what the viewer decided of one of a check's findings; takes repo.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
   decidePublicationFinding(organizationID: ID!, repositoryID: ID!, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
@@ -12030,10 +12128,22 @@ enum PublicationCheckState {
   FAILED
 }
 
-"What of an organization's content a check reads."
+"What of a repository's content a check reads."
 enum PublicationCheckSource {
   "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
   GIT
+  "What the repository says of itself: its slug, name and description."
+  REPOSITORY
+  "The annotations on its commits."
+  ANNOTATIONS
+  "Its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them."
+  JOBS
+  "The issues attached to it, their labels and the messages of their chats."
+  ISSUES
+  "Its reviews, and the messages of its branches' chats, their threads included."
+  REVIEWS
+  "Its deliveries and environments."
+  DELIVERIES
 }
 
 "What made a finding."
@@ -12044,7 +12154,7 @@ enum PublicationFindingKind {
   SECRET
 }
 
-"What of a repository's history holds a finding."
+"What of a repository holds a finding: an object of its history, or a row."
 enum PublicationFindingObject {
   "A file's content, at the commit that brought it in."
   FILE
@@ -12052,6 +12162,26 @@ enum PublicationFindingObject {
   COMMIT
   "An annotated tag's message."
   TAG
+  "What the repository says of itself."
+  REPOSITORY
+  "An annotation on one of its commits."
+  ANNOTATION
+  "A run."
+  RUN
+  "The log kept of a run's container."
+  LOG
+  "An issue."
+  ISSUE
+  "A label an issue bears."
+  LABEL
+  "A message of an issue's or a branch's chat."
+  COMMENT
+  "A review."
+  REVIEW
+  "A delivery."
+  DELIVERY
+  "An environment."
+  ENVIRONMENT
 }
 
 "What a person decided of a finding."
@@ -12076,7 +12206,7 @@ type PublicationCheckRef {
   sha: String!
 }
 
-"A check of what a repository would publish: its whole history, scanned for what looks like a secret."
+"A check of what a repository would publish: its whole history and every row a visitor would read, scanned for what looks like a secret."
 type PublicationCheck {
   "What it found, in the order it found them; takes repo.manage."
   findings: [PublicationFinding!]!
@@ -12097,6 +12227,20 @@ type PublicationCheck {
   commitCount: Int!
   "How many annotated tags' messages it read."
   tagCount: Int!
+  annotationCount: Int!
+  runCount: Int!
+  "How many of the logs kept of the runs it read, one for each of a run's containers."
+  logCount: Int!
+  "How many it skipped, those over 16 MiB."
+  skippedLogCount: Int!
+  issueCount: Int!
+  "How many of the labels the issues bear it read."
+  labelCount: Int!
+  "How many messages of the issues' and the branches' chats it read."
+  commentCount: Int!
+  reviewCount: Int!
+  deliveryCount: Int!
+  environmentCount: Int!
   "How many of the organization's stored secrets it searched for."
   searchedSecretCount: Int!
   "How many it couldn't search for, being shorter than 8 bytes."
@@ -12115,6 +12259,8 @@ type PublicationCheck {
   createdAt: Time!
   "When its last attempt began; null before the first."
   startedAt: Time
+  "When the scan it is done with began to read: what changed in the repository after isn't in it. Null before, and for a check done before checks read more than the history."
+  scannedAt: Time
   "When it ended; null until it does."
   finishedAt: Time
 }
@@ -12131,15 +12277,21 @@ type PublicationFinding {
   "The stored secret's name as the check found it, for a SECRET."
   secretName: String
   object: PublicationFindingObject!
-  "The blob, commit or tag that holds it."
-  objectSHA: String!
-  "The commit that brought the file's content in, its oldest, or the commit whose message it is; null for a TAG, and for a file no commit holds."
+  "The blob, commit or tag that holds it; null for a row."
+  objectSHA: String
+  "The row that holds it, a LOG by its run's ID; null for an object of the history. The row may be gone since."
+  objectID: ID
+  "The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; null for the rest."
+  objectNumber: Int
+  "The row's field that holds it, such as an issue's title, description or activity, or a run's definition; null for a LOG and for an object of the history."
+  field: String
+  "The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, and for other rows."
   commitSHA: String
-  "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; null for a COMMIT."
+  "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT."
   path: String
   "The line of its first match, from 1."
   line: Int
-  "How many versions of the file hold it."
+  "How many versions of the file hold it, or how many of a job's runs, or their logs, hold it there; the run with the lowest number stands for them."
   occurrenceCount: Int!
   "What a person decided of it; null while nobody has."
   decision: PublicationFindingDecision
@@ -14779,6 +14931,26 @@ func (ec *executionContext) childFields_PublicationCheck(ctx context.Context, fi
 		return ec.fieldContext_PublicationCheck_commitCount(ctx, field)
 	case "tagCount":
 		return ec.fieldContext_PublicationCheck_tagCount(ctx, field)
+	case "annotationCount":
+		return ec.fieldContext_PublicationCheck_annotationCount(ctx, field)
+	case "runCount":
+		return ec.fieldContext_PublicationCheck_runCount(ctx, field)
+	case "logCount":
+		return ec.fieldContext_PublicationCheck_logCount(ctx, field)
+	case "skippedLogCount":
+		return ec.fieldContext_PublicationCheck_skippedLogCount(ctx, field)
+	case "issueCount":
+		return ec.fieldContext_PublicationCheck_issueCount(ctx, field)
+	case "labelCount":
+		return ec.fieldContext_PublicationCheck_labelCount(ctx, field)
+	case "commentCount":
+		return ec.fieldContext_PublicationCheck_commentCount(ctx, field)
+	case "reviewCount":
+		return ec.fieldContext_PublicationCheck_reviewCount(ctx, field)
+	case "deliveryCount":
+		return ec.fieldContext_PublicationCheck_deliveryCount(ctx, field)
+	case "environmentCount":
+		return ec.fieldContext_PublicationCheck_environmentCount(ctx, field)
 	case "searchedSecretCount":
 		return ec.fieldContext_PublicationCheck_searchedSecretCount(ctx, field)
 	case "unsearchedSecretCount":
@@ -14799,6 +14971,8 @@ func (ec *executionContext) childFields_PublicationCheck(ctx context.Context, fi
 		return ec.fieldContext_PublicationCheck_createdAt(ctx, field)
 	case "startedAt":
 		return ec.fieldContext_PublicationCheck_startedAt(ctx, field)
+	case "scannedAt":
+		return ec.fieldContext_PublicationCheck_scannedAt(ctx, field)
 	case "finishedAt":
 		return ec.fieldContext_PublicationCheck_finishedAt(ctx, field)
 	}
@@ -14843,6 +15017,12 @@ func (ec *executionContext) childFields_PublicationFinding(ctx context.Context, 
 		return ec.fieldContext_PublicationFinding_object(ctx, field)
 	case "objectSHA":
 		return ec.fieldContext_PublicationFinding_objectSHA(ctx, field)
+	case "objectID":
+		return ec.fieldContext_PublicationFinding_objectID(ctx, field)
+	case "objectNumber":
+		return ec.fieldContext_PublicationFinding_objectNumber(ctx, field)
+	case "field":
+		return ec.fieldContext_PublicationFinding_field(ctx, field)
 	case "commitSHA":
 		return ec.fieldContext_PublicationFinding_commitSHA(ctx, field)
 	case "path":
@@ -42122,6 +42302,236 @@ func (ec *executionContext) fieldContext_PublicationCheck_tagCount(_ context.Con
 	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
 }
 
+func (ec *executionContext) _PublicationCheck_annotationCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_annotationCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AnnotationCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_annotationCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_runCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_runCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_runCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_logCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_logCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LogCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_logCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_skippedLogCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_skippedLogCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SkippedLogCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_skippedLogCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_issueCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_issueCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IssueCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_issueCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_labelCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_labelCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LabelCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_labelCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_commentCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_commentCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CommentCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_commentCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_reviewCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_reviewCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReviewCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_reviewCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_deliveryCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_deliveryCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DeliveryCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_deliveryCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationCheck_environmentCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_environmentCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.EnvironmentCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_environmentCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
 func (ec *executionContext) _PublicationCheck_searchedSecretCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -42349,6 +42759,29 @@ func (ec *executionContext) _PublicationCheck_startedAt(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_PublicationCheck_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Time")
+}
+
+func (ec *executionContext) _PublicationCheck_scannedAt(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_scannedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ScannedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_scannedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Time")
 }
 
@@ -42649,14 +43082,83 @@ func (ec *executionContext) _PublicationFinding_objectSHA(ctx context.Context, f
 			return obj.ObjectSha, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_PublicationFinding_objectSHA(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _PublicationFinding_objectID(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_objectID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ObjectID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_objectID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PublicationFinding_objectNumber(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_objectNumber(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ObjectNumber, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_objectNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PublicationFinding_field(ctx context.Context, field graphql.CollectedField, obj *PublicationFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationFinding_field(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Field, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationFinding_field(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PublicationFinding", field, false, false, "String")
 }
 
@@ -60366,6 +60868,56 @@ func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.Selec
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "annotationCount":
+			out.Values[i] = ec._PublicationCheck_annotationCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "runCount":
+			out.Values[i] = ec._PublicationCheck_runCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "logCount":
+			out.Values[i] = ec._PublicationCheck_logCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "skippedLogCount":
+			out.Values[i] = ec._PublicationCheck_skippedLogCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "issueCount":
+			out.Values[i] = ec._PublicationCheck_issueCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "labelCount":
+			out.Values[i] = ec._PublicationCheck_labelCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "commentCount":
+			out.Values[i] = ec._PublicationCheck_commentCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "reviewCount":
+			out.Values[i] = ec._PublicationCheck_reviewCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deliveryCount":
+			out.Values[i] = ec._PublicationCheck_deliveryCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "environmentCount":
+			out.Values[i] = ec._PublicationCheck_environmentCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "searchedSecretCount":
 			out.Values[i] = ec._PublicationCheck_searchedSecretCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -60413,6 +60965,11 @@ func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.Selec
 			}
 		case "startedAt":
 			out.Values[i] = ec._PublicationCheck_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "scannedAt":
+			out.Values[i] = ec._PublicationCheck_scannedAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -60562,7 +61119,22 @@ func (ec *executionContext) _PublicationFinding(ctx context.Context, sel ast.Sel
 			}
 		case "objectSHA":
 			out.Values[i] = ec._PublicationFinding_objectSHA(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "objectID":
+			out.Values[i] = ec._PublicationFinding_objectID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "objectNumber":
+			out.Values[i] = ec._PublicationFinding_objectNumber(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "field":
+			out.Values[i] = ec._PublicationFinding_field(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "commitSHA":

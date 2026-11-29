@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,8 +38,10 @@ type Result struct {
 	FileCount, SkippedFileCount                int
 	CommitCount, TagCount                      int
 	SearchedSecretCount, UnsearchedSecretCount int
-	Truncated                                  bool
-	Findings                                   []Finding
+	RowCounts
+	ScannedAt time.Time
+	Truncated bool
+	Findings  []Finding
 }
 
 // ScanStore is what the database keeps for the worker that scans.
@@ -66,20 +69,27 @@ type CheckerSettings struct {
 // DefaultCheckerSettings are how the mirror worker scans: half an hour a scan, three attempts a minute apart, then two.
 var DefaultCheckerSettings = CheckerSettings{Timeout: 30 * time.Minute, Lease: 35 * time.Minute, Retry: time.Minute, Attempts: 3}
 
-// Checker scans the checks that are due, one at a time: the worker's domain.
-type Checker struct {
-	store     ScanStore
-	snapshots Snapshots
-	values    Values
-	history   History
-	settings  CheckerSettings
-	now       func() time.Time
+// Readers are where a Checker reads what it scans: a repository's snapshots and history, its other rows and the logs
+// kept of its runs, and its organization's stored secrets' values.
+type Readers struct {
+	Snapshots Snapshots
+	History   History
+	Records   Records
+	Logs      Logs
+	Values    Values
 }
 
-// NewChecker returns a Checker over store, reading repositories from snapshots and history and the stored secrets'
-// values from values.
-func NewChecker(store ScanStore, snapshots Snapshots, values Values, history History, settings CheckerSettings) *Checker {
-	return &Checker{store: store, snapshots: snapshots, values: values, history: history, settings: settings, now: time.Now}
+// Checker scans the checks that are due, one at a time: the worker's domain.
+type Checker struct {
+	store    ScanStore
+	readers  Readers
+	settings CheckerSettings
+	now      func() time.Time
+}
+
+// NewChecker returns a Checker over store, reading what it scans from readers.
+func NewChecker(store ScanStore, readers Readers, settings CheckerSettings) *Checker {
+	return &Checker{store: store, readers: readers, settings: settings, now: time.Now}
 }
 
 // Process scans the check that has been due longest, and reports whether one was due. A scan that fails is the
@@ -152,46 +162,123 @@ func (c *Checker) failed(claimed Claimed) Result {
 		DueAt: c.now().Add(c.settings.Retry << min(claimed.Attempts, 16))}
 }
 
-// scan reads everything the repository's refs reach and records what looks like a secret.
+// scan reads everything of the repository's that the check's sources name, and records what looks like a secret: its
+// history, its other rows, and the logs kept of its runs.
 func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.settings.Timeout)
 	defer cancel()
-	snapshot, err := c.snapshots.Snapshot(ctx, claimed.RepoID)
-	if err != nil {
-		return Result{}, fmt.Errorf("reading the repository: %w", err)
-	}
-	stored, err := c.values.Values(ctx, claimed.OrgID, MaxSecretCount, MaxSecretsSize)
+	scannedAt := c.now()
+	stored, err := c.readers.Values.Values(ctx, claimed.OrgID, MaxSecretCount, MaxSecretsSize)
 	if err != nil {
 		return Result{}, fmt.Errorf("opening the organization's secrets: %w", err)
 	}
 	scanner, unsearched := NewScanner(stored)
-	found := newFindings(claimed.ID)
-	result := Result{State: StateDone, Refs: map[string]string{}, SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}
-	for _, ref := range snapshot.Refs {
-		result.Refs[ref.Name] = ref.SHA
+	p := &pass{scanner: scanner, found: newFindings(claimed.ID), result: Result{State: StateDone, ScannedAt: scannedAt,
+		SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}}
+	if slices.Contains(claimed.Sources, SourceGit) {
+		if err := c.scanHistory(ctx, claimed, p); err != nil {
+			return Result{}, err
+		}
 	}
-	err = c.history.Walk(ctx, claimed.RepoID, snapshot, MaxFileSize, func(o Object) error {
+	if slices.ContainsFunc(claimed.Sources, func(s Source) bool { return s != SourceGit }) {
+		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, claimed.Sources, p.row); err != nil {
+			return Result{}, fmt.Errorf("reading the repository's rows: %w", err)
+		}
+	}
+	if slices.Contains(claimed.Sources, SourceJobs) {
+		if err := c.scanLogs(ctx, claimed, p); err != nil {
+			return Result{}, err
+		}
+	}
+	p.result.Findings, p.result.Truncated = p.found.list()
+	return p.result, nil
+}
+
+// scanHistory reads everything the repository's refs reach.
+func (c *Checker) scanHistory(ctx context.Context, claimed Claimed, p *pass) error {
+	snapshot, err := c.readers.Snapshots.Snapshot(ctx, claimed.RepoID)
+	if err != nil {
+		return fmt.Errorf("reading the repository: %w", err)
+	}
+	p.result.Refs = map[string]string{}
+	for _, ref := range snapshot.Refs {
+		p.result.Refs[ref.Name] = ref.SHA
+	}
+	if err := c.readers.History.Walk(ctx, claimed.RepoID, snapshot, MaxFileSize, p.object); err != nil {
+		return fmt.Errorf("reading the repository's history: %w", err)
+	}
+	return nil
+}
+
+// scanLogs reads the logs kept of the repository's runs, each as a row of its run: a log whose run is gone shows to
+// nobody.
+func (c *Checker) scanLogs(ctx context.Context, claimed Claimed, p *pass) error {
+	runs, err := c.readers.Records.Runs(ctx, claimed.OrgID, claimed.RepoID)
+	if err != nil {
+		return fmt.Errorf("listing the repository's runs: %w", err)
+	}
+	err = c.readers.Logs.Walk(ctx, claimed.RepoID, MaxFileSize, func(l Log) error {
+		run, found := runs[l.RunID]
 		switch {
-		case o.Kind == ObjectCommit:
-			result.CommitCount++
-		case o.Kind == ObjectTag:
-			result.TagCount++
-		case o.Content == nil || Binary(o.Content):
-			result.SkippedFileCount++
+		case !found:
 			return nil
-		default:
-			result.FileCount++
+		case l.Content == nil:
+			p.result.SkippedLogCount++
+			return nil
 		}
-		for _, m := range scanner.Scan(o.Content) {
-			found.add(o, m)
-		}
-		return nil
+		return p.row(Row{Kind: ObjectLog, ID: l.RunID, Number: run.Number, Path: l.Container, Group: run.JobID, Fields: []Field{{Content: l.Content}}})
 	})
 	if err != nil {
-		return Result{}, fmt.Errorf("reading the repository's history: %w", err)
+		return fmt.Errorf("reading the logs kept of the repository's runs: %w", err)
 	}
-	result.Findings, result.Truncated = found.list()
-	return result, nil
+	return nil
+}
+
+// pass is a scan as it goes: its scanner, what it found and what it read.
+type pass struct {
+	scanner *Scanner
+	found   *findings
+	result  Result
+}
+
+// object scans one of the history's objects, unless it is a file the scan skips: binary, or too large to read.
+func (p *pass) object(o Object) error {
+	switch {
+	case o.Kind == ObjectCommit:
+		p.result.CommitCount++
+	case o.Kind == ObjectTag:
+		p.result.TagCount++
+	case o.Content == nil || Binary(o.Content):
+		p.result.SkippedFileCount++
+		return nil
+	default:
+		p.result.FileCount++
+	}
+	for _, m := range p.scanner.Scan(o.Content) {
+		p.found.add(o, m)
+	}
+	return nil
+}
+
+// row scans each of a row's fields.
+func (p *pass) row(r Row) error {
+	p.result.count(r.Kind)
+	for _, field := range r.Fields {
+		for _, m := range p.scanner.Scan(field.Content) {
+			p.found.addRow(r, field.Name, m)
+		}
+	}
+	return nil
+}
+
+// count counts a row of kind among those it read.
+func (c *RowCounts) count(kind ObjectKind) {
+	counts := map[ObjectKind]*int{ObjectAnnotation: &c.AnnotationCount, ObjectRun: &c.RunCount, ObjectLog: &c.LogCount, ObjectIssue: &c.IssueCount,
+		ObjectLabel: &c.LabelCount, ObjectComment: &c.CommentCount, ObjectReview: &c.ReviewCount, ObjectDelivery: &c.DeliveryCount,
+		ObjectEnvironment: &c.EnvironmentCount}
+	if n, counted := counts[kind]; counted {
+		(*n)++
+	}
 }
 
 // findings gathers a scan's findings: one for each rule or secret at each place, where a place is a file's path, or
@@ -204,7 +291,8 @@ type findings struct {
 	extra   bool
 }
 
-// place is where a rule or a secret was found, which a finding stands for.
+// place is where a rule or a secret was found, which a finding stands for: an object of the history by its path, or a
+// commit by its SHA; a row by itself or its group, where in it and its field.
 type place struct {
 	kind     FindingKind
 	rule     string
@@ -223,8 +311,31 @@ func (f *findings) add(o Object, m Match) {
 	if o.Kind == ObjectCommit {
 		at.where = o.SHA
 	}
+	f.record(at, Finding{Kind: m.Kind, Rule: m.Rule, SecretID: m.SecretID, SecretName: m.SecretName, Object: o.Kind, ObjectSHA: o.SHA,
+		CommitSHA: o.Commit, Path: o.Path, Line: m.Line})
+}
+
+// addRow records that the field of r holds m: a place of its own for each row, field and where in the row, but one
+// for all the rows of its group, which the oldest stands for.
+func (f *findings) addRow(r Row, field string, m Match) {
+	of := r.ID
+	if r.Group != uuid.Nil {
+		of = r.Group
+	}
+	at := place{kind: m.Kind, rule: m.Rule, secretID: m.SecretID, object: r.Kind, where: of.String() + "\x00" + r.Path + "\x00" + field}
+	f.record(at, Finding{Kind: m.Kind, Rule: m.Rule, SecretID: m.SecretID, SecretName: m.SecretName, Object: r.Kind, ObjectID: r.ID,
+		ObjectNumber: r.Number, CommitSHA: r.Commit, Path: r.Path, Field: field, Line: m.Line})
+}
+
+// record records found at its place: a finding of its own, or one more occurrence of the one there, which the row
+// people know by the lowest number stands for.
+func (f *findings) record(at place, found Finding) {
 	if i, seen := f.byPlace[at]; seen {
-		f.found[i].OccurrenceCount++
+		first := &f.found[i]
+		first.OccurrenceCount++
+		if found.ObjectNumber > 0 && found.ObjectNumber < first.ObjectNumber {
+			first.ObjectID, first.ObjectNumber, first.CommitSHA, first.Line = found.ObjectID, found.ObjectNumber, found.CommitSHA, found.Line
+		}
 		return
 	}
 	if len(f.found) == MaxFindings {
@@ -232,8 +343,8 @@ func (f *findings) add(o Object, m Match) {
 		return
 	}
 	f.byPlace[at] = len(f.found)
-	f.found = append(f.found, Finding{ID: newID(), CheckID: f.checkID, Kind: m.Kind, Rule: m.Rule, SecretID: m.SecretID, SecretName: m.SecretName,
-		Object: o.Kind, ObjectSHA: o.SHA, CommitSHA: o.Commit, Path: o.Path, Line: m.Line, OccurrenceCount: 1})
+	found.ID, found.CheckID, found.OccurrenceCount = newID(), f.checkID, 1
+	f.found = append(f.found, found)
 }
 
 // list is the findings in the order they were found, and whether there were more than MaxFindings.

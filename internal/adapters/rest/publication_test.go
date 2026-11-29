@@ -43,6 +43,26 @@ func withCheck(f *orgFixture) {
 	f.store.Grant(f.max.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
 }
 
+// The fixture's check of everything website publishes, and the rows its findings name: a run whose log holds Acme's
+// token, and an issue whose description holds a private key.
+var (
+	rowsCheck = uuid.MustParse("00000000-0000-7000-8000-00000000cc05")
+	rowsRun   = uuid.MustParse("00000000-0000-7000-8000-00000000cc06")
+	rowsIssue = uuid.MustParse("00000000-0000-7000-8000-00000000cc07")
+)
+
+// withRowsCheck adds website's check of every source, done an hour ago, with a finding in a log and one in an issue.
+func withRowsCheck(f *orgFixture) {
+	f.publicationStore.Now = now
+	f.publicationStore.Add(publication.Check{ID: rowsCheck, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone,
+		Sources: publication.RepositorySources, Refs: map[string]string{}, ScannedAt: now.Add(-time.Hour), CreatedAt: now.Add(-time.Hour),
+		RowCounts: publication.RowCounts{RunCount: 4, LogCount: 6, SkippedLogCount: 1, IssueCount: 2, CommentCount: 5}},
+		publication.Finding{ID: uuid.New(), Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectLog,
+			ObjectID: rowsRun, ObjectNumber: 12, Path: "build", Line: 40, OccurrenceCount: 3},
+		publication.Finding{ID: uuid.New(), Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectIssue, ObjectID: rowsIssue,
+			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1})
+}
+
 // TestPublicationAPIStart starts checks of a repository.
 func TestPublicationAPIStart(t *testing.T) {
 	runOrgCases(t, []orgCase{
@@ -50,7 +70,8 @@ func TestPublicationAPIStart(t *testing.T) {
 			checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
 				got := decode[PublicationCheck](t, rec.Body.Bytes())
 				if got.State != PublicationCheckStatePending || got.RepositoryID != f.website.ID || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID ||
-					len(got.Sources) != 1 || got.Sources[0] != PublicationCheckSourcesGit || got.Clean || got.Refs != nil {
+					len(got.Sources) != 7 || got.Sources[0] != PublicationCheckSourcesGit || got.Sources[6] != PublicationCheckSourcesDeliveries || got.Clean ||
+					got.Refs != nil || got.ScannedAt != nil {
 					t.Errorf("started %s", rec.Body)
 				}
 				if location := rec.Header().Get("Location"); location != checksPath+"/"+got.Id.String() {
@@ -119,6 +140,8 @@ func TestPublicationAPIRead(t *testing.T) {
 					t.Errorf("the report holds a value: %s", body)
 				}
 			}},
+		{name: "read one of every source", viewer: olivia, before: withRowsCheck, method: "GET", path: fixed(checksPath + "/" + rowsCheck.String()),
+			wantStatus: 200, check: func(t *testing.T, _ *orgFixture, body []byte) { checkRowsReport(t, body) }},
 		{name: "read one already held", viewer: olivia, before: withCheck, method: "GET", path: fixed(scannedPath), wantStatus: 200,
 			checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
 				again := f.callWith(&f.olivia, "GET", scannedPath, "", http.Header{"If-None-Match": []string{rec.Header().Get("Etag")}})
@@ -130,6 +153,33 @@ func TestPublicationAPIRead(t *testing.T) {
 			wantCode: "publication_check.not_found"},
 		{name: "wait too long", viewer: olivia, before: withCheck, method: "GET", path: fixed(scannedPath + "?waitSeconds=60"), wantStatus: 400},
 	})
+}
+
+// checkRowsReport fails t unless body is withRowsCheck's report: what it read of the rows, and its findings in a log
+// and in an issue, each naming its row by ID and number, and its field or where in it, without a SHA.
+func checkRowsReport(t *testing.T, body []byte) {
+	t.Helper()
+	got := decode[PublicationReport](t, body)
+	if got.Check.ScannedAt == nil || !got.Check.ScannedAt.Equal(now.Add(-time.Hour)) || got.Check.RunCount != 4 || got.Check.LogCount != 6 ||
+		got.Check.SkippedLogCount != 1 || got.Check.IssueCount != 2 || got.Check.CommentCount != 5 || len(got.Findings) != 2 {
+		t.Fatalf("read %s", body)
+	}
+	for i, want := range []struct {
+		object PublicationFindingObject
+		id     uuid.UUID
+		number int64
+		field  string
+		path   string
+	}{
+		{PublicationFindingObjectLog, rowsRun, 12, "", "build"},
+		{PublicationFindingObjectIssue, rowsIssue, 7, "description", ""},
+	} {
+		f := got.Findings[i]
+		if f.Object != want.object || f.ObjectSHA != nil || f.ObjectID == nil || *f.ObjectID != want.id || f.ObjectNumber == nil ||
+			*f.ObjectNumber != want.number || orEmpty(f.Field) != want.field || orEmpty(f.Path) != want.path || f.CommitSHA != nil {
+			t.Errorf("finding %d of %s, want %+v", i, body, want)
+		}
+	}
 }
 
 // TestPublicationAPIDecide decides a check's findings.

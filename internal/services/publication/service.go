@@ -70,8 +70,9 @@ func (s *Service) publishes(ctx context.Context, v Viewer, repoID uuid.UUID) err
 	return nil
 }
 
-// Start starts a check of the repository's whole Git history, due at once, and reports whether it did: a repository
-// with an unfinished check answers that one instead. It takes repo.manage.
+// Start starts a check of everything the repository would publish, its whole Git history and RepositorySources' rows,
+// due at once, and reports whether it did: a repository with an unfinished check answers that one instead. It takes
+// repo.manage.
 func (s *Service) Start(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) (_ Check, started bool, err error) {
 	ctx, span := tracer.Start(ctx, "publication.Service.Start", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
@@ -82,15 +83,15 @@ func (s *Service) Start(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) 
 	return s.Begin(ctx, v.ID, orgID, repoID)
 }
 
-// Begin starts a check of the repository's whole Git history for actor, as Start does, without asking whether actor
-// may: for a service that checked a permission of its own that publishing takes, such as a mirror's on a public
+// Begin starts a check of everything the repository would publish for actor, as Start does, without asking whether
+// actor may: for a service that checked a permission of its own that publishing takes, such as a mirror's on a public
 // remote.
 func (s *Service) Begin(ctx context.Context, actor, orgID, repoID uuid.UUID) (_ Check, started bool, err error) {
 	ctx, span := tracer.Start(ctx, "publication.Service.Begin", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
 	defer func() { record(span, err) }()
 	c, started, err := s.store.Create(ctx, actor, Check{ID: s.newID(), OrgID: orgID, RepoID: repoID, State: StatePending,
-		Sources: []Source{SourceGit}})
+		Sources: slices.Clone(RepositorySources)})
 	return c, started, wrap("starting the check", err)
 }
 

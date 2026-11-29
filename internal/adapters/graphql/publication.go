@@ -27,7 +27,10 @@ func publicationCheck(c publication.Check) *PublicationCheck {
 		SkippedFileCount: c.SkippedFileCount, CommitCount: c.CommitCount, TagCount: c.TagCount, SearchedSecretCount: c.SearchedSecretCount,
 		UnsearchedSecretCount: c.UnsearchedSecretCount, FindingCount: c.FindingCount, OpenFindingCount: c.OpenFindingCount, Truncated: c.Truncated,
 		Clean: c.Clean(), Version: int(c.Version), CreatedByID: idOrNil(c.CreatedBy), CreatedAt: c.CreatedAt.UTC(),
-		StartedAt: timeOrNil(c.StartedAt.UTC()), FinishedAt: timeOrNil(c.FinishedAt.UTC())}
+		StartedAt: timeOrNil(c.StartedAt.UTC()), ScannedAt: timeOrNil(c.ScannedAt.UTC()), FinishedAt: timeOrNil(c.FinishedAt.UTC()),
+		AnnotationCount: c.AnnotationCount, RunCount: c.RunCount, LogCount: c.LogCount, SkippedLogCount: c.SkippedLogCount, IssueCount: c.IssueCount,
+		LabelCount: c.LabelCount, CommentCount: c.CommentCount, ReviewCount: c.ReviewCount, DeliveryCount: c.DeliveryCount,
+		EnvironmentCount: c.EnvironmentCount}
 	out.Sources = mapAll(c.Sources, func(s publication.Source) PublicationCheckSource {
 		return PublicationCheckSource(strings.ToUpper(string(s)))
 	})
@@ -44,10 +47,15 @@ func publicationCheck(c publication.Check) *PublicationCheck {
 func publicationFinding(f publication.Finding) *PublicationFinding {
 	out := &PublicationFinding{ID: f.ID.String(), CheckID: f.CheckID.String(), Kind: PublicationFindingKind(strings.ToUpper(string(f.Kind))),
 		Rule: text(f.Rule), SecretID: idOrNil(f.SecretID), SecretName: text(f.SecretName),
-		Object: PublicationFindingObject(strings.ToUpper(string(f.Object))), ObjectSha: f.ObjectSHA, CommitSha: text(f.CommitSHA), Path: text(f.Path),
-		OccurrenceCount: f.OccurrenceCount, DecidedByID: idOrNil(f.DecidedBy), DecidedAt: timeOrNil(f.DecidedAt.UTC()), Version: int(f.Version)}
+		Object: PublicationFindingObject(strings.ToUpper(string(f.Object))), ObjectSha: text(f.ObjectSHA), ObjectID: idOrNil(f.ObjectID),
+		Field: text(f.Field), CommitSha: text(f.CommitSHA), Path: text(f.Path), OccurrenceCount: f.OccurrenceCount, DecidedByID: idOrNil(f.DecidedBy),
+		DecidedAt: timeOrNil(f.DecidedAt.UTC()), Version: int(f.Version)}
 	if f.Line > 0 {
 		out.Line = &f.Line
+	}
+	if f.ObjectNumber > 0 {
+		number := int(f.ObjectNumber)
+		out.ObjectNumber = &number
 	}
 	if f.Decision != publication.DecisionOpen {
 		decision := PublicationFindingDecision(strings.ToUpper(string(f.Decision)))
