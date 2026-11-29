@@ -132,6 +132,38 @@ func (s *OrgStore) Repositories(ctx context.Context, principalID, orgID uuid.UUI
 	return ids, nil
 }
 
+// Public lists what Anonymous's grants give everyone at an organization or a repository, while the installation allows
+// public access: at a repository, those of its grants on the repository while the repository's organization is public
+// too. Anonymous holds grants nowhere else.
+func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
+	var (
+		permissions []string
+		err         error
+	)
+	switch scope {
+	case auth.ScopeOrganization:
+		permissions, err = s.db.In(scopeID).PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
+	case auth.ScopeRepository:
+		permissions, err = s.db.Of(Repositories, scopeID).PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
+	default:
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading what is public at the %s: %w", scope, err)
+	}
+	return permissions, nil
+}
+
+// PublicRepositories lists the IDs of the organization's repositories where Anonymous's grants give permission to
+// everyone, as Public answers at each.
+func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	ids, err := s.db.In(orgID).PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public repositories with %s: %w", permission, err)
+	}
+	return ids, nil
+}
+
 // Create makes the organization, claims its slug, makes its creator a member and its first Owner, records both, and
 // counts it against its creator: under a lock of theirs, a creator who created limit organizations already is refused
 // with a *limits.ExceededError; 0 caps nothing.
@@ -627,9 +659,10 @@ func (s *OrgStore) Role(ctx context.Context, id uuid.UUID) (orgs.Role, error) {
 }
 
 // Roles lists the roles granted at the organization: the built-in organization roles first, then its own, each with
-// how many principals hold it there; for uuid.Nil, the built-in ones alone.
+// how many principals hold it there; for uuid.Nil, the built-in ones alone. Visitor, which Anonymous alone holds and
+// nobody grants, isn't among them.
 func (s *OrgStore) Roles(ctx context.Context, orgID uuid.UUID) ([]orgs.Role, error) {
-	rows, err := s.db.In(orgID).OrganizationRoles(ctx, orgID)
+	rows, err := s.db.In(orgID).OrganizationRoles(ctx, orgID, auth.AnonymousRoles)
 	if err != nil {
 		return nil, fmt.Errorf("listing the roles: %w", err)
 	}

@@ -48,7 +48,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	o.Orgs[f.acme] = orgs.Organization{ID: f.acme, Slug: "acme"}
 	o.Repos[f.website] = f.acme
-	granter := orgs.Role{ID: uuid.New(), Name: "Granter", OrgID: f.acme, Permissions: []string{"org.read", "org.grants.manage", "secrets.read"}}
+	granter := orgs.Role{ID: uuid.New(), Name: "Granter", OrgID: f.acme, Permissions: []string{"org.view", "org.read", "org.grants.manage", "secrets.read"}}
 	o.RoleList = append(o.RoleList, granter)
 	o.AddMember(f.acme, f.olivia.ID, auth.RoleOwner)
 	o.AddMember(f.acme, f.max.ID, auth.RoleMember)

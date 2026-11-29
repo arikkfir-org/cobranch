@@ -55,7 +55,7 @@ func (s *AgentStore) Roles(ctx context.Context, orgID uuid.UUID, scope auth.Scop
 	if scope == auth.ScopeRepository {
 		list = s.db.In(orgID).RepositoryRoles
 	}
-	rows, err := list(ctx, orgID)
+	rows, err := list(ctx, orgID, auth.AnonymousRoles)
 	if err != nil {
 		return nil, fmt.Errorf("listing the roles: %w", err)
 	}

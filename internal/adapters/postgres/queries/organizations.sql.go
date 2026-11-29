@@ -599,6 +599,35 @@ func (q *Queries) Permissions(ctx context.Context, principalID uuid.UUID, scope 
 	return items, nil
 }
 
+const publicOrganizationPermissions = `-- name: PublicOrganizationPermissions :many
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
+WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = $2::uuid
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+ORDER BY 1
+`
+
+// PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
+// none while the installation forbids public access.
+func (q *Queries) PublicOrganizationPermissions(ctx context.Context, anonymousID uuid.UUID, orgID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, publicOrganizationPermissions, anonymousID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var permission string
+		if err := rows.Scan(&permission); err != nil {
+			return nil, err
+		}
+		items = append(items, permission)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeOrganization = `-- name: PurgeOrganization :execrows
 DELETE FROM organizations WHERE id = $1 AND deleting_at IS NOT NULL
 `

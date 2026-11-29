@@ -12168,7 +12168,7 @@ enum RepositoryVisibility {
 }
 
 extend type Organization {
-  "The repositories the viewer reads, by slug; takes org.read."
+  "The repositories the viewer reads, by slug; takes org.view."
   repositories: [Repository!]!
   "A repository by its slug, current or former: null unless the viewer reads it."
   repository(slug: String!): Repository
@@ -12400,7 +12400,7 @@ enum RoleScope {
 }
 
 extend type Query {
-  "An organization by its slug, current or former: null unless the viewer may read it."
+  "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization
   "The permissions a role granted at a scope may hold, from the catalog."
   permissions(scope: RoleScope!): [String!]!
@@ -12497,7 +12497,7 @@ type Organization {
   joinRequests: [JoinRequest!]!
   "The roles the organization grants: the built-in ones first, then its own; takes org.read."
   roles: [Role!]!
-  "The API keys, with their roles and secrets, by name; takes org.read."
+  "The API keys, with their roles and secrets, by name; takes org.principals.manage."
   apiKeys: [APIKey!]!
 }
 

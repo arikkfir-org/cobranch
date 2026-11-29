@@ -163,9 +163,9 @@ func TestRepositoryAgentPermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tests := []heldCase{
-		{name: "declared", website: "annotations.write,repo.read", acme: "org.read", readable: fmt.Sprint([]uuid.UUID{f.website.ID}),
+		{name: "declared", website: "annotations.write,repo.read", acme: "org.read,org.view", readable: fmt.Sprint([]uuid.UUID{f.website.ID}),
 			state: "queued"},
-		{name: "retired", push: f.mainTo(t, shaB, f.shaD, "agents:\n"), acme: "org.read", readable: "[]", state: "cancelled", reason: reasonRetired},
+		{name: "retired", push: f.mainTo(t, shaB, f.shaD, "agents:\n"), acme: "org.read,org.view", readable: "[]", state: "cancelled", reason: reasonRetired},
 	}
 	for _, tt := range tests {
 		if tt.push.ID != uuid.Nil {

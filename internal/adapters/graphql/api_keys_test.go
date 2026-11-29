@@ -33,10 +33,12 @@ func TestAPIKeyMutations(t *testing.T) {
 		{name: "make a key with nonsense roles", viewer: olivia, document: func(f *orgFixture) string {
 			return `mutation { createAPIKey(organizationID: "` + f.acme.ID.String() + `", input: {name: "Deploy", roleIDs: ["x"]}) { secret } }`
 		}, wantCode: notFound, wantReason: "role.not_found"},
-		{name: "list keys", viewer: maxim, document: func(f *orgFixture) string {
+		{name: "list keys", viewer: olivia, document: func(f *orgFixture) string {
 			f.withKey()
 			return `{ organization(slug: "acme") { apiKeys { name roles { name } secrets { hint revokedAt } } } }`
 		}, want: []string{`"apiKeys":[{"name":"Deploy","roles":[{"name":"Member"}],"secrets":[{"hint":"zzzz","revokedAt":null}]}]`}},
+		{name: "list keys as a Member", viewer: maxim, document: func(f *orgFixture) string { f.withKey(); return `{ organization(slug: "acme") { apiKeys { name } } }` },
+			wantCode: forbidden},
 		{name: "rotate", viewer: olivia, document: func(f *orgFixture) string {
 			return `mutation { rotateAPIKey(organizationID: "` + f.acme.ID.String() + `", id: "` + f.withKey().ID.String() + `") { apiKey { secrets { hint } } secret } }`
 		}, want: []string{`"secrets":[{"hint":"zzzz"},{"hint":"`, `"secret":"cbk_`}},

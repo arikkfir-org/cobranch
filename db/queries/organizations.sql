@@ -83,6 +83,14 @@ SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN rol
 WHERE g.principal_id = @principal_id AND g.scope = @scope AND g.scope_id IS NOT DISTINCT FROM sqlc.narg(scope_id)::uuid
 ORDER BY 1;
 
+-- PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
+-- none while the installation forbids public access.
+-- name: PublicOrganizationPermissions :many
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
+WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = @org_id::uuid
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+ORDER BY 1;
+
 -- name: Role :one
 SELECT * FROM roles WHERE id = $1;
 

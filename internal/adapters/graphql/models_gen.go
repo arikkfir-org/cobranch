@@ -1510,7 +1510,7 @@ type Organization struct {
 	JoinRequests []*JoinRequest `json:"joinRequests"`
 	// The roles the organization grants: the built-in ones first, then its own; takes org.read.
 	Roles []*Role `json:"roles"`
-	// The API keys, with their roles and secrets, by name; takes org.read.
+	// The API keys, with their roles and secrets, by name; takes org.principals.manage.
 	APIKeys []*APIKey `json:"apiKeys"`
 	// The organization's agents by name, each with its grants; takes org.read.
 	Agents []*Agent `json:"agents"`
@@ -1546,7 +1546,7 @@ type Organization struct {
 	Issue *Issue `json:"issue,omitempty"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
 	Labels []*Label `json:"labels"`
-	// The repositories the viewer reads, by slug; takes org.read.
+	// The repositories the viewer reads, by slug; takes org.view.
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
 	Repository *Repository `json:"repository,omitempty"`

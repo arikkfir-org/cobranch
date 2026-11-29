@@ -77,6 +77,26 @@ func (s *lockedStore) Permissions(ctx context.Context, principal uuid.UUID, scop
 	return held, nil
 }
 
+func (s *lockedStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	held, err := s.Store.Public(ctx, scope, scopeID)
+	if err != nil {
+		return nil, fmt.Errorf("reading what is public: %w", err)
+	}
+	return held, nil
+}
+
+func (s *lockedStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids, err := s.Store.PublicRepositories(ctx, orgID, permission)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public repositories: %w", err)
+	}
+	return ids, nil
+}
+
 // change changes the store under its lock.
 func (s *lockedStore) change(fn func(*orgstest.Store)) {
 	s.mu.Lock()

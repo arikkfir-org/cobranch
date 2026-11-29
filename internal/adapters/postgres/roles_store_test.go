@@ -18,18 +18,18 @@ func TestOrgStoreCustomRoles(t *testing.T) {
 	t.Parallel()
 	f := newOrgFixture(t)
 	ctx := context.Background()
-	release := orgs.Role{ID: uuid.New(), Name: "Release manager", Description: "Merges.", Permissions: []string{"org.read", "repo.merge"}, OrgID: f.acme.ID}
+	release := orgs.Role{ID: uuid.New(), Name: "Release manager", Description: "Merges.", Permissions: []string{"org.view", "org.read", "repo.merge"}, OrgID: f.acme.ID}
 	if err := f.s.CreateRole(ctx, f.olivia, release); err != nil {
 		t.Fatalf("CreateRole() error = %v", err)
 	}
-	if err := f.s.CreateRole(ctx, f.olivia, orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.read"}, OrgID: f.acme.ID}); !errors.Is(err, orgs.ErrRoleNameTaken) {
+	if err := f.s.CreateRole(ctx, f.olivia, orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.view", "org.read"}, OrgID: f.acme.ID}); !errors.Is(err, orgs.ErrRoleNameTaken) {
 		t.Errorf("CreateRole() with the same name: error = %v, want name taken", err)
 	}
 	globex := orgs.Organization{ID: uuid.New(), Slug: "globex", Name: "Globex", MembershipRoleID: auth.RoleMember, CreatedAt: now}
 	if err := f.s.Create(ctx, f.nia, globex, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.s.CreateRole(ctx, f.nia, orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.read"}, OrgID: globex.ID}); err != nil {
+	if err := f.s.CreateRole(ctx, f.nia, orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.view", "org.read"}, OrgID: globex.ID}); err != nil {
 		t.Errorf("another organization's role with the same name: error = %v", err)
 	}
 	roles, err := f.s.Roles(ctx, f.acme.ID)
@@ -39,11 +39,11 @@ func TestOrgStoreCustomRoles(t *testing.T) {
 	if r, err := f.s.Role(ctx, release.ID); err != nil || r.OrgID != f.acme.ID || !slices.Equal(r.Permissions, release.Permissions) {
 		t.Errorf("Role() = %+v, %v", r, err)
 	}
-	release.Name, release.Permissions = "Releaser", []string{"org.read", "repo.merge", "repo.bypass"}
+	release.Name, release.Permissions = "Releaser", []string{"org.view", "org.read", "repo.merge", "repo.bypass"}
 	if err := f.s.UpdateRole(ctx, f.olivia, release); err != nil {
 		t.Errorf("UpdateRole() error = %v", err)
 	}
-	if err := f.s.UpdateRole(ctx, f.olivia, orgs.Role{ID: auth.RoleGuest, Name: "Visitor", Permissions: []string{"org.read"}, OrgID: f.acme.ID}); !errors.Is(err, orgs.ErrNotFound) {
+	if err := f.s.UpdateRole(ctx, f.olivia, orgs.Role{ID: auth.RoleGuest, Name: "Visitor", Permissions: []string{"org.view", "org.read"}, OrgID: f.acme.ID}); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("UpdateRole(Guest) error = %v, want not found", err)
 	}
 	testGrantsAndDeletion(t, f, release)
@@ -146,7 +146,7 @@ func TestOrgStoreDeleteRoleAgainstGrant(t *testing.T) {
 	f := newOrgFixture(t)
 	ctx := context.Background()
 	for i := range 10 {
-		role := orgs.Role{ID: uuid.New(), Name: "Temp " + uuid.NewString()[:8], Permissions: []string{"org.read"}, OrgID: f.acme.ID}
+		role := orgs.Role{ID: uuid.New(), Name: "Temp " + uuid.NewString()[:8], Permissions: []string{"org.view", "org.read"}, OrgID: f.acme.ID}
 		if err := f.s.CreateRole(ctx, f.olivia, role); err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func TestCustomRolesRollback(t *testing.T) {
 	t.Parallel()
 	f := newOrgFixture(t)
 	ctx := context.Background()
-	release := orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.read", "repo.merge"}, OrgID: f.acme.ID}
+	release := orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.view", "org.read", "repo.merge"}, OrgID: f.acme.ID}
 	if err := f.s.CreateRole(ctx, f.olivia, release); err != nil {
 		t.Fatal(err)
 	}

@@ -664,7 +664,7 @@ paths:
   /orgs/{org}:
     get:
       operationId: getOrganization
-      summary: An organization by its slug, or an old slug of its; takes org.read, and otherwise answers 404. One being deleted answers 404.
+      summary: An organization by its slug, or an old slug of its; takes org.view, and otherwise answers 404. One being deleted answers 404.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -1187,7 +1187,7 @@ paths:
   /orgs/{org}/api-keys:
     get:
       operationId: listAPIKeys
-      summary: The organization's API keys, with their roles and secrets, by name; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      summary: The organization's API keys, with their roles and secrets, by name; takes org.principals.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -4788,7 +4788,7 @@ paths:
   /orgs/{org}/repos:
     get:
       operationId: listRepositories
-      summary: The organization's repositories the viewer reads, by slug, each with its summary; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      summary: The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"

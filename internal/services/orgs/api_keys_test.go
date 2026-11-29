@@ -20,7 +20,7 @@ var errDown = errors.New("down")
 func third[T, U any](_ T, _ U, err error) error { return err }
 
 // keeper is a custom role of Acme that manages principals but not grants, so a key's roles are beyond it.
-var keeper = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f03"), Name: "Keeper", Permissions: []string{"org.read", "org.principals.manage"}}
+var keeper = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f03"), Name: "Keeper", Permissions: []string{"org.view", "org.read", "org.principals.manage"}}
 
 // withKeeper adds Keeper to Acme's roles and makes Gwen hold it, beside Guest.
 func (f *fixture) withKeeper() {
@@ -56,9 +56,12 @@ func TestAPIKeyLifecycle(t *testing.T) {
 	if held, _ := f.store.Permissions(ctx, key.ID, auth.ScopeOrganization, f.acme.ID); !slices.Contains(held, "org.read") {
 		t.Errorf("the key holds %v at Acme, want Member's permissions", held)
 	}
-	keys, err := f.service.APIKeys(ctx, f.gwen, f.acme.ID)
+	keys, err := f.service.APIKeys(ctx, f.olivia, f.acme.ID)
 	if err != nil || len(keys) != 1 || keys[0].ID != key.ID {
-		t.Errorf("APIKeys() as a Guest = %+v, %v, want the key", keys, err)
+		t.Errorf("APIKeys() as an Owner = %+v, %v, want the key", keys, err)
+	}
+	if _, err := f.service.APIKeys(ctx, f.gwen, f.acme.ID); !errors.Is(err, auth.ErrForbidden) {
+		t.Errorf("APIKeys() as a Guest: error = %v, want forbidden", err)
 	}
 	if _, err := f.service.APIKeys(ctx, f.nia, f.acme.ID); !errors.Is(err, orgs.ErrNotFound) {
 		t.Errorf("APIKeys() from outside: error = %v, want not found", err)

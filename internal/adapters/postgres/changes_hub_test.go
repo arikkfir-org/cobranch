@@ -129,7 +129,7 @@ func settingsChanges() []settingsChange {
 			return []uuid.UUID{f.acme.ID}
 		}},
 		{name: "a custom role created", change: func(ctx context.Context, t *testing.T, f *settingsFixture) []uuid.UUID {
-			release := orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.read"}, OrgID: f.acme.ID}
+			release := orgs.Role{ID: uuid.New(), Name: "Release manager", Permissions: []string{"org.view", "org.read"}, OrgID: f.acme.ID}
 			must(t, f.s.CreateRole(ctx, f.olivia, release))
 			return []uuid.UUID{f.acme.ID}
 		}},

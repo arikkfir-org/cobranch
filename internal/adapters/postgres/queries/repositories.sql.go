@@ -112,6 +112,70 @@ func (q *Queries) InsertRepository(ctx context.Context, arg InsertRepositoryPara
 	return err
 }
 
+const publicRepositoriesWith = `-- name: PublicRepositoriesWith :many
+SELECT rp.id FROM repositories rp
+WHERE rp.org_id = $1::uuid AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $2::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
+  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
+              WHERE g.principal_id = $2::uuid AND g.scope = 'repository' AND g.scope_id = rp.id
+                AND $3::text = ANY (r.permissions))
+ORDER BY rp.slug
+`
+
+// PublicRepositoriesWith lists the IDs of the organization's repositories where Anonymous's grants give the permission
+// to everyone, as PublicRepositoryPermissions answers at each.
+func (q *Queries) PublicRepositoriesWith(ctx context.Context, orgID uuid.UUID, anonymousID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, publicRepositoriesWith, orgID, anonymousID, permission)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publicRepositoryPermissions = `-- name: PublicRepositoryPermissions :many
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
+JOIN repositories rp ON rp.id = g.scope_id
+WHERE g.principal_id = $1::uuid AND g.scope = 'repository' AND g.scope_id = $2::uuid
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $1::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
+ORDER BY 1
+`
+
+// PublicRepositoryPermissions lists what Anonymous's grants on the repository give, which everyone holds there: none
+// while the installation forbids public access or the repository's organization is private, since a repository is
+// public only inside a public organization. Anonymous's grant at the organization never reaches the repository.
+func (q *Queries) PublicRepositoryPermissions(ctx context.Context, anonymousID uuid.UUID, repoID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, publicRepositoryPermissions, anonymousID, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var permission string
+		if err := rows.Scan(&permission); err != nil {
+			return nil, err
+		}
+		items = append(items, permission)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const repositoriesAmong = `-- name: RepositoriesAmong :many
 SELECT id, org_id, slug, name, description, object_format, created_by, created_at FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) ORDER BY slug
 `
@@ -349,13 +413,14 @@ func (q *Queries) RepositoryPermissions(ctx context.Context, principalID uuid.UU
 }
 
 const repositoryRoles = `-- name: RepositoryRoles :many
-SELECT id, scope, name, description, permissions, built_in, org_id FROM roles WHERE (scope = 'repository' AND built_in) OR org_id = $1::uuid ORDER BY built_in DESC, id
+SELECT id, scope, name, description, permissions, built_in, org_id FROM roles WHERE ((scope = 'repository' AND built_in) OR org_id = $1::uuid) AND NOT id = ANY ($2::uuid[])
+ORDER BY built_in DESC, id
 `
 
 // RepositoryRoles lists the roles a repository grants: the built-in repository roles first, in the order migration 2
-// gives them, then the organization's own.
-func (q *Queries) RepositoryRoles(ctx context.Context, orgID uuid.UUID) ([]Role, error) {
-	rows, err := q.db.Query(ctx, repositoryRoles, orgID)
+// gives them, then the organization's own; never those Anonymous alone holds, which nobody grants.
+func (q *Queries) RepositoryRoles(ctx context.Context, orgID uuid.UUID, anonymousRoleIds []uuid.UUID) ([]Role, error) {
+	rows, err := q.db.Query(ctx, repositoryRoles, orgID, anonymousRoleIds)
 	if err != nil {
 		return nil, err
 	}

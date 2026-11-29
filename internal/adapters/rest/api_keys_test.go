@@ -46,12 +46,13 @@ func TestAPIKeysAPI(t *testing.T) {
 		{name: "make a key without roles", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":[]}`, wantStatus: 400, wantCode: "api_key.roles_invalid"},
 		{name: "make a key with a role that isn't", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["00000000-0000-7000-8000-00000000ffff"]}`, wantStatus: 400, wantCode: "role.invalid"},
 		{name: "make a key with an end that passed", viewer: olivia, method: "POST", path: fixed("/v1/orgs/acme/api-keys"), body: `{"name":"Deploy","roleIDs":["` + member + `"],"expiresAt":"2020-01-01T00:00:00Z"}`, wantStatus: 400, wantCode: "api_key.expiry_invalid"},
-		{name: "list keys", viewer: maxim, method: "GET", path: func(f *orgFixture) string { f.withKey(); return "/v1/orgs/acme/api-keys" }, wantStatus: 200,
+		{name: "list keys", viewer: olivia, method: "GET", path: func(f *orgFixture) string { f.withKey(); return "/v1/orgs/acme/api-keys" }, wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				if got := decode[struct{ APIKeys []APIKey }](t, body); len(got.APIKeys) != 1 || got.APIKeys[0].Name != "Deploy" || len(got.APIKeys[0].Secrets) != 1 || got.APIKeys[0].Secrets[0].Hint != "zzzz" {
 					t.Errorf("keys = %s", body)
 				}
 			}},
+		{name: "list keys as a Member", viewer: maxim, method: "GET", path: fixed("/v1/orgs/acme/api-keys"), wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "list keys from outside", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/api-keys"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "rotate", viewer: olivia, method: "POST", path: func(f *orgFixture) string { return keyPath(f) + "/secrets" }, body: `{"neverExpires":true}`, wantStatus: 201,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {

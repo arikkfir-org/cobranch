@@ -12,7 +12,7 @@ func TestRoleMutations(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "define a role", viewer: olivia, document: func(f *orgFixture) string {
 			return `mutation { createRole(organizationID: "` + f.acme.ID.String() + `", input: {name: "Releaser", description: "Merges.", permissions: ["repo.merge", "org.read"]}) { name builtIn organizationID permissions } }`
-		}, want: []string{`"name":"Releaser","builtIn":false,"organizationID":"`, `"permissions":["org.read","repo.merge"]`}},
+		}, want: []string{`"name":"Releaser","builtIn":false,"organizationID":"`, `"permissions":["org.read","org.view","repo.merge"]`}},
 		{name: "define a role as a member", viewer: maxim, document: func(f *orgFixture) string {
 			return `mutation { createRole(organizationID: "` + f.acme.ID.String() + `", input: {name: "Releaser", permissions: ["org.read"]}) { name } }`
 		}, wantCode: forbidden},

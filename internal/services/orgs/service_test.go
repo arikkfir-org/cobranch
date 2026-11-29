@@ -200,7 +200,7 @@ func TestGetAndUpdate(t *testing.T) {
 		}, wantCode: "role.invalid"},
 		{name: "the viewer's permissions", run: func(ctx context.Context, f *fixture) error {
 			held, err := f.service.ViewerPermissions(ctx, f.mia, f.acme.ID)
-			if err == nil && !slices.Equal(held, []string{"org.members.manage", "org.read"}) {
+			if err == nil && !slices.Equal(held, []string{"org.members.manage", "org.read", "org.view"}) {
 				t.Errorf("ViewerPermissions() = %v", held)
 			}
 			return got(err)

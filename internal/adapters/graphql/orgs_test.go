@@ -290,7 +290,7 @@ func TestOrganizationQueries(t *testing.T) {
 		{name: "an Owner lists invitations", viewer: olivia, document: fixed(`{ organization(slug: "acme") { invitations { email roleID } joinRequests { id } } }`),
 			want: []string{`"email":"nia@example.com"`, `"joinRequests":[]`}},
 		{name: "roles and permissions", viewer: maxim, document: fixed(`{ permissions(scope: ORGANIZATION) organization(slug: "acme") { roles { name builtIn organizationID } } }`),
-			want: []string{`"permissions":["org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationID":null}`, `{"name":"Manager","builtIn":false,"organizationID":null}`}},
+			want: []string{`"permissions":["org.view","org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationID":null}`, `{"name":"Manager","builtIn":false,"organizationID":null}`}},
 		{name: "anonymous", document: fixed(`{ organization(slug: "acme") { slug } }`), wantCode: unauthenticated},
 	})
 }
@@ -360,7 +360,7 @@ func TestMembershipMutations(t *testing.T) {
 		}, wantCode: conflict, wantReason: "invitation.exists"},
 		{name: "accept", viewer: nia, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug viewerPermissions } }`
-		}, want: []string{`"slug":"acme","viewerPermissions":["agents.assign","agents.create","issues.read","issues.write","org.read","repos.create"]`}},
+		}, want: []string{`"slug":"acme","viewerPermissions":["agents.assign","agents.create","issues.read","issues.write","org.read","org.view","repos.create"]`}},
 		{name: "accept another's invitation", viewer: maxim, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug } }`
 		}, wantCode: notFound, wantReason: "invitation.not_found"},
