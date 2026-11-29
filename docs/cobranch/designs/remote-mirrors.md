@@ -278,7 +278,7 @@ The App is the Cobranch installation’s own: its operator registers it once, an
   account administers the repository and an installation of the App covers it, which Cobranch asks GitHub for as the
   App. Nobody names an installation: an installation ID typed or guessed by someone else links nothing.
 - **The Console keeps the mirror while the person is on GitHub.** Add mirror keeps the mirror it adds (its URL, what
-  it does with drift, and private, since the dialog doesn't ask yet whether the remote may be public) in the tab's
+  it does with drift, and who reads the remote, private unless the person may publish the repository and picks public) in the tab's
   session storage, under a random `state`, and GitHub sends the person back to the
   callback URL, `/connect/github`, which adds the mirror with that state's code and returns to the repository's mirrors.
   The Console names no `redirect_uri`, so GitHub sends the person to the App's first callback URL. A state the tab

@@ -11,7 +11,7 @@ export const crumbs = [{ label: "Settings" }];
 const tabOf = (part) => (tabPages.get("repo/settings") || new Map()).get(part || "");
 
 // view names the page the API records a tab's views under: the page each tab was before it became one.
-export const view = (rest) => ({ access: "repository.access", secrets: "repository.secrets", mirrors: "repository.mirrors" })[rest[0]] || "repository.settings";
+export const view = (rest) => ({ access: "repository.access", secrets: "repository.secrets", mirrors: "repository.mirrors", publication: "repository.publication" })[rest[0]] || "repository.settings";
 export const allowed = (can) => tabsOf("repo/settings", can).length > 0;
 export const accepts = (rest) => rest.length === 0 || (rest.length === 1 && !!tabOf(rest[0])?.tab);
 
