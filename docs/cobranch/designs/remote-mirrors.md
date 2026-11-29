@@ -130,7 +130,7 @@ Every sync that finds drift is an event naming the refs, what Cobranch expected 
 | A ref deleted by someone else | The listing | Push it again |
 | A protection removed or loosened | The adapter's inspection | Apply it again |
 | The default branch changed | The adapter's inspection | Set it to `main` again |
-| The remote's visibility changed | The adapter's inspection | Pause the mirror if it turned public without a [publication check](#publishing-through-a-mirror); otherwise set it back |
+| A private remote made public | A private GitHub mirror's read of its repository's privacy before each push | Pause the mirror without pushing, and set the repository back to private ([publishing through a mirror](#publishing-through-a-mirror)) |
 | The remote's history rewritten by its host (a repository restored from backup, say) | The listing | The same as a foreign write |
 
 - **Repair is the default,** because a mirror that keeps someone else's commits is not a mirror. Each repair is an
@@ -344,7 +344,12 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
   GitHub's push protection for one, may refuse a sync that carries a secret: the mirror fails, naming the host's reason,
   and the secret is already in Cobranch, where it must be rotated.
 - **A remote that turns public by itself** (someone changed it on the host) pauses the mirror before its next push, and
-  the adapter sets it back to private.
+  the adapter sets it back to private. Each sync of a private GitHub mirror reads whether GitHub still has the
+  repository private, with a token that reads only its metadata, once it has listed the remote and before it pushes.
+  One made public pushes nothing: the adapter sets it private again and reads it once more, and the mirror pauses, its
+  sync failed with a reason that says whether the repository is private again and tells the organization. Whoever
+  manages the mirror checks what the repository showed while public, and resumes it, or makes the mirror public, which
+  then waits for the check. A plain Git remote's visibility is the person's word: Cobranch can't read it.
 
 ## Network and safety
 
@@ -417,7 +422,7 @@ Migration numbers come from the registry when each slice starts.
 | The repository holds a file the host refuses | The first sync fails naming the file and the host's limit |
 | GitHub's push protection finds a secret | The sync fails with GitHub's reason; the secret is in Cobranch and is rotated there |
 | A mirror's URL resolves into the installation's network | The guard refuses the connection; the sync fails saying so |
-| The remote turns public by itself | The mirror pauses before pushing again; the adapter sets it back |
+| The remote turns public by itself | A private GitHub mirror pauses before pushing again, and the adapter sets the repository back to private; a reason that says so stays on the mirror until someone resumes it |
 | The remote's plan has no rulesets (GitHub, a private repository on a free plan) | Protection stays Broken, saying why; the mirror still syncs and repairs, as a plain remote does |
 | `main` is deleted in Cobranch | GitHub refuses to delete its default branch: the mirror fails, naming it, until `main` exists again |
 | The App is uninstalled or suspended on GitHub | The mirror fails at its next sync or check, saying so, and waits for the App to be installed again |

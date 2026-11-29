@@ -349,7 +349,7 @@ func (s *MirrorStore) Finish(ctx context.Context, c mirrors.Claimed, o mirrors.O
 	held := false
 	err := s.db.Of(Mirrors, c.ID).Transact(ctx, "recording a mirror's sync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 		params := queries.FinishMirrorParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, Synced: o.Synced, Checked: o.Checked, Generation: c.Generation,
-			Reason: nullableString(o.Reason), Waiting: o.Waiting, Protection: nullableString(string(o.Protection)),
+			Reason: nullableString(o.Reason), Waiting: o.Waiting, Paused: o.Paused, Protection: nullableString(string(o.Protection)),
 			ProtectionReason: nullableString(o.ProtectionReason)}
 		if !o.DueAt.IsZero() {
 			params.DueAt = &o.DueAt
@@ -419,7 +419,7 @@ func keepSync(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mirr
 const maxEventDrift = 20
 
 // syncEvents records what the sync of c that ended as o tells the organization, as the mirror's own principal: that it
-// pushed, what it found that someone else wrote, and that the mirror began to fail.
+// pushed, what it found that someone else wrote, and that the mirror began to fail, or paused.
 func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mirrors.Outcome) error {
 	if o.Synced && len(o.Pushed) > 0 {
 		createdCount, movedCount, deletedCount := o.Counts()
@@ -434,7 +434,7 @@ func syncEvents(ctx context.Context, q *queries.Queries, c mirrors.Claimed, o mi
 			return err
 		}
 	}
-	if !o.Synced && !o.Waiting && c.Attempts == 0 {
+	if !o.Synced && !o.Waiting && (c.Attempts == 0 || o.Paused) {
 		return orgEvent(ctx, q, &c.OrgID, c.PrincipalID, "mirror.failed", c.ID, map[string]any{"repo": c.RepoID, "url": c.URL, "reason": o.Reason})
 	}
 	return nil

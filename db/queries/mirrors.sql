@@ -147,16 +147,17 @@ RETURNING id, org_id, repo_id, principal_id, url, host, username, secret_id, ssh
 -- otherwise it is due its next check at due_at, as the reconciler has it. One that failed is due again at due_at, or
 -- not at all without one, until someone changes it. One that found a remote whose history its first sync would
 -- overwrite, or what someone else wrote to the remote of a mirror that pauses on drift, leaves the mirror waiting,
--- with its plan, due nothing until someone confirms it. remote_refs, when the sync learned it, is what the remote
--- holds now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
+-- with its plan, due nothing until someone confirms it. One that found a private mirror's remote made public pauses
+-- the mirror, due nothing until someone resumes it. remote_refs, when the sync learned it, is what the remote holds
+-- now, and protection, when the sync inspected it, what the host's adapter found of the remote's protection.
 -- name: FinishMirror :execrows
 UPDATE mirrors SET lease_until = NULL,
-    state = CASE WHEN @waiting::bool THEN 'waiting' ELSE state END,
+    state = CASE WHEN @waiting::bool THEN 'waiting' WHEN @paused::bool THEN 'paused' ELSE state END,
     plan = CASE WHEN @waiting::bool THEN sqlc.narg(plan)::jsonb ELSE NULL END,
     plan_id = CASE WHEN @waiting::bool THEN sqlc.narg(plan_id)::text ELSE NULL END,
     confirmed_plan_id = CASE WHEN @synced::bool OR @waiting::bool THEN NULL ELSE confirmed_plan_id END,
     synced_generation = CASE WHEN @synced::bool THEN @generation::bigint ELSE synced_generation END,
-    attempts = CASE WHEN @synced::bool OR @waiting::bool THEN 0 ELSE attempts + 1 END,
+    attempts = CASE WHEN @synced::bool OR @waiting::bool OR @paused::bool THEN 0 ELSE attempts + 1 END,
     sync = CASE WHEN @waiting::bool THEN 'pending' WHEN NOT @synced::bool THEN 'failed'
                 WHEN wanted_generation > @generation::bigint THEN 'pending' ELSE 'in_sync' END,
     sync_reason = sqlc.narg(reason),

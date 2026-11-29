@@ -236,6 +236,40 @@ func TestToken(t *testing.T) {
 	}
 }
 
+// TestPrivate reads whether GitHub has a repository private, through the installation.
+func TestPrivate(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		repository int64
+		setup      func(*githubtest.Server)
+		want       bool
+		wantErr    error
+	}{
+		{name: "of a private repository", repository: repositoryID, want: true},
+		{name: "of a repository made public", repository: repositoryID,
+			setup: func(srv *githubtest.Server) { srv.Repositories["acme/website"].Private = false }},
+		{name: "of a repository the installation no longer covers", repository: repositoryID,
+			setup: func(srv *githubtest.Server) { srv.Installations[installationID].Repositories = nil }, wantErr: mirrors.ErrGitHubNotInstalled},
+		{name: "of a repository that is gone", repository: 1002, wantErr: mirrors.ErrGitHubNotInstalled},
+		{name: "through a suspended installation", repository: repositoryID,
+			setup: func(srv *githubtest.Server) { srv.Installations[installationID].Suspended = true }, wantErr: mirrors.ErrGitHubNotInstalled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv, c, app, _ := newClient(t)
+			if tc.setup != nil {
+				srv.Lock()
+				tc.setup(srv)
+				srv.Unlock()
+			}
+			got, err := c.Private(t.Context(), app, installationID, tc.repository)
+			wantRefusal(t, err, tc.wantErr)
+			if got != tc.want {
+				t.Errorf("got private %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestRetries waits out GitHub's rate limit and its failures, as often and as long as the client allows.
 func TestRetries(t *testing.T) {
 	for _, tc := range []struct {
