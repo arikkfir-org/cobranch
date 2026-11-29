@@ -319,7 +319,7 @@ One new tool, `branches`; the rest is Git and the chat tools an agent already ha
 ## Deleting for good
 
 - **For what must not stay:** a branch pushed to the wrong repository, a conversation that should not have been written.
-- **One archived branch at a time,** from its page, typing its name to confirm. Never in bulk, never by policy, never by
+- **One archived branch at a time,** from its page, where a danger card ends its Overview, typing its name to confirm. Never in bulk, never by policy, never by
   a Git client.
 - **Takes `repo.manage`.**
 - **Deletes the record:** the row, its conversation, its issue link and the Viewed marks on it. Event `branch.deleted` keeps its name, head, who and when, in the repository's activity, and the audit log keeps the row as it was, so the dialog says a record of what was deleted stays. What hangs from its commits stays with them, whether they reached `main` or not: their reviews, annotations and runs. So do its deliveries, and its agents' tasks with what they spent, naming no branch any more.
