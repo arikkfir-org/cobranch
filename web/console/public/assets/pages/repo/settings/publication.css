@@ -1,0 +1,13 @@
+/* A repository's Settings · Publication: the check's status line under its card's header, in Body/Small muted after its
+   badge, as an environment's is, its Fact rows edge to edge, and the findings' columns at the widths the screen draws
+   them, Where taking the rest. Layout only: the card, the banner, the table and the badges are components.css's. */
+.repo-publication { display: contents; }
+.publication-status { display: flex; align-items: flex-start; gap: var(--space-8); margin: 0; padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); color: var(--color-fg-muted); font: var(--text-body-small); }
+.publication-status > .badge-quiet { flex: none; margin-top: 1px; }
+.publication-check > .facts { padding-block: 0 var(--space-8); }
+.publication-findings { table-layout: fixed; }
+.publication-findings th:nth-child(1) { width: 272px; }
+.publication-findings th:nth-child(3) { width: 142px; }
+.publication-findings th:nth-child(4) { width: 202px; }
+.publication-findings td.cell-two-lines > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.publication-findings td.cell-two-lines > span a { color: var(--color-fg-link); }

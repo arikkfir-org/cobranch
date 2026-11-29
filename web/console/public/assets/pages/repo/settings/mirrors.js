@@ -11,11 +11,17 @@ import { render } from "../../../lib/router.js";
 export const tab = { label: "Mirrors", order: 30 };
 
 // standings is how a mirror's Status reads and in which tone: its state when it doesn't sync, waiting, paused or being
-// deleted, and otherwise where its remote stands against the repository.
+// deleted, checking while a public one waits for a clean publication check, and otherwise where its remote stands
+// against the repository.
 const standings = {
-  waiting: ["Waiting", "warning"], paused: ["Paused", "neutral"], deleting: ["Deleting", "neutral"], in_sync: ["In sync", "success"],
-  pending: ["Pending", "info"], syncing: ["Syncing", "info"], failed: ["Failed", "danger"],
+  waiting: ["Waiting", "warning"], paused: ["Paused", "neutral"], deleting: ["Deleting", "neutral"], checking: ["Checking", "info"],
+  in_sync: ["In sync", "success"], pending: ["Pending", "info"], syncing: ["Syncing", "info"], failed: ["Failed", "danger"],
 };
+// waitsForCheck is whether a mirror syncs nothing until its repository's newest publication check is clean: an active,
+// public one whose check isn't. A paused or deleted one waits for more than the check.
+const waitsForCheck = (m) => m.state === "active" && !m.publicationCleared;
+// standingOf is where a mirror stands, as its Status says it.
+const standingOf = (m) => waitsForCheck(m) ? "checking" : m.state === "active" ? m.sync : m.state;
 // protections is how a mirror's Protection reads, in which tone, and what it means; a Broken one says why instead.
 const protections = {
   enforced: ["Enforced", "success", "The remote's host refuses every write but Cobranch's."],
@@ -33,14 +39,16 @@ const quiet = ([word, tone, title]) => h("span", { class: "badge-quiet tone-" + 
 const ifMatch = (m) => ({ "If-Match": '"' + m.version + '"' });
 // remoteName is a mirror's remote without its scheme and the user it signs in as, as a title names it.
 const remoteName = (m) => m.url.replace(/^[a-z]+:\/\/([^@/]*@)?/, "");
-// summary is what a mirror's row says under its remote: what it waits for, why its last sync failed or what its
-// deletion waits on, and otherwise what kind of host the remote is on, who the mirror signs in as and what it does with
-// drift.
+// summary is what a mirror's row says under its remote: what it waits for, what its deletion waits on or why its last
+// sync failed, and otherwise what kind of host the remote is on, whether anyone reads it, who the mirror signs in as and
+// what it does with drift.
 const summary = (m) => m.state === "waiting" ? "Its next sync overwrites what the remote holds: review the plan."
   : m.state === "deleting" ? "Cobranch removes its rulesets from GitHub, then deletes it."
-  : !m.credentialGranted ? "The mirror may not read its secret: grant its principal Secret reader on it."
-    : m.sync === "failed" && m.syncReason ? m.syncReason
-      : [hosts[m.host] || m.host, "signs in as " + m.username, m.onDrift === "pause" ? "pauses on drift" : "repairs drift"].join(" · ");
+  : waitsForCheck(m) ? "Public: it waits for a clean publication check of the repository."
+    : !m.credentialGranted ? "The mirror may not read its secret: grant its principal Secret reader on it."
+      : m.sync === "failed" && m.syncReason ? m.syncReason
+        : [hosts[m.host] || m.host, m.visibility === "public" ? "public" : null, "signs in as " + m.username, m.onDrift === "pause" ? "pauses on drift" : "repairs drift"]
+          .filter(Boolean).join(" · ");
 
 // deletes is what deleting a mirror does to its remote, as its dialog says it.
 const deletes = (m) => m.host === "github"
@@ -49,21 +57,24 @@ const deletes = (m) => m.host === "github"
 
 // The repository's mirrors: each remote, where it stands against the repository, how it is kept read-only and when it
 // last held what the repository holds. Whoever manages mirrors adds one, confirms the plan of one that waits, syncs
-// one now, pauses, resumes and deletes it; everyone who reads the repository reads its mirrors and their history. It
-// follows them.
-export default async ({ org, repo, path, can, fail, follow }) => {
+// one now, pauses, resumes and deletes it; everyone who reads the repository reads its mirrors and their history. A
+// public one that waits for a clean publication check links to the check for whoever manages the repository, who
+// alone adds a public one. It follows them.
+export default async ({ org, repo, path, root, can, fail, follow }) => {
   const list = path + "/mirrors";
   const answer = await readTagged(list);
   const mirrors = answer.data.mirrors;
   follow(list, answer.tag);
   const manage = can("repo.mirrors.manage");
+  const publish = can("repo.manage");
   const ghost = (label, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick }, label);
   const item = (m) => list + "/" + m.id;
   const change = (m, state) => api("PATCH", item(m), { state }, { ...ifMatch(m), "Content-Type": "application/merge-patch+json" }).then(render).catch(fail);
   const actions = (m) => [
     manage && m.state === "waiting" ? h("button", { class: "btn btn-sm", type: "button", onclick: () => reviewPlan(item(m), m).catch(fail) }, "Review plan") : null,
+    publish && waitsForCheck(m) ? h("a", { class: "btn btn-sm", href: root + "/settings/publication", "data-nav": "" }, "View check") : null,
     ghost("History", () => showHistory(item(m), m).catch(fail)),
-    manage && m.state === "active" ? ghost("Sync now", () => api("POST", item(m) + "/syncs", {}).then(render).catch(fail)) : null,
+    manage && m.state === "active" && m.publicationCleared ? ghost("Sync now", () => api("POST", item(m) + "/syncs", {}).then(render).catch(fail)) : null,
     manage && m.state !== "paused" && m.state !== "deleting" ? ghost("Pause", () => change(m, "paused")) : null,
     manage && m.state === "paused" ? ghost("Resume", () => change(m, "active")) : null,
     manage && m.state !== "deleting" ? ghost("Delete", () => ask("Delete the mirror of " + remoteName(m) + "?", deletes(m), "Delete",
@@ -71,12 +82,12 @@ export default async ({ org, repo, path, can, fail, follow }) => {
   ];
   const row = (m) => h("tr", {},
     h("td", { class: "cell-two-lines" }, h("code", {}, m.url), h("span", {}, summary(m))),
-    h("td", {}, quiet(standings[m.state === "active" ? m.sync : m.state])),
+    h("td", {}, quiet(standings[standingOf(m)])),
     h("td", {}, quiet(m.protection === "broken" && m.protectionReason ? [...protections.broken.slice(0, 2), m.protectionReason] : protections[m.protection])),
     h("td", { class: "cell-muted", title: m.syncedAt ? new Date(m.syncedAt).toLocaleString() : null },
       m.syncedAt ? (m.state === "active" && m.sync === "in_sync" && m.checkedAt ? capitalized(fromNow(m.checkedAt)) : capitalized(fromNow(m.syncedAt))) : "Never"),
     h("td", { class: "cell-actions" }, actions(m)));
-  const add = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => addMirror(org, repo, path).catch(fail) }, icon("plus"), "Add mirror") : null;
+  const add = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => addMirror(org, repo, path, publish).catch(fail) }, icon("plus"), "Add mirror") : null;
   return [h("div", { class: "repo-mirrors" },
     h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Mirrors"),
       h("p", { class: "section-header-description" }, "Exact, read-only copies of this repository on other Git hosts. Cobranch pushes every change there and puts back what anyone else writes.")),
@@ -88,13 +99,13 @@ export default async ({ org, repo, path, can, fail, follow }) => {
         h("p", { class: "empty-description" }, "Add a remote on another Git host, and Cobranch keeps it an exact copy of this repository."))))];
 };
 
-// addMirror asks for a mirror's remote, who it signs in as, the secret that holds its token or key and what it does
-// with drift, and adds it. An SSH remote also takes the host key it must present. The secrets are the repository's
-// and the organization's, as far as the viewer may list them. A remote on GitHub, while the installation has a GitHub
-// App, is mirrored as GitHub's unless the viewer picks any Git host's: it takes no credentials, and the viewer
-// continues on GitHub, which checks that they administer the repository and sends them back to /connect/github, where
-// the mirror is added (pages/connect.js).
-async function addMirror(org, repo, path) {
+// addMirror asks for a mirror's remote, who it signs in as, the secret that holds its token or key, what it does with
+// drift and, of a viewer who may publish the repository, who reads the remote, and adds it. An SSH remote also takes
+// the host key it must present. The secrets are the repository's and the organization's, as far as the viewer may
+// list them. A remote on GitHub, while the installation has a GitHub App, is mirrored as GitHub's unless the viewer
+// picks any Git host's: it takes no credentials, and the viewer continues on GitHub, which checks that they
+// administer the repository and sends them back to /connect/github, where the mirror is added (pages/connect.js).
+async function addMirror(org, repo, path, publish) {
   const secretsAt = (at) => api("GET", at).then((d) => d.secrets, (err) => { if (err.status === 403) return []; throw err; });
   const [own, shared] = await Promise.all([secretsAt(path + "/secrets"), secretsAt("/orgs/" + org.slug + "/secrets")]);
   const url = input({ name: "url", type: "url", required: true, maxlength: 2000, placeholder: "https://git.example.com/acme/website.git", pattern: "(https|ssh)://.+" });
@@ -104,6 +115,7 @@ async function addMirror(org, repo, path) {
     own.length ? h("optgroup", { label: "This repository's" }, own.map((s) => h("option", { value: s.id }, s.name))) : null,
     shared.length ? h("optgroup", { label: org.name + "'s" }, shared.map((s) => h("option", { value: s.id }, s.name))) : null);
   const onDrift = h("select", { name: "onDrift" }, h("option", { value: "repair" }, "Put it back"), h("option", { value: "pause" }, "Pause the mirror"));
+  const visibility = h("select", { name: "visibility" }, h("option", { value: "private" }, "Only those the remote lets in"), h("option", { value: "public" }, "Anyone: it publishes the repository"));
   const secretLabel = text("Token");
   const usernameField = field("Username", username, "Who the mirror signs in to the remote as.");
   const hostKeyField = field("Host key", hostKey, "The public key the remote must present, as ssh-keyscan prints it without the host.");
@@ -128,14 +140,16 @@ async function addMirror(org, repo, path) {
   const repository = { org: { slug: org.slug, name: org.name }, slug: repo.slug };
   openDialog({ title: "Add mirror", action: github.action,
     body: [field("Remote URL", url, "An https:// or ssh:// URL, without credentials. The remote becomes an exact copy: what it holds that the repository doesn't is deleted."),
-      github.field, usernameField, hostKeyField, secretField, field("When someone else writes to the remote", selectBox(onDrift), driftHelp), github.banner],
+      github.field, usernameField, hostKeyField, secretField, field("When someone else writes to the remote", selectBox(onDrift), driftHelp),
+      publish ? field("Who reads the remote", selectBox(visibility), "Publishing takes Manage on the repository. A public mirror syncs only once a publication check of the repository's whole history is clean, and Cobranch starts one.") : null,
+      github.banner],
     submit: async () => {
-      // The dialog doesn't ask yet whether the remote may be public, so a mirror through GitHub's App asks to stay
-      // private: the API refuses it on a public GitHub repository (mirror.github_public), whose first sync would
-      // publish this one with no confirmation that names the risk.
-      if (await github.current()) return continueOnGitHub(repository, { url: url.value, visibility: "private", onDrift: onDrift.value });
+      // Whoever may not publish the repository adds a private mirror: through GitHub's App, the API then refuses it on
+      // a public GitHub repository (mirror.github_public), whose first sync would publish this one.
+      const visible = publish ? visibility.value : "private";
+      if (await github.current()) return continueOnGitHub(repository, { url: url.value, visibility: visible, onDrift: onDrift.value });
       return api("POST", path + "/mirrors", { url: url.value, username: username.value || undefined, secretID: secret.value,
-        sshHostKey: overSSH() ? hostKey.value.trim() : undefined, onDrift: onDrift.value }).then(render);
+        sshHostKey: overSSH() ? hostKey.value.trim() : undefined, onDrift: onDrift.value, visibility: visible }).then(render);
     } });
   url.focus();
 }
