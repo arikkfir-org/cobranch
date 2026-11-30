@@ -28,13 +28,15 @@ type leakStack struct {
 	// tokens are the bearer tokens of the callers, by name: Nia, who belongs to no organization, and Max, a Member of
 	// Acme and Globex's Owner. A caller not named here has no credential.
 	tokens map[string]string
+	// archived is the ID of website's archived branch, old, which a live branch reaches.
+	archived string
 }
 
 // newLeakStack returns the API over a new stack with code pushed to it (stacktest.Stack.PushCode).
 func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
-	s.PushCode(t)
+	s.archived = s.PushCode(t).String()
 	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))
@@ -87,6 +89,8 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
 	s.check(t, append(organizationAndCodeReads(), closedToVisitors()...))
+	s.check(t, []leak{read(websitePath + "/archived-branches"), read(websitePath + "/archived-branches/" + s.archived),
+		read(websitePath + "/archived-branches/" + s.archived + "/diff"), read(websitePath + "/archived-branches/" + s.archived + "/diff-counts")})
 	t.Run("a visitor lists the public repositories alone", func(t *testing.T) {
 		var body struct{ Repositories []Repository }
 		decodeInto(t, s.call("anyone", http.MethodGet, "/v1/orgs/acme/repos"), &body)

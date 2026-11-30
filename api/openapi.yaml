@@ -6202,6 +6202,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches:
     get:
       operationId: listArchivedBranches
+      x-visitor: true
       summary: A page of the repository's archived branches, the latest archived first; takes repo.read. A branch whose ref was removed is archived, out of Git with its record kept, and its ID names it for good. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6296,6 +6297,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}:
     get:
       operationId: getArchivedBranch
+      x-visitor: true
       summary: One of the repository's archived branches, by its ID, with the commit it was at, who archived it, when and why, and its last merge; takes repo.read. A live branch's ID answers 404. With If-None-Match and wait, it waits up to wait seconds for the branch, or the issue it worked on, to change before it answers 304, so a client follows the branch by asking again with the answer's ETag, which starts with the head it was archived at.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6410,6 +6412,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/diff:
     get:
       operationId: getArchivedBranchDiff
+      x-visitor: true
       summary: >-
         The archived branch's change as it was when archived: from the merge base of main's tip then and its head to
         its head, or, for one that merged at its head, from main's tip before its merge, so it still shows what it
@@ -6448,6 +6451,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/diff-counts:
     get:
       operationId: getArchivedBranchDiffCounts
+      x-visitor: true
       summary: >-
         How much the archived branch's diff changes, without its files: the files and lines it adds and removes,
         counted in full; takes repo.read. One archived while the repository had no main answers 400 branch.no_base. It

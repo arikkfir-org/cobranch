@@ -32,13 +32,15 @@ type leakStack struct {
 	// tokens are the bearer tokens of the callers, by name: Nia, who belongs to no organization, and Max, a Member of
 	// Acme and Globex's Owner. A caller not named here has no credential.
 	tokens map[string]string
+	// archived is the ID of website's archived branch, old, which a live branch reaches.
+	archived string
 }
 
 // newLeakStack returns the API over a new stack with code pushed to it (stacktest.Stack.PushCode).
 func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
-	s.PushCode(t)
+	s.archived = s.PushCode(t).String()
 	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", "", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))
@@ -98,7 +100,7 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	s := newLeakStack(t)
 	for _, caller := range []string{"anyone", "nia"} {
 		t.Run(caller, func(t *testing.T) {
-			s.checkReads(t, caller, organizationAndCodeReads())
+			s.checkReads(t, caller, organizationAndCodeReads(s.archived))
 			s.checkClosed(t, caller)
 			s.checkChanges(t, caller)
 		})
@@ -130,8 +132,8 @@ type read struct {
 
 // organizationAndCodeReads are the reads of organizations and code: Acme's, and every field of website's marked for
 // visitors, which a visitor reads, but for what no live ref of website reaches; and handbook's and Globex's, which they
-// don't.
-func organizationAndCodeReads() []read {
+// don't. archived is website's archived branch.
+func organizationAndCodeReads(archived string) []read {
 	a, e := stacktest.SHA("a"), stacktest.SHA("e")
 	cases := []read{
 		{document: acme(`slug viewerPermissions repositories { slug }`), path: []string{"organization"}},
@@ -140,10 +142,13 @@ func organizationAndCodeReads() []read {
 		{document: website(`review(id: "` + uuid.NewString() + `") { id }`), path: []string{"organization", "repository", "review"}, hidden: true},
 		{document: website(`commit(sha: "` + e + `") { sha }`), path: []string{"organization", "repository", "commit"}, hidden: true},
 	}
-	for _, field := range []string{`viewerPermissions`, `branches { name aiReview { state } }`, `branch(name: "feature") { name }`, `history { nextCursor }`,
+	for _, field := range []string{`viewerPermissions`, `branches { name aiReview { state } }`, `branch(name: "feature") { name }`,
+		`archivedBranches { archivedCount }`, `archivedBranch(id: "` + archived + `") { name }`, `history { nextCursor }`,
 		`commit(sha: "` + a + `") { sha annotations { name } reviews { id } }`, `tags { name }`, `tree { __typename }`,
 		`treeCommits { __typename }`, `paths { __typename }`, `blob(path: "README.md") { __typename }`, `blame(path: "README.md") { __typename }`,
-		`branchDiff(name: "feature") { __typename }`, `branchDiffCounts(name: "feature") { __typename }`, `commitDiff(sha: "` + a + `") { __typename }`} {
+		`branchDiff(name: "feature") { __typename }`, `branchDiffCounts(name: "feature") { __typename }`,
+		`archivedBranchDiff(id: "` + archived + `") { __typename }`, `archivedBranchDiffCounts(id: "` + archived + `") { __typename }`,
+		`commitDiff(sha: "` + a + `") { __typename }`} {
 		name, _, _ := strings.Cut(field, "(")
 		name, _, _ = strings.Cut(name, " ")
 		cases = append(cases, read{document: website(field), path: []string{"organization", "repository", name}})
@@ -191,6 +196,9 @@ func (s *leakStack) checkClosed(t *testing.T, caller string) {
 		{"Organization", (*OrganizationResolver)(nil), acme},
 		{"Repository", (*RepositoryResolver)(nil), website},
 		{"Branch", (*BranchResolver)(nil), func(selection string) string { return website(`branch(name: "feature") { ` + selection + ` }`) }},
+		{"ArchivedBranch", (*ArchivedBranchResolver)(nil), func(selection string) string {
+			return website(`archivedBranch(id: "` + s.archived + `") { ` + selection + ` }`)
+		}},
 	} {
 		for _, field := range closedFields(schema, at.object, reflect.TypeOf(at.resolver).Elem()) {
 			t.Run(at.object+"."+field.Name, func(t *testing.T) {

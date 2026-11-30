@@ -185,13 +185,23 @@ func (s *Stack) Push(t *testing.T, repo uuid.UUID, branches map[string]string, l
 	s.record(t, push)
 }
 
-// PushCode gives each repository's main a commit of its own, website's feature a commit ahead of its main, and website
-// a commit that no live ref reaches, as a deleted branch leaves one, which the Git server's fake doesn't hold either: its
-// internal call answers a visitor so for such a commit. The fake holds every repository's objects alike, so its
-// branches name website's commits: handbook's and ledger's reads stop at their repositories, before any reaches it.
-func (s *Stack) PushCode(t *testing.T) {
+// Remove records Olivia's push into repo that removes branch, at the commit letter names, and lets the push worker
+// process it, which archives the branch.
+func (s *Stack) Remove(t *testing.T, repo uuid.UUID, branch, letter string) {
 	t.Helper()
-	s.Push(t, Website, map[string]string{"main": "a", "feature": "b"}, "a", "b")
+	s.record(t, git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo, PusherID: Olivia, Transport: git.TransportHTTPS,
+		ReceivedAt: time.Now().UTC().Truncate(time.Second),
+		Updates:    []git.RefUpdate{{Name: "refs/heads/" + branch, Old: SHA(letter), New: git.ZeroSHA}}})
+}
+
+// PushCode gives each repository's main a commit of its own, website's feature a commit ahead of its main and old,
+// archived, where feature is, and website a commit that no live ref reaches, as a deleted branch leaves one, which the
+// Git server's fake doesn't hold either: its internal call answers a visitor so for such a commit. The fake holds
+// every repository's objects alike, so its branches name website's commits: handbook's and ledger's reads stop at their
+// repositories, before any reaches it. PushCode returns the ID of old.
+func (s *Stack) PushCode(t *testing.T) uuid.UUID {
+	t.Helper()
+	s.Push(t, Website, map[string]string{"main": "a", "feature": "b", "old": "b"}, "a", "b")
 	s.Push(t, Handbook, map[string]string{"main": "c"}, "c")
 	s.Push(t, Ledger, map[string]string{"main": "d"}, "d")
 	s.Push(t, Website, nil, "e")
@@ -200,6 +210,12 @@ func (s *Stack) PushCode(t *testing.T) {
 		s.Objects.History(SHA(letter), []code.LogEntry{{SHA: SHA(letter)}})
 	}
 	s.Objects.Refs["main"], s.Objects.Refs["feature"] = SHA("a"), SHA("b")
+	s.Remove(t, Website, "old", "b")
+	var archived uuid.UUID
+	if err := s.Pool.QueryRow(t.Context(), "SELECT id FROM branches WHERE name = 'old' AND archived_at IS NOT NULL").Scan(&archived); err != nil {
+		t.Fatal(err)
+	}
+	return archived
 }
 
 // record records push and lets the push worker process every push recorded.
