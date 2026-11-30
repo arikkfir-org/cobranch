@@ -56,12 +56,12 @@ func NewHandler(version, pages string, sessions Sessions, organizations Organiza
 	preview := previewOf(organizations, repositories)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", server.PreviewHeader)
-		r = asksPreview(r, preview)
+		ctx := asksPreview(r.Context(), r.Header.Get(server.PreviewHeader), preview)
 		if r.Header.Get("Upgrade") != "" {
-			ctx, cancel := context.WithTimeout(r.Context(), maxSubscription)
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, maxSubscription)
 			defer cancel()
-			r = r.WithContext(ctx)
 		}
-		srv.ServeHTTP(w, r)
+		srv.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

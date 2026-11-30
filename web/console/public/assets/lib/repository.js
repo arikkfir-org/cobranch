@@ -117,7 +117,7 @@ export async function showRepository(org, orgCan, orgCrumb, orgSubject, slug, su
     if (headed && !visiting(org)) countMirrors(follow); // a visitor reads no mirror
     const sections = await pageModule.default({ ...ctx, fail, follow });
     if (!still() || generation !== drawing) return;
-    main.replaceChildren(error, ...sections);
+    main.replaceChildren(error, ...sections.filter(Boolean));
     if (again) counts.forEach((count) => count());
     drawn = true;
     if (lists.size) followAll();

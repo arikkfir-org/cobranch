@@ -70,11 +70,13 @@ func TestPreviews(t *testing.T) {
 		})
 	}
 	t.Run("a previewed repository reads as public, with what a visitor holds", s.checkPreviewedRepository)
-	t.Run("a previewed organization lists no private repository", func(t *testing.T) {
+	t.Run("a previewed organization reads as public, and lists no private repository", func(t *testing.T) {
+		var org Organization
+		decodeInto(t, s.callPreviewing("max", "globex", http.MethodGet, "/v1/orgs/globex"), &org)
 		var body struct{ Repositories []Repository }
 		decodeInto(t, s.callPreviewing("max", "globex", http.MethodGet, "/v1/orgs/globex/repos"), &body)
-		if len(body.Repositories) != 0 {
-			t.Errorf("repositories = %+v, want none", body.Repositories)
+		if org.Visibility != OrganizationVisibilityPublic || len(body.Repositories) != 0 {
+			t.Errorf("organization = %s, repositories = %+v, want public with none", org.Visibility, body.Repositories)
 		}
 	})
 }

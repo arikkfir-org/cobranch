@@ -57,18 +57,18 @@ func checkAdmission(t *testing.T, object string, def *ast.FieldDefinition) {
 	if got := admittedAs(t.Context(), fc); got != want {
 		t.Errorf("with no credential: %q, want %q", got, want)
 	}
-	signedIn := auth.WithViewer(t.Context(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser}}})
-	if got := admittedAs(signedIn, fc); got != "" {
+	signedIn := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser}}}
+	if got := admittedAs(auth.WithViewer(t.Context(), signedIn), fc); got != "" {
 		t.Errorf("with a credential: %q, want it served as its caller's", got)
 	}
 	checkPreviewAdmission(t, signedIn, fc, marked, anyone)
 }
 
 // checkPreviewAdmission checks the field fc names, marked for visitors or taking no credential from anyone, admits a
-// request that asks for a preview as admitted says: from the caller of signedIn, a field for visitors as a preview's,
+// request that asks for a preview as admitted says: from signedIn, a field for visitors as a preview's,
 // one for anyone as their own, and any other FORBIDDEN; with no credential, one for anyone as theirs, and any other
 // UNAUTHENTICATED.
-func checkPreviewAdmission(t *testing.T, signedIn context.Context, fc *graphql.FieldContext, marked, anyone bool) {
+func checkPreviewAdmission(t *testing.T, signedIn auth.Authentication, fc *graphql.FieldContext, marked, anyone bool) {
 	t.Helper()
 	want := map[bool]string{true: forbidden, false: unauthenticated}
 	switch {
@@ -77,9 +77,14 @@ func checkPreviewAdmission(t *testing.T, signedIn context.Context, fc *graphql.F
 	case anyone:
 		want[true], want[false] = "", ""
 	}
-	resolve := func(context.Context, string) (auth.Preview, string, error) { return auth.Preview{OrgID: uuid.New()}, "organization", nil }
-	for credential, ctx := range map[bool]context.Context{true: signedIn, false: t.Context()} {
-		ctx = context.WithValue(ctx, previewKey{}, &previewRequest{scope: "acme", resolve: resolve})
+	resolve := func(context.Context, string) (auth.Preview, string, error) {
+		return auth.Preview{OrgID: uuid.New()}, "organization", nil
+	}
+	for _, credential := range []bool{true, false} {
+		ctx := asksPreview(t.Context(), "acme", resolve)
+		if credential {
+			ctx = auth.WithViewer(ctx, signedIn)
+		}
 		if got := admittedAs(ctx, fc); got != want[credential] {
 			t.Errorf("previewing, with a credential %t: %q, want %q", credential, got, want[credential])
 		}

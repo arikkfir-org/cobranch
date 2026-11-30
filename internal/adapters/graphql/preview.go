@@ -3,7 +3,7 @@ package graphql
 import (
 	"context"
 	"errors"
-	"net/http"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -31,14 +31,13 @@ type previewRequest struct {
 	err     error
 }
 
-// asksPreview returns r with the preview it asks for (server.PreviewHeader) in its context, which resolve finds, or
-// r when it asks for none.
-func asksPreview(r *http.Request, resolve func(ctx context.Context, scope string) (auth.Preview, string, error)) *http.Request {
-	scope := r.Header.Get(server.PreviewHeader)
+// asksPreview returns ctx with the preview of scope, the value of a request's server.PreviewHeader, which resolve
+// finds, or ctx when the request asks for none.
+func asksPreview(ctx context.Context, scope string, resolve func(ctx context.Context, scope string) (auth.Preview, string, error)) context.Context {
 	if scope == "" {
-		return r
+		return ctx
 	}
-	return r.WithContext(context.WithValue(r.Context(), previewKey{}, &previewRequest{scope: scope, resolve: resolve}))
+	return context.WithValue(ctx, previewKey{}, &previewRequest{scope: scope, resolve: resolve})
 }
 
 // previewOf returns the function that finds the scope of a preview for the signed-in viewer of its context, once they
@@ -53,18 +52,24 @@ func previewOf(organizations Organizations, repositories Repositories) func(ctx 
 		}
 		org, err := organizations.Get(ctx, v.User, orgSlug)
 		if err != nil {
-			return auth.Preview{}, "organization", err
+			return auth.Preview{}, "organization", fmt.Errorf("finding organization %q to preview: %w", orgSlug, err)
 		}
 		if !inRepository {
 			p, err := organizations.Preview(ctx, v.User, org.ID)
-			return p, "organization", err
+			if err != nil {
+				return auth.Preview{}, "organization", fmt.Errorf("previewing organization %q: %w", orgSlug, err)
+			}
+			return p, "organization", nil
 		}
 		repo, _, err := repositories.Get(ctx, v.User, org.ID, repoSlug)
 		if err != nil {
-			return auth.Preview{}, "repository", err
+			return auth.Preview{}, "repository", fmt.Errorf("finding repository %q to preview: %w", scope, err)
 		}
 		p, err := repositories.Preview(ctx, v.User, repo.ID)
-		return p, "repository", err
+		if err != nil {
+			return auth.Preview{}, "repository", fmt.Errorf("previewing repository %q: %w", scope, err)
+		}
+		return p, "repository", nil
 	}
 }
 

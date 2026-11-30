@@ -60,7 +60,7 @@ func TestPreviews(t *testing.T) {
 		{"a preview of an organization hides its private repositories", "max", "globex",
 			`{ organization(slug: "globex") { visibility repositories { slug } } }`,
 			map[string]any{"organization": map[string]any{"visibility": "PUBLIC", "repositories": []any{}}}, nil},
-		{"a preview reads nothing visitors don't", "olivia", "acme/handbook", `{ me { displayName } }`, nil, []string{forbidden}},
+		{"a preview reads nothing visitors don't", "olivia", "acme/handbook", `{ permissions(scope: ORGANIZATION) }`, nil, []string{forbidden}},
 		{"a preview writes nothing", "olivia", "acme/handbook", `mutation { revokeSession(id: "` + stacktest.Acme.String() + `") }`, nil, []string{forbidden}},
 		{"a preview reads what needs no credential", "olivia", "acme/handbook", `{ version }`, map[string]any{"version": "v1"}, nil},
 		{"a Member may not preview", "max", "acme/handbook", handbook, nil, []string{forbidden}},

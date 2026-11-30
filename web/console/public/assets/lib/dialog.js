@@ -13,9 +13,10 @@ let dialogCount = 0; // numbers the dialogs, for the ids their labels and forms 
 // action button, labelled action and in the danger style when danger is set, calls submit once the fields are valid;
 // once submit's promise resolves the dialog closes, and when it fails the dialog shows why, in its banner unless the
 // error is marked shown (a field that says what is wrong with it). Without an action it only
-// shows body, and its one button closes it. It answers the dialog,
+// shows body, and its one button closes it. lead, when given, is a ghost action at the footer's start, away from the
+// others. It answers the dialog,
 // which fires close when it goes, done or cancelled, and then leaves the page.
-export function openDialog({ title, body, action, danger, submit }) {
+export function openDialog({ title, body, action, danger, submit, lead }) {
   const id = "dialog-" + ++dialogCount;
   const error = failure();
   const close = () => el.close();
@@ -37,7 +38,8 @@ export function openDialog({ title, body, action, danger, submit }) {
   h("header", { class: "dialog-header" }, h("h2", { class: "dialog-title", id: id + "-title" }, title),
     h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Close", title: "Close", onclick: close }, icon("x"))),
   form,
-  h("footer", { class: "dialog-footer" }, h("button", { class: "btn", type: "button", onclick: close }, action ? "Cancel" : "Close"), button));
+  h("footer", { class: "dialog-footer" }, lead ? h("div", { class: "dialog-footer-lead" }, lead) : null,
+    h("button", { class: "btn", type: "button", onclick: close }, action ? "Cancel" : "Close"), button));
   document.body.append(el);
   el.showModal();
   return el;

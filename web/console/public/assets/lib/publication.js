@@ -9,6 +9,7 @@ import { h } from "./dom.js";
 import { fromNow, capitalized, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { pause, readTagged, watchLists } from "./live.js";
+import { previewButton } from "./preview.js";
 import { render } from "./router.js";
 import { base, me } from "./state.js";
 
@@ -53,13 +54,18 @@ const standing = (c) => c.state !== "done" ? states[c.state]
     : c.openFindingCount ? [count(c.openFindingCount) + " to decide", "warning"]
       : c.stale ? ["Changed since", "warning"] : ["Clean", "success"];
 
-// sectionHeader is Settings · Publication's title over what a check of scope reads, and its action.
+// sectionHeader is Settings · Publication's title over what a check of scope reads, and its actions: Preview as a
+// visitor, where scope could turn public, and action.
 const sectionHeader = (scope, action) => h("header", { class: "section-header" }, h("div", { class: "section-header-text" },
   h("h2", { class: "section-header-title" }, "Publication check"),
   h("p", { class: "section-header-description" }, scope.repo
     ? "Before this repository is published, Cobranch reads everything a visitor would see for what looks like a secret: its whole Git history, its runs and their logs, its issues, reviews and chats, and its deliveries. A public mirror syncs only while the newest check is clean; making the repository public waits for one that is clean and read it as it is now."
     : "Before " + scope.org.name + " is public, Cobranch reads what the organization says of itself, its URL name and name, for what looks like a secret. Making " + scope.org.name + " public waits for a check that is clean and read it as it is now; each repository made public gets a check of its own.")),
-action);
+h("div", { class: "section-header-actions" }, previewable(scope) ? previewButton(scope) : null, action));
+
+// previewable is whether scope ({ org } or { org, repo }) may be previewed as a visitor: where it could turn public,
+// an organization, or a repository of a public one.
+const previewable = (scope) => !scope.repo || scope.org.visibility === "public";
 
 // publicationReport is scope's Settings · Publication: the newest check, where it stands and what it read, or why it
 // failed, and its findings, which whoever may publish scope marks fixed, dismisses or reopens. For a repository, a

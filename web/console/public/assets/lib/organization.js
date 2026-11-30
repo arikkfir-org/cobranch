@@ -3,8 +3,9 @@ import { consolePages, orgPages } from "./assets.js";
 import { privateSubject } from "./chat.js";
 import { h } from "./dom.js";
 import { icon } from "./icons.js";
-import { frame, notFound, pageHeading } from "./layout.js";
+import { frame, notFound, pageHeading, showCard } from "./layout.js";
 import { checkButton } from "./menu.js";
+import { leavePreview, previewing } from "./preview.js";
 import { showRepository } from "./repository.js";
 import { go } from "./router.js";
 import { base, me, orgs, roles, setRoles } from "./state.js";
@@ -103,6 +104,7 @@ export async function showOrganization(slug, page, sub, rest) {
   try {
     org = await api("GET", "/orgs/" + encodeURIComponent(slug));
   } catch (err) {
+    if (previewing() && err.code && err.code.startsWith("preview.")) return previewRefused(err);
     if (!me && (err.status === 401 || err.status === 404)) return showSignIn();
     if (err.status === 404) return notFound(slug);
     throw err;
@@ -126,6 +128,10 @@ export async function showOrganization(slug, page, sub, rest) {
   const main = frame({ org, can, part, crumbs, subject: subjectOf(pageModule, ctx, orgSubject(org, can)), head });
   return pageModule.default({ org, main, can, sub, rest, head });
 }
+
+// previewRefused says why the API refused the tab's preview, err, with Exit preview, which reads the page as the person.
+const previewRefused = (err) => showCard(h("h2", {}, "No preview"), h("p", {}, err.message),
+  h("button", { class: "button", type: "button", onclick: leavePreview }, "Exit preview"));
 
 // showConsolePage draws one of the Console's own pages (consolePages, pages/<part>.js) in the app shell, with the
 // sidebar of the organization this browser opened last, or its first, or of none. Its module draws it into main from its

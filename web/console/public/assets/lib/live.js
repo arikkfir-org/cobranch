@@ -3,12 +3,13 @@
 // asking until it shows again, and its first ask then answers at once with what changed meanwhile.
 
 import { answer } from "./api.js";
+import { previewHeaders } from "./preview.js";
 import { config, follows } from "./state.js";
 
 // readTagged reads the list at the API's path, waiting up to wait seconds for it to differ from the one tag names, and
 // answers its data and ETag, or null when it is still the one tag names; signal, when given, abandons the read.
 export async function readTagged(path, tag = null, wait = 0, signal = undefined) {
-  const headers = { Accept: "application/json" };
+  const headers = { Accept: "application/json", ...previewHeaders() };
   if (tag) headers["If-None-Match"] = tag;
   const query = wait ? (path.includes("?") ? "&" : "?") + "waitSeconds=" + wait : "";
   const r = await fetch(config.restURL + "/v1" + path + query, { credentials: "include", headers, signal });
