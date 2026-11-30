@@ -5,6 +5,7 @@
 import { h } from "./dom.js";
 import { avatar, icon } from "./icons.js";
 import { popover } from "./menu.js";
+import { visibilityTag } from "./organization.js";
 import { base, me } from "./state.js";
 
 // kinds are what an artifact is for, each with its word and the icon its row leads with (Figma "Repository ·
@@ -35,11 +36,20 @@ export const listedOnly = (a) => !a.permissions || !a.permissions.includes("arti
 export const artifactHref = (org, a, n) => base + org.slug + "/artifacts/" + a.id + (n ? "?version=" + n : "");
 
 // audienceBadge is an artifact's widest audience as a quiet badge.
-export function audienceBadge(a) {
+function audienceBadge(a) {
   if (listedOnly(a)) return h("span", { class: "badge-quiet tone-neutral", title: "You may see that it exists, not open it" }, "Listed");
   const s = a.audience === "private" && me && a.owner && a.owner.id === me.id ? { word: "Only you", tone: "neutral" } : audiences[a.audience] || audiences.private;
   return h("span", { class: "badge-quiet tone-" + s.tone }, s.word);
 }
+
+// isPublic is whether everyone reads an artifact, signed in or not: its public audience can view it, and repository, the
+// repository it is attached to as the viewer read it, is public. A public audience counts for nothing until then.
+export const isPublic = (a, repository) => a.publicAccess === "view" && !!repository && repository.visibility === "public";
+
+// accessCell is an artifact's row's Access cell: its widest audience as a quiet badge, then the Public tag while
+// everyone reads it (isPublic); a visitor, who lists only what everyone reads, sees the tag alone.
+export const accessCell = (a, repository, visitor) => h("td", {}, h("div", { class: "artifact-access" }, visitor ? null : audienceBadge(a),
+  visitor || isPublic(a, repository) ? visibilityTag("public") : null));
 
 // updatedLabel is how long ago a moment was, as a list of artifacts says it: 14 minutes ago, yesterday, last week.
 export function updatedLabel(at) {

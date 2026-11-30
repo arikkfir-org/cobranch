@@ -1,7 +1,8 @@
 /* The layout of the artifacts' pages (lib/artifacts.js, lib/artifact.js), which compose B's components: the space that
-   puts a list's filters on the right, the icon a row's name leads with, and an artifact's page, its version beside
+   puts a list's filters on the right, a row's Access badge and Public tag side by side, the icon a row's name leads with, and an artifact's page, its version beside
    the side column of its About, Access and Versions cards, which stacks under it when narrow. */
 .artifact-spacer { flex: 1; }
+.artifact-access { display: flex; align-items: center; gap: var(--space-8); }
 .artifact-name { display: flex; align-items: flex-start; gap: var(--space-12); min-width: 0; }
 .artifact-name > .icon { margin-top: var(--space-2); color: var(--color-fg-muted); }
 .artifact-heading > .icon svg { width: var(--space-24); height: var(--space-24); }
