@@ -44,23 +44,28 @@ func withCheck(f *orgFixture) {
 }
 
 // The fixture's check of everything website publishes, and the rows its findings name: a run whose log holds Acme's
-// token, and an issue whose description holds a private key.
+// token, an issue whose description holds a private key, and an artifact marked public whose third version's body
+// holds the token.
 var (
-	rowsCheck = uuid.MustParse("00000000-0000-7000-8000-00000000cc05")
-	rowsRun   = uuid.MustParse("00000000-0000-7000-8000-00000000cc06")
-	rowsIssue = uuid.MustParse("00000000-0000-7000-8000-00000000cc07")
+	rowsCheck    = uuid.MustParse("00000000-0000-7000-8000-00000000cc05")
+	rowsRun      = uuid.MustParse("00000000-0000-7000-8000-00000000cc06")
+	rowsIssue    = uuid.MustParse("00000000-0000-7000-8000-00000000cc07")
+	rowsArtifact = uuid.MustParse("00000000-0000-7000-8000-00000000cc08")
 )
 
-// withRowsCheck adds website's check of every source, done an hour ago, with a finding in a log and one in an issue.
+// withRowsCheck adds website's check of every source, done an hour ago, with a finding in a log, one in an issue and
+// one in an artifact.
 func withRowsCheck(f *orgFixture) {
 	f.publicationStore.Now = now
 	f.publicationStore.Add(publication.Check{ID: rowsCheck, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone,
 		Sources: publication.RepositorySources, Refs: map[string]string{}, ScannedAt: now.Add(-time.Hour), CreatedAt: now.Add(-time.Hour),
-		RowCounts: publication.RowCounts{RunCount: 4, LogCount: 6, SkippedLogCount: 1, IssueCount: 2, CommentCount: 5}},
+		RowCounts: publication.RowCounts{RunCount: 4, LogCount: 6, SkippedLogCount: 1, IssueCount: 2, CommentCount: 5, ArtifactCount: 1}},
 		publication.Finding{ID: uuid.New(), Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectLog,
 			ObjectID: rowsRun, ObjectNumber: 12, Path: "build", Line: 40, OccurrenceCount: 3},
 		publication.Finding{ID: uuid.New(), Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectIssue, ObjectID: rowsIssue,
-			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1})
+			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1},
+		publication.Finding{ID: uuid.New(), Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectArtifact,
+			ObjectID: rowsArtifact, ObjectNumber: 3, Field: "body", Line: 1, OccurrenceCount: 2})
 }
 
 // TestPublicationAPIStart starts checks of a repository.
@@ -70,7 +75,7 @@ func TestPublicationAPIStart(t *testing.T) {
 			checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
 				got := decode[PublicationCheck](t, rec.Body.Bytes())
 				if got.State != PublicationCheckStatePending || got.RepositoryID == nil || *got.RepositoryID != f.website.ID || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID ||
-					len(got.Sources) != 7 || got.Sources[0] != PublicationCheckSourcesGit || got.Sources[6] != PublicationCheckSourcesDeliveries || got.Clean ||
+					len(got.Sources) != 8 || got.Sources[0] != PublicationCheckSourcesGit || got.Sources[7] != PublicationCheckSourcesArtifacts || got.Clean ||
 					got.Refs != nil || got.ScannedAt != nil {
 					t.Errorf("started %s", rec.Body)
 				}
@@ -176,7 +181,8 @@ func checkRowsReport(t *testing.T, body []byte) {
 	t.Helper()
 	got := decode[PublicationReport](t, body)
 	if got.Check.ScannedAt == nil || !got.Check.ScannedAt.Equal(now.Add(-time.Hour)) || got.Check.RunCount != 4 || got.Check.LogCount != 6 ||
-		got.Check.SkippedLogCount != 1 || got.Check.IssueCount != 2 || got.Check.CommentCount != 5 || len(got.Findings) != 2 {
+		got.Check.SkippedLogCount != 1 || got.Check.IssueCount != 2 || got.Check.CommentCount != 5 || got.Check.ArtifactCount != 1 ||
+		len(got.Findings) != 3 {
 		t.Fatalf("read %s", body)
 	}
 	for i, want := range []struct {
@@ -188,6 +194,7 @@ func checkRowsReport(t *testing.T, body []byte) {
 	}{
 		{PublicationFindingObjectLog, rowsRun, 12, "", "build"},
 		{PublicationFindingObjectIssue, rowsIssue, 7, "description", ""},
+		{PublicationFindingObjectArtifact, rowsArtifact, 3, "body", ""},
 	} {
 		f := got.Findings[i]
 		if f.Object != want.object || f.ObjectSHA != nil || f.ObjectID == nil || *f.ObjectID != want.id || f.ObjectNumber == nil ||

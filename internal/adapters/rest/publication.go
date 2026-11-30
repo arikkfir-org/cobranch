@@ -33,7 +33,7 @@ func publicationCheck(c publication.Check) PublicationCheck {
 			return PublicationCheckSources(s)
 		}), AnnotationCount: c.AnnotationCount, RunCount: c.RunCount, LogCount: c.LogCount, SkippedLogCount: c.SkippedLogCount,
 		IssueCount: c.IssueCount, LabelCount: c.LabelCount, CommentCount: c.CommentCount, ReviewCount: c.ReviewCount, DeliveryCount: c.DeliveryCount,
-		EnvironmentCount: c.EnvironmentCount}
+		EnvironmentCount: c.EnvironmentCount, ArtifactCount: c.ArtifactCount}
 	if c.Reason != "" {
 		out.Reason = &c.Reason
 	}

@@ -30,7 +30,7 @@ func publicationCheck(c publication.Check) *PublicationCheck {
 		StartedAt: timeOrNil(c.StartedAt.UTC()), ScannedAt: timeOrNil(c.ScannedAt.UTC()), FinishedAt: timeOrNil(c.FinishedAt.UTC()),
 		AnnotationCount: c.AnnotationCount, RunCount: c.RunCount, LogCount: c.LogCount, SkippedLogCount: c.SkippedLogCount, IssueCount: c.IssueCount,
 		LabelCount: c.LabelCount, CommentCount: c.CommentCount, ReviewCount: c.ReviewCount, DeliveryCount: c.DeliveryCount,
-		EnvironmentCount: c.EnvironmentCount}
+		EnvironmentCount: c.EnvironmentCount, ArtifactCount: c.ArtifactCount}
 	out.Sources = mapAll(c.Sources, func(s publication.Source) PublicationCheckSource {
 		return PublicationCheckSource(strings.ToUpper(string(s)))
 	})

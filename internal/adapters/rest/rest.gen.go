@@ -1373,6 +1373,7 @@ func (e PageViewPage) Valid() bool {
 // Defines values for PublicationCheckSources.
 const (
 	PublicationCheckSourcesAnnotations  PublicationCheckSources = "annotations"
+	PublicationCheckSourcesArtifacts    PublicationCheckSources = "artifacts"
 	PublicationCheckSourcesDeliveries   PublicationCheckSources = "deliveries"
 	PublicationCheckSourcesGit          PublicationCheckSources = "git"
 	PublicationCheckSourcesIssues       PublicationCheckSources = "issues"
@@ -1386,6 +1387,8 @@ const (
 func (e PublicationCheckSources) Valid() bool {
 	switch e {
 	case PublicationCheckSourcesAnnotations:
+		return true
+	case PublicationCheckSourcesArtifacts:
 		return true
 	case PublicationCheckSourcesDeliveries:
 		return true
@@ -1469,6 +1472,8 @@ func (e PublicationFindingKind) Valid() bool {
 // Defines values for PublicationFindingObject.
 const (
 	PublicationFindingObjectAnnotation   PublicationFindingObject = "annotation"
+	PublicationFindingObjectArtifact     PublicationFindingObject = "artifact"
+	PublicationFindingObjectBranch       PublicationFindingObject = "branch"
 	PublicationFindingObjectComment      PublicationFindingObject = "comment"
 	PublicationFindingObjectCommit       PublicationFindingObject = "commit"
 	PublicationFindingObjectDelivery     PublicationFindingObject = "delivery"
@@ -1478,6 +1483,7 @@ const (
 	PublicationFindingObjectLabel        PublicationFindingObject = "label"
 	PublicationFindingObjectLog          PublicationFindingObject = "log"
 	PublicationFindingObjectOrganization PublicationFindingObject = "organization"
+	PublicationFindingObjectRef          PublicationFindingObject = "ref"
 	PublicationFindingObjectRepository   PublicationFindingObject = "repository"
 	PublicationFindingObjectReview       PublicationFindingObject = "review"
 	PublicationFindingObjectRun          PublicationFindingObject = "run"
@@ -1488,6 +1494,10 @@ const (
 func (e PublicationFindingObject) Valid() bool {
 	switch e {
 	case PublicationFindingObjectAnnotation:
+		return true
+	case PublicationFindingObjectArtifact:
+		return true
+	case PublicationFindingObjectBranch:
 		return true
 	case PublicationFindingObjectComment:
 		return true
@@ -1506,6 +1516,8 @@ func (e PublicationFindingObject) Valid() bool {
 	case PublicationFindingObjectLog:
 		return true
 	case PublicationFindingObjectOrganization:
+		return true
+	case PublicationFindingObjectRef:
 		return true
 	case PublicationFindingObjectRepository:
 		return true
@@ -4376,6 +4388,9 @@ type PublicationCheck struct {
 	// AnnotationCount How many annotations it read.
 	AnnotationCount int `json:"annotationCount"`
 
+	// ArtifactCount How many artifacts marked public it read, each with every one of its versions.
+	ArtifactCount int `json:"artifactCount"`
+
 	// Clean Whether the check lets the publication go ahead, done, not truncated, with every finding decided.
 	Clean bool `json:"clean"`
 
@@ -4448,7 +4463,7 @@ type PublicationCheck struct {
 	// SkippedLogCount How many it didn't read, those over 16 MiB.
 	SkippedLogCount int `json:"skippedLogCount"`
 
-	// Sources What the check reads: git is the repository's whole Git history, every file, commit message and annotated tag its refs reach; repository its slug, name and description; annotations the annotations on its commits; jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews and the messages of its branches' chats, their threads included; deliveries its deliveries and environments; organization what the organization says of itself, its slug and name, all a check of its own content reads.
+	// Sources What the check reads: git is the repository's whole Git history, every file, commit message and annotated tag its refs reach, and their names; repository its slug, name and description, and its archived branches' names; annotations the annotations on its commits; jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews and the messages of its branches' chats, their threads included; deliveries its deliveries and environments; artifacts the artifacts marked public, their titles and summaries and every version's body and note; organization what the organization says of itself, its slug and name, all a check of its own content reads.
 	Sources []PublicationCheckSources `json:"sources"`
 
 	// Stale Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now.
@@ -4505,16 +4520,16 @@ type PublicationFinding struct {
 	// Line The line of its first match, from 1.
 	Line *int `json:"line,omitempty"`
 
-	// Object What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment; or what the organization says of itself.
+	// Object What holds it: of the Git history, a file's content, a commit's message, an annotated tag's, or the name of a ref that points at objectSHA; or a row, what the repository says of itself, an archived branch's name, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery, an environment or an artifact marked public; or what the organization says of itself.
 	Object PublicationFindingObject `json:"object"`
 
 	// ObjectID The row that holds it, by its ID, a log by its run's; absent for an object of the Git history. The row may be gone since, as a comment someone deleted to fix it.
 	ObjectID *openapi_types.UUID `json:"objectID,omitempty"`
 
-	// ObjectNumber The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; absent for the rest.
+	// ObjectNumber The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's, or an artifact's version's; absent for the rest.
 	ObjectNumber *int64 `json:"objectNumber,omitempty"`
 
-	// ObjectSHA The blob, commit or tag that holds it; absent for a row.
+	// ObjectSHA The blob, commit or tag that holds it, or that the ref whose name holds it points at; absent for a row.
 	ObjectSHA *string `json:"objectSHA,omitempty"`
 
 	// OccurrenceCount How many versions of the file hold it, or how many of a job's runs, or their logs, hold it in that field or container; the run with the lowest number stands for them.
@@ -4542,7 +4557,7 @@ type PublicationFindingDecision string
 // PublicationFindingKind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
 type PublicationFindingKind string
 
-// PublicationFindingObject What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment; or what the organization says of itself.
+// PublicationFindingObject What holds it: of the Git history, a file's content, a commit's message, an annotated tag's, or the name of a ref that points at objectSHA; or a row, what the repository says of itself, an archived branch's name, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery, an environment or an artifact marked public; or what the organization says of itself.
 type PublicationFindingObject string
 
 // PublicationFindingPatch What a person decided of a finding.

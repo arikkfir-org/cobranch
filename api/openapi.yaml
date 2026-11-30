@@ -12621,7 +12621,7 @@ components:
         organization would of its own content, what it says of itself. It is clean, and lets the publication go ahead,
         once it is done, recorded every finding, and a person has fixed or dismissed each; and it lets the repository or
         the organization be made public once it is current too, nothing it read having changed since.
-      required: [id, orgID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, annotationCount, runCount, logCount, skippedLogCount, issueCount, labelCount, commentCount, reviewCount, deliveryCount, environmentCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, stale, cleared, version, createdAt]
+      required: [id, orgID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, annotationCount, runCount, logCount, skippedLogCount, issueCount, labelCount, commentCount, reviewCount, deliveryCount, environmentCount, artifactCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, stale, cleared, version, createdAt]
       properties:
         id:
           type: string
@@ -12644,15 +12644,17 @@ components:
           type: array
           description: >-
             What the check reads: git is the repository's whole Git history, every file, commit message and annotated
-            tag its refs reach; repository its slug, name and description; annotations the annotations on its commits;
+            tag its refs reach, and their names; repository its slug, name and description, and its archived branches'
+            names; annotations the annotations on its commits;
             jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of
             them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews
             and the messages of its branches' chats, their threads included; deliveries its deliveries and environments;
+            artifacts the artifacts marked public, their titles and summaries and every version's body and note;
             organization what the organization says of itself, its slug and name, all a check of its own content reads.
           items:
             type: string
-            enum: [git, repository, annotations, jobs, issues, reviews, deliveries, organization]
-            x-enum-varnames: [PublicationCheckSourcesGit, PublicationCheckSourcesRepository, PublicationCheckSourcesAnnotations, PublicationCheckSourcesJobs, PublicationCheckSourcesIssues, PublicationCheckSourcesReviews, PublicationCheckSourcesDeliveries, PublicationCheckSourcesOrganization]
+            enum: [git, repository, annotations, jobs, issues, reviews, deliveries, artifacts, organization]
+            x-enum-varnames: [PublicationCheckSourcesGit, PublicationCheckSourcesRepository, PublicationCheckSourcesAnnotations, PublicationCheckSourcesJobs, PublicationCheckSourcesIssues, PublicationCheckSourcesReviews, PublicationCheckSourcesDeliveries, PublicationCheckSourcesArtifacts, PublicationCheckSourcesOrganization]
         refs:
           type: object
           description: The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.
@@ -12700,6 +12702,9 @@ components:
         environmentCount:
           type: integer
           description: How many environments it read.
+        artifactCount:
+          type: integer
+          description: How many artifacts marked public it read, each with every one of its versions.
         searchedSecretCount:
           type: integer
           description: How many of the organization's stored secrets, its repositories' included, it searched for by value, as they are and in base64, hex and URL encoding.
@@ -12786,15 +12791,15 @@ components:
           description: The stored secret's name, as it is now or as the check found it once the secret is gone, for a finding of kind secret.
         object:
           type: string
-          enum: [file, commit, tag, repository, annotation, run, log, issue, label, comment, review, delivery, environment, organization]
+          enum: [file, commit, tag, ref, repository, branch, annotation, run, log, issue, label, comment, review, delivery, environment, artifact, organization]
           description: >-
-            What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row,
-            what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a
-            label, a comment of an issue's or a branch's chat, a review, a delivery or an environment; or what the
-            organization says of itself.
+            What holds it: of the Git history, a file's content, a commit's message, an annotated tag's, or the name of
+            a ref that points at objectSHA; or a row, what the repository says of itself, an archived branch's name, an annotation, a run, the log kept of a run's container, an issue, a
+            label, a comment of an issue's or a branch's chat, a review, a delivery, an environment or an artifact
+            marked public; or what the organization says of itself.
         objectSHA:
           type: string
-          description: The blob, commit or tag that holds it; absent for a row.
+          description: The blob, commit or tag that holds it, or that the ref whose name holds it points at; absent for a row.
         objectID:
           type: string
           format: uuid
@@ -12802,7 +12807,7 @@ components:
         objectNumber:
           type: integer
           format: int64
-          description: The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; absent for the rest.
+          description: The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's, or an artifact's version's; absent for the rest.
         field:
           type: string
           description: >-

@@ -1787,6 +1787,8 @@ type PublicationCheck struct {
 	ReviewCount      int `json:"reviewCount"`
 	DeliveryCount    int `json:"deliveryCount"`
 	EnvironmentCount int `json:"environmentCount"`
+	// How many artifacts marked public it read, each with every one of its versions.
+	ArtifactCount int `json:"artifactCount"`
 	// How many of the organization's stored secrets it searched for.
 	SearchedSecretCount int `json:"searchedSecretCount"`
 	// How many it couldn't search for, being shorter than 8 bytes.
@@ -1841,11 +1843,11 @@ type PublicationFinding struct {
 	// The stored secret's name as the check found it, for a SECRET.
 	SecretName *string                  `json:"secretName,omitempty"`
 	Object     PublicationFindingObject `json:"object"`
-	// The blob, commit or tag that holds it; null for a row.
+	// The blob, commit or tag that holds it, or that the ref whose name holds it points at; null for a row.
 	ObjectSha *string `json:"objectSHA,omitempty"`
 	// The row that holds it, a LOG by its run's ID; null for an object of the history. The row may be gone since.
 	ObjectID *string `json:"objectID,omitempty"`
-	// The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; null for the rest.
+	// The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's, or an artifact's version's; null for the rest.
 	ObjectNumber *int `json:"objectNumber,omitempty"`
 	// The row's field that holds it, such as an issue's title, description or activity, or a run's definition; null for a LOG and for an object of the history.
 	Field *string `json:"field,omitempty"`
@@ -4981,9 +4983,9 @@ func (e PublicAccess) MarshalJSON() ([]byte, error) {
 type PublicationCheckSource string
 
 const (
-	// The repository's whole Git history: every file, commit message and annotated tag its refs reach.
+	// The repository's whole Git history: every file, commit message and annotated tag its refs reach, and their names.
 	PublicationCheckSourceGit PublicationCheckSource = "GIT"
-	// What the repository says of itself: its slug, name and description.
+	// What the repository says of itself: its slug, name and description, and its archived branches' names.
 	PublicationCheckSourceRepository PublicationCheckSource = "REPOSITORY"
 	// The annotations on its commits.
 	PublicationCheckSourceAnnotations PublicationCheckSource = "ANNOTATIONS"
@@ -4995,6 +4997,8 @@ const (
 	PublicationCheckSourceReviews PublicationCheckSource = "REVIEWS"
 	// Its deliveries and environments.
 	PublicationCheckSourceDeliveries PublicationCheckSource = "DELIVERIES"
+	// The artifacts marked public: their titles and summaries, and every version's body and note.
+	PublicationCheckSourceArtifacts PublicationCheckSource = "ARTIFACTS"
 	// What the organization says of itself: its slug and name.
 	PublicationCheckSourceOrganization PublicationCheckSource = "ORGANIZATION"
 )
@@ -5007,12 +5011,13 @@ var AllPublicationCheckSource = []PublicationCheckSource{
 	PublicationCheckSourceIssues,
 	PublicationCheckSourceReviews,
 	PublicationCheckSourceDeliveries,
+	PublicationCheckSourceArtifacts,
 	PublicationCheckSourceOrganization,
 }
 
 func (e PublicationCheckSource) IsValid() bool {
 	switch e {
-	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries, PublicationCheckSourceOrganization:
+	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries, PublicationCheckSourceArtifacts, PublicationCheckSourceOrganization:
 		return true
 	}
 	return false
@@ -5241,8 +5246,12 @@ const (
 	PublicationFindingObjectCommit PublicationFindingObject = "COMMIT"
 	// An annotated tag's message.
 	PublicationFindingObjectTag PublicationFindingObject = "TAG"
+	// The name of a ref, a branch's or a tag's, that points at objectSHA.
+	PublicationFindingObjectRef PublicationFindingObject = "REF"
 	// What the repository says of itself.
 	PublicationFindingObjectRepository PublicationFindingObject = "REPOSITORY"
+	// An archived branch's name.
+	PublicationFindingObjectBranch PublicationFindingObject = "BRANCH"
 	// An annotation on one of its commits.
 	PublicationFindingObjectAnnotation PublicationFindingObject = "ANNOTATION"
 	// A run.
@@ -5261,6 +5270,8 @@ const (
 	PublicationFindingObjectDelivery PublicationFindingObject = "DELIVERY"
 	// An environment.
 	PublicationFindingObjectEnvironment PublicationFindingObject = "ENVIRONMENT"
+	// An artifact marked public: its title or summary, or a version's body or note.
+	PublicationFindingObjectArtifact PublicationFindingObject = "ARTIFACT"
 	// What the organization says of itself.
 	PublicationFindingObjectOrganization PublicationFindingObject = "ORGANIZATION"
 )
@@ -5269,7 +5280,9 @@ var AllPublicationFindingObject = []PublicationFindingObject{
 	PublicationFindingObjectFile,
 	PublicationFindingObjectCommit,
 	PublicationFindingObjectTag,
+	PublicationFindingObjectRef,
 	PublicationFindingObjectRepository,
+	PublicationFindingObjectBranch,
 	PublicationFindingObjectAnnotation,
 	PublicationFindingObjectRun,
 	PublicationFindingObjectLog,
@@ -5279,12 +5292,13 @@ var AllPublicationFindingObject = []PublicationFindingObject{
 	PublicationFindingObjectReview,
 	PublicationFindingObjectDelivery,
 	PublicationFindingObjectEnvironment,
+	PublicationFindingObjectArtifact,
 	PublicationFindingObjectOrganization,
 }
 
 func (e PublicationFindingObject) IsValid() bool {
 	switch e {
-	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRepository, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment, PublicationFindingObjectOrganization:
+	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRef, PublicationFindingObjectRepository, PublicationFindingObjectBranch, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment, PublicationFindingObjectArtifact, PublicationFindingObjectOrganization:
 		return true
 	}
 	return false

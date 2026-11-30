@@ -1145,6 +1145,7 @@ type ComplexityRoot struct {
 
 	PublicationCheck struct {
 		AnnotationCount       func(childComplexity int) int
+		ArtifactCount         func(childComplexity int) int
 		Clean                 func(childComplexity int) int
 		Cleared               func(childComplexity int) int
 		CommentCount          func(childComplexity int) int
@@ -7300,6 +7301,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.AnnotationCount(childComplexity), true
+	case "PublicationCheck.artifactCount":
+		if e.ComplexityRoot.PublicationCheck.ArtifactCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.ArtifactCount(childComplexity), true
 	case "PublicationCheck.clean":
 		if e.ComplexityRoot.PublicationCheck.Clean == nil {
 			break
@@ -12255,9 +12262,9 @@ enum PublicationCheckState {
 
 "What of a repository's content, or an organization's own, a check reads."
 enum PublicationCheckSource {
-  "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
+  "The repository's whole Git history: every file, commit message and annotated tag its refs reach, and their names."
   GIT
-  "What the repository says of itself: its slug, name and description."
+  "What the repository says of itself: its slug, name and description, and its archived branches' names."
   REPOSITORY
   "The annotations on its commits."
   ANNOTATIONS
@@ -12269,6 +12276,8 @@ enum PublicationCheckSource {
   REVIEWS
   "Its deliveries and environments."
   DELIVERIES
+  "The artifacts marked public: their titles and summaries, and every version's body and note."
+  ARTIFACTS
   "What the organization says of itself: its slug and name."
   ORGANIZATION
 }
@@ -12289,8 +12298,12 @@ enum PublicationFindingObject {
   COMMIT
   "An annotated tag's message."
   TAG
+  "The name of a ref, a branch's or a tag's, that points at objectSHA."
+  REF
   "What the repository says of itself."
   REPOSITORY
+  "An archived branch's name."
+  BRANCH
   "An annotation on one of its commits."
   ANNOTATION
   "A run."
@@ -12309,6 +12322,8 @@ enum PublicationFindingObject {
   DELIVERY
   "An environment."
   ENVIRONMENT
+  "An artifact marked public: its title or summary, or a version's body or note."
+  ARTIFACT
   "What the organization says of itself."
   ORGANIZATION
 }
@@ -12371,6 +12386,8 @@ type PublicationCheck {
   reviewCount: Int!
   deliveryCount: Int!
   environmentCount: Int!
+  "How many artifacts marked public it read, each with every one of its versions."
+  artifactCount: Int!
   "How many of the organization's stored secrets it searched for."
   searchedSecretCount: Int!
   "How many it couldn't search for, being shorter than 8 bytes."
@@ -12411,11 +12428,11 @@ type PublicationFinding {
   "The stored secret's name as the check found it, for a SECRET."
   secretName: String
   object: PublicationFindingObject!
-  "The blob, commit or tag that holds it; null for a row."
+  "The blob, commit or tag that holds it, or that the ref whose name holds it points at; null for a row."
   objectSHA: String
   "The row that holds it, a LOG by its run's ID; null for an object of the history. The row may be gone since."
   objectID: ID
-  "The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; null for the rest."
+  "The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's, or an artifact's version's; null for the rest."
   objectNumber: Int
   "The row's field that holds it, such as an issue's title, description or activity, or a run's definition; null for a LOG and for an object of the history."
   field: String
@@ -15133,6 +15150,8 @@ func (ec *executionContext) childFields_PublicationCheck(ctx context.Context, fi
 		return ec.fieldContext_PublicationCheck_deliveryCount(ctx, field)
 	case "environmentCount":
 		return ec.fieldContext_PublicationCheck_environmentCount(ctx, field)
+	case "artifactCount":
+		return ec.fieldContext_PublicationCheck_artifactCount(ctx, field)
 	case "searchedSecretCount":
 		return ec.fieldContext_PublicationCheck_searchedSecretCount(ctx, field)
 	case "unsearchedSecretCount":
@@ -43074,6 +43093,29 @@ func (ec *executionContext) fieldContext_PublicationCheck_environmentCount(_ con
 	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
 }
 
+func (ec *executionContext) _PublicationCheck_artifactCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_artifactCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ArtifactCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_artifactCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Int")
+}
+
 func (ec *executionContext) _PublicationCheck_searchedSecretCount(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -61616,6 +61658,11 @@ func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.Selec
 			}
 		case "environmentCount":
 			out.Values[i] = ec._PublicationCheck_environmentCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "artifactCount":
+			out.Values[i] = ec._PublicationCheck_artifactCount(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
