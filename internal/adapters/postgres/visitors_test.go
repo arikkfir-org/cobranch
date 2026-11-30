@@ -192,9 +192,10 @@ func TestVisitorRoleOnlyReads(t *testing.T) {
 		{"uses a sequence", `SELECT count(*) FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace
 			AND CASE WHEN c.relkind = 'S' THEN has_sequence_privilege($1::name, c.oid, 'USAGE') ELSE false END`},
 		{"creates in the schema", `SELECT count(*) WHERE has_schema_privilege($1::name, 'public', 'CREATE')`},
-		{"calls a function that runs as the owner, other than member_of_current_org", `SELECT count(*) FROM pg_proc p
+		{"calls a function that runs as the owner, other than member_of_current_org and the previewed scope's", `SELECT count(*) FROM pg_proc p
 			WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.prorettype <> 'trigger'::regtype
-			AND p.proname <> 'member_of_current_org' AND has_function_privilege($1::name, p.oid, 'EXECUTE')`},
+			AND p.proname NOT IN ('member_of_current_org', 'previewed_organization', 'previewed_repositories')
+			AND has_function_privilege($1::name, p.oid, 'EXECUTE')`},
 		{"gets privileges on what later migrations create", `SELECT count(*) FROM pg_default_acl WHERE array_to_string(defaclacl, ',') LIKE '%' || $1::text || '=%'`},
 	}
 	for _, c := range checks {

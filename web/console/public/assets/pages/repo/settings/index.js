@@ -3,8 +3,9 @@ import { h } from "../../../lib/dom.js";
 import { banner, failure, field, input, textarea } from "../../../lib/forms.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
 import { visibilityTag } from "../../../lib/organization.js";
+import { publicAccessAllowed } from "../../../lib/publication.js";
 import { go, render } from "../../../lib/router.js";
-import { changeVisibility, copiedText, makePrivate, makePublic, pausedTag, publicAccessAllowed, switchButton, visibilityRow } from "../../../lib/visibility.js";
+import { changeVisibility, copiedText, makePrivate, makePublic, pausedTag, switchButton, visibilityRow } from "../../../lib/visibility.js";
 
 export const tab = { label: "General", order: 0 };
 

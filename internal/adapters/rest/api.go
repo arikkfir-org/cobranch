@@ -57,7 +57,7 @@ func (a api) GetVersion(context.Context, GetVersionRequestObject) (GetVersionRes
 // organizations' issues, chats for the branches' chats, agents for the organizations' agents and tasks, secrets for
 // their secrets, mirrors for the repositories' mirrors, publication for their publication checks, artifacts for the
 // repositories' artifacts, and overview for the organizations' figures. Every other path answers 404, and a request the API can't read 400, both as problem details. A GET's answer is the viewer's, and
-// revalidated each time (Cache-Control: private, no-cache). Each request's duration is recorded by its route.
+// revalidated each time (Cache-Control: private, no-cache), and every answer varies by a preview (Vary: Cobranch-Preview). Each request's duration is recorded by its route.
 func NewHandler(version string, sessions Sessions, organizations Organizations, repositories Repositories, code Code, issues Issues, chats Chats,
 	agents Agents, secrets Secrets, mirrors Mirrors, publication Publication, artifacts Artifacts, overview Overview, opts ...Option,
 ) http.Handler {
@@ -73,7 +73,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 	})
 	mux := http.NewServeMux()
 	HandlerWithOptions(strict, StdHTTPServerOptions{BaseURL: BaseURL, BaseRouter: mux, ErrorHandlerFunc: badRequest,
-		Middlewares: []MiddlewareFunc{admit(context.Background())}})
+		Middlewares: []MiddlewareFunc{admit(context.Background(), a.preview)}})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotFound, "route.not_found", "No operation has this method and path.")
 	})
@@ -81,6 +81,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			w.Header().Set("Cache-Control", "private, no-cache")
 		}
+		w.Header().Add("Vary", server.PreviewHeader)
 		if r.URL.Path == BaseURL+"/page-views" {
 			r.Body = http.MaxBytesReader(w, r.Body, maxPageViewsBody) // anyone may report, within bounds
 		}

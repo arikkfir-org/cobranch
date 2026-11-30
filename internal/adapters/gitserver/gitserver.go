@@ -36,12 +36,18 @@ type Authenticator interface {
 	AuthenticateSSHKey(ctx context.Context, wire []byte) (auth.Authentication, error)
 }
 
-// Repositories finds the repository a Git URL names, or the internal call's ID, for a viewer who reads it, and tells
-// whether the viewer reads it only as anyone may: repos.Service.
+// Organizations decides whether the internal call's viewer may preview an organization as a visitor: orgs.Service.
+type Organizations interface {
+	Preview(ctx context.Context, v auth.User, orgID uuid.UUID) (auth.Preview, error)
+}
+
+// Repositories finds the repository a Git URL names, or the internal call's ID, for a viewer who reads it, tells
+// whether the viewer reads it only as anyone may, and decides whether they may preview it as a visitor: repos.Service.
 type Repositories interface {
 	Locate(ctx context.Context, v auth.User, orgSlug, slug string) (repos.Repository, []string, error)
 	ByID(ctx context.Context, v auth.User, repoID uuid.UUID) (repos.Repository, []string, error)
 	Visiting(ctx context.Context, v auth.User, repo repos.Repository) (visiting, outsider bool, err error)
+	Preview(ctx context.Context, v auth.User, repoID uuid.UUID) (auth.Preview, error)
 }
 
 // Snapshots reads what a fetch serves: git.Service.
@@ -92,6 +98,7 @@ const (
 type Server struct {
 	cfg      Config
 	auth     Authenticator
+	orgs     Organizations
 	repos    Repositories
 	snaps    Snapshots
 	recorder Recorder
@@ -107,14 +114,14 @@ type Server struct {
 
 // New prepares a Git server: it empties cfg.DataDir, writes the hook there, and listens for hooks on a loopback
 // port, until Close. ctx carries what its log lines name.
-func New(ctx context.Context, cfg Config, a Authenticator, r Repositories, s Snapshots, recorder Recorder, bucket *blob.Bucket) (*Server, error) {
+func New(ctx context.Context, cfg Config, a Authenticator, o Organizations, r Repositories, s Snapshots, recorder Recorder, bucket *blob.Bucket) (*Server, error) {
 	if cfg.Git == "" {
 		cfg.Git = "git"
 	}
 	if len(cfg.Hook) == 0 {
 		return nil, errors.New("the Git server needs a hook command")
 	}
-	srv := &Server{cfg: cfg, auth: a, repos: r, snaps: s, recorder: recorder, bucket: bucket, pushes: map[string]*pendingPush{},
+	srv := &Server{cfg: cfg, auth: a, orgs: o, repos: r, snaps: s, recorder: recorder, bucket: bucket, pushes: map[string]*pendingPush{},
 		cache: newCache(filepath.Join(cfg.DataDir, cacheDir), cfg.CacheSize, bucket)}
 	m, err := newMetrics(cfg.Meter, srv.cache)
 	if err != nil {

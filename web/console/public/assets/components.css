@@ -481,6 +481,7 @@ a.tag:hover { text-decoration: underline; }
 .dialog-body { display: grid; gap: var(--space-16); min-height: 0; overflow-y: auto; padding: 0 var(--space-20) var(--space-20); color: var(--color-fg-default); font: var(--text-body-medium); }
 .dialog-body p { color: inherit; }
 .dialog-footer { display: flex; justify-content: flex-end; gap: var(--space-8); padding: var(--space-12) var(--space-20); border-top: 1px solid var(--color-border-subtle); background: var(--color-bg-sunken); }
+.dialog-footer-lead { margin-right: auto; }
 
 /* Banner: an inline message in a page or a dialog, in its tone's colours (Info unless Success, Warning or Danger): an
    icon, a title over the message, then an optional ghost action and a dismiss button. */
@@ -524,12 +525,13 @@ a.tag:hover { text-decoration: underline; }
 .page-header-description { color: var(--color-fg-muted); font: var(--text-body-medium); }
 .page-header-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
 
-/* Section header: a section of a page, a Heading/Small title over a muted line on what it holds, and an optional
-   secondary action on the right. */
+/* Section header: a section of a page, a Heading/Small title over a muted line on what it holds, and optional
+   actions on the right, the secondary one last. */
 .section-header { display: flex; align-items: flex-start; gap: var(--space-16); }
 .section-header-text { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-width: 0; }
 .section-header-title { margin: 0; color: var(--color-fg-default); font: var(--text-heading-small); letter-spacing: var(--text-heading-small-tracking); }
 .section-header-description { margin: 0; color: var(--color-fg-muted); font: var(--text-body-small); }
+.section-header-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
 
 /* Filters: the row over a list or table: a 320px search Input on the left, and its controls, then its count in Caption,
    on the right. */

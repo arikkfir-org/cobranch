@@ -84,9 +84,10 @@ func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Sco
 
 // Own lists what principalID's own grants give it at the scope, as its credential lets it use them: what Holds answers
 // without what is public, and nothing for Anonymous, whose grants count for everyone, and only through public. It tells
-// a visitor, who reads only what anyone may, from a reader of its own.
+// a visitor, who reads only what anyone may, from a reader of its own. A request that reads as a visitor (AsVisitor)
+// holds nothing of its own, whoever makes it, so someone who previews as a visitor holds what a visitor would.
 func (a *Authorizer) Own(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
-	if principalID == AnonymousID {
+	if principalID == AnonymousID || Visiting(ctx) {
 		return nil, nil
 	}
 	permissions, err := a.grants.Permissions(ctx, principalID, scope, scopeID)
@@ -267,9 +268,10 @@ func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUI
 var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 
 // ownRepositories lists the IDs of the organization's repositories where principalID's own grants give it permission,
-// as its credential lets it use them: none for Anonymous, whose grants count for everyone.
+// as its credential lets it use them: none for Anonymous, whose grants count for everyone, nor for a request that reads
+// as a visitor, as Own.
 func (a *Authorizer) ownRepositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	if principalID == AnonymousID || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
+	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
 		(atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) {
 		return nil, nil
 	}
@@ -308,11 +310,12 @@ func (a *Authorizer) ownRepositories(ctx context.Context, principalID, orgID uui
 
 // Among lists those of the objects list answers where principalID holds permission, as Holds would answer for each:
 // list gives the IDs where a principal's grants give it. None for Anonymous, whose grants give no object of that kind
-// to everyone yet, and none under a personal token of theirs that doesn't list it,
+// to everyone yet, nor for a request that reads as a visitor, as Own, and none under a personal token of theirs that
+// doesn't list it,
 // and under a task token of theirs only those where the task's assigner holds it too. A run's or a delivery's token
 // widens nothing here. The services list objects that are scopes of their own, such as artifacts, with it.
 func (a *Authorizer) Among(ctx context.Context, principalID uuid.UUID, permission string, list func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error)) ([]uuid.UUID, error) {
-	if principalID == AnonymousID || len(narrowed(ctx, principalID, []string{permission})) == 0 {
+	if principalID == AnonymousID || Visiting(ctx) || len(narrowed(ctx, principalID, []string{permission})) == 0 {
 		return nil, nil
 	}
 	ids, err := list(ctx, principalID)

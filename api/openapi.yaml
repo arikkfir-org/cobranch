@@ -10,7 +10,11 @@ info:
     an organization's, and one marked `x-visitor` also answers a visitor, a caller with no credential, with what the
     organization and its repositories make public. Without a credential, any other operation answers 401. A signed-in
     caller reads as themselves for now, as the services answer them, a non-member included; a later release makes one
-    who holds nothing of their own in the organization a visitor too.
+    who holds nothing of their own in the organization a visitor too. A signed-in caller who may make an organization or
+    one of its repositories public previews it as a visitor with header `Cobranch-Preview`, `{org}` or `{org}/{repo}`:
+    the operations marked `x-visitor` answer as they will to a visitor once it is public, any other answers 403
+    (`preview.read_only`), one who may not preview it gets 403 (`preview.forbidden`), and every answer varies by the
+    header.
   license:
     name: MIT
     identifier: MIT

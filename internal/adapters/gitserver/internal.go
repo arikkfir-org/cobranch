@@ -21,6 +21,8 @@ import (
 	"cobranch.dev/internal/adapters/gitinternal"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
 )
 
 // The modes Git writes a tree's entries with, beside a file's 100644 and 100755.
@@ -34,7 +36,8 @@ const (
 // repository's trees, files, paths, blame, history and diffs, each from one snapshot, and their merges and branch
 // deletions. Its
 // callers send on their viewer's token, and it serves only what that viewer may read, merge or delete, as Git's own
-// port does, so it holds up whoever calls it.
+// port does, so it holds up whoever calls it. A read may ask for a preview as a visitor (gitinternal.PreviewHeader),
+// which it serves as a visitor's once the viewer may preview; a write refuses one.
 func (s *Server) InternalHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+gitinternal.ReposPath+"{id}/tree", s.internal("tree", s.readTree))
@@ -45,9 +48,9 @@ func (s *Server) InternalHandler() http.Handler {
 	mux.HandleFunc("GET "+gitinternal.ReposPath+"{id}/blame", s.internal("blame", s.readBlame))
 	mux.HandleFunc("GET "+gitinternal.ReposPath+"{id}/paths", s.internal("paths", s.readPaths))
 	mux.HandleFunc("GET "+gitinternal.ReposPath+"{id}/diff", s.internal("diff", s.readDiff))
-	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/merge", s.mergeHandler())
-	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/delete", s.deleteHandler())
-	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/restore", s.restoreHandler())
+	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/merge", readsOnlyInPreview(s.mergeHandler()))
+	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/delete", readsOnlyInPreview(s.deleteHandler()))
+	mux.HandleFunc("POST "+gitinternal.ReposPath+"{id}/restore", readsOnlyInPreview(s.restoreHandler()))
 	return mux
 }
 
@@ -77,6 +80,11 @@ func (s *Server) internal(read string, next func(w http.ResponseWriter, r *http.
 		ctx, span := tracer.Start(auth.WithViewer(r.Context(), viewer), "gitserver.internal "+read, trace.WithAttributes(
 			attribute.String("cobranch.repository.id", id.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path)))
 		defer span.End()
+		ctx, err = s.previewing(ctx, viewer, r.Header.Get(gitinternal.PreviewHeader))
+		if err != nil {
+			refusePreview(ctx, w, span, read, err)
+			return
+		}
 		ctx, o, err := s.visit(ctx, viewer, id)
 		if err != nil {
 			answer(ctx, w, span, read, err)
@@ -112,6 +120,71 @@ func (s *Server) visit(ctx context.Context, viewer auth.Authentication, repoID u
 		return ctx, objects{}, fmt.Errorf("telling whether the viewer visits the repository: %w", err)
 	}
 	return request{outsider: outsider}.readsAs(ctx), objects{visiting: visiting}, nil
+}
+
+// errPreviewUnauthenticated refuses a preview that sends no viewer's token: only who may make a scope public previews
+// it.
+var errPreviewUnauthenticated = errors.New("a preview takes the token of a viewer who may make its scope public")
+
+// previewing returns ctx for an internal read that asks for a preview as a visitor of the scope value names
+// (gitinternal.PreviewHeader), once viewer may preview it, as the organizations' or repositories' Preview decides for
+// the API: a visitor's read with the scope read as public (auth.Previewing), which visit then holds to what the
+// repository's refs reach, as for any visitor. A read that asks for none comes back as it is.
+func (s *Server) previewing(ctx context.Context, viewer auth.Authentication, value string) (context.Context, error) {
+	if value == "" {
+		return ctx, nil
+	}
+	asked, err := gitinternal.ParsePreview(value)
+	if err != nil {
+		return ctx, fmt.Errorf("reading the preview asked for: %w", err)
+	}
+	if viewer.User.ID == auth.AnonymousID {
+		return ctx, errPreviewUnauthenticated
+	}
+	var p auth.Preview
+	if asked.RepoID != uuid.Nil {
+		p, err = s.repos.Preview(ctx, viewer.User, asked.RepoID)
+	} else {
+		p, err = s.orgs.Preview(ctx, viewer.User, asked.OrgID)
+	}
+	if errors.Is(err, orgs.ErrNotFound) {
+		return ctx, fmt.Errorf("previewing %s, which hides its repositories: %w: %w", asked, repos.ErrNotFound, err)
+	}
+	if err != nil {
+		return ctx, fmt.Errorf("previewing %s: %w", asked, err)
+	}
+	if p != asked {
+		return ctx, fmt.Errorf("previewing %s, which is %s: %w", asked, p, auth.ErrForbidden)
+	}
+	return auth.Previewing(ctx, p), nil
+}
+
+// refusePreview answers a read whose preview was refused: 400 for a header that names no scope, 401 without a
+// viewer, 403 for a viewer who may not preview it, and as answer does for anything else, such as a scope they can't
+// see.
+func refusePreview(ctx context.Context, w http.ResponseWriter, span trace.Span, read string, err error) {
+	switch {
+	case errors.Is(err, gitinternal.ErrPreviewInvalid):
+		problem(w, http.StatusBadRequest, gitinternal.Problem{Message: err.Error()})
+	case errors.Is(err, errPreviewUnauthenticated):
+		problem(w, http.StatusUnauthorized, gitinternal.Problem{Message: err.Error()})
+	case errors.Is(err, auth.ErrForbidden):
+		problem(w, http.StatusForbidden, gitinternal.Problem{Message: "the viewer may not preview this scope as a visitor"})
+	default:
+		answer(ctx, w, span, read, err)
+	}
+}
+
+// readsOnlyInPreview refuses a write that asks for a preview (gitinternal.PreviewHeader) with 403, since a preview
+// reads what a visitor may and does nothing else, and lets any other through to next.
+func readsOnlyInPreview(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(gitinternal.PreviewHeader) != "" {
+			problem(w, http.StatusForbidden, gitinternal.Problem{Message: "a preview reads what a visitor may, and does nothing else"})
+			return
+		}
+		next(w, r)
+	}
 }
 
 // internalViewer resolves who the internal call reads for: the viewer whose token the caller sends on as a bearer

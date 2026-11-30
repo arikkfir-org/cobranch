@@ -23,6 +23,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/limits"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
@@ -63,7 +64,7 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 	defer func() { _ = schema.Close() }() // holds nothing the server wrote
 	orgStore := postgres.NewOrgStore(pool)
 	gitServer, err := gitserver.New(ctx, gitserver.Config{DataDir: cfg.DataDir, CacheSize: int64(cfg.CacheSize), MaxPushSize: int64(cfg.MaxPushSize), Hook: []string{self, "git-hook"}},
-		auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{}),
+		auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{}), orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)),
 		repos.NewService(postgres.NewRepoStore(pool), auth.NewAuthorizer(orgStore)),
 		gitservice(pool), gitservice(pool).WithQuotas(limitsService(pool, cfg.Limits)), stores.Bucket)
 	if err != nil {

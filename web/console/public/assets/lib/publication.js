@@ -9,12 +9,17 @@ import { h } from "./dom.js";
 import { fromNow, capitalized, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
 import { pause, readTagged, watchLists } from "./live.js";
+import { previewButton } from "./preview.js";
 import { render } from "./router.js";
 import { base, me } from "./state.js";
 
 // checksPath is where the API keeps the checks of scope: a repository's ({ org, repo }), or an organization's own
 // content ({ org }).
 export const checksPath = ({ org, repo }) => "/orgs/" + org.slug + (repo ? "/repos/" + repo.slug : "") + "/publication-checks";
+
+// publicAccessAllowed is whether this installation allows public access, as its API says; an API that doesn't say
+// allows it, and refuses a switch it wouldn't take.
+export const publicAccessAllowed = () => api("GET", "/installation").then((i) => i.publicAccess !== "forbidden", () => true);
 
 // reportHref is scope's Settings · Publication, which shows its newest check.
 const reportHref = ({ org, repo }) => base + org.slug + (repo ? "/" + repo.slug : "") + "/settings/publication";
@@ -53,13 +58,18 @@ const standing = (c) => c.state !== "done" ? states[c.state]
     : c.openFindingCount ? [count(c.openFindingCount) + " to decide", "warning"]
       : c.stale ? ["Changed since", "warning"] : ["Clean", "success"];
 
-// sectionHeader is Settings · Publication's title over what a check of scope reads, and its action.
-const sectionHeader = (scope, action) => h("header", { class: "section-header" }, h("div", { class: "section-header-text" },
+// sectionHeader is Settings · Publication's title over what a check of scope reads, and its actions: Preview as a
+// visitor, when previewable, and action.
+const sectionHeader = (scope, previewable, action) => h("header", { class: "section-header" }, h("div", { class: "section-header-text" },
   h("h2", { class: "section-header-title" }, "Publication check"),
   h("p", { class: "section-header-description" }, scope.repo
     ? "Before this repository is published, Cobranch reads everything a visitor would see for what looks like a secret: its whole Git history, its runs and their logs, its issues, reviews and chats, and its deliveries. A public mirror syncs only while the newest check is clean; making the repository public waits for one that is clean and read it as it is now."
     : "Before " + scope.org.name + " is public, Cobranch reads what the organization says of itself, its URL name and name, for what looks like a secret. Making " + scope.org.name + " public waits for a check that is clean and read it as it is now; each repository made public gets a check of its own.")),
-action);
+h("div", { class: "section-header-actions" }, previewable ? previewButton(scope) : null, action));
+
+// previewable is whether scope ({ org } or { org, repo }) may be previewed as a visitor: where it could turn public,
+// an organization, or a repository of a public one, on an installation that allows public access.
+const previewable = async (scope) => (!scope.repo || scope.org.visibility === "public") && await publicAccessAllowed();
 
 // publicationReport is scope's Settings · Publication: the newest check, where it stands and what it read, or why it
 // failed, and its findings, which whoever may publish scope marks fixed, dismisses or reopens. For a repository, a
@@ -71,15 +81,15 @@ export async function publicationReport(scope, { at, fail }) {
   const checks = checksPath(scope);
   const { org, repo } = scope;
   const mirrorList = repo ? "/orgs/" + org.slug + "/repos/" + repo.slug + "/mirrors" : null;
-  const [page, mirrorsAnswer, members] = await Promise.all([readTagged(checks + "?limit=1"), mirrorList ? readTagged(mirrorList) : null,
-    api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members, () => [])]);
+  const [page, mirrorsAnswer, members, previews] = await Promise.all([readTagged(checks + "?limit=1"), mirrorList ? readTagged(mirrorList) : null,
+    api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members, () => []), previewable(scope)]);
   const lists = [[checks + "?limit=1", page.tag]];
   if (mirrorsAnswer) lists.push([mirrorList, mirrorsAnswer.tag]);
   const mirrors = mirrorsAnswer ? mirrorsAnswer.data.mirrors : [];
   const start = (primary) => h("button", { class: "btn" + (primary ? " btn-primary" : ""), type: "button",
     onclick: () => api("POST", checks, {}).then(render).catch(fail) }, "Start check");
   if (!page.data.checks.length) {
-    return { lists, elements: [h("div", { class: "publication-report" }, sectionHeader(scope, start(true)),
+    return { lists, elements: [h("div", { class: "publication-report" }, sectionHeader(scope, previews, start(true)),
       h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("shield-check")), h("h2", { class: "empty-title" }, "No check yet"),
         h("p", { class: "empty-description" }, repo ? "Start one to see what publishing this repository would make public. Adding a public mirror starts one too."
           : "Start one to see what making " + org.name + " public would show of it."))))] };
@@ -96,7 +106,7 @@ export async function publicationReport(scope, { at, fail }) {
   const decide = (f, decision) => api("PATCH", item + "/findings/" + f.id, { decision },
     { "If-Match": '"' + f.version + '"', "Content-Type": "application/merge-patch+json" }).then(render).catch(fail);
   return { lists, elements: [h("div", { class: "publication-report" },
-    sectionHeader(scope, running ? null : start(failed || check.stale)),
+    sectionHeader(scope, previews, running ? null : start(failed || check.stale)),
     waitingBanner(mirrors.filter((m) => m.state === "active" && m.visibility === "public" && !m.publicationCleared), running, failed),
     check.stale && !failed && !check.openFindingCount ? staleBanner(scope) : null,
     checkCard(check, whoIs),

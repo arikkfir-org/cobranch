@@ -57,9 +57,37 @@ func checkAdmission(t *testing.T, object string, def *ast.FieldDefinition) {
 	if got := admittedAs(t.Context(), fc); got != want {
 		t.Errorf("with no credential: %q, want %q", got, want)
 	}
-	signedIn := auth.WithViewer(t.Context(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser}}})
-	if got := admittedAs(signedIn, fc); got != "" {
+	signedIn := auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindUser}}}
+	if got := admittedAs(auth.WithViewer(t.Context(), signedIn), fc); got != "" {
 		t.Errorf("with a credential: %q, want it served as its caller's", got)
+	}
+	checkPreviewAdmission(t, signedIn, fc, marked, anyone)
+}
+
+// checkPreviewAdmission checks the field fc names, marked for visitors or taking no credential from anyone, admits a
+// request that asks for a preview as admitted says: from signedIn, a field for visitors as a preview's,
+// one for anyone as their own, and any other FORBIDDEN; with no credential, one for anyone as theirs, and any other
+// UNAUTHENTICATED.
+func checkPreviewAdmission(t *testing.T, signedIn auth.Authentication, fc *graphql.FieldContext, marked, anyone bool) {
+	t.Helper()
+	want := map[bool]string{true: forbidden, false: unauthenticated}
+	switch {
+	case marked:
+		want[true] = servedAsPreview
+	case anyone:
+		want[true], want[false] = "", ""
+	}
+	resolve := func(context.Context, string) (auth.Preview, string, error) {
+		return auth.Preview{OrgID: uuid.New()}, "organization", nil
+	}
+	for _, credential := range []bool{true, false} {
+		ctx := asksPreview(t.Context(), "acme", resolve)
+		if credential {
+			ctx = auth.WithViewer(ctx, signedIn)
+		}
+		if got := admittedAs(ctx, fc); got != want[credential] {
+			t.Errorf("previewing, with a credential %t: %q, want %q", credential, got, want[credential])
+		}
 	}
 }
 
@@ -77,11 +105,15 @@ func checkMarks(t *testing.T, object, name string, visitors, anyone bool) {
 	}
 }
 
-// servedAsVisitor is what admittedAs says of a field the gate let through as a visitor's.
-const servedAsVisitor = "as a visitor"
+// servedAsVisitor is what admittedAs says of a field the gate let through as a visitor's, and servedAsPreview as a
+// preview's.
+const (
+	servedAsVisitor = "as a visitor"
+	servedAsPreview = "as a preview"
+)
 
 // admittedAs runs the field fc names through the gate and says how it was let through: "" as its caller's own,
-// servedAsVisitor as a visitor's, or else the code of the error that refused it.
+// servedAsVisitor as a visitor's, servedAsPreview as a preview's, or else the code of the error that refused it.
 func admittedAs(ctx context.Context, fc *graphql.FieldContext) string {
 	ctx, err := admitted(graphql.WithFieldContext(ctx, fc), fc)
 	var refusal *gqlerror.Error
@@ -91,7 +123,11 @@ func admittedAs(ctx context.Context, fc *graphql.FieldContext) string {
 		return code
 	case err != nil:
 		return err.Error()
-	case auth.Visiting(ctx):
+	}
+	if _, ok := auth.PreviewOf(ctx); ok {
+		return servedAsPreview
+	}
+	if auth.Visiting(ctx) {
 		return servedAsVisitor
 	}
 	return ""

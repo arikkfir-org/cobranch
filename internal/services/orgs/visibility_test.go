@@ -148,3 +148,36 @@ func TestInstallation(t *testing.T) {
 		})
 	}
 }
+
+// TestPreview checks that whoever may turn an organization public previews it as a visitor, where it can turn public,
+// whatever its publication checks say, and that nobody else does.
+func TestPreview(t *testing.T) {
+	allow := func(f *fixture) { f.store.AllowPublicAccess(true) }
+	preview := func(ctx context.Context, f *fixture, v orgs.Viewer) error {
+		p, err := f.service.Preview(ctx, v, f.acme.ID)
+		if err != nil {
+			return got(err)
+		}
+		if want := (auth.Preview{OrgID: f.acme.ID}); p != want {
+			return fmt.Errorf("previews %v, want %v", p, want)
+		}
+		return nil
+	}
+	runCases(t, []testCase{
+		{name: "an Owner, where the installation allows public access, without a check", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			return preview(ctx, f, f.olivia)
+		}},
+		{name: "the installation forbids public access", run: func(ctx context.Context, f *fixture) error {
+			return preview(ctx, f, f.olivia)
+		}, wantErr: auth.ErrForbidden},
+		{name: "a Member", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			return preview(ctx, f, f.max)
+		}, wantErr: auth.ErrForbidden},
+		{name: "someone outside it", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			return preview(ctx, f, f.nia)
+		}, wantErr: orgs.ErrNotFound},
+	})
+}

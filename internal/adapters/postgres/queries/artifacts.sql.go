@@ -644,9 +644,9 @@ const publicArtifactPermissions = `-- name: PublicArtifactPermissions :many
 SELECT unnest('{artifacts.list,artifacts.read}'::text[])::text AS permission FROM artifacts a
 WHERE a.id = $1::uuid AND a.public_access = 'view' AND a.repo_id IS NOT NULL
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
-  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $2::uuid AND o.scope = 'organization' AND o.scope_id = a.org_id)
-  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
-              WHERE g.principal_id = $2::uuid AND g.scope = 'repository' AND g.scope_id = a.repo_id
+  AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = a.org_id)
+  AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+              WHERE g.scope = 'repository' AND g.scope_id = a.repo_id
                 AND 'repo.read' = ANY (r.permissions))
 ORDER BY 1
 `
@@ -655,8 +655,8 @@ ORDER BY 1
 // artifacts.read while the audience views it and Anonymous's grants give repo.read on its repository, as
 // PublicRepositoryPermissions answers them there: while the installation allows public access and the organization is
 // public too.
-func (q *Queries) PublicArtifactPermissions(ctx context.Context, artifactID uuid.UUID, anonymousID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, publicArtifactPermissions, artifactID, anonymousID)
+func (q *Queries) PublicArtifactPermissions(ctx context.Context, artifactID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, publicArtifactPermissions, artifactID)
 	if err != nil {
 		return nil, err
 	}
@@ -680,17 +680,17 @@ SELECT a.id FROM artifacts a
 WHERE a.org_id = $1::uuid AND ($2::uuid IS NULL OR a.repo_id = $2::uuid)
   AND a.public_access = 'view' AND a.repo_id IS NOT NULL
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
-  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $3::uuid AND o.scope = 'organization' AND o.scope_id = a.org_id)
-  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
-              WHERE g.principal_id = $3::uuid AND g.scope = 'repository' AND g.scope_id = a.repo_id
+  AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = a.org_id)
+  AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+              WHERE g.scope = 'repository' AND g.scope_id = a.repo_id
                 AND 'repo.read' = ANY (r.permissions))
 ORDER BY a.id
 `
 
 // PublicArtifactsWith lists the IDs of the organization's artifacts, or those attached to the repository when repo_id
 // names one, that everyone lists and reads, as PublicArtifactPermissions answers at each.
-func (q *Queries) PublicArtifactsWith(ctx context.Context, orgID uuid.UUID, repoID *uuid.UUID, anonymousID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, publicArtifactsWith, orgID, repoID, anonymousID)
+func (q *Queries) PublicArtifactsWith(ctx context.Context, orgID uuid.UUID, repoID *uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, publicArtifactsWith, orgID, repoID)
 	if err != nil {
 		return nil, err
 	}

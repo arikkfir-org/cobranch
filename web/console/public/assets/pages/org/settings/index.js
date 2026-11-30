@@ -5,9 +5,10 @@ import { banner, checkbox, failure, field, input, selectBox } from "../../../lib
 import { icon } from "../../../lib/icons.js";
 import { roleSelect, visibilityTag } from "../../../lib/organization.js";
 import { readOrganizations } from "../../../lib/orgs.js";
+import { publicAccessAllowed } from "../../../lib/publication.js";
 import { go, render } from "../../../lib/router.js";
 import { base, config } from "../../../lib/state.js";
-import { changeVisibility, copiedText, makePrivate, makePublic, pausedTag, publicAccessAllowed, switchButton, visibilityRow } from "../../../lib/visibility.js";
+import { changeVisibility, copiedText, makePrivate, makePublic, pausedTag, switchButton, visibilityRow } from "../../../lib/visibility.js";
 
 export const tab = { label: "General", order: 0 };
 export const view = "organization.settings";
