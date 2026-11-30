@@ -15,7 +15,7 @@ func TestNewEmptiesTheDataDirectory(t *testing.T) {
 	if err := os.WriteFile(left, []byte("ref: refs/heads/main\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(t.Context(), Config{DataDir: dir, Hook: []string{"git-hook"}}, nil, nil, nil, nil, nil)
+	s, err := New(t.Context(), Config{DataDir: dir, Hook: []string{"git-hook"}}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

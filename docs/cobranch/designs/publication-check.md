@@ -279,8 +279,11 @@ alone. Built in two pull requests: in pull request 8 the database reads a previe
   scope), through the same marks (`x-visitor`, `@visitor`), the same role `cobranch_public` and its policies, and the
   same rule that a commit no live ref reaches answers `404`. The scope the transaction reads as public is the only
   difference: the store pins it with `pin_preview` beside `pin_visitor`, and every visitor policy that admits what is
-  public admits what `previewed_organization()` and `previewed_repositories()` name too. The preview then shows what the
-  server will serve, not what the Console guesses, and a page that would leak once public leaks in the preview first.
+  public admits what `previewed_organization()` and `previewed_repositories()` name too. The API's reads of files and
+  history ask the Git server's internal call for the same preview, by the scope's IDs beside the person's token: the Git
+  server checks who may preview as the API does, then serves them as a visitor's, held to what live refs reach. The
+  preview then shows what the server will serve, not what the Console guesses, and a page that would leak once public
+  leaks in the preview first.
 - **The grants Make public writes.** `anonymous_grants()` lists Anonymous's grants with those turning the scope public
   would write: Visitor at the organization, or Public reader on the repository, the only roles Anonymous may hold there
   (constraint `grants_anonymous`). The authorizer's reads of what is public and the policy on `roles` read it, so a
@@ -292,13 +295,14 @@ alone. Built in two pull requests: in pull request 8 the database reads a previe
   What takes no credential at all, such as the version, runs as it would.
 - **Never shared.** Every answer is `Cache-Control: private, no-cache` already; a preview's also says
   `Vary: Cobranch-Preview`, so neither the browser nor a proxy answers a member's page with it.
-- **The Console.** Preview as a visitor, in the Make public dialog and on Settings · Publication, opens the scope's page
-  in a new tab: the signed-out shell a visitor sees, under a banner that says nothing there is public yet, with Exit
-  preview. The tab keeps its scope for itself, from the `?preview` of the page it opened on, reads as signed out, and
-  asks every read for the preview; a page outside the scope, or Exit preview, leaves it, and the tab reads as the person
-  again. Pages follow live as a visitor's do. An organization's preview shows only the repositories that would turn
-  public with it, none through Cobranch's API. In Figma: Repository · Preview and Organization · Preview, light and
-  dark, and Preview as a visitor in every Make public dialog and on every Settings · Publication.
+- **The Console.** Preview as a visitor, in the Make public dialog and on Settings · Publication where the installation
+  allows public access, opens the scope's page in a new tab: the signed-out shell a visitor sees, under a banner that
+  says nothing there is public yet, with Exit preview. The tab keeps its scope for itself, from the `?preview` of the
+  page it opened on, reads as signed out, and asks every read for the preview; a page outside the scope, or Exit
+  preview, leaves it, and the tab reads as the person again. Pages follow live as a visitor's do. An organization's
+  preview shows only the repositories that would turn public with it, none through Cobranch's API. In Figma: Repository
+  · Preview and Organization · Preview, light and dark, and Preview as a visitor in every Make public dialog and on
+  every Settings · Publication.
 - **Not over Git, and not a check.** A clone isn't previewed: Git serves what the Files and History pages show, under
   the same rule for commits. Nor are the addresses the browser fetches by itself, a file's raw contents in an image or a
   download, which carry no header: they answer the person as themselves, for what the previewed page already showed. A
@@ -380,6 +384,7 @@ comment someone deleted to fix it.
 | Someone who may not publish asks for a preview | `403`, or `404` in an organization they can't see; nothing reads as public |
 | A preview's answer is cached and shown to a member, or a member's to the preview | It can't be: every answer is `private, no-cache`, and a preview's varies by `Cobranch-Preview` |
 | A preview tries to write, or to read what only members read | `403` (`preview.read_only`): the API refuses any operation visitors don't reach, and the pin's role may only `SELECT` |
+| A preview reads a commit no live ref reaches, such as an archived branch's head | `404`, as for a visitor: the Git server serves a preview's reads as a visitor's |
 | A previewing tab opens a page outside its scope | It leaves the preview: the tab forgets the scope and reads as the person again |
 | A preview's work would join a member's transaction, or a visitor's | The store refuses it: a transaction runs one scope, and a preview's is no other's |
 | A preview names a scope that can't turn public | It reads as a visitor reads: the database admits a previewed organization only while it isn't being deleted and the installation allows public access, and a previewed repository only in a public organization |
