@@ -1,12 +1,11 @@
 # The Cobranch publication check
 
 > **Snapshot.** This design lives in its [publication check page](https://claude.ai/artifact/3j4gFyoshQhkDuNa5RwQBP),
-> linked with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-11-29, and synced
+> linked with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-11-30, and synced
 > again once Cobranch's shape settles.
 
-**Status**: Being built 2026-11-29 · Gates [public mirrors](remote-mirrors.md#publishing-through-a-mirror) · Searches
-[stored secrets](jobs.md#secrets) · Reused by [public
-access](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing)
+**Status**: Being built 2026-11-30 · Gates [public mirrors](remote-mirrors.md#publishing-through-a-mirror) · Searches
+[stored secrets](jobs.md#secrets) · Reused by [public access](public-access.md#making-something-public)
 
 Before something private is published, Cobranch scans everything that would become public for what looks like a secret:
 well-known credential patterns, and the exact values of the organization’s own stored secrets, which only Cobranch can
@@ -17,17 +16,18 @@ publication go ahead.
 
 How Cobranch checks what something private would publish before it is published: a repository's whole Git history and
 every row of it a visitor would read, its runs and their logs, its issues, chats and reviews, its deliveries and
-environments, through a mirror on a public remote today and, with the [public access
-plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing), when the repository itself turns public. The check
-is a product feature of its own, in a package of its own, which the mirrors service calls today and making a repository
-public will call unchanged.
+environments, or what an organization says of itself; through a mirror on a public remote, and, with the [public access
+plan](public-access.md#making-something-public), when the repository or the organization itself turns public. The check
+is a product feature of its own, in a package of its own, which the mirrors service calls and making something public
+calls unchanged.
 
 **Before something private is published, a check scans it, people decide each finding, and only a clean check lets it
 through**
 
 ![Before something private is published, a check scans it, people decide each finding, and only a clean check lets it through](publication-check/overview.svg)
 
-Clean means done, complete and with no open finding: a scan that found nothing is clean at once.
+Clean means done, complete and with no open finding: a scan that found nothing is clean at once. Making something public
+also needs it current: nothing it read changed since.
 
 - **What would become public is scanned whole.** Every file version every ref reaches, every commit message and every
   annotated tag: a secret deleted ten commits ago is still published by a push of the history. And every row a visitor
@@ -38,16 +38,18 @@ Clean means done, complete and with no open finding: a scan that found nothing i
   holds their key ([what it looks for](#what-it-looks-for)).
 - **A person decides every finding.** Fixed or dismissed, by someone who may publish the repository, and audited.
   Nothing is decided for them ([findings and decisions](#findings-and-decisions)).
-- **Only a clean check lets it through.** Done, complete, and with no open finding. A caller that waits for the check
-  waits for that ([who asks for one](#who-asks-for-one)).
+- **Only a clean check lets it through.** Done, complete, and with no open finding. A public mirror waits for that;
+  making something public waits, too, for a check that is current: one that read every source and read it as it is now
+  ([current, and the switch](#current-and-the-switch)).
 - **Out of scope:** scanning each push before it lands, and rules a person writes; each is an [open
-  question](#open-questions). Artifacts marked public and an organization's own check come with making a repository or
-  an organization public ([ENG-344](https://linear.app/arikkfir/issue/ENG-344)'s second pull request).
+  question](#open-questions). Artifacts marked public come with [ENG-344](https://linear.app/arikkfir/issue/ENG-344)'s
+  next pull request, once the public access plan marks them.
 
 ## What a check reads
 
 A check names its sources, and reads only those: every check of a repository names them all, the history at one snapshot
-of the repository taken when the scan starts, and the rows as the scan reaches them.
+of the repository taken when the scan starts, and the rows as the scan reaches them; a check of an organization's own
+content names `organization` alone.
 
 | Source | What it reads | Status |
 | --- | --- | --- |
@@ -58,7 +60,8 @@ of the repository taken when the scan starts, and the rows as the scan reaches t
 | `issues` | The issues attached to it, their titles, descriptions and activity (what their events kept, their titles before among it); the labels they bear; the messages of their chats | Built |
 | `reviews` | Its reviews' bodies, and the messages of its branches' chats, their threads included | Built |
 | `deliveries` | Its deliveries' triggers and reasons; its environments' branches, namespaces, revisions and objects, what a visitor's environment URL is made of | Built |
-| Artifacts marked public, an organization's name and description | What a public organization or repository shows of itself beside its repositories | Later, with public access |
+| `organization` | What an organization says of itself: its URL name (slug) and name, all a public organization shows of itself beside its repositories; the only source of an organization's own check | Built |
+| Artifacts marked public | What the public access plan marks public of an organization's or a repository's artifacts | Next, with public access |
 
 - **One snapshot.** The scan reads the refs and packs as they were when it was claimed, as a mirror's sync does: a push
   during the scan changes nothing it reads, and the report records every ref and its commit.
@@ -75,8 +78,9 @@ of the repository taken when the scan starts, and the rows as the scan reaches t
   the report says how many. A submodule pins another repository's commit and holds no file to read. A commit or an
   annotated tag over 16 MiB isn't skipped: no message is that large but one that hides something, so the check fails,
   naming it.
-- **A repository's check alone, for now.** `repo_id` is empty for a check of an organization's own content, which comes
-  with making an organization public.
+- **An organization's own check.** `repo_id` is empty for a check of an organization's own content: making an
+  organization public waits for one, and each of its repositories made public waits for a check of its own. An
+  organization has at most one unfinished check of its own, as a repository has.
 
 ## What it looks for
 
@@ -177,44 +181,83 @@ the scan changes nothing it reads.
 | --- | --- | --- |
 | A mirror on a public remote | The mirrors service calls `Begin` when a public mirror is added, or a mirror turns public, having checked that its caller may publish the repository, in the transaction that writes the mirror; maintenance starts one for a public mirror that a server from before the checks added ([public mirrors](remote-mirrors.md#publishing-through-a-mirror)) | The mirror's syncs, while the repository's newest check isn't clean |
 | A person | Start, in the API or the Console: to see where a repository stands before publishing it | Nothing |
-| Making a repository public | The public access plan calls the same service | The switch to public |
+| Making a repository or an organization public | Its Make public dialog shows the newest check of what it would publish, and starts one; the API refuses to publish unless that check clears it ([current, and the switch](#current-and-the-switch)) | The switch to public, until the newest check is clean and current |
 
-- **One unfinished check per repository.** Starting one while another is unfinished answers that one, so a person and a
-  mirror asking at once share a scan. Every check reads every source for that reason: a mirror's check is the
-  repository's check, so a public mirror waits for a finding in an issue too, which a person decides as they would
-  before making the repository public.
+- **One unfinished check per repository,** and per organization's own content. Starting one while another is unfinished
+  answers that one, so a person and a mirror asking at once share a scan. Every check reads every source for that
+  reason: a mirror's check is the repository's check, so a public mirror waits for a finding in an issue too, which a
+  person decides as they would before making the repository public.
 - **A check is of a moment.** It reads the history as it was; a push afterwards isn't in it. A caller that publishes as
   it lands, as a mirror does, waits for the check before its first push, and for any newer check someone starts: what is
   pushed after a clean one is published as it lands, as for a public repository.
 
+## Current, and the switch
+
+**A change to what a check read marks it stale as it commits, and only a clean and current check turns on Make public**
+
+![A change to what a check read marks it stale as it commits, and only a clean and current check turns on Make public](publication-check/current.svg)
+
+Reading whether a check is stale costs one row; content nobody checked has no row, so its writes cost nothing.
+
+Making something public publishes at once all it holds, so it waits for more than a clean check: one that is
+**current**, which the API calls `cleared`.
+
+| A check clears the switch when it is | Because |
+| --- | --- |
+| Clean | Done, not truncated, every finding fixed or dismissed |
+| Complete | It names every source of its scope: one that a server from before a source was added started, or a maintenance run from before checks read every source, read only part |
+| Timed | It records `scanned_at`; one from before checks recorded it can't say what it read as of when |
+| Not stale | Nothing it read changed after its scan began |
+
+- **Staleness is kept as changes commit.** A constraint trigger on each table a check reads, deferred to the end of the
+  transaction and fired only by the columns a check reads, records in `publication_changes` when the scope's content
+  last changed: one row per repository and per organization's own content, and only once something of it was checked, so
+  content nobody checks costs nothing. A check is stale when that time is after its `scanned_at`; reading it costs one
+  row.
+- **Followed live.** A row of `publication_changes` notifies its organization's followers, as a check's own rows do: a
+  report and a Make public dialog that show a check learn at once that it went stale, though nothing of the check itself
+  changed. Both follow the list of checks too, so a check started elsewhere shows at once.
+- **The Make public dialog says where it stands.** Its banner is the newest check of what it would publish, and its
+  action stays off until that check clears it: none yet (Start check), running, failed (Check again), findings to decide
+  or too many (Open report, the report on Settings · Publication), changed since (Check again), or clean.
+- **The API decides, not the dialog.** Making something public asks the check again in its own transaction and refuses
+  with `409` (`visibility.check_required`) while the newest check doesn't clear it
+  ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)'s switch calls it).
+- **A run's logs are kept before its steps.** A log lands in the object store, which no trigger sees; keeping the run's
+  steps after it marks the change, so a check that began before goes stale and one that begins after finds the log.
+
 ## Permissions and API
 
-Every operation takes `repo.manage`, the permission that publishing a repository takes: a report says where secrets sit
-in a history, so it is for those who may publish it alone. An organization the caller can't see answers `404`, as
-everywhere.
+Every operation on a repository's checks takes `repo.manage`, the permission that publishing a repository takes, and on
+an organization's own, `org.manage`: a report says where secrets sit, so it is for those who may publish it alone. An
+organization the caller can't see answers `404`, as everywhere.
 
 | Operation | Route | Answers |
 | --- | --- | --- |
 | Start | `POST /v1/orgs/{org}/repos/{repo}/publication-checks` | `202` with the check and its `Location`; the unfinished one if there is one |
-| List | `GET …/publication-checks` | A page of the repository's checks, newest first, with `Link: rel="next"` |
-| Read | `GET …/publication-checks/{id}` | The check and its findings, its `ETag` changed by the scan's end and each decision; `waitSeconds` waits for a change |
+| List | `GET …/publication-checks` | A page of the repository's checks, newest first, with `Link: rel="next"`; `waitSeconds` waits for a change |
+| Read | `GET …/publication-checks/{id}` | The check and its findings, with `stale` and `cleared`, its `ETag` changed by the scan's end, each decision and what it read changing; `waitSeconds` waits for a change |
 | Decide | `PATCH …/publication-checks/{id}/findings/{finding}` | `application/merge-patch+json`, `{"decision": "fixed"}`, `"dismissed"` or `null` to take it back; `If-Match` required |
 
-GraphQL has the same: `repository.publicationChecks`, a page newest first, and `repository.publicationCheck`, each check
-with its `findings`; `startPublicationCheck`; and `decidePublicationFinding`, whose `input.decision` is `FIXED`,
-`DISMISSED` or `null`, with `expectedVersion` to refuse a decision made meanwhile. No subscription: a page follows a
-check with REST's `waitSeconds`, as every Console page does.
+An organization's own checks are the same routes under `/v1/orgs/{org}/publication-checks`.
+
+GraphQL has the same: `repository.publicationChecks` and `organization.publicationChecks`, a page newest first, and
+`repository.publicationCheck` and `organization.publicationCheck`, each check with its `findings`, `stale` and
+`cleared`; `startPublicationCheck`; and `decidePublicationFinding`, whose `input.decision` is `FIXED`, `DISMISSED` or
+`null`, with `expectedVersion` to refuse a decision made meanwhile; both mutations take an organization's checks without
+`repositoryID`. No subscription: a page follows a check with REST's `waitSeconds`, as every Console page does.
 
 ## Data model
 
 | Table | What it holds |
 | --- | --- |
-| `publication_checks` | `id`, `org_id`, `repo_id`, `state` (`pending`, `scanning`, `done`, `failed`) and its `reason`, `sources`, the `refs` it scanned at, `scanned_at`, the counts of files read and skipped, commits, tags, of each kind of row read and of logs skipped, and secrets searched and too short to, `truncated`, `due_at`, `lease_until`, `attempts`, `created_by`, `created_at`, `started_at`, `finished_at`, `version`; at most one unfinished per repository; policy `organization`, trigger `audit()` on creation and deletion |
-| `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`, or a row's: `repository`, `annotation`, `run`, `log`, `issue`, `label`, `comment`, `review`, `delivery`, `environment`), `object_sha` for an object of the history or `object_id` for a row, never both, `object_number` (a run's, an issue's or a delivery's), `field`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
+| `publication_checks` | `id`, `org_id`, `repo_id`, `state` (`pending`, `scanning`, `done`, `failed`) and its `reason`, `sources`, the `refs` it scanned at, `scanned_at`, the counts of files read and skipped, commits, tags, of each kind of row read and of logs skipped, and secrets searched and too short to, `truncated`, `due_at`, `lease_until`, `attempts`, `created_by`, `created_at`, `started_at`, `finished_at`, `version`; `repo_id` empty for an organization's own check; at most one unfinished per repository, and per organization's own content; policy `organization`, trigger `audit()` on creation and deletion |
+| `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`, or a row's: `organization`, `repository`, `annotation`, `run`, `log`, `issue`, `label`, `comment`, `review`, `delivery`, `environment`), `object_sha` for an object of the history or `object_id` for a row, never both, `object_number` (a run's, an issue's or a delivery's), `field`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
+| `publication_changes` | `org_id`, `repo_id` (empty for the organization's own content), `changed_at`: when what a check of that scope reads last changed, kept by constraint triggers and notifying as it changes; one row per scope; policy `organization`; Cobranch's bookkeeping, not audited |
 
-Migrations `00088_publication_checks.sql` and `00097_publication_rows.sql`. A check goes with its repository, and its
-findings with the check. A deleted secret leaves its findings, without the link, and a deleted row its: `object_id` is
-no reference, so a finding outlives the comment someone deleted to fix it.
+Migrations `00088_publication_checks.sql`, `00097_publication_rows.sql` and `00098_publication_gate.sql`. A check goes
+with its repository, and its findings with the check. A deleted secret leaves its findings, without the link, and a
+deleted row its: `object_id` is no reference, so a finding outlives the comment someone deleted to fix it.
 
 ## Security and failure modes
 
@@ -236,6 +279,11 @@ no reference, so a finding outlives the comment someone deleted to fix it.
 | A secret sits in a log, an issue's old title or a deleted branch's chat | A log is read from the object store, an issue's activity holds its old titles, and a deleted branch's chat goes with the branch: each is read while a visitor could read it |
 | A comment changes while the scan reads | It may or may not be in the check: the check is of `scanned_at`, and a newer check reads the change |
 | A run's log is larger than 16 MiB | It is skipped and counted, as a large file is: the report says how many |
+| What a check read changes after its scan began | The check goes stale as the change commits: making something public waits for a newer check, and the dialog says so at once |
+| A change commits in the instant between its trigger and its commit, as a scan begins | The trigger times the change a moment before it is seen: a scan that began in between may miss it and stay current. The window is the trigger's own run at commit, far shorter than any scan's first read; a newer check reads the change |
+| A run's log lands while a scan reads | A run's logs are kept before its steps, and keeping its steps marks the change: a check that began before goes stale, and one that begins after finds the log |
+| A server from before the gate made a check, or maintenance one of the history alone | The check names fewer sources than its scope's: it isn't complete, so it doesn't clear making anything public, and the dialog asks for a newer one |
+| A public mirror's repository changes after a clean check | The mirror keeps syncing, publishing each push as it lands as a public repository would: it waits for a clean check, not a current one (D11) |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 
@@ -253,16 +301,20 @@ no reference, so a finding outlives the comment someone deleted to fix it.
 | D8 | Every check reads every source, a mirror's too | One unfinished check per repository, which a mirror and a person share; a mirror's check then also vouches for making the repository public | A mirror's check of the history alone: two checks of one repository, each clean of a different thing, and a person who reads one taking it for the other | Built, [ENG-344](https://linear.app/arikkfir/issue/ENG-344) |
 | D9 | A job's runs are one finding | A value in a job's definition is in every run of it: one decision, not one per run | One per run: a report of a hundred runs, each the same | Built |
 | D10 | A finding names its row by ID, number and field, never by a reference | A finding outlives the row someone deleted to fix it, and its trail says where it was | A foreign key: deleting the comment would delete the finding and its decision | Built |
+| D11 | Making something public waits for a current check; a public mirror for a clean one | Making something public publishes at once all it holds, so it needs a check of what is there now; a mirror publishes each push as it lands, as a public repository does, so what changes after its clean check is published as it would be anyway | A current check for mirrors too: every comment would pause every public mirror until a newer check | Built |
+| D12 | Staleness kept by deferred triggers, a row per scope | Reading it costs a row; a change is timed as it commits, so a transaction open across a scan's start still makes the check stale; deleted rows count too | Comparing each source's last change at read: most rows keep no time of change, a deletion leaves none, and each read would query every source | Built |
+| D13 | A check clears only if it names every source of its scope | A check that read part of what would be published can't vouch for the rest, whatever it found | Clearing any clean check: a check of the history alone, from before every source, would publish issues and logs nobody read | Built |
 
 ## Slices
 
-**Built in five pull requests: the check first, then the mirrors that wait for it, then every source**
+**Built in eight pull requests: the check, the mirrors that wait for it, every source, then the switch that waits for it
+too**
 
-![Built in five pull requests: the check first, then the mirrors that wait for it, then every source](publication-check/slices.svg)
+![Built in eight pull requests: the check, the mirrors that wait for it, every source, then the switch that waits for it too](publication-check/slices.svg)
 
-Pull requests 1 to 4 are slice 5 of remote mirrors, [ENG-331](https://linear.app/arikkfir/issue/ENG-331); the fifth is
-the first of [ENG-344](https://linear.app/arikkfir/issue/ENG-344)’s, for public access, which reuses the check
-unchanged.
+Pull requests 1 to 4 are slice 5 of remote mirrors, [ENG-331](https://linear.app/arikkfir/issue/ENG-331); 5 to 8 are
+[ENG-344](https://linear.app/arikkfir/issue/ENG-344)’s, for public access, which reuses the check and adds what making
+something public needs.
 
 | Pull request | Done when |
 | --- | --- |
@@ -271,6 +323,9 @@ unchanged.
 | 3 · The Console | The report and its decisions, and the mirror's wait, match their Figma screens, light and dark, and follow live |
 | 4 · Turned public on GitHub | A GitHub remote turned public pauses its mirror before the next push and is set back to private |
 | 5 · Every source ([ENG-344](https://linear.app/arikkfir/issue/ENG-344)) | A secret planted in a commit, a log and an issue, plain and in base64, is found in each; a value in a job's definition is one finding for all its runs; the report names the row and its field, never the value |
+| 6 · Current, and the gate | An organization's own content is checked; a change to what a check read makes it stale at once; the Make public dialog shows the newest check and enables its action only while that check is clean and current; Settings · Publication of an organization; each matches its Figma screen, light and dark |
+| 7 · Artifacts, and the switch | Artifacts marked public are read; the API refuses to make something public that its newest check doesn't clear |
+| 8 · Preview | A person who may publish sees the organization or the repository as a visitor would, before it is public |
 
 ## Open questions
 
