@@ -80,7 +80,8 @@ async function tabContent(ctx, b, tab) {
     return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, at, b, can), null, notPublic);
   }
   if (tab === "jobs") return branchJobs(path, at, b, nobody, fail, ctx.follow);
-  if (tab === "environment") return archivedDeliveries(ctx, b);
+  // A visitor who can't read the branch's code isn't linked to its commits, which the API answers 404 for.
+  if (tab === "environment") return archivedDeliveries(codeShown(org, b) ? ctx : { ...ctx, at: { ...at, commit: null } }, b);
   // A head whose commit can't be read any more leaves the overview to the banner, which names it.
   const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
   const head = commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : [];
@@ -92,6 +93,10 @@ async function tabContent(ctx, b, tab) {
 const codeNotPublic = () => h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("lock")),
   h("h2", { class: "empty-title" }, "Its changes aren’t public"),
   h("p", { class: "empty-description" }, "Visitors read the code a live branch reaches, and no live branch reaches this branch’s head any more.")));
+
+// codeShown is whether the viewer reads b's code: a member does, and a visitor only the code a live branch reaches,
+// as main does b's head once b merged or held nothing main lacked.
+const codeShown = (org, b) => !visiting(org) || b.merged || b.aheadCount === 0;
 
 // deleteCard is the danger card (Card Tone) whose Delete for good opens the dialog that deletes b for good, as the
 // organization's Danger zone does for the organization.
@@ -163,7 +168,7 @@ function archivedBanner({ org, path, at, can }, b) {
   const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
   const reached = b.merged || b.aheadCount === 0;
   const lost = reached ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
-  const kept = reached || !visiting(org) ? "its conversation, changes, jobs and deliveries" : "its conversation, jobs and deliveries";
+  const kept = codeShown(org, b) ? "its conversation, changes, jobs and deliveries" : "its conversation, jobs and deliveries";
   return banner(b.merged ? "info" : "warning", "Archived" + by + " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging"),
     "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here.",
     can("repo.push") ? restoreButton(path, at, b) : null);
