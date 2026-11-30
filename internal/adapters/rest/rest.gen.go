@@ -1200,6 +1200,7 @@ const (
 	PageViewPageOrganizationIssues         PageViewPage = "organization.issues"
 	PageViewPageOrganizationMembers        PageViewPage = "organization.members"
 	PageViewPageOrganizationNewRepository  PageViewPage = "organization.new-repository"
+	PageViewPageOrganizationPublication    PageViewPage = "organization.publication"
 	PageViewPageOrganizationRoles          PageViewPage = "organization.roles"
 	PageViewPageOrganizationSecrets        PageViewPage = "organization.secrets"
 	PageViewPageOrganizationSettings       PageViewPage = "organization.settings"
@@ -1257,6 +1258,8 @@ func (e PageViewPage) Valid() bool {
 	case PageViewPageOrganizationMembers:
 		return true
 	case PageViewPageOrganizationNewRepository:
+		return true
+	case PageViewPageOrganizationPublication:
 		return true
 	case PageViewPageOrganizationRoles:
 		return true
