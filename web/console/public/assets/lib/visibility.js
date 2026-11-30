@@ -10,10 +10,6 @@ import { icon } from "./icons.js";
 import { previewButton } from "./preview.js";
 import { publicationGate } from "./publication.js";
 
-// publicAccessAllowed is whether this installation allows public access, as its API says; an API that doesn't say
-// allows it, and refuses a switch it wouldn't take.
-export const publicAccessAllowed = () => api("GET", "/installation").then((i) => i.publicAccess !== "forbidden", () => true);
-
 // visibilityRow is a card of one row: who reads the organization or repository (title, over meta, which wraps), a Tag
 // beside it when there is one, and the action that changes it, when the viewer may take one.
 export const visibilityRow = ({ glyph, title, meta, tag, action }) => h("section", { class: "card" },
