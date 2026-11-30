@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
@@ -57,7 +58,41 @@ func (s *CodeStore) Branches(ctx context.Context, repoID uuid.UUID) ([]code.Bran
 			out[i].Commit = &c
 		}
 	}
+	if err := s.withReviews(ctx, s.db.Of(Repositories, repoID), out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// withReviews sets the AI reviewer's latest task for its head on each of branches but the default, for a member: a
+// visitor reads no agent's work, which their role may not read at all, so their branches show none.
+func (s *CodeStore) withReviews(ctx context.Context, scope Scope, branches []code.Branch) error {
+	if auth.Visiting(ctx) {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(branches))
+	for _, b := range branches {
+		if b.Name != git.DefaultBranch {
+			ids = append(ids, b.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := scope.ReviewTasksAt(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("reading the review tasks of the branches' heads: %w", err)
+	}
+	tasks := make(map[uuid.UUID]*code.AIReview, len(rows))
+	for _, r := range rows {
+		if r.BranchID != nil {
+			tasks[*r.BranchID] = &code.AIReview{TaskNumber: r.Number, State: code.ReviewTaskState(r.State), Reason: r.Reason}
+		}
+	}
+	for i := range branches {
+		branches[i].AIReview = tasks[branches[i].ID]
+	}
+	return nil
 }
 
 // OpenBranches lists, latest moved first, at most limit of the live branches of the repositories of repoIDs that stand
@@ -88,6 +123,16 @@ func (s *CodeStore) OpenBranches(ctx context.Context, repoIDs []uuid.UUID, limit
 			}
 		}
 	}
+	branches := make([]code.Branch, len(out))
+	for i := range out {
+		branches[i] = out[i].Branch
+	}
+	if err := s.withReviews(ctx, s.db.OfAny(Repositories, repoIDs), branches); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].AIReview = branches[i].AIReview
+	}
 	return out, nil
 }
 
@@ -96,8 +141,7 @@ func liveRow(r queries.OpenBranchesInRow) queries.LiveBranchesRow {
 	return queries.LiveBranchesRow{ID: r.ID, Name: r.Name, Head: r.Head, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Base: r.Base, Ahead: r.Ahead,
 		Behind: r.Behind, Merges: r.Merges, Status: r.Status, Checks: r.Checks, RequiredAnnotations: r.RequiredAnnotations,
 		LinearHistory: r.LinearHistory, RequiredApprovals: r.RequiredApprovals, RequiredAi: r.RequiredAi, MergedHead: r.MergedHead, MergedBase: r.MergedBase,
-		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs,
-		ReviewTaskNumber: r.ReviewTaskNumber, ReviewState: r.ReviewState, ReviewReason: r.ReviewReason}
+		MergedBy: r.MergedBy, MergedByName: r.MergedByName, MergedAt: r.MergedAt, SettingsError: r.SettingsError, ManualJobs: r.ManualJobs}
 }
 
 // Branch finds one of the repository's live branches, with its head commit, its status and what a merge into it
@@ -118,7 +162,11 @@ func (s *CodeStore) Branch(ctx context.Context, repoID uuid.UUID, name string) (
 	if c, ok := commits[r.Head]; ok {
 		b.Commit = &c
 	}
-	return b, nil
+	branches := []code.Branch{b}
+	if err := s.withReviews(ctx, s.db.Of(Repositories, repoID), branches); err != nil {
+		return code.Branch{}, err
+	}
+	return branches[0], nil
 }
 
 // ArchivedBranchNamed finds the repository's branch of name archived last, with its head commit (code.Store).
@@ -320,9 +368,6 @@ func branchFrom(r queries.LiveBranchesRow) (code.Branch, error) {
 	}
 	if r.Name == git.DefaultBranch {
 		return b, nil
-	}
-	if r.ReviewTaskNumber > 0 {
-		b.AIReview = &code.AIReview{TaskNumber: r.ReviewTaskNumber, State: code.ReviewTaskState(r.ReviewState), Reason: r.ReviewReason}
 	}
 	b.Base, b.Status = git.DefaultBranch, code.StatusProcessing
 	if r.Status != nil {

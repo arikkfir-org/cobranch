@@ -1,20 +1,16 @@
 -- LiveBranches lists a repository's live branches, by name: what people browse of its code, as pushes recorded it,
 -- each with its status as a request to merge into its base, the last merge recorded of it, what a merge into it needs,
--- when /cobranch.yaml names it, the jobs its head's file lets members start by hand, and the AI reviewer's latest task
--- for its head.
+-- when /cobranch.yaml names it, and the jobs its head's file lets members start by hand. The AI reviewer's latest task
+-- for its head is ReviewTasksAt's, which a visitor doesn't read.
 -- name: LiveBranches :many
 SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behind, b.merges, b.status, b.checks,
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
-     WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
-    coalesce(rt.reason, '')::text AS review_reason
+     WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
-    WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
 WHERE b.repo_id = $1 AND b.archived_at IS NULL
 ORDER BY b.name;
 
@@ -23,14 +19,10 @@ SELECT b.id, b.name, b.head, b.created_at, b.updated_at, b.base, b.ahead, b.behi
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
-     WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
-    coalesce(rt.reason, '')::text AS review_reason
+     WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
-    WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
 WHERE b.repo_id = $1 AND b.name = $2 AND b.archived_at IS NULL;
 
 -- OpenBranchesIn lists, latest moved first, at most lim of the live branches of the repositories of ids that stand
@@ -41,15 +33,11 @@ SELECT b.repo_id, rp.slug AS repo_slug, b.id, b.name, b.head, b.created_at, b.up
     r.annotations AS required_annotations, r.linear_history, r.approvals AS required_approvals, r.requires_ai_review AS required_ai, b.merged_head, b.merged_base, b.merged_by, m.display_name AS merged_by_name, b.merged_at,
     coalesce(f.error, '')::text AS settings_error,
     (SELECT coalesce(array_agg(j ->> 'name' ORDER BY j ->> 'name'), '{}') FROM jsonb_array_elements(coalesce(f.settings -> 'jobs', '[]'::jsonb)) j
-     WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs,
-    coalesce(rt.number, 0)::bigint AS review_task_number, coalesce(rt.state, '')::text AS review_state,
-    coalesce(rt.reason, '')::text AS review_reason
+     WHERE (j -> 'on' -> 'manual') IS NOT NULL)::text[] AS manual_jobs
 FROM branches b JOIN repositories rp ON rp.id = b.repo_id
 LEFT JOIN merge_requirements r ON r.repo_id = b.repo_id AND r.branch = b.name
 LEFT JOIN principals m ON m.id = b.merged_by
 LEFT JOIN settings_files f ON f.repo_id = b.repo_id AND f.blob = b.settings_blob
-LEFT JOIN LATERAL (SELECT t.number, t.state, t.reason FROM agent_tasks t
-    WHERE t.branch_id = b.id AND t.sha = b.head AND t.kind = 'review' ORDER BY t.number DESC LIMIT 1) rt ON true
 WHERE b.repo_id = ANY (@repo_ids::uuid[]) AND b.archived_at IS NULL AND b.name <> 'main'
   AND (b.status IS NULL OR b.status IN ('blocked', 'ready', 'processing'))
 ORDER BY b.updated_at DESC, b.id
