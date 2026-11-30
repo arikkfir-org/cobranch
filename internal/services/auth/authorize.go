@@ -37,6 +37,14 @@ type Grants interface {
 	// Repositories lists the IDs of the organization's repositories where the principal holds permission, through a
 	// grant on the repository or a role at the organization.
 	Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error)
+	// Public lists the permissions Anonymous's grants give at an organization or a repository, which every principal
+	// holds there besides its own: none while the installation forbids public access, and at a repository only those
+	// of the grants on it while its organization is public too, since a grant at an organization never reaches its
+	// repositories for Anonymous.
+	Public(ctx context.Context, scope Scope, scopeID uuid.UUID) ([]string, error)
+	// PublicRepositories lists the IDs of the organization's repositories where Anonymous's grants give permission, as
+	// Public answers at each.
+	PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error)
 }
 
 // Authorizer is the service layer's one authorizer: every check of a permission goes through it, and nothing is
@@ -51,11 +59,31 @@ func NewAuthorizer(grants Grants) *Authorizer {
 	return &Authorizer{grants: grants}
 }
 
-// Holds lists the permissions principalID holds at the scope, sorted: under a personal token of theirs, only those the
-// token lists too; under a run's or a delivery's token of theirs, also what the run or the delivery may do there;
-// under a task token of theirs, only those the task's assigner holds there too, and none that a task at a commit
-// withholds.
+// Holds lists the permissions principalID holds at the scope, sorted: those its own grants give it, and those
+// Anonymous's give everyone there (public). Of its own, under a personal token of theirs, only those the token lists
+// too; under a run's or a delivery's token of theirs, also what the run or the delivery may do there; under a task
+// token of theirs, only those the task's assigner holds there too, and none that a task at a commit withholds. What
+// is public it holds whatever its credential.
 func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
+	permissions, err := a.own(ctx, principalID, scope, scopeID)
+	if err != nil {
+		return nil, err
+	}
+	publicPermissions, err := a.public(ctx, scope, scopeID)
+	if err != nil {
+		return nil, err
+	}
+	permissions = append(permissions, publicPermissions...)
+	slices.Sort(permissions)
+	return slices.Compact(permissions), nil
+}
+
+// own lists what principalID's own grants give it at the scope, as its credential lets it use them: nothing for
+// Anonymous, whose grants count for everyone, and only through public.
+func (a *Authorizer) own(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
+	if principalID == AnonymousID {
+		return nil, nil
+	}
 	permissions, err := a.grants.Permissions(ctx, principalID, scope, scopeID)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s's permissions: %w", principalID, err)
@@ -69,8 +97,21 @@ func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Sco
 	if atCommit(ctx, principalID) {
 		permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return slices.Contains(commitWithholds, p) })
 	}
-	slices.Sort(permissions)
-	return slices.Compact(permissions), nil
+	return permissions, nil
+}
+
+// public lists what Anonymous's grants give everyone at the scope, clamped: of whatever Anonymous holds, only the
+// VisitorPermissions count, so no grant to it, however it was made, lets anyone change anything. Anonymous holds
+// grants at organizations and on repositories alone.
+func (a *Authorizer) public(ctx context.Context, scope Scope, scopeID uuid.UUID) ([]string, error) {
+	if scope != ScopeOrganization && scope != ScopeRepository {
+		return nil, nil
+	}
+	permissions, err := a.grants.Public(ctx, scope, scopeID)
+	if err != nil {
+		return nil, fmt.Errorf("reading what is public at the %s: %w", scope, err)
+	}
+	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(VisitorPermissions, p) }), nil
 }
 
 // runToken is the run's or the delivery's token the request comes with, when it acts as principalID.
@@ -82,8 +123,8 @@ func runToken(ctx context.Context, principalID uuid.UUID) (Credential, bool) {
 	return v.Credential, true
 }
 
-// widened is held and what a run's or a delivery's token of principalID's lets it do at the scope besides: read the
-// organization, and do what its job declared, or read, on the repository. A job or a target holds no role but Secret
+// widened is held and what a run's or a delivery's token of principalID's lets it do at the scope besides: see and read
+// the organization, and do what its job declared, or read, on the repository. A job or a target holds no role but Secret
 // reader; the rest it may do only while a run of it runs, or a delivery to it renders, there.
 func widened(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID, permissions []string) []string {
 	run, ok := runToken(ctx, principalID)
@@ -91,7 +132,7 @@ func widened(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uu
 	case !ok:
 		return permissions
 	case scope == ScopeOrganization && scopeID == run.OrgID:
-		return append(slices.Clone(permissions), "org.read")
+		return append(slices.Clone(permissions), "org.read", "org.view")
 	case scope == ScopeRepository && scopeID == run.RepoID:
 		return append(slices.Clone(permissions), run.Permissions...)
 	}
@@ -99,13 +140,18 @@ func widened(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uu
 }
 
 // narrowed is what of held principalID may use under the request's credential: all of it, unless the request comes
-// with a personal token of principalID's, which uses only the permissions it lists.
+// with a personal token of principalID's, which uses only the permissions it lists, and org.view with org.read, since
+// whoever reads an organization sees it: a token made before org.view lists org.read alone.
 func narrowed(ctx context.Context, principalID uuid.UUID, permissions []string) []string {
 	v, ok := Viewer(ctx)
 	if !ok || v.Credential.Kind != CredentialPersonalToken || v.User.ID != principalID {
 		return permissions
 	}
-	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(v.Credential.Permissions, p) })
+	listed := v.Credential.Permissions
+	if slices.Contains(listed, "org.read") {
+		listed = append(slices.Clone(listed), "org.view")
+	}
+	return slices.DeleteFunc(slices.Clone(permissions), func(p string) bool { return !slices.Contains(listed, p) })
 }
 
 // assignedBy reports whether the request comes with a task token of principalID's whose assigner caps what
@@ -145,7 +191,7 @@ func (a *Authorizer) capped(ctx context.Context, task TaskGrant, permissions []s
 	if run := task.Run; run.RepoID != uuid.Nil {
 		switch {
 		case scope == ScopeOrganization && scopeID == task.OrgID:
-			assignerPermissions = append(assignerPermissions, "org.read")
+			assignerPermissions = append(assignerPermissions, "org.read", "org.view")
 		case scope == ScopeRepository && scopeID == run.RepoID:
 			assignerPermissions = append(assignerPermissions, run.Permissions...)
 		}
@@ -170,13 +216,37 @@ func (a *Authorizer) Can(ctx context.Context, principalID uuid.UUID, permission 
 	return nil
 }
 
-// Repositories lists the IDs of the organization's repositories where principalID holds permission: every one of
-// them when one of its roles at the organization holds it, and otherwise those its grants on them give it; none under
-// a personal token of theirs that doesn't list it, its run's or its delivery's repository under a token of one that
-// may, and under a task token of theirs only those where the task's assigner holds it too, and none that a task at a
-// commit withholds.
+// Repositories lists the IDs of the organization's repositories where principalID holds permission, as Holds would
+// answer at each: those where Anonymous's grants give it to everyone, and those principalID's own give it. Of its own,
+// every one of them when one of its roles at the organization holds it, and otherwise those its grants on them give
+// it; none under a personal token of theirs that doesn't list it, its run's or its delivery's repository under a token
+// of one that may, and under a task token of theirs only those where the task's assigner holds it too, and none that
+// a task at a commit withholds.
 func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	if len(narrowed(ctx, principalID, []string{permission})) == 0 || (atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) {
+	ids, err := a.ownRepositories(ctx, principalID, orgID, permission)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(VisitorPermissions, permission) {
+		return ids, nil
+	}
+	publicIDs, err := a.grants.PublicRepositories(ctx, orgID, permission)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public repositories where everyone holds %s: %w", permission, err)
+	}
+	for _, id := range publicIDs {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+// ownRepositories lists the IDs of the organization's repositories where principalID's own grants give it permission,
+// as its credential lets it use them: none for Anonymous, whose grants count for everyone.
+func (a *Authorizer) ownRepositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	if principalID == AnonymousID || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
+		(atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) {
 		return nil, nil
 	}
 	ids, err := a.grants.Repositories(ctx, principalID, orgID, permission)
@@ -213,11 +283,12 @@ func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.U
 }
 
 // Among lists those of the objects list answers where principalID holds permission, as Holds would answer for each:
-// list gives the IDs where a principal's grants give it. None under a personal token of theirs that doesn't list it,
+// list gives the IDs where a principal's grants give it. None for Anonymous, whose grants give no object of that kind
+// to everyone yet, and none under a personal token of theirs that doesn't list it,
 // and under a task token of theirs only those where the task's assigner holds it too. A run's or a delivery's token
 // widens nothing here. The services list objects that are scopes of their own, such as artifacts, with it.
 func (a *Authorizer) Among(ctx context.Context, principalID uuid.UUID, permission string, list func(ctx context.Context, principalID uuid.UUID) ([]uuid.UUID, error)) ([]uuid.UUID, error) {
-	if len(narrowed(ctx, principalID, []string{permission})) == 0 {
+	if principalID == AnonymousID || len(narrowed(ctx, principalID, []string{permission})) == 0 {
 		return nil, nil
 	}
 	ids, err := list(ctx, principalID)

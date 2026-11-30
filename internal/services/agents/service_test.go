@@ -23,7 +23,7 @@ var now = time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
 const goneHead = "9f2c4e6a8b0d1f3e5a7c9b1d3f5e7a9c0b2d4f6e"
 
 // steward manages principals and holds nothing else, so it deletes only agents that hold no more than it does.
-var steward = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f02"), Name: "Steward", Permissions: []string{"org.read", "org.principals.manage"}}
+var steward = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f02"), Name: "Steward", Permissions: []string{"org.view", "org.read", "org.principals.manage"}}
 
 // fixture is organization acme with repositories website, which Mel develops, and vault, which only owners read; its
 // feature branch has a thread, and its gone branch was archived. Olive owns acme, Mel and Max are members, Gus a guest,

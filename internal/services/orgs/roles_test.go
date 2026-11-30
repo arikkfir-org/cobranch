@@ -13,7 +13,7 @@ import (
 )
 
 // granter is a custom role of Acme that manages grants but holds few permissions, so the grant rules bite.
-var granter = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f02"), Name: "Granter", Permissions: []string{"org.read", "org.grants.manage"}}
+var granter = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f02"), Name: "Granter", Permissions: []string{"org.view", "org.read", "org.grants.manage"}}
 
 // withGranter adds Granter to Acme's roles and makes Gwen hold it, beside Guest.
 func (f *fixture) withGranter() {
@@ -35,7 +35,7 @@ func TestRoleLifecycle(t *testing.T) {
 	f := newFixture(t)
 	{
 		role, err := f.service.CreateRole(ctx, f.olivia, f.acme.ID, releaseManager)
-		if err != nil || role.Name != "Release manager" || role.OrgID != f.acme.ID || !slices.Equal(role.Permissions, []string{"org.read", "repo.bypass", "repo.merge"}) {
+		if err != nil || role.Name != "Release manager" || role.OrgID != f.acme.ID || !slices.Equal(role.Permissions, []string{"org.read", "org.view", "repo.bypass", "repo.merge"}) {
 			t.Fatalf("CreateRole() = %+v, %v", role, err)
 		}
 		roles, err := f.service.Roles(ctx, f.max, f.acme.ID)

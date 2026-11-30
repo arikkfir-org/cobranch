@@ -42,6 +42,14 @@ type Organization struct {
 	CreatedAt time.Time
 	// Version counts its changes: its ETag, which a deletion names.
 	Version int64
+	// SettingsWithheld says the viewer holds org.view there but not org.read, so Get left out the settings that only
+	// org.read shows: MembershipRoleID, AcceptsJoinRequests, Providers and IssueKey.
+	SettingsWithheld bool
+}
+
+// withoutSettings is o as a viewer with org.view alone sees it: its name and slug, without its settings.
+func (o Organization) withoutSettings() Organization {
+	return Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: o.Version, SettingsWithheld: true}
 }
 
 // Settings is what a manager changes about an organization.
@@ -78,9 +86,15 @@ type RoleInput struct {
 }
 
 // RolePermissions lists the permissions a role granted at an organization may hold: the catalog's organization and
-// repository permissions, as the built-in Owner holds both.
+// repository permissions, as the built-in Owner holds both, each once.
 func RolePermissions() []string {
-	return slices.Concat(auth.OrganizationPermissions, auth.RepositoryPermissions)
+	permissions := slices.Clone(auth.OrganizationPermissions)
+	for _, p := range auth.RepositoryPermissions {
+		if !slices.Contains(permissions, p) {
+			permissions = append(permissions, p)
+		}
+	}
+	return permissions
 }
 
 // PermissionLabel is a permission as people read it: the area of Cobranch it is about and what it lets its holder do.
@@ -93,6 +107,7 @@ type PermissionLabel struct {
 // RolePermissionLabels labels every permission of RolePermissions, by area in the order the Console's role editor lists
 // them, so a person ticks what a role may do rather than reading permission names. A test holds it to RolePermissions.
 var RolePermissionLabels = []PermissionLabel{
+	{ID: "org.view", Group: "Organization", Label: "See the organization"},
 	{ID: "org.read", Group: "Organization", Label: "Read the organization"},
 	{ID: "org.manage", Group: "Organization", Label: "Manage settings"},
 	{ID: "org.members.manage", Group: "Organization", Label: "Manage members"},
@@ -128,7 +143,8 @@ var RolePermissionLabels = []PermissionLabel{
 }
 
 // ValidateRole checks a custom role's definition and returns it normalized: the name and description trimmed, the
-// permissions sorted and deduplicated.
+// permissions sorted and deduplicated, and org.view among them when org.read is, since whoever reads the organization
+// sees it.
 func ValidateRole(in RoleInput) (RoleInput, error) {
 	in.Name, in.Description = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description)
 	switch {
@@ -144,6 +160,9 @@ func ValidateRole(in RoleInput) (RoleInput, error) {
 		if !slices.Contains(rolePermissions, p) {
 			return in, &ValidationError{Field: "permissions", Code: "role.permissions_invalid", Message: p + " is not a permission a role holds at an organization"}
 		}
+	}
+	if slices.Contains(in.Permissions, PermRead) {
+		in.Permissions = append(slices.Clone(in.Permissions), PermView)
 	}
 	in.Permissions = slices.Compact(slices.Sorted(slices.Values(in.Permissions)))
 	return in, nil

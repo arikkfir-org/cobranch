@@ -11,10 +11,13 @@ import (
 	"cobranch.dev/internal/services/auth"
 )
 
-// grants is an auth.Grants that answers the same permissions, and the same repositories, for every principal and scope.
+// grants is an auth.Grants that answers the same permissions, and the same repositories, for every principal and scope,
+// and the same public ones at every organization and repository.
 type grants struct {
-	held  []string
-	repos []uuid.UUID
+	held        []string
+	repos       []uuid.UUID
+	public      []string
+	publicRepos []uuid.UUID
 }
 
 func (g grants) Permissions(context.Context, uuid.UUID, auth.Scope, uuid.UUID) ([]string, error) {
@@ -26,6 +29,17 @@ func (g grants) Repositories(_ context.Context, _, _ uuid.UUID, permission strin
 		return nil, nil
 	}
 	return g.repos, nil
+}
+
+func (g grants) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) {
+	return slices.Clone(g.public), nil
+}
+
+func (g grants) PublicRepositories(_ context.Context, _ uuid.UUID, permission string) ([]uuid.UUID, error) {
+	if !slices.Contains(g.public, permission) {
+		return nil, nil
+	}
+	return g.publicRepos, nil
 }
 
 func TestAuthorizerUnderAToken(t *testing.T) {
@@ -108,6 +122,12 @@ func (g scoped) Repositories(_ context.Context, _, _ uuid.UUID, permission strin
 	return nil, nil
 }
 
+func (scoped) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) { return nil, nil }
+
+func (scoped) PublicRepositories(context.Context, uuid.UUID, string) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
 func TestAuthorizerUnderARunToken(t *testing.T) {
 	job, other, org, repo, elsewhere := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	g := scoped{repo: repo, held: []string{"secrets.read"}}
@@ -125,7 +145,7 @@ func TestAuthorizerUnderARunToken(t *testing.T) {
 		{name: "its run's repository: its grants and what its job declared", viewer: &run, principal: job, scope: auth.ScopeRepository,
 			scopeID: repo, want: []string{"annotations.write", "repo.read", "secrets.read"}},
 		{name: "its run's organization: reading it", viewer: &run, principal: job, scope: auth.ScopeOrganization, scopeID: org,
-			want: []string{"org.read"}},
+			want: []string{"org.read", "org.view"}},
 		{name: "another repository: nothing", viewer: &run, principal: job, scope: auth.ScopeRepository, scopeID: elsewhere},
 		{name: "another organization: nothing", viewer: &run, principal: job, scope: auth.ScopeOrganization, scopeID: uuid.New()},
 		{name: "the job without its run's token: its grants alone", principal: job, scope: auth.ScopeRepository, scopeID: repo,
@@ -183,6 +203,12 @@ func (g byPrincipal) Permissions(ctx context.Context, principalID uuid.UUID, sco
 
 func (g byPrincipal) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	return g[principalID].Repositories(ctx, principalID, orgID, permission)
+}
+
+func (byPrincipal) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) { return nil, nil }
+
+func (byPrincipal) PublicRepositories(context.Context, uuid.UUID, string) ([]uuid.UUID, error) {
+	return nil, nil
 }
 
 func TestAuthorizerUnderATaskToken(t *testing.T) {
@@ -344,7 +370,7 @@ func TestAuthorizerUnderADeliveryToken(t *testing.T) {
 	}{
 		{name: "its repository: reading it", viewer: &token, scope: auth.ScopeRepository, scopeID: repo,
 			want: []string{"repo.read", "secrets.read"}, uploads: delivery, wantUpload: true},
-		{name: "its organization: reading it", viewer: &token, scope: auth.ScopeOrganization, scopeID: org, want: []string{"org.read"},
+		{name: "its organization: reading it", viewer: &token, scope: auth.ScopeOrganization, scopeID: org, want: []string{"org.read", "org.view"},
 			uploads: delivery, wantUpload: true},
 		{name: "another repository: nothing, and not another delivery's render", viewer: &token, scope: auth.ScopeRepository,
 			scopeID: uuid.New(), uploads: uuid.New()},
@@ -412,5 +438,68 @@ func TestAmong(t *testing.T) {
 				t.Errorf("Among() = %v, %v, want %v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+// TestAuthorizerAddsWhatIsPublic holds the authorizer to the public access design: everyone holds what Anonymous's
+// grants give, clamped to reading, whatever their credential, and Anonymous holds nothing else.
+func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
+	user, repo, private := uuid.New(), uuid.New(), uuid.New()
+	g := grants{held: []string{"org.read", "repo.push", "repo.read"}, repos: []uuid.UUID{private},
+		public: []string{"issues.read", "repo.manage", "repo.push", "repo.read", "secrets.read"}, publicRepos: []uuid.UUID{repo}}
+	session := &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}}, Session: auth.Session{ID: uuid.New()}}
+	token := &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
+		Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialPersonalToken, Permissions: []string{"annotations.write"}}}
+	task := &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindAgent}},
+		Credential: auth.Credential{Kind: auth.CredentialTaskToken, PrincipalID: user, Task: auth.TaskGrant{ID: uuid.New(), AssignerID: uuid.Nil}}}
+	tests := []struct {
+		name          string
+		viewer        *auth.Authentication
+		principal     uuid.UUID
+		scope         auth.Scope
+		wantHeld      []string
+		wantRepos     []uuid.UUID
+		wantPushRepos []uuid.UUID
+	}{
+		{name: "a member holds their own and what is public", viewer: session, principal: user, scope: auth.ScopeRepository,
+			wantHeld: []string{"issues.read", "org.read", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
+		{name: "anonymous holds what is public, read-only, and none of its own", principal: auth.AnonymousID, scope: auth.ScopeRepository,
+			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
+		{name: "a token that lists no read permission still reads what is public", viewer: token, principal: user, scope: auth.ScopeRepository,
+			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
+		{name: "a task whose assigner is gone still reads what is public", viewer: task, principal: user, scope: auth.ScopeRepository,
+			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
+		{name: "nothing is public at a secret", viewer: session, principal: auth.AnonymousID, scope: auth.ScopeSecret, wantRepos: []uuid.UUID{repo}},
+		{name: "nothing is public at the installation", viewer: session, principal: user, scope: auth.ScopeInstallation,
+			wantHeld: []string{"org.read", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			if tt.viewer != nil {
+				ctx = auth.WithViewer(ctx, *tt.viewer)
+			}
+			a := auth.NewAuthorizer(g)
+			held, err := a.Holds(ctx, tt.principal, tt.scope, repo)
+			if err != nil || !slices.Equal(held, tt.wantHeld) {
+				t.Errorf("Holds() = %v, %v, want %v", held, err, tt.wantHeld)
+			}
+			if got, err := a.Repositories(ctx, tt.principal, uuid.New(), "repo.read"); err != nil || !slices.Equal(got, tt.wantRepos) {
+				t.Errorf("Repositories(repo.read) = %v, %v, want %v", got, err, tt.wantRepos)
+			}
+			if got, err := a.Repositories(ctx, tt.principal, uuid.New(), "repo.push"); err != nil || !slices.Equal(got, tt.wantPushRepos) {
+				t.Errorf("Repositories(repo.push) = %v, %v, want %v", got, err, tt.wantPushRepos)
+			}
+		})
+	}
+}
+
+// TestAuthorizerListsNothingAmongForAnonymous holds Among to Anonymous's grants giving no artifact to everyone yet, even
+// where list would answer some for it.
+func TestAuthorizerListsNothingAmongForAnonymous(t *testing.T) {
+	list := func(context.Context, uuid.UUID) ([]uuid.UUID, error) { return []uuid.UUID{uuid.New()}, nil }
+	got, err := auth.NewAuthorizer(grants{}).Among(context.Background(), auth.AnonymousID, "artifacts.read", list)
+	if err != nil || len(got) != 0 {
+		t.Errorf("Among() = %v, %v, want none", got, err)
 	}
 }

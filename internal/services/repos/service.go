@@ -67,6 +67,10 @@ const (
 	PermBypass = "repo.bypass"
 )
 
+// permIssuesRead reads issues, which a role at the organization gives on all of the organization's issues: by itself,
+// it puts nobody on a repository's Access tab.
+const permIssuesRead = "issues.read"
+
 // Limits says which limits apply to an organization: limits.Service.
 type Limits interface {
 	Organization(ctx context.Context, orgID uuid.UUID) (limits.Limits, error)
@@ -103,14 +107,14 @@ func (s *Service) WithLimits(l Limits) *Service {
 // Viewer is who an operation runs for: a signed-in user, or an API key.
 type Viewer = auth.User
 
-// orgHolds returns what v holds at the organization, or ErrNotFound without org.read, so nobody learns that an
-// organization they can't see exists.
-func (s *Service) orgHolds(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
+// orgHolds returns what v holds at the organization, or ErrNotFound without permission there, org.view or org.read,
+// so nobody learns that an organization they can't see exists.
+func (s *Service) orgHolds(ctx context.Context, v Viewer, orgID uuid.UUID, permission string) ([]string, error) {
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	if !slices.Contains(permissions, orgs.PermRead) {
+	if !slices.Contains(permissions, permission) {
 		return nil, ErrNotFound
 	}
 	return permissions, nil
@@ -148,7 +152,7 @@ func (s *Service) require(ctx context.Context, v Viewer, repoID uuid.UUID, permi
 // Create makes an empty repository in the organization, its creator v its Maintainer; it takes repos.create there, and
 // is refused with a *limits.ExceededError once the organization holds as many repositories as it may.
 func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Input) (Repository, error) {
-	permissions, err := s.orgHolds(ctx, v, orgID)
+	permissions, err := s.orgHolds(ctx, v, orgID, orgs.PermRead)
 	if err != nil {
 		return Repository{}, err
 	}
@@ -184,9 +188,9 @@ func (s *Service) Create(ctx context.Context, v Viewer, orgID uuid.UUID, in Inpu
 	return repository, nil
 }
 
-// List lists the organization's repositories v reads, by slug, each with its summary; it takes org.read.
+// List lists the organization's repositories v reads, by slug, each with its summary; it takes org.view.
 func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID) ([]ListEntry, error) {
-	if _, err := s.orgHolds(ctx, v, orgID); err != nil {
+	if _, err := s.orgHolds(ctx, v, orgID, orgs.PermView); err != nil {
 		return nil, err
 	}
 	ids, err := s.authz.Repositories(ctx, v.ID, orgID, PermRead)
@@ -219,7 +223,7 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID) ([]ListEn
 // data of each of its repositories v reads; it takes org.read. The totals count every repository, those v doesn't read
 // too, since the limits weigh them all; only the repositories v reads are named.
 func (s *Service) Usage(ctx context.Context, v Viewer, orgID uuid.UUID) (Usage, error) {
-	if _, err := s.orgHolds(ctx, v, orgID); err != nil {
+	if _, err := s.orgHolds(ctx, v, orgID, orgs.PermRead); err != nil {
 		return Usage{}, err
 	}
 	ids, err := s.authz.Repositories(ctx, v.ID, orgID, PermRead)
@@ -246,7 +250,7 @@ func (s *Service) Usage(ctx context.Context, v Viewer, orgID uuid.UUID) (Usage, 
 // Get finds the organization's repository slug names, by its current slug or an old one, with what v holds there,
 // for a viewer with repo.read on it; anyone else gets ErrNotFound.
 func (s *Service) Get(ctx context.Context, v Viewer, orgID uuid.UUID, slug string) (Repository, []string, error) {
-	if _, err := s.orgHolds(ctx, v, orgID); err != nil {
+	if _, err := s.orgHolds(ctx, v, orgID, orgs.PermView); err != nil {
 		return Repository{}, nil, err
 	}
 	repo, err := s.store.BySlug(ctx, orgID, slug)
@@ -300,7 +304,8 @@ func (s *Service) Update(ctx context.Context, v Viewer, repoID uuid.UUID, in Inp
 
 // Access lists who holds roles on the repository, with each role, how it reaches the repository and since when;
 // it takes repo.read. A grant on the repository counts whatever its role gives there, and a role at the organization
-// only when it gives a repository permission: the organization's members page shows the rest.
+// only when it gives a repository permission besides issues.read, which at the organization reads the organization's
+// issues wherever they are attached: the organization's members page shows the rest.
 func (s *Service) Access(ctx context.Context, v Viewer, repoID uuid.UUID) ([]Access, error) {
 	if _, _, err := s.require(ctx, v, repoID, PermRead); err != nil {
 		return nil, err
@@ -314,7 +319,7 @@ func (s *Service) Access(ctx context.Context, v Viewer, repoID uuid.UUID) ([]Acc
 		access := Access{Principal: a.Principal}
 		for _, g := range a.Grants {
 			g.Role.Permissions = RepositoryPermissions(g.Role.Permissions)
-			if g.Through == ThroughOrganization && len(g.Role.Permissions) == 0 {
+			if g.Through == ThroughOrganization && !slices.ContainsFunc(g.Role.Permissions, func(p string) bool { return p != permIssuesRead }) {
 				continue
 			}
 			access.Grants = append(access.Grants, g)
@@ -366,7 +371,7 @@ func (s *Service) grantable(ctx context.Context, v Viewer, repoID, principalID, 
 	if err != nil {
 		return Repository{}, orgs.Role{}, err
 	}
-	orgPermissions, err := s.orgHolds(ctx, v, repo.OrgID)
+	orgPermissions, err := s.orgHolds(ctx, v, repo.OrgID, orgs.PermRead)
 	if err != nil {
 		return Repository{}, orgs.Role{}, err
 	}

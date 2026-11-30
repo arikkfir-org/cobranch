@@ -19,15 +19,15 @@ import (
 
 // The built-in organization roles, as migration 2 writes them.
 var (
-	Owner  = orgs.Role{ID: auth.RoleOwner, Name: "Owner", BuiltIn: true, Permissions: slices.Concat(auth.OrganizationPermissions, auth.RepositoryPermissions)}
-	Member = orgs.Role{ID: auth.RoleMember, Name: "Member", BuiltIn: true, Permissions: []string{"org.read", "repos.create", "agents.create", "agents.assign", "issues.read", "issues.write"}}
-	Guest  = orgs.Role{ID: auth.RoleGuest, Name: "Guest", BuiltIn: true, Permissions: []string{"org.read"}}
+	Owner  = orgs.Role{ID: auth.RoleOwner, Name: "Owner", BuiltIn: true, Permissions: orgs.RolePermissions()}
+	Member = orgs.Role{ID: auth.RoleMember, Name: "Member", BuiltIn: true, Permissions: []string{"org.view", "org.read", "repos.create", "agents.create", "agents.assign", "issues.read", "issues.write"}}
+	Guest  = orgs.Role{ID: auth.RoleGuest, Name: "Guest", BuiltIn: true, Permissions: []string{"org.view", "org.read"}}
 	// Manager is a custom role for tests: it manages members but holds no grants.
-	Manager = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f01"), Name: "Manager", Permissions: []string{"org.read", "org.members.manage"}}
+	Manager = orgs.Role{ID: uuid.MustParse("00000000-0000-7000-8000-000000000f01"), Name: "Manager", Permissions: []string{"org.view", "org.read", "org.members.manage"}}
 	// The built-in repository roles, as migration 2 writes them.
 	Reader     = orgs.Role{ID: auth.RoleReader, Name: "Reader", BuiltIn: true, Permissions: []string{"repo.read"}}
 	Developer  = orgs.Role{ID: auth.RoleDeveloper, Name: "Developer", BuiltIn: true, Permissions: []string{"annotations.write", "artifacts.create", "delivery.run", "jobs.run", "messages.post", "repo.merge", "repo.push", "repo.read", "reviews.submit"}}
-	Maintainer = orgs.Role{ID: auth.RoleMaintainer, Name: "Maintainer", BuiltIn: true, Permissions: slices.Clone(auth.RepositoryPermissions)}
+	Maintainer = orgs.Role{ID: auth.RoleMaintainer, Name: "Maintainer", BuiltIn: true, Permissions: slices.DeleteFunc(slices.Clone(auth.RepositoryPermissions), func(p string) bool { return p == "issues.read" })}
 	Automation = orgs.Role{ID: auth.RoleAutomation, Name: "Automation", BuiltIn: true, Permissions: []string{"annotations.write", "messages.post", "repo.read", "reviews.submit"}}
 	// SecretReader is the built-in role migration 30 writes.
 	SecretReader = orgs.Role{ID: auth.RoleSecretReader, Name: "Secret reader", BuiltIn: true, Permissions: []string{"secrets.read"}}
@@ -37,6 +37,9 @@ var (
 	ArtifactOwner  = orgs.Role{ID: auth.RoleArtifactOwner, Name: "Artifact owner", BuiltIn: true, Permissions: []string{"artifacts.manage", "artifacts.read", "artifacts.write"}}
 	// ArtifactLister is the built-in role migration 55 writes.
 	ArtifactLister = orgs.Role{ID: auth.RoleArtifactLister, Name: "Artifact lister", BuiltIn: true, Permissions: []string{"artifacts.list"}}
+	// The roles Anonymous holds, which migration 94 writes: at a public organization and on a public repository.
+	Visitor      = orgs.Role{ID: auth.RoleVisitor, Name: "Visitor", BuiltIn: true, Permissions: []string{"org.view"}}
+	PublicReader = orgs.Role{ID: auth.RolePublicReader, Name: "Public reader", BuiltIn: true, Permissions: []string{"issues.read", "repo.read"}}
 	// The installation's roles, which the authorizer reads too.
 	installationAdmin = orgs.Role{ID: auth.RoleInstallationAdmin, Name: "Installation admin", BuiltIn: true, Permissions: auth.InstallationPermissions}
 	installationUser  = orgs.Role{ID: auth.RoleInstallationUser, Name: "Installation user", BuiltIn: true, Permissions: []string{"orgs.create"}}
@@ -60,9 +63,13 @@ type Store struct {
 	Grants      []Grant
 	Invites     map[uuid.UUID]orgs.Invitation
 	Reqs        map[uuid.UUID]orgs.JoinRequest
-	// RoleList holds the organization roles, Roles' answer; installation holds the installation's.
+	// RoleList holds the organization roles, Roles' answer; installation holds the installation's, and anonymous the
+	// roles Anonymous holds, which no list names.
 	RoleList     []orgs.Role
 	installation []orgs.Role
+	anonymous    []orgs.Role
+	// PublicAccess is the installation's setting: while it is false, Anonymous's grants give nobody anything.
+	PublicAccess bool
 	// RepositoryRoles holds the built-in repository roles; Repos maps each repository to its organization, so the
 	// authorizer's reads at a repository see the roles at its organization too.
 	RepositoryRoles []orgs.Role
@@ -123,7 +130,7 @@ func NewStore() *Store {
 		Orgs: map[uuid.UUID]orgs.Organization{}, Slugs: map[string]uuid.UUID{}, Memberships: map[uuid.UUID][]uuid.UUID{},
 		Names: map[uuid.UUID]string{}, Emails: map[uuid.UUID][]string{}, Invites: map[uuid.UUID]orgs.Invitation{},
 		Reqs: map[uuid.UUID]orgs.JoinRequest{}, RoleList: []orgs.Role{Owner, Member, Guest, Manager},
-		installation: []orgs.Role{installationAdmin, installationUser}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
+		installation: []orgs.Role{installationAdmin, installationUser}, anonymous: []orgs.Role{Visitor, PublicReader}, RepositoryRoles: []orgs.Role{Reader, Developer, Maintainer, Automation, SecretReader,
 			ArtifactViewer, ArtifactEditor, ArtifactOwner, ArtifactLister},
 		Repos: map[uuid.UUID]uuid.UUID{}, Secrets: map[uuid.UUID][2]uuid.UUID{}, Artifacts: map[uuid.UUID]ArtifactScope{},
 		Keys: map[uuid.UUID]orgs.APIKey{}, Hashes: map[uuid.UUID][]byte{},
@@ -153,7 +160,7 @@ func (s *Store) AddMember(org, user, role uuid.UUID) {
 }
 
 func (s *Store) role(id uuid.UUID) (orgs.Role, bool) {
-	for _, r := range slices.Concat(s.RoleList, s.installation, s.RepositoryRoles) {
+	for _, r := range slices.Concat(s.RoleList, s.installation, s.anonymous, s.RepositoryRoles) {
 		if r.ID == id {
 			return r, true
 		}
@@ -245,6 +252,39 @@ func (s *Store) Repositories(ctx context.Context, principal, orgID uuid.UUID, pe
 			continue
 		}
 		if permissions, _ := s.Permissions(ctx, principal, auth.ScopeRepository, repo); slices.Contains(permissions, permission) {
+			out = append(out, repo)
+		}
+	}
+	return out, nil
+}
+
+// Public lists what Anonymous's grants give everyone at an organization or a repository, while PublicAccess is on: at a
+// repository, its grants on the repository while Anonymous holds a grant at the repository's organization too.
+func (s *Store) Public(_ context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
+	if !s.PublicAccess {
+		return nil, nil
+	}
+	switch scope {
+	case auth.ScopeOrganization:
+		return s.heldPermissions(auth.AnonymousID, scope, scopeID), nil
+	case auth.ScopeRepository:
+		if len(s.heldPermissions(auth.AnonymousID, auth.ScopeOrganization, s.Repos[scopeID])) == 0 {
+			return nil, nil
+		}
+		return s.heldPermissions(auth.AnonymousID, scope, scopeID), nil
+	}
+	return nil, nil
+}
+
+// PublicRepositories lists the organization's repositories where Anonymous's grants give permission to everyone, as
+// Public answers, in no particular order.
+func (s *Store) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for repo, org := range s.Repos {
+		if org != orgID {
+			continue
+		}
+		if permissions, _ := s.Public(ctx, auth.ScopeRepository, repo); slices.Contains(permissions, permission) {
 			out = append(out, repo)
 		}
 	}

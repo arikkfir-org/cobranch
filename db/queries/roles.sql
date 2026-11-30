@@ -1,6 +1,9 @@
--- OrganizationRoles lists the roles granted at the organization: the built-in organization roles first, then its own.
+-- OrganizationRoles lists the roles granted at the organization: the built-in organization roles first, then its own;
+-- never those Anonymous alone holds, which nobody grants.
 -- name: OrganizationRoles :many
-SELECT * FROM roles WHERE scope = 'organization' AND (org_id IS NULL OR org_id = @org_id::uuid) ORDER BY built_in DESC, name;
+SELECT * FROM roles WHERE scope = 'organization' AND (org_id IS NULL OR org_id = @org_id::uuid)
+  AND NOT id = ANY (@anonymous_role_ids::uuid[])
+ORDER BY built_in DESC, name;
 
 -- RoleHolders counts, for each role granted at the organization, the principals who hold it there.
 -- name: RoleHolders :many

@@ -43,6 +43,18 @@ func (g *grants) Repositories(ctx context.Context, principal, orgID uuid.UUID, p
 	return g.o.Repositories(ctx, principal, orgID, permission) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
 }
 
+func (g *grants) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.o.Public(ctx, scope, scopeID) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
+}
+
+func (g *grants) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.o.PublicRepositories(ctx, orgID, permission) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
+}
+
 // revoke takes every grant of principal's away.
 func (g *grants) revoke(principal uuid.UUID) {
 	g.mu.Lock()

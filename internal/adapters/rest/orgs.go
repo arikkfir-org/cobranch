@@ -167,10 +167,14 @@ func fail(err error, kind string) error {
 	return err
 }
 
-// organization is o as the API shows it, with what the viewer holds there.
+// organization is o as the API shows it, with what the viewer holds there, and without the settings the service
+// withheld.
 func organization(o orgs.Organization, permissions []string) Organization {
-	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, MembershipRoleID: o.MembershipRoleID,
-		AcceptsJoinRequests: o.AcceptsJoinRequests, IssueKey: o.IssueKey, CreatedAt: o.CreatedAt, Version: o.Version, ViewerPermissions: nonNil(permissions)}
+	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: o.Version, ViewerPermissions: nonNil(permissions)}
+	if o.SettingsWithheld {
+		return out
+	}
+	out.MembershipRoleID, out.AcceptsJoinRequests, out.IssueKey = &o.MembershipRoleID, &o.AcceptsJoinRequests, &o.IssueKey
 	if o.Providers != nil {
 		out.Providers = &o.Providers
 	}
@@ -221,7 +225,7 @@ func (a api) withPermissions(ctx context.Context, v orgs.Viewer, org orgs.Organi
 	return organization(org, permissions), nil
 }
 
-// org finds the organization the path names, for a viewer with org.read.
+// org finds the organization the path names, for a viewer with org.view.
 func (a api) org(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error) {
 	org, err := a.orgs.Get(ctx, v, slug)
 	if err != nil {

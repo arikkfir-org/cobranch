@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -200,12 +201,36 @@ func TestGetAndUpdate(t *testing.T) {
 		}, wantCode: "role.invalid"},
 		{name: "the viewer's permissions", run: func(ctx context.Context, f *fixture) error {
 			held, err := f.service.ViewerPermissions(ctx, f.mia, f.acme.ID)
-			if err == nil && !slices.Equal(held, []string{"org.members.manage", "org.read"}) {
+			if err == nil && !slices.Equal(held, []string{"org.members.manage", "org.read", "org.view"}) {
 				t.Errorf("ViewerPermissions() = %v", held)
 			}
 			return got(err)
 		}},
 	})
+}
+
+func TestGetWithoutOrgRead(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		viewer func(f *fixture) orgs.Viewer
+		want   func(f *fixture) orgs.Organization
+	}{
+		{name: "a visitor to a public organization reads it without its settings", viewer: func(f *fixture) orgs.Viewer { return f.nia },
+			want: func(f *fixture) orgs.Organization {
+				return orgs.Organization{ID: f.acme.ID, Slug: "acme", Name: "Acme", CreatedAt: now, Version: 1, SettingsWithheld: true}
+			}},
+		{name: "a member of a public organization reads its settings", viewer: func(f *fixture) orgs.Viewer { return f.gwen },
+			want: func(f *fixture) orgs.Organization { return f.acme }},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			f.store.PublicAccess = true
+			f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			if org, err := f.service.Get(t.Context(), tt.viewer(f), "acme"); err != nil || !reflect.DeepEqual(org, tt.want(f)) {
+				t.Errorf("Get() = %+v, %v, want %+v", org, err, tt.want(f))
+			}
+		})
+	}
 }
 
 func TestUpdateAtVersion(t *testing.T) {
@@ -333,6 +358,21 @@ func TestExpiredRowsDontBlock(t *testing.T) {
 	})
 }
 
+// TestAcceptingWithoutOrgRead checks that an invitee whose role holds org.view alone gets the organization without its
+// settings, as Get would answer them.
+func TestAcceptingWithoutOrgRead(t *testing.T) {
+	f := newFixture(t)
+	viewer := orgs.Role{ID: uuid.New(), Name: "Viewer", Permissions: []string{"org.view"}, OrgID: f.acme.ID}
+	f.store.RoleList = append(f.store.RoleList, viewer)
+	inv := orgs.Invitation{ID: uuid.New(), OrgID: f.acme.ID, Email: "nia@example.com", RoleID: viewer.ID, InvitedBy: f.olivia.ID,
+		State: orgs.StatePending, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	f.store.Invites[inv.ID] = inv
+	org, err := f.service.AcceptInvitation(t.Context(), f.nia, inv.ID)
+	if err != nil || !org.SettingsWithheld || org.MembershipRoleID != uuid.Nil || org.Slug != "acme" {
+		t.Errorf("AcceptInvitation() = %+v, %v, want Acme without its settings", org, err)
+	}
+}
+
 func TestAcceptingInvitations(t *testing.T) {
 	runCases(t, []testCase{
 		{name: "the invitee sees theirs", run: func(ctx context.Context, f *fixture) error {
@@ -355,7 +395,7 @@ func TestAcceptingInvitations(t *testing.T) {
 				return got(err)
 			}
 			m, err := f.store.Member(ctx, f.acme.ID, f.nia.ID)
-			if org.ID != f.acme.ID || err != nil || len(m.Roles) != 1 || m.Roles[0].ID != auth.RoleMember {
+			if org.ID != f.acme.ID || org.SettingsWithheld || err != nil || len(m.Roles) != 1 || m.Roles[0].ID != auth.RoleMember {
 				t.Errorf("AcceptInvitation() = %+v, member %+v (%v)", org, m, err)
 			}
 			return nil

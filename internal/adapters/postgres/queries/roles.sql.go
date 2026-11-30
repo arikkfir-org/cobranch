@@ -105,12 +105,15 @@ func (q *Queries) InsertRole(ctx context.Context, arg InsertRoleParams) error {
 }
 
 const organizationRoles = `-- name: OrganizationRoles :many
-SELECT id, scope, name, description, permissions, built_in, org_id FROM roles WHERE scope = 'organization' AND (org_id IS NULL OR org_id = $1::uuid) ORDER BY built_in DESC, name
+SELECT id, scope, name, description, permissions, built_in, org_id FROM roles WHERE scope = 'organization' AND (org_id IS NULL OR org_id = $1::uuid)
+  AND NOT id = ANY ($2::uuid[])
+ORDER BY built_in DESC, name
 `
 
-// OrganizationRoles lists the roles granted at the organization: the built-in organization roles first, then its own.
-func (q *Queries) OrganizationRoles(ctx context.Context, orgID uuid.UUID) ([]Role, error) {
-	rows, err := q.db.Query(ctx, organizationRoles, orgID)
+// OrganizationRoles lists the roles granted at the organization: the built-in organization roles first, then its own;
+// never those Anonymous alone holds, which nobody grants.
+func (q *Queries) OrganizationRoles(ctx context.Context, orgID uuid.UUID, anonymousRoleIds []uuid.UUID) ([]Role, error) {
+	rows, err := q.db.Query(ctx, organizationRoles, orgID, anonymousRoleIds)
 	if err != nil {
 		return nil, err
 	}

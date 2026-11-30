@@ -3956,20 +3956,21 @@ type NewSecret struct {
 	Value string `json:"value"`
 }
 
-// Organization An organization, with what the viewer may do there.
+// Organization An organization, with what the viewer may do there. Its settings (membershipRoleID, acceptsJoinRequests, providers and issueKey) are left out for a viewer without org.read there.
 type Organization struct {
-	AcceptsJoinRequests bool               `json:"acceptsJoinRequests"`
+	// AcceptsJoinRequests Whether users may ask to join by slug; left out for a viewer without org.read.
+	AcceptsJoinRequests *bool              `json:"acceptsJoinRequests,omitempty"`
 	CreatedAt           time.Time          `json:"createdAt"`
 	Id                  openapi_types.UUID `json:"id"`
 
-	// IssueKey The key its issues' identifiers start with, such as ACME in ACME-42.
-	IssueKey string `json:"issueKey"`
+	// IssueKey The key its issues' identifiers start with, such as ACME in ACME-42; left out for a viewer without org.read.
+	IssueKey *string `json:"issueKey,omitempty"`
 
-	// MembershipRoleID The role everyone who joins gets.
-	MembershipRoleID openapi_types.UUID `json:"membershipRoleID"`
-	Name             string             `json:"name"`
+	// MembershipRoleID The role everyone who joins gets; left out for a viewer without org.read.
+	MembershipRoleID *openapi_types.UUID `json:"membershipRoleID,omitempty"`
+	Name             string              `json:"name"`
 
-	// Providers The identity providers its members may sign in with; absent, all of the installation's.
+	// Providers The identity providers its members may sign in with; absent beside membershipRoleID, all of the installation's.
 	Providers *[]string `json:"providers,omitempty"`
 
 	// Slug The current slug; a request by an old one gets the organization with this one.
@@ -6995,7 +6996,7 @@ type ServerInterface interface {
 	// DeleteOrganization Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org})
 	DeleteOrganization(w http.ResponseWriter, r *http.Request, org Org, params DeleteOrganizationParams)
-	// GetOrganization An organization by its slug, or an old slug of its; takes org.read, and otherwise answers 404. One being deleted answers 404.
+	// GetOrganization An organization by its slug, or an old slug of its; takes org.view, and otherwise answers 404. One being deleted answers 404.
 	// (GET /orgs/{org})
 	GetOrganization(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationParams)
 	// UpdateOrganization Changes an organization's name, slug or settings, its issue key among them; takes org.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -7055,7 +7056,7 @@ type ServerInterface interface {
 	// SetAgentSecrets Names the secrets an agent's tasks receive, each an environment variable from one of the organization's secrets or its repositories', in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent, which names its secrets in its main /cobranch.yaml, answers 409 agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
 	// (PUT /orgs/{org}/agents/{agent}/secrets)
 	SetAgentSecrets(w http.ResponseWriter, r *http.Request, org Org, agentID AgentID, params SetAgentSecretsParams)
-	// ListAPIKeys The organization's API keys, with their roles and secrets, by name; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+	// ListAPIKeys The organization's API keys, with their roles and secrets, by name; takes org.principals.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/api-keys)
 	ListAPIKeys(w http.ResponseWriter, r *http.Request, org Org, params ListAPIKeysParams)
 	// CreateAPIKey Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules.
@@ -7268,7 +7269,7 @@ type ServerInterface interface {
 	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches and repositories are those the viewer reads, and issues show only to a viewer holding issues.read; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
 	// (GET /orgs/{org}/overview)
 	GetOrganizationOverview(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationOverviewParams)
-	// ListRepositories The organization's repositories the viewer reads, by slug, each with its summary; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+	// ListRepositories The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos)
 	ListRepositories(w http.ResponseWriter, r *http.Request, org Org, params ListRepositoriesParams)
 	// CreateRepository Creates an empty repository in the organization, with the viewer its Maintainer, and answers it with the visibility its grants give it (Internal at once where an organization role reads every repository); takes repos.create. An organization that holds as many repositories as its limit allows is refused with 409 limit.repositories.
@@ -49556,7 +49557,7 @@ type StrictServerInterface interface {
 	// DeleteOrganization Deletes an organization, with everything it holds; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org})
 	DeleteOrganization(ctx context.Context, request DeleteOrganizationRequestObject) (DeleteOrganizationResponseObject, error)
-	// GetOrganization An organization by its slug, or an old slug of its; takes org.read, and otherwise answers 404. One being deleted answers 404.
+	// GetOrganization An organization by its slug, or an old slug of its; takes org.view, and otherwise answers 404. One being deleted answers 404.
 	// (GET /orgs/{org})
 	GetOrganization(ctx context.Context, request GetOrganizationRequestObject) (GetOrganizationResponseObject, error)
 	// UpdateOrganization Changes an organization's name, slug or settings, its issue key among them; takes org.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
@@ -49616,7 +49617,7 @@ type StrictServerInterface interface {
 	// SetAgentSecrets Names the secrets an agent's tasks receive, each an environment variable from one of the organization's secrets or its repositories', in place of those it named; takes org.principals.manage, and a person. A task receives only those its agent holds secrets.read on. A repository's agent, which names its secrets in its main /cobranch.yaml, answers 409 agent.declared. The change names the agent's ETag in If-Match; without it, the answer is 428.
 	// (PUT /orgs/{org}/agents/{agent}/secrets)
 	SetAgentSecrets(ctx context.Context, request SetAgentSecretsRequestObject) (SetAgentSecretsResponseObject, error)
-	// ListAPIKeys The organization's API keys, with their roles and secrets, by name; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+	// ListAPIKeys The organization's API keys, with their roles and secrets, by name; takes org.principals.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/api-keys)
 	ListAPIKeys(ctx context.Context, request ListAPIKeysRequestObject) (ListAPIKeysResponseObject, error)
 	// CreateAPIKey Makes an API key holding roles at the organization, and shows its first secret once; takes org.principals.manage, and the roles add the grant rules.
@@ -49829,7 +49830,7 @@ type StrictServerInterface interface {
 	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches and repositories are those the viewer reads, and issues show only to a viewer holding issues.read; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
 	// (GET /orgs/{org}/overview)
 	GetOrganizationOverview(ctx context.Context, request GetOrganizationOverviewRequestObject) (GetOrganizationOverviewResponseObject, error)
-	// ListRepositories The organization's repositories the viewer reads, by slug, each with its summary; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+	// ListRepositories The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos)
 	ListRepositories(ctx context.Context, request ListRepositoriesRequestObject) (ListRepositoriesResponseObject, error)
 	// CreateRepository Creates an empty repository in the organization, with the viewer its Maintainer, and answers it with the visibility its grants give it (Internal at once where an organization role reads every repository); takes repos.create. An organization that holds as many repositories as its limit allows is refused with 409 limit.repositories.

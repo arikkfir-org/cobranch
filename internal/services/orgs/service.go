@@ -121,7 +121,10 @@ type Store interface {
 
 // The permissions this slice checks.
 const (
-	PermCreate        = "orgs.create"
+	PermCreate = "orgs.create"
+	// PermView sees the organization, its name and slug, without its members, roles and principals: what a visitor
+	// holds at a public organization, and every role that holds PermRead holds it too.
+	PermView          = "org.view"
 	PermRead          = "org.read"
 	PermManage        = "org.manage"
 	PermMembersManage = "org.members.manage"
@@ -228,26 +231,50 @@ func (s *Service) CreationQuota(ctx context.Context, v Viewer) (limits.Quota, er
 	return limits.Quota{Used: createdCount, Limit: limit}, nil
 }
 
-// Get finds the organization slug names, by its current slug or an old one, for a viewer with org.read there;
-// anyone else gets ErrNotFound, so nobody learns that an organization they can't see exists.
+// Get finds the organization slug names, by its current slug or an old one, for a viewer with org.view there;
+// anyone else gets ErrNotFound, so nobody learns that an organization they can't see exists. A viewer without
+// org.read gets it without its settings.
 func (s *Service) Get(ctx context.Context, v Viewer, slug string) (Organization, error) {
 	org, err := s.store.BySlug(ctx, slug)
 	if err != nil {
 		return Organization{}, wrap("finding the organization", err)
 	}
-	if _, err := s.requireRead(ctx, v, org.ID); err != nil {
+	permissions, err := s.requireHeld(ctx, v, org.ID, PermView)
+	if err != nil {
 		return Organization{}, err
 	}
-	return org, nil
+	return shown(org, permissions), nil
+}
+
+// shown is org as a viewer who holds permissions there sees it: without its settings unless they hold org.read.
+func shown(org Organization, permissions []string) Organization {
+	if slices.Contains(permissions, PermRead) {
+		return org
+	}
+	return org.withoutSettings()
+}
+
+// shownTo is org as v sees it now, from the permissions v holds there.
+func (s *Service) shownTo(ctx context.Context, v Viewer, org Organization) (Organization, error) {
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, org.ID)
+	if err != nil {
+		return Organization{}, fmt.Errorf("reading the viewer's permissions: %w", err)
+	}
+	return shown(org, permissions), nil
 }
 
 // requireRead returns the permissions v holds at the organization, or ErrNotFound without org.read.
 func (s *Service) requireRead(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
+	return s.requireHeld(ctx, v, orgID, PermRead)
+}
+
+// requireHeld returns the permissions v holds at the organization, or ErrNotFound without permission.
+func (s *Service) requireHeld(ctx context.Context, v Viewer, orgID uuid.UUID, permission string) ([]string, error) {
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
-	if !slices.Contains(permissions, PermRead) {
+	if !slices.Contains(permissions, permission) {
 		return nil, ErrNotFound
 	}
 	return permissions, nil
@@ -270,9 +297,9 @@ func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permis
 	return org, permissions, nil
 }
 
-// ViewerPermissions lists what v holds at the organization; ErrNotFound without org.read.
+// ViewerPermissions lists what v holds at the organization; ErrNotFound without org.view.
 func (s *Service) ViewerPermissions(ctx context.Context, v Viewer, orgID uuid.UUID) ([]string, error) {
-	return s.requireRead(ctx, v, orgID)
+	return s.requireHeld(ctx, v, orgID, PermView)
 }
 
 // Update writes the organization's settings, its issue key among them, if it is at version (any with AnyVersion); it
@@ -668,7 +695,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, v Viewer, id uuid.UUID) 
 	if err := s.store.Accept(ctx, v.ID, inv, v.ID, s.now()); err != nil {
 		return Organization{}, wrap("accepting the invitation", err)
 	}
-	return org, nil
+	return s.shownTo(ctx, v, org)
 }
 
 // DeclineInvitation ends invitation id, which must name one of v's verified emails.
@@ -828,9 +855,10 @@ func (s *Service) DeleteExpired(ctx context.Context) (invitations, requests int6
 	return invitations, requests, nil
 }
 
-// APIKeys lists the organization's API keys with their roles and secrets; it takes org.read.
+// APIKeys lists the organization's API keys with their roles and secrets; it takes org.principals.manage, as every
+// change to them does.
 func (s *Service) APIKeys(ctx context.Context, v Viewer, orgID uuid.UUID) ([]APIKey, error) {
-	if _, _, err := s.require(ctx, v, orgID, PermRead); err != nil {
+	if _, _, err := s.require(ctx, v, orgID, PermPrincipalsManage); err != nil {
 		return nil, err
 	}
 	keys, err := s.store.APIKeys(ctx, orgID)

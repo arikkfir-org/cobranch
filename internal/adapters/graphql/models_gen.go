@@ -1491,11 +1491,11 @@ type Organization struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
-	// The role everyone who joins gets: Member by default.
-	MembershipRoleID string `json:"membershipRoleID"`
-	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist.
-	AcceptsJoinRequests bool `json:"acceptsJoinRequests"`
-	// The identity providers its members may sign in with, or null for all of the installation's.
+	// The role everyone who joins gets: Member by default. Null for a viewer without org.read, as are the other settings.
+	MembershipRoleID *string `json:"membershipRoleID,omitempty"`
+	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist. Null for a viewer without org.read.
+	AcceptsJoinRequests *bool `json:"acceptsJoinRequests,omitempty"`
+	// The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read.
 	Providers []string  `json:"providers,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name.
@@ -1510,7 +1510,7 @@ type Organization struct {
 	JoinRequests []*JoinRequest `json:"joinRequests"`
 	// The roles the organization grants: the built-in ones first, then its own; takes org.read.
 	Roles []*Role `json:"roles"`
-	// The API keys, with their roles and secrets, by name; takes org.read.
+	// The API keys, with their roles and secrets, by name; takes org.principals.manage.
 	APIKeys []*APIKey `json:"apiKeys"`
 	// The organization's agents by name, each with its grants; takes org.read.
 	Agents []*Agent `json:"agents"`
@@ -1538,15 +1538,15 @@ type Organization struct {
 	Activity *ActivityPage `json:"activity"`
 	// A page of the viewer's own conversation about the organization, which only they read: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes org.read. first is 1 to 100.
 	Conversation *ChatPage `json:"conversation"`
-	// The key its issues' identifiers start with, such as ACME in ACME-42.
-	IssueKey string `json:"issueKey"`
+	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
+	IssueKey *string `json:"issueKey,omitempty"`
 	// A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read.
 	Issue *Issue `json:"issue,omitempty"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
 	Labels []*Label `json:"labels"`
-	// The repositories the viewer reads, by slug; takes org.read.
+	// The repositories the viewer reads, by slug; takes org.view.
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
 	Repository *Repository `json:"repository,omitempty"`
