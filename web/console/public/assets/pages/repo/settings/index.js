@@ -10,11 +10,14 @@ export const tab = { label: "General", order: 0 };
 
 // The repository as it reads now, rather than as the route read it, which it follows: once it changes elsewhere
 // (renamed, described anew) the whole route draws again, its heading with it, unless the viewer is changing it here.
+// Public access draws once the API can make something public, which it says by sending the organization's visibility:
+// a repository's visibility (private or internal) came long before.
 export default async ({ org, path, can }) => {
-  const [{ data: repo, tag }, allowed] = await Promise.all([readTagged(path), publicAccessAllowed()]);
+  const publishable = !!org.visibility;
+  const [{ data: repo, tag }, allowed] = await Promise.all([readTagged(path), publishable ? publicAccessAllowed() : true]);
   const paused = repo.visibility === "public" && !allowed;
-  const sections = [...showGeneral(org, repo, path, can("repo.manage"), paused),
-    ...(repo.visibility ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : [])];
+  const sections = [...showGeneral(org, repo, path, can("repo.manage"), paused, publishable),
+    ...(publishable ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : [])];
   const still = () => sections[0].isConnected;
   followLists([[path, tag]], still, () => drawAgain(render, still), { gone: true });
   return sections;
@@ -34,7 +37,7 @@ const visibilityOf = (org, repo, paused) => paused ? "Public, paused · nobody o
 // showGeneral is how the repository is named and described, in a card with Save for a viewer with repo.manage, and
 // who reads it, which its grants decide (the Access tab) and Public access below; anyone else sees them as they are,
 // with nothing to change.
-function showGeneral(org, repo, path, manage, paused) {
+function showGeneral(org, repo, path, manage, paused, publishable) {
   const error = failure();
   const savedBanner = banner("success", null, "Saved.");
   savedBanner.hidden = true;
@@ -66,7 +69,7 @@ function showGeneral(org, repo, path, manage, paused) {
         field("URL name", slug, org.slug + "/" + repo.slug + " · the URL and clone path. The old one keeps redirecting here until another repository takes it."),
         field("Description", description),
         field("Visibility", input({ value: visibilityOf(org, repo, paused), disabled: true, "aria-readonly": "true" }),
-          "Decided by grants: Internal once others of " + org.name + " read it, under Access; Public once made public below.")),
+          "Decided by grants: Internal once others of " + org.name + " read it, under Access" + (publishable ? "; Public once made public below." : "."))),
       manage ? h("footer", { class: "card-footer" }, save) : null)];
 }
 

@@ -80,8 +80,9 @@ async function showGeneral(org, main, can) {
     ...(manage ? [sectionHeader("Danger zone", "These cannot be undone."), dangerZone(org)] : []));
 }
 
-// publicRepositoryCount answers how many of the organization's repositories are public.
-const publicRepositoryCount = (org) => api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories.filter((r) => r.visibility === "public").length, () => 0);
+// publicRepositoryCount answers how many of the organization's repositories are public, or null when their list
+// can't be read: then the row and the dialog name its public repositories without counting them, never as none.
+const publicRepositoryCount = (org) => api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories.filter((r) => r.visibility === "public").length, () => null);
 
 // visibilitySection is who reads the organization: Private, or Public, or Public and paused while the installation
 // doesn't allow public access, with the switch that turns it the other way for a viewer with org.manage. Making it
@@ -90,8 +91,9 @@ async function visibilitySection(org, manage) {
   const [allowed, publicCount] = await Promise.all([publicAccessAllowed(), org.visibility === "public" ? publicRepositoryCount(org) : 0]);
   const path = "/orgs/" + org.slug;
   const tag = `"${org.version}"`;
+  const theirs = publicCount === null ? "its public repositories" : publicCount ? "its " + countOfPublic(publicCount) : null;
   const toPrivate = () => makePrivate({ title: "Make " + org.name + " private?", unpublish: () => changeVisibility(path, "private", tag).then(render),
-    texts: [(publicCount ? org.name + " and its " + countOfPublic(publicCount) + " go private at once" : org.name + " goes private at once") +
+    texts: [(theirs ? org.name + " and " + theirs + " go private at once" : org.name + " goes private at once") +
       ": from the next request, visitors find nothing.", copiedText] });
   if (org.visibility !== "public") {
     const toPublic = () => makePublic({ title: "Make " + org.name + " public?", scope: { org }, slug: org.slug,
@@ -104,9 +106,10 @@ async function visibilitySection(org, manage) {
   }
   if (!allowed) return visibilityRow({ glyph: "globe", title: "Public, paused", tag: pausedTag(), action: manage ? switchButton(false, toPrivate) : null,
     meta: "This installation doesn’t allow public organizations now, so visitors find nothing; its administrator decides. " +
-      (publicCount ? org.name + " and its " + countOfPublic(publicCount) + " open again once it does." : org.name + " opens again once it does.") });
+      (theirs ? org.name + " and " + theirs + " open again once it does." : org.name + " opens again once it does.") });
   return visibilityRow({ glyph: "globe", title: "Public", tag: visibilityTag("public"), action: manage ? switchButton(false, toPrivate) : null,
-    meta: "Anyone, signed in or not, reads " + org.name + "’s name" + (publicCount ? " and the " + countOf(publicCount) + " it made public" : "; none of its repositories is public yet") +
+    meta: "Anyone, signed in or not, reads " + org.name + "’s name" +
+      (publicCount === null ? " and the repositories it made public" : publicCount ? " and the " + countOf(publicCount) + " it made public" : "; none of its repositories is public yet") +
       ". Members, agents, spend and Settings stay private." });
 }
 
