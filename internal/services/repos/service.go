@@ -287,6 +287,25 @@ func (s *Service) Locate(ctx context.Context, v Viewer, orgSlug, slug string) (R
 	return repo, permissions, nil
 }
 
+// Visiting reports whether v reads the repository as a visitor, only through what is public, since its own grants
+// give it no repo.read there, which the Git server holds to what the repository's refs reach; and whether v is an
+// outsider too, holding nothing of its own in the repository or its organization, whose requests then read as a
+// visitor's (auth.AsVisitor).
+func (s *Service) Visiting(ctx context.Context, v Viewer, repo Repository) (visiting, outsider bool, err error) {
+	own, err := s.authz.Own(ctx, v.ID, auth.ScopeRepository, repo.ID)
+	if err != nil {
+		return false, false, fmt.Errorf("reading the viewer's own permissions on the repository: %w", err)
+	}
+	if len(own) > 0 {
+		return !slices.Contains(own, PermRead), false, nil
+	}
+	ownAtOrg, err := s.authz.Own(ctx, v.ID, auth.ScopeOrganization, repo.OrgID)
+	if err != nil {
+		return false, false, fmt.Errorf("reading the viewer's own permissions in the organization: %w", err)
+	}
+	return true, len(ownAtOrg) == 0, nil
+}
+
 // ByID finds a repository with what v holds there, for a viewer with repo.read on it; anyone else gets ErrNotFound.
 func (s *Service) ByID(ctx context.Context, v Viewer, repoID uuid.UUID) (Repository, []string, error) {
 	return s.require(ctx, v, repoID, PermRead)

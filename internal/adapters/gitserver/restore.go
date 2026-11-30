@@ -116,7 +116,7 @@ func (s *Server) restoreBranch(ctx context.Context, repo repos.Repository, req c
 // recordRestore records req's restoring once, over a snapshot of the repository read now, and answers what the
 // recorder answered: a name a live branch has in the snapshot is a *code.RestoreError.
 func (s *Server) recordRestore(ctx context.Context, repo repos.Repository, req code.RestoreRequest) (git.Answer, error) {
-	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, opRestore)
+	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, opRestore, false)
 	if err != nil {
 		return git.Answer{}, err
 	}

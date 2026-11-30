@@ -162,16 +162,13 @@ func ValidateAnnotation(in AnnotationInput) error {
 }
 
 // Annotations lists the annotations on one of the repository's commits, by name; it takes repo.read. A commit the
-// repository doesn't hold is repos.ErrNotFound.
+// repository doesn't hold is repos.ErrNotFound, and so, to a visitor, is one no live branch or tag reaches.
 func (s *Service) Annotations(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) ([]Annotation, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Annotations")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	if err := s.readCommit(ctx, v, repoID, sha); err != nil {
 		return nil, recordFailure(span, "reading the annotations", err)
-	}
-	if err := ValidateSHA("sha", sha); err != nil {
-		return nil, err
 	}
 	list, err := s.store.Annotations(ctx, repoID, sha)
 	if err != nil {

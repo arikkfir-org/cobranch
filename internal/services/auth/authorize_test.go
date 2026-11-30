@@ -455,7 +455,8 @@ func TestAmong(t *testing.T) {
 }
 
 // TestAuthorizerAddsWhatIsPublic holds the authorizer to the public access design: everyone holds what Anonymous's
-// grants give, clamped to reading, whatever their credential, and Anonymous holds nothing else.
+// grants give, clamped to reading, whatever their credential, and Anonymous holds nothing else. Own answers what each
+// holds without what is public.
 func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 	user, repo, private := uuid.New(), uuid.New(), uuid.New()
 	g := grants{held: []string{"org.read", "repo.push", "repo.read"}, repos: []uuid.UUID{private},
@@ -471,11 +472,13 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 		principal     uuid.UUID
 		scope         auth.Scope
 		wantHeld      []string
+		wantOwn       []string
 		wantRepos     []uuid.UUID
 		wantPushRepos []uuid.UUID
 	}{
 		{name: "a member holds their own and what is public", viewer: session, principal: user, scope: auth.ScopeRepository,
-			wantHeld: []string{"issues.read", "org.read", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
+			wantHeld: []string{"issues.read", "org.read", "repo.push", "repo.read"}, wantOwn: []string{"org.read", "repo.push", "repo.read"},
+			wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
 		{name: "anonymous holds what is public, read-only, and none of its own", principal: auth.AnonymousID, scope: auth.ScopeRepository,
 			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
 		{name: "a token that lists no read permission still reads what is public", viewer: token, principal: user, scope: auth.ScopeRepository,
@@ -484,7 +487,8 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
 		{name: "nothing is public at a secret", viewer: session, principal: auth.AnonymousID, scope: auth.ScopeSecret, wantRepos: []uuid.UUID{repo}},
 		{name: "nothing is public at the installation", viewer: session, principal: user, scope: auth.ScopeInstallation,
-			wantHeld: []string{"org.read", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
+			wantHeld: []string{"org.read", "repo.push", "repo.read"}, wantOwn: []string{"org.read", "repo.push", "repo.read"},
+			wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -496,6 +500,9 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 			held, err := a.Holds(ctx, tt.principal, tt.scope, repo)
 			if err != nil || !slices.Equal(held, tt.wantHeld) {
 				t.Errorf("Holds() = %v, %v, want %v", held, err, tt.wantHeld)
+			}
+			if own, err := a.Own(ctx, tt.principal, tt.scope, repo); err != nil || !slices.Equal(own, tt.wantOwn) {
+				t.Errorf("Own() = %v, %v, want %v", own, err, tt.wantOwn)
 			}
 			if got, err := a.Repositories(ctx, tt.principal, uuid.New(), "repo.read"); err != nil || !slices.Equal(got, tt.wantRepos) {
 				t.Errorf("Repositories(repo.read) = %v, %v, want %v", got, err, tt.wantRepos)
