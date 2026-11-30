@@ -81,7 +81,7 @@ func (s *Server) diffEnds(ctx context.Context, o objects, baseRef string, mergeB
 	if baseRef == "" {
 		return d, nil
 	}
-	tip, err := s.resolve(ctx, o.dir, baseRef)
+	tip, err := s.resolveFor(ctx, o, baseRef)
 	if err != nil {
 		return code.Diff{}, err
 	}

@@ -36,11 +36,12 @@ type Authenticator interface {
 	AuthenticateSSHKey(ctx context.Context, wire []byte) (auth.Authentication, error)
 }
 
-// Repositories finds the repository a Git URL names, or the internal call's ID, for a viewer who reads it:
-// repos.Service.
+// Repositories finds the repository a Git URL names, or the internal call's ID, for a viewer who reads it, and tells
+// whether the viewer reads it only as anyone may: repos.Service.
 type Repositories interface {
 	Locate(ctx context.Context, v auth.User, orgSlug, slug string) (repos.Repository, []string, error)
 	ByID(ctx context.Context, v auth.User, repoID uuid.UUID) (repos.Repository, []string, error)
+	Visiting(ctx context.Context, v auth.User, repo repos.Repository) (visiting, outsider bool, err error)
 }
 
 // Snapshots reads what a fetch serves: git.Service.
@@ -182,35 +183,59 @@ func (s *Server) Close() error {
 	return nil
 }
 
+// The routes of Git's smart HTTP protocol.
+const (
+	routeInfoRefs    = "GET /{org}/{repo}/info/refs"
+	routeUploadPack  = "POST /{org}/{repo}/git-upload-pack"
+	routeReceivePack = "POST /{org}/{repo}/git-receive-pack"
+)
+
+// errNoCredential is a request that comes with no credential at all, which a public repository's fetch needs none of.
+var errNoCredential = fmt.Errorf("%w: no credential", auth.ErrUnauthenticated)
+
 // Handler serves Git's smart HTTP protocol at /<org>/<repo>.git (or without .git): the ref advertisement, a fetch and
 // a push.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{org}/{repo}/info/refs", s.serve(s.infoRefs))
-	mux.HandleFunc("POST /{org}/{repo}/git-upload-pack", s.serve(s.uploadPack))
-	mux.HandleFunc("POST /{org}/{repo}/git-receive-pack", s.serve(s.receivePack))
+	mux.HandleFunc(routeInfoRefs, s.serve(s.infoRefs))
+	mux.HandleFunc(routeUploadPack, s.serve(s.uploadPack))
+	mux.HandleFunc(routeReceivePack, s.serve(s.receivePack))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "Cobranch serves Git's smart HTTP protocol at /<org>/<repo>.git", http.StatusNotFound)
 	})
 	return mux
 }
 
-// request is one request for a repository, by someone who reads it.
+// request is one request for a repository, by someone who reads it. A visitor reads it only as anyone may, through
+// what is public, and fetches only what its refs reach; an outsider, who holds nothing of its own in the
+// organization, is a visitor whose work reads as one's down to the database (auth.AsVisitor).
 type request struct {
 	viewer      auth.Authentication
 	repo        repos.Repository
 	permissions []string
+	visiting    bool
+	outsider    bool
 }
 
-// serve authenticates the request and finds its repository: 401 with a Basic challenge without a credential, or with
-// one that acts as nobody, so Git asks for one and nobody learns what exists; 404 for a repository the credential
-// can't read, as for one that isn't there.
+// readsAs returns ctx for the request's work: a visitor's, for an outsider.
+func (req request) readsAs(ctx context.Context) context.Context {
+	if req.outsider {
+		return auth.AsVisitor(ctx)
+	}
+	return ctx
+}
+
+// serve authenticates the request and finds its repository: 401 with a Basic challenge with a credential that acts as
+// nobody, or with none for anything but a public repository's fetch, so Git asks for one and nobody learns what
+// exists; 404 for a repository the credential can't read, as for one that isn't there.
 func (s *Server) serve(next func(w http.ResponseWriter, r *http.Request, req request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		viewer, err := s.authenticate(r)
+		if errors.Is(err, errNoCredential) && fetches(r) {
+			viewer, err = auth.Authentication{User: auth.User{Principal: auth.Anonymous}}, nil
+		}
 		if errors.Is(err, auth.ErrUnauthenticated) {
-			w.Header().Set("WWW-Authenticate", `Basic realm="Cobranch", charset="UTF-8"`)
-			http.Error(w, "Cobranch needs a personal token, or an API key's secret, as the password", http.StatusUnauthorized)
+			challenge(w)
 			return
 		}
 		if err != nil {
@@ -219,28 +244,64 @@ func (s *Server) serve(next func(w http.ResponseWriter, r *http.Request, req req
 			return
 		}
 		ctx := auth.WithViewer(r.Context(), viewer)
-		repo, permissions, err := s.repos.Locate(ctx, viewer.User, r.PathValue("org"), strings.TrimSuffix(r.PathValue("repo"), ".git"))
-		if errors.Is(err, repos.ErrNotFound) {
+		req, err := s.locate(ctx, viewer, r.PathValue("org"), strings.TrimSuffix(r.PathValue("repo"), ".git"))
+		switch {
+		case errors.Is(err, repos.ErrNotFound) && viewer.User.ID == auth.AnonymousID:
+			challenge(w) // a private repository asks for a credential, as one that isn't there does
+		case errors.Is(err, repos.ErrNotFound):
 			http.Error(w, "Repository not found", http.StatusNotFound)
-			return
-		}
-		if err != nil {
+		case err != nil:
 			slog.ErrorContext(ctx, "Finding a repository for Git failed", "error", err)
 			http.Error(w, "the repository could not be found", http.StatusInternalServerError)
-			return
+		default:
+			next(w, r.WithContext(req.readsAs(ctx)), req)
 		}
-		next(w, r.WithContext(ctx), request{viewer: viewer, repo: repo, permissions: permissions})
 	}
 }
 
+// fetches reports whether r asks only to fetch, which a public repository serves without a credential: the ref
+// advertisement for git-upload-pack, or the negotiation and pack that follow it.
+func fetches(r *http.Request) bool {
+	switch r.Pattern {
+	case routeInfoRefs:
+		return r.URL.Query().Get("service") == uploadPack
+	case routeUploadPack:
+		return true
+	}
+	return false
+}
+
+// challenge answers 401 with a Basic challenge, so Git asks for a credential.
+func challenge(w http.ResponseWriter) {
+	w.Header().Set("WWW-Authenticate", `Basic realm="Cobranch", charset="UTF-8"`)
+	http.Error(w, "Cobranch needs a personal token, or an API key's secret, as the password", http.StatusUnauthorized)
+}
+
+// locate finds the repository at orgSlug/slug for viewer, with what viewer holds there and whether it visits it as an
+// outsider or not, or repos.ErrNotFound for one viewer doesn't read.
+func (s *Server) locate(ctx context.Context, viewer auth.Authentication, orgSlug, slug string) (request, error) {
+	repo, permissions, err := s.repos.Locate(ctx, viewer.User, orgSlug, slug)
+	if err != nil {
+		return request{}, fmt.Errorf("finding the repository: %w", err)
+	}
+	visiting, outsider, err := s.repos.Visiting(ctx, viewer.User, repo)
+	if err != nil {
+		return request{}, fmt.Errorf("telling whether the viewer visits the repository: %w", err)
+	}
+	return request{viewer: viewer, repo: repo, permissions: permissions, visiting: visiting, outsider: outsider}, nil
+}
+
 // authenticate resolves the request's credential: a token as the Basic password, with any user name, or as a bearer
-// token. A session's token never works here, so no page can push for its visitor.
+// token; errNoCredential without one. A session's token never works here, so no page can push for its visitor.
 func (s *Server) authenticate(r *http.Request) (auth.Authentication, error) {
 	token := ""
 	if _, password, ok := r.BasicAuth(); ok {
 		token = password
 	} else if scheme, bearer, ok := strings.Cut(r.Header.Get("Authorization"), " "); ok && strings.EqualFold(scheme, "Bearer") {
 		token = strings.TrimSpace(bearer)
+	}
+	if token == "" && r.Header.Get("Authorization") == "" {
+		return auth.Authentication{}, errNoCredential
 	}
 	if token == "" || strings.HasPrefix(token, auth.PrefixSession) {
 		return auth.Authentication{}, auth.ErrUnauthenticated

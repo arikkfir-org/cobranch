@@ -178,7 +178,7 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 	ctx, span := tracer.Start(auth.WithViewer(ctx, viewer), "gitserver.ssh "+service, trace.WithSpanKind(trace.SpanKindServer),
 		trace.WithAttributes(attribute.String("enduser.id", viewer.User.ID.String())))
 	defer span.End()
-	repo, permissions, err := s.repos.Locate(ctx, viewer.User, orgSlug, slug)
+	req, err := s.locate(ctx, viewer, orgSlug, slug)
 	if errors.Is(err, repos.ErrNotFound) {
 		return tell(ch, "Repository not found")
 	}
@@ -187,11 +187,12 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 		slog.ErrorContext(ctx, "Finding a repository for Git failed", "error", err)
 		return tell(ch, "The repository could not be found")
 	}
-	span.SetAttributes(attribute.String("cobranch.repository.id", repo.ID.String()))
-	if service == receivePack && !slices.Contains(permissions, repos.PermPush) {
+	ctx, repo := req.readsAs(ctx), req.repo
+	span.SetAttributes(attribute.String("cobranch.repository.id", repo.ID.String()), attribute.Bool("cobranch.git.visiting", req.visiting))
+	if service == receivePack && !slices.Contains(req.permissions, repos.PermPush) {
 		return tell(ch, "You may read this repository, but not push to it")
 	}
-	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, strings.TrimPrefix(service, "git-"))
+	dir, remove, err := s.snapshotWorkspace(ctx, repo.ID, strings.TrimPrefix(service, "git-"), req.visiting)
 	if err != nil {
 		span.SetStatus(codes.Error, err.Error())
 		slog.ErrorContext(ctx, "Building a repository failed", "repository", repo.ID, "error", err)
@@ -199,13 +200,27 @@ func (s *Server) runSSHCommand(ctx context.Context, viewer auth.Authentication, 
 	}
 	defer remove()
 	if service == uploadPack {
+		return s.uploadSSH(ctx, ch, protocol, req.visiting, dir)
+	}
+	return s.receiveSSH(ctx, ch, viewer, repo, slices.Contains(req.permissions, repos.PermBypass), dir)
+}
+
+// uploadSSH serves a fetch over SSH, and a visitor's, in protocol v0 as over HTTPS (protocolEnv), only of what its
+// refs reach (checkedWants).
+func (s *Server) uploadSSH(ctx context.Context, ch ssh.Channel, protocol string, visiting bool, dir string) uint32 {
+	if !visiting {
 		var env []string
 		if protocol != "" {
 			env = []string{"GIT_PROTOCOL=" + protocol}
 		}
 		return s.runSSH(ctx, ch, ch, env, "upload-pack", dir)
 	}
-	return s.receiveSSH(ctx, ch, viewer, repo, slices.Contains(permissions, repos.PermBypass), dir)
+	wants := &checkedWants{ctx: ctx, s: s, dir: dir, client: ch, ch: ch}
+	status := s.runSSH(ctx, wants, ch, nil, "upload-pack", dir)
+	if wants.refused.Load() {
+		return 1
+	}
+	return status
 }
 
 // receiveSSH serves a push over SSH as receivePack does over HTTPS: the hook records it before Git answers.

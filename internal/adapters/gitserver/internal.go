@@ -52,11 +52,12 @@ func (s *Server) InternalHandler() http.Handler {
 }
 
 // objects is one internal read: the throwaway repository of the snapshot it reads, the commit its ref resolved to,
-// and the path it asks for.
+// the path it asks for, and whether its viewer visits the repository, reading only what its refs reach (resolveFor).
 type objects struct {
-	dir    string
-	commit string
-	path   string
+	dir      string
+	commit   string
+	path     string
+	visiting bool
 }
 
 // internal checks the request's viewer, ref and path, and that the viewer reads the repository, builds its
@@ -76,25 +77,41 @@ func (s *Server) internal(read string, next func(w http.ResponseWriter, r *http.
 		ctx, span := tracer.Start(auth.WithViewer(r.Context(), viewer), "gitserver.internal "+read, trace.WithAttributes(
 			attribute.String("cobranch.repository.id", id.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path)))
 		defer span.End()
-		if _, _, err := s.repos.ByID(ctx, viewer.User, id); err != nil {
+		ctx, o, err := s.visit(ctx, viewer, id)
+		if err != nil {
 			answer(ctx, w, span, read, err)
 			return
 		}
-		dir, remove, err := s.snapshotWorkspace(ctx, id, read)
+		span.SetAttributes(attribute.Bool("cobranch.git.visiting", o.visiting))
+		dir, remove, err := s.snapshotWorkspace(ctx, id, read, false)
 		if err != nil {
 			answer(ctx, w, span, read, err)
 			return
 		}
 		defer remove()
-		commit, err := s.resolve(ctx, dir, ref)
-		if err == nil {
-			span.SetAttributes(attribute.String("cobranch.commit", commit))
-			err = next(w, r.WithContext(ctx), objects{dir: dir, commit: commit, path: path})
+		o.dir, o.path = dir, path
+		if o.commit, err = s.resolveFor(ctx, o, ref); err == nil {
+			span.SetAttributes(attribute.String("cobranch.commit", o.commit))
+			err = next(w, r.WithContext(ctx), o)
 		}
 		if err != nil {
 			answer(ctx, w, span, read, err)
 		}
 	}
+}
+
+// visit checks that viewer reads the repository, and tells whether it visits it. It returns ctx for the read's work,
+// a visitor's for an outsider (request.readsAs).
+func (s *Server) visit(ctx context.Context, viewer auth.Authentication, repoID uuid.UUID) (context.Context, objects, error) {
+	repo, _, err := s.repos.ByID(ctx, viewer.User, repoID)
+	if err != nil {
+		return ctx, objects{}, fmt.Errorf("finding the repository: %w", err)
+	}
+	visiting, outsider, err := s.repos.Visiting(ctx, viewer.User, repo)
+	if err != nil {
+		return ctx, objects{}, fmt.Errorf("telling whether the viewer visits the repository: %w", err)
+	}
+	return request{outsider: outsider}.readsAs(ctx), objects{visiting: visiting}, nil
 }
 
 // internalViewer resolves who the internal call reads for: the viewer whose token the caller sends on as a bearer

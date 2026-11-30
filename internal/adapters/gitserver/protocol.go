@@ -44,7 +44,7 @@ func (s *Server) infoRefs(w http.ResponseWriter, r *http.Request, req request) {
 		http.Error(w, "Cobranch serves Git's smart HTTP protocol only: ask for service git-upload-pack or git-receive-pack", http.StatusForbidden)
 		return
 	}
-	env := s.protocolEnv(r, service)
+	env := s.protocolEnv(r, service, req.visiting)
 	dir, remove, ok := s.serveWorkspace(w, r, req, opInfoRefs)
 	if !ok {
 		return
@@ -59,18 +59,30 @@ func (s *Server) infoRefs(w http.ResponseWriter, r *http.Request, req request) {
 	s.run(r.Context(), w, nil, env, strings.TrimPrefix(service, "git-"), "--stateless-rpc", "--advertise-refs", dir)
 }
 
-// uploadPack serves a fetch's negotiation and pack, from one snapshot.
+// uploadPack serves a fetch's negotiation and pack, from one snapshot, and a visitor's only of what its refs reach
+// (mayWant).
 func (s *Server) uploadPack(w http.ResponseWriter, r *http.Request, req request) {
 	body, ok := requestBody(w, r, uploadPack)
 	if !ok {
 		return
 	}
-	env := s.protocolEnv(r, uploadPack)
+	var wants []string
+	if req.visiting {
+		var err error
+		if wants, body, err = readWants(body); err != nil {
+			http.Error(w, "the fetch's packet lines can't be read", http.StatusBadRequest)
+			return
+		}
+	}
+	env := s.protocolEnv(r, uploadPack, req.visiting)
 	dir, remove, ok := s.serveWorkspace(w, r, req, opUploadPack)
 	if !ok {
 		return
 	}
 	defer remove()
+	if !s.mayWant(w, r, req, dir, wants) {
+		return
+	}
 	w.Header().Set("Content-Type", "application/x-git-upload-pack-result")
 	noCache(w)
 	s.run(r.Context(), w, body, env, "upload-pack", "--stateless-rpc", dir)
@@ -117,7 +129,7 @@ func mayPush(w http.ResponseWriter, req request) bool {
 
 // serveWorkspace builds the request's throwaway repository for op from a snapshot read now, or answers 500.
 func (s *Server) serveWorkspace(w http.ResponseWriter, r *http.Request, req request, op string) (string, func(), bool) {
-	dir, remove, err := s.snapshotWorkspace(r.Context(), req.repo.ID, op)
+	dir, remove, err := s.snapshotWorkspace(r.Context(), req.repo.ID, op, req.visiting)
 	if err != nil {
 		slog.ErrorContext(r.Context(), "Building a repository failed", "repository", req.repo.ID, "error", err)
 		http.Error(w, "the repository could not be read", http.StatusInternalServerError)
@@ -127,15 +139,15 @@ func (s *Server) serveWorkspace(w http.ResponseWriter, r *http.Request, req requ
 }
 
 // snapshotWorkspace builds a throwaway repository of the repository from a snapshot read now, for op, which its
-// metrics name. The cache then drops the repository's packs the snapshot no longer lists. Removing it records the disk
-// it took.
-func (s *Server) snapshotWorkspace(ctx context.Context, repoID uuid.UUID, op string) (string, func(), error) {
+// metrics name, and for a visitor or not (repoConfig). The cache then drops the repository's packs the snapshot no
+// longer lists. Removing it records the disk it took.
+func (s *Server) snapshotWorkspace(ctx context.Context, repoID uuid.UUID, op string, visiting bool) (string, func(), error) {
 	readAt := time.Now()
 	snapshot, err := s.snaps.Snapshot(ctx, repoID)
 	if err != nil {
 		return "", nil, fmt.Errorf("reading the repository's snapshot: %w", err)
 	}
-	dir, remove, err := s.workspace(ctx, repoID, snapshot)
+	dir, remove, err := s.workspace(ctx, repoID, snapshot, visiting)
 	if err != nil {
 		return "", nil, err
 	}
@@ -149,10 +161,11 @@ func (s *Server) snapshotWorkspace(ctx context.Context, repoID uuid.UUID, op str
 }
 
 // protocolEnv passes the client's Git-Protocol header on to git upload-pack, which reads it from GIT_PROTOCOL, when
-// it asks for protocol v2; receive-pack speaks v0 alone.
-func (s *Server) protocolEnv(r *http.Request, service string) []string {
+// it asks for protocol v2; receive-pack speaks v0 alone, and so does a visitor's fetch, since v2's upload-pack serves
+// any object a fetch wants, whatever its configuration says, and the Git server reads wants in v0 alone (unreached).
+func (s *Server) protocolEnv(r *http.Request, service string, visiting bool) []string {
 	protocol := r.Header.Get("Git-Protocol")
-	if service != uploadPack || !gitProtocol.MatchString(protocol) || !strings.Contains(protocol, "version=2") {
+	if service != uploadPack || visiting || !gitProtocol.MatchString(protocol) || !strings.Contains(protocol, "version=2") {
 		return nil
 	}
 	return []string{"GIT_PROTOCOL=" + protocol}
