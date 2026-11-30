@@ -58,6 +58,9 @@ const audienceOf = (a) => a.audience === "organization" ? "everyone in the organ
   : a.audience === "repository" ? "members of " + (a.repository ? a.repository.slug : "the repository")
     : me && a.owner && a.owner.id === me.id ? "only you" : "shared with you";
 
+// readOnlyBranchChat is what an empty branch chat says to a viewer who may not post there, a visitor among them.
+const readOnlyBranchChat = "Threads on the branch show here, for everyone who reads the repository.";
+
 // branchSubject is a branch's conversation, as the pane shows it on the branch's pages and those of its commits,
 // files and runs (lib/pane.js): its chat, shared with everyone who reads the repository, agents included, to which a
 // viewer with messages.post posts, and which one with messages.moderate moderates. A branch that isn't live any more
@@ -66,7 +69,7 @@ export function branchSubject(org, repo, path, at, name, can) {
   const chat = path + "/branches/" + encodeURIComponent(name) + "/chat";
   return { key: "branch:" + org.slug + "/" + repo.slug + "/" + name, title: name, code: true, scope: "Shared with everyone on the branch", chat, at,
     post: can("messages.post"), moderate: can("messages.moderate"), placeholder: "Message the branch",
-    none: "Start a thread here, or on lines of a file from its page on this branch.",
+    none: can("messages.post") ? "Start a thread here, or on lines of a file from its page on this branch." : readOnlyBranchChat,
     gone: () => api("GET", path + "/branches/" + encodeURIComponent(name)).then(() => false, (err) => err.status === 404 ? true : Promise.reject(err)) };
 }
 
@@ -76,7 +79,8 @@ export function branchSubject(org, repo, path, at, name, can) {
 export const archivedSubject = (org, repo, path, at, b, can) => ({
   key: "archived:" + org.slug + "/" + repo.slug + "/" + b.id, title: b.name, code: true, scope: "Shared with everyone on the branch",
   chat: path + "/archived-branches/" + b.id + "/chat", at, post: can("messages.post"), moderate: can("messages.moderate"),
-  placeholder: "Message the archived branch", none: "Start a thread here: the branch is archived, and its conversation stays open.",
+  placeholder: "Message the archived branch",
+  none: can("messages.post") ? "Start a thread here: the branch is archived, and its conversation stays open." : readOnlyBranchChat,
 });
 
 // issueSubject is an issue's conversation, its comments: shared with everyone who may see the issue, agents
