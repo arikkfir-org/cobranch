@@ -167,7 +167,6 @@ func SHA(letter string) string {
 // read as a push made them.
 func (s *Stack) Push(t *testing.T, repo uuid.UUID, branches map[string]string, letters ...string) {
 	t.Helper()
-	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
 	push := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo, PusherID: Olivia, Transport: git.TransportHTTPS, ReceivedAt: now}
 	parent := ""
@@ -183,6 +182,30 @@ func (s *Stack) Push(t *testing.T, repo uuid.UUID, branches map[string]string, l
 	for name, letter := range branches {
 		push.Updates = append(push.Updates, git.RefUpdate{Name: "refs/heads/" + name, Old: git.ZeroSHA, New: SHA(letter)})
 	}
+	s.record(t, push)
+}
+
+// PushCode gives each repository's main a commit of its own, website's feature a commit ahead of its main, and website
+// a commit that no live ref reaches, as a deleted branch leaves one, which the Git server's fake doesn't hold either: its
+// internal call answers a visitor so for such a commit. The fake holds every repository's objects alike, so its
+// branches name website's commits: handbook's and ledger's reads stop at their repositories, before any reaches it.
+func (s *Stack) PushCode(t *testing.T) {
+	t.Helper()
+	s.Push(t, Website, map[string]string{"main": "a", "feature": "b"}, "a", "b")
+	s.Push(t, Handbook, map[string]string{"main": "c"}, "c")
+	s.Push(t, Ledger, map[string]string{"main": "d"}, "d")
+	s.Push(t, Website, nil, "e")
+	for _, letter := range []string{"a", "b", "c", "d"} {
+		s.Objects.Commit(SHA(letter), map[string]string{"README.md": "# Read me " + letter + "\n"})
+		s.Objects.History(SHA(letter), []code.LogEntry{{SHA: SHA(letter)}})
+	}
+	s.Objects.Refs["main"], s.Objects.Refs["feature"] = SHA("a"), SHA("b")
+}
+
+// record records push and lets the push worker process every push recorded.
+func (s *Stack) record(t *testing.T, push git.Push) {
+	t.Helper()
+	ctx := context.Background()
 	store := postgres.NewGitStore(s.Pool)
 	if err := store.Record(ctx, push); err != nil {
 		t.Fatal(err)

@@ -1,0 +1,252 @@
+package graphql
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/99designs/gqlgen/graphql"
+	"github.com/google/uuid"
+	"github.com/vektah/gqlparser/v2/ast"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+
+	"cobranch.dev/internal/services/auth"
+)
+
+// TestFieldAdmissions holds every field of api/graphql/ to what it admits. One marked for visitors is read, never a
+// mutation, and a caller with no credential reads it as a visitor; one that takes no credential is a query's, named in
+// anyoneReaches; any other answers UNAUTHENTICATED to a caller with no credential before its resolver runs.
+func TestFieldAdmissions(t *testing.T) {
+	schema := NewExecutableSchema(Config{}).Schema()
+	for _, name := range anyoneReaches {
+		object, field, _ := strings.Cut(name, ".")
+		if def := schema.Types[object]; def == nil || def.Fields.ForName(field) == nil {
+			t.Errorf("anyoneReaches names %s, which the schema doesn't have", name)
+		}
+	}
+	for _, def := range schema.Types {
+		if def.Kind != ast.Object || strings.HasPrefix(def.Name, "__") {
+			continue
+		}
+		for _, field := range def.Fields {
+			if !strings.HasPrefix(field.Name, "__") {
+				t.Run(def.Name+"."+field.Name, func(t *testing.T) { checkAdmission(t, def.Name, field) })
+			}
+		}
+	}
+}
+
+// checkAdmission checks the field of object def defines admits whom its marks say, and a caller with no credential so.
+func checkAdmission(t *testing.T, object string, def *ast.FieldDefinition) {
+	t.Helper()
+	marked := def.Directives.ForName(visitorDirective) != nil
+	anyone := slices.Contains(anyoneReaches, object+"."+def.Name)
+	checkMarks(t, object, def.Name, marked, anyone)
+	want := unauthenticated
+	switch {
+	case marked:
+		want = servedAsVisitor
+	case anyone:
+		want = ""
+	}
+	if got := admittedAs(t.Context(), &Resolver{}, fieldOf(object, def, nil, nil)); got != want {
+		t.Errorf("with no credential: %q, want %q", got, want)
+	}
+}
+
+// checkMarks fails the test of the field name of object unless what marks it admit is one of the admissions: visitors
+// on a field that reads, or anyone on a query's named in anyoneReaches.
+func checkMarks(t *testing.T, object, name string, visitors, anyone bool) {
+	t.Helper()
+	switch {
+	case visitors && anyone:
+		t.Fatalf("%s.%s is marked for visitors and named in anyoneReaches: one or the other", object, name)
+	case visitors && object == "Mutation":
+		t.Fatalf("%s.%s is marked for visitors, who change nothing", object, name)
+	case anyone && object != "Query":
+		t.Fatalf("%s.%s is named in anyoneReaches: only a query's may be", object, name)
+	}
+}
+
+// servedAsVisitor is what admittedAs says of a field the gate let through as a visitor's.
+const servedAsVisitor = "as a visitor"
+
+// admittedAs runs the field fc names through r's gate and says how it was let through: "" as its caller's own,
+// servedAsVisitor as a visitor's, or else the code of the error that refused it.
+func admittedAs(ctx context.Context, r *Resolver, fc *graphql.FieldContext) string {
+	ctx, err := r.admitted(within(ctx, fc), fc)
+	var refusal *gqlerror.Error
+	switch {
+	case errors.As(err, &refusal):
+		code, _ := refusal.Extensions["code"].(string)
+		return code
+	case err != nil:
+		return err.Error()
+	case auth.Visiting(ctx):
+		return servedAsVisitor
+	}
+	return ""
+}
+
+// within is ctx inside the field fc names and those above it, as the executor nests them.
+func within(ctx context.Context, fc *graphql.FieldContext) context.Context {
+	if fc.Parent != nil {
+		ctx = within(ctx, fc.Parent)
+	}
+	return graphql.WithFieldContext(ctx, fc)
+}
+
+// fieldOf is the context of a field of object that runs a resolver, defined by def, below parent, with args.
+func fieldOf(object string, def *ast.FieldDefinition, parent *graphql.FieldContext, args map[string]any) *graphql.FieldContext {
+	return &graphql.FieldContext{Object: object, Field: graphql.CollectedField{Field: &ast.Field{Name: def.Name, Definition: def}},
+		IsResolver: true, Parent: parent, Args: args}
+}
+
+// TestVisitors checks who reads as a visitor where a field reads, and what each field answers them: whoever holds
+// nothing of their own at the public organization the field reads, nor on the public repository when it reads one,
+// reads what is marked for visitors as a visitor and finds every other field there missing. A private organization or
+// repository, or one that isn't there, has no visitors, nor does a field that reads nothing of an organization's: their
+// services answer whoever holds nothing there.
+func TestVisitors(t *testing.T) {
+	keyID := uuid.New()
+	tests := []struct {
+		name   string
+		viewer func(f *orgFixture) *auth.Authentication
+		// private keeps Acme private, and websitePrivate the website.
+		private, websitePrivate bool
+		// at is where the fields read: below Acme, below the website, below the website as a list shows it, or
+		// Query.organization of slug beside Query.installation.
+		at, slug string
+		// visiting has the fields run below one read as a visitor.
+		visiting bool
+		// want is what a field marked for visitors and one marked for neither answer, as admittedAs says.
+		want [2]string
+	}{
+		{name: "no one signed in", at: "repository", want: [2]string{servedAsVisitor, unauthenticated}},
+		{name: "no one signed in, by slug", at: "query", slug: "acme", want: [2]string{servedAsVisitor, unauthenticated}},
+		{name: "an Owner", viewer: olivia, at: "repository"},
+		{name: "a Member, at the organization", viewer: maxim, at: "organization"},
+		{name: "a Member, by slug", viewer: maxim, at: "query", slug: "acme"},
+		{name: "someone who isn't a member", viewer: nia, at: "repository", want: [2]string{servedAsVisitor, notFound}},
+		{name: "someone who isn't a member, in a list", viewer: nia, at: "listed repository", want: [2]string{servedAsVisitor, notFound}},
+		{name: "someone who isn't a member, at the organization", viewer: nia, at: "organization", want: [2]string{servedAsVisitor, notFound}},
+		{name: "someone who isn't a member, by slug", viewer: nia, at: "query", slug: "acme", want: [2]string{servedAsVisitor, ""}},
+		{name: "someone who isn't a member, below a visitor's read", viewer: nia, private: true, at: "repository", visiting: true,
+			want: [2]string{servedAsVisitor, notFound}},
+		{name: "someone who isn't a member, of a private organization", viewer: nia, private: true, at: "repository"},
+		{name: "someone who isn't a member, of a private organization, by slug", viewer: nia, private: true, at: "query", slug: "acme"},
+		{name: "someone who isn't a member, of a private repository", viewer: nia, websitePrivate: true, at: "repository"},
+		{name: "a key with a role on the repository alone, on it", viewer: key(keyID), at: "repository"},
+		{name: "a key with a role on the repository alone, at the organization", viewer: key(keyID), at: "organization"},
+		{name: "an organization that isn't there", viewer: nia, at: "query", slug: "initech"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := visitedFixture(keyID, !tt.private, !tt.private && !tt.websitePrivate)
+			ctx := t.Context()
+			if tt.viewer != nil {
+				ctx = auth.WithViewer(ctx, *tt.viewer(f))
+			}
+			if tt.visiting {
+				ctx = auth.AsVisitor(ctx)
+			}
+			r := &Resolver{Orgs: f.service, Repos: f.repos}
+			for i, field := range fieldsAt(f, tt.at, tt.slug, !tt.private, !tt.private && !tt.websitePrivate) {
+				if got := admittedAs(ctx, r, field); got != tt.want[i] {
+					t.Errorf("%s.%s: %q, want %q", field.Object, field.Field.Name, got, tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+// visitedFixture is the organizations' fixture with keyID an API key with Reader on the website alone, Acme public
+// where acmePublic says, and the website where websitePublic does.
+func visitedFixture(keyID uuid.UUID, acmePublic, websitePublic bool) *orgFixture {
+	f := newOrgFixture()
+	f.store.AddUser(keyID, "Deploy script")
+	f.store.Grant(keyID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+	if acmePublic {
+		f.store.AllowPublicAccess(true)
+		f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+	}
+	if websitePublic {
+		f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+	}
+	return f
+}
+
+// fieldsAt are a field marked for visitors and one marked for neither that read at: Organization.repositories and
+// members below Acme, Repository.branches and access below the website, or Query.organization of slug and
+// Query.installation; Acme and the website show as public as acmePublic and websitePublic say.
+func fieldsAt(f *orgFixture, at, slug string, acmePublic, websitePublic bool) [2]*graphql.FieldContext {
+	schema := NewExecutableSchema(Config{}).Schema()
+	defined := func(object, name string) *ast.FieldDefinition { return schema.Types[object].Fields.ForName(name) }
+	acme := &Organization{ID: f.acme.ID.String(), Slug: "acme", Visibility: OrganizationVisibilityPrivate}
+	if acmePublic {
+		acme.Visibility = OrganizationVisibilityPublic
+	}
+	website := &Repository{ID: f.website.ID.String(), OrganizationID: f.acme.ID.String(), Slug: "website", Visibility: RepositoryVisibilityPrivate}
+	if websitePublic {
+		website.Visibility = RepositoryVisibilityPublic
+	}
+	switch at {
+	case "organization":
+		parent := &graphql.FieldContext{Object: "Query", Result: acme}
+		return [2]*graphql.FieldContext{fieldOf("Organization", defined("Organization", "repositories"), parent, nil),
+			fieldOf("Organization", defined("Organization", "members"), parent, nil)}
+	case "repository", "listed repository":
+		parent := &graphql.FieldContext{Object: "Organization", Result: website}
+		if at == "listed repository" {
+			parent = &graphql.FieldContext{Parent: &graphql.FieldContext{Object: "Organization", Result: []*Repository{website}}, Result: &website}
+		}
+		return [2]*graphql.FieldContext{fieldOf("Repository", defined("Repository", "branches"), parent, nil),
+			fieldOf("Repository", defined("Repository", "access"), parent, nil)}
+	}
+	return [2]*graphql.FieldContext{fieldOf("Query", defined("Query", "organization"), nil, map[string]any{"slug": slug}),
+		fieldOf("Query", defined("Query", "installation"), nil, nil)}
+}
+
+// key is the API key keyID names, signed in.
+func key(keyID uuid.UUID) func(*orgFixture) *auth.Authentication {
+	return func(*orgFixture) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: keyID, Kind: auth.KindAPIKey, DisplayName: "Deploy script"}}}
+	}
+}
+
+// TestDecisions checks that an operation decides where its viewer visits once, and that a failed decision is decided
+// again.
+func TestDecisions(t *testing.T) {
+	tests := []struct {
+		name string
+		// decided are the decisions the fields share, or none.
+		decided *decisions
+		// failFirst has the first decision fail.
+		failFirst bool
+		wantCount int
+	}{
+		{name: "once an operation", decided: &decisions{byAt: map[string]bool{}}, wantCount: 1},
+		{name: "again after a failure", decided: &decisions{byAt: map[string]bool{}}, failFirst: true, wantCount: 2},
+		{name: "every time without decisions", wantCount: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			count := 0
+			decide := func() (bool, error) {
+				count++
+				if tt.failFirst && count == 1 {
+					return false, errors.New("the store is gone")
+				}
+				return true, nil
+			}
+			for range 3 {
+				_, _ = tt.decided.of("repository website", decide) // a failure is counted, not answered
+			}
+			if count != tt.wantCount {
+				t.Errorf("decided %d times, want %d", count, tt.wantCount)
+			}
+		})
+	}
+}

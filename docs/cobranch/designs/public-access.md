@@ -95,10 +95,18 @@ The same answer for a caller with no credential and for a signed-in person who i
 
 A mistake in one layer is held by the next: an operation opened by accident still finds nothing it may read.
 
-- **The adapters are closed by default.** Today every REST operation and GraphQL field answers `401` to a caller with no
-  credential. Each read that a visitor may make is marked `visitor` in the OpenAPI document and the GraphQL schema, one
-  by one; a test lists every operation and fails for one that admits a caller with no credential without the mark, and
-  for a marked one that isn't a `GET` or a query.
+- **The adapters are closed by default.** Every REST operation, and every GraphQL field that runs a resolver, answers a
+  caller with no credential `401` (`UNAUTHENTICATED`) before its handler reads a body. Each read that a visitor may make
+  is marked, `x-visitor` in the OpenAPI document and `@visitor` in the GraphQL schema, one by one; the few that read
+  nothing of an organization's, such as the version, take no credential and are named in a list of their own. A test
+  lists every operation and field, and fails one that admits a caller with no credential unmarked and unlisted, a marked
+  operation that isn't a `GET` of an organization's path, or a marked mutation.
+- **A signed-in visitor finds the rest missing.** Whoever holds nothing of their own at the public organization a
+  request reads, nor on the public repository when it reads one, reads its marked operations and fields as a visitor,
+  and every other one there answers `404` (`NOT_FOUND`) as if it weren't there; asking to join is the one exception. A
+  private organization or repository has no visitors: its services answer whoever holds nothing there, as before. A
+  GraphQL mutation names what it changes by ID, so its service answers it, and refuses a visitor, whose permissions only
+  read: `FORBIDDEN` where they read, `NOT_FOUND` elsewhere.
 - **The authorizer is unchanged in shape.** Services keep asking `Can` and `Holds`; the grants store adds Anonymous's
   grants to the caller's own, clamped. No service learns the word "public".
 - **PostgreSQL gets a third role.** A visitor's work runs pinned to the organization, as [tenant
@@ -139,6 +147,8 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   those the service's check is the only layer, so each has a test that a visitor is refused the private ones by ID.
 - **Unreachable commits.** A commit that no live ref reaches (a deleted branch, a rewritten history) answers 404 to a
   visitor, by SHA too, in the API and over Git.
+- **Agents' work stays closed.** A branch shows a visitor no AI review: the reviewer's latest task is an agent's work,
+  which `cobranch_public` doesn't read.
 
 ## Making something public
 

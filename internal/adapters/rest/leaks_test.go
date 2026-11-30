@@ -13,7 +13,6 @@ import (
 	"cobranch.dev/internal/adapters/postgres/postgrestest"
 	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/adapters/stacktest"
-	"cobranch.dev/internal/services/code"
 )
 
 // TestMain runs the package's tests, then drops the template database the leak tests copy.
@@ -31,22 +30,11 @@ type leakStack struct {
 	tokens map[string]string
 }
 
-// newLeakStack returns the API over a new stack, with each repository's main at a commit of its own, website's
-// feature a commit ahead of its main, and a commit of website's that no live ref reaches, which the Git server's fake
-// doesn't hold either: the internal call answers a visitor so for such a commit. The Git server's fake holds every repository's objects alike, so its branches
-// name website's commits: handbook's and ledger's reads stop at their repositories, before any reaches it.
+// newLeakStack returns the API over a new stack with code pushed to it (stacktest.Stack.PushCode).
 func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
-	s.Push(t, stacktest.Website, map[string]string{"main": "a", "feature": "b"}, "a", "b")
-	s.Push(t, stacktest.Handbook, map[string]string{"main": "c"}, "c")
-	s.Push(t, stacktest.Ledger, map[string]string{"main": "d"}, "d")
-	s.Push(t, stacktest.Website, nil, "e") // a commit no live ref reaches, as a deleted branch leaves one
-	for _, letter := range []string{"a", "b", "c", "d"} {
-		s.Objects.Commit(stacktest.SHA(letter), map[string]string{"README.md": "# Read me " + letter + "\n"})
-		s.Objects.History(stacktest.SHA(letter), []code.LogEntry{{SHA: stacktest.SHA(letter)}})
-	}
-	s.Objects.Refs["main"], s.Objects.Refs["feature"] = stacktest.SHA("a"), stacktest.SHA("b")
+	s.PushCode(t)
 	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))

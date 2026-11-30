@@ -309,7 +309,9 @@ func TestOrganizationQueries(t *testing.T) {
 			want: []string{`"email":"nia@example.com"`, `"joinRequests":[]`}},
 		{name: "roles and permissions", viewer: maxim, document: fixed(`{ permissions(scope: ORGANIZATION) organization(slug: "acme") { roles { name builtIn organizationID } } }`),
 			want: []string{`"permissions":["org.view","org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationID":null}`, `{"name":"Manager","builtIn":false,"organizationID":null}`}},
-		{name: "anonymous", document: fixed(`{ organization(slug: "acme") { slug } }`), wantCode: unauthenticated},
+		{name: "anonymous, of a private organization", document: fixed(`{ organization(slug: "acme") { slug } }`), want: []string{`{"data":{"organization":null}}`}},
+		{name: "anonymous, of a public organization's members", before: publicAcme, document: fixed(`{ organization(slug: "acme") { slug members { displayName } } }`),
+			wantCode: unauthenticated},
 	})
 }
 

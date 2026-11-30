@@ -15,6 +15,12 @@ func publicAcme(f *orgFixture) {
 	f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 }
 
+// turnWebsitePublic turns Acme public, and the website with it.
+func turnWebsitePublic(f *orgFixture) {
+	publicAcme(f)
+	f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+}
+
 // setOrganization is the mutation that turns Acme to visibility, with the arguments args adds.
 func setOrganization(visibility, args string) func(f *orgFixture) string {
 	return func(f *orgFixture) string {
@@ -60,10 +66,7 @@ func TestRepositoryVisibility(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a Maintainer turns it public in a public organization", viewer: olivia, before: publicAcme, document: setRepository("PUBLIC"),
 			want: []string{`{"visibility":"PUBLIC"}`}},
-		{name: "a read of it agrees", viewer: olivia, before: func(f *orgFixture) {
-			publicAcme(f)
-			f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
-		}, document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { visibility } } }`), want: []string{`"visibility":"PUBLIC"`}},
+		{name: "a read of it agrees", viewer: olivia, before: turnWebsitePublic, document: fixed(`{ organization(slug: "acme") { repository(slug: "website") { visibility } } }`), want: []string{`"visibility":"PUBLIC"`}},
 		{name: "in a private organization", viewer: olivia, before: allowPublicAccess, document: setRepository("PUBLIC"),
 			wantCode: conflict, wantReason: "visibility.organization_private"},
 		{name: "the installation forbids public access", viewer: olivia,

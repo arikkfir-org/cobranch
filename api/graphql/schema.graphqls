@@ -4,6 +4,9 @@
 "An instant, as RFC 3339."
 scalar Time
 
+"Marks a field that visitors read: whoever holds nothing of their own at the public organization or repository the field reads, a caller with no credential among them, reads it as a visitor, what Anonymous may. Any other field that runs a resolver takes a credential, and answers a signed-in visitor NOT_FOUND."
+directive @visitor on FIELD_DEFINITION
+
 type Query {
   "The version of Cobranch that serves this installation: a release version or a commit's short SHA."
   version: String!
@@ -139,7 +142,7 @@ extend type Query {
   "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
   installation: Installation!
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
-  organization(slug: String!): Organization
+  organization(slug: String!): Organization @visitor
   "The permissions a role granted at a scope may hold, from the catalog."
   permissions(scope: RoleScope!): [String!]!
   "The built-in roles granted at a scope."
@@ -250,7 +253,7 @@ type Organization {
   "Counts its changes from 1, those of its visibility too: what updateOrganization's, setOrganizationVisibility's and deleteOrganization's expectedVersion name."
   version: Int!
   "The permissions the viewer holds here."
-  viewerPermissions: [String!]!
+  viewerPermissions: [String!]! @visitor
   "The members and the roles they hold; takes org.read."
   members: [Member!]!
   "The pending invitations; takes org.members.manage."
