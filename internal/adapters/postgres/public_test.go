@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"cobranch.dev/internal/services/artifacts"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -223,6 +224,48 @@ func TestPublicAccessSetting(t *testing.T) {
 		for name, read := range map[string]func(context.Context) (orgs.PublicAccess, error){"OrgStore": f.s.PublicAccess, "RepoStore": f.r.PublicAccess} {
 			if got, err := read(ctx); err != nil || got != want {
 				t.Errorf("%s.PublicAccess() = %s, %v; want %s", name, got, err, want)
+			}
+		}
+	}
+}
+
+// TestPublicArtifacts follows two of website's artifacts through public access, in order: Olivia opens her plan to
+// everyone and leaves her notes closed; everyone reads the plan only while the installation allows public access and
+// website, in a public Acme, is public too.
+func TestPublicArtifacts(t *testing.T) {
+	t.Parallel()
+	f := newArtifactFixture(t)
+	ctx := context.Background()
+	plan, notes := f.create(t, f.olivia, "Plan", artifacts.ReachNone, uuid.Nil), f.create(t, f.olivia, "Notes", artifacts.ReachNone, uuid.Nil)
+	opened, err := f.store.Update(ctx, f.olivia, plan.ID, plan.Version, artifacts.Changes{Title: plan.Title, RepositoryAccess: artifacts.ReachNone,
+		OrganizationAccess: artifacts.ReachNone, PublicAccess: artifacts.ReachView})
+	if err != nil || opened.PublicAccess != artifacts.ReachView || notes.PublicAccess != artifacts.ReachNone {
+		t.Fatalf("Update() = %+v, %v; notes open to %q", opened, err, notes.PublicAccess)
+	}
+	exec(ctx, t, f.pool, "INSERT INTO grants (principal_id, role_id, scope, scope_id, source) VALUES ($1, $2, 'organization', $3, 'grant'), ($1, $4, 'repository', $5, 'grant')",
+		auth.AnonymousID, auth.RoleVisitor, f.acme.ID, auth.RolePublicReader, f.website.ID)
+	read := []string{"artifacts.list", "artifacts.read"}
+	for _, step := range []struct {
+		name      string
+		statement string
+		onPlan    []string
+		listed    []uuid.UUID
+	}{
+		{name: "the installation forbids public access"},
+		{name: "the installation allows it", statement: "UPDATE installation_settings SET public_access = 'allowed'", onPlan: read, listed: []uuid.UUID{plan.ID}},
+		{name: "website private again", statement: "DELETE FROM grants WHERE principal_id = '" + auth.AnonymousID.String() + "' AND scope = 'repository'"},
+	} {
+		if step.statement != "" {
+			exec(ctx, t, f.pool, step.statement)
+		}
+		for id, want := range map[uuid.UUID][]string{plan.ID: step.onPlan, notes.ID: nil} {
+			if got, err := f.orgs.Public(ctx, auth.ScopeArtifact, id); err != nil || !slices.Equal(got, want) {
+				t.Errorf("%s: Public(artifact %s) = %v, %v, want %v", step.name, id, got, err, want)
+			}
+		}
+		for repoID, want := range map[uuid.UUID][]uuid.UUID{uuid.Nil: step.listed, f.website.ID: step.listed, f.secret.ID: nil} {
+			if got, err := f.orgs.PublicArtifacts(ctx, f.acme.ID, repoID); err != nil || !slices.Equal(got, want) {
+				t.Errorf("%s: PublicArtifacts(%s) = %v, %v, want %v", step.name, repoID, got, err, want)
 			}
 		}
 	}

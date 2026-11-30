@@ -57,9 +57,10 @@ func artifact(a artifacts.Artifact) *Artifact {
 	if a.RepoID != uuid.Nil {
 		out.Repository = &ArtifactRepository{ID: a.RepoID.String(), Slug: a.RepoSlug}
 	}
-	repoAccess, orgAccess, audience := reach(a.RepositoryAccess), reach(a.OrganizationAccess), ArtifactAudience(strings.ToUpper(a.Audience()))
+	repoAccess, orgAccess, publicAccess, audience := reach(a.RepositoryAccess), reach(a.OrganizationAccess), publicReach(a.PublicAccess),
+		ArtifactAudience(strings.ToUpper(a.Audience()))
 	head, version, createdAt, updatedAt := int(a.Head), int(a.Version), a.CreatedAt.UTC(), a.UpdatedAt.UTC()
-	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &audience
+	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.PublicAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &publicAccess, &audience
 	out.Agent, out.TaskNumber, out.Branch, out.Head, out.MediaType = artifactPrincipal(a.Agent), taskNumber(a.TaskNumber), &a.Branch, &head, &a.MediaType
 	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &version, artifactPrincipal(a.CreatedBy), &createdAt,
 		artifactPrincipal(a.UpdatedBy), &updatedAt
@@ -94,6 +95,20 @@ func reachOf(r *ArtifactReach) artifacts.Reach {
 		return ""
 	}
 	return artifacts.Reach(strings.ToLower(string(*r)))
+}
+
+// publicReach is the GraphQL value of a public audience's reach r.
+func publicReach(r artifacts.Reach) ArtifactPublicAccess {
+	return ArtifactPublicAccess(strings.ToUpper(string(r)))
+}
+
+// publicReachPtr is the domain's reach of a public audience r, nil when absent.
+func publicReachPtr(r *ArtifactPublicAccess) *artifacts.Reach {
+	if r == nil {
+		return nil
+	}
+	out := artifacts.Reach(strings.ToLower(string(*r)))
+	return &out
 }
 
 // reachPtr is the domain's reach of r, nil when absent.

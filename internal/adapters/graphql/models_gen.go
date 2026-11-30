@@ -297,6 +297,8 @@ type Artifact struct {
 	RepositoryAccess *ArtifactReach `json:"repositoryAccess,omitempty"`
 	// How far the principals reading its organization reach it.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
+	// How far everyone reaches it, signed in or not, while its repository is public.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
 	// Its widest audience, as the list's badge names it.
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 	// The agent that wrote it; null when a person or a script wrote it, or once the agent is gone.
@@ -323,15 +325,16 @@ type Artifact struct {
 	Versions []*ArtifactVersion `json:"versions,omitempty"`
 	// One of its versions with its body, 0 for its newest; null unless it is there.
 	VersionByNumber *ArtifactVersion `json:"versionByNumber,omitempty"`
-	// Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it.
+	// Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization.
 	Access *ArtifactAccess `json:"access,omitempty"`
 }
 
 // Who reaches an artifact; grants on its repository and at its organization reach it too.
 type ArtifactAccess struct {
-	RepositoryAccess   ArtifactReach    `json:"repositoryAccess"`
-	OrganizationAccess ArtifactReach    `json:"organizationAccess"`
-	Grants             []*ArtifactGrant `json:"grants"`
+	RepositoryAccess   ArtifactReach        `json:"repositoryAccess"`
+	OrganizationAccess ArtifactReach        `json:"organizationAccess"`
+	PublicAccess       ArtifactPublicAccess `json:"publicAccess"`
+	Grants             []*ArtifactGrant     `json:"grants"`
 }
 
 // A role a principal holds on an artifact itself, or on a person.
@@ -349,6 +352,8 @@ type ArtifactPatch struct {
 	Summary            *string        `json:"summary,omitempty"`
 	RepositoryAccess   *ArtifactReach `json:"repositoryAccess,omitempty"`
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
+	// Takes an artifact attached to a repository.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
 }
 
 // Who wrote an artifact or a version of it, by name.
@@ -2935,6 +2940,62 @@ func (e *ArtifactKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e ArtifactKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How far an artifact's public audience reaches it: everyone, signed in or not, while its repository is public.
+type ArtifactPublicAccess string
+
+const (
+	ArtifactPublicAccessNone ArtifactPublicAccess = "NONE"
+	ArtifactPublicAccessView ArtifactPublicAccess = "VIEW"
+)
+
+var AllArtifactPublicAccess = []ArtifactPublicAccess{
+	ArtifactPublicAccessNone,
+	ArtifactPublicAccessView,
+}
+
+func (e ArtifactPublicAccess) IsValid() bool {
+	switch e {
+	case ArtifactPublicAccessNone, ArtifactPublicAccessView:
+		return true
+	}
+	return false
+}
+
+func (e ArtifactPublicAccess) String() string {
+	return string(e)
+}
+
+func (e *ArtifactPublicAccess) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ArtifactPublicAccess(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ArtifactPublicAccess", str)
+	}
+	return nil
+}
+
+func (e ArtifactPublicAccess) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ArtifactPublicAccess) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ArtifactPublicAccess) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

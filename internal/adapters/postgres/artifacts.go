@@ -61,7 +61,7 @@ func artifactPrincipal(id *uuid.UUID, name *string) artifacts.Principal {
 func artifactOf(r queries.ArtifactRow) artifacts.Artifact {
 	a := artifacts.Artifact{ID: r.ID, OrgID: r.OrgID, OrgSlug: r.OrgSlug, Owner: artifactPrincipal(r.OwnerID, r.OwnerName), Title: r.Title,
 		Summary: r.Summary, Kind: artifacts.Kind(r.Kind), RepositoryAccess: artifacts.Reach(r.RepositoryAccess),
-		OrganizationAccess: artifacts.Reach(r.OrganizationAccess), Agent: artifactPrincipal(r.AgentID, r.AgentName), Branch: r.Branch,
+		OrganizationAccess: artifacts.Reach(r.OrganizationAccess), PublicAccess: artifacts.Reach(r.PublicAccess), Agent: artifactPrincipal(r.AgentID, r.AgentName), Branch: r.Branch,
 		Head: r.HeadVersion, MediaType: r.MediaType, Version: r.Version, CreatedBy: artifactPrincipal(r.CreatedBy, r.CreatedByName),
 		CreatedAt: r.CreatedAt, UpdatedBy: artifactPrincipal(r.UpdatedBy, r.UpdatedByName), UpdatedAt: r.UpdatedAt}
 	if r.RepoID != nil && r.RepoSlug != nil {
@@ -181,14 +181,14 @@ func (s *ArtifactStore) Update(ctx context.Context, actor uuid.UUID, id uuid.UUI
 			return err
 		}
 		if err := q.UpdateArtifact(ctx, queries.UpdateArtifactParams{Title: c.Title, Summary: c.Summary, RepositoryAccess: string(c.RepositoryAccess),
-			OrganizationAccess: string(c.OrganizationAccess), ActorID: actor, ID: id}); err != nil {
+			OrganizationAccess: string(c.OrganizationAccess), PublicAccess: string(c.PublicAccess), ActorID: actor, ID: id}); err != nil {
 			return fmt.Errorf("updating the artifact: %w", err)
 		}
 		if out, err = get(ctx, q, id); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &before.OrgID, actor, "artifact.changed", id, map[string]any{"title": c.Title,
-			"repositoryAccess": c.RepositoryAccess, "organizationAccess": c.OrganizationAccess})
+			"repositoryAccess": c.RepositoryAccess, "organizationAccess": c.OrganizationAccess, "publicAccess": c.PublicAccess})
 	})
 	return out, err
 }

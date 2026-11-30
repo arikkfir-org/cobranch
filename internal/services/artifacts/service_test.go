@@ -357,7 +357,7 @@ func TestList(t *testing.T) {
 			f := newFixture(t)
 			f.store.Now = f.store.Now.Add(1)
 			if _, err := f.store.Update(t.Context(), f.max.ID, f.report.ID, artifacts.AnyVersion, artifacts.Changes{Title: "Report",
-				RepositoryAccess: artifacts.ReachView, OrganizationAccess: artifacts.ReachNone}); err != nil {
+				RepositoryAccess: artifacts.ReachView, OrganizationAccess: artifacts.ReachNone, PublicAccess: artifacts.ReachNone}); err != nil {
 				t.Fatal(err)
 			}
 			ctx := t.Context()

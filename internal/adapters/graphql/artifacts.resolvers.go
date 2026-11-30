@@ -63,11 +63,14 @@ func (r *artifactResolver) Access(ctx context.Context, obj *Artifact) (*Artifact
 		return nil, err
 	}
 	access, err := r.Artifacts.Access(ctx, v, orgID, id)
+	if errors.Is(err, artifacts.ErrNotFound) {
+		return nil, nil // a viewer who reads the artifact but not its organization learns nothing of who else does
+	}
 	if err != nil {
 		return nil, artifactFail(ctx, err, "artifact", "listing who reaches the artifact")
 	}
 	return &ArtifactAccess{RepositoryAccess: reach(access.RepositoryAccess), OrganizationAccess: reach(access.OrganizationAccess),
-		Grants: nonNil(mapAll(access.Grants, artifactGrant))}, nil
+		PublicAccess: publicReach(access.PublicAccess), Grants: nonNil(mapAll(access.Grants, artifactGrant))}, nil
 }
 
 // CreateArtifact is the resolver for the createArtifact field.
@@ -111,7 +114,7 @@ func (r *mutationResolver) UpdateArtifact(ctx context.Context, organizationID st
 		return nil, err
 	}
 	p := artifacts.Patch{Title: input.Title, Summary: input.Summary, RepositoryAccess: reachPtr(input.RepositoryAccess),
-		OrganizationAccess: reachPtr(input.OrganizationAccess)}
+		OrganizationAccess: reachPtr(input.OrganizationAccess), PublicAccess: publicReachPtr(input.PublicAccess)}
 	updatedArtifact, err := r.Artifacts.Update(ctx, v, orgID, artifactID, version, p)
 	if err != nil {
 		return nil, artifactFail(ctx, err, "artifact", "changing the artifact")

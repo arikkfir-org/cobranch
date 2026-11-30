@@ -213,6 +213,24 @@ func (e ArtifactMediaType) Valid() bool {
 	}
 }
 
+// Defines values for ArtifactPublicAccess.
+const (
+	ArtifactPublicAccessNone ArtifactPublicAccess = "none"
+	ArtifactPublicAccessView ArtifactPublicAccess = "view"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactPublicAccess enum.
+func (e ArtifactPublicAccess) Valid() bool {
+	switch e {
+	case ArtifactPublicAccessNone:
+		return true
+	case ArtifactPublicAccessView:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ArtifactReach.
 const (
 	ArtifactReachEdit ArtifactReach = "edit"
@@ -712,6 +730,9 @@ type Artifact struct {
 	// Permissions What the caller holds on it, sorted; getArtifact answers it all, a list which of artifacts.list and artifacts.read.
 	Permissions *[]string `json:"permissions,omitempty"`
 
+	// PublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
+
 	// Repository The repository an artifact is attached to; absent for none.
 	Repository *ArtifactRepository `json:"repository,omitempty"`
 
@@ -739,6 +760,9 @@ type ArtifactKind string
 
 // ArtifactMediaType The format a version is written in.
 type ArtifactMediaType string
+
+// ArtifactPublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+type ArtifactPublicAccess string
 
 // ArtifactReach How far an audience reaches an artifact.
 type ArtifactReach string

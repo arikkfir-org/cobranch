@@ -24,7 +24,7 @@ func (q *Queries) AdvanceArtifact(ctx context.Context, number int32, actorID uui
 
 const artifact = `-- name: Artifact :one
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
@@ -50,6 +50,7 @@ type ArtifactRow struct {
 	Kind               string
 	RepositoryAccess   string
 	OrganizationAccess string
+	PublicAccess       string
 	AgentID            *uuid.UUID
 	AgentName          *string
 	TaskID             *uuid.UUID
@@ -82,6 +83,7 @@ func (q *Queries) Artifact(ctx context.Context, id uuid.UUID) (ArtifactRow, erro
 		&i.Kind,
 		&i.RepositoryAccess,
 		&i.OrganizationAccess,
+		&i.PublicAccess,
 		&i.AgentID,
 		&i.AgentName,
 		&i.TaskID,
@@ -310,7 +312,7 @@ func (q *Queries) ArtifactVersions(ctx context.Context, artifactID uuid.UUID) ([
 
 const artifacts = `-- name: Artifacts :many
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
@@ -337,6 +339,7 @@ type ArtifactsRow struct {
 	Kind               string
 	RepositoryAccess   string
 	OrganizationAccess string
+	PublicAccess       string
 	AgentID            *uuid.UUID
 	AgentName          *string
 	TaskID             *uuid.UUID
@@ -376,6 +379,7 @@ func (q *Queries) Artifacts(ctx context.Context, ids []uuid.UUID) ([]ArtifactsRo
 			&i.Kind,
 			&i.RepositoryAccess,
 			&i.OrganizationAccess,
+			&i.PublicAccess,
 			&i.AgentID,
 			&i.AgentName,
 			&i.TaskID,
@@ -636,10 +640,80 @@ func (q *Queries) PersonGrantees(ctx context.Context, userID uuid.UUID) ([]Perso
 	return items, nil
 }
 
+const publicArtifactPermissions = `-- name: PublicArtifactPermissions :many
+SELECT unnest('{artifacts.list,artifacts.read}'::text[])::text AS permission FROM artifacts a
+WHERE a.id = $1::uuid AND a.public_access = 'view' AND a.repo_id IS NOT NULL
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $2::uuid AND o.scope = 'organization' AND o.scope_id = a.org_id)
+  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
+              WHERE g.principal_id = $2::uuid AND g.scope = 'repository' AND g.scope_id = a.repo_id
+                AND 'repo.read' = ANY (r.permissions))
+ORDER BY 1
+`
+
+// PublicArtifactPermissions lists what everyone holds on an artifact through its public audience: artifacts.list and
+// artifacts.read while the audience views it and Anonymous's grants give repo.read on its repository, as
+// PublicRepositoryPermissions answers them there: while the installation allows public access and the organization is
+// public too.
+func (q *Queries) PublicArtifactPermissions(ctx context.Context, artifactID uuid.UUID, anonymousID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, publicArtifactPermissions, artifactID, anonymousID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var permission string
+		if err := rows.Scan(&permission); err != nil {
+			return nil, err
+		}
+		items = append(items, permission)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publicArtifactsWith = `-- name: PublicArtifactsWith :many
+SELECT a.id FROM artifacts a
+WHERE a.org_id = $1::uuid AND ($2::uuid IS NULL OR a.repo_id = $2::uuid)
+  AND a.public_access = 'view' AND a.repo_id IS NOT NULL
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $3::uuid AND o.scope = 'organization' AND o.scope_id = a.org_id)
+  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
+              WHERE g.principal_id = $3::uuid AND g.scope = 'repository' AND g.scope_id = a.repo_id
+                AND 'repo.read' = ANY (r.permissions))
+ORDER BY a.id
+`
+
+// PublicArtifactsWith lists the IDs of the organization's artifacts, or those attached to the repository when repo_id
+// names one, that everyone lists and reads, as PublicArtifactPermissions answers at each.
+func (q *Queries) PublicArtifactsWith(ctx context.Context, orgID uuid.UUID, repoID *uuid.UUID, anonymousID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, publicArtifactsWith, orgID, repoID, anonymousID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateArtifact = `-- name: UpdateArtifact :exec
 UPDATE artifacts SET title = $1, summary = $2, repository_access = $3,
-    organization_access = $4, updated_by = $5::uuid, updated_at = now()
-WHERE id = $6
+    organization_access = $4, public_access = $5, updated_by = $6::uuid,
+    updated_at = now()
+WHERE id = $7
 `
 
 type UpdateArtifactParams struct {
@@ -647,6 +721,7 @@ type UpdateArtifactParams struct {
 	Summary            string
 	RepositoryAccess   string
 	OrganizationAccess string
+	PublicAccess       string
 	ActorID            uuid.UUID
 	ID                 uuid.UUID
 }
@@ -657,6 +732,7 @@ func (q *Queries) UpdateArtifact(ctx context.Context, arg UpdateArtifactParams) 
 		arg.Summary,
 		arg.RepositoryAccess,
 		arg.OrganizationAccess,
+		arg.PublicAccess,
 		arg.ActorID,
 		arg.ID,
 	)

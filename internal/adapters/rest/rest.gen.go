@@ -296,6 +296,24 @@ func (e ArtifactMediaType) Valid() bool {
 	}
 }
 
+// Defines values for ArtifactPublicAccess.
+const (
+	ArtifactPublicAccessNone ArtifactPublicAccess = "none"
+	ArtifactPublicAccessView ArtifactPublicAccess = "view"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactPublicAccess enum.
+func (e ArtifactPublicAccess) Valid() bool {
+	switch e {
+	case ArtifactPublicAccessNone:
+		return true
+	case ArtifactPublicAccessView:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ArtifactReach.
 const (
 	ArtifactReachEdit ArtifactReach = "edit"
@@ -2328,6 +2346,9 @@ type Artifact struct {
 	// Permissions What the caller holds on it, sorted; getArtifact answers it all, a list which of artifacts.list and artifacts.read.
 	Permissions *[]string `json:"permissions,omitempty"`
 
+	// PublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
+
 	// Repository The repository an artifact is attached to; absent for none.
 	Repository *ArtifactRepository `json:"repository,omitempty"`
 
@@ -2356,6 +2377,9 @@ type ArtifactAccess struct {
 
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess ArtifactReach `json:"organizationAccess"`
+
+	// PublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+	PublicAccess ArtifactPublicAccess `json:"publicAccess"`
 
 	// RepositoryAccess How far an audience reaches an artifact.
 	RepositoryAccess ArtifactReach `json:"repositoryAccess"`
@@ -2390,11 +2414,17 @@ type ArtifactPatch struct {
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
 
+	// PublicAccess Takes an artifact attached to a repository.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
+
 	// RepositoryAccess How far an audience reaches an artifact.
 	RepositoryAccess *ArtifactReach `json:"repositoryAccess,omitempty"`
 	Summary          *string        `json:"summary,omitempty"`
 	Title            *string        `json:"title,omitempty"`
 }
+
+// ArtifactPublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+type ArtifactPublicAccess string
 
 // ArtifactReach How far an audience reaches an artifact.
 type ArtifactReach string
@@ -7199,10 +7229,10 @@ type ServerInterface interface {
 	// GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 	// (GET /orgs/{org}/artifacts/{id})
 	GetArtifact(w http.ResponseWriter, r *http.Request, org Org, id Id, params GetArtifactParams)
-	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/artifacts/{id})
 	UpdateArtifact(w http.ResponseWriter, r *http.Request, org Org, id Id, params UpdateArtifactParams)
-	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it.
+	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
 	// (GET /orgs/{org}/artifacts/{id}/access)
 	GetArtifactAccess(w http.ResponseWriter, r *http.Request, org Org, id Id)
 	// ShareArtifact Gives one of the organization's members, API keys or agents a role on the artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives.
@@ -50298,10 +50328,10 @@ type StrictServerInterface interface {
 	// GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 	// (GET /orgs/{org}/artifacts/{id})
 	GetArtifact(ctx context.Context, request GetArtifactRequestObject) (GetArtifactResponseObject, error)
-	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/artifacts/{id})
 	UpdateArtifact(ctx context.Context, request UpdateArtifactRequestObject) (UpdateArtifactResponseObject, error)
-	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it.
+	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
 	// (GET /orgs/{org}/artifacts/{id}/access)
 	GetArtifactAccess(ctx context.Context, request GetArtifactAccessRequestObject) (GetArtifactAccessResponseObject, error)
 	// ShareArtifact Gives one of the organization's members, API keys or agents a role on the artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives.

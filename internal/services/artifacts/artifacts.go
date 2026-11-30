@@ -157,6 +157,8 @@ type Artifact struct {
 	// reading its organization.
 	RepositoryAccess   Reach
 	OrganizationAccess Reach
+	// PublicAccess is its public audience, none or view: everyone, signed in or not, while its repository is public.
+	PublicAccess Reach
 	// Agent is the agent that wrote it, and TaskID and TaskNumber the task it wrote it in; zero when a person or a
 	// script wrote it, or once they are gone.
 	Agent      Principal
@@ -229,6 +231,7 @@ type Grant struct {
 type Access struct {
 	RepositoryAccess   Reach
 	OrganizationAccess Reach
+	PublicAccess       Reach
 	Grants             []Grant
 }
 
@@ -265,6 +268,7 @@ type Patch struct {
 	Summary            *string
 	RepositoryAccess   *Reach
 	OrganizationAccess *Reach
+	PublicAccess       *Reach
 }
 
 // Changes is an artifact's row as a change leaves it.
@@ -273,6 +277,7 @@ type Changes struct {
 	Summary            string
 	RepositoryAccess   Reach
 	OrganizationAccess Reach
+	PublicAccess       Reach
 }
 
 // NewArtifact is an artifact as the store writes it, with its first version and the roles its makers get on it.
@@ -317,7 +322,7 @@ func Validate(in Input) (Input, error) {
 	if in.OrganizationAccess == "" {
 		in.OrganizationAccess = ReachNone
 	}
-	if err := validateRow(Changes{Title: in.Title, Summary: in.Summary, RepositoryAccess: in.RepositoryAccess, OrganizationAccess: in.OrganizationAccess}); err != nil {
+	if err := validateRow(Changes{Title: in.Title, Summary: in.Summary, RepositoryAccess: in.RepositoryAccess, OrganizationAccess: in.OrganizationAccess, PublicAccess: ReachNone}); err != nil {
 		return in, err
 	}
 	switch {
@@ -345,6 +350,8 @@ func validateRow(c Changes) error {
 		return invalid("repositoryAccess", "artifact.access_invalid", "an audience reaches none, view or edit")
 	case !validReach(c.OrganizationAccess):
 		return invalid("organizationAccess", "artifact.access_invalid", "an audience reaches none, view or edit")
+	case c.PublicAccess != ReachNone && c.PublicAccess != ReachView:
+		return invalid("publicAccess", "artifact.access_invalid", "the public audience reaches none or view")
 	}
 	return nil
 }

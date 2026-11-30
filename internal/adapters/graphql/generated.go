@@ -227,6 +227,7 @@ type ComplexityRoot struct {
 		OrganizationID     func(childComplexity int) int
 		Owner              func(childComplexity int) int
 		Permissions        func(childComplexity int) int
+		PublicAccess       func(childComplexity int) int
 		Repository         func(childComplexity int) int
 		RepositoryAccess   func(childComplexity int) int
 		Summary            func(childComplexity int) int
@@ -242,6 +243,7 @@ type ComplexityRoot struct {
 	ArtifactAccess struct {
 		Grants             func(childComplexity int) int
 		OrganizationAccess func(childComplexity int) int
+		PublicAccess       func(childComplexity int) int
 		RepositoryAccess   func(childComplexity int) int
 	}
 
@@ -2606,6 +2608,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Artifact.Permissions(childComplexity), true
+	case "Artifact.publicAccess":
+		if e.ComplexityRoot.Artifact.PublicAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Artifact.PublicAccess(childComplexity), true
 	case "Artifact.repository":
 		if e.ComplexityRoot.Artifact.Repository == nil {
 			break
@@ -2684,6 +2692,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArtifactAccess.OrganizationAccess(childComplexity), true
+	case "ArtifactAccess.publicAccess":
+		if e.ComplexityRoot.ArtifactAccess.PublicAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArtifactAccess.PublicAccess(childComplexity), true
 	case "ArtifactAccess.repositoryAccess":
 		if e.ComplexityRoot.ArtifactAccess.RepositoryAccess == nil {
 			break
@@ -9881,7 +9895,7 @@ extend type User {
 extend type Mutation {
   "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryID; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
   createArtifact(organizationID: ID!, repositoryID: ID, input: NewArtifact!): Artifact!
-  "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   updateArtifact(organizationID: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
   "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   addArtifactVersion(organizationID: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
@@ -9919,6 +9933,12 @@ enum ArtifactReach {
   EDIT
 }
 
+"How far an artifact's public audience reaches it: everyone, signed in or not, while its repository is public."
+enum ArtifactPublicAccess {
+  NONE
+  VIEW
+}
+
 "A role an artifact grants: viewer reads it, editor adds its versions and changes its title and summary, owner also changes its audiences, shares it and deletes it. A person grants lister or viewer on themselves, which lists or reads every artifact they own."
 enum ArtifactRole {
   VIEWER
@@ -9944,6 +9964,8 @@ type Artifact {
   repositoryAccess: ArtifactReach
   "How far the principals reading its organization reach it."
   organizationAccess: ArtifactReach
+  "How far everyone reaches it, signed in or not, while its repository is public."
+  publicAccess: ArtifactPublicAccess
   "Its widest audience, as the list's badge names it."
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
@@ -9970,7 +9992,7 @@ type Artifact {
   versions: [ArtifactVersion!]
   "One of its versions with its body, 0 for its newest; null unless it is there."
   versionByNumber(number: Int!): ArtifactVersion
-  "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it."
+  "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization."
   access: ArtifactAccess
 }
 
@@ -10013,6 +10035,7 @@ type ArtifactVersion {
 type ArtifactAccess {
   repositoryAccess: ArtifactReach!
   organizationAccess: ArtifactReach!
+  publicAccess: ArtifactPublicAccess!
   grants: [ArtifactGrant!]!
 }
 
@@ -10054,6 +10077,8 @@ input ArtifactPatch {
   summary: String
   repositoryAccess: ArtifactReach
   organizationAccess: ArtifactReach
+  "Takes an artifact attached to a repository."
+  publicAccess: ArtifactPublicAccess
 }
 
 "What adds a version."
@@ -13390,6 +13415,8 @@ func (ec *executionContext) childFields_Artifact(ctx context.Context, field grap
 		return ec.fieldContext_Artifact_repositoryAccess(ctx, field)
 	case "organizationAccess":
 		return ec.fieldContext_Artifact_organizationAccess(ctx, field)
+	case "publicAccess":
+		return ec.fieldContext_Artifact_publicAccess(ctx, field)
 	case "audience":
 		return ec.fieldContext_Artifact_audience(ctx, field)
 	case "agent":
@@ -13430,6 +13457,8 @@ func (ec *executionContext) childFields_ArtifactAccess(ctx context.Context, fiel
 		return ec.fieldContext_ArtifactAccess_repositoryAccess(ctx, field)
 	case "organizationAccess":
 		return ec.fieldContext_ArtifactAccess_organizationAccess(ctx, field)
+	case "publicAccess":
+		return ec.fieldContext_ArtifactAccess_publicAccess(ctx, field)
 	case "grants":
 		return ec.fieldContext_ArtifactAccess_grants(ctx, field)
 	}
@@ -23546,6 +23575,29 @@ func (ec *executionContext) fieldContext_Artifact_organizationAccess(_ context.C
 	return graphql.NewScalarFieldContext("Artifact", field, false, false, "ArtifactReach")
 }
 
+func (ec *executionContext) _Artifact_publicAccess(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Artifact_publicAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicAccess, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ArtifactPublicAccess) graphql.Marshaler {
+			return ec.marshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Artifact_publicAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Artifact", field, false, false, "ArtifactPublicAccess")
+}
+
 func (ec *executionContext) _Artifact_audience(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -24001,6 +24053,29 @@ func (ec *executionContext) _ArtifactAccess_organizationAccess(ctx context.Conte
 }
 func (ec *executionContext) fieldContext_ArtifactAccess_organizationAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ArtifactAccess", field, false, false, "ArtifactReach")
+}
+
+func (ec *executionContext) _ArtifactAccess_publicAccess(ctx context.Context, field graphql.CollectedField, obj *ArtifactAccess) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArtifactAccess_publicAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicAccess, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ArtifactPublicAccess) graphql.Marshaler {
+			return ec.marshalNArtifactPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ArtifactAccess_publicAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArtifactAccess", field, false, false, "ArtifactPublicAccess")
 }
 
 func (ec *executionContext) _ArtifactAccess_grants(ctx context.Context, field graphql.CollectedField, obj *ArtifactAccess) (ret graphql.Marshaler) {
@@ -52080,7 +52155,7 @@ func (ec *executionContext) unmarshalInputArtifactPatch(ctx context.Context, obj
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "summary", "repositoryAccess", "organizationAccess"}
+	fieldsInOrder := [...]string{"title", "summary", "repositoryAccess", "organizationAccess", "publicAccess"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -52115,6 +52190,13 @@ func (ec *executionContext) unmarshalInputArtifactPatch(ctx context.Context, obj
 				return it, err
 			}
 			it.OrganizationAccess = data
+		case "publicAccess":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("publicAccess"))
+			data, err := ec.unmarshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PublicAccess = data
 		}
 	}
 	return it, nil
@@ -55195,6 +55277,11 @@ func (ec *executionContext) _Artifact(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "publicAccess":
+			out.Values[i] = ec._Artifact_publicAccess(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "audience":
 			out.Values[i] = ec._Artifact_audience(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -55308,6 +55395,11 @@ func (ec *executionContext) _ArtifactAccess(ctx context.Context, sel ast.Selecti
 			}
 		case "organizationAccess":
 			out.Values[i] = ec._ArtifactAccess_organizationAccess(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "publicAccess":
+			out.Values[i] = ec._ArtifactAccess_publicAccess(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -64608,6 +64700,16 @@ func (ec *executionContext) unmarshalNArtifactPatch2cobranchᚗdevᚋinternalᚋ
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNArtifactPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, v any) (ArtifactPublicAccess, error) {
+	var res ArtifactPublicAccess
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNArtifactPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, sel ast.SelectionSet, v ArtifactPublicAccess) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNArtifactReach2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactReach(ctx context.Context, v any) (ArtifactReach, error) {
 	var res ArtifactReach
 	err := res.UnmarshalGQL(v)
@@ -67391,6 +67493,22 @@ func (ec *executionContext) marshalOArtifactPrincipal2ᚖcobranchᚗdevᚋintern
 		return graphql.Null
 	}
 	return ec._ArtifactPrincipal(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, v any) (*ArtifactPublicAccess, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(ArtifactPublicAccess)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, sel ast.SelectionSet, v *ArtifactPublicAccess) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOArtifactReach2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactReach(ctx context.Context, v any) (*ArtifactReach, error) {
