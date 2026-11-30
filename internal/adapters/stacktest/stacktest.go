@@ -48,6 +48,8 @@ var (
 	Website  = uuid.MustParse("00000000-0000-7000-8000-00000000d201")
 	Handbook = uuid.MustParse("00000000-0000-7000-8000-00000000d202")
 	Ledger   = uuid.MustParse("00000000-0000-7000-8000-00000000d203")
+	// LinkedIssue is ACME-2, an issue of website's that PushCode links feature and old to.
+	LinkedIssue = uuid.MustParse("00000000-0000-7000-8000-00000000d302")
 )
 
 // Stack is the domain's services over a seeded database of a test's own.
@@ -204,7 +206,8 @@ type Archived struct {
 // archived, where feature is, and website's gone, archived, at a commit that no live ref reaches, as a deleted branch
 // leaves one, which the Git server's fake doesn't hold either: its internal call answers a visitor so for such a commit.
 // The fake holds every repository's objects alike, so its branches name website's commits: handbook's and ledger's
-// reads stop at their repositories, before any reaches it. PushCode returns the IDs of old and gone.
+// reads stop at their repositories, before any reaches it. Feature and old work on LinkedIssue, linked by hand.
+// PushCode returns the IDs of old and gone.
 func (s *Stack) PushCode(t *testing.T) Archived {
 	t.Helper()
 	s.Push(t, Website, map[string]string{"main": "a", "feature": "b", "old": "b"}, "a", "b")
@@ -218,6 +221,8 @@ func (s *Stack) PushCode(t *testing.T) Archived {
 	s.Objects.Refs["main"], s.Objects.Refs["feature"] = SHA("a"), SHA("b")
 	s.Remove(t, Website, "old", "b")
 	s.Remove(t, Website, "gone", "e")
+	s.Exec(t, `INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method)
+		SELECT id, org_id, $1, 'hand' FROM branches WHERE repo_id = $2 AND name IN ('feature', 'old')`, LinkedIssue, Website)
 	return Archived{Old: s.archived(t, "old"), Gone: s.archived(t, "gone")}
 }
 

@@ -94,17 +94,8 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	old, gone := websitePath+"/archived-branches/"+s.archived.Old.String(), websitePath+"/archived-branches/"+s.archived.Gone.String()
 	s.check(t, []leak{read(websitePath + "/archived-branches"), read(old), read(old + "/diff"), read(old + "/diff-counts"), read(gone),
 		hidden(gone + "/diff"), hidden(gone + "/diff-counts")})
-	t.Run("a visitor reads no commit of an archived head that no live ref reaches", func(t *testing.T) {
-		for caller, wantCommit := range map[string]bool{"anyone": false, "nia": false, "max": true} {
-			var b ArchivedBranch
-			decodeInto(t, s.call(caller, http.MethodGet, gone), &b)
-			var page struct{ Branches []ArchivedBranch }
-			decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/archived-branches?name=gone"), &page)
-			if (b.Commit != nil) != wantCommit || len(page.Branches) != 1 || (page.Branches[0].Commit != nil) != wantCommit {
-				t.Errorf("%s: %+v, listed as %+v; want its commit: %t", caller, b, page.Branches, wantCommit)
-			}
-		}
-	})
+	t.Run("a visitor reads no commit of an archived head that no live ref reaches", s.checkArchivedCommits)
+	t.Run("a visitor reads a branch without the issue it works on", s.checkBranchIssues)
 	t.Run("a visitor lists the public repositories alone", func(t *testing.T) {
 		var body struct{ Repositories []Repository }
 		decodeInto(t, s.call("anyone", http.MethodGet, "/v1/orgs/acme/repos"), &body)
@@ -129,6 +120,36 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 			}
 		}
 	})
+}
+
+// checkArchivedCommits checks that a visitor, and someone signed in who belongs to neither organization, read gone,
+// listed and on its own, without the commit at its head, which no live ref reaches, and a member reads it with it.
+func (s *leakStack) checkArchivedCommits(t *testing.T) {
+	gone := websitePath + "/archived-branches/" + s.archived.Gone.String()
+	for caller, wantCommit := range map[string]bool{"anyone": false, "nia": false, "max": true} {
+		var b ArchivedBranch
+		decodeInto(t, s.call(caller, http.MethodGet, gone), &b)
+		var page struct{ Branches []ArchivedBranch }
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/archived-branches?name=gone"), &page)
+		if (b.Commit != nil) != wantCommit || len(page.Branches) != 1 || (page.Branches[0].Commit != nil) != wantCommit {
+			t.Errorf("%s: %+v, listed as %+v; want its commit: %t", caller, b, page.Branches, wantCommit)
+		}
+	}
+}
+
+// checkBranchIssues checks that a visitor reads feature and old, archived, without the issue they work on, which
+// visitors don't read yet, and someone signed in who belongs to neither organization, who reads as herself, and a
+// member read them with it.
+func (s *leakStack) checkBranchIssues(t *testing.T) {
+	for caller, wantIssue := range map[string]bool{"anyone": false, "nia": true, "max": true} {
+		var b Branch
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/branches/feature"), &b)
+		var a ArchivedBranch
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/archived-branches/"+s.archived.Old.String()), &a)
+		if (b.Issue != nil) != wantIssue || (a.Issue != nil) != wantIssue {
+			t.Errorf("%s: feature's issue %+v, old's %+v; want them: %t", caller, b.Issue, a.Issue, wantIssue)
+		}
+	}
 }
 
 // check runs a subtest of each of cases, which asks it as each caller and checks the status each gets.

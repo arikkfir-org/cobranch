@@ -10576,7 +10576,8 @@ components:
       type: object
       description: >-
         The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
+        list doesn't, and leave it out for a branch that works on none, for a viewer who doesn't read that issue, and for a
+        visitor.
       required: [number, identifier, title, state, priority, linkedBy]
       properties:
         number:

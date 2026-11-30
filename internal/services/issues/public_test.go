@@ -124,19 +124,22 @@ func TestReadingAPublicRepositorysIssue(t *testing.T) {
 func TestPublicRepositorysBranchLinks(t *testing.T) {
 	ctx := context.Background()
 	f, rae := publicFixture(t)
+	anyone := issues.Viewer{Principal: auth.Anonymous}
 	for _, tc := range []struct {
 		name   string
+		ctx    context.Context
 		viewer issues.Viewer
 		branch string
 		linked int
 	}{
-		{"someone from elsewhere sees the issue a public branch works on", f.nia, "fix", 1},
-		{"but not when it is another repository's", f.nia, "leak", 0},
-		{"nor does a triager", rae, "leak", 0},
-		{"a member sees it", f.max, "leak", 2},
+		{"someone from elsewhere sees the issue a public branch works on", ctx, f.nia, "fix", 1},
+		{"but not when it is another repository's", ctx, f.nia, "leak", 0},
+		{"nor does a triager", ctx, rae, "leak", 0},
+		{"a visitor sees none, since issues aren't open to visitors yet", auth.AsVisitor(ctx), anyone, "fix", 0},
+		{"a member sees it", ctx, f.max, "leak", 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			link, err := f.service.OfBranch(ctx, tc.viewer, f.acme.ID, f.website.ID, tc.branch)
+			link, err := f.service.OfBranch(tc.ctx, tc.viewer, f.acme.ID, f.website.ID, tc.branch)
 			if err != nil {
 				t.Fatal(err)
 			}
