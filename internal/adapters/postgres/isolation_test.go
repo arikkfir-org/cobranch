@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 )
 
 // PostgreSQL's error codes for a row that a row-level security policy refuses, and one that lacks a required column.
@@ -181,11 +182,11 @@ func TestScopesReachTheirOrganization(t *testing.T) {
 	pool := isolatedDatabase(t)
 	ctx := context.Background()
 	db := newDB(pool)
-	acme, err := db.Everywhere("a test").OrganizationBySlug(ctx, "acme")
+	acme, err := db.Everywhere("a test").OrganizationBySlug(ctx, auth.AnonymousID, "acme")
 	if err != nil {
 		t.Fatal(err)
 	}
-	globex, err := db.Everywhere("a test").OrganizationBySlug(ctx, "globex")
+	globex, err := db.Everywhere("a test").OrganizationBySlug(ctx, auth.AnonymousID, "globex")
 	if err != nil {
 		t.Fatal(err)
 	}

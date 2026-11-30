@@ -1,0 +1,81 @@
+package repos_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
+)
+
+// setVisibility turns website to visibility as v, and checks that it answers website as want and that a read of it
+// agrees.
+func setVisibility(ctx context.Context, f *fixture, v repos.Viewer, visibility, want repos.Visibility) error {
+	repo, err := f.service.SetVisibility(ctx, v, f.website.ID, visibility)
+	if err != nil {
+		return got(err)
+	}
+	read, _, err := f.service.ByID(ctx, v, f.website.ID)
+	if err != nil {
+		return got(err)
+	}
+	if repo.Visibility != want || read.Visibility != want {
+		return fmt.Errorf("answered %s, read %s, want %s", repo.Visibility, read.Visibility, want)
+	}
+	return nil
+}
+
+func TestSetVisibility(t *testing.T) {
+	// public allows public access and makes Acme public.
+	public := func(f *fixture) {
+		f.orgs.AllowPublicAccess(true)
+		f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+	}
+	runCases(t, []testCase{
+		{name: "a Maintainer turns it public in a public organization", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPublic, repos.VisibilityPublic)
+		}, wantEvents: []string{"repo.visibility_changed"}},
+		{name: "private again leaves it internal, since Rita's role reads it", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			if err := setVisibility(ctx, f, f.olivia, repos.VisibilityPublic, repos.VisibilityPublic); err != nil {
+				return err
+			}
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPrivate, repos.VisibilityInternal)
+		}, wantEvents: []string{"repo.visibility_changed", "repo.visibility_changed"}},
+		{name: "a private organization", run: func(ctx context.Context, f *fixture) error {
+			f.orgs.AllowPublicAccess(true)
+			_, err := f.service.SetVisibility(ctx, f.olivia, f.website.ID, repos.VisibilityPublic)
+			return got(err)
+		}, wantErr: repos.ErrOrganizationPrivate},
+		{name: "the installation forbids public access", run: func(ctx context.Context, f *fixture) error {
+			f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			_, err := f.service.SetVisibility(ctx, f.olivia, f.website.ID, repos.VisibilityPublic)
+			return got(err)
+		}, wantErr: orgs.ErrPublicAccessForbidden},
+		{name: "private while the installation forbids public access", run: func(ctx context.Context, f *fixture) error {
+			f.orgs.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPrivate, repos.VisibilityInternal)
+		}, wantEvents: []string{"repo.visibility_changed"}},
+		{name: "private when it is private already changes nothing", run: func(ctx context.Context, f *fixture) error {
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPrivate, repos.VisibilityInternal)
+		}},
+		{name: "a Developer, without repo.manage", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			_, err := f.service.SetVisibility(ctx, f.max, f.website.ID, repos.VisibilityPublic)
+			return got(err)
+		}, wantErr: auth.ErrForbidden},
+		{name: "someone who doesn't read it", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			_, err := f.service.SetVisibility(ctx, f.nia, f.website.ID, repos.VisibilityPublic)
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "internal, which nobody sets", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			_, err := f.service.SetVisibility(ctx, f.olivia, f.website.ID, repos.VisibilityInternal)
+			return got(err)
+		}, wantCode: "visibility.invalid"},
+	})
+}

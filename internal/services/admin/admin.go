@@ -38,6 +38,8 @@ type Organization struct {
 	Own   limits.Overrides
 	// Limits are the limits that apply to it: its own, else the installation's.
 	Limits limits.Limits
+	// Visibility is whether it is public, whatever the installation allows.
+	Visibility orgs.Visibility
 }
 
 // User is a user as an administrator sees them.

@@ -582,6 +582,10 @@ type ComplexityRoot struct {
 		Section  func(childComplexity int) int
 	}
 
+	Installation struct {
+		PublicAccess func(childComplexity int) int
+	}
+
 	Invitation struct {
 		CreatedAt        func(childComplexity int) int
 		Email            func(childComplexity int) int
@@ -951,6 +955,8 @@ type ComplexityRoot struct {
 		SetAnnotation             func(childComplexity int, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) int
 		SetModel                  func(childComplexity int, organizationID string, provider string, model string, input ModelInput, expectedVersion *int) int
 		SetModelProvider          func(childComplexity int, organizationID string, provider string, secretID string, expectedVersion *int) int
+		SetOrganizationVisibility func(childComplexity int, id string, visibility OrganizationVisibility, expectedVersion *int) int
+		SetRepositoryVisibility   func(childComplexity int, id string, visibility RepositoryVisibility) int
 		ShareArtifact             func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
 		ShareMyArtifacts          func(childComplexity int, principalID string, role ArtifactRole) int
 		StartChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) int
@@ -1029,6 +1035,7 @@ type ComplexityRoot struct {
 		Usage                   func(childComplexity int) int
 		Version                 func(childComplexity int) int
 		ViewerPermissions       func(childComplexity int) int
+		Visibility              func(childComplexity int) int
 	}
 
 	OrganizationOverview struct {
@@ -1210,6 +1217,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
+		Installation func(childComplexity int) int
 		MyTask       func(childComplexity int) int
 		Organization func(childComplexity int, slug string) int
 		Permissions  func(childComplexity int, scope RoleScope) int
@@ -1667,10 +1675,12 @@ type MutationResolver interface {
 	DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error)
 	CreateRepository(ctx context.Context, organizationID string, input RepositoryInput) (*Repository, error)
 	UpdateRepository(ctx context.Context, id string, input RepositoryInput) (*Repository, error)
+	SetRepositoryVisibility(ctx context.Context, id string, visibility RepositoryVisibility) (*Repository, error)
 	GrantRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error)
 	RevokeRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error)
 	CreateOrganization(ctx context.Context, slug string, name string) (*Organization, error)
 	UpdateOrganization(ctx context.Context, id string, input OrganizationSettings, expectedVersion *int) (*Organization, error)
+	SetOrganizationVisibility(ctx context.Context, id string, visibility OrganizationVisibility, expectedVersion *int) (*Organization, error)
 	DeleteOrganization(ctx context.Context, id string, expectedVersion *int) (bool, error)
 	InviteMember(ctx context.Context, organizationID string, email string, roleID string) (*Invitation, error)
 	CancelInvitation(ctx context.Context, organizationID string, id string) (bool, error)
@@ -1735,6 +1745,7 @@ type QueryResolver interface {
 	Version(ctx context.Context) (string, error)
 	Viewer(ctx context.Context) (*User, error)
 	MyTask(ctx context.Context) (*MyTask, error)
+	Installation(ctx context.Context) (*Installation, error)
 	Organization(ctx context.Context, slug string) (*Organization, error)
 	Permissions(ctx context.Context, scope RoleScope) ([]string, error)
 	Roles(ctx context.Context, scope RoleScope) ([]*Role, error)
@@ -4112,6 +4123,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Hunk.Section(childComplexity), true
 
+	case "Installation.publicAccess":
+		if e.ComplexityRoot.Installation.PublicAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Installation.PublicAccess(childComplexity), true
+
 	case "Invitation.createdAt":
 		if e.ComplexityRoot.Invitation.CreatedAt == nil {
 			break
@@ -6223,6 +6241,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetModelProvider(childComplexity, args["organizationID"].(string), args["provider"].(string), args["secretID"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.setOrganizationVisibility":
+		if e.ComplexityRoot.Mutation.SetOrganizationVisibility == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setOrganizationVisibility_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetOrganizationVisibility(childComplexity, args["id"].(string), args["visibility"].(OrganizationVisibility), args["expectedVersion"].(*int)), true
+	case "Mutation.setRepositoryVisibility":
+		if e.ComplexityRoot.Mutation.SetRepositoryVisibility == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setRepositoryVisibility_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetRepositoryVisibility(childComplexity, args["id"].(string), args["visibility"].(RepositoryVisibility)), true
 	case "Mutation.shareArtifact":
 		if e.ComplexityRoot.Mutation.ShareArtifact == nil {
 			break
@@ -6820,6 +6860,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.ViewerPermissions(childComplexity), true
+	case "Organization.visibility":
+		if e.ComplexityRoot.Organization.Visibility == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Organization.Visibility(childComplexity), true
 
 	case "OrganizationOverview.agents":
 		if e.ComplexityRoot.OrganizationOverview.Agents == nil {
@@ -7582,6 +7628,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Push.Transport(childComplexity), true
+
+	case "Query.installation":
+		if e.ComplexityRoot.Query.Installation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Installation(childComplexity), true
 
 	case "Query.myTask":
 		if e.ComplexityRoot.Query.MyTask == nil {
@@ -12311,12 +12364,14 @@ input PublicationFindingPatch {
 	{Name: "../../../api/graphql/repositories.graphqls", Input: `# Repositories: an organization's Git repositories, their settings and the grants that reach them
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
 
-"Who reaches a repository, as its grants say: nobody sets it."
+"Who reaches a repository, as its grants say: setRepositoryVisibility turns it public or private, and its grants make a private one internal."
 enum RepositoryVisibility {
   "Its creator and the organization's Owners alone."
   PRIVATE
   "Someone else too, through a grant on it or a role at the organization."
   INTERNAL
+  "Everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (Query.installation)."
+  PUBLIC
 }
 
 extend type Organization {
@@ -12331,6 +12386,8 @@ extend type Mutation {
   createRepository(organizationID: ID!, input: RepositoryInput!): Repository!
   "Changes a repository's slug, name and description; takes repo.manage. A new slug keeps the old one as a redirect."
   updateRepository(id: ID!, input: RepositoryInput!): Repository!
+  "Turns a repository PUBLIC or PRIVATE, and answers it with its visibility since; takes repo.manage. Public takes an installation that allows public access (FORBIDDEN, public_access.forbidden) and a public organization (CONFLICT, visibility.organization_private). Private is always allowed, and leaves it INTERNAL while others than its creator and the organization's Owners read it; INTERNAL isn't asked for (BAD_USER_INPUT, visibility.invalid)."
+  setRepositoryVisibility(id: ID!, visibility: RepositoryVisibility!): Repository!
   "Gives one of the organization's members or API keys a role on the repository, or one of its jobs Secret reader; takes org.grants.manage and every permission the role gives there."
   grantRepositoryRole(repositoryID: ID!, principalID: ID!, roleID: ID!): Boolean!
   "Takes a role from a principal on the repository; takes org.grants.manage and every permission the role gives there."
@@ -12552,6 +12609,8 @@ enum RoleScope {
 }
 
 extend type Query {
+  "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
+  installation: Installation!
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization
   "The permissions a role granted at a scope may hold, from the catalog."
@@ -12581,6 +12640,8 @@ extend type Mutation {
   createOrganization(slug: String!, name: String!): Organization!
   "Changes an organization's settings; takes org.manage. A new slug keeps the old one as an alias. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   updateOrganization(id: ID!, input: OrganizationSettings!, expectedVersion: Int): Organization!
+  "Turns an organization PUBLIC or PRIVATE; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (FORBIDDEN, public_access.forbidden). Private takes every one of its repositories private with it, at once, and is always allowed. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
+  setOrganizationVisibility(id: ID!, visibility: OrganizationVisibility!, expectedVersion: Int): Organization!
   "Deletes an organization with everything it holds, and answers true; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   deleteOrganization(id: ID!, expectedVersion: Int): Boolean!
   "Invites an email to the organization with a role; takes org.members.manage and the role's permissions."
@@ -12625,6 +12686,26 @@ extend type Mutation {
   revokeAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
 }
 
+"Who sees an organization, as Anonymous's grants say."
+enum OrganizationVisibility {
+  "Those who hold a role there."
+  PRIVATE
+  "Everyone, while the installation allows public access: its name, its slug and those of its repositories that are public themselves."
+  PUBLIC
+}
+
+"What the installation allows."
+type Installation {
+  "Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without."
+  publicAccess: PublicAccess!
+}
+
+"Whether an installation allows public organizations and repositories."
+enum PublicAccess {
+  ALLOWED
+  FORBIDDEN
+}
+
 "An organization: a slug for its URLs, a name, and its settings."
 type Organization {
   id: ID!
@@ -12637,7 +12718,9 @@ type Organization {
   "The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read."
   providers: [String!]
   createdAt: Time!
-  "Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name."
+  "Who sees it. It says PUBLIC whatever the installation allows (Query.installation), which turning public access off leaves as it is, counting for nothing until it is allowed again."
+  visibility: OrganizationVisibility!
+  "Counts its changes from 1, those of its visibility too: what updateOrganization's, setOrganizationVisibility's and deleteOrganization's expectedVersion name."
   version: Int!
   "The permissions the viewer holds here."
   viewerPermissions: [String!]!
@@ -14027,6 +14110,14 @@ func (ec *executionContext) childFields_Hunk(ctx context.Context, field graphql.
 	return nil, fmt.Errorf("no field named %q was found under type Hunk", field.Name)
 }
 
+func (ec *executionContext) childFields_Installation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "publicAccess":
+		return ec.fieldContext_Installation_publicAccess(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Installation", field.Name)
+}
+
 func (ec *executionContext) childFields_Invitation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -14641,6 +14732,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_providers(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Organization_createdAt(ctx, field)
+	case "visibility":
+		return ec.fieldContext_Organization_visibility(ctx, field)
 	case "version":
 		return ec.fieldContext_Organization_version(ctx, field)
 	case "viewerPermissions":
@@ -18500,6 +18593,58 @@ func (ec *executionContext) field_Mutation_setModel_args(ctx context.Context, ra
 		return nil, err
 	}
 	args["expectedVersion"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setOrganizationVisibility_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "visibility",
+		func(ctx context.Context, v any) (OrganizationVisibility, error) {
+			return ec.unmarshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["visibility"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setRepositoryVisibility_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "visibility",
+		func(ctx context.Context, v any) (RepositoryVisibility, error) {
+			return ec.unmarshalNRepositoryVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositoryVisibility(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["visibility"] = arg1
 	return args, nil
 }
 
@@ -29652,6 +29797,29 @@ func (ec *executionContext) fieldContext_Hunk_lines(_ context.Context, field gra
 	return fc, nil
 }
 
+func (ec *executionContext) _Installation_publicAccess(ctx context.Context, field graphql.CollectedField, obj *Installation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Installation_publicAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicAccess, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PublicAccess) graphql.Marshaler {
+			return ec.marshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Installation_publicAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Installation", field, false, false, "PublicAccess")
+}
+
 func (ec *executionContext) _Invitation_id(ctx context.Context, field graphql.CollectedField, obj *Invitation) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -37741,6 +37909,50 @@ func (ec *executionContext) fieldContext_Mutation_updateRepository(ctx context.C
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setRepositoryVisibility(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setRepositoryVisibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetRepositoryVisibility(ctx, fc.Args["id"].(string), fc.Args["visibility"].(RepositoryVisibility))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Repository) graphql.Marshaler {
+			return ec.marshalNRepository2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepository(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setRepositoryVisibility(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Repository(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setRepositoryVisibility_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_grantRepositoryRole(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -37911,6 +38123,50 @@ func (ec *executionContext) fieldContext_Mutation_updateOrganization(ctx context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateOrganization_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setOrganizationVisibility(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setOrganizationVisibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetOrganizationVisibility(ctx, fc.Args["id"].(string), fc.Args["visibility"].(OrganizationVisibility), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Organization) graphql.Marshaler {
+			return ec.marshalNOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganization(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setOrganizationVisibility(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Organization(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setOrganizationVisibility_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -39445,6 +39701,29 @@ func (ec *executionContext) _Organization_createdAt(ctx context.Context, field g
 }
 func (ec *executionContext) fieldContext_Organization_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Organization", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Organization_visibility(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_visibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Visibility, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v OrganizationVisibility) graphql.Marshaler {
+			return ec.marshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_visibility(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Organization", field, false, false, "OrganizationVisibility")
 }
 
 func (ec *executionContext) _Organization_version(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
@@ -43552,6 +43831,38 @@ func (ec *executionContext) fieldContext_Query_myTask(_ context.Context, field g
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MyTask(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_installation(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_installation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Installation(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Installation) graphql.Marshaler {
+			return ec.marshalNInstallation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐInstallation(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_installation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Installation(ctx, field)
 		},
 	}
 	return fc, nil
@@ -57166,6 +57477,39 @@ func (ec *executionContext) _Hunk(ctx context.Context, sel ast.SelectionSet, obj
 	return out
 }
 
+var installationImplementors = []string{"Installation"}
+
+func (ec *executionContext) _Installation(ctx context.Context, sel ast.SelectionSet, obj *Installation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, installationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Installation")
+		case "publicAccess":
+			out.Values[i] = ec._Installation_publicAccess(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var invitationImplementors = []string{"Invitation"}
 
 func (ec *executionContext) _Invitation(ctx context.Context, sel ast.SelectionSet, obj *Invitation) graphql.Marshaler {
@@ -59559,6 +59903,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setRepositoryVisibility":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setRepositoryVisibility(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "grantRepositoryRole":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_grantRepositoryRole(ctx, field)
@@ -59583,6 +59934,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateOrganization":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateOrganization(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setOrganizationVisibility":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setOrganizationVisibility(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -59930,6 +60288,11 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 			}
 		case "createdAt":
 			out.Values[i] = ec._Organization_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "visibility":
+			out.Values[i] = ec._Organization_visibility(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -61283,6 +61646,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_myTask(ctx, field)
+				})
+		case "installation":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_installation(ctx, field)
 				})
 		case "organization":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -64906,6 +65275,14 @@ func (ec *executionContext) marshalNID2ᚕstringᚄ(ctx context.Context, sel ast
 	return ret
 }
 
+func (ec *executionContext) marshalNInstallation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐInstallation(ctx context.Context, sel ast.SelectionSet, v *Installation) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Installation!")
+		return graphql.Null
+	}
+	return ec._Installation(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNInt2int(ctx context.Context, v any) (int, error) {
 	res, err := graphql.UnmarshalInt(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -65669,6 +66046,16 @@ func (ec *executionContext) marshalNOrganizationUsage2ᚖcobranchᚗdevᚋintern
 	return ec._OrganizationUsage(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx context.Context, v any) (OrganizationVisibility, error) {
+	var res OrganizationVisibility
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx context.Context, sel ast.SelectionSet, v OrganizationVisibility) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNOverviewDay2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOverviewDayᚄ(ctx context.Context, sel ast.SelectionSet, v []*OverviewDay) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -65805,6 +66192,16 @@ func (ec *executionContext) marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋ
 		return graphql.Null
 	}
 	return ec._PrincipalRef(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx context.Context, v any) (PublicAccess, error) {
+	var res PublicAccess
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx context.Context, sel ast.SelectionSet, v PublicAccess) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNPublicationCheck2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckᚄ(ctx context.Context, sel ast.SelectionSet, v []*PublicationCheck) graphql.Marshaler {

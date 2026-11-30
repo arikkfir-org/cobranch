@@ -24,6 +24,31 @@ paths:
                 $ref: "#/components/schemas/Version"
         default:
           $ref: "#/components/responses/Problem"
+  /installation:
+    get:
+      operationId: getInstallation
+      summary: What the installation allows of public organizations and repositories, which its administrator sets in the Back-office; takes a signed-in caller.
+      parameters:
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: What the installation allows.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Installation"
+        "304":
+          description: It is still what If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /page-views:
     post:
       operationId: reportPageViews
@@ -744,6 +769,50 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/visibility:
+    put:
+      operationId: setOrganizationVisibility
+      summary: >-
+        Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those
+        of its repositories that are public themselves, and none of them turns public with it; it takes an installation
+        that allows public access (403 public_access.forbidden). Private takes every one of its repositories private
+        with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the
+        ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/ifMatchOrganization"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisibilityChange"
+      responses:
+        "200":
+          description: The organization, with its visibility since.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         "412":
           $ref: "#/components/responses/Problem"
@@ -4912,6 +4981,52 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/visibility:
+    put:
+      operationId: setRepositoryVisibility
+      summary: >-
+        Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation
+        that allows public access (403 public_access.forbidden) and a public organization (409
+        visibility.organization_private). Private is always allowed, and leaves it internal while others than its
+        creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change
+        names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the
+        repository changed.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/ifMatchRepository"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VisibilityChange"
+      responses:
+        "200":
+          description: The repository, with its visibility since.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Repository"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -9271,6 +9386,12 @@ components:
       description: The ETag of the organization the change or deletion was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
       schema:
         type: string
+    ifMatchRepository:
+      name: If-Match
+      in: header
+      description: The ETag of the repository the change was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
+      schema:
+        type: string
     ifMatchSecret:
       name: If-Match
       in: header
@@ -9632,7 +9753,7 @@ components:
     Organization:
       type: object
       description: An organization, with what the viewer may do there. Its settings (membershipRoleID, acceptsJoinRequests, providers and issueKey) are left out for a viewer without org.read there.
-      required: [id, slug, name, createdAt, version, viewerPermissions]
+      required: [id, slug, name, createdAt, visibility, version, viewerPermissions]
       properties:
         id:
           type: string
@@ -9660,10 +9781,17 @@ components:
         createdAt:
           type: string
           format: date-time
+        visibility:
+          type: string
+          enum: [private, public]
+          description: >-
+            Who sees it. Public, everyone, while the installation allows public access (getInstallation): it says
+            public whatever the installation allows, which turning public access off leaves as it is, counting for
+            nothing until it is allowed again.
         version:
           type: integer
           format: int64
-          description: Counts its changes; its ETag, which changing or deleting it names in If-Match.
+          description: Counts its changes, those of its visibility too; its ETag, which changing or deleting it names in If-Match.
         viewerPermissions:
           type: array
           description: The permissions the viewer holds at the organization.
@@ -9715,6 +9843,26 @@ components:
         holderCount:
           type: integer
           description: How many principals (members, API keys, agents) hold it at the organization; only on the organization's list of roles.
+    VisibilityChange:
+      type: object
+      description: The visibility an organization or a repository turns to.
+      required: [visibility]
+      properties:
+        visibility:
+          type: string
+          enum: [private, public]
+    Installation:
+      type: object
+      description: What the installation allows.
+      required: [publicAccess]
+      properties:
+        publicAccess:
+          type: string
+          enum: [allowed, forbidden]
+          x-enum-varnames: [InstallationPublicAccessAllowed, InstallationPublicAccessForbidden]
+          description: >-
+            Whether organizations and repositories may turn public. While forbidden, none turns public, and those that
+            are public stay so, counting for nothing: nobody reads them who couldn't without.
     Repository:
       type: object
       description: One of an organization's Git repositories, with what the viewer may do there. Every repository opens on main, its default branch, which nobody changes.
@@ -9739,8 +9887,11 @@ components:
           description: The hash its history's objects are named by.
         visibility:
           type: string
-          enum: [private, internal]
-          description: Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
+          enum: [private, internal, public]
+          description: >-
+            Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone
+            else too; public, everyone, while the installation allows public access and its organization is public too.
+            It says public whatever the installation allows (getInstallation).
         createdByID:
           type: string
           format: uuid

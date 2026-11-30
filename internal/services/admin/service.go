@@ -175,7 +175,8 @@ func (s *Service) CreateOrganization(ctx context.Context, v auth.User, slug, nam
 		}
 		return Organization{}, fmt.Errorf("creating the organization: %w", err)
 	}
-	return Organization{ID: org.ID, Slug: org.Slug, Name: org.Name, CreatedAt: org.CreatedAt, MemberCount: 1, Limits: installation}, nil
+	return Organization{ID: org.ID, Slug: org.Slug, Name: org.Name, CreatedAt: org.CreatedAt, MemberCount: 1, Limits: installation,
+		Visibility: orgs.VisibilityPrivate}, nil
 }
 
 // Enter makes v an Owner of the organization slug names, for reason, which its Owners read in its audit trail; it

@@ -18,16 +18,19 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
-// Visibility is who reaches a repository, as its grants say: the API infers it, and nobody sets it.
+// Visibility is who reaches a repository, as its grants say: the API infers it, and only public is set, by SetVisibility.
 type Visibility string
 
-// The visibilities. Public needs grants to Anonymous, which come later with the settings that refuse them.
+// The visibilities.
 const (
 	// VisibilityPrivate is a repository only its creator and its organization's Owners reach.
 	VisibilityPrivate Visibility = "private"
 	// VisibilityInternal is a repository someone else reaches too, through a grant on it or a role at the
 	// organization.
 	VisibilityInternal Visibility = "internal"
+	// VisibilityPublic is a repository everyone reads, while the installation allows public access: Anonymous holds
+	// Public reader on it and Visitor at its organization.
+	VisibilityPublic Visibility = "public"
 )
 
 // ObjectFormatSHA1 is the object format of every repository for now; SHA-256 repositories arrive later, with no
@@ -153,6 +156,8 @@ var (
 	ErrSlugTaken = errors.New("another repository of this organization has this slug")
 	// ErrGranted is a role the principal already holds on the repository.
 	ErrGranted = errors.New("the principal already holds this role on the repository")
+	// ErrOrganizationPrivate is a repository turned public while its organization is private.
+	ErrOrganizationPrivate = errors.New("the repository's organization is private: turn it public first")
 )
 
 // slugPattern is a letter or digit, then letters, digits, hyphens, dots and underscores.

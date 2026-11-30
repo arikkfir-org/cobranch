@@ -505,31 +505,44 @@ func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids 
 	return items, nil
 }
 
-const sharedRepositories = `-- name: SharedRepositories :many
-SELECT rp.id FROM repositories rp WHERE rp.org_id = $1 AND EXISTS (
-    SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN principals p ON p.id = g.principal_id AND p.kind = 'user'
-    WHERE 'repo.read' = ANY (r.permissions) AND g.principal_id IS DISTINCT FROM rp.created_by
-      AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
-      AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $2
-                        AND o.scope = 'organization' AND o.scope_id = rp.org_id))
+const repositoryVisibilities = `-- name: RepositoryVisibilities :many
+SELECT v.id, v.public FROM (
+    SELECT rp.id,
+           (EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = $1::uuid AND a.scope = 'repository' AND a.scope_id = rp.id)
+            AND EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = $1::uuid AND a.scope = 'organization' AND a.scope_id = rp.org_id))::boolean AS public,
+           EXISTS (
+               SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN principals p ON p.id = g.principal_id AND p.kind = 'user'
+               WHERE 'repo.read' = ANY (r.permissions) AND g.principal_id IS DISTINCT FROM rp.created_by
+                 AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
+                 AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $2
+                                   AND o.scope = 'organization' AND o.scope_id = rp.org_id)) AS shared
+    FROM repositories rp WHERE rp.org_id = $3
+) v WHERE v.public OR v.shared
 `
 
-// SharedRepositories lists the IDs of the organization's repositories that a user besides their creator and the
-// organization's Owners reads, through a grant on the repository or a role at the organization: the Internal ones.
-// Agents and API keys don't count, so the AI reviewer, which reads every repository, leaves them Private.
-func (q *Queries) SharedRepositories(ctx context.Context, orgID uuid.UUID, ownerRoleID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, sharedRepositories, orgID, ownerRoleID)
+type RepositoryVisibilitiesRow struct {
+	ID     uuid.UUID
+	Public bool
+}
+
+// RepositoryVisibilities lists the IDs of the organization's repositories that aren't Private, each with whether it is
+// public: Anonymous holds a role on it and at the organization, whatever the installation allows. Any other is
+// Internal, which a user besides its creator and the organization's Owners reads, through a grant on the repository or
+// a role at the organization. Agents and API keys don't count, so the AI reviewer, which reads every repository,
+// leaves them Private.
+func (q *Queries) RepositoryVisibilities(ctx context.Context, anonymousID uuid.UUID, ownerRoleID uuid.UUID, orgID uuid.UUID) ([]RepositoryVisibilitiesRow, error) {
+	rows, err := q.db.Query(ctx, repositoryVisibilities, anonymousID, ownerRoleID, orgID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []RepositoryVisibilitiesRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i RepositoryVisibilitiesRow
+		if err := rows.Scan(&i.ID, &i.Public); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

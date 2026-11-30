@@ -12,6 +12,19 @@ import (
 	"github.com/google/uuid"
 )
 
+const bumpOrganizationVersion = `-- name: BumpOrganizationVersion :one
+UPDATE organizations SET version = version WHERE id = $1 AND deleting_at IS NULL RETURNING version
+`
+
+// BumpOrganizationVersion counts a change to a live organization that no column of its row holds, such as its
+// visibility, in its version, which bump_version raises, and answers the version since.
+func (q *Queries) BumpOrganizationVersion(ctx context.Context, id uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpOrganizationVersion, id)
+	var version int64
+	err := row.Scan(&version)
+	return version, err
+}
+
 const cancelOrganizationWork = `-- name: CancelOrganizationWork :exec
 WITH github_mirrors AS (
     UPDATE mirrors m SET state = 'deleting', due_at = now(), due_trigger = 'change', attempts = 0, plan = NULL, plan_id = NULL,
@@ -72,6 +85,41 @@ func (q *Queries) CountRoleHolders(ctx context.Context, roleID uuid.UUID, orgID 
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deleteAnonymousGrants = `-- name: DeleteAnonymousGrants :many
+DELETE FROM grants g
+WHERE g.principal_id = $1::uuid
+  AND ((g.scope = 'organization' AND g.scope_id = $2::uuid)
+    OR (g.scope = 'repository' AND g.scope_id IN (SELECT rp.id FROM repositories rp WHERE rp.org_id = $2::uuid)))
+RETURNING g.scope, g.scope_id
+`
+
+type DeleteAnonymousGrantsRow struct {
+	Scope   string
+	ScopeID *uuid.UUID
+}
+
+// DeleteAnonymousGrants takes every role Anonymous holds at the organization and on its repositories, which makes them
+// all private, and answers where each was.
+func (q *Queries) DeleteAnonymousGrants(ctx context.Context, anonymousID uuid.UUID, orgID uuid.UUID) ([]DeleteAnonymousGrantsRow, error) {
+	rows, err := q.db.Query(ctx, deleteAnonymousGrants, anonymousID, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeleteAnonymousGrantsRow
+	for rows.Next() {
+		var i DeleteAnonymousGrantsRow
+		if err := rows.Scan(&i.Scope, &i.ScopeID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteMembership = `-- name: DeleteMembership :execrows
@@ -391,42 +439,53 @@ func (q *Queries) Membership(ctx context.Context, orgID uuid.UUID, userID uuid.U
 }
 
 const organizationByID = `-- name: OrganizationByID :one
-SELECT id, slug, name, membership_role_id, accepts_join_requests, providers, created_at, issue_key, created_by, version, deleting_at, deleted_by, public FROM organizations WHERE id = $1 AND deleting_at IS NULL
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o WHERE o.id = $2 AND o.deleting_at IS NULL
 `
 
-// OrganizationByID finds a live organization: one being deleted is gone for everyone.
-func (q *Queries) OrganizationByID(ctx context.Context, id uuid.UUID) (Organization, error) {
-	row := q.db.QueryRow(ctx, organizationByID, id)
-	var i Organization
+type OrganizationByIDRow struct {
+	Organization Organization
+	Public       bool
+}
+
+// OrganizationByID finds a live organization, and whether it is public, as OrganizationBySlug does: one being deleted
+// is gone for everyone.
+func (q *Queries) OrganizationByID(ctx context.Context, anonymousID uuid.UUID, iD uuid.UUID) (OrganizationByIDRow, error) {
+	row := q.db.QueryRow(ctx, organizationByID, anonymousID, iD)
+	var i OrganizationByIDRow
 	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.MembershipRoleID,
-		&i.AcceptsJoinRequests,
-		&i.Providers,
-		&i.CreatedAt,
-		&i.IssueKey,
-		&i.CreatedBy,
-		&i.Version,
-		&i.DeletingAt,
-		&i.DeletedBy,
+		&i.Organization.ID,
+		&i.Organization.Slug,
+		&i.Organization.Name,
+		&i.Organization.MembershipRoleID,
+		&i.Organization.AcceptsJoinRequests,
+		&i.Organization.Providers,
+		&i.Organization.CreatedAt,
+		&i.Organization.IssueKey,
+		&i.Organization.CreatedBy,
+		&i.Organization.Version,
+		&i.Organization.DeletingAt,
+		&i.Organization.DeletedBy,
+		&i.Organization.Public,
 		&i.Public,
 	)
 	return i, err
 }
 
 const organizationBySlug = `-- name: OrganizationBySlug :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $2 AND o.deleting_at IS NULL
 `
 
 type OrganizationBySlugRow struct {
 	Organization Organization
+	Public       bool
 }
 
-// OrganizationBySlug finds a live organization by any slug it has had.
-func (q *Queries) OrganizationBySlug(ctx context.Context, slug string) (OrganizationBySlugRow, error) {
-	row := q.db.QueryRow(ctx, organizationBySlug, slug)
+// OrganizationBySlug finds a live organization by any slug it has had, and whether it is public: Anonymous holds a role
+// there, whatever the installation allows.
+func (q *Queries) OrganizationBySlug(ctx context.Context, anonymousID uuid.UUID, slug string) (OrganizationBySlugRow, error) {
+	row := q.db.QueryRow(ctx, organizationBySlug, anonymousID, slug)
 	var i OrganizationBySlugRow
 	err := row.Scan(
 		&i.Organization.ID,
@@ -442,6 +501,7 @@ func (q *Queries) OrganizationBySlug(ctx context.Context, slug string) (Organiza
 		&i.Organization.DeletingAt,
 		&i.Organization.DeletedBy,
 		&i.Organization.Public,
+		&i.Public,
 	)
 	return i, err
 }
@@ -487,17 +547,20 @@ func (q *Queries) OrganizationGrants(ctx context.Context, orgID uuid.UUID) ([]Or
 }
 
 const organizationsOf = `-- name: OrganizationsOf :many
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public FROM organizations o JOIN memberships m ON m.org_id = o.id
-WHERE m.user_id = $1 AND o.deleting_at IS NULL ORDER BY o.name, o.slug
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o JOIN memberships m ON m.org_id = o.id
+WHERE m.user_id = $2 AND o.deleting_at IS NULL ORDER BY o.name, o.slug
 `
 
 type OrganizationsOfRow struct {
 	Organization Organization
+	Public       bool
 }
 
-// OrganizationsOf lists the live organizations a user belongs to, by name.
-func (q *Queries) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]OrganizationsOfRow, error) {
-	rows, err := q.db.Query(ctx, organizationsOf, userID)
+// OrganizationsOf lists the live organizations a user belongs to, by name, each with whether it is public, as
+// OrganizationBySlug says.
+func (q *Queries) OrganizationsOf(ctx context.Context, anonymousID uuid.UUID, userID uuid.UUID) ([]OrganizationsOfRow, error) {
+	rows, err := q.db.Query(ctx, organizationsOf, anonymousID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -519,6 +582,7 @@ func (q *Queries) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]Orga
 			&i.Organization.DeletingAt,
 			&i.Organization.DeletedBy,
 			&i.Organization.Public,
+			&i.Public,
 		); err != nil {
 			return nil, err
 		}

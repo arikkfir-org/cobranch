@@ -41,7 +41,7 @@ func (s *Store) AllOrganizations(_ context.Context, page admin.Page) ([]admin.Or
 	for _, id := range newestFirst(ids, page.After) {
 		o := s.Orgs[id]
 		if holds(page.Query, o.Slug, o.Name) && len(out) < page.Limit {
-			out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, MemberCount: len(s.Memberships[id]),
+			out = append(out, admin.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: s.shown(o).Visibility, MemberCount: len(s.Memberships[id]),
 				Usage: limits.Usage{Repositories: s.repositories(id), GitData: s.GitData[id]}, Own: s.Limits[id].Overrides})
 		}
 	}
