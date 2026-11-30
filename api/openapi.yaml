@@ -664,7 +664,7 @@ paths:
   /orgs/{org}:
     get:
       operationId: getOrganization
-      summary: An organization by its slug, or an old slug of its; takes org.read, and otherwise answers 404. One being deleted answers 404.
+      summary: An organization by its slug, or an old slug of its; takes org.view, and otherwise answers 404. One being deleted answers 404.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -1187,7 +1187,7 @@ paths:
   /orgs/{org}/api-keys:
     get:
       operationId: listAPIKeys
-      summary: The organization's API keys, with their roles and secrets, by name; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      summary: The organization's API keys, with their roles and secrets, by name; takes org.principals.manage. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -4788,7 +4788,7 @@ paths:
   /orgs/{org}/repos:
     get:
       operationId: listRepositories
-      summary: The organization's repositories the viewer reads, by slug, each with its summary; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
+      summary: The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifNoneMatch"
@@ -5451,7 +5451,7 @@ paths:
   /orgs/{org}/repos/{repo}/publication-checks:
     get:
       operationId: listPublicationChecks
-      summary: A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history, for what looks like a secret.
+      summary: A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history and every row a visitor would read, for what looks like a secret.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -5506,7 +5506,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: startPublicationCheck
-      summary: Starts a publication check of the repository's whole Git history, every file, commit message and annotated tag its refs reach, for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+      summary: Starts a publication check of everything publishing the repository would make public, every file, commit message and annotated tag its refs reach and every row a visitor would read (its sources), for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
@@ -9631,8 +9631,8 @@ components:
           description: Whether this is the session the request itself came with.
     Organization:
       type: object
-      description: An organization, with what the viewer may do there.
-      required: [id, slug, name, membershipRoleID, acceptsJoinRequests, issueKey, createdAt, version, viewerPermissions]
+      description: An organization, with what the viewer may do there. Its settings (membershipRoleID, acceptsJoinRequests, providers and issueKey) are left out for a viewer without org.read there.
+      required: [id, slug, name, createdAt, version, viewerPermissions]
       properties:
         id:
           type: string
@@ -9645,17 +9645,18 @@ components:
         membershipRoleID:
           type: string
           format: uuid
-          description: The role everyone who joins gets.
+          description: The role everyone who joins gets; left out for a viewer without org.read.
         acceptsJoinRequests:
           type: boolean
+          description: Whether users may ask to join by slug; left out for a viewer without org.read.
         providers:
           type: array
-          description: The identity providers its members may sign in with; absent, all of the installation's.
+          description: The identity providers its members may sign in with; absent beside membershipRoleID, all of the installation's.
           items:
             type: string
         issueKey:
           type: string
-          description: The key its issues' identifiers start with, such as ACME in ACME-42.
+          description: The key its issues' identifiers start with, such as ACME in ACME-42; left out for a viewer without org.read.
         createdAt:
           type: string
           format: date-time
@@ -12300,10 +12301,12 @@ components:
     PublicationCheck:
       type: object
       description: >-
-        A check of what publishing a repository would make public: its whole Git history, scanned for credential
-        patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go
-        ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
-      required: [id, orgID, repositoryID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, version, createdAt]
+        A check of what publishing a repository would make public: its whole Git history, and everything else of its a
+        visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with
+        their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for
+        credential patterns and for the values of the organization's stored secrets. It is clean, and lets the
+        publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+      required: [id, orgID, repositoryID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, annotationCount, runCount, logCount, skippedLogCount, issueCount, labelCount, commentCount, reviewCount, deliveryCount, environmentCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, version, createdAt]
       properties:
         id:
           type: string
@@ -12323,11 +12326,16 @@ components:
           description: Why the check failed, or why its last attempt did and it tries again; absent otherwise.
         sources:
           type: array
-          description: What the check reads; git is the repository's whole Git history, every file, commit message and annotated tag its refs reach.
+          description: >-
+            What the check reads: git is the repository's whole Git history, every file, commit message and annotated
+            tag its refs reach; repository its slug, name and description; annotations the annotations on its commits;
+            jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of
+            them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews
+            and the messages of its branches' chats, their threads included; deliveries its deliveries and environments.
           items:
             type: string
-            enum: [git]
-            x-enum-varnames: [PublicationCheckSourcesGit]
+            enum: [git, repository, annotations, jobs, issues, reviews, deliveries]
+            x-enum-varnames: [PublicationCheckSourcesGit, PublicationCheckSourcesRepository, PublicationCheckSourcesAnnotations, PublicationCheckSourcesJobs, PublicationCheckSourcesIssues, PublicationCheckSourcesReviews, PublicationCheckSourcesDeliveries]
         refs:
           type: object
           description: The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.
@@ -12345,6 +12353,36 @@ components:
         tagCount:
           type: integer
           description: How many annotated tags' messages it read.
+        annotationCount:
+          type: integer
+          description: How many annotations it read.
+        runCount:
+          type: integer
+          description: How many runs it read.
+        logCount:
+          type: integer
+          description: How many of the logs kept of the runs it read, one for each of a run's containers.
+        skippedLogCount:
+          type: integer
+          description: How many it didn't read, those over 16 MiB.
+        issueCount:
+          type: integer
+          description: How many issues it read.
+        labelCount:
+          type: integer
+          description: How many of the labels the issues bear it read.
+        commentCount:
+          type: integer
+          description: How many messages of the issues' and the branches' chats it read.
+        reviewCount:
+          type: integer
+          description: How many reviews it read.
+        deliveryCount:
+          type: integer
+          description: How many deliveries it read.
+        environmentCount:
+          type: integer
+          description: How many environments it read.
         searchedSecretCount:
           type: integer
           description: How many of the organization's stored secrets, its repositories' included, it searched for by value, as they are and in base64, hex and URL encoding.
@@ -12378,6 +12416,10 @@ components:
           type: string
           format: date-time
           description: When its last scan began; absent before.
+        scannedAt:
+          type: string
+          format: date-time
+          description: When the scan it is done with began to read; what changed in the repository after isn't in it. Absent before, and for a check done before checks read more than the Git history.
         finishedAt:
           type: string
           format: date-time
@@ -12397,7 +12439,7 @@ components:
     PublicationFinding:
       type: object
       description: What a publication check found that looks like a secret, and where; never the value.
-      required: [id, checkID, kind, object, objectSHA, occurrenceCount, version]
+      required: [id, checkID, kind, object, occurrenceCount, version]
       properties:
         id:
           type: string
@@ -12421,23 +12463,43 @@ components:
           description: The stored secret's name, as it is now or as the check found it once the secret is gone, for a finding of kind secret.
         object:
           type: string
-          enum: [file, commit, tag]
-          description: What holds it, a file's content, a commit's message, or an annotated tag's.
+          enum: [file, commit, tag, repository, annotation, run, log, issue, label, comment, review, delivery, environment]
+          description: >-
+            What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row,
+            what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a
+            label, a comment of an issue's or a branch's chat, a review, a delivery or an environment.
         objectSHA:
           type: string
-          description: The blob, commit or tag that holds it.
+          description: The blob, commit or tag that holds it; absent for a row.
+        objectID:
+          type: string
+          format: uuid
+          description: The row that holds it, by its ID, a log by its run's; absent for an object of the Git history. The row may be gone since, as a comment someone deleted to fix it.
+        objectNumber:
+          type: integer
+          format: int64
+          description: The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; absent for the rest.
+        field:
+          type: string
+          description: >-
+            The row's field that holds it, such as an issue's title, description or activity (what its events kept of
+            it, its titles before), a run's trigger, definition, reason or steps, or a comment's body; absent for a log
+            and for an object of the Git history.
         commitSHA:
           type: string
-          description: For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit.
+          description: For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit; for an annotation, a review or a branch's comment, the commit it is on.
         path:
           type: string
-          description: The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref.
+          description: >-
+            The file's path; for a file no commit holds, the name Git gives it from the ref that names it,
+            refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref. For a row, where in
+            it: a log's container, an annotation's or a label's name, or a branch's comment's or an environment's branch.
         line:
           type: integer
           description: The line of its first match, from 1.
         occurrenceCount:
           type: integer
-          description: How many versions of the file hold it.
+          description: How many versions of the file hold it, or how many of a job's runs, or their logs, hold it in that field or container; the run with the lowest number stands for them.
         decision:
           type: string
           enum: [fixed, dismissed]

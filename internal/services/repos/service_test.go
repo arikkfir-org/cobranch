@@ -54,8 +54,8 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.acme = orgs.Organization{ID: uuid.New(), Slug: "acme", Name: "Acme", MembershipRoleID: auth.RoleMember, CreatedAt: now}
 	o.Orgs[f.acme.ID], o.Slugs[f.acme.Slug] = f.acme, f.acme.ID
-	f.releaseManager = orgs.Role{ID: uuid.New(), Name: "Release manager", OrgID: f.acme.ID, Permissions: []string{"org.read", "repo.read", "repo.merge"}}
-	f.membersRole = orgs.Role{ID: uuid.New(), Name: "Inviter", OrgID: f.acme.ID, Permissions: []string{"org.read", "org.members.manage"}}
+	f.releaseManager = orgs.Role{ID: uuid.New(), Name: "Release manager", OrgID: f.acme.ID, Permissions: []string{"org.view", "org.read", "repo.read", "repo.merge"}}
+	f.membersRole = orgs.Role{ID: uuid.New(), Name: "Inviter", OrgID: f.acme.ID, Permissions: []string{"org.view", "org.read", "org.members.manage"}}
 	o.RoleList = append(o.RoleList, f.releaseManager, f.membersRole)
 	o.AddMember(f.acme.ID, f.olivia.ID, auth.RoleOwner)
 	o.AddMember(f.acme.ID, f.max.ID, auth.RoleMember)
@@ -524,7 +524,7 @@ func TestRevoke(t *testing.T) {
 				return got(err)
 			}
 			i := slices.IndexFunc(f.orgs.RoleList, func(r orgs.Role) bool { return r.ID == f.releaseManager.ID })
-			f.orgs.RoleList[i].Permissions = []string{"org.read"}
+			f.orgs.RoleList[i].Permissions = []string{"org.view", "org.read"}
 			return got(f.service.Revoke(ctx, f.olivia, f.website.ID, f.gwen.ID, f.releaseManager.ID))
 		}, wantEvents: []string{"repo.role_granted", "repo.role_revoked"}},
 		{name: "a member who leaves loses their roles on its repositories", run: func(ctx context.Context, f *fixture) error {
@@ -545,7 +545,7 @@ func TestGrantRules(t *testing.T) {
 	// Developer, whose permissions it lacks.
 	f := newFixture(t)
 	ctx := t.Context()
-	granter := orgs.Role{ID: uuid.New(), Name: "Granter", OrgID: f.acme.ID, Permissions: []string{"org.read", "org.grants.manage", "repo.read"}}
+	granter := orgs.Role{ID: uuid.New(), Name: "Granter", OrgID: f.acme.ID, Permissions: []string{"org.view", "org.read", "org.grants.manage", "repo.read"}}
 	f.orgs.RoleList = append(f.orgs.RoleList, granter)
 	f.orgs.Grant(f.gwen.ID, granter.ID, auth.ScopeOrganization, f.acme.ID)
 	if err := f.service.Grant(ctx, f.gwen, f.website.ID, f.rita.ID, auth.RoleReader); err != nil {

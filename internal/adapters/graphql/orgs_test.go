@@ -230,30 +230,39 @@ type orgCase struct {
 	wantCode, wantReason string
 	// check, when set, checks what else the case expects once the response is in.
 	check func(t *testing.T, f *orgFixture, body string)
+	// before, when set, readies the fixture before the query.
+	before func(f *orgFixture)
 }
 
 func runOrgCases(t *testing.T, cases []orgCase) {
 	t.Helper()
 	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			f := newOrgFixture()
-			var viewer *auth.Authentication
-			if tt.viewer != nil {
-				viewer = tt.viewer(f)
-			}
-			body := f.query(viewer, tt.document(f))
-			if tt.wantCode == "" && tt.wantReason == "" && strings.Contains(body, `"errors"`) {
-				t.Errorf("body = %s, want no errors", body)
-			}
-			for _, w := range tt.wanted() {
-				if !strings.Contains(body, w) {
-					t.Errorf("body = %s, want %s in it", body, w)
-				}
-			}
-			if tt.check != nil {
-				tt.check(t, f, body)
-			}
-		})
+		t.Run(tt.name, func(t *testing.T) { runOrgCase(t, tt) })
+	}
+}
+
+// runOrgCase runs one case on a fixture of its own.
+func runOrgCase(t *testing.T, tt orgCase) {
+	t.Helper()
+	f := newOrgFixture()
+	if tt.before != nil {
+		tt.before(f)
+	}
+	var viewer *auth.Authentication
+	if tt.viewer != nil {
+		viewer = tt.viewer(f)
+	}
+	body := f.query(viewer, tt.document(f))
+	if tt.wantCode == "" && tt.wantReason == "" && strings.Contains(body, `"errors"`) {
+		t.Errorf("body = %s, want no errors", body)
+	}
+	for _, w := range tt.wanted() {
+		if !strings.Contains(body, w) {
+			t.Errorf("body = %s, want %s in it", body, w)
+		}
+	}
+	if tt.check != nil {
+		tt.check(t, f, body)
 	}
 }
 
@@ -286,11 +295,20 @@ func TestOrganizationQueries(t *testing.T) {
 		{name: "an organization by a former slug", viewer: maxim, document: fixed(`{ organization(slug: "acme-corp") { slug members { displayName roles { name } } } }`),
 			want: []string{`"slug":"acme"`, `"displayName":"Max","roles":[{"name":"Member"}]`, `"displayName":"Olivia","roles":[{"name":"Owner"}]`}},
 		{name: "an organization the viewer isn't in", viewer: nia, document: fixed(`{ organization(slug: "acme") { slug } }`), want: []string{`{"data":{"organization":null}}`}},
+		{name: "a public organization a visitor reads without its settings", viewer: nia,
+			before: func(f *orgFixture) {
+				f.store.PublicAccess = true
+				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			},
+			document: fixed(`{ organization(slug: "acme") { slug issueKey viewerPermissions membershipRoleID acceptsJoinRequests providers } }`),
+			want:     []string{`{"slug":"acme","issueKey":null,"viewerPermissions":["org.view"],"membershipRoleID":null,"acceptsJoinRequests":null,"providers":null}`}},
+		{name: "a member reads its settings", viewer: maxim, document: fixed(`{ organization(slug: "acme") { membershipRoleID acceptsJoinRequests } }`),
+			want: []string{`"acceptsJoinRequests":true`, `"membershipRoleID":"` + auth.RoleMember.String() + `"`}},
 		{name: "a member may not list invitations", viewer: maxim, document: fixed(`{ organization(slug: "acme") { invitations { email } } }`), wantCode: forbidden},
 		{name: "an Owner lists invitations", viewer: olivia, document: fixed(`{ organization(slug: "acme") { invitations { email roleID } joinRequests { id } } }`),
 			want: []string{`"email":"nia@example.com"`, `"joinRequests":[]`}},
 		{name: "roles and permissions", viewer: maxim, document: fixed(`{ permissions(scope: ORGANIZATION) organization(slug: "acme") { roles { name builtIn organizationID } } }`),
-			want: []string{`"permissions":["org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationID":null}`, `{"name":"Manager","builtIn":false,"organizationID":null}`}},
+			want: []string{`"permissions":["org.view","org.read","org.manage"`, `{"name":"Owner","builtIn":true,"organizationID":null}`, `{"name":"Manager","builtIn":false,"organizationID":null}`}},
 		{name: "anonymous", document: fixed(`{ organization(slug: "acme") { slug } }`), wantCode: unauthenticated},
 	})
 }
@@ -360,7 +378,7 @@ func TestMembershipMutations(t *testing.T) {
 		}, wantCode: conflict, wantReason: "invitation.exists"},
 		{name: "accept", viewer: nia, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug viewerPermissions } }`
-		}, want: []string{`"slug":"acme","viewerPermissions":["agents.assign","agents.create","issues.read","issues.write","org.read","repos.create"]`}},
+		}, want: []string{`"slug":"acme","viewerPermissions":["agents.assign","agents.create","issues.read","issues.write","org.read","org.view","repos.create"]`}},
 		{name: "accept another's invitation", viewer: maxim, document: func(f *orgFixture) string {
 			return `mutation { acceptInvitation(id: "` + f.invitation.ID.String() + `") { slug } }`
 		}, wantCode: notFound, wantReason: "invitation.not_found"},

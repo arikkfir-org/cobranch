@@ -82,7 +82,8 @@ func runMirrorWorker(ctx context.Context, logs io.Writer) error {
 
 // mirrorWork is the mirror worker's domain over pool's database and the object store's packs: the syncer, which
 // reaches remotes with the git CLI through a proxy that runs until ctx ends, and the publication checks' checker,
-// which reads the same throwaway repositories and the stored secrets' values.
+// which reads the same throwaway repositories, the repositories' rows, the logs kept of their runs and the stored
+// secrets' values.
 func mirrorWork(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Pool, stores *blob.Stores) (*mirrors.Syncer, *publication.Checker, error) {
 	self, err := os.Executable()
 	if err != nil {
@@ -115,8 +116,9 @@ func mirrorWork(ctx context.Context, cfg config.MirrorWorker, pool *pgxpool.Pool
 	syncer := mirrors.NewSyncer(store, snapshots, credentials, remotes,
 		mirrors.SyncSettings{Lease: lease, RetryMin: cfg.RetryMin, RetryMax: cfg.RetryMax,
 			ReconcileInterval: cfg.ReconcileInterval, ConsoleURL: textOf(cfg.ConsoleURL)}).WithGitHub(mirrorStore, box, gitHubClient(gitHubWorkerWait))
-	checker := publication.NewChecker(postgres.NewPublicationStore(pool), snapshots, credentials, githistory.New("", workspaces),
-		publication.DefaultCheckerSettings)
+	checks := postgres.NewPublicationStore(pool)
+	checker := publication.NewChecker(checks, publication.Readers{Snapshots: snapshots, History: githistory.New("", workspaces), Records: checks,
+		Logs: blob.Logs{Bucket: stores.Bucket}, Values: credentials}, publication.DefaultCheckerSettings)
 	return syncer, checker, nil
 }
 

@@ -15,8 +15,9 @@ import (
 	"cobranch.dev/internal/services/publication"
 )
 
-// PublicationStore keeps the publication checks and their findings (db/migrations/00088_publication_checks.sql):
-// publication.Store and publication.ScanStore on PostgreSQL.
+// PublicationStore keeps the publication checks and their findings (db/migrations/00088_publication_checks.sql,
+// 00097_publication_rows.sql), and reads the repositories' rows they scan: publication.Store, publication.ScanStore and
+// publication.Records on PostgreSQL.
 type PublicationStore struct {
 	db *DB
 }
@@ -45,7 +46,10 @@ func checkOf(r queries.PublicationCheckRow) (publication.Check, error) {
 		FileCount: int(r.FileCount), SkippedFileCount: int(r.SkippedFileCount), CommitCount: int(r.CommitCount), TagCount: int(r.TagCount),
 		SearchedSecretCount: int(r.SearchedSecretCount), UnsearchedSecretCount: int(r.UnsearchedSecretCount), FindingCount: int(r.FindingCount),
 		OpenFindingCount: int(r.OpenFindingCount), Truncated: r.Truncated, CreatedAt: r.CreatedAt, StartedAt: derefTime(r.StartedAt),
-		FinishedAt: derefTime(r.FinishedAt), Version: r.Version}
+		FinishedAt: derefTime(r.FinishedAt), ScannedAt: derefTime(r.ScannedAt), Version: r.Version,
+		RowCounts: publication.RowCounts{AnnotationCount: int(r.AnnotationCount), RunCount: int(r.RunCount), LogCount: int(r.LogCount),
+			SkippedLogCount: int(r.SkippedLogCount), IssueCount: int(r.IssueCount), LabelCount: int(r.LabelCount), CommentCount: int(r.CommentCount),
+			ReviewCount: int(r.ReviewCount), DeliveryCount: int(r.DeliveryCount), EnvironmentCount: int(r.EnvironmentCount)}}
 	for to, from := range map[*uuid.UUID]*uuid.UUID{&c.RepoID: r.RepoID, &c.CreatedBy: r.CreatedBy} {
 		if from != nil {
 			*to = *from
@@ -62,13 +66,25 @@ func checkOf(r queries.PublicationCheckRow) (publication.Check, error) {
 	return c, nil
 }
 
+// sourceNames are sources as a publication_checks row names them.
+func sourceNames(sources []publication.Source) []string {
+	names := make([]string, 0, len(sources))
+	for _, source := range sources {
+		names = append(names, string(source))
+	}
+	return names
+}
+
 // findingOf is the domain's view of a publication_findings row.
 func findingOf(r queries.PublicationFindingRow) publication.Finding {
 	f := publication.Finding{ID: r.ID, CheckID: r.CheckID, Kind: publication.FindingKind(r.Kind), Rule: derefString(r.Rule), SecretName: r.SecretName,
-		Object: publication.ObjectKind(r.ObjectKind), ObjectSHA: r.ObjectSha, CommitSHA: derefString(r.CommitSha), Path: derefString(r.Path),
-		OccurrenceCount: int(r.OccurrenceCount), Decision: publication.Decision(derefString(r.Decision)), DecidedAt: derefTime(r.DecidedAt),
-		Version: r.Version}
-	for to, from := range map[*uuid.UUID]*uuid.UUID{&f.SecretID: r.SecretID, &f.DecidedBy: r.DecidedBy} {
+		Object: publication.ObjectKind(r.ObjectKind), ObjectSHA: derefString(r.ObjectSha), CommitSHA: derefString(r.CommitSha), Path: derefString(r.Path),
+		Field: derefString(r.Field), OccurrenceCount: int(r.OccurrenceCount), Decision: publication.Decision(derefString(r.Decision)),
+		DecidedAt: derefTime(r.DecidedAt), Version: r.Version}
+	if r.ObjectNumber != nil {
+		f.ObjectNumber = *r.ObjectNumber
+	}
+	for to, from := range map[*uuid.UUID]*uuid.UUID{&f.SecretID: r.SecretID, &f.DecidedBy: r.DecidedBy, &f.ObjectID: r.ObjectID} {
 		if from != nil {
 			*to = *from
 		}
@@ -96,10 +112,7 @@ func (s *PublicationStore) Create(ctx context.Context, actor uuid.UUID, c public
 		case !errors.Is(err, pgx.ErrNoRows):
 			return fmt.Errorf("finding the repository's unfinished check: %w", err)
 		}
-		sources := make([]string, 0, len(c.Sources))
-		for _, source := range c.Sources {
-			sources = append(sources, string(source))
-		}
+		sources := sourceNames(c.Sources)
 		r, err := q.InsertPublicationCheck(ctx, queries.InsertPublicationCheckParams{ID: c.ID, OrgID: c.OrgID, RepoID: &c.RepoID, Sources: sources,
 			ActorID: actor})
 		if err != nil {
@@ -205,8 +218,11 @@ func (s *PublicationStore) Claim(ctx context.Context, lease time.Duration) (publ
 		}
 		c, err := checkOf(queries.PublicationCheckRow{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, State: r.State, Reason: r.Reason, Sources: r.Sources,
 			Refs: r.Refs, FileCount: r.FileCount, SkippedFileCount: r.SkippedFileCount, CommitCount: r.CommitCount, TagCount: r.TagCount,
-			SearchedSecretCount: r.SearchedSecretCount, UnsearchedSecretCount: r.UnsearchedSecretCount, Truncated: r.Truncated, CreatedBy: r.CreatedBy,
-			CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, Version: r.Version})
+			SearchedSecretCount: r.SearchedSecretCount, UnsearchedSecretCount: r.UnsearchedSecretCount, AnnotationCount: r.AnnotationCount,
+			RunCount: r.RunCount, LogCount: r.LogCount, SkippedLogCount: r.SkippedLogCount, IssueCount: r.IssueCount, LabelCount: r.LabelCount,
+			CommentCount: r.CommentCount, ReviewCount: r.ReviewCount, DeliveryCount: r.DeliveryCount, EnvironmentCount: r.EnvironmentCount,
+			ScannedAt: r.ScannedAt, Truncated: r.Truncated, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt,
+			FinishedAt: r.FinishedAt, Version: r.Version})
 		if err != nil {
 			return err
 		}
@@ -224,8 +240,12 @@ func (s *PublicationStore) Finish(ctx context.Context, c publication.Claimed, r 
 			FileCount: int32(r.FileCount), SkippedFileCount: int32(r.SkippedFileCount), CommitCount: int32(r.CommitCount), //nolint:gosec // a repository's objects are far fewer
 			TagCount: int32(r.TagCount), SearchedSecretCount: int32(r.SearchedSecretCount), UnsearchedSecretCount: int32(r.UnsearchedSecretCount), //nolint:gosec // as above
 			Truncated: r.Truncated}
+		setRowCounts(&params, r.RowCounts)
 		if !r.DueAt.IsZero() {
 			params.DueAt = &r.DueAt
+		}
+		if !r.ScannedAt.IsZero() {
+			params.ScannedAt = &r.ScannedAt
 		}
 		if r.State == publication.StateDone {
 			var err error
@@ -245,13 +265,26 @@ func (s *PublicationStore) Finish(ctx context.Context, c publication.Claimed, r 
 	return held, err
 }
 
+// setRowCounts sets what a scan read beyond the history among params.
+func setRowCounts(params *queries.FinishPublicationCheckParams, c publication.RowCounts) {
+	for to, from := range map[*int32]int{&params.AnnotationCount: c.AnnotationCount, &params.RunCount: c.RunCount, &params.LogCount: c.LogCount,
+		&params.SkippedLogCount: c.SkippedLogCount, &params.IssueCount: c.IssueCount, &params.LabelCount: c.LabelCount,
+		&params.CommentCount: c.CommentCount, &params.ReviewCount: c.ReviewCount, &params.DeliveryCount: c.DeliveryCount,
+		&params.EnvironmentCount: c.EnvironmentCount} {
+		*to = int32(from) //nolint:gosec // a repository's rows of one kind, far fewer than 2^31
+	}
+}
+
 // insertFindings writes the findings of c's scan, in one statement.
 func insertFindings(ctx context.Context, q *queries.Queries, c publication.Claimed, findings []publication.Finding) error {
 	params := queries.InsertPublicationFindingsParams{OrgID: c.OrgID, CheckID: c.ID}
 	for _, f := range findings {
-		secretID := ""
+		secretID, objectID := "", ""
 		if f.SecretID != uuid.Nil {
 			secretID = f.SecretID.String()
+		}
+		if f.ObjectID != uuid.Nil {
+			objectID = f.ObjectID.String()
 		}
 		params.Ids = append(params.Ids, f.ID)
 		params.Kinds = append(params.Kinds, string(f.Kind))
@@ -260,8 +293,11 @@ func insertFindings(ctx context.Context, q *queries.Queries, c publication.Claim
 		params.SecretNames = append(params.SecretNames, f.SecretName)
 		params.ObjectKinds = append(params.ObjectKinds, string(f.Object))
 		params.ObjectShas = append(params.ObjectShas, f.ObjectSHA)
+		params.ObjectIds = append(params.ObjectIds, objectID)
+		params.ObjectNumbers = append(params.ObjectNumbers, f.ObjectNumber)
 		params.CommitShas = append(params.CommitShas, f.CommitSHA)
 		params.Paths = append(params.Paths, f.Path)
+		params.Fields = append(params.Fields, f.Field)
 		params.Lines = append(params.Lines, int32(f.Line))                                  //nolint:gosec // a line of a file of at most 16 MiB
 		params.OccurrenceCounts = append(params.OccurrenceCounts, int32(f.OccurrenceCount)) //nolint:gosec // versions of one file
 	}

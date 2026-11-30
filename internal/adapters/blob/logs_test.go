@@ -3,6 +3,7 @@ package blob_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"gocloud.dev/blob/memblob"
 
 	"cobranch.dev/internal/adapters/blob"
+	"cobranch.dev/internal/services/publication"
 )
 
 func TestLogs(t *testing.T) {
@@ -53,6 +55,59 @@ func TestLogsRead(t *testing.T) {
 	}
 	if got, err := logs.Read(ctx, repo, uuid.New()); err != nil || len(got) != 0 {
 		t.Errorf("Read() of a run that kept none = %q, %v, want none", got, err)
+	}
+}
+
+// TestLogsWalk checks that a walk visits the repository's logs alone, in the order of their keys, without the content
+// of those larger than it reads, and leaves keys of another shape alone.
+func TestLogsWalk(t *testing.T) {
+	ctx := context.Background()
+	bucket := memblob.OpenBucket(nil)
+	logs := blob.Logs{Bucket: bucket}
+	repo, other := uuid.New(), uuid.New()
+	runs := []uuid.UUID{uuid.MustParse("00000000-0000-7000-8000-000000000001"), uuid.MustParse("00000000-0000-7000-8000-000000000002")}
+	for _, put := range []struct {
+		repo, run uuid.UUID
+		container string
+		log       string
+	}{
+		{repo, runs[0], "build", "built"},
+		{repo, runs[0], "test", "a test log longer than the walk reads"},
+		{repo, runs[1], "build", "built again"},
+		{other, runs[0], "build", "another repository's"},
+	} {
+		if err := logs.Put(ctx, put.repo, put.run, put.container, []byte(put.log)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, key := range []string{"logs/" + repo.String() + "/not-a-run/build", "logs/" + repo.String() + "/" + runs[1].String() + "/nested/build",
+		"logs/" + repo.String() + "/stray"} {
+		if err := bucket.WriteAll(ctx, key, []byte("stray"), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name    string
+		maxSize int64
+		want    []string
+	}{
+		{name: "every log", maxSize: 1 << 20, want: []string{"0 build 5 built", "0 test 37 a test log longer than the walk reads", "1 build 11 built again"}},
+		{name: "a log larger than it reads", maxSize: 20, want: []string{"0 build 5 built", "0 test 37 ", "1 build 11 built again"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got []string
+			err := logs.Walk(ctx, repo, tc.maxSize, func(l publication.Log) error {
+				got = append(got, fmt.Sprintf("%d %s %d %s", slices.Index(runs, l.RunID), l.Container, l.Size, l.Content))
+				return nil
+			})
+			if err != nil || !slices.Equal(got, tc.want) {
+				t.Errorf("Walk() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+	stop := errors.New("enough")
+	if err := logs.Walk(ctx, repo, 1<<20, func(publication.Log) error { return stop }); !errors.Is(err, stop) {
+		t.Errorf("Walk() whose visit fails = %v, want %v", err, stop)
 	}
 }
 

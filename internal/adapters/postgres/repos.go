@@ -251,9 +251,10 @@ func (s *RepoStore) Access(ctx context.Context, repoID uuid.UUID) ([]repos.Acces
 	return out, nil
 }
 
-// Roles lists the built-in repository roles, then the organization's own.
+// Roles lists the built-in repository roles, then the organization's own; never Public reader, which Anonymous alone
+// holds and nobody grants.
 func (s *RepoStore) Roles(ctx context.Context, orgID uuid.UUID) ([]orgs.Role, error) {
-	rows, err := s.db.In(orgID).RepositoryRoles(ctx, orgID)
+	rows, err := s.db.In(orgID).RepositoryRoles(ctx, orgID, auth.AnonymousRoles)
 	if err != nil {
 		return nil, fmt.Errorf("listing the roles: %w", err)
 	}

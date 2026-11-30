@@ -21,8 +21,30 @@ import (
 // Source is what of an organization's content a check reads.
 type Source string
 
-// SourceGit is a repository's whole Git history: every file, commit message and annotated tag its refs reach.
-const SourceGit Source = "git"
+// The sources of a repository's content, each a part of what making it public publishes.
+const (
+	// SourceGit is a repository's whole Git history: every file, commit message and annotated tag its refs reach.
+	SourceGit Source = "git"
+	// SourceRepository is what the repository says of itself: its name, slug and description.
+	SourceRepository Source = "repository"
+	// SourceAnnotations is the annotations on its commits: their names, summaries and links.
+	SourceAnnotations Source = "annotations"
+	// SourceJobs is its runs, each with what triggered it, its job's definition then, why it ended and its steps, and the
+	// logs kept of those that ended.
+	SourceJobs Source = "jobs"
+	// SourceIssues is the issues attached to it: their titles, descriptions and activity, their labels and their
+	// comments.
+	SourceIssues Source = "issues"
+	// SourceReviews is its reviews, their threads and its branches' chats.
+	SourceReviews Source = "reviews"
+	// SourceDeliveries is its deliveries and environments: why each delivery ran and how it ended, and each
+	// environment's branch, namespace and objects.
+	SourceDeliveries Source = "deliveries"
+)
+
+// RepositorySources are what a check of a repository reads: everything a public repository shows its visitors but the
+// artifacts marked public, which no artifact can be yet.
+var RepositorySources = []Source{SourceGit, SourceRepository, SourceAnnotations, SourceJobs, SourceIssues, SourceReviews, SourceDeliveries}
 
 // State is where a check stands.
 type State string
@@ -55,6 +77,11 @@ type Check struct {
 	// SearchedSecretCount counts the organization's stored secrets whose values it searched for, and
 	// UnsearchedSecretCount those shorter than MinSecretLength, which it couldn't tell from ordinary text.
 	SearchedSecretCount, UnsearchedSecretCount int
+	// RowCounts counts what it read beyond the history.
+	RowCounts
+	// ScannedAt is when its scan began to read: what changed in the repository after it isn't in the check. Zero before
+	// it was scanned, and for a check from before checks read more than the history.
+	ScannedAt time.Time
 	// FindingCount counts its findings and OpenFindingCount those nobody decided yet.
 	FindingCount, OpenFindingCount int
 	// Truncated is whether it found more than MaxFindings and recorded only those: such a check is never clean.
@@ -65,6 +92,12 @@ type Check struct {
 	StartedAt, FinishedAt time.Time
 	// Version counts the check's changes.
 	Version int64
+}
+
+// RowCounts counts the rows a check read beyond a repository's history, by their kind, and the logs it skipped, larger
+// than MaxFileSize.
+type RowCounts struct {
+	AnnotationCount, RunCount, LogCount, SkippedLogCount, IssueCount, LabelCount, CommentCount, ReviewCount, DeliveryCount, EnvironmentCount int
 }
 
 // Clean reports whether the check lets the publication go ahead: scanned in whole, every finding decided by a person.
@@ -86,15 +119,45 @@ const (
 	KindSecret  FindingKind = "secret"
 )
 
-// ObjectKind is what of a repository's history holds a finding.
+// ObjectKind is what of a repository's content holds a finding: an object of its history, or a row of its others.
 type ObjectKind string
 
-// The objects a finding is in: a file's content at a commit, a commit's message, or an annotated tag's.
+// The objects of a repository's history a finding is in: a file's content at a commit, a commit's message, or an
+// annotated tag's.
 const (
 	ObjectFile   ObjectKind = "file"
 	ObjectCommit ObjectKind = "commit"
 	ObjectTag    ObjectKind = "tag"
 )
+
+// The rows of a repository's other content a finding is in, each by the field of it that holds the finding.
+const (
+	// ObjectRepository is the repository itself: its name, slug or description.
+	ObjectRepository ObjectKind = "repository"
+	// ObjectAnnotation is an annotation on a commit: its name, summary or link.
+	ObjectAnnotation ObjectKind = "annotation"
+	// ObjectRun is a run: what triggered it, its job's definition, why it ended, or its steps' names and reasons.
+	ObjectRun ObjectKind = "run"
+	// ObjectLog is the log kept of one of a run's containers.
+	ObjectLog ObjectKind = "log"
+	// ObjectIssue is an issue: its title, description or activity, which keeps its titles before.
+	ObjectIssue ObjectKind = "issue"
+	// ObjectLabel is a label of the organization's that one of the issues bears: its name or description.
+	ObjectLabel ObjectKind = "label"
+	// ObjectComment is a message of a thread on an issue, a branch or a review.
+	ObjectComment ObjectKind = "comment"
+	// ObjectReview is a review's body.
+	ObjectReview ObjectKind = "review"
+	// ObjectDelivery is a delivery: what triggered it or why it ended.
+	ObjectDelivery ObjectKind = "delivery"
+	// ObjectEnvironment is an environment: its branch, namespace and revision, or its objects' names and messages.
+	ObjectEnvironment ObjectKind = "environment"
+)
+
+// InHistory reports whether k is an object of a repository's Git history, which a SHA names, rather than a row.
+func (k ObjectKind) InHistory() bool {
+	return k == ObjectFile || k == ObjectCommit || k == ObjectTag
+}
 
 // Decision is what a person decided of a finding.
 type Decision string
@@ -119,16 +182,27 @@ type Finding struct {
 	SecretID   uuid.UUID
 	SecretName string
 	Object     ObjectKind
-	// ObjectSHA is the blob, commit or tag that holds it.
+	// ObjectSHA is the blob, commit or tag that holds it, for an object of the history; none for a row.
 	ObjectSHA string
+	// ObjectID is the row that holds it, for a row: the repository, annotation, run, issue, label, message, review,
+	// delivery or environment; the oldest run of its job for a run's field or a log. None for an object of the history.
+	ObjectID uuid.UUID
+	// ObjectNumber is what people know the row by: a run's number, an issue's or a delivery's, and for a comment on an
+	// issue, the issue's; 0 for others.
+	ObjectNumber int64
 	// CommitSHA is the commit that brought the file's content in, its oldest, none for a file no commit holds; the commit
-	// itself for a commit's message.
+	// itself for a commit's message; the commit an annotation or a review is of, or a comment's thread points at.
 	CommitSHA string
-	// Path is the file's path, as Object's is, or the annotated tag's ref.
+	// Path is the file's path, as Object's is, or the annotated tag's ref; for a row, where in it: a log's container,
+	// an annotation's name, or the branch a comment's thread or an environment is of.
 	Path string
+	// Field names the row's field that holds it, such as description or body; none for a log, or an object of the
+	// history.
+	Field string
 	// Line is the line of its first match, from 1.
 	Line int
-	// OccurrenceCount counts the versions of the file that hold what the rule or the secret matched.
+	// OccurrenceCount counts the versions of the file that hold what the rule or the secret matched, or for a run's
+	// field or a log, the runs of its job that do.
 	OccurrenceCount int
 	Decision        Decision
 	DecidedBy       uuid.UUID
@@ -245,6 +319,58 @@ type History interface {
 	// the files in the order their commits were made, reading no file larger than maxFileSize, and stops at the first
 	// error visit returns. A commit or tag larger than MaxMessageSize stops it with a *TooLargeError.
 	Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot, maxFileSize int64, visit func(Object) error) error
+}
+
+// Row is one of a repository's rows that a check reads beyond its history, with what of it would be published.
+type Row struct {
+	Kind ObjectKind
+	// ID, Number, Commit and Path are the row as Finding has them: what holds a finding found in it.
+	ID     uuid.UUID
+	Number int64
+	Commit string
+	Path   string
+	// Group is what the rows that stand for one place share, a run's job, so that what every run of a job holds, such
+	// as its definition or a value it prints, is one finding that counts them; the zero ID for a row that is a place of
+	// its own.
+	Group  uuid.UUID
+	Fields []Field
+}
+
+// Field is one of a row's fields that a check reads: its name, as a finding names it, and what it holds.
+type Field struct {
+	Name    string
+	Content []byte
+}
+
+// Records reads a repository's rows beyond its history: the database.
+type Records interface {
+	// Walk calls visit with each of the repository's rows that sources name, a page of them at a time, and stops at the
+	// first error visit returns.
+	Walk(ctx context.Context, orgID, repoID uuid.UUID, sources []Source, visit func(Row) error) error
+	// Runs lists the repository's runs, by their IDs, which name the logs kept of them.
+	Runs(ctx context.Context, orgID, repoID uuid.UUID) (map[uuid.UUID]Run, error)
+}
+
+// Run is one of a repository's runs, as a log kept of it names it in a finding.
+type Run struct {
+	Number int64
+	JobID  uuid.UUID
+}
+
+// Log is the log kept of one of a run's containers.
+type Log struct {
+	RunID     uuid.UUID
+	Container string
+	Size      int64
+	// Content is the log, with each line's time before it; nil for a log larger than Walk's limit.
+	Content []byte
+}
+
+// Logs reads the logs kept of a repository's runs once they ended: the object store.
+type Logs interface {
+	// Walk calls visit with each log kept of the repository's runs, reading none larger than maxSize, and stops at the
+	// first error visit returns.
+	Walk(ctx context.Context, repoID uuid.UUID, maxSize int64, visit func(Log) error) error
 }
 
 // TooLargeError is what a History answers for a commit or annotated tag larger than MaxMessageSize, which it doesn't

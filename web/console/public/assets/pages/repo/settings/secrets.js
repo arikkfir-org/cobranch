@@ -10,5 +10,6 @@ export default async ({ org, repo, path, orgCan, fail, follow }) => [h("div", { 
   await secretsSections(org, path + "/secrets", orgCan("org.grants.manage"), fail, [repo], null, {
     readers: false,
     follow,
+    listsKeys: orgCan("org.principals.manage"),
     description: ["Values this repository's jobs read by ID, from ", h("code", {}, "/cobranch.yaml"), ", beside the organization's. A value is sealed as it arrives, never shown again; change it to replace it."],
   }))];

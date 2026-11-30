@@ -159,11 +159,15 @@ func parseID(ctx context.Context, id, kind string) (uuid.UUID, error) {
 	return parsedID, nil
 }
 
-// organization is o as the API shows it; its lazy fields resolve on their own.
+// organization is o as the API shows it, its settings null where the service withheld them; its lazy fields resolve on
+// their own.
 func organization(o orgs.Organization) *Organization {
-	return &Organization{ID: o.ID.String(), Slug: o.Slug, Name: o.Name, MembershipRoleID: o.MembershipRoleID.String(),
-		AcceptsJoinRequests: o.AcceptsJoinRequests, Providers: o.Providers, IssueKey: o.IssueKey, CreatedAt: o.CreatedAt,
-		Version: int(o.Version)}
+	out := &Organization{ID: o.ID.String(), Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: int(o.Version)}
+	if !o.SettingsWithheld {
+		roleID := o.MembershipRoleID.String()
+		out.MembershipRoleID, out.AcceptsJoinRequests, out.Providers, out.IssueKey = &roleID, &o.AcceptsJoinRequests, o.Providers, &o.IssueKey
+	}
+	return out
 }
 
 // membership is the organization of m as the API shows it; its viewerPermissions field reads the viewer's own.

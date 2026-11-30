@@ -10,18 +10,18 @@ import { render } from "./router.js";
 // secretsSections lists the secrets at path, an organization's or a repository's, who may read each and when it last
 // changed, with Add secret, in actions when the page gives its heading's actions, otherwise beside the section's
 // header, and each row's Change and Delete. The values are never shown: the API keeps them sealed for those granted
-// them. A viewer who manages the organization's grants grants them, in Change, to its members, its API keys, its agents
-// and the jobs of repos. Without readers, as a repository's Secrets tab draws them, the table leaves out who may read
-// each, which Change still says; description replaces the header's line. follow, when given, hears the path and the
+// them. A viewer who manages the organization's grants grants them, in Change, to its members, its API keys when
+// listsKeys says they list them (org.principals.manage), its agents and the jobs of repos. Without readers, as a
+// repository's Secrets tab draws them, the table leaves out who may read each, which Change still says; description replaces the header's line. follow, when given, hears the path and the
 // ETag of each list it read, the secrets and who reads each, for a page that follows them once it shows the sections.
-export async function secretsSections(org, path, grants, fail, repos, actions, { readers = true, description, follow } = {}) {
+export async function secretsSections(org, path, grants, fail, repos, actions, { readers = true, description, follow, listsKeys = false } = {}) {
   const item = (s) => "/orgs/" + org.slug + "/secrets/" + s.id;
   const answer = await readTagged(path);
   const list = answer.data.secrets;
   const [readsOf, members, keys, agents, jobs] = await Promise.all([
     Promise.all(list.map((s) => readTagged(item(s) + "/access"))),
     grants ? api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members) : [],
-    grants ? api("GET", "/orgs/" + org.slug + "/api-keys").then((d) => d.apiKeys) : [],
+    grants && listsKeys ? api("GET", "/orgs/" + org.slug + "/api-keys").then((d) => d.apiKeys) : [],
     grants ? api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents) : [],
     grants ? Promise.all(repos.map((r) => api("GET", "/orgs/" + org.slug + "/repos/" + r.slug + "/jobs").then((d) => d.jobs.map((j) => ({ ...j, repo: r }))))).then((all) => all.flat()) : [],
   ]);

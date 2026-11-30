@@ -36,7 +36,7 @@ func newAgentFixture(t *testing.T) *agentFixture {
 	for _, v := range []issues.Viewer{f.olivia, f.max} {
 		f.tasks.Names[v.ID] = v.DisplayName
 	}
-	tracker := orgs.Role{ID: uuid.New(), OrgID: f.acme.ID, Name: "Tracker", Permissions: []string{"org.read", "issues.read", "issues.write"}}
+	tracker := orgs.Role{ID: uuid.New(), OrgID: f.acme.ID, Name: "Tracker", Permissions: []string{"org.view", "org.read", "issues.read", "issues.write"}}
 	f.orgs.RoleList = append(f.orgs.RoleList, tracker)
 	f.tara = user("Tara")
 	f.orgs.AddUser(f.tara.ID, "Tara")

@@ -35,6 +35,25 @@ func (f *orgFixture) withCheck() {
 	f.store.Grant(f.max.User.ID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
 }
 
+// The fixture's check of everything website publishes, and the rows its findings name: a run whose log holds Acme's
+// token, and an issue whose description holds a private key.
+var (
+	rowsCheck = uuid.MustParse("00000000-0000-7000-8000-00000000cc05")
+	rowsRun   = uuid.MustParse("00000000-0000-7000-8000-00000000cc06")
+	rowsIssue = uuid.MustParse("00000000-0000-7000-8000-00000000cc07")
+)
+
+// withRowsCheck adds website's check of every source, done an hour ago, with a finding in a log and one in an issue.
+func (f *orgFixture) withRowsCheck() {
+	f.publicationStore.Add(publication.Check{ID: rowsCheck, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone,
+		Sources: publication.RepositorySources, Refs: map[string]string{}, ScannedAt: now.Add(-time.Hour), CreatedAt: now.Add(-time.Hour),
+		RowCounts: publication.RowCounts{RunCount: 4, LogCount: 6, SkippedLogCount: 1, IssueCount: 2, CommentCount: 5}},
+		publication.Finding{ID: uuid.New(), Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectLog,
+			ObjectID: rowsRun, ObjectNumber: 12, Path: "build", Line: 40, OccurrenceCount: 3},
+		publication.Finding{ID: uuid.New(), Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectIssue, ObjectID: rowsIssue,
+			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1})
+}
+
 // checking is a mutation of field on the publication checks of the fixture's repository website, with args after its
 // IDs and selection after them.
 func checking(field, args, selection string) func(f *orgFixture) string {
@@ -56,7 +75,8 @@ func websiteChecks(field, selection string) func(f *orgFixture) string {
 func TestPublicationStart(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "start one", viewer: olivia, document: checking("startPublicationCheck", "", ` { state sources clean refs { name } findings { id } createdByID }`),
-			want: []string{`"state":"PENDING","sources":["GIT"],"clean":false,"refs":null,"findings":[],"createdByID":"`}},
+			want: []string{`"state":"PENDING","sources":["GIT","REPOSITORY","ANNOTATIONS","JOBS","ISSUES","REVIEWS","DELIVERIES"],"clean":false,"refs":null,` +
+				`"findings":[],"createdByID":"`}},
 		{name: "start one while another is unfinished", viewer: olivia, document: func(f *orgFixture) string {
 			document := checking("startPublicationCheck", "", ` { id state }`)(f)
 			f.publicationStore.Add(publication.Check{ID: tokenSecret, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateScanning, CreatedAt: now})
@@ -102,6 +122,15 @@ func TestPublicationRead(t *testing.T) {
 					`"commitSHA":"` + shaOf("a") + `","line":1,"occurrenceCount":2,"decision":null,"version":1}`,
 				`{"id":"` + tokenFinding.String() + `","kind":"SECRET","rule":null,"secretID":"` + tokenSecret.String() + `","secretName":"token","object":"COMMIT",` +
 					`"path":null,"commitSHA":"` + shaOf("b") + `","line":3,"occurrenceCount":1,"decision":null,"version":1}`}},
+		{name: "read one of every source", viewer: olivia, document: func(f *orgFixture) string {
+			document := websiteChecks(`publicationCheck(id: "`+rowsCheck.String()+`")`, ` { scannedAt runCount logCount skippedLogCount issueCount commentCount `+
+				`findings { object objectSHA objectID objectNumber field path commitSHA occurrenceCount } }`)(f)
+			f.withRowsCheck()
+			return document
+		}, want: []string{`"scannedAt":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","runCount":4,"logCount":6,"skippedLogCount":1,"issueCount":2,"commentCount":5`,
+			`{"object":"LOG","objectSHA":null,"objectID":"` + rowsRun.String() + `","objectNumber":12,"field":null,"path":"build","commitSHA":null,"occurrenceCount":3}`,
+			`{"object":"ISSUE","objectSHA":null,"objectID":"` + rowsIssue.String() + `","objectNumber":7,"field":"description","path":null,"commitSHA":null,` +
+				`"occurrenceCount":1}`}},
 		{name: "read one that isn't there", viewer: olivia,
 			document: websiteChecks(`none: publicationCheck(id: "`+uuid.NewString()+`")`, ` { id } noID: publicationCheck(id: "latest") { id }`),
 			want:     []string{`"none":null,"noID":null`}},

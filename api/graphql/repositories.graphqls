@@ -10,7 +10,7 @@ enum RepositoryVisibility {
 }
 
 extend type Organization {
-  "The repositories the viewer reads, by slug; takes org.read."
+  "The repositories the viewer reads, by slug; takes org.view."
   repositories: [Repository!]!
   "A repository by its slug, current or former: null unless the viewer reads it."
   repository(slug: String!): Repository

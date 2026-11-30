@@ -20,7 +20,7 @@ var releaseManager = struct {
 }{
 	id: uuid.MustParse("00000000-0000-7000-8000-00000000d1c1"), name: "Release manager",
 	description: "Merges and bypasses the rules of Acme's repositories.",
-	permissions: []string{"org.read", "repo.read", "repo.merge", "repo.bypass"},
+	permissions: []string{"org.view", "org.read", "repo.read", "repo.merge", "repo.bypass"},
 }
 
 // roles seeds Acme's custom role and grants it to Max.

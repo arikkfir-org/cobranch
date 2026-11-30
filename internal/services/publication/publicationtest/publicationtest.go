@@ -46,12 +46,16 @@ func NewStore(o *orgstest.Store) *Store {
 		Attempts: map[uuid.UUID]int{}, Now: time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)}
 }
 
-// Add records a check as it stands, with its findings, and due at once if it is unfinished.
+// Add records a check as it stands, with its findings, and due at once if it is unfinished: one that names no sources
+// reads every source of a repository's, as one a service begins does.
 func (s *Store) Add(c publication.Check, findings ...publication.Finding) publication.Check {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c.Version == 0 {
 		c.Version = 1
+	}
+	if c.Sources == nil {
+		c.Sources = slices.Clone(publication.RepositorySources)
 	}
 	if c.CreatedAt.IsZero() {
 		c.CreatedAt = s.Now
@@ -251,6 +255,7 @@ func (s *Store) Finish(_ context.Context, claimed publication.Claimed, r publica
 	}
 	c.FileCount, c.SkippedFileCount, c.CommitCount, c.TagCount = r.FileCount, r.SkippedFileCount, r.CommitCount, r.TagCount
 	c.SearchedSecretCount, c.UnsearchedSecretCount, c.Truncated = r.SearchedSecretCount, r.UnsearchedSecretCount, r.Truncated
+	c.RowCounts, c.ScannedAt = r.RowCounts, r.ScannedAt
 	if r.State == publication.StateDone {
 		s.Found[c.ID] = append(s.Found[c.ID], r.Findings...)
 	}

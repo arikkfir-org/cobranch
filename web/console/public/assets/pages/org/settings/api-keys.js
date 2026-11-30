@@ -9,6 +9,7 @@ import { changeRoles, rolesMenu } from "../../../lib/organization.js";
 import { roles } from "../../../lib/state.js";
 
 export const tab = { label: "API keys", order: 30 };
+export const allowed = (can) => can("org.principals.manage");
 export const view = "organization.api-keys";
 export default ({ org, main, can, actions }) => showAPIKeys(org, main, can, actions);
 
@@ -27,15 +28,14 @@ const live = (s) => !s.revokedAt && !(s.expiresAt && new Date(s.expiresAt) <= Da
 // newest is the latest of the times at picks from a key's secrets, or null when none has one.
 const newest = (k, at) => k.secrets.map(at).filter(Boolean).sort().pop() || null;
 
-// showAPIKeys lists the organization's API keys, each with its roles, when it was made and last used, and, for a viewer
-// with org.principals.manage, Rotate and Revoke, or Delete once no secret of it works; with org.grants.manage too, a
+// showAPIKeys lists the organization's API keys for a viewer with org.principals.manage, each with its roles, when it
+// was made and last used, and Rotate and Revoke, or Delete once no secret of it works; with org.grants.manage too, a
 // working key's roles change from its row, as a member's do, keeping at least one. made is a key just made or
 // rotated, whose secret this draw shows once, as the API never shows it again, and failed what went wrong when the
 // change of roles that drew it failed. It follows the keys while it shows, and draws itself again once they change,
 // here or elsewhere, still showing made.
 async function showAPIKeys(org, main, can, actions, newKey = null, failureMessage = null) {
-  const manage = can("org.principals.manage");
-  const grants = manage && can("org.grants.manage");
+  const grants = can("org.grants.manage");
   const error = failure();
   if (failureMessage) error.fail(failureMessage);
   const refresh = (createdKey) => showAPIKeys(org, main, can, actions, createdKey || null);
@@ -51,7 +51,7 @@ async function showAPIKeys(org, main, can, actions, newKey = null, failureMessag
   const path = "/orgs/" + org.slug + "/api-keys";
   const list = await readTagged(path);
   const keys = list.data.apiKeys;
-  actions.replaceChildren(manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => makeKey(path, refresh) }, icon("plus"), "Make a key") : "");
+  actions.replaceChildren(h("button", { class: "btn btn-primary", type: "button", onclick: () => makeKey(path, refresh) }, icon("plus"), "Make a key"));
   const ghost = (label, onclick, attrs = {}) => h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick, ...attrs }, label);
   const row = (k) => {
     const working = k.secrets.filter(live);
@@ -67,7 +67,7 @@ async function showAPIKeys(org, main, can, actions, newKey = null, failureMessag
           : k.roles.length ? k.roles.map((r) => h("span", { class: "tag tone-info" }, r.name)) : h("span", { class: "cell-muted" }, "No role")),
       h("td", { class: "cell-muted" }, when(k.createdAt)),
       h("td", { class: "cell-muted" }, keyGone ? (revokedAt ? "revoked " + ago(revokedAt) : "expired " + ago(newest(k, (s) => s.expiresAt))) : usedAt ? ago(usedAt) : "never"),
-      h("td", { class: "cell-actions" }, !manage ? null : keyGone
+      h("td", { class: "cell-actions" }, keyGone
         ? ghost("Delete", () => openDialog({ title: "Delete " + k.name + "?", action: "Delete", danger: true, body: h("p", {}, "No secret of it works any more; deleting it takes it off this list for good."),
           submit: () => api("DELETE", path + "/" + k.id).then(() => refresh()) }))
         : [ghost("Rotate", () => rotate(path + "/" + k.id, k, refresh), { disabled: working.length >= 2, title: working.length >= 2 ? "Two secrets already work; revoke the old one first." : "A new secret beside the one that works" }),

@@ -14,6 +14,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/publication"
 )
 
 // MirrorStore keeps the repositories' mirrors (db/migrations/00080_mirrors.sql): mirrors.Store on PostgreSQL.
@@ -490,9 +491,10 @@ func (s *MirrorStore) Transact(ctx context.Context, actor uuid.UUID, fn func(ctx
 }
 
 // StartPublicationChecks starts a publication check of each repository whose public mirror waits for one that nothing
-// started, in every organization, and answers how many it started (mirrors.Store).
+// started, in every organization, reading what a check of a repository reads, and answers how many it started
+// (mirrors.Store).
 func (s *MirrorStore) StartPublicationChecks(ctx context.Context) (int64, error) {
-	startedCount, err := s.db.Everywhere(maintenance).StartPublicationChecks(ctx)
+	startedCount, err := s.db.Everywhere(maintenance).StartPublicationChecks(ctx, sourceNames(publication.RepositorySources))
 	if err != nil {
 		return 0, fmt.Errorf("inserting the checks: %w", err)
 	}

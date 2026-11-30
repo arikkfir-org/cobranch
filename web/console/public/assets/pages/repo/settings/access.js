@@ -9,7 +9,8 @@ import { render } from "../../../lib/router.js";
 import { base, me } from "../../../lib/state.js";
 
 export const tab = { label: "Access", order: 10 };
-export default ({ org, repo, path, orgCan, fail, follow }) => showAccess(org, repo, path, orgCan("org.grants.manage"), fail, follow);
+export default ({ org, repo, path, orgCan, fail, follow }) =>
+  showAccess(org, repo, path, orgCan("org.grants.manage"), orgCan("org.principals.manage"), fail, follow);
 
 // sectionHeader is a section's title over the line on what it holds, with its action beside them.
 const sectionHeader = (title, description, action) => h("header", { class: "section-header" },
@@ -26,9 +27,10 @@ const grantsOf = (a) => a.grants || a.roles.map((role) => ({ role, through: "rep
 
 // showAccess lists every role that reaches the repository, a row each: who holds it, an agent linking to its page, how
 // (granted here, or a role at the organization, which reaches every repository of it) and since when. A viewer who
-// manages the organization's grants grants roles here, and revokes those granted here, but their own; the
-// organization's roles change on its Members page. It follows them with follow(path, tag).
-async function showAccess(org, repo, path, manage, fail, follow) {
+// manages the organization's grants grants roles here, to its API keys too when listsKeys says they list them, and
+// revokes those granted here, but their own; the organization's roles change on its Members page. It follows them
+// with follow(path, tag).
+async function showAccess(org, repo, path, manage, listsKeys, fail, follow) {
   const answer = await readTagged(path + "/access");
   const access = answer.data.access;
   follow(path + "/access", answer.tag);
@@ -42,7 +44,7 @@ async function showAccess(org, repo, path, manage, fail, follow) {
     h("td", { class: g.through === "repository" ? null : "cell-muted" }, through(g)),
     h("td", { class: "cell-muted", title: g.since ? new Date(g.since).toLocaleString() : null }, g.since ? since(g.since) : ""),
     h("td", { class: "cell-actions" }, manage && g.through === "repository" && a.principalID !== me.id ? revoke(a, g) : null));
-  const grant = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => grantRole(org, path) }, icon("plus"), "Grant role") : null;
+  const grant = manage ? h("button", { class: "btn btn-primary", type: "button", onclick: () => grantRole(org, path, listsKeys) }, icon("plus"), "Grant role") : null;
   return [
     sectionHeader("Access", "Who holds this repository's roles: granted here, or through a role at " + org.name + ", which changes on its Members page.", grant),
     h("div", { class: "card" }, h("table", { class: "table access-table" },
@@ -52,12 +54,13 @@ async function showAccess(org, repo, path, manage, fail, follow) {
 }
 
 // grantRole asks who to grant which of the repository's roles, and grants it here: the organization's members, API
-// keys and agents, and the roles whose every permission the viewer holds on the repository, which the API checks.
-async function grantRole(org, path) {
+// keys when listsKeys says the viewer lists them, and agents, and the roles whose every permission the viewer holds on
+// the repository, which the API checks.
+async function grantRole(org, path, listsKeys) {
   const [roles, members, keys, agents] = await Promise.all([
     api("GET", path + "/roles").then((d) => d.roles),
     api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members),
-    api("GET", "/orgs/" + org.slug + "/api-keys").then((d) => d.apiKeys),
+    listsKeys ? api("GET", "/orgs/" + org.slug + "/api-keys").then((d) => d.apiKeys) : [],
     // A repository's agent holds no role but Secret reader, and only on its own repository; a retired one, none.
     api("GET", "/orgs/" + org.slug + "/agents").then((d) => d.agents.filter((a) => !a.retiredAt && (!a.repositorySlug || path.endsWith("/repos/" + a.repositorySlug)))),
   ]);

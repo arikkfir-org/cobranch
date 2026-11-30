@@ -3,8 +3,8 @@
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md).
 
 extend type Organization {
-  "The key its issues' identifiers start with, such as ACME in ACME-42."
-  issueKey: String!
+  "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
+  issueKey: String
   "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage!
   "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read."

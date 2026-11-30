@@ -57,6 +57,28 @@ SELECT rp.id FROM repositories rp WHERE rp.org_id = @org_id AND (
                  AND @permission::text = ANY (a.permissions)))
 ORDER BY rp.slug;
 
+-- PublicRepositoryPermissions lists what Anonymous's grants on the repository give, which everyone holds there: none
+-- while the installation forbids public access or the repository's organization is private, since a repository is
+-- public only inside a public organization. Anonymous's grant at the organization never reaches the repository.
+-- name: PublicRepositoryPermissions :many
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
+JOIN repositories rp ON rp.id = g.scope_id
+WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'repository' AND g.scope_id = @repo_id::uuid
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = @anonymous_id::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
+ORDER BY 1;
+
+-- PublicRepositoriesWith lists the IDs of the organization's repositories where Anonymous's grants give the permission
+-- to everyone, as PublicRepositoryPermissions answers at each.
+-- name: PublicRepositoriesWith :many
+SELECT rp.id FROM repositories rp
+WHERE rp.org_id = @org_id::uuid AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = @anonymous_id::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
+  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
+              WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'repository' AND g.scope_id = rp.id
+                AND @permission::text = ANY (r.permissions))
+ORDER BY rp.slug;
+
 -- SharedRepositories lists the IDs of the organization's repositories that a user besides their creator and the
 -- organization's Owners reads, through a grant on the repository or a role at the organization: the Internal ones.
 -- Agents and API keys don't count, so the AI reviewer, which reads every repository, leaves them Private.
@@ -79,9 +101,10 @@ WHERE (g.scope = 'repository' AND g.scope_id = @repo_id::uuid)
 ORDER BY p.display_name, g.principal_id, g.scope DESC, r.name;
 
 -- RepositoryRoles lists the roles a repository grants: the built-in repository roles first, in the order migration 2
--- gives them, then the organization's own.
+-- gives them, then the organization's own; never those Anonymous alone holds, which nobody grants.
 -- name: RepositoryRoles :many
-SELECT * FROM roles WHERE (scope = 'repository' AND built_in) OR org_id = @org_id::uuid ORDER BY built_in DESC, id;
+SELECT * FROM roles WHERE ((scope = 'repository' AND built_in) OR org_id = @org_id::uuid) AND NOT id = ANY (@anonymous_role_ids::uuid[])
+ORDER BY built_in DESC, id;
 
 -- Grantee finds a principal that may hold grants in the organization: one of its members, or one of its API keys,
 -- and whether it is a repository's agent.

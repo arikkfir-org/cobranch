@@ -335,14 +335,15 @@ An adapter reads a remote’s visibility; for a plain Git remote the person addi
   adding the mirror says, and Cobranch can't check, so the Console asks plainly. A GitHub repository that is public when
   its mirror is added makes the mirror public, and refuses one asked for as private: its first sync would publish the
   repository before the adapter could make the remote private, by whoever may only manage mirrors.
-- **A public mirror waits for a clean [publication check](publication-check.md)**: the scan of the whole history for
-  credential patterns and the organization's stored secret values, whose findings a person with `repo.manage` fixes or
-  dismisses, and which the [public access plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing) uses too.
+- **A public mirror waits for a clean [publication check](publication-check.md)**: the scan of the whole history, and
+  of everything else the repository would show a visitor (its runs and their logs, issues, reviews, deliveries and
+  environments), for credential patterns and the organization's stored secret values, whose findings a person with
+  `repo.manage` fixes or dismisses, and which the [public access plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing) uses too.
   Adding a public mirror, or turning a mirror public, takes `repo.manage` and starts the check; the mirror syncs only
   while the repository's newest check is clean, which it says (`publicationCleared`). A check that failed, or found
   more than it records, gives way to the next one someone starts, and one started later holds the mirror until it is
   clean too.
-  The mirror's write and the check's start are one transaction, so a write the store refuses holds no other public mirror. A public mirror that a server from before the checks added while they rolled out gets its check from maintenance, within the hour.
+  The mirror's write and the check's start are one transaction, so a write the store refuses holds no other public mirror. A public mirror that a server from before the checks added while they rolled out gets its check from maintenance, within the hour, reading every source as one a person starts does.
 - **Once public, every push is published as it lands,** as for a public repository in Cobranch. The host's own scanning,
   GitHub's push protection for one, may refuse a sync that carries a secret: the mirror fails, naming the host's reason,
   and the secret is already in Cobranch, where it must be rotated.
@@ -411,7 +412,7 @@ Migration numbers come from the registry when each slice starts.
 | D8 | `--force-with-lease` on every ref | A foreign write between listing and pushing is seen and recorded, never overwritten blind | `git push --mirror`: overwrites without saying what it lost | Agreed |
 | D9 | GitHub through the installation's own public App, rulesets with the App as the only bypass | Nobody pastes a secret; short-lived tokens; the one actor GitHub lets a ruleset exempt alone, so nobody else pushes | An App per organization, its key kept as a secret: every user registers an App and handles a key. One App for all installations: its key would ship with the product. A personal token: tied to a person and too broad. A deploy key: rulesets exempt every deploy key at once | Agreed |
 | D10 | The first sync onto a remote that holds refs needs a confirmed plan | A mistyped URL would otherwise delete another repository's branches and tags | Overwriting at once, with a warning in the Console alone: the API would still do it | Agreed |
-| D11 | A public mirror goes through the publication check | It publishes the whole history, exactly as making the repository public does | Trusting the person adding it | Agreed |
+| D11 | A public mirror goes through the publication check | It publishes the whole history, exactly as making the repository public does; its check is the repository's, which reads every source a visitor would, so it also vouches for making the repository public ([D8](publication-check.md#decisions)) | Trusting the person adding it | Agreed |
 
 ## Security and failure modes
 

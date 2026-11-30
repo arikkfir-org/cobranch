@@ -215,13 +215,13 @@ func TestIssueKeyAPI(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "an organization's issue key", viewer: olivia, method: http.MethodGet, path: fixed("/v1/orgs/acme"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if o := decode[Organization](t, body); o.IssueKey != "ACME" {
+				if o := decode[Organization](t, body); o.IssueKey == nil || *o.IssueKey != "ACME" {
 					t.Errorf("organization = %s", body)
 				}
 			}},
 		{name: "an owner changes it", viewer: olivia, method: http.MethodPatch, path: fixed("/v1/orgs/acme"), body: `{"issueKey":"AC"}`, header: ifMatchHeader("*"), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if o := decode[Organization](t, body); o.IssueKey != "AC" {
+				if o := decode[Organization](t, body); o.IssueKey == nil || *o.IssueKey != "AC" {
 					t.Errorf("organization = %s", body)
 				}
 			}},

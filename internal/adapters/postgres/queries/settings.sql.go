@@ -22,7 +22,7 @@ SET sign_up = $1, sign_up_domains = $2, self_serve = $3,
     github_app_client_id = $13, github_app_client_secret = $14,
     updated_at = $15, updated_by = $16
 WHERE version = $17
-RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret
+RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access
 `
 
 type ChangeInstallationSettingsParams struct {
@@ -87,13 +87,14 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		&i.GithubAppPrivateKey,
 		&i.GithubAppClientID,
 		&i.GithubAppClientSecret,
+		&i.PublicAccess,
 	)
 	return i, err
 }
 
 const installationSettings = `-- name: InstallationSettings :one
 
-SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret FROM installation_settings
+SELECT id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access FROM installation_settings
 `
 
 // The installation's settings, one row: sign-up reads them, and the Back-office changes them.
@@ -120,6 +121,7 @@ func (q *Queries) InstallationSettings(ctx context.Context) (InstallationSetting
 		&i.GithubAppPrivateKey,
 		&i.GithubAppClientID,
 		&i.GithubAppClientSecret,
+		&i.PublicAccess,
 	)
 	return i, err
 }

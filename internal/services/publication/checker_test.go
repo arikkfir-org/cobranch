@@ -3,6 +3,7 @@ package publication_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strings"
@@ -61,6 +62,62 @@ func (h history) Walk(_ context.Context, _ uuid.UUID, _ git.Snapshot, _ int64, v
 	return h.err
 }
 
+// records is a repository's rows, which a walk visits in order whatever the sources it is asked for, then fails with
+// err, and its runs.
+type records struct {
+	rows []publication.Row
+	runs map[uuid.UUID]publication.Run
+	err  error
+}
+
+func (r records) Walk(_ context.Context, _, _ uuid.UUID, _ []publication.Source, visit func(publication.Row) error) error {
+	for _, row := range r.rows {
+		if err := visit(row); err != nil {
+			return err
+		}
+	}
+	return r.err
+}
+
+func (r records) Runs(context.Context, uuid.UUID, uuid.UUID) (map[uuid.UUID]publication.Run, error) {
+	return r.runs, nil
+}
+
+// logs are the logs kept of a repository's runs, each as large as its content unless it says otherwise, which a walk
+// visits in order, without the content of those larger than it reads, then fails with err.
+type logs struct {
+	kept []publication.Log
+	err  error
+}
+
+func (l logs) Walk(_ context.Context, _ uuid.UUID, maxSize int64, visit func(publication.Log) error) error {
+	for _, log := range l.kept {
+		if log.Size == 0 {
+			log.Size = int64(len(log.Content))
+		}
+		if log.Size > maxSize {
+			log.Content = nil
+		}
+		if err := visit(log); err != nil {
+			return err
+		}
+	}
+	return l.err
+}
+
+// fakes are what a test's checker reads from.
+type fakes struct {
+	snap snapshots
+	vals values
+	walk history
+	rows records
+	logs logs
+}
+
+func (f fakes) readers() publication.Readers {
+	return publication.Readers{Snapshots: f.snap, History: f.walk, Records: f.rows, Logs: f.logs, Values: f.vals}
+}
+
 // file is a version of the file at path, brought in by commit, holding content.
 func file(commit, path, content string) publication.Object {
 	return publication.Object{Kind: publication.ObjectFile, SHA: uuid.NewString(), Commit: commit, Path: path, Size: int64(len(content)),
@@ -74,18 +131,18 @@ type processed struct {
 	due      time.Time
 }
 
-// process has a checker over the store scan the repository's one pending check once, from the given history, and
-// answers how it ended.
-func process(t *testing.T, attempts int, snap snapshots, vals values, h history) processed {
+// process has a checker over the store scan the repository's one pending check of sources (all a repository's
+// without any) once, from what f answers, and answers how it ended.
+func process(t *testing.T, attempts int, f fakes, sources ...publication.Source) processed {
 	t.Helper()
 	orgID, repoID := uuid.New(), uuid.New()
 	o := orgstest.NewStore()
 	o.Repos[repoID] = orgID
 	store := publicationtest.NewStore(o)
 	store.Now = time.Now()
-	c := store.Add(publication.Check{ID: uuid.New(), OrgID: orgID, RepoID: repoID, State: publication.StatePending})
+	c := store.Add(publication.Check{ID: uuid.New(), OrgID: orgID, RepoID: repoID, State: publication.StatePending, Sources: sources})
 	store.Attempts[c.ID] = attempts
-	checker := publication.NewChecker(store, snap, vals, h, publication.DefaultCheckerSettings)
+	checker := publication.NewChecker(store, f.readers(), publication.DefaultCheckerSettings)
 	found, err := checker.Process(context.Background())
 	if err != nil || !found {
 		t.Fatalf("Process = %t, %v; want the check processed", found, err)
@@ -130,7 +187,7 @@ func TestProcessScans(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := process(t, 0, snapshots{refs: refs}, values{stored: []secrets.Received{token, short}}, history{objects: tc.objects})
+			got := process(t, 0, fakes{snap: snapshots{refs: refs}, vals: values{stored: []secrets.Received{token, short}}, walk: history{objects: tc.objects}})
 			assertScanned(t, got, tc.wantCounts, tc.wantFindings)
 		})
 	}
@@ -167,6 +224,124 @@ func assertScanned(t *testing.T, got processed, wantCounts [4]int, wantFindings 
 	}
 }
 
+// rowCase is a scan of a repository's rows: what it reads, of its history, its rows and the logs kept of its runs, and
+// what it should count and find.
+type rowCase struct {
+	name         string
+	sources      []publication.Source
+	objects      []publication.Object
+	rows         []publication.Row
+	logs         []publication.Log
+	wantCounts   publication.RowCounts
+	wantFindings []string
+}
+
+// jobRuns are three runs of two jobs: the first and the third of job a, the second of job b.
+type jobRuns struct{ jobA, jobB, run1, run2, run3 uuid.UUID }
+
+// listed is the runs by their IDs, as Records lists them.
+func (r jobRuns) listed() map[uuid.UUID]publication.Run {
+	return map[uuid.UUID]publication.Run{r.run1: {Number: 1, JobID: r.jobA}, r.run2: {Number: 2, JobID: r.jobB}, r.run3: {Number: 3, JobID: r.jobA}}
+}
+
+// rowCases are TestProcessScansRows's scans, searching for token among runs.
+func rowCases(token secrets.Received, runs jobRuns) []rowCase {
+	encoded := base64.StdEncoding.EncodeToString(token.Value)
+	key := "AKIA" + strings.Repeat("Q", 16)
+	jobA, jobB, run1, run2, run3, gone := runs.jobA, runs.jobB, runs.run1, runs.run2, runs.run3, uuid.New()
+	field := func(name, content string) []publication.Field {
+		return []publication.Field{{Name: name, Content: []byte(content)}}
+	}
+	return []rowCase{
+		{
+			name: "a stored secret in a commit, an issue and a log, each plain and base64-encoded",
+			objects: []publication.Object{
+				{Kind: publication.ObjectCommit, SHA: "c1", Commit: "c1", Content: []byte("rotate " + string(token.Value))},
+				{Kind: publication.ObjectCommit, SHA: "c2", Commit: "c2", Content: []byte("encoded " + encoded)},
+			},
+			rows: []publication.Row{
+				{Kind: publication.ObjectIssue, ID: uuid.New(), Number: 7, Fields: append(field("title", "leaked "+string(token.Value)), field("description", "see "+encoded)...)},
+				{Kind: publication.ObjectComment, ID: uuid.New(), Number: 7, Fields: field("body", "my key is "+key)},
+			},
+			logs: []publication.Log{
+				{RunID: run1, Container: "build", Content: []byte("2026-11-29T10:00:00Z export TOKEN=" + string(token.Value))},
+				{RunID: run2, Container: "test", Content: []byte("2026-11-29T10:00:00Z " + encoded)},
+			},
+			wantCounts: publication.RowCounts{IssueCount: 1, CommentCount: 1, LogCount: 2},
+			wantFindings: []string{"secret token commit c1 x1", "secret token commit c2 x1", "secret token issue #7 title x1",
+				"secret token issue #7 description x1", "pattern aws-access-key-id comment #7 body x1", "secret token log #1 build x1",
+				"secret token log #2 test x1"},
+		},
+		{
+			name: "what each run of a job holds is one finding, its oldest run's",
+			rows: []publication.Row{
+				{Kind: publication.ObjectRun, ID: run3, Number: 3, Group: jobA, Fields: field("definition", "env: "+string(token.Value))},
+				{Kind: publication.ObjectRun, ID: run1, Number: 1, Group: jobA, Fields: field("definition", "env: "+string(token.Value))},
+				{Kind: publication.ObjectRun, ID: run2, Number: 2, Group: jobB, Fields: field("definition", "env: "+string(token.Value))},
+			},
+			logs: []publication.Log{
+				{RunID: run3, Container: "build", Content: token.Value},
+				{RunID: run1, Container: "build", Content: token.Value},
+				{RunID: run1, Container: "deploy", Content: token.Value},
+			},
+			wantCounts: publication.RowCounts{RunCount: 3, LogCount: 3},
+			wantFindings: []string{"secret token run #1 definition x2", "secret token run #2 definition x1", "secret token log #1 build x2",
+				"secret token log #1 deploy x1"},
+		},
+		{
+			name: "a large log is skipped and counted, and a gone run's isn't read",
+			logs: []publication.Log{
+				{RunID: run1, Container: "build", Size: publication.MaxFileSize + 1, Content: token.Value},
+				{RunID: gone, Container: "build", Content: token.Value},
+			},
+			wantCounts: publication.RowCounts{SkippedLogCount: 1},
+		},
+		{
+			name:    "a check of the history alone reads no rows or logs",
+			sources: []publication.Source{publication.SourceGit},
+			rows:    []publication.Row{{Kind: publication.ObjectIssue, ID: uuid.New(), Number: 1, Fields: field("title", string(token.Value))}},
+			logs:    []publication.Log{{RunID: run1, Container: "build", Content: token.Value}},
+		},
+	}
+}
+
+func TestProcessScansRows(t *testing.T) {
+	t.Parallel()
+	token := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte("correct-horse-" + "battery")}
+	runs := jobRuns{jobA: uuid.New(), jobB: uuid.New(), run1: uuid.New(), run2: uuid.New(), run3: uuid.New()}
+	for _, tc := range rowCases(token, runs) {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := process(t, 0, fakes{vals: values{stored: []secrets.Received{token}}, walk: history{objects: tc.objects},
+				rows: records{rows: tc.rows, runs: runs.listed()}, logs: logs{kept: tc.logs}}, tc.sources...)
+			if got.check.State != publication.StateDone || got.check.RowCounts != tc.wantCounts || got.check.ScannedAt.IsZero() {
+				t.Errorf("check = %+v, want it done, scanned, with counts %+v", got.check, tc.wantCounts)
+			}
+			findings := make([]string, 0, len(got.findings))
+			for _, f := range got.findings {
+				findings = append(findings, rowFinding(f))
+			}
+			if strings.Join(findings, "; ") != strings.Join(tc.wantFindings, "; ") {
+				t.Errorf("findings = %q, want %q", findings, tc.wantFindings)
+			}
+		})
+	}
+}
+
+// rowFinding is what a test says of a finding: its kind, rule or secret, object, place and occurrences, where a place
+// is a commit's SHA, or a row's number and where in it, or its field.
+func rowFinding(f publication.Finding) string {
+	what := f.Rule
+	if f.Kind == publication.KindSecret {
+		what = f.SecretName
+	}
+	at := f.ObjectSHA
+	if !f.Object.InHistory() {
+		at = fmt.Sprintf("#%d %s", f.ObjectNumber, f.Path+f.Field)
+	}
+	return fmt.Sprintf("%s %s %s %s x%d", f.Kind, what, f.Object, at, f.OccurrenceCount)
+}
+
 func TestProcessTruncates(t *testing.T) {
 	t.Parallel()
 	key := "AKIA" + strings.Repeat("K", 16)
@@ -174,7 +349,7 @@ func TestProcessTruncates(t *testing.T) {
 	for i := range publication.MaxFindings + 5 {
 		objects = append(objects, file("c1", fmt.Sprintf("keys/%d.txt", i), key))
 	}
-	got := process(t, 0, snapshots{}, values{}, history{objects: objects})
+	got := process(t, 0, fakes{walk: history{objects: objects}})
 	if !got.check.Truncated || len(got.findings) != publication.MaxFindings || got.check.Clean() {
 		t.Errorf("check = %+v with %d findings, want %d findings, truncated, not clean", got.check, len(got.findings), publication.MaxFindings)
 	}
@@ -190,6 +365,8 @@ func TestProcessFails(t *testing.T) {
 		snap      snapshots
 		vals      values
 		walk      history
+		rows      records
+		logs      logs
 		wantState publication.State
 		wantWait  time.Duration
 		// wantReason is what the check's reason says, among the rest.
@@ -200,6 +377,8 @@ func TestProcessFails(t *testing.T) {
 			wantWait: 2 * settings.Retry},
 		{name: "the last attempt fails the check", attempts: settings.Attempts - 1, walk: history{err: errGit}, wantState: publication.StateFailed},
 		{name: "the repository can't be read", snap: snapshots{err: errGit}, wantState: publication.StatePending, wantWait: settings.Retry},
+		{name: "its rows can't be read", rows: records{err: errGit}, wantState: publication.StatePending, wantWait: settings.Retry},
+		{name: "its runs' logs can't be read", logs: logs{err: errGit}, wantState: publication.StatePending, wantWait: settings.Retry},
 		{name: "the secrets can't be opened", vals: values{err: errGit}, wantState: publication.StatePending, wantWait: settings.Retry},
 		{name: "the installation has no secrets key: no use trying again", vals: values{err: fmt.Errorf("opening: %w", secrets.ErrNoSecretsKey)},
 			wantState: publication.StateFailed},
@@ -215,7 +394,7 @@ func TestProcessFails(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			before := time.Now()
-			got := process(t, tc.attempts, tc.snap, tc.vals, tc.walk)
+			got := process(t, tc.attempts, fakes{snap: tc.snap, vals: tc.vals, walk: tc.walk, rows: tc.rows, logs: tc.logs})
 			after := time.Now()
 			if got.check.State != tc.wantState || !strings.Contains(got.check.Reason, tc.wantReason) || got.check.Reason == "" || len(got.findings) != 0 {
 				t.Errorf("check = %+v, want it %s with a reason that says %q, and no findings", got.check, tc.wantState, tc.wantReason)
@@ -261,7 +440,7 @@ func TestProcessClaims(t *testing.T) {
 			store := publicationtest.NewStore(o)
 			c := store.Add(publication.Check{ID: uuid.New(), OrgID: uuid.New(), RepoID: uuid.New(), State: publication.StatePending})
 			tc.prepare(store, c)
-			checker := publication.NewChecker(store, snapshots{}, values{}, history{}, publication.DefaultCheckerSettings)
+			checker := publication.NewChecker(store, fakes{}.readers(), publication.DefaultCheckerSettings)
 			found, err := checker.Process(context.Background())
 			if found != tc.wantFound || !errors.Is(err, tc.wantErr) {
 				t.Errorf("Process = %t, %v; want %t, %v", found, err, tc.wantFound, tc.wantErr)
@@ -294,7 +473,7 @@ func TestProcessCountsAStoppedScan(t *testing.T) {
 	store.Now = time.Now()
 	c := store.Add(publication.Check{ID: uuid.New(), OrgID: uuid.New(), RepoID: uuid.New(), State: publication.StateScanning})
 	store.Due[c.ID], store.Leases[c.ID], store.Attempts[c.ID] = store.Now.Add(-time.Hour), store.Now.Add(-time.Minute), publication.DefaultCheckerSettings.Attempts-1
-	checker := publication.NewChecker(store, snapshots{}, values{}, history{err: errors.New("walked")}, publication.DefaultCheckerSettings)
+	checker := publication.NewChecker(store, fakes{walk: history{err: errors.New("walked")}}.readers(), publication.DefaultCheckerSettings)
 	if found, err := checker.Process(context.Background()); !found || err != nil {
 		t.Fatalf("Process = %t, %v; want it processed", found, err)
 	}
@@ -309,7 +488,7 @@ func TestProcessLosesItsLease(t *testing.T) {
 	o := orgstest.NewStore()
 	store := publicationtest.NewStore(o)
 	c := store.Add(publication.Check{ID: uuid.New(), OrgID: uuid.New(), RepoID: uuid.New(), State: publication.StatePending})
-	checker := publication.NewChecker(lostLease{store}, snapshots{}, values{}, history{}, publication.DefaultCheckerSettings)
+	checker := publication.NewChecker(lostLease{store}, fakes{}.readers(), publication.DefaultCheckerSettings)
 	if found, err := checker.Process(context.Background()); !found || err != nil {
 		t.Fatalf("Process = %t, %v; want it processed", found, err)
 	}

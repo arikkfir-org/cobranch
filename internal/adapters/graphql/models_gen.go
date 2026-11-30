@@ -1491,11 +1491,11 @@ type Organization struct {
 	ID   string `json:"id"`
 	Slug string `json:"slug"`
 	Name string `json:"name"`
-	// The role everyone who joins gets: Member by default.
-	MembershipRoleID string `json:"membershipRoleID"`
-	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist.
-	AcceptsJoinRequests bool `json:"acceptsJoinRequests"`
-	// The identity providers its members may sign in with, or null for all of the installation's.
+	// The role everyone who joins gets: Member by default. Null for a viewer without org.read, as are the other settings.
+	MembershipRoleID *string `json:"membershipRoleID,omitempty"`
+	// Whether users may ask to join by slug. Off, the organization answers like one that doesn't exist. Null for a viewer without org.read.
+	AcceptsJoinRequests *bool `json:"acceptsJoinRequests,omitempty"`
+	// The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read.
 	Providers []string  `json:"providers,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	// Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name.
@@ -1510,7 +1510,7 @@ type Organization struct {
 	JoinRequests []*JoinRequest `json:"joinRequests"`
 	// The roles the organization grants: the built-in ones first, then its own; takes org.read.
 	Roles []*Role `json:"roles"`
-	// The API keys, with their roles and secrets, by name; takes org.read.
+	// The API keys, with their roles and secrets, by name; takes org.principals.manage.
 	APIKeys []*APIKey `json:"apiKeys"`
 	// The organization's agents by name, each with its grants; takes org.read.
 	Agents []*Agent `json:"agents"`
@@ -1538,15 +1538,15 @@ type Organization struct {
 	Activity *ActivityPage `json:"activity"`
 	// A page of the viewer's own conversation about the organization, which only they read: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes org.read. first is 1 to 100.
 	Conversation *ChatPage `json:"conversation"`
-	// The key its issues' identifiers start with, such as ACME in ACME-42.
-	IssueKey string `json:"issueKey"`
+	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
+	IssueKey *string `json:"issueKey,omitempty"`
 	// A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read.
 	Issue *Issue `json:"issue,omitempty"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
 	Labels []*Label `json:"labels"`
-	// The repositories the viewer reads, by slug; takes org.read.
+	// The repositories the viewer reads, by slug; takes org.view.
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
 	Repository *Repository `json:"repository,omitempty"`
@@ -1734,7 +1734,7 @@ type PrincipalRef struct {
 	DisplayName string `json:"displayName"`
 }
 
-// A check of what a repository would publish: its whole history, scanned for what looks like a secret.
+// A check of what a repository would publish: its whole history and every row a visitor would read, scanned for what looks like a secret.
 type PublicationCheck struct {
 	// What it found, in the order it found them; takes repo.manage.
 	Findings       []*PublicationFinding `json:"findings"`
@@ -1754,7 +1754,21 @@ type PublicationCheck struct {
 	// How many commit messages it read.
 	CommitCount int `json:"commitCount"`
 	// How many annotated tags' messages it read.
-	TagCount int `json:"tagCount"`
+	TagCount        int `json:"tagCount"`
+	AnnotationCount int `json:"annotationCount"`
+	RunCount        int `json:"runCount"`
+	// How many of the logs kept of the runs it read, one for each of a run's containers.
+	LogCount int `json:"logCount"`
+	// How many it skipped, those over 16 MiB.
+	SkippedLogCount int `json:"skippedLogCount"`
+	IssueCount      int `json:"issueCount"`
+	// How many of the labels the issues bear it read.
+	LabelCount int `json:"labelCount"`
+	// How many messages of the issues' and the branches' chats it read.
+	CommentCount     int `json:"commentCount"`
+	ReviewCount      int `json:"reviewCount"`
+	DeliveryCount    int `json:"deliveryCount"`
+	EnvironmentCount int `json:"environmentCount"`
 	// How many of the organization's stored secrets it searched for.
 	SearchedSecretCount int `json:"searchedSecretCount"`
 	// How many it couldn't search for, being shorter than 8 bytes.
@@ -1773,6 +1787,8 @@ type PublicationCheck struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	// When its last attempt began; null before the first.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// When the scan it is done with began to read: what changed in the repository after isn't in it. Null before, and for a check done before checks read more than the history.
+	ScannedAt *time.Time `json:"scannedAt,omitempty"`
 	// When it ended; null until it does.
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
@@ -1803,15 +1819,21 @@ type PublicationFinding struct {
 	// The stored secret's name as the check found it, for a SECRET.
 	SecretName *string                  `json:"secretName,omitempty"`
 	Object     PublicationFindingObject `json:"object"`
-	// The blob, commit or tag that holds it.
-	ObjectSha string `json:"objectSHA"`
-	// The commit that brought the file's content in, its oldest, or the commit whose message it is; null for a TAG, and for a file no commit holds.
+	// The blob, commit or tag that holds it; null for a row.
+	ObjectSha *string `json:"objectSHA,omitempty"`
+	// The row that holds it, a LOG by its run's ID; null for an object of the history. The row may be gone since.
+	ObjectID *string `json:"objectID,omitempty"`
+	// The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; null for the rest.
+	ObjectNumber *int `json:"objectNumber,omitempty"`
+	// The row's field that holds it, such as an issue's title, description or activity, or a run's definition; null for a LOG and for an object of the history.
+	Field *string `json:"field,omitempty"`
+	// The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, and for other rows.
 	CommitSha *string `json:"commitSHA,omitempty"`
-	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; null for a COMMIT.
+	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT.
 	Path *string `json:"path,omitempty"`
 	// The line of its first match, from 1.
 	Line *int `json:"line,omitempty"`
-	// How many versions of the file hold it.
+	// How many versions of the file hold it, or how many of a job's runs, or their logs, hold it there; the run with the lowest number stands for them.
 	OccurrenceCount int `json:"occurrenceCount"`
 	// What a person decided of it; null while nobody has.
 	Decision *PublicationFindingDecision `json:"decision,omitempty"`
@@ -4763,21 +4785,39 @@ func (e MirrorVisibility) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What of an organization's content a check reads.
+// What of a repository's content a check reads.
 type PublicationCheckSource string
 
 const (
 	// The repository's whole Git history: every file, commit message and annotated tag its refs reach.
 	PublicationCheckSourceGit PublicationCheckSource = "GIT"
+	// What the repository says of itself: its slug, name and description.
+	PublicationCheckSourceRepository PublicationCheckSource = "REPOSITORY"
+	// The annotations on its commits.
+	PublicationCheckSourceAnnotations PublicationCheckSource = "ANNOTATIONS"
+	// Its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them.
+	PublicationCheckSourceJobs PublicationCheckSource = "JOBS"
+	// The issues attached to it, their labels and the messages of their chats.
+	PublicationCheckSourceIssues PublicationCheckSource = "ISSUES"
+	// Its reviews, and the messages of its branches' chats, their threads included.
+	PublicationCheckSourceReviews PublicationCheckSource = "REVIEWS"
+	// Its deliveries and environments.
+	PublicationCheckSourceDeliveries PublicationCheckSource = "DELIVERIES"
 )
 
 var AllPublicationCheckSource = []PublicationCheckSource{
 	PublicationCheckSourceGit,
+	PublicationCheckSourceRepository,
+	PublicationCheckSourceAnnotations,
+	PublicationCheckSourceJobs,
+	PublicationCheckSourceIssues,
+	PublicationCheckSourceReviews,
+	PublicationCheckSourceDeliveries,
 }
 
 func (e PublicationCheckSource) IsValid() bool {
 	switch e {
-	case PublicationCheckSourceGit:
+	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries:
 		return true
 	}
 	return false
@@ -4996,7 +5036,7 @@ func (e PublicationFindingKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What of a repository's history holds a finding.
+// What of a repository holds a finding: an object of its history, or a row.
 type PublicationFindingObject string
 
 const (
@@ -5006,17 +5046,47 @@ const (
 	PublicationFindingObjectCommit PublicationFindingObject = "COMMIT"
 	// An annotated tag's message.
 	PublicationFindingObjectTag PublicationFindingObject = "TAG"
+	// What the repository says of itself.
+	PublicationFindingObjectRepository PublicationFindingObject = "REPOSITORY"
+	// An annotation on one of its commits.
+	PublicationFindingObjectAnnotation PublicationFindingObject = "ANNOTATION"
+	// A run.
+	PublicationFindingObjectRun PublicationFindingObject = "RUN"
+	// The log kept of a run's container.
+	PublicationFindingObjectLog PublicationFindingObject = "LOG"
+	// An issue.
+	PublicationFindingObjectIssue PublicationFindingObject = "ISSUE"
+	// A label an issue bears.
+	PublicationFindingObjectLabel PublicationFindingObject = "LABEL"
+	// A message of an issue's or a branch's chat.
+	PublicationFindingObjectComment PublicationFindingObject = "COMMENT"
+	// A review.
+	PublicationFindingObjectReview PublicationFindingObject = "REVIEW"
+	// A delivery.
+	PublicationFindingObjectDelivery PublicationFindingObject = "DELIVERY"
+	// An environment.
+	PublicationFindingObjectEnvironment PublicationFindingObject = "ENVIRONMENT"
 )
 
 var AllPublicationFindingObject = []PublicationFindingObject{
 	PublicationFindingObjectFile,
 	PublicationFindingObjectCommit,
 	PublicationFindingObjectTag,
+	PublicationFindingObjectRepository,
+	PublicationFindingObjectAnnotation,
+	PublicationFindingObjectRun,
+	PublicationFindingObjectLog,
+	PublicationFindingObjectIssue,
+	PublicationFindingObjectLabel,
+	PublicationFindingObjectComment,
+	PublicationFindingObjectReview,
+	PublicationFindingObjectDelivery,
+	PublicationFindingObjectEnvironment,
 }
 
 func (e PublicationFindingObject) IsValid() bool {
 	switch e {
-	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag:
+	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRepository, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment:
 		return true
 	}
 	return false

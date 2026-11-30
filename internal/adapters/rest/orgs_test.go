@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -367,9 +368,15 @@ func TestOrganizations(t *testing.T) {
 				}
 			}},
 		{name: "get as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 404, wantCode: "organization.not_found"},
+		{name: "get a public organization as a visitor, without its settings", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
+			before: func(f *orgFixture) {
+				f.store.PublicAccess = true
+				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			},
+			check: withoutSettings},
 		{name: "update", viewer: olivia, method: "PATCH", path: fixed("/v1/orgs/acme"), body: `{"name":"Acme Inc","acceptsJoinRequests":false,"providers":["google"]}`, header: ifMatchHeader(`"1"`), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
-				if o := decode[Organization](t, body); o.Name != "Acme Inc" || o.Slug != "acme" || o.AcceptsJoinRequests || o.Providers == nil || (*o.Providers)[0] != "google" {
+				if o := decode[Organization](t, body); o.Name != "Acme Inc" || o.Slug != "acme" || o.AcceptsJoinRequests == nil || *o.AcceptsJoinRequests || o.Providers == nil || (*o.Providers)[0] != "google" {
 					t.Errorf("organization = %s", body)
 				}
 			}},
@@ -381,6 +388,23 @@ func TestOrganizations(t *testing.T) {
 			}},
 		{name: "update as a Member", viewer: maxim, method: "PATCH", path: fixed("/v1/orgs/acme"), body: `{"name":"Mine"}`, header: ifMatchHeader("*"), wantStatus: 403, wantCode: "auth.forbidden"},
 	})
+}
+
+// withoutSettings checks that body is Acme as a visitor sees it: its name, and none of its settings.
+func withoutSettings(t *testing.T, _ *orgFixture, body []byte) {
+	t.Helper()
+	var fields map[string]any
+	if err := json.Unmarshal(body, &fields); err != nil {
+		t.Fatalf("decoding %s: %v", body, err)
+	}
+	for _, setting := range []string{"membershipRoleID", "acceptsJoinRequests", "providers", "issueKey"} {
+		if _, shown := fields[setting]; shown {
+			t.Errorf("organization shows %s: %s", setting, body)
+		}
+	}
+	if o := decode[Organization](t, body); o.Name != "Acme" || !slices.Equal(o.ViewerPermissions, []string{"org.view"}) {
+		t.Errorf("organization = %s", body)
+	}
 }
 
 func TestOrganizationVersions(t *testing.T) {
