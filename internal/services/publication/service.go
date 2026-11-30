@@ -96,12 +96,8 @@ func (s *Service) Begin(ctx context.Context, actor, orgID, repoID uuid.UUID) (_ 
 	ctx, span := tracer.Start(ctx, "publication.Service.Begin", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
 	defer span.End()
 	defer func() { record(span, err) }()
-	sources := RepositorySources
-	if repoID == uuid.Nil {
-		sources = OrganizationSources
-	}
 	c, started, err := s.store.Create(ctx, actor, Check{ID: s.newID(), OrgID: orgID, RepoID: repoID, State: StatePending,
-		Sources: slices.Clone(sources)})
+		Sources: slices.Clone(SourcesOf(repoID))})
 	return c, started, wrap("starting the check", err)
 }
 

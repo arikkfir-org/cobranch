@@ -29,12 +29,13 @@ type rowReader func(ctx context.Context, q Scope, checkedID uuid.UUID, visit fun
 // object store's.
 var rowReaders = map[publication.Source][]rowReader{
 	publication.SourceOrganization: {organizationRows},
-	publication.SourceRepository:   {repositoryRows},
+	publication.SourceRepository:   {repositoryRows, archivedBranchRows},
 	publication.SourceAnnotations:  {annotationRows},
 	publication.SourceJobs:         {runRows},
 	publication.SourceIssues:       {issueRows, labelRows, issueCommentRows},
 	publication.SourceReviews:      {reviewRows, branchCommentRows},
 	publication.SourceDeliveries:   {deliveryRows, environmentRows},
+	publication.SourceArtifacts:    {artifactRows, artifactVersionRows},
 }
 
 // Walk calls visit with each of the repository's rows that sources name, or the organization's own with the zero
@@ -145,6 +146,14 @@ func repositoryRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(p
 		"description", r.Description)})
 }
 
+func archivedBranchRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
+	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedArchivedBranchesRow, error) {
+		return q.PublishedArchivedBranches(ctx, repoID, after, rowPage)
+	}, func(r queries.PublishedArchivedBranchesRow) uuid.UUID { return r.ID }, func(r queries.PublishedArchivedBranchesRow) publication.Row {
+		return publication.Row{Kind: publication.ObjectBranch, ID: r.ID, Fields: fields("name", r.Name)}
+	}, visit)
+}
+
 func annotationRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
 	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedAnnotationsRow, error) {
 		return q.PublishedAnnotations(ctx, repoID, after, rowPage)
@@ -227,4 +236,37 @@ func environmentRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(
 		return publication.Row{Kind: publication.ObjectEnvironment, ID: r.ID, Path: r.Branch,
 			Fields: fields("branch", r.Branch, "namespace", r.Namespace, "revision", r.Revision, "objects", r.Objects)}
 	}, visit)
+}
+
+func artifactRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
+	return paged(ctx, func(ctx context.Context, after uuid.UUID) ([]queries.PublishedArtifactsRow, error) {
+		return q.PublishedArtifacts(ctx, &repoID, after, rowPage)
+	}, func(r queries.PublishedArtifactsRow) uuid.UUID { return r.ID }, func(r queries.PublishedArtifactsRow) publication.Row {
+		return publication.Row{Kind: publication.ObjectArtifact, ID: r.ID, Fields: fields("title", r.Title, "summary", r.Summary)}
+	}, visit)
+}
+
+// versionPage is how many artifact versions a check reads at a time: a version's body holds up to 1 MiB.
+const versionPage = 16
+
+// artifactVersionRows reads every version of the artifacts marked public, each in the group of its artifact, so that
+// what many of an artifact's versions hold is one finding, which its oldest version holding it stands for.
+func artifactVersionRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {
+	var after uuid.UUID
+	for {
+		page, err := q.PublishedArtifactVersions(ctx, &repoID, after, versionPage)
+		if err != nil {
+			return fmt.Errorf("listing the artifacts' versions: %w", err)
+		}
+		for _, v := range page {
+			if err := visit(publication.Row{Kind: publication.ObjectArtifact, ID: v.ArtifactID, Number: int64(v.Number), Group: v.ArtifactID,
+				Fields: fields("body", v.Body, "note", v.Note)}); err != nil {
+				return err
+			}
+		}
+		if len(page) < versionPage {
+			return nil
+		}
+		after = page[len(page)-1].ID
+	}
 }

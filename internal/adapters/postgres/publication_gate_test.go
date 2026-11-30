@@ -105,6 +105,25 @@ func publicationChanges() []publicationChange {
 		{name: "an object's health", statement: "UPDATE environment_objects SET health = 'degraded' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)"},
 		{name: "an object's message", statement: "UPDATE environment_objects SET message = 'Changed' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)",
 			wantStale: true},
+		{name: "an artifact marked public's summary", statement: "UPDATE artifacts SET summary = 'Changed' WHERE repo_id = $1 AND public_access = 'view'",
+			wantStale: true},
+		{name: "a version of an artifact marked public", statement: `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body)
+			SELECT id, (SELECT max(v.number) + 1 FROM artifact_versions v WHERE v.artifact_id = artifacts.id), uuidv7(), 'text/markdown', 'Changed' FROM artifacts WHERE repo_id = $1 AND public_access = 'view'`, wantStale: true},
+		{name: "an artifact nobody marked public", statement: "UPDATE artifacts SET summary = 'Changed' WHERE repo_id = $1 AND public_access = 'none'"},
+		{name: "a version of an artifact nobody marked public", statement: `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body)
+			SELECT id, (SELECT max(v.number) + 1 FROM artifact_versions v WHERE v.artifact_id = artifacts.id), uuidv7(), 'text/markdown', 'Changed' FROM artifacts WHERE repo_id = $1 AND public_access = 'none'`},
+		{name: "an artifact marked public", statement: "UPDATE artifacts SET public_access = 'view' WHERE repo_id = $1 AND public_access = 'none'",
+			wantStale: true},
+		{name: "an artifact no longer marked public", statement: "UPDATE artifacts SET public_access = 'none' WHERE repo_id = $1 AND title = 'Draft'",
+			wantStale: true},
+		{name: "an artifact marked public, moved out", statement: "UPDATE artifacts SET repo_id = (SELECT id FROM repositories WHERE org_id = $2 AND id <> $1 ORDER BY id LIMIT 1) WHERE repo_id = $1 AND public_access = 'view'",
+			wantStale: true},
+		{name: "an artifact marked public, moved in", statement: "UPDATE artifacts SET repo_id = $1 WHERE org_id = $2 AND title = 'Release notes'", wantStale: true},
+		{name: "an archived branch renamed", statement: "UPDATE branches SET name = 'archived-renamed' WHERE repo_id = $1 AND archived_at IS NOT NULL", wantStale: true},
+		{name: "an archived branch restored", statement: "UPDATE branches SET archived_at = NULL, archive_cause = NULL WHERE repo_id = $1 AND name = 'archived-renamed'",
+			wantStale: true},
+		{name: "a branch archived", statement: "UPDATE branches SET archived_at = now(), archive_cause = 'request' WHERE repo_id = $1 AND name = 'archived-renamed'",
+			wantStale: true},
 		{name: "the organization's name, for a repository's check", statement: "UPDATE organizations SET name = 'Acme Changed' WHERE id = $2"},
 		{name: "the organization's name", org: true, statement: "UPDATE organizations SET name = 'Acme Again' WHERE id = $2", wantStale: true},
 		{name: "a repository's description, for the organization's check", org: true, statement: "UPDATE repositories SET description = 'Again' WHERE id = $1"},
@@ -134,6 +153,9 @@ func publicationDeletions() []publicationChange {
 		{name: "an issue moved in", statement: "UPDATE issues SET repo_id = $1 WHERE org_id = $2 AND repo_id <> $1", wantStale: true},
 		{name: "an issue moved out", statement: "UPDATE issues SET repo_id = (SELECT id FROM repositories WHERE org_id = $2 AND id <> $1 ORDER BY id LIMIT 1) WHERE repo_id = $1",
 			wantStale: true},
+		{name: "a live branch's head", statement: "UPDATE branches SET head = head WHERE repo_id = $1 AND archived_at IS NULL"},
+		{name: "an archived branch deleted for good", statement: "DELETE FROM branches WHERE repo_id = $1 AND archived_at IS NOT NULL", wantStale: true},
+		{name: "an artifact marked public, deleted", statement: "DELETE FROM artifacts WHERE repo_id = $1 AND public_access = 'view'", wantStale: true},
 		{name: "a secret stored", statement: `INSERT INTO secrets (id, org_id, name, sealed_value) VALUES (uuidv7(), $2, 'publication-token', '\x01')`, wantStale: true},
 		{name: "a secret renamed", statement: "UPDATE secrets SET name = 'publication-key' WHERE org_id = $2 AND name = 'publication-token'"},
 		{name: "a secret given another value", statement: `UPDATE secrets SET sealed_value = '\x02' WHERE org_id = $2 AND name = 'publication-key'`, wantStale: true},
@@ -216,7 +238,7 @@ func scanned(ctx context.Context, t *testing.T, checks *PublicationStore, actor,
 	if err != nil || !found || claimed.ID != c.ID {
 		t.Fatalf("Claim() = %+v, %t, %v; want %s", claimed, found, err, c.ID)
 	}
-	held, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ScannedAt: claimed.StartedAt})
+	held, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ScannedAt: claimed.StartedAt, ReaderVersion: publication.ReaderVersion})
 	if err != nil || !held {
 		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
 	}

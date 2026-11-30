@@ -1,5 +1,5 @@
 import { artifactSubject, knowTitle, showArtifact, titleOf } from "../../lib/artifact.js";
-import { artifactHref, audienceBadge, emptyCard, filterMenu, formats, kindOptions, kinds, listedOnly, nameCell, producer, search, updatedLabel } from "../../lib/artifacts.js";
+import { accessCell, artifactHref, emptyCard, filterMenu, formats, kindOptions, kinds, listedOnly, nameCell, producer, search, updatedLabel } from "../../lib/artifacts.js";
 import { h } from "../../lib/dom.js";
 import { icon } from "../../lib/icons.js";
 import { pageHeader } from "../../lib/layout.js";
@@ -46,6 +46,7 @@ async function showArtifacts(org, main) {
   const answers = await Promise.all(paths.map((path) => readTagged(path)));
   const [list, repos] = [answers[0].data.artifacts, answers[1].data.repositories];
   list.forEach(knowTitle);
+  const reposByID = new Map(repos.map((r) => [r.id, r]));
   const repoCount = new Set(list.filter((a) => a.repository).map((a) => a.repository.id)).size;
   const description = list.length + (list.length === 1 ? " artifact" : " artifacts") + " across " + repoCount + (repoCount === 1 ? " repository" : " repositories") + " · what agents produced for you and your organization";
   const header = pageHeader({ title: "Artifacts", description });
@@ -66,7 +67,7 @@ async function showArtifacts(org, main) {
   const row = (a) => h("tr", {}, nameCell(org, a, "file", [formats[a.mediaType], kinds[a.kind].word].filter(Boolean).join(" · ")),
     h("td", {}, a.repository ? h("a", { href: base + org.slug + "/" + a.repository.slug, "data-nav": "" }, h("code", { class: "cell-mono" }, a.repository.slug))
       : h("span", { class: "cell-muted" }, listedOnly(a) ? "" : "None")),
-    h("td", {}, producer(org, a)), h("td", {}, audienceBadge(a)), h("td", { class: "cell-muted" }, a.updatedAt ? updatedLabel(a.updatedAt) : ""));
+    h("td", {}, producer(org, a)), accessCell(a, a.repository && reposByID.get(a.repository.id), false), h("td", { class: "cell-muted" }, a.updatedAt ? updatedLabel(a.updatedAt) : ""));
   const rows = new Map(list.map((a) => [a, row(a)]));
   const count = h("span", { class: "filters-count" });
   const draw = () => {

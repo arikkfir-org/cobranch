@@ -27,7 +27,8 @@ type Source string
 const (
 	// SourceGit is a repository's whole Git history: every file, commit message and annotated tag its refs reach.
 	SourceGit Source = "git"
-	// SourceRepository is what the repository says of itself: its name, slug and description.
+	// SourceRepository is what the repository says of itself: its name, slug and description, and its archived
+	// branches' names, which a visitor reads as a live branch's, in its ref.
 	SourceRepository Source = "repository"
 	// SourceAnnotations is the annotations on its commits: their names, summaries and links.
 	SourceAnnotations Source = "annotations"
@@ -42,18 +43,35 @@ const (
 	// SourceDeliveries is its deliveries and environments: why each delivery ran and how it ended, and each
 	// environment's branch, namespace and objects.
 	SourceDeliveries Source = "deliveries"
+	// SourceArtifacts is the artifacts its owners marked public: their titles and summaries, and every version's body
+	// and note.
+	SourceArtifacts Source = "artifacts"
 )
 
 // SourceOrganization is what an organization says of itself: its name and slug, all a public organization shows its
 // visitors beside its public repositories, which their own checks read.
 const SourceOrganization Source = "organization"
 
-// RepositorySources are what a check of a repository reads: everything a public repository shows its visitors but the
-// artifacts marked public, which no artifact can be yet.
-var RepositorySources = []Source{SourceGit, SourceRepository, SourceAnnotations, SourceJobs, SourceIssues, SourceReviews, SourceDeliveries}
+// RepositorySources are what a check of a repository reads: everything a public repository shows its visitors.
+var RepositorySources = []Source{SourceGit, SourceRepository, SourceAnnotations, SourceJobs, SourceIssues, SourceReviews, SourceDeliveries,
+	SourceArtifacts}
 
 // OrganizationSources are what a check of an organization's own content reads.
 var OrganizationSources = []Source{SourceOrganization}
+
+// SourcesOf answers what a check of the repository reads, or of its organization's own content for uuid.Nil.
+func SourcesOf(repoID uuid.UUID) []Source {
+	if repoID == uuid.Nil {
+		return OrganizationSources
+	}
+	return RepositorySources
+}
+
+// ReaderVersion counts the changes to what a worker reads of a check's sources, a new source included. A check names
+// its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
+// servers that start checks, reads less of them than they name: such a check records the older version, and reads only
+// part of what would be published. Bump it with every such change.
+const ReaderVersion = 1
 
 // State is where a check stands.
 type State string
@@ -93,6 +111,9 @@ type Check struct {
 	// repository after it isn't in the check. Zero before it was scanned, and for a check from before checks read more
 	// than the history.
 	ScannedAt time.Time
+	// ReaderVersion is the ReaderVersion of the worker that scanned it: zero before, and for a check that a worker from
+	// before the version was recorded scanned.
+	ReaderVersion int
 	// Stale is whether what it reads changed after ScannedAt, so that it no longer vouches for what is there now.
 	Stale bool
 	// FindingCount counts its findings and OpenFindingCount those nobody decided yet.
@@ -110,7 +131,8 @@ type Check struct {
 // RowCounts counts the rows a check read beyond a repository's history, by their kind, and the logs it skipped, larger
 // than MaxFileSize.
 type RowCounts struct {
-	AnnotationCount, RunCount, LogCount, SkippedLogCount, IssueCount, LabelCount, CommentCount, ReviewCount, DeliveryCount, EnvironmentCount int
+	AnnotationCount, RunCount, LogCount, SkippedLogCount, IssueCount, LabelCount, CommentCount, ReviewCount, DeliveryCount, EnvironmentCount,
+	ArtifactCount int
 }
 
 // Clean reports whether the check lets the publication go ahead: scanned in whole, every finding decided by a person.
@@ -130,13 +152,13 @@ func (c Check) Current() bool {
 }
 
 // Complete reports whether the check names every source a check of its repository, or of its organization's own
-// content, reads: one from before a source was added, or that a server from before it started, read only part.
+// content, reads, and was scanned by a worker that reads all of them: one from before a source was added or a source
+// read more, one that a server from before it started, and one that a worker from before it scanned, read only part.
 func (c Check) Complete() bool {
-	sources := RepositorySources
-	if c.RepoID == uuid.Nil {
-		sources = OrganizationSources
+	if c.ReaderVersion < ReaderVersion {
+		return false
 	}
-	for _, source := range sources {
+	for _, source := range SourcesOf(c.RepoID) {
 		if !slices.Contains(c.Sources, source) {
 			return false
 		}
@@ -161,18 +183,21 @@ const (
 // ObjectKind is what of a repository's content holds a finding: an object of its history, or a row of its others.
 type ObjectKind string
 
-// The objects of a repository's history a finding is in: a file's content at a commit, a commit's message, or an
-// annotated tag's.
+// The objects of a repository's history a finding is in: a file's content at a commit, a commit's message, an
+// annotated tag's, or the name of a ref, a branch's or a tag's, by the object it names.
 const (
 	ObjectFile   ObjectKind = "file"
 	ObjectCommit ObjectKind = "commit"
 	ObjectTag    ObjectKind = "tag"
+	ObjectRef    ObjectKind = "ref"
 )
 
 // The rows of a repository's other content a finding is in, each by the field of it that holds the finding.
 const (
 	// ObjectRepository is the repository itself: its name, slug or description.
 	ObjectRepository ObjectKind = "repository"
+	// ObjectBranch is an archived branch, which no ref names any more: its name.
+	ObjectBranch ObjectKind = "branch"
 	// ObjectAnnotation is an annotation on a commit: its name, summary or link.
 	ObjectAnnotation ObjectKind = "annotation"
 	// ObjectRun is a run: what triggered it, its job's definition, why it ended, or its steps' names and reasons.
@@ -193,11 +218,14 @@ const (
 	ObjectEnvironment ObjectKind = "environment"
 	// ObjectOrganization is the organization itself: its name or slug.
 	ObjectOrganization ObjectKind = "organization"
+	// ObjectArtifact is an artifact marked public: its title or summary, or a version's body or note, by the version's
+	// number.
+	ObjectArtifact ObjectKind = "artifact"
 )
 
 // InHistory reports whether k is an object of a repository's Git history, which a SHA names, rather than a row.
 func (k ObjectKind) InHistory() bool {
-	return k == ObjectFile || k == ObjectCommit || k == ObjectTag
+	return k == ObjectFile || k == ObjectCommit || k == ObjectTag || k == ObjectRef
 }
 
 // Decision is what a person decided of a finding.
@@ -348,7 +376,7 @@ type Object struct {
 	// SHA is the object: a file's blob, a commit, an annotated tag.
 	SHA string
 	// Commit is, for a file, the oldest commit that brought its content in at Path, none for a file no commit holds,
-	// and for a commit, itself.
+	// for a commit, itself, and for a ref, the commit it names when it is a branch.
 	Commit string
 	// Path is a file's path, or for a file no commit holds, the name Git gives it from the ref that names it
 	// ("refs/tags/v1:config.yml" in a tree, "refs/tags/v1" for a blob); or an annotated tag's ref.

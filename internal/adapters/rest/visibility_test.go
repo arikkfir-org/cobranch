@@ -17,7 +17,7 @@ func allowPublicAccess(f *orgFixture) {
 	f.store.AllowPublicAccess(true)
 	for _, repoID := range []uuid.UUID{uuid.Nil, f.website.ID} {
 		f.publicationStore.Add(publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: repoID, State: publication.StateDone,
-			ScannedAt: now})
+			ScannedAt: now, ReaderVersion: publication.ReaderVersion})
 	}
 }
 

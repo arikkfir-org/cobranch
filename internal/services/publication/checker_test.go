@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +163,7 @@ func TestProcessScans(t *testing.T) {
 	refs := []git.Ref{{Name: "refs/heads/main", SHA: "c3"}, {Name: "refs/tags/v1", SHA: "t1"}}
 	for _, tc := range []struct {
 		name         string
+		refs         []git.Ref // beside main and v1
 		objects      []publication.Object
 		wantFindings []string
 		wantCounts   [4]int // files, skipped files, commits, tags
@@ -180,6 +182,10 @@ func TestProcessScans(t *testing.T) {
 				{Kind: publication.ObjectCommit, SHA: "c2", Commit: "c2", Content: []byte("rotate " + string(token.Value))},
 				{Kind: publication.ObjectTag, SHA: "t1", Path: "refs/tags/v1", Content: []byte("tagged with " + string(token.Value))},
 			}},
+		{name: "a stored secret in the names of a branch and a tag is one finding for each object they name, at a commit a branch names",
+			refs: []git.Ref{{Name: "refs/tags/" + string(token.Value), SHA: "c3"}, {Name: "refs/heads/fix-" + string(token.Value), SHA: "c3"},
+				{Name: "refs/heads/" + string(token.Value), SHA: "c2"}, {Name: "refs/tags/v2-" + string(token.Value), SHA: "t2"}},
+			wantFindings: []string{"secret token ref @c3 c3 x2", "secret token ref @c2 c2 x1", "secret token ref @t2  x1"}},
 		{name: "binary and large files are skipped", wantCounts: [4]int{0, 2, 0, 0}, objects: []publication.Object{
 			file("c1", "logo.png", "\x89PNG\x00"+key),
 			{Kind: publication.ObjectFile, SHA: "b2", Commit: "c1", Path: "dump.sql", Size: publication.MaxFileSize + 1},
@@ -187,7 +193,7 @@ func TestProcessScans(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := process(t, 0, fakes{snap: snapshots{refs: refs}, vals: values{stored: []secrets.Received{token, short}}, walk: history{objects: tc.objects}})
+			got := process(t, 0, fakes{snap: snapshots{refs: append(slices.Clone(refs), tc.refs...)}, vals: values{stored: []secrets.Received{token, short}}, walk: history{objects: tc.objects}})
 			assertScanned(t, got, tc.wantCounts, tc.wantFindings)
 		})
 	}
@@ -214,7 +220,11 @@ func assertScanned(t *testing.T, got processed, wantCounts [4]int, wantFindings 
 		if f.Kind == publication.KindSecret {
 			what = f.SecretName
 		}
-		findings = append(findings, fmt.Sprintf("%s %s %s %s %s x%d", f.Kind, what, f.Object, f.Path, f.CommitSHA, f.OccurrenceCount))
+		path := f.Path
+		if f.Object == publication.ObjectRef {
+			path = "@" + f.ObjectSHA
+		}
+		findings = append(findings, fmt.Sprintf("%s %s %s %s %s x%d", f.Kind, what, f.Object, path, f.CommitSHA, f.OccurrenceCount))
 	}
 	if strings.Join(findings, "; ") != strings.Join(wantFindings, "; ") {
 		t.Errorf("findings = %q, want %q", findings, wantFindings)
@@ -297,11 +307,33 @@ func rowCases(token secrets.Received, runs jobRuns) []rowCase {
 			wantCounts: publication.RowCounts{SkippedLogCount: 1},
 		},
 		{
-			name:    "a check of the history alone reads no rows or logs",
-			sources: []publication.Source{publication.SourceGit},
-			rows:    []publication.Row{{Kind: publication.ObjectIssue, ID: uuid.New(), Number: 1, Fields: field("title", string(token.Value))}},
-			logs:    []publication.Log{{RunID: run1, Container: "build", Content: token.Value}},
+			name:         "a check a server from before started, of the history alone, reads every source too",
+			sources:      []publication.Source{publication.SourceGit},
+			rows:         []publication.Row{{Kind: publication.ObjectIssue, ID: uuid.New(), Number: 1, Fields: field("title", string(token.Value))}},
+			logs:         []publication.Log{{RunID: run1, Container: "build", Content: token.Value}},
+			wantCounts:   publication.RowCounts{IssueCount: 1, LogCount: 1},
+			wantFindings: []string{"secret token issue #1 title x1", "secret token log #1 build x1"},
 		},
+	}
+}
+
+// artifactCase is TestProcessScansRows's scan of an artifact marked public: its title and summary, and three of its
+// versions, two of which hold token.
+func artifactCase(token secrets.Received) rowCase {
+	artifact := uuid.New()
+	field := func(name, content string) []publication.Field {
+		return []publication.Field{{Name: name, Content: []byte(content)}}
+	}
+	return rowCase{
+		name: "what many of an artifact's versions hold is one finding, its oldest version's",
+		rows: []publication.Row{
+			{Kind: publication.ObjectArtifact, ID: artifact, Fields: append(field("title", "notes"), field("summary", "uses "+string(token.Value))...)},
+			{Kind: publication.ObjectArtifact, ID: artifact, Number: 3, Group: artifact, Fields: field("body", "env: "+string(token.Value))},
+			{Kind: publication.ObjectArtifact, ID: artifact, Number: 2, Group: artifact, Fields: field("body", "env: "+string(token.Value))},
+			{Kind: publication.ObjectArtifact, ID: artifact, Number: 1, Group: artifact, Fields: append(field("body", "a draft"), field("note", "by "+string(token.Value))...)},
+		},
+		wantCounts:   publication.RowCounts{ArtifactCount: 1},
+		wantFindings: []string{"secret token artifact #0 summary x1", "secret token artifact #2 body x2", "secret token artifact #1 note x1"},
 	}
 }
 
@@ -309,13 +341,15 @@ func TestProcessScansRows(t *testing.T) {
 	t.Parallel()
 	token := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte("correct-horse-" + "battery")}
 	runs := jobRuns{jobA: uuid.New(), jobB: uuid.New(), run1: uuid.New(), run2: uuid.New(), run3: uuid.New()}
-	for _, tc := range rowCases(token, runs) {
+	for _, tc := range append(rowCases(token, runs), artifactCase(token)) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			got := process(t, 0, fakes{vals: values{stored: []secrets.Received{token}}, walk: history{objects: tc.objects},
 				rows: records{rows: tc.rows, runs: runs.listed()}, logs: logs{kept: tc.logs}}, tc.sources...)
-			if got.check.State != publication.StateDone || got.check.RowCounts != tc.wantCounts || got.check.ScannedAt.IsZero() {
-				t.Errorf("check = %+v, want it done, scanned, with counts %+v", got.check, tc.wantCounts)
+			if got.check.State != publication.StateDone || got.check.RowCounts != tc.wantCounts || got.check.ScannedAt.IsZero() ||
+				got.check.ReaderVersion != publication.ReaderVersion || !got.check.Complete() {
+				t.Errorf("check = %+v, want it done, naming every source, scanned by this version's readers, with counts %+v", got.check,
+					tc.wantCounts)
 			}
 			findings := make([]string, 0, len(got.findings))
 			for _, f := range got.findings {

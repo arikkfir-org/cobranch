@@ -13,6 +13,7 @@
 .run-meta > .icon { color: var(--color-fg-muted); }
 .run-meta > a { padding-top: 1px; color: var(--color-fg-link); font: var(--text-code-small); white-space: nowrap; text-decoration: none; }
 .run-meta a:hover { text-decoration: underline; }
+.run-meta-sha { padding-top: 1px; font: var(--text-code-small); white-space: nowrap; }
 .run-meta-text { flex: 1; min-width: 0; }
 .run-meta-text a { color: var(--color-fg-link); text-decoration: none; }
 .run-columns { display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: start; gap: var(--space-24); }

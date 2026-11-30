@@ -12,6 +12,7 @@ import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { authorAvatar, icon, principalAvatar } from "../../lib/icons.js";
 import { nameCrumb } from "../../lib/layout.js";
 import { readTagged } from "../../lib/live.js";
+import { visiting } from "../../lib/organization.js";
 import { commitReviews } from "../../lib/reviews.js";
 import { go } from "../../lib/router.js";
 import { branchJobs } from "../../lib/runs.js";
@@ -73,14 +74,29 @@ async function archivedBranch(ctx, id) {
 async function tabContent(ctx, b, tab) {
   const { org, repo, path, at, can, fail } = ctx;
   const nobody = () => false;
-  if (tab === "changes") return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, at, b, can), null);
+  if (tab === "changes") {
+    // A visitor reads code only while a live branch reaches it: the API answers 404 for the diff of a head none does.
+    const notPublic = visiting(org) ? () => [codeNotPublic()] : null;
+    return diffView(path + "/archived-branches/" + b.id + "/diff", at, null, archivedSubject(org, repo, path, at, b, can), null, notPublic);
+  }
   if (tab === "jobs") return branchJobs(path, at, b, nobody, fail, ctx.follow);
-  if (tab === "environment") return archivedDeliveries(ctx, b);
+  // A visitor who can't read the branch's code isn't linked to its commits, which the API answers 404 for.
+  if (tab === "environment") return archivedDeliveries(codeShown(org, b) ? ctx : { ...ctx, at: { ...at, commit: null } }, b);
   // A head whose commit can't be read any more leaves the overview to the banner, which names it.
   const commit = await api("GET", path + "/commits/" + b.head).catch(() => null);
   const head = commit ? [commitAnnotations(path, commit, nobody, fail), commitReviews(path, commit, nobody, fail, null)] : [];
   return can("repo.manage") ? [...head, deleteCard(ctx, b)] : head;
 }
+
+// codeNotPublic is what a visitor's Files changed tab shows of an archived branch whose head no live branch reaches,
+// whose code the API keeps from them.
+const codeNotPublic = () => h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("lock")),
+  h("h2", { class: "empty-title" }, "Its changes aren’t public"),
+  h("p", { class: "empty-description" }, "Visitors read the code a live branch reaches, and no live branch reaches this branch’s head any more.")));
+
+// codeShown is whether the viewer reads b's code: a member does, and a visitor only the code a live branch reaches,
+// as main does b's head once b merged or held nothing main lacked.
+const codeShown = (org, b) => !visiting(org) || b.merged || b.aheadCount === 0;
 
 // deleteCard is the danger card (Card Tone) whose Delete for good opens the dialog that deletes b for good, as the
 // organization's Danger zone does for the organization.
@@ -145,12 +161,15 @@ function archivedHeader({ org, orgCan }, b) {
 }
 
 // archivedBanner says who archived b and when, after its merge or without one, the head it was at, and what became of
-// it: for a branch that never merged with commits main lacked, that no branch holds them any more; with Restore, for a
+// it: for a branch that never merged with commits main lacked, that no branch holds them any more, and so, to a
+// visitor, who reads only the code a live branch reaches, that its changes aren't there for them; with Restore, for a
 // viewer who may push to the repository.
-function archivedBanner({ path, at, can }, b) {
+function archivedBanner({ org, path, at, can }, b) {
   const by = b.archivedBy ? " by " + b.archivedBy.displayName : "";
-  const lost = b.merged || b.aheadCount === 0 ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
+  const reached = b.merged || b.aheadCount === 0;
+  const lost = reached ? "." : ", and " + (b.aheadCount ? "its " + plural(b.aheadCount, "commit") + (b.aheadCount === 1 ? " is" : " are") : "the commits main lacked are") + " on no branch.";
+  const kept = codeShown(org, b) ? "its conversation, changes, jobs and deliveries" : "its conversation, jobs and deliveries";
   return banner(b.merged ? "info" : "warning", "Archived" + by + " " + fromNow(b.archivedAt) + (b.merged ? ", after it merged" : ", without merging"),
-    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; its conversation, changes, jobs and deliveries stay here.",
+    "Its head was " + shortSHA(b.head) + lost + " It is no longer a Git ref and its environments are torn down; " + kept + " stay here.",
     can("repo.push") ? restoreButton(path, at, b) : null);
 }

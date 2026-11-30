@@ -48,8 +48,10 @@ function took(from, to) {
   return s < 60 ? s + " s" : s < 3600 ? Math.floor(s / 60) + " min" : Math.floor(s / 3600) + " h";
 }
 
-// sha links a commit, in Code/Small.
-const sha = (at, commit) => h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit));
+// sha links a commit, in Code/Small; with no at.commit, for a viewer who can't read the commits it would link, it shows
+// the SHA alone.
+const sha = (at, commit) => at.commit ? h("a", { class: "environment-sha", href: at.commit(commit), "data-nav": "" }, shortSHA(commit))
+  : h("span", { class: "environment-sha environment-sha-plain" }, shortSHA(commit));
 
 // standing says how a delivery stands, as an environment's status line says it, and whether it says a failure.
 function standing(d) {

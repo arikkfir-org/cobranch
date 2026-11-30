@@ -99,7 +99,8 @@ function metaLine(at, r, commit, first) {
   }
   return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
     h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref),
-    h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)),
+    // A commit that can't be read, as one no live branch reaches is to a visitor, isn't linked.
+    commit ? h("a", { href: at.commit(r.sha), "data-nav": "", title: r.sha }, shortSHA(r.sha)) : h("span", { class: "run-meta-sha", title: r.sha }, shortSHA(r.sha)),
     h("span", { class: "run-meta-text" }, parts.filter(Boolean).map((p) => ["· ", p, " "])));
 }
 

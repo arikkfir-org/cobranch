@@ -35,9 +35,9 @@ enum PublicationCheckState {
 
 "What of a repository's content, or an organization's own, a check reads."
 enum PublicationCheckSource {
-  "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
+  "The repository's whole Git history: every file, commit message and annotated tag its refs reach, and their names."
   GIT
-  "What the repository says of itself: its slug, name and description."
+  "What the repository says of itself: its slug, name and description, and its archived branches' names."
   REPOSITORY
   "The annotations on its commits."
   ANNOTATIONS
@@ -49,6 +49,8 @@ enum PublicationCheckSource {
   REVIEWS
   "Its deliveries and environments."
   DELIVERIES
+  "The artifacts marked public: their titles and summaries, and every version's body and note."
+  ARTIFACTS
   "What the organization says of itself: its slug and name."
   ORGANIZATION
 }
@@ -69,8 +71,12 @@ enum PublicationFindingObject {
   COMMIT
   "An annotated tag's message."
   TAG
+  "The name of a ref, a branch's or a tag's, that points at objectSHA."
+  REF
   "What the repository says of itself."
   REPOSITORY
+  "An archived branch's name."
+  BRANCH
   "An annotation on one of its commits."
   ANNOTATION
   "A run."
@@ -89,6 +95,8 @@ enum PublicationFindingObject {
   DELIVERY
   "An environment."
   ENVIRONMENT
+  "An artifact marked public: its title or summary, or a version's body or note."
+  ARTIFACT
   "What the organization says of itself."
   ORGANIZATION
 }
@@ -151,6 +159,8 @@ type PublicationCheck {
   reviewCount: Int!
   deliveryCount: Int!
   environmentCount: Int!
+  "How many artifacts marked public it read, each with every one of its versions."
+  artifactCount: Int!
   "How many of the organization's stored secrets it searched for."
   searchedSecretCount: Int!
   "How many it couldn't search for, being shorter than 8 bytes."
@@ -191,15 +201,15 @@ type PublicationFinding {
   "The stored secret's name as the check found it, for a SECRET."
   secretName: String
   object: PublicationFindingObject!
-  "The blob, commit or tag that holds it; null for a row."
+  "The blob, commit or tag that holds it, or that the ref whose name holds it points at; null for a row."
   objectSHA: String
   "The row that holds it, a LOG by its run's ID; null for an object of the history. The row may be gone since."
   objectID: ID
-  "The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; null for the rest."
+  "The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's, or an artifact's version's; null for the rest."
   objectNumber: Int
   "The row's field that holds it, such as an issue's title, description or activity, or a run's definition; null for a LOG and for an object of the history."
   field: String
-  "The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, and for other rows."
+  "The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit a REF names when one of the refs is a branch, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, for refs that are all tags, and for other rows."
   commitSHA: String
   "The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT."
   path: String

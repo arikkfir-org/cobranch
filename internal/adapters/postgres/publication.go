@@ -46,10 +46,11 @@ func checkOf(r queries.PublicationCheckRow) (publication.Check, error) {
 		FileCount: int(r.FileCount), SkippedFileCount: int(r.SkippedFileCount), CommitCount: int(r.CommitCount), TagCount: int(r.TagCount),
 		SearchedSecretCount: int(r.SearchedSecretCount), UnsearchedSecretCount: int(r.UnsearchedSecretCount), FindingCount: int(r.FindingCount),
 		OpenFindingCount: int(r.OpenFindingCount), Truncated: r.Truncated, CreatedAt: r.CreatedAt, StartedAt: derefTime(r.StartedAt),
-		FinishedAt: derefTime(r.FinishedAt), ScannedAt: derefTime(r.ScannedAt), Stale: r.Stale, Version: r.Version,
+		FinishedAt: derefTime(r.FinishedAt), ScannedAt: derefTime(r.ScannedAt), ReaderVersion: int(r.ReaderVersion), Stale: r.Stale, Version: r.Version,
 		RowCounts: publication.RowCounts{AnnotationCount: int(r.AnnotationCount), RunCount: int(r.RunCount), LogCount: int(r.LogCount),
 			SkippedLogCount: int(r.SkippedLogCount), IssueCount: int(r.IssueCount), LabelCount: int(r.LabelCount), CommentCount: int(r.CommentCount),
-			ReviewCount: int(r.ReviewCount), DeliveryCount: int(r.DeliveryCount), EnvironmentCount: int(r.EnvironmentCount)}}
+			ReviewCount: int(r.ReviewCount), DeliveryCount: int(r.DeliveryCount), EnvironmentCount: int(r.EnvironmentCount),
+			ArtifactCount: int(r.ArtifactCount)}}
 	for to, from := range map[*uuid.UUID]*uuid.UUID{&c.RepoID: r.RepoID, &c.CreatedBy: r.CreatedBy} {
 		if from != nil {
 			*to = *from
@@ -238,7 +239,7 @@ func (s *PublicationStore) Claim(ctx context.Context, lease time.Duration) (publ
 			SearchedSecretCount: r.SearchedSecretCount, UnsearchedSecretCount: r.UnsearchedSecretCount, AnnotationCount: r.AnnotationCount,
 			RunCount: r.RunCount, LogCount: r.LogCount, SkippedLogCount: r.SkippedLogCount, IssueCount: r.IssueCount, LabelCount: r.LabelCount,
 			CommentCount: r.CommentCount, ReviewCount: r.ReviewCount, DeliveryCount: r.DeliveryCount, EnvironmentCount: r.EnvironmentCount,
-			ScannedAt: r.ScannedAt, Truncated: r.Truncated, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt,
+			ArtifactCount: r.ArtifactCount, ReaderVersion: r.ReaderVersion, ScannedAt: r.ScannedAt, Truncated: r.Truncated, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt,
 			FinishedAt: r.FinishedAt, Version: r.Version})
 		if err != nil {
 			return err
@@ -256,13 +257,16 @@ func (s *PublicationStore) Finish(ctx context.Context, c publication.Claimed, r 
 		params := queries.FinishPublicationCheckParams{ID: c.ID, LeaseUntil: &c.LeaseUntil, State: string(r.State), Reason: nullableString(r.Reason),
 			FileCount: int32(r.FileCount), SkippedFileCount: int32(r.SkippedFileCount), CommitCount: int32(r.CommitCount), //nolint:gosec // a repository's objects are far fewer
 			TagCount: int32(r.TagCount), SearchedSecretCount: int32(r.SearchedSecretCount), UnsearchedSecretCount: int32(r.UnsearchedSecretCount), //nolint:gosec // as above
-			Truncated: r.Truncated}
+			ReaderVersion: int32(r.ReaderVersion), Truncated: r.Truncated} //nolint:gosec // a version counted by hand
 		setRowCounts(&params, r.RowCounts)
 		if !r.DueAt.IsZero() {
 			params.DueAt = &r.DueAt
 		}
 		if !r.ScannedAt.IsZero() {
 			params.ScannedAt = &r.ScannedAt
+		}
+		if len(r.Sources) > 0 {
+			params.Sources = sourceNames(r.Sources)
 		}
 		if r.State == publication.StateDone {
 			var err error
@@ -287,7 +291,7 @@ func setRowCounts(params *queries.FinishPublicationCheckParams, c publication.Ro
 	for to, from := range map[*int32]int{&params.AnnotationCount: c.AnnotationCount, &params.RunCount: c.RunCount, &params.LogCount: c.LogCount,
 		&params.SkippedLogCount: c.SkippedLogCount, &params.IssueCount: c.IssueCount, &params.LabelCount: c.LabelCount,
 		&params.CommentCount: c.CommentCount, &params.ReviewCount: c.ReviewCount, &params.DeliveryCount: c.DeliveryCount,
-		&params.EnvironmentCount: c.EnvironmentCount} {
+		&params.EnvironmentCount: c.EnvironmentCount, &params.ArtifactCount: c.ArtifactCount} {
 		*to = int32(from) //nolint:gosec // a repository's rows of one kind, far fewer than 2^31
 	}
 }

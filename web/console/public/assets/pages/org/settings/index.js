@@ -3,10 +3,11 @@ import { openDialog } from "../../../lib/dialog.js";
 import { h } from "../../../lib/dom.js";
 import { banner, checkbox, failure, field, input, selectBox } from "../../../lib/forms.js";
 import { icon } from "../../../lib/icons.js";
-import { roleSelect } from "../../../lib/organization.js";
+import { roleSelect, visibilityTag } from "../../../lib/organization.js";
 import { readOrganizations } from "../../../lib/orgs.js";
 import { go, render } from "../../../lib/router.js";
 import { base, config } from "../../../lib/state.js";
+import { changeVisibility, copiedText, makePrivate, makePublic, pausedTag, publicAccessAllowed, switchButton, visibilityRow } from "../../../lib/visibility.js";
 
 export const tab = { label: "General", order: 0 };
 export const view = "organization.settings";
@@ -22,15 +23,15 @@ const installationProviders = () => config.authURL
   ? fetch(config.authURL + "/providers", { headers: { Accept: "application/json" } }).then((r) => r.ok ? r.json() : { providers: [] }).then((d) => d.providers || [], () => [])
   : Promise.resolve([]);
 
-// showGeneral is how the organization is named and who may join it, a card each with its own Save, the identity
-// providers its members may sign in with, a row each that turns one on or off, and the Danger zone, which deletes it. A
-// viewer without org.manage sees the rest as they are, with nothing to change.
+// showGeneral is how the organization is named, who reads it and who may join it, a card each, the identity providers
+// its members may sign in with, a row each that turns one on or off, and the Danger zone, which deletes it. A viewer
+// without org.manage sees the rest as they are, with nothing to change.
 async function showGeneral(org, main, can) {
   const manage = can("org.manage");
   const error = failure();
   const savedBanner = banner("success", null, "Saved.");
   savedBanner.hidden = true;
-  const providers = await installationProviders();
+  const [providers, visibility] = await Promise.all([installationProviders(), org.visibility ? visibilitySection(org, manage) : null]);
 
   // change sends one card's fields, and draws the tab again with what the API answers; a new slug opens its address.
   const change = async (fields, button) => {
@@ -70,6 +71,7 @@ async function showGeneral(org, main, can) {
       field("Slug", slug, "Its address. The old slug keeps pointing here after a change."),
       field("Issue key", issueKey, "Issues are numbered " + org.issueKey + "-1, " + org.issueKey + "-2, …. A change renames every issue; links to the old identifiers still open them.")),
     () => ({ name: name.value, slug: slug.value, issueKey: issueKey.value })),
+    ...(visibility ? [sectionHeader("Visibility", "Who reads " + org.name + ". Each repository is made public on its own, in its Settings."), visibility] : []),
     sectionHeader("Membership", "Who gets in, and what they can do when they do."),
     card([h("div", { class: "general-fields" }, field("Default role", selectBox(role), "Given to everyone who joins, by invitation or request.")),
       h("div", { class: "field" }, checkbox(acceptsInput, "Anyone signed in may request to join"), h("span", { class: "field-help" }, "Anyone who manages members approves the requests, on the Members tab."))],
@@ -77,6 +79,43 @@ async function showGeneral(org, main, can) {
     ...(providers.length ? [sectionHeader("Identity providers", "How members sign in. At least one stays enabled."), providerRows(org, providers, manage, change)] : []),
     ...(manage ? [sectionHeader("Danger zone", "These cannot be undone."), dangerZone(org)] : []));
 }
+
+// publicRepositoryCount answers how many of the organization's repositories are public, or null when their list
+// can't be read: then the row and the dialog name its public repositories without counting them, never as none.
+const publicRepositoryCount = (org) => api("GET", "/orgs/" + org.slug + "/repos").then((d) => d.repositories.filter((r) => r.visibility === "public").length, () => null);
+
+// visibilitySection is who reads the organization: Private, or Public, or Public and paused while the installation
+// doesn't allow public access, with the switch that turns it the other way for a viewer with org.manage. Making it
+// public waits for an installation that allows it; making it private takes its public repositories with it.
+async function visibilitySection(org, manage) {
+  const [allowed, publicCount] = await Promise.all([publicAccessAllowed(), org.visibility === "public" ? publicRepositoryCount(org) : 0]);
+  const path = "/orgs/" + org.slug;
+  const tag = `"${org.version}"`;
+  const theirs = publicCount === null ? "its public repositories" : publicCount ? "its " + countOfPublic(publicCount) : null;
+  const toPrivate = () => makePrivate({ title: "Make " + org.name + " private?", unpublish: () => changeVisibility(path, "private", tag).then(render),
+    texts: [(theirs ? org.name + " and " + theirs + " go private at once" : org.name + " goes private at once") +
+      ": from the next request, visitors find nothing.", copiedText] });
+  if (org.visibility !== "public") {
+    const toPublic = () => makePublic({ title: "Make " + org.name + " public?", scope: { org }, slug: org.slug,
+      publish: () => changeVisibility(path, "public", tag).then(render),
+      texts: ["Anyone, signed in or not, will read " + org.name + "’s name and slug, and the repositories you make public, each on its own, in its Settings. None is public until then.",
+        "Its members, roles, agents and their tasks, secrets, spend, usage, activity and Settings stay private, and only members change anything."] });
+    return visibilityRow({ glyph: "lock", title: "Private",
+      meta: allowed ? "Only members read " + org.name + ", its repositories and its issues." : "Only members read " + org.name + ". This installation doesn’t allow public organizations; its administrator decides.",
+      action: manage ? switchButton(true, toPublic, !allowed) : null });
+  }
+  if (!allowed) return visibilityRow({ glyph: "globe", title: "Public, paused", tag: pausedTag(), action: manage ? switchButton(false, toPrivate) : null,
+    meta: "This installation doesn’t allow public organizations now, so visitors find nothing; its administrator decides. " +
+      (theirs ? org.name + " and " + theirs + " open again once it does." : org.name + " opens again once it does.") });
+  return visibilityRow({ glyph: "globe", title: "Public", tag: visibilityTag("public"), action: manage ? switchButton(false, toPrivate) : null,
+    meta: "Anyone, signed in or not, reads " + org.name + "’s name" +
+      (publicCount === null ? " and the repositories it made public" : publicCount ? " and the " + countOf(publicCount) + " it made public" : "; none of its repositories is public yet") +
+      ". Members, agents, spend and Settings stay private." });
+}
+
+// countOf and countOfPublic name a number of repositories, as the Visibility row and the dialogs count them.
+const countOf = (n) => n === 1 ? "repository" : n + " repositories";
+const countOfPublic = (n) => n === 1 ? "public repository" : n + " public repositories";
 
 // dangerZone is the card that deletes the organization.
 const dangerZone = (org) => h("section", { class: "card card-danger" },
