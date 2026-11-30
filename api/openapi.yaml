@@ -7,9 +7,10 @@ info:
   description: >-
     The REST surface of Cobranch, the surface of its SDKs. Every operation takes a credential, a bearer token or the
     session cookie, but those that say otherwise: an operation with an empty `security` takes none and reads nothing of
-    an organization's, and one marked `x-visitor` also answers a visitor, a caller with no credential or one who holds
-    nothing of their own in the organization, with what the organization and its repositories make public. Without a
-    credential, any other operation answers 401.
+    an organization's, and one marked `x-visitor` also answers a visitor, a caller with no credential, with what the
+    organization and its repositories make public. Without a credential, any other operation answers 401. A signed-in
+    caller reads as themselves for now, as the services answer them, a non-member included; a later release makes one
+    who holds nothing of their own in the organization a visitor too.
   license:
     name: MIT
     identifier: MIT

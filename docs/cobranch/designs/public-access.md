@@ -107,6 +107,9 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   private organization or repository has no visitors: its services answer whoever holds nothing there, as before. A
   GraphQL mutation names what it changes by ID, so its service answers it, and refuses a visitor, whose permissions only
   read: `FORBIDDEN` where they read, `NOT_FOUND` elsewhere.
+  Until [ENG-341](https://linear.app/arikkfir/issue/ENG-341)'s last pull request, callers with no credential alone are
+  visitors: a signed-in caller reads as themselves, as the services answered them before, a non-member included (see
+  [the slices](#slices)).
 - **The authorizer is unchanged in shape.** Services keep asking `Can` and `Holds`; the grants store adds Anonymous's
   grants to the caller's own, clamped. No service learns the word "public".
 - **PostgreSQL gets a third role.** A visitor's work runs pinned to the organization, as [tenant
