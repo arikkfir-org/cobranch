@@ -253,8 +253,9 @@ func TestCreateOrganization(t *testing.T) {
 		{name: "for a user", viewer: ada, method: "POST", path: fixed("/v1/orgs"), body: `{"slug":"initech","name":"Initech","ownerEmail":"max@example.com"}`, wantStatus: 201,
 			check: func(t *testing.T, f *fixture, rec *httptest.ResponseRecorder) {
 				got := decode[Organization](t, rec.Body.Bytes())
-				if got.Slug != "initech" || got.Members != 1 || !slices.Equal(f.store.Memberships[got.Id], []uuid.UUID{f.max.User.ID}) {
-					t.Errorf("created %+v with members %v, want Max its Owner", got, f.store.Memberships[got.Id])
+				if got.Slug != "initech" || got.Members != 1 || got.Visibility != OrganizationPrivate ||
+					!slices.Equal(f.store.Memberships[got.Id], []uuid.UUID{f.max.User.ID}) {
+					t.Errorf("created %+v with members %v, want it private with Max its Owner", got, f.store.Memberships[got.Id])
 				}
 			}},
 		{name: "a slug another organization has", viewer: ada, method: "POST", path: fixed("/v1/orgs"), body: `{"slug":"acme","name":"Acme","ownerEmail":"max@example.com"}`, wantStatus: 409, wantCode: "slug.taken"},
