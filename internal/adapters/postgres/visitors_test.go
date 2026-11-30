@@ -16,6 +16,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/repos"
 )
 
 // visitorRole is the role a visitor's pinned query runs as.
@@ -307,7 +308,14 @@ var visitorReads = map[string]string{
 		OR (kind LIKE 'chat.%' AND subject_id IN (SELECT id FROM branches WHERE repo_id = $2 UNION SELECT id FROM issues WHERE repo_id = $2)))`,
 	"principals": `kind IN ('anonymous', 'installation', 'automation') OR (kind = 'user' AND id IN (SELECT user_id FROM memberships WHERE org_id = $1))
 		OR (org_id = $1 AND kind IN ('job', 'target', 'agent'))`,
+	"grants": anonymousGrants,
+	"roles":  "id IN (SELECT role_id FROM grants WHERE " + anonymousGrants + ")",
 }
+
+// anonymousGrants is the condition on grants that a visitor of Globex reads them by: Anonymous's, at Globex and at
+// ledger, which say they are public.
+const anonymousGrants = `principal_id = '00000000-0000-7000-8000-000000000001'
+	AND ((scope = 'organization' AND scope_id = $1) OR (scope = 'repository' AND scope_id = $2))`
 
 // checkReads checks that a visitor of Globex reads exactly the rows of table for which read holds, while the fixture
 // holds others; that a visitor of Acme reads none of them; and that a member of Globex reads every row of it.
@@ -400,7 +408,7 @@ func TestVisitorsReadNothingElse(t *testing.T) {
 	f := newVisitorsFixture(t)
 	ctx := auth.AsVisitor(context.Background())
 	closed := tablesClosedToVisitors(t, f.pool)
-	for _, table := range []string{"secrets", "credentials", "sessions", "memberships", "invitations", "grants", "roles", "task_spend",
+	for _, table := range []string{"secrets", "credentials", "sessions", "memberships", "invitations", "task_spend",
 		"organization_limits", "installation_settings", "review_settings", "agents", "agent_tasks", "agent_task_entries", "model_providers",
 		"conversations", "audit_log", "delivery_renders", "publication_findings", "mirrors"} {
 		if !slices.Contains(closed, table) {
@@ -527,6 +535,25 @@ func TestVisitorsAreAuthorized(t *testing.T) {
 		if got, err := authorizer.Repositories(ctx, principal.id, f.globex, "repo.read"); err != nil || !slices.Equal(got, []uuid.UUID{f.ledger}) {
 			t.Errorf("%s reads Globex's repositories %v (%v), want ledger alone", principal.name, got, err)
 		}
+	}
+}
+
+// TestVisitorsReadRepositories checks that the repository store answers a visitor's read, which asks the grants which
+// repositories are shared: a visitor reads Anonymous's grants alone, so ledger, and never vault beside it.
+func TestVisitorsReadRepositories(t *testing.T) {
+	t.Parallel()
+	f := newVisitorsFixture(t)
+	ctx := auth.AsVisitor(context.Background())
+	store := NewRepoStore(f.pool)
+	got, err := store.Among(ctx, f.globex, []uuid.UUID{f.ledger, f.vault})
+	if err != nil || len(got) != 1 || got[0].ID != f.ledger {
+		t.Errorf("a visitor reads Globex's repositories %v (%v), want ledger alone", got, err)
+	}
+	if repo, err := store.BySlug(ctx, f.globex, "ledger"); err != nil || repo.ID != f.ledger {
+		t.Errorf("a visitor reads ledger as %v (%v), want it", repo, err)
+	}
+	if _, err := store.BySlug(ctx, f.globex, "vault"); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("a visitor reads vault with %v, want repos.ErrNotFound", err)
 	}
 }
 

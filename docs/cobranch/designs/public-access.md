@@ -108,13 +108,14 @@ A mistake in one layer is held by the next: an operation opened by accident stil
 | `cobranch_public` | What it means |
 | --- | --- |
 | `SELECT` only | No visitor request writes a row, whatever the code does; nor may it call a function that writes as the tables' owner |
-| Privileges on a list of tables | The organization and its repositories with their slugs; code (`refs`, `packs`, `pushes`, `commits`, `branches`, `annotations`, `merge_requirements`, `settings_files`, `reviews`); `jobs`, `job_runs`, `job_run_steps`; `delivery_targets`, `environments`, `environment_objects`, `deliveries`; `issues`, `issue_labels`, `labels`, `branch_issues`; `chat_threads`, `chat_messages`; `artifacts`, `artifact_versions`; and parts of `events` and `principals` |
-| Every other table is closed | `secrets`, `credentials`, `memberships`, `invitations`, `grants`, `roles`, `model_providers`, `agents`, `agent_tasks` and their entries, `task_spend`, `organization_limits`, `review_settings`, `installation_settings`, `mirrors`, `preferences`, `conversations`, `audit_log`, `sessions`, `delivery_renders`, the tokens' tables and the counters: reading one fails, loudly. Each carries a policy `public` that admits nothing, so its catalog says the choice was made |
+| Privileges on a list of tables | The organization and its repositories with their slugs; code (`refs`, `packs`, `pushes`, `commits`, `branches`, `annotations`, `merge_requirements`, `settings_files`, `reviews`); `jobs`, `job_runs`, `job_run_steps`; `delivery_targets`, `environments`, `environment_objects`, `deliveries`; `issues`, `issue_labels`, `labels`, `branch_issues`; `chat_threads`, `chat_messages`; `artifacts`, `artifact_versions`; and parts of `events`, `principals`, `grants` and `roles` |
+| Every other table is closed | `secrets`, `credentials`, `memberships`, `invitations`, `model_providers`, `agents`, `agent_tasks` and their entries, `task_spend`, `organization_limits`, `review_settings`, `installation_settings`, `mirrors`, `preferences`, `conversations`, `audit_log`, `sessions`, `delivery_renders`, the tokens' tables and the counters: reading one fails, loudly. Each carries a policy `public` that admits nothing, so its catalog says the choice was made |
 | Policy `public` on `organizations` and `repositories` | Shows the pinned organization only while it is public, and its public repositories alone |
 | Policy `public` on every listed table with `repo_id` | Shows rows of public repositories alone: branches, commits, runs, deliveries, environments, issues, reviews, artifacts the owner made public |
 | Policy `public` on listed child tables | Through the parent, whose own policy holds it: run steps, environment objects, artifact versions, issue labels, chat messages; labels that a public issue carries; chat threads on a branch or an issue the visitor reads, never a private conversation's |
 | `events` | An issue's activity and the events of the chats the visitor reads, which their live updates follow; never the organization's own activity |
 | `principals` | Who acted, by name, while the organization is public: its members, its jobs, targets and agents, and Cobranch's own principals. Never another organization's people, an API key or a mirror |
+| `grants` and `roles` | Anonymous's grants at the organization while it is public and at its public repositories, and the roles they hold: what is public, so that a visitor's read says so. Never a grant to anyone else, nor another role |
 
 - **Two columns make the policies cheap.** `organizations.public` and `repositories.public`, kept by triggers on
   `grants`, `organizations` and the installation setting, so a policy reads a boolean instead of joining grants to roles
@@ -123,10 +124,10 @@ A mistake in one layer is held by the next: an operation opened by accident stil
 - **Who runs as `cobranch_public`.** Whoever answers a request marks it a visitor's (`auth.AsVisitor`) once it knows the
   caller holds nothing of their own in the organization. Every scope of that request's work in an organization (`In`,
   `Of`) then pins as `cobranch_public` instead of `cobranch_tenant`, through `pin_visitor`, and no store changes. The
-  authorizer's own reads of grants, roles and the installation setting, which that role may not make, run as a member's
-  work would (`Checking()`): it needs them to decide what a visitor may read, and answers only whether a permission is
-  held. A member's request runs as `cobranch_tenant`, as today; `Everywhere` runs as the owner, as today, so finding an
-  organization by its slug still comes first.
+  authorizer's own reads of grants, roles and the installation setting, which that role may make only in part, run as a
+  member's work would (`Checking()`): it needs them to decide what a visitor may read, and answers only whether a
+  permission is held. A member's request runs as `cobranch_tenant`, as today; `Everywhere` runs as the owner, as today,
+  so finding an organization by its slug still comes first.
 - **A visitor's work names its organization.** A visitor's `Deferred` transaction is refused, and a visitor's work never
   joins a member's transaction, nor a member's a visitor's: each would read rows the other may not.
 - **A new table says whether visitors read it.** Its migration ends with `SELECT open_to_visitors('<table>');`, which
@@ -211,6 +212,7 @@ Migration numbers come from the registry when each slice starts.
 | D10 | A check before publishing, in the product | Every operator's organizations hold old logs and history written when they were private; only Cobranch can search for its own stored secret values | A warning dialog alone | Agreed |
 | D11 | A request marks itself a visitor's; the stores' scopes stay | The scope a store names still says which organization, and the mark only which role pins it, so the API marks a visitor's requests and no store method changes; only the grants store's reads for the authorizer name `Checking()` | A visitor's twin of each scope, `InAsVisitor` beside `In`: a second call at every store method a visitor reaches | Decided |
 | D12 | Visitors read the names of the organization's members alone | A public organization doesn't open the installation's directory of people; someone who acted and has since left shows unnamed | Every person on the installation, as members read them | Decided |
+| D13 | Visitors read Anonymous's grants and the roles they hold | What is public is no secret: a visitor's read of an organization or a repository then says it is public as a member's does, and still runs as `cobranch_public`. The authorizer alone reads as a member's (`Checking()`), since it reads the caller's own grants and the installation setting and answers only yes or no | Every store read that touches grants run as a member's (`Checking()`): a read that returns rows would then step outside the third layer | Decided |
 
 ## Security and failure modes
 

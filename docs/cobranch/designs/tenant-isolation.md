@@ -112,9 +112,10 @@ The chart, its values and the operator’s Secret stay as they are. An operator 
   the package migrated once and fails for any table with `org_id` whose policy is missing or differs.
 - **Tables without `org_id` have no policy of their own:** `grants`, `credentials`, and the rows that hang off a parent
   (`issue_labels`, `agent_task_entries`, `job_run_steps`, the tokens and counters). They are reached through a parent
-  that has one. Those that visitors read (`job_run_steps`, `environment_objects`, `issue_labels`, `artifact_versions`)
-  have row-level security since [public access](public-access.md#three-layers): policy `members` lets `cobranch_tenant`
-  reach every row, as before, and policy `public` holds a visitor to the rows of the parents they read.
+  that has one. Those that visitors read (`job_run_steps`, `environment_objects`, `issue_labels`, `artifact_versions`,
+  and `grants` to Anonymous) have row-level security since [public access](public-access.md#three-layers): policy
+  `members` lets `cobranch_tenant` reach every row, as before, and policy `public` holds a visitor to the rows of the
+  parents they read, and on `grants` to Anonymous's.
 
 ## Decisions
 

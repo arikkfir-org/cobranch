@@ -300,15 +300,21 @@ SELECT open_to_visitors('principals', '(SELECT public FROM organizations WHERE i
         OR (kind = ''user'' AND member_of_current_org(id))
         OR (org_id = (SELECT current_org()) AND kind IN (''job'', ''target'', ''agent'')))');
 
--- Never a visitor's: who has access, credentials and sessions, secrets, agents and their work, models, spend, limits,
+-- What is public, which is no secret: the grants to Anonymous at the organization while it is public and at its public
+-- repositories, and the roles they hold, so that a visitor's read of an organization or a repository says it is public
+-- as a member's does. Never a grant to anyone else, nor any other role.
+SELECT open_to_visitors('grants', 'principal_id = ''00000000-0000-7000-8000-000000000001''
+    AND ((scope = ''organization'' AND scope_id IN (SELECT id FROM organizations WHERE public))
+        OR (scope = ''repository'' AND scope_id IN (SELECT id FROM repositories WHERE public)))');
+SELECT open_to_visitors('roles', '(org_id IS NULL OR org_id = (SELECT current_org())) AND id IN (SELECT role_id FROM grants)');
+
+-- Never a visitor's: who else has access, credentials and sessions, secrets, agents and their work, models, spend, limits,
 -- settings, mirrors, publication checks, the audit trail, private conversations, a person's own records,
 -- rendered manifests, the queues' and counters' bookkeeping, and the object store's blobs, which the servers read
 -- for everyone alike.
 SELECT close_to_visitors('memberships');
 SELECT close_to_visitors('invitations');
 SELECT close_to_visitors('join_requests');
-SELECT close_to_visitors('grants');
-SELECT close_to_visitors('roles');
 SELECT close_to_visitors('principal_emails');
 SELECT close_to_visitors('identities');
 SELECT close_to_visitors('identity_providers');
