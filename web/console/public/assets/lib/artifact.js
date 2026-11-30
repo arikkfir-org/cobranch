@@ -1,10 +1,11 @@
 // An artifact's own page (Figma "Artifact"), at /<org>/artifacts/<id>: its title, kind, widest audience and where it
 // came from; Share, Download and Edit as the viewer's permissions on it allow; the version shown, the newest unless
 // the page's query names another, drawn so that it runs nothing in the Console's origin; and beside it what it is, who
-// reaches it and its versions. A visitor reads a public one as Public, without who reaches it or the task it came from.
+// reaches it and its versions. One that everyone reads shows Public as its widest audience. A visitor reads a public
+// one as Public, without who reaches it or the task it came from.
 
 import { api } from "./api.js";
-import { artifactHref, emptyCard, formats, kinds, updatedLabel } from "./artifacts.js";
+import { artifactHref, emptyCard, formats, isPublic, kinds, updatedLabel } from "./artifacts.js";
 import { privateSubject } from "./chat.js";
 import { markCode } from "./codemarks.js";
 import { openDialog } from "./dialog.js";
@@ -29,10 +30,10 @@ export const knowTitle = (a) => titles.set(a.id, a.title);
 // starts and its body takes, so the two make one call each: { key, read, repo }.
 let reading = null;
 
-// repoOf is the repository of an artifact that the viewer reads, or null: an artifact is shared with people who may
-// not read its repository, who are led to its organization's conversation and page instead.
+// repoOf is the repository of an artifact that the viewer reads, as they read it, or null: an artifact is shared with
+// people who may not read its repository, who are led to its organization's conversation and page instead.
 const repoOf = (org, a) => (a.repository ? api("GET", "/orgs/" + org.slug + "/repos/" + encodeURIComponent(a.repository.slug))
-  .then(() => a.repository, () => null) : Promise.resolve(null));
+  .then((repository) => repository, () => null) : Promise.resolve(null));
 
 // read reads one of the organization's artifacts and the repository of it that the viewer reads, or takes the reads the
 // page's subject started.
@@ -123,8 +124,9 @@ const row = (lead, text, ...after) => h("div", { class: "card-row" }, lead, h("d
 
 // access is the Access card: the artifact's owner and those it is shared with, each with their role, which a viewer who
 // manages it takes back, or is told why not (fail); then how far its repository's and its organization's readers reach
-// it; Manage opens Share.
-function access(org, a, who, manage, share, refresh, fail) {
+// it, and everyone, saying when that counts while its repository (repo, as the viewer read it) isn't public; Manage
+// opens Share.
+function access(org, a, who, repo, manage, share, refresh, fail) {
   const person = (p, agent, role, unshare) => row(avatar(p.displayName, agent, 24), h("span", { class: "row-title" }, p.displayName),
     h("span", { class: "row-aside" }, role),
     unshare ? h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-label": "Stop sharing with " + p.displayName,
@@ -132,11 +134,14 @@ function access(org, a, who, manage, share, refresh, fail) {
   const unshare = (g) => () => api("DELETE", "/orgs/" + org.slug + "/artifacts/" + a.id + "/access/" + g.principalID).then(refresh, fail);
   const grants = who.grants.filter((g) => !a.owner || g.principalID !== a.owner.id)
     .map((g) => person(g, g.kind === "agent", roles[g.role], manage ? unshare(g) : null));
-  const audience = (label, reach, glyph) => reach && reach !== "none"
-    ? row(h("span", { class: "avatar avatar-24 avatar-machine", "aria-hidden": "true" }, icon(glyph)), h("span", { class: "row-title" }, label),
+  const audience = (label, reach, glyph, meta) => reach && reach !== "none"
+    ? row(h("span", { class: "avatar avatar-24 avatar-machine", "aria-hidden": "true" }, icon(glyph)),
+      [h("span", { class: "row-title" }, label), meta ? h("span", { class: "row-meta" }, meta) : null],
       h("span", { class: "row-aside" }, reachRoles[reach])) : null;
   const audiences = [a.repository ? audience(a.repository.slug + " · repository", who.repositoryAccess, "folder-git-2") : null,
-    audience(org.name + " · organization", who.organizationAccess, "users")].filter(Boolean);
+    audience(org.name + " · organization", who.organizationAccess, "users"),
+    a.repository ? audience("Everyone · public", who.publicAccess, "globe", isPublic(who, repo) ? null : "Counts while " + a.repository.slug + " is public") : null]
+    .filter(Boolean);
   return h("section", { class: "card" }, h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Access"),
     manage ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: share }, "Manage") : null),
   a.owner ? person(a.owner, agentOf(a, a.owner), "Owner") : null, ...grants,
@@ -156,12 +161,14 @@ function versions(org, a, list, n) {
     h("span", { class: "row-meta" }, [v.author ? v.author.displayName : "", updatedLabel(v.createdAt)].filter(Boolean).join(" · "))))));
 }
 
-// shareDialog is Share: how far the artifact's repository's and organization's readers reach it, and a member, an
-// API key or an agent to give a role on it; saving changes what changed, from the version shown.
+// shareDialog is Share: how far the artifact's repository's and organization's readers reach it, and everyone, who may
+// only view one attached to a repository; and a member, an API key or an agent to give a role on it; saving changes
+// what changed, from the version shown.
 function shareDialog(org, a, who, people, refresh) {
-  const reach = (name, value) => h("select", { name }, Object.entries(reachWords).map(([v, w]) => h("option", { value: v, selected: v === value }, w)));
+  const reach = (name, value, words = reachWords) => h("select", { name }, Object.entries(words).map(([v, w]) => h("option", { value: v, selected: v === value }, w)));
   const repo = a.repository ? reach("repositoryAccess", who.repositoryAccess) : null;
   const orgReach = reach("organizationAccess", who.organizationAccess);
+  const everyone = a.repository && who.publicAccess ? reach("publicAccess", who.publicAccess, { none: reachWords.none, view: reachWords.view }) : null;
   const principal = h("select", { name: "principalID" }, h("option", { value: "" }, "Nobody"),
     people.map((p) => h("option", { value: p.id }, p.name + (p.agent ? " (agent)" : ""))));
   const role = h("select", { name: "role" }, ["viewer", "editor", "owner"].map((r) => h("option", { value: r }, roles[r])));
@@ -169,12 +176,14 @@ function shareDialog(org, a, who, people, refresh) {
     title: "Share " + a.title,
     body: [repo ? field("Readers of " + a.repository.slug, selectBox(repo), "Everyone who reads the repository.") : null,
       field("Members of " + org.name, selectBox(orgReach), "Everyone who reads the organization."),
+      everyone ? field("Everyone", selectBox(everyone), "Anyone, signed in or not, while " + a.repository.slug + " is public.") : null,
       field("Share with", selectBox(principal), "A member or an agent, in place of any role they hold on it."), field("As", selectBox(role))],
     action: "Save",
     submit: async () => {
       const patch = {};
       if (repo && repo.value !== who.repositoryAccess) patch.repositoryAccess = repo.value;
       if (orgReach.value !== who.organizationAccess) patch.organizationAccess = orgReach.value;
+      if (everyone && everyone.value !== who.publicAccess) patch.publicAccess = everyone.value;
       if (Object.keys(patch).length) {
         await api("PATCH", "/orgs/" + org.slug + "/artifacts/" + a.id, patch, { "Content-Type": "application/merge-patch+json", "If-Match": '"' + a.version + '"' })
           .catch((err) => Promise.reject(err.status === 412 ? new Error("Someone changed it meanwhile. Close this and open Share again.") : err));
@@ -265,11 +274,11 @@ export async function showArtifact(org, main, can, id) {
     a.permissions.includes("artifacts.write") ? h("button", { class: "btn btn-primary", type: "button", onclick: () => editDialog(org, a, v, refresh) }, icon("pencil"), "Edit") : null];
   const header = h("header", { class: "page-header artifact-header" }, h("div", { class: "page-header-text" },
     h("div", { class: "app-page-heading-title artifact-heading" }, icon(kinds[a.kind].icon), h("h1", { class: "page-header-title" }, a.title),
-      h("span", { class: "tag" }, kinds[a.kind].word), visitor ? visibilityTag("public") : reachBadge(a)),
+      h("span", { class: "tag" }, kinds[a.kind].word), visitor || isPublic(a, repo) ? visibilityTag("public") : reachBadge(a)),
     h("p", { class: "page-header-description artifact-origin", title: origin(a, v.number, visitor) }, origin(a, v.number, visitor))), h("div", { class: "page-header-actions" }, actions));
   const older = v.number !== a.head ? banner("info", null, "This is version " + v.number + ". The artifact shows version " + a.head + ".",
     h("a", { class: "btn btn-ghost btn-sm", href: artifactHref(org, a), "data-nav": "" }, "Show the newest")) : null;
   const failureBanner = failure();
   main.replaceChildren(...[header, failureBanner.el, older, h("div", { class: "artifact-columns" }, h("div", { class: "artifact-main" }, body(org, a, v)),
-    h("div", { class: "artifact-side" }, about(a, visitor), visitor ? null : access(org, a, who, manage, share, () => refresh(), failureBanner.fail), versions(org, a, list, v.number)))].filter(Boolean));
+    h("div", { class: "artifact-side" }, about(a, visitor), visitor ? null : access(org, a, who, repo, manage, share, () => refresh(), failureBanner.fail), versions(org, a, list, v.number)))].filter(Boolean));
 }
