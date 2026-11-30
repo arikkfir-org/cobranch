@@ -391,7 +391,7 @@ func (q *Queries) Membership(ctx context.Context, orgID uuid.UUID, userID uuid.U
 }
 
 const organizationByID = `-- name: OrganizationByID :one
-SELECT id, slug, name, membership_role_id, accepts_join_requests, providers, created_at, issue_key, created_by, version, deleting_at, deleted_by FROM organizations WHERE id = $1 AND deleting_at IS NULL
+SELECT id, slug, name, membership_role_id, accepts_join_requests, providers, created_at, issue_key, created_by, version, deleting_at, deleted_by, public FROM organizations WHERE id = $1 AND deleting_at IS NULL
 `
 
 // OrganizationByID finds a live organization: one being deleted is gone for everyone.
@@ -411,12 +411,13 @@ func (q *Queries) OrganizationByID(ctx context.Context, id uuid.UUID) (Organizat
 		&i.Version,
 		&i.DeletingAt,
 		&i.DeletedBy,
+		&i.Public,
 	)
 	return i, err
 }
 
 const organizationBySlug = `-- name: OrganizationBySlug :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL
 `
 
 type OrganizationBySlugRow struct {
@@ -440,6 +441,7 @@ func (q *Queries) OrganizationBySlug(ctx context.Context, slug string) (Organiza
 		&i.Organization.Version,
 		&i.Organization.DeletingAt,
 		&i.Organization.DeletedBy,
+		&i.Organization.Public,
 	)
 	return i, err
 }
@@ -485,7 +487,7 @@ func (q *Queries) OrganizationGrants(ctx context.Context, orgID uuid.UUID) ([]Or
 }
 
 const organizationsOf = `-- name: OrganizationsOf :many
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by FROM organizations o JOIN memberships m ON m.org_id = o.id
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public FROM organizations o JOIN memberships m ON m.org_id = o.id
 WHERE m.user_id = $1 AND o.deleting_at IS NULL ORDER BY o.name, o.slug
 `
 
@@ -516,6 +518,7 @@ func (q *Queries) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]Orga
 			&i.Organization.Version,
 			&i.Organization.DeletingAt,
 			&i.Organization.DeletedBy,
+			&i.Organization.Public,
 		); err != nil {
 			return nil, err
 		}

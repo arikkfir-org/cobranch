@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 )
 
 // uniqueViolation is PostgreSQL's error code for a row that a unique constraint refuses.
@@ -34,6 +35,9 @@ func (e *ConflictError) Unwrap() error { return e.Err }
 // transaction that says which one it works in, so no store holds the pool or a bare *queries.Queries. In pins one
 // organization, Of the organization that owns a row, and Everywhere none, for the work that spans organizations, which
 // says why where it runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.md).
+// A request that reads as a visitor (auth.AsVisitor) works in an organization as a visitor whatever scope names it,
+// reading its public rows alone and writing nothing
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md).
 type DB struct {
 	pool *pgxpool.Pool
 }
@@ -102,10 +106,15 @@ type Scope struct {
 	org   uuid.UUID
 	table Table
 	row   uuid.UUID
+	// visitor is true for a scope whose work in an organization reads as a visitor, which its context says.
+	visitor bool
+	// checks is true for the scope of the authorizer's own reads, which a visitor's context leaves as they are.
+	checks bool
 }
 
 // In is the scope of one organization: its queries run as role cobranch_tenant with the organization pinned, so they
-// see and change its rows alone, whatever they ask for.
+// see and change its rows alone, whatever they ask for. For a request that reads as a visitor they run as role
+// cobranch_public instead, which sees the organization's public rows alone, while it is public, and changes nothing.
 func (d *DB) In(orgID uuid.UUID) Scope {
 	return d.scope(Scope{org: orgID})
 }
@@ -138,43 +147,78 @@ func (d *DB) Deferred() Scope {
 	return d.scope(Scope{deferred: true})
 }
 
+// Checking is s for the authorizer's own reads of who holds what: the caller's grants and Anonymous's, the roles they
+// hold and whether the installation allows public access. A visitor's role may read none of them, and the authorizer
+// needs them to decide what a visitor may read, so they run in s as a member's work would, whatever the request.
+// Nothing they read reaches the caller: the authorizer answers only whether a permission is held.
+func (s Scope) Checking() Scope {
+	s.checks = true
+	return s.db.scope(s)
+}
+
 func (d *DB) scope(s Scope) Scope {
 	s.db = d
 	s.Queries = queries.New(scopedConn{s})
 	return s
 }
 
+// visiting is s for work in ctx: as a visitor's when ctx reads as one and s names an organization. Work that spans
+// organizations is the servers' own (authenticating, the object store's keys), which a visitor's request needs as
+// anyone's does, so it stays as it is, and so do the authorizer's checks (Checking).
+func (s Scope) visiting(ctx context.Context) Scope {
+	if !s.everywhere && !s.checks && auth.Visiting(ctx) {
+		s.visitor = true
+	}
+	return s
+}
+
 // String names the scope, for errors.
 func (s Scope) String() string {
+	name := "organization " + s.org.String()
 	switch {
 	case s.deferred:
-		return "the organization its work names first"
+		name = "the organization its work names first"
 	case s.everywhere:
-		return "everywhere (" + s.why + ")"
+		name = "everywhere (" + s.why + ")"
 	case s.table != "":
-		return fmt.Sprintf("the organization of %s %s", s.table, s.row)
+		name = fmt.Sprintf("the organization of %s %s", s.table, s.row)
 	}
-	return "organization " + s.org.String()
+	if s.visitor {
+		name += ", as a visitor"
+	}
+	return name
 }
+
+// errVisitorDeferred refuses a visitor's work that leaves its organization to whatever it does first: a visitor reads
+// one organization, which its scope names.
+var errVisitorDeferred = errors.New("a visitor's work names its organization")
 
 // pin is the statement that binds a transaction to the scope, and its arguments.
 func (s Scope) pin() (string, []any) {
-	if s.table != "" {
-		return "SELECT pin_organization_of($1::regclass, $2)", []any{string(s.table), s.row}
+	fn := "pin_organization"
+	if s.visitor {
+		fn = "pin_visitor"
 	}
-	return "SELECT pin_organization($1)", []any{s.org}
+	if s.table != "" {
+		return "SELECT " + fn + "_of($1::regclass, $2)", []any{string(s.table), s.row}
+	}
+	return "SELECT " + fn + "($1)", []any{s.org}
 }
 
 // begin is the statement that begins a transaction bound to the scope, in one round trip. Its values are a UUID's
 // text and a Table's constant, so nothing in it comes from a request as written.
 func (s Scope) begin() string {
+	fn := "pin_organization"
+	if s.visitor {
+		fn = "pin_visitor"
+	}
 	switch {
 	case s.everywhere, s.deferred:
 		return "BEGIN"
 	case s.table != "":
-		return fmt.Sprintf("BEGIN; SELECT pin_organization_of('%s', '%s')", s.table, s.row)
+		return fmt.Sprintf("BEGIN; SELECT %s_of('%s', '%s')", fn, s.table, s.row)
 	}
-	return fmt.Sprintf("BEGIN; SELECT pin_organization('%s')", s.org)
+	return fmt.Sprintf("BEGIN; SELECT %s('%s')", fn, s.org)
 }
 
 // running is the transaction a context carries, with the scope it runs in, so a store method called within another's
@@ -190,10 +234,13 @@ type txKey struct{}
 // join admits work in s to the transaction r, or says why not. A transaction that spans organizations admits any; a
 // Deferred one is pinned by the first work that names an organization; one pinned to an organization admits work in
 // that organization or in a row's, which its policies then hold to it; one pinned by a row first learns which
-// organization that was. Anything else would silently find less than it asked for, so it is refused.
+// organization that was. Anything else would silently find less than it asked for, so it is refused. A visitor's work
+// and a member's never share a transaction, which would read as the one that began it.
 func (r running) join(ctx context.Context, s Scope) error {
 	outer := *r.scope
 	switch {
+	case s.visitor != outer.visitor && !s.everywhere:
+		return fmt.Errorf("a transaction in %s can't run work in %s", outer, s)
 	case outer.deferred && (s.deferred || s.everywhere):
 		return nil
 	case outer.deferred:
@@ -232,11 +279,15 @@ func (r running) join(ctx context.Context, s Scope) error {
 // of the same transaction, in the outer scope and acting for the outer actor, released when fn returns nil and rolled
 // back to otherwise. The outer transaction commits the whole.
 func (s Scope) Transact(ctx context.Context, what string, actor uuid.UUID, fn func(ctx context.Context, q *queries.Queries) error) error {
+	s = s.visiting(ctx)
 	if outer, nested := ctx.Value(txKey{}).(running); nested {
 		if err := outer.join(ctx, s); err != nil {
 			return fmt.Errorf("%s: %w", what, err)
 		}
 		return savepoint(ctx, what, fn)
+	}
+	if s.visitor && s.deferred {
+		return fmt.Errorf("%s: %w", what, errVisitorDeferred)
 	}
 	tx, err := s.db.pool.BeginTx(ctx, pgx.TxOptions{BeginQuery: s.begin()})
 	if err != nil {
@@ -300,28 +351,33 @@ var _ queries.DBTX = scopedConn{}
 // conn is where a query of the scope runs outside a batch: the context's transaction, or the pool for a scope that
 // spans organizations. It is nil for a scope that must pin its organization first.
 func (c scopedConn) conn(ctx context.Context) (queries.DBTX, error) {
+	s := c.scope.visiting(ctx)
 	if outer, ok := ctx.Value(txKey{}).(running); ok {
-		if err := outer.join(ctx, c.scope); err != nil {
+		if err := outer.join(ctx, s); err != nil {
 			return nil, err
 		}
 		return outer.tx, nil
 	}
-	if c.scope.everywhere || c.scope.deferred {
-		return c.scope.db.pool, nil
+	if s.visitor && s.deferred {
+		return nil, errVisitorDeferred
+	}
+	if s.everywhere || s.deferred {
+		return s.db.pool, nil
 	}
 	return nil, nil
 }
 
-// pinned sends the scope's pin and then queue's queries as one batch, which PostgreSQL runs as one transaction, and
-// returns its results past the pin's.
+// pinned sends the scope's pin, for work in ctx, and then queue's queries as one batch, which PostgreSQL runs as one
+// transaction, and returns its results past the pin's.
 func (c scopedConn) pinned(ctx context.Context, queue func(*pgx.Batch)) (pgx.BatchResults, error) {
+	s := c.scope.visiting(ctx)
 	batch := &pgx.Batch{}
-	sql, args := c.scope.pin()
+	sql, args := s.pin()
 	batch.Queue(sql, args...)
 	queue(batch)
-	results := c.scope.db.pool.SendBatch(ctx, batch)
+	results := s.db.pool.SendBatch(ctx, batch)
 	if _, err := results.Exec(); err != nil {
-		return nil, errors.Join(fmt.Errorf("pinning %s: %w", c.scope, err), results.Close())
+		return nil, errors.Join(fmt.Errorf("pinning %s: %w", s, err), results.Close())
 	}
 	return results, nil
 }
