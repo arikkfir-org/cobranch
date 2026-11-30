@@ -210,7 +210,8 @@ const opRestore = "restore"
 // do asks the Git server for op of the repository, and returns its answer when it is 200 or 204; the domain's error
 // when it is a 404 with one of answers' codes, a 403, or a 409 of a merge, a deletion or a restoring; or an error
 // naming what it
-// said. The request that asks names the call in its answer's Server-Timing, timed to the Git server's answer.
+// said. The request that asks names the call in its answer's Server-Timing, timed to the Git server's answer. The call
+// carries the viewer's token, and the preview the request reads as (PreviewHeader).
 func (c *Client) do(ctx context.Context, method string, repoID uuid.UUID, op string, query url.Values, body io.Reader) (*http.Response, error) {
 	defer telemetry.Time(ctx, TimingName)()
 	u := c.base.JoinPath(ReposPath, repoID.String(), op)
@@ -221,6 +222,9 @@ func (c *Client) do(ctx context.Context, method string, repoID uuid.UUID, op str
 	}
 	if token, ok := auth.Token(ctx); ok {
 		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if p, ok := auth.PreviewOf(ctx); ok {
+		req.Header.Set(PreviewHeader, PreviewValue(p))
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

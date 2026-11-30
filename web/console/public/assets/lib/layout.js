@@ -7,6 +7,7 @@ import { app, h } from "./dom.js";
 import { avatar, icon } from "./icons.js";
 import { closeMenu, popover } from "./menu.js";
 import { converse, leave, paneElement, paneToggle } from "./pane.js";
+import { previewBanner, previewing } from "./preview.js";
 import { bareSidebar, sidebar } from "./sidebar.js";
 import { base, config, me } from "./state.js";
 import { setTheme, theme, themes } from "./theme.js";
@@ -112,7 +113,8 @@ export function nameCrumb(label) {
 // frame draws the shell for a page and answers the element the page draws into: the sidebar of org (where the viewer
 // acts with can, and the page shown is the organization's part), or of no organization when org is null; the
 // breadcrumbs, each { label, href }, the last the page shown; the heading above the page, when its group of
-// pages has one (pageHeading); and the conversation pane's subject, as a page's module names it (lib/pane.js).
+// pages has one (pageHeading); and the conversation pane's subject, as a page's module names it (lib/pane.js). A
+// preview's page says so under its header, or over the page when it has none.
 export function frame({ org, can, part, crumbs, subject, head }) {
   if (!shell) build();
   closeMenu();
@@ -123,7 +125,10 @@ export function frame({ org, can, part, crumbs, subject, head }) {
   recrumb(crumbs);
   if (shell.signIn) shell.signIn.href = signInHref();
   const main = h("main", { class: "page" });
-  shell.content.replaceChildren(...[head, main].filter(Boolean));
+  const banner = previewing() && org ? previewBanner(org) : null;
+  const header = banner && head ? head.querySelector(".page-header") : null;
+  if (header) header.after(banner);
+  shell.content.replaceChildren(...[head, header ? null : banner, main].filter(Boolean));
   shell.content.scrollTop = 0;
   converse(subject, can("agents.assign"));
   return main;

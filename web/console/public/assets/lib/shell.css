@@ -84,11 +84,12 @@ body.app-body-shell { height: 100vh; overflow: hidden; }
 .app-user-menu-theme > span { color: var(--color-fg-subtle); font: var(--text-caption); }
 
 /* The heading a group of pages shares (a repository's, Settings'): B's Page header, a tag beside its title, and its
-   tabs under it. */
+   tabs under it, with a preview's banner between them (lib/preview.js). */
 .app-page-heading { display: grid; }
 .app-page-heading-title { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .app-page-heading-title .page-header-title { overflow-wrap: anywhere; }
 .app-page-heading .tab-bar { margin-top: var(--space-20); }
+.app-page-heading > .banner { margin-top: var(--space-24); }
 
 /* App/Conversation pane: who and what it is about, the conversation, and the composer. */
 .app-pane { display: flex; flex-direction: column; flex: none; width: var(--size-pane); min-height: 0; background: var(--color-bg-surface); border-left: 1px solid var(--color-border-default); }

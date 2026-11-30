@@ -256,15 +256,13 @@ public**
 
 ![A preview: the person’s own permission lets them in, then their read runs as a visitor’s, with one scope read as public](publication-check/preview.svg)
 
-The database’s half is built in pull request 8; the header and the Console’s tab come in pull request 9. The scope read
+The database’s half is built in pull request 8, and the header and the Console’s tab in pull request 9. The scope read
 as public is the transaction’s alone: a visitor’s request without the header, or anyone else’s, reads it private.
 
 Someone who may publish sees the organization or the repository as a visitor will once it is public, before anyone else
 can: the same pages, served by the same path a visitor's request takes, with one scope read as public for their requests
 alone. Built in two pull requests: in pull request 8 the database reads a previewed scope as public, with migration
-`00100_public_preview.sql`, and in pull request 9 the API's header and the Console's tab ask for it, once
-[ENG-341](https://linear.app/arikkfir/issue/ENG-341) has every area served to visitors and signed-in callers read as
-visitors.
+`00100_public_preview.sql`, and in pull request 9 the API's header and the Console's tab ask for it.
 
 - **Who.** Whoever may turn it public, where it can turn public: `org.manage` for an organization, and `repo.manage` for
   a repository in a public organization, on an installation that allows public access, as `orgs.Service.Preview` and
@@ -281,26 +279,35 @@ visitors.
   scope), through the same marks (`x-visitor`, `@visitor`), the same role `cobranch_public` and its policies, and the
   same rule that a commit no live ref reaches answers `404`. The scope the transaction reads as public is the only
   difference: the store pins it with `pin_preview` beside `pin_visitor`, and every visitor policy that admits what is
-  public admits what `previewed_organization()` and `previewed_repositories()` name too. The preview then shows what the
-  server will serve, not what the Console guesses, and a page that would leak once public leaks in the preview first.
+  public admits what `previewed_organization()` and `previewed_repositories()` name too. The API's reads of files and
+  history ask the Git server's internal call for the same preview, by the scope's IDs beside the person's token: the Git
+  server checks who may preview as the API does, then serves them as a visitor's, held to what live refs reach. The
+  preview then shows what the server will serve, not what the Console guesses, and a page that would leak once public
+  leaks in the preview first.
 - **The grants Make public writes.** `anonymous_grants()` lists Anonymous's grants with those turning the scope public
   would write: Visitor at the organization, or Public reader on the repository, the only roles Anonymous may hold there
   (constraint `grants_anonymous`). The authorizer's reads of what is public and the policy on `roles` read it, so a
   preview and a publication can't hold different permissions. A request that reads as a visitor holds nothing of its
   own, whoever makes it, so the person previewing holds what a visitor would, not what they hold themselves.
-- **Read-only.** A preview is a visitor's: reads alone. A write that asks for one answers `403` (`preview.read_only`),
-  and the pin's role may only `SELECT` whatever the code does.
+- **Read-only.** A preview is a visitor's: it reaches what visitors may read, and nothing else. Any other operation that
+  asks for one, a write or a read only members make, answers `403` (`preview.read_only`; in GraphQL `FORBIDDEN` with
+  that reason), whatever the person may do as themselves, and the pin's role may only `SELECT` whatever the code does.
+  What takes no credential at all, such as the version, runs as it would.
 - **Never shared.** Every answer is `Cache-Control: private, no-cache` already; a preview's also says
   `Vary: Cobranch-Preview`, so neither the browser nor a proxy answers a member's page with it.
-- **The Console.** Preview as a visitor, in the Make public dialog and on Settings · Publication, opens the scope's page
-  in a new tab: the signed-out shell a visitor sees, under a banner that says nothing there is public yet, with Exit
-  preview. Every request of that tab asks for the preview; a link out of the scope leaves it. Pages follow live as a
-  visitor's do. An organization's preview shows only the repositories that would turn public with it, none through
-  Cobranch's API. In Figma: Repository · Preview and Organization · Preview, light and dark, and Preview as a visitor in
-  every Make public dialog and on every Settings · Publication.
+- **The Console.** Preview as a visitor, in the Make public dialog and on Settings · Publication where the installation
+  allows public access, opens the scope's page in a new tab: the signed-out shell a visitor sees, under a banner that
+  says nothing there is public yet, with Exit preview. The tab keeps its scope for itself, from the `?preview` of the
+  page it opened on, reads as signed out, and asks every read for the preview; a page outside the scope, or Exit
+  preview, leaves it, and the tab reads as the person again. Pages follow live as a visitor's do. An organization's
+  preview shows only the repositories that would turn public with it, none through Cobranch's API. In Figma: Repository
+  · Preview and Organization · Preview, light and dark, and Preview as a visitor in every Make public dialog and on
+  every Settings · Publication.
 - **Not over Git, and not a check.** A clone isn't previewed: Git serves what the Files and History pages show, under
-  the same rule for commits. A preview shows what a visitor would read and changes nothing the gate asks: the switch
-  still waits for a clean and current check.
+  the same rule for commits. Nor are the addresses the browser fetches by itself, a file's raw contents in an image or a
+  download, which carry no header: they answer the person as themselves, for what the previewed page already showed. A
+  preview shows what a visitor would read and changes nothing the gate asks: the switch still waits for a clean and
+  current check.
 
 ## Permissions and API
 
@@ -318,7 +325,8 @@ organization the caller can't see answers `404`, as everywhere.
 An organization's own checks are the same routes under `/v1/orgs/{org}/publication-checks`.
 
 A preview is no route of its own: header `Cobranch-Preview: {org}` or `{org}/{repo}` on any read a visitor may make, in
-REST and GraphQL alike, asks for the scope it names to read as public (proposed, pull request 9).
+REST and GraphQL alike, asks for the scope it names to read as public. A scope of neither shape answers `400`
+(`preview.invalid`; in GraphQL `BAD_USER_INPUT`), and CORS lets the Console send the header across origins.
 
 GraphQL has the same: `repository.publicationChecks` and `organization.publicationChecks`, a page newest first, and
 `repository.publicationCheck` and `organization.publicationCheck`, each check with its `findings`, `stale` and
@@ -375,7 +383,9 @@ comment someone deleted to fix it.
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 | Someone who may not publish asks for a preview | `403`, or `404` in an organization they can't see; nothing reads as public |
 | A preview's answer is cached and shown to a member, or a member's to the preview | It can't be: every answer is `private, no-cache`, and a preview's varies by `Cobranch-Preview` |
-| A preview tries to write | `403`: the API refuses a write that asks for one, and the pin's role may only `SELECT` |
+| A preview tries to write, or to read what only members read | `403` (`preview.read_only`): the API refuses any operation visitors don't reach, and the pin's role may only `SELECT` |
+| A preview reads a commit no live ref reaches, such as an archived branch's head | `404`, as for a visitor: the Git server serves a preview's reads as a visitor's |
+| A previewing tab opens a page outside its scope | It leaves the preview: the tab forgets the scope and reads as the person again |
 | A preview's work would join a member's transaction, or a visitor's | The store refuses it: a transaction runs one scope, and a preview's is no other's |
 | A preview names a scope that can't turn public | It reads as a visitor reads: the database admits a previewed organization only while it isn't being deleted and the installation allows public access, and a previewed repository only in a public organization |
 
@@ -396,8 +406,8 @@ comment someone deleted to fix it.
 | D11 | Making something public waits for a current check; a public mirror for a clean one | Making something public publishes at once all it holds, so it needs a check of what is there now; a mirror publishes each push as it lands, as a public repository does, so what changes after its clean check is published as it would be anyway | A current check for mirrors too: every comment would pause every public mirror until a newer check | Built |
 | D12 | Staleness kept by deferred triggers, a row per scope | Reading it costs a row; a change is timed as it commits, so a transaction open across a scan's start still makes the check stale; deleted rows count too | Comparing each source's last change at read: most rows keep no time of change, a deletion leaves none, and each read would query every source | Built |
 | D13 | A check clears only if it names every source of its scope | A check that read part of what would be published can't vouch for the rest, whatever it found | Clearing any clean check: a check of the history alone, from before every source, would publish issues and logs nobody read | Built |
-| D14 | A preview runs the visitor's own path, with its scope read as public for that request | It then shows what the server will serve, through the same marks, role and policies, so a leak shows in the preview before it is public | The Console hiding what a visitor wouldn't see: it would preview the Console's guess, not the server's answer. Turning it public, unlisted, for a moment: that publishes it. A role of its own: a second set of policies to keep equal to the visitor's | Built in the database, pull request 8 |
-| D15 | The scope in a request header, `Cobranch-Preview` | REST and GraphQL both carry it, and the Console's links stay the pages' own | A path prefix: every route twice, and GraphQL has no path. A cookie: every tab of the browser would preview, and Git would receive it too | Proposed |
+| D14 | A preview runs the visitor's own path, with its scope read as public for that request | It then shows what the server will serve, through the same marks, role and policies, so a leak shows in the preview before it is public | The Console hiding what a visitor wouldn't see: it would preview the Console's guess, not the server's answer. Turning it public, unlisted, for a moment: that publishes it. A role of its own: a second set of policies to keep equal to the visitor's | Built, pull requests 8 and 9 |
+| D15 | The scope in a request header, `Cobranch-Preview` | REST and GraphQL both carry it, and the Console's links stay the pages' own | A path prefix: every route twice, and GraphQL has no path. A cookie: every tab of the browser would preview, and Git would receive it too | Built, pull request 9 |
 
 ## Slices
 

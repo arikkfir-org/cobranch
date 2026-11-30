@@ -2,10 +2,12 @@ package gitserver_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,6 +16,7 @@ import (
 
 	"cobranch.dev/internal/adapters/gitinternal"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
 )
 
 // The seeds' Acme, and Nia, who belongs to no organization.
@@ -318,5 +321,114 @@ func TestPublicRepositoryReads(t *testing.T) {
 				t.Errorf("the answer is %d %s, want %d, and a ref that isn't there for a 404", resp.StatusCode, body, tt.want)
 			}
 		})
+	}
+}
+
+// TestPreviewReads holds the internal call's reads of Acme's website, private in public Acme, to what a preview asks:
+// Olivia, who may make it public, previewing it reads what a visitor will once it is, main and the commits it reaches
+// but not the commit no ref reaches, which she reads as herself; nobody previews without a token, nor someone who may
+// not make it public or can't see it, nor under a scope that isn't the repository's; an organization's preview reads
+// none of its private repositories; and a write refuses a preview.
+func TestPreviewReads(t *testing.T) {
+	t.Parallel()
+	s := newPublicSite(t)
+	statement := fmt.Sprintf("DELETE FROM grants WHERE principal_id = '%s' AND scope_id = '%s'", auth.AnonymousID, website)
+	if _, err := s.pool.Exec(context.Background(), statement); err != nil {
+		t.Fatalf("%s: %v", statement, err)
+	}
+	internal := httptest.NewServer(s.server(t.TempDir()).InternalHandler())
+	t.Cleanup(internal.Close)
+	globex := uuid.MustParse("00000000-0000-7000-8000-00000000d102")
+	manager, reader := s.token(olivia, "org.read", "org.manage", "repo.read", "repo.manage"), s.token(olivia, "repo.read")
+	ofWebsite := gitinternal.PreviewValue(auth.Preview{OrgID: acme, RepoID: website})
+	tests := []struct {
+		name, method, secret, preview, read string
+		want                                int
+		wantCode                            string
+	}{
+		{name: "a preview reads main", secret: manager, preview: ofWebsite, read: "/tree?ref=main", want: http.StatusOK},
+		{name: "a preview reads a commit main reaches", secret: manager, preview: ofWebsite, read: "/tree?ref=" + s.first, want: http.StatusOK},
+		{name: "a preview reads no commit no ref reaches", secret: manager, preview: ofWebsite, read: "/tree?ref=" + s.gone,
+			want: http.StatusNotFound, wantCode: "ref.not_found"},
+		{name: "nor its file", secret: manager, preview: ofWebsite, read: "/blob?ref=" + s.gone + "&path=draft.md", want: http.StatusNotFound,
+			wantCode: "ref.not_found"},
+		{name: "nor a diff from it", secret: manager, preview: ofWebsite, read: "/diff?ref=main&base=" + s.gone, want: http.StatusNotFound,
+			wantCode: "ref.not_found"},
+		{name: "she reads it as herself", secret: manager, read: "/tree?ref=" + s.gone, want: http.StatusOK},
+		{name: "a preview without a token", preview: ofWebsite, read: "/tree?ref=main", want: http.StatusUnauthorized},
+		{name: "a preview by someone who may not make it public", secret: reader, preview: ofWebsite, read: "/tree?ref=main",
+			want: http.StatusForbidden},
+		{name: "a preview by someone who can't see it", secret: s.token(nia, "repo.read", "repo.manage"), preview: ofWebsite, read: "/tree?ref=main",
+			want: http.StatusNotFound, wantCode: "repo.not_found"},
+		{name: "a preview under another organization", secret: manager, preview: gitinternal.PreviewValue(auth.Preview{OrgID: globex, RepoID: website}),
+			read: "/tree?ref=main", want: http.StatusForbidden},
+		{name: "a preview that names no scope", secret: manager, preview: "acme/website", read: "/tree?ref=main", want: http.StatusBadRequest},
+		{name: "an organization's preview by someone who can't see it", secret: s.token(nia, "org.read", "org.manage"),
+			preview: gitinternal.PreviewValue(auth.Preview{OrgID: acme}), read: "/tree?ref=main", want: http.StatusNotFound, wantCode: "repo.not_found"},
+		{name: "an organization's preview reads none of its private repositories", secret: manager,
+			preview: gitinternal.PreviewValue(auth.Preview{OrgID: acme}), read: "/tree?ref=main", want: http.StatusNotFound, wantCode: "repo.not_found"},
+		{name: "a write refuses a preview", method: http.MethodPost, secret: manager, preview: ofWebsite, read: "/delete", want: http.StatusForbidden},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status, body := internalRead(t, tt.method, internal.URL+gitinternal.ReposPath+website.String()+tt.read, tt.secret, tt.preview)
+			if status != tt.want || !strings.Contains(body, `"`+tt.wantCode+`"`) && tt.wantCode != "" {
+				t.Errorf("the answer is %d %s, want %d %s", status, body, tt.want, tt.wantCode)
+			}
+		})
+	}
+	t.Run("the client asks for its request's preview", func(t *testing.T) {
+		checkPreviewClient(t, internal.URL, manager, s.gone)
+	})
+}
+
+// internalRead sends an internal call to address with method (GET when empty), with secret as the bearer token and
+// preview as gitinternal.PreviewHeader where they aren't empty, and returns its status and body.
+func internalRead(t *testing.T, method, address, secret, preview string) (int, string) {
+	t.Helper()
+	if method == "" {
+		method = http.MethodGet
+	}
+	req, err := http.NewRequestWithContext(t.Context(), method, address, strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if secret != "" {
+		req.Header.Set("Authorization", "Bearer "+secret)
+	}
+	if preview != "" {
+		req.Header.Set(gitinternal.PreviewHeader, preview)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(body)
+}
+
+// checkPreviewClient checks that gitinternal's client, at address with secret as its viewer's token, sends the
+// preview its request reads as: previewing Acme's website, it reads main but not gone, a commit no ref reaches, which
+// it reads as herself.
+func checkPreviewClient(t *testing.T, address, secret, gone string) {
+	t.Helper()
+	base, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, asHerself := gitinternal.NewClient(base), auth.WithToken(t.Context(), secret)
+	previewing := auth.Previewing(asHerself, auth.Preview{OrgID: acme, RepoID: website})
+	if _, err := client.Tree(previewing, website, "main", ""); err != nil {
+		t.Errorf("a preview's main: %v", err)
+	}
+	if _, err := client.Tree(previewing, website, gone, ""); !errors.Is(err, code.ErrRefNotFound) {
+		t.Errorf("a preview's commit no ref reaches: %v, want %v", err, code.ErrRefNotFound)
+	}
+	if _, err := client.Tree(asHerself, website, gone, ""); err != nil {
+		t.Errorf("her own read of the commit no ref reaches: %v", err)
 	}
 }

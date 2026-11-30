@@ -7,9 +7,11 @@ package gitinternal
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/repos"
 )
@@ -21,6 +23,40 @@ import (
 // <ReposPath>{id}/delete, with a ArchiveRequest, which answers 204, and <ReposPath>{id}/restore, with a RestoreRequest,
 // which answers 204.
 const ReposPath = "/internal/v1/repos/"
+
+// PreviewHeader asks an internal read for a preview as a visitor (auth.Previewing) of the scope it names by ID,
+// "{orgID}" or "{orgID}/{repoID}", for the viewer whose token the call sends: the Git server then serves what a visitor
+// would once the scope is public, held to what the repository's refs reach, once it finds the viewer may preview it.
+// A write refuses it.
+const PreviewHeader = "Cobranch-Preview"
+
+// ErrPreviewInvalid refuses a PreviewHeader that names neither an organization nor a repository of one by ID.
+var ErrPreviewInvalid = errors.New(PreviewHeader + " names an organization by its ID, or an organization and a repository: {orgID} or {orgID}/{repoID}")
+
+// PreviewValue is PreviewHeader's value for p.
+func PreviewValue(p auth.Preview) string {
+	if p.RepoID != uuid.Nil {
+		return p.OrgID.String() + "/" + p.RepoID.String()
+	}
+	return p.OrgID.String()
+}
+
+// ParsePreview reads PreviewValue's value back, or answers ErrPreviewInvalid.
+func ParsePreview(value string) (auth.Preview, error) {
+	orgPart, repoPart, inRepository := strings.Cut(value, "/")
+	orgID, err := uuid.Parse(orgPart)
+	if err != nil || orgID == uuid.Nil {
+		return auth.Preview{}, ErrPreviewInvalid
+	}
+	if !inRepository {
+		return auth.Preview{OrgID: orgID}, nil
+	}
+	repoID, err := uuid.Parse(repoPart)
+	if err != nil || repoID == uuid.Nil {
+		return auth.Preview{}, ErrPreviewInvalid
+	}
+	return auth.Preview{OrgID: orgID, RepoID: repoID}, nil
+}
 
 // The headers of a raw answer, beside its Content-Length, which name what its bytes are.
 const (

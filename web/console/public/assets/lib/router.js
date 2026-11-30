@@ -1,5 +1,6 @@
 import { consolePages, orgPages, repoPages } from "./assets.js";
 import { showConsolePage, showOrganization } from "./organization.js";
+import { inPreview, leavePreview, previewing } from "./preview.js";
 import { base, config, follows, me, orgs } from "./state.js";
 import { showSignIn } from "../pages/sign-in.js";
 import { showWelcome } from "../pages/welcome.js";
@@ -93,6 +94,7 @@ const visitable = (parts) => parts.length > 0 && parts[0] !== "new" && !consoleP
 export function render() {
   follows(null);
   const parts = route();
+  if (previewing() && !inPreview(parts)) return leavePreview();
   if (!me && !visitable(parts)) return showSignIn();
   if (parts.length === 0) {
     const remembered = (() => { try { return localStorage.getItem("cobranch.org"); } catch { return null; } })();
