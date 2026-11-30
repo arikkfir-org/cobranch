@@ -5,16 +5,34 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/publication"
 )
 
-// allowPublicAccess has the installation allow public access.
-func allowPublicAccess(f *orgFixture) { f.store.AllowPublicAccess(true) }
+// allowPublicAccess has the installation allow public access, and gives Acme's own content and the website a clean
+// and current publication check, which clears making them public.
+func allowPublicAccess(f *orgFixture) {
+	f.store.AllowPublicAccess(true)
+	for _, repoID := range []uuid.UUID{uuid.Nil, f.website.ID} {
+		f.publicationStore.Add(publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: repoID, State: publication.StateDone,
+			ScannedAt: now})
+	}
+}
 
 // publicAcme has the installation allow public access and turns Acme public.
 func publicAcme(f *orgFixture) {
-	f.store.AllowPublicAccess(true)
+	allowPublicAccess(f)
 	f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+}
+
+// checkedAgain gives Acme's own content and the website a newer publication check, still running, which clears
+// making neither public.
+func checkedAgain(f *orgFixture) {
+	for _, repoID := range []uuid.UUID{uuid.Nil, f.website.ID} {
+		f.publicationStore.Add(publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: repoID, State: publication.StatePending})
+	}
 }
 
 // etagOf is the header that names, in If-Match, the ETag of what path answers Olivia.
@@ -87,6 +105,18 @@ func TestOrganizationVisibilityAPI(t *testing.T) {
 			header: ifMatchHeader(`"2-0a"`), wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "the installation forbids public access", viewer: olivia, method: "PUT", path: fixed(path), body: public, header: ifMatchHeader("*"),
 			wantStatus: 403, wantCode: "public_access.forbidden"},
+		{name: "nothing checked what it would publish", viewer: olivia, method: "PUT", path: fixed(path), body: public,
+			before: func(f *orgFixture) { f.store.AllowPublicAccess(true) }, header: ifMatchHeader("*"), wantStatus: 409, wantCode: "visibility.check_required"},
+		{name: "its newest check is still running", viewer: olivia, method: "PUT", path: fixed(path), body: public,
+			before: func(f *orgFixture) {
+				allowPublicAccess(f)
+				checkedAgain(f)
+			}, header: ifMatchHeader("*"), wantStatus: 409, wantCode: "visibility.check_required"},
+		{name: "public when it is public already, whatever its check", viewer: olivia, method: "PUT", path: fixed(path), body: public,
+			before: func(f *orgFixture) {
+				publicAcme(f)
+				checkedAgain(f)
+			}, header: ifMatchHeader("*"), wantStatus: 200, wantTag: `"1-`, check: organizationIs(OrganizationVisibilityPublic)},
 		{name: "internal, which an organization isn't", viewer: olivia, method: "PUT", path: fixed(path), body: `{"visibility":"internal"}`,
 			before: allowPublicAccess, header: ifMatchHeader("*"), wantStatus: 400, wantCode: "visibility.invalid"},
 		{name: "a Member", viewer: maxim, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess, header: ifMatchHeader("*"),
@@ -121,6 +151,11 @@ func TestRepositoryVisibilityAPI(t *testing.T) {
 				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 			},
 			header: ifMatchHeader("*"), wantStatus: 403, wantCode: "public_access.forbidden"},
+		{name: "its newest check is still running", viewer: olivia, method: "PUT", path: fixed(path), body: public,
+			before: func(f *orgFixture) {
+				publicAcme(f)
+				checkedAgain(f)
+			}, header: ifMatchHeader("*"), wantStatus: 409, wantCode: "visibility.check_required"},
 		{name: "internal, which nobody sets", viewer: olivia, method: "PUT", path: fixed(path), body: `{"visibility":"internal"}`, before: publicAcme,
 			header: ifMatchHeader("*"), wantStatus: 400, wantCode: "visibility.invalid"},
 		{name: "an outsider", viewer: nia, method: "PUT", path: fixed(path), body: public, before: allowPublicAccess, header: ifMatchHeader("*"),

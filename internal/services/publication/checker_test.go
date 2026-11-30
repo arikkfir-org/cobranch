@@ -496,3 +496,32 @@ func TestProcessLosesItsLease(t *testing.T) {
 		t.Errorf("state = %s, want the new claim's scanning kept", got.State)
 	}
 }
+
+// TestProcessScansAnOrganization checks that a check of an organization's own content reads its rows alone, never a
+// repository's history or logs, and that its scan is timed by its claim, as the database times changes.
+func TestProcessScansAnOrganization(t *testing.T) {
+	t.Parallel()
+	token := secrets.Received{Label: secrets.Label{ID: uuid.New(), Name: "token"}, Value: []byte("correct-horse-" + "battery")}
+	orgID := uuid.New()
+	store := publicationtest.NewStore(orgstest.NewStore())
+	store.Now = time.Now().Add(-time.Minute)
+	c := store.Add(publication.Check{ID: uuid.New(), OrgID: orgID, State: publication.StatePending})
+	read := fakes{vals: values{stored: []secrets.Received{token}}, snap: snapshots{err: errors.New("read a history")},
+		rows: records{rows: []publication.Row{{Kind: publication.ObjectOrganization, ID: orgID, Fields: []publication.Field{{Name: "name", Content: []byte("Acme " + string(token.Value))}}}}},
+		logs: logs{kept: []publication.Log{{RunID: uuid.New(), Container: "build", Content: token.Value}}}}
+	checker := publication.NewChecker(store, read.readers(), publication.DefaultCheckerSettings)
+	if found, err := checker.Process(context.Background()); !found || err != nil {
+		t.Fatalf("Process = %t, %v; want it processed", found, err)
+	}
+	got, _ := store.Get(context.Background(), c.ID)
+	if got.State != publication.StateDone || !got.ScannedAt.Equal(store.Now) || got.FileCount+got.LogCount+got.SkippedLogCount != 0 {
+		t.Errorf("check = %+v, want it done, scanned at its claim, %s, with no file or log read", got, store.Now)
+	}
+	findings := make([]string, 0, len(store.Found[c.ID]))
+	for _, f := range store.Found[c.ID] {
+		findings = append(findings, rowFinding(f))
+	}
+	if want := "secret token organization #0 name x1"; strings.Join(findings, "; ") != want {
+		t.Errorf("findings = %q, want %q", findings, want)
+	}
+}

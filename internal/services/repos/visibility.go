@@ -9,10 +9,18 @@ import (
 	"cobranch.dev/internal/services/orgs"
 )
 
+// WithChecks has the service turn a repository public only once c says its newest publication check clears it;
+// without it, nothing turns public.
+func (s *Service) WithChecks(c orgs.Checks) *Service {
+	s.checks = c
+	return s
+}
+
 // SetVisibility turns the repository public or private; it takes repo.manage. Turning it public takes an installation
-// that allows public access (orgs.ErrPublicAccessForbidden) and a public organization (ErrOrganizationPrivate); turning
-// it private is always allowed, and leaves it Internal when others than its creator and the organization's Owners
-// read it. It answers the repository with the visibility it has since.
+// that allows public access (orgs.ErrPublicAccessForbidden), a newest publication check of it that clears it
+// (orgs.ErrNotCleared) and a public organization (ErrOrganizationPrivate); turning it private is always allowed, and
+// leaves it Internal when others than its creator and the organization's Owners read it. It answers the repository
+// with the visibility it has since.
 func (s *Service) SetVisibility(ctx context.Context, v Viewer, repoID uuid.UUID, visibility Visibility) (Repository, error) {
 	repo, _, err := s.require(ctx, v, repoID, PermManage)
 	if err != nil {
@@ -28,6 +36,12 @@ func (s *Service) SetVisibility(ctx context.Context, v Viewer, repoID uuid.UUID,
 		}
 		if access != orgs.PublicAccessAllowed {
 			return Repository{}, orgs.ErrPublicAccessForbidden
+		}
+		// One already public has published what it holds: its check gates the turn, not each push after it.
+		if repo.Visibility != VisibilityPublic {
+			if err := orgs.Cleared(ctx, s.checks, repo.OrgID, repo.ID); err != nil {
+				return Repository{}, fmt.Errorf("turning the repository public: %w", err)
+			}
 		}
 	}
 	if err := s.store.SetVisibility(ctx, v.ID, repo, visibility); err != nil {

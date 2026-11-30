@@ -1559,6 +1559,10 @@ type Organization struct {
 	Issue *Issue `json:"issue,omitempty"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
 	Labels []*Label `json:"labels"`
+	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
+	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
+	// One of the organization's checks of its own content, or null when it has none by this ID; takes org.manage.
+	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
 	// The repositories the viewer reads, by slug; takes org.view.
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
@@ -1747,14 +1751,15 @@ type PrincipalRef struct {
 	DisplayName string `json:"displayName"`
 }
 
-// A check of what a repository would publish: its whole history and every row a visitor would read, scanned for what looks like a secret.
+// A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret.
 type PublicationCheck struct {
 	// What it found, in the order it found them; takes repo.manage.
 	Findings       []*PublicationFinding `json:"findings"`
 	ID             string                `json:"id"`
 	OrganizationID string                `json:"organizationID"`
-	RepositoryID   string                `json:"repositoryID"`
-	State          PublicationCheckState `json:"state"`
+	// The repository it checks; null for a check of the organization's own content.
+	RepositoryID *string               `json:"repositoryID,omitempty"`
+	State        PublicationCheckState `json:"state"`
 	// Why it failed, or why its last attempt did; null otherwise.
 	Reason  *string                  `json:"reason,omitempty"`
 	Sources []PublicationCheckSource `json:"sources"`
@@ -1793,6 +1798,10 @@ type PublicationCheck struct {
 	Truncated bool `json:"truncated"`
 	// Whether it lets the publication go ahead: done, not truncated, and every finding decided.
 	Clean bool `json:"clean"`
+	// Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now.
+	Stale bool `json:"stale"`
+	// Whether it lets the repository or the organization be made public: clean, and current, having read everything a visitor would read with nothing of it changed since.
+	Cleared bool `json:"cleared"`
 	// Counts its changes from 1.
 	Version int `json:"version"`
 	// Who started it; null once they are gone, or for one a service started.
@@ -1800,13 +1809,13 @@ type PublicationCheck struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	// When its last attempt began; null before the first.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
-	// When the scan it is done with began to read: what changed in the repository after isn't in it. Null before, and for a check done before checks read more than the history.
+	// When the scan it is done with began to read: what changed after isn't in it. Null before, and for a check done before checks read more than the history.
 	ScannedAt *time.Time `json:"scannedAt,omitempty"`
 	// When it ended; null until it does.
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
-// A page of a repository's publication checks.
+// A page of a repository's publication checks, or of an organization's of its own content.
 type PublicationCheckPage struct {
 	Checks []*PublicationCheck `json:"checks"`
 	// Where the next page starts, as publicationChecks' after; null after the last page.
@@ -4968,7 +4977,7 @@ func (e PublicAccess) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What of a repository's content a check reads.
+// What of a repository's content, or an organization's own, a check reads.
 type PublicationCheckSource string
 
 const (
@@ -4986,6 +4995,8 @@ const (
 	PublicationCheckSourceReviews PublicationCheckSource = "REVIEWS"
 	// Its deliveries and environments.
 	PublicationCheckSourceDeliveries PublicationCheckSource = "DELIVERIES"
+	// What the organization says of itself: its slug and name.
+	PublicationCheckSourceOrganization PublicationCheckSource = "ORGANIZATION"
 )
 
 var AllPublicationCheckSource = []PublicationCheckSource{
@@ -4996,11 +5007,12 @@ var AllPublicationCheckSource = []PublicationCheckSource{
 	PublicationCheckSourceIssues,
 	PublicationCheckSourceReviews,
 	PublicationCheckSourceDeliveries,
+	PublicationCheckSourceOrganization,
 }
 
 func (e PublicationCheckSource) IsValid() bool {
 	switch e {
-	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries:
+	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries, PublicationCheckSourceOrganization:
 		return true
 	}
 	return false
@@ -5219,7 +5231,7 @@ func (e PublicationFindingKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What of a repository holds a finding: an object of its history, or a row.
+// What of a repository, or of an organization's own content, holds a finding: an object of a repository's history, or a row.
 type PublicationFindingObject string
 
 const (
@@ -5249,6 +5261,8 @@ const (
 	PublicationFindingObjectDelivery PublicationFindingObject = "DELIVERY"
 	// An environment.
 	PublicationFindingObjectEnvironment PublicationFindingObject = "ENVIRONMENT"
+	// What the organization says of itself.
+	PublicationFindingObjectOrganization PublicationFindingObject = "ORGANIZATION"
 )
 
 var AllPublicationFindingObject = []PublicationFindingObject{
@@ -5265,11 +5279,12 @@ var AllPublicationFindingObject = []PublicationFindingObject{
 	PublicationFindingObjectReview,
 	PublicationFindingObjectDelivery,
 	PublicationFindingObjectEnvironment,
+	PublicationFindingObjectOrganization,
 }
 
 func (e PublicationFindingObject) IsValid() bool {
 	switch e {
-	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRepository, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment:
+	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRepository, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment, PublicationFindingObjectOrganization:
 		return true
 	}
 	return false

@@ -7,27 +7,23 @@ package graphql
 
 import (
 	"context"
-	"errors"
-
-	"cobranch.dev/internal/services/publication"
-	"github.com/google/uuid"
 )
 
 // StartPublicationCheck is the resolver for the startPublicationCheck field.
-func (r *mutationResolver) StartPublicationCheck(ctx context.Context, organizationID string, repositoryID string) (*PublicationCheck, error) {
+func (r *mutationResolver) StartPublicationCheck(ctx context.Context, organizationID string, repositoryID *string) (*PublicationCheck, error) {
 	target, err := publicationOf(ctx, organizationID, repositoryID, "")
 	if err != nil {
 		return nil, err
 	}
 	check, _, err := r.Publication.Start(ctx, target.viewer, target.orgID, target.repoID)
 	if err != nil {
-		return nil, publicationFail(ctx, err, "repository", "starting the check")
+		return nil, publicationFail(ctx, err, target.scopeKind(), "starting the check")
 	}
 	return publicationCheck(check), nil
 }
 
 // DecidePublicationFinding is the resolver for the decidePublicationFinding field.
-func (r *mutationResolver) DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error) {
+func (r *mutationResolver) DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error) {
 	target, err := publicationOf(ctx, organizationID, repositoryID, checkID)
 	if err != nil {
 		return nil, err
@@ -51,6 +47,24 @@ func (r *mutationResolver) DecidePublicationFinding(ctx context.Context, organiz
 	return publicationFinding(finding), nil
 }
 
+// PublicationChecks is the resolver for the publicationChecks field.
+func (r *organizationResolver) PublicationChecks(ctx context.Context, obj *Organization, first int, after *string) (*PublicationCheckPage, error) {
+	target, err := publicationOf(ctx, obj.ID, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return r.publicationChecks(ctx, target, first, after)
+}
+
+// PublicationCheck is the resolver for the publicationCheck field.
+func (r *organizationResolver) PublicationCheck(ctx context.Context, obj *Organization, id string) (*PublicationCheck, error) {
+	target, err := publicationOf(ctx, obj.ID, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	return r.publicationCheckOf(ctx, target, id)
+}
+
 // Findings is the resolver for the findings field.
 func (r *publicationCheckResolver) Findings(ctx context.Context, obj *PublicationCheck) ([]*PublicationFinding, error) {
 	if obj.Findings != nil {
@@ -69,46 +83,20 @@ func (r *publicationCheckResolver) Findings(ctx context.Context, obj *Publicatio
 
 // PublicationChecks is the resolver for the publicationChecks field.
 func (r *repositoryResolver) PublicationChecks(ctx context.Context, obj *Repository, first int, after *string) (*PublicationCheckPage, error) {
-	target, err := publicationOf(ctx, obj.OrganizationID, obj.ID, "")
+	target, err := publicationOf(ctx, obj.OrganizationID, &obj.ID, "")
 	if err != nil {
 		return nil, err
 	}
-	if first < 1 {
-		return nil, refuse(ctx, badUserInput, "limit.invalid", "first is 1 to 100")
-	}
-	createdAt, id, err := pageCursor(ctx, after)
-	if err != nil {
-		return nil, err
-	}
-	page, err := r.Publication.List(ctx, target.viewer, target.orgID, target.repoID, publication.Cursor{CreatedAt: createdAt, ID: id}, first)
-	if err != nil {
-		return nil, publicationFail(ctx, err, "repository", "listing the checks")
-	}
-	out := &PublicationCheckPage{Checks: nonNil(mapAll(page.Checks, publicationCheck))}
-	if page.Next != (publication.Cursor{}) {
-		out.NextCursor = nextCursor(page.Next.CreatedAt, page.Next.ID)
-	}
-	return out, nil
+	return r.publicationChecks(ctx, target, first, after)
 }
 
 // PublicationCheck is the resolver for the publicationCheck field.
 func (r *repositoryResolver) PublicationCheck(ctx context.Context, obj *Repository, id string) (*PublicationCheck, error) {
-	target, err := publicationOf(ctx, obj.OrganizationID, obj.ID, "")
+	target, err := publicationOf(ctx, obj.OrganizationID, &obj.ID, "")
 	if err != nil {
 		return nil, err
 	}
-	checkID, err := uuid.Parse(id)
-	if err != nil {
-		return nil, nil //nolint:nilerr // an ID that is none names no check, which the field answers as null
-	}
-	report, err := r.Publication.Get(ctx, target.viewer, target.orgID, target.repoID, checkID)
-	switch {
-	case errors.Is(err, publication.ErrNotFound):
-		return nil, nil // a check that isn't there answers null
-	case err != nil:
-		return nil, publicationFail(ctx, err, "repository", "reading the check")
-	}
-	return publicationReport(report), nil
+	return r.publicationCheckOf(ctx, target, id)
 }
 
 // PublicationCheck returns PublicationCheckResolver implementation.

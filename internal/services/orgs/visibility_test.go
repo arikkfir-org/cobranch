@@ -87,6 +87,47 @@ func TestSetVisibility(t *testing.T) {
 	})
 }
 
+// TestSetVisibilityChecks checks that an organization turns public only while the newest publication check of its own
+// content clears it, and that one already public, or turning private, doesn't ask.
+func TestSetVisibilityChecks(t *testing.T) {
+	allow := func(f *fixture) { f.store.AllowPublicAccess(true) }
+	runCases(t, []testCase{
+		{name: "its publication check doesn't clear it", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			f.checks[f.acme.ID] = "the newest check is stale"
+			_, err := f.service.SetVisibility(ctx, f.olivia, f.acme.ID, orgs.AnyVersion, orgs.VisibilityPublic)
+			return got(err)
+		}, wantErr: orgs.ErrNotCleared},
+		{name: "a repository's check doesn't hold it back", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			f.checks[uuid.New()] = "the newest check failed"
+			return setVisibility(ctx, f, f.olivia, orgs.VisibilityPublic, 2)
+		}, wantEvents: []string{"org.visibility_changed"}},
+		{name: "public again once its check went stale changes nothing", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			if err := setVisibility(ctx, f, f.olivia, orgs.VisibilityPublic, 2); err != nil {
+				return err
+			}
+			f.checks[f.acme.ID] = "the newest check is stale"
+			return setVisibility(ctx, f, f.olivia, orgs.VisibilityPublic, 2)
+		}, wantEvents: []string{"org.visibility_changed"}},
+		{name: "private whatever its check", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			if err := setVisibility(ctx, f, f.olivia, orgs.VisibilityPublic, 2); err != nil {
+				return err
+			}
+			f.checks[f.acme.ID] = "the newest check is stale"
+			return setVisibility(ctx, f, f.olivia, orgs.VisibilityPrivate, 3)
+		}, wantEvents: []string{"org.visibility_changed", "org.visibility_changed"}},
+		{name: "nothing checks what it would publish", run: func(ctx context.Context, f *fixture) error {
+			allow(f)
+			s := orgs.NewService(f.store, auth.NewAuthorizer(f.store))
+			_, err := s.SetVisibility(ctx, f.olivia, f.acme.ID, orgs.AnyVersion, orgs.VisibilityPublic)
+			return got(err)
+		}, wantErr: orgs.ErrNotCleared},
+	})
+}
+
 func TestInstallation(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
