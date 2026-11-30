@@ -105,6 +105,15 @@ func publicationChanges() []publicationChange {
 		{name: "an object's health", statement: "UPDATE environment_objects SET health = 'degraded' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)"},
 		{name: "an object's message", statement: "UPDATE environment_objects SET message = 'Changed' WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)",
 			wantStale: true},
+		{name: "an artifact marked public's summary", statement: "UPDATE artifacts SET summary = 'Changed' WHERE repo_id = $1 AND public_access = 'view'",
+			wantStale: true},
+		{name: "a version of an artifact marked public", statement: `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body)
+			SELECT id, (SELECT max(v.number) + 1 FROM artifact_versions v WHERE v.artifact_id = artifacts.id), uuidv7(), 'text/markdown', 'Changed' FROM artifacts WHERE repo_id = $1 AND public_access = 'view'`, wantStale: true},
+		{name: "an artifact nobody marked public", statement: "UPDATE artifacts SET summary = 'Changed' WHERE repo_id = $1 AND public_access = 'none'"},
+		{name: "a version of an artifact nobody marked public", statement: `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body)
+			SELECT id, (SELECT max(v.number) + 1 FROM artifact_versions v WHERE v.artifact_id = artifacts.id), uuidv7(), 'text/markdown', 'Changed' FROM artifacts WHERE repo_id = $1 AND public_access = 'none'`},
+		{name: "an artifact marked public", statement: "UPDATE artifacts SET public_access = 'view' WHERE repo_id = $1 AND public_access = 'none'",
+			wantStale: true},
 		{name: "the organization's name, for a repository's check", statement: "UPDATE organizations SET name = 'Acme Changed' WHERE id = $2"},
 		{name: "the organization's name", org: true, statement: "UPDATE organizations SET name = 'Acme Again' WHERE id = $2", wantStale: true},
 		{name: "a repository's description, for the organization's check", org: true, statement: "UPDATE repositories SET description = 'Again' WHERE id = $1"},

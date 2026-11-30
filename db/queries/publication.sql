@@ -13,7 +13,7 @@ SELECT id FROM organizations WHERE id = @org_id FOR NO KEY UPDATE;
 -- name: UnfinishedPublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
 FROM publication_checks c
@@ -25,7 +25,8 @@ INSERT INTO publication_checks (id, org_id, repo_id, sources, created_by)
 VALUES (@id, @org_id, @repo_id, @sources, @actor_id::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
-    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
+    comment_count, review_count, delivery_count, environment_count, artifact_count, scanned_at, truncated, created_by, created_at, started_at,
+    finished_at, version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale;
 
 -- PublicationCheck reads a check with how many findings it has, how many of them nobody decided, and whether what it
@@ -33,7 +34,7 @@ RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped
 -- name: PublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
@@ -47,7 +48,7 @@ FROM publication_checks c WHERE c.id = $1;
 -- name: PublicationChecks :many
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
@@ -99,7 +100,8 @@ WHERE id = (
 )
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
-    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
+    comment_count, review_count, delivery_count, environment_count, artifact_count, scanned_at, truncated, created_by, created_at, started_at,
+    finished_at, version,
     attempts, lease_until;
 
 -- FinishPublicationCheck records how a scan ended, if the worker still holds the check under the lease it claimed: a
@@ -114,7 +116,8 @@ UPDATE publication_checks SET state = @state, reason = sqlc.narg(reason), lease_
     searched_secret_count = @searched_secret_count, unsearched_secret_count = @unsearched_secret_count,
     annotation_count = @annotation_count, run_count = @run_count, log_count = @log_count, skipped_log_count = @skipped_log_count,
     issue_count = @issue_count, label_count = @label_count, comment_count = @comment_count, review_count = @review_count,
-    delivery_count = @delivery_count, environment_count = @environment_count, scanned_at = sqlc.narg(scanned_at)::timestamptz,
+    delivery_count = @delivery_count, environment_count = @environment_count, artifact_count = @artifact_count,
+    scanned_at = sqlc.narg(scanned_at)::timestamptz,
     truncated = @truncated
 WHERE id = @id AND lease_until = @lease_until;
 
@@ -138,6 +141,11 @@ SELECT slug, name FROM organizations WHERE id = @org_id;
 -- them at a time in a stable order, from after the last row of the page before.
 -- name: PublishedRepository :one
 SELECT slug, name, description FROM repositories WHERE id = @repo_id;
+
+-- PublishedArchivedBranches lists a page of the repository's archived branches, by ID: no ref names them any more,
+-- and a visitor reads their names as a live branch's.
+-- name: PublishedArchivedBranches :many
+SELECT id, name FROM branches WHERE repo_id = @repo_id AND archived_at IS NOT NULL AND id > @after_id ORDER BY id LIMIT @row_limit;
 
 -- PublishedAnnotations lists a page of the annotations on the repository's commits, by ID.
 -- name: PublishedAnnotations :many
@@ -200,3 +208,14 @@ SELECT e.id, e.branch, e.namespace, coalesce(e.revision, '')::text AS revision,
     coalesce((SELECT string_agg(concat_ws(' ', o.kind, concat_ws('/', nullif(o.namespace, ''), o.name), nullif(o.message, '')), E'\n' ORDER BY o.position)
         FROM environment_objects o WHERE o.environment_id = e.id), '')::text AS objects
 FROM environments e WHERE e.repo_id = @repo_id AND e.deleted_at IS NULL AND e.id > @after_id ORDER BY e.id LIMIT @row_limit;
+
+-- PublishedArtifacts lists a page of the artifacts of the repository that its owners marked public, by ID.
+-- name: PublishedArtifacts :many
+SELECT a.id, a.title, a.summary FROM artifacts a
+WHERE a.repo_id = @repo_id AND a.public_access = 'view' AND a.id > @after_id ORDER BY a.id LIMIT @row_limit;
+
+-- PublishedArtifactVersions lists a page of the versions of the repository's artifacts marked public, every one of
+-- which a visitor reads, by their IDs.
+-- name: PublishedArtifactVersions :many
+SELECT v.id, v.artifact_id, v.number, v.body, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
+WHERE a.repo_id = @repo_id AND a.public_access = 'view' AND v.id > @after_id ORDER BY v.id LIMIT @row_limit;

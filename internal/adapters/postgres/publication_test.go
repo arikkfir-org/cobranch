@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -364,6 +365,11 @@ func TestPublicationFindingsNameTheirObject(t *testing.T) {
 		{name: "an issue by its ID", object: "issue", objectID: uuid.New(), valid: true},
 		{name: "a file by an ID", object: "file", sha: "b1", objectID: uuid.New()},
 		{name: "an issue by a SHA", object: "issue", sha: "b1"},
+		{name: "a ref by the SHA it points at", object: "ref", sha: "c3", valid: true},
+		{name: "a ref by an ID", object: "ref", objectID: uuid.New()},
+		{name: "an archived branch by its ID", object: "branch", objectID: uuid.New(), valid: true},
+		{name: "an artifact by its ID", object: "artifact", objectID: uuid.New(), valid: true},
+		{name: "an artifact by a SHA", object: "artifact", sha: "b1"},
 		{name: "a log by neither", object: "log"},
 		{name: "a kind of object there is none of", object: "wiki", objectID: uuid.New()},
 	} {
@@ -374,5 +380,39 @@ func TestPublicationFindingsNameTheirObject(t *testing.T) {
 				t.Errorf("inserting it = %v, want it valid: %t", err, tc.valid)
 			}
 		})
+	}
+}
+
+// TestPublicationArtifactsMigrationDown checks that rolling migration 00099 back forgets the findings in the objects
+// it added, refs, archived branches and artifacts, and keeps the rest, and that migrating up again works.
+func TestPublicationArtifactsMigrationDown(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	f.finish(t, f.claim(t, c.ID),
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectFile, ObjectSHA: "b1", CommitSHA: "c1", Path: "config.yaml", Line: 3, OccurrenceCount: 1},
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectRef, ObjectSHA: "c3", Line: 1, OccurrenceCount: 2},
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectBranch, ObjectID: uuid.New(), Field: "name", Line: 1, OccurrenceCount: 1},
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectArtifact, ObjectID: uuid.New(), ObjectNumber: 2, Field: "body", Line: 4, OccurrenceCount: 1})
+	schema := newSchema(t, f.pool, migrations.FS, migrations.Go...)
+	if _, err := schema.provider.DownTo(ctx, 98); err != nil {
+		t.Fatalf("rolling 00099 back = %v", err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM publication_findings WHERE check_id = $1 AND object_kind = 'file'", c.ID); n != 1 {
+		t.Errorf("%d findings in files kept, want 1", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM publication_findings WHERE check_id = $1 AND object_kind <> 'file'", c.ID); n != 0 {
+		t.Errorf("%d findings in refs, archived branches and artifacts kept, want none", n)
+	}
+	if err := schema.Migrate(ctx); err != nil {
+		t.Fatalf("migrating up again = %v", err)
+	}
+	if got, err := f.checks.Findings(ctx, c.ID); err != nil || len(got) != 1 || got[0].Object != publication.ObjectFile {
+		t.Errorf("after migrating up again, Findings() = %+v, %v; want the file's", got, err)
 	}
 }

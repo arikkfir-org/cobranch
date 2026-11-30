@@ -205,6 +205,9 @@ func (c *Checker) scanHistory(ctx context.Context, claimed Claimed, p *pass) err
 	p.result.Refs = map[string]string{}
 	for _, ref := range snapshot.Refs {
 		p.result.Refs[ref.Name] = ref.SHA
+		if err := p.object(Object{Kind: ObjectRef, SHA: ref.SHA, Content: []byte(ref.Name)}); err != nil {
+			return err
+		}
 	}
 	if err := c.readers.History.Walk(ctx, claimed.RepoID, snapshot, MaxFileSize, p.object); err != nil {
 		return fmt.Errorf("reading the repository's history: %w", err)
@@ -250,6 +253,8 @@ func (p *pass) object(o Object) error {
 		p.result.CommitCount++
 	case o.Kind == ObjectTag:
 		p.result.TagCount++
+	case o.Kind == ObjectRef:
+		// The refs are the report's own list, and counted by it.
 	case o.Content == nil || Binary(o.Content):
 		p.result.SkippedFileCount++
 		return nil
@@ -264,7 +269,7 @@ func (p *pass) object(o Object) error {
 
 // row scans each of a row's fields.
 func (p *pass) row(r Row) error {
-	p.result.count(r.Kind)
+	p.result.count(r)
 	for _, field := range r.Fields {
 		for _, m := range p.scanner.Scan(field.Content) {
 			p.found.addRow(r, field.Name, m)
@@ -273,12 +278,12 @@ func (p *pass) row(r Row) error {
 	return nil
 }
 
-// count counts a row of kind among those it read.
-func (c *RowCounts) count(kind ObjectKind) {
+// count counts r among the rows it read: an artifact once, by its own row and not by its versions'.
+func (c *RowCounts) count(r Row) {
 	counts := map[ObjectKind]*int{ObjectAnnotation: &c.AnnotationCount, ObjectRun: &c.RunCount, ObjectLog: &c.LogCount, ObjectIssue: &c.IssueCount,
 		ObjectLabel: &c.LabelCount, ObjectComment: &c.CommentCount, ObjectReview: &c.ReviewCount, ObjectDelivery: &c.DeliveryCount,
-		ObjectEnvironment: &c.EnvironmentCount}
-	if n, counted := counts[kind]; counted {
+		ObjectEnvironment: &c.EnvironmentCount, ObjectArtifact: &c.ArtifactCount}
+	if n, counted := counts[r.Kind]; counted && (r.Kind != ObjectArtifact || r.Number == 0) {
 		(*n)++
 	}
 }
@@ -310,7 +315,7 @@ func newFindings(checkID uuid.UUID) *findings {
 // add records that o holds m: a finding of its own, or one more occurrence of the one at its place.
 func (f *findings) add(o Object, m Match) {
 	at := place{kind: m.Kind, rule: m.Rule, secretID: m.SecretID, object: o.Kind, where: o.Path}
-	if o.Kind == ObjectCommit {
+	if o.Kind == ObjectCommit || o.Kind == ObjectRef {
 		at.where = o.SHA
 	}
 	f.record(at, Finding{Kind: m.Kind, Rule: m.Rule, SecretID: m.SecretID, SecretName: m.SecretName, Object: o.Kind, ObjectSHA: o.SHA,

@@ -22,7 +22,8 @@ WHERE id = (
 )
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
-    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
+    comment_count, review_count, delivery_count, environment_count, artifact_count, scanned_at, truncated, created_by, created_at, started_at,
+    finished_at, version,
     attempts, lease_until
 `
 
@@ -50,6 +51,7 @@ type ClaimPublicationCheckRow struct {
 	ReviewCount           int32
 	DeliveryCount         int32
 	EnvironmentCount      int32
+	ArtifactCount         int32
 	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
@@ -91,6 +93,7 @@ func (q *Queries) ClaimPublicationCheck(ctx context.Context, leaseSeconds float6
 		&i.ReviewCount,
 		&i.DeliveryCount,
 		&i.EnvironmentCount,
+		&i.ArtifactCount,
 		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
@@ -127,9 +130,10 @@ UPDATE publication_checks SET state = $1, reason = $2, lease_until = NULL,
     searched_secret_count = $9, unsearched_secret_count = $10,
     annotation_count = $11, run_count = $12, log_count = $13, skipped_log_count = $14,
     issue_count = $15, label_count = $16, comment_count = $17, review_count = $18,
-    delivery_count = $19, environment_count = $20, scanned_at = $21::timestamptz,
-    truncated = $22
-WHERE id = $23 AND lease_until = $24
+    delivery_count = $19, environment_count = $20, artifact_count = $21,
+    scanned_at = $22::timestamptz,
+    truncated = $23
+WHERE id = $24 AND lease_until = $25
 `
 
 type FinishPublicationCheckParams struct {
@@ -153,6 +157,7 @@ type FinishPublicationCheckParams struct {
 	ReviewCount           int32
 	DeliveryCount         int32
 	EnvironmentCount      int32
+	ArtifactCount         int32
 	ScannedAt             *time.Time
 	Truncated             bool
 	ID                    uuid.UUID
@@ -183,6 +188,7 @@ func (q *Queries) FinishPublicationCheck(ctx context.Context, arg FinishPublicat
 		arg.ReviewCount,
 		arg.DeliveryCount,
 		arg.EnvironmentCount,
+		arg.ArtifactCount,
 		arg.ScannedAt,
 		arg.Truncated,
 		arg.ID,
@@ -199,7 +205,8 @@ INSERT INTO publication_checks (id, org_id, repo_id, sources, created_by)
 VALUES ($1, $2, $3, $4, $5::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
-    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
+    comment_count, review_count, delivery_count, environment_count, artifact_count, scanned_at, truncated, created_by, created_at, started_at,
+    finished_at, version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
 `
 
@@ -235,6 +242,7 @@ type InsertPublicationCheckRow struct {
 	ReviewCount           int32
 	DeliveryCount         int32
 	EnvironmentCount      int32
+	ArtifactCount         int32
 	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
@@ -281,6 +289,7 @@ func (q *Queries) InsertPublicationCheck(ctx context.Context, arg InsertPublicat
 		&i.ReviewCount,
 		&i.DeliveryCount,
 		&i.EnvironmentCount,
+		&i.ArtifactCount,
 		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
@@ -377,7 +386,7 @@ func (q *Queries) LockCheckedRepository(ctx context.Context, repoID uuid.UUID, o
 const publicationCheck = `-- name: PublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
@@ -410,6 +419,7 @@ type PublicationCheckRow struct {
 	ReviewCount           int32
 	DeliveryCount         int32
 	EnvironmentCount      int32
+	ArtifactCount         int32
 	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
@@ -451,6 +461,7 @@ func (q *Queries) PublicationCheck(ctx context.Context, id uuid.UUID) (Publicati
 		&i.ReviewCount,
 		&i.DeliveryCount,
 		&i.EnvironmentCount,
+		&i.ArtifactCount,
 		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
@@ -468,7 +479,7 @@ func (q *Queries) PublicationCheck(ctx context.Context, id uuid.UUID) (Publicati
 const publicationChecks = `-- name: PublicationChecks :many
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
@@ -512,6 +523,7 @@ type PublicationChecksRow struct {
 	ReviewCount           int32
 	DeliveryCount         int32
 	EnvironmentCount      int32
+	ArtifactCount         int32
 	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
@@ -566,6 +578,7 @@ func (q *Queries) PublicationChecks(ctx context.Context, arg PublicationChecksPa
 			&i.ReviewCount,
 			&i.DeliveryCount,
 			&i.EnvironmentCount,
+			&i.ArtifactCount,
 			&i.ScannedAt,
 			&i.Truncated,
 			&i.CreatedBy,
@@ -770,6 +783,110 @@ func (q *Queries) PublishedAnnotations(ctx context.Context, repoID uuid.UUID, af
 			&i.Summary,
 			&i.Link,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedArchivedBranches = `-- name: PublishedArchivedBranches :many
+SELECT id, name FROM branches WHERE repo_id = $1 AND archived_at IS NOT NULL AND id > $2 ORDER BY id LIMIT $3
+`
+
+type PublishedArchivedBranchesRow struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// PublishedArchivedBranches lists a page of the repository's archived branches, by ID: no ref names them any more,
+// and a visitor reads their names as a live branch's.
+func (q *Queries) PublishedArchivedBranches(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedArchivedBranchesRow, error) {
+	rows, err := q.db.Query(ctx, publishedArchivedBranches, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedArchivedBranchesRow
+	for rows.Next() {
+		var i PublishedArchivedBranchesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedArtifactVersions = `-- name: PublishedArtifactVersions :many
+SELECT v.id, v.artifact_id, v.number, v.body, v.note FROM artifact_versions v JOIN artifacts a ON a.id = v.artifact_id
+WHERE a.repo_id = $1 AND a.public_access = 'view' AND v.id > $2 ORDER BY v.id LIMIT $3
+`
+
+type PublishedArtifactVersionsRow struct {
+	ID         uuid.UUID
+	ArtifactID uuid.UUID
+	Number     int32
+	Body       string
+	Note       string
+}
+
+// PublishedArtifactVersions lists a page of the versions of the repository's artifacts marked public, every one of
+// which a visitor reads, by their IDs.
+func (q *Queries) PublishedArtifactVersions(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedArtifactVersionsRow, error) {
+	rows, err := q.db.Query(ctx, publishedArtifactVersions, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedArtifactVersionsRow
+	for rows.Next() {
+		var i PublishedArtifactVersionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ArtifactID,
+			&i.Number,
+			&i.Body,
+			&i.Note,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedArtifacts = `-- name: PublishedArtifacts :many
+SELECT a.id, a.title, a.summary FROM artifacts a
+WHERE a.repo_id = $1 AND a.public_access = 'view' AND a.id > $2 ORDER BY a.id LIMIT $3
+`
+
+type PublishedArtifactsRow struct {
+	ID      uuid.UUID
+	Title   string
+	Summary string
+}
+
+// PublishedArtifacts lists a page of the artifacts of the repository that its owners marked public, by ID.
+func (q *Queries) PublishedArtifacts(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedArtifactsRow, error) {
+	rows, err := q.db.Query(ctx, publishedArtifacts, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedArtifactsRow
+	for rows.Next() {
+		var i PublishedArtifactsRow
+		if err := rows.Scan(&i.ID, &i.Title, &i.Summary); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1161,7 +1278,7 @@ func (q *Queries) PublishedRuns(ctx context.Context, repoID uuid.UUID, afterNumb
 const unfinishedPublicationCheck = `-- name: UnfinishedPublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
 FROM publication_checks c
@@ -1192,6 +1309,7 @@ type UnfinishedPublicationCheckRow struct {
 	ReviewCount           int32
 	DeliveryCount         int32
 	EnvironmentCount      int32
+	ArtifactCount         int32
 	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
@@ -1233,6 +1351,7 @@ func (q *Queries) UnfinishedPublicationCheck(ctx context.Context, orgID uuid.UUI
 		&i.ReviewCount,
 		&i.DeliveryCount,
 		&i.EnvironmentCount,
+		&i.ArtifactCount,
 		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,

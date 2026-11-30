@@ -49,7 +49,8 @@ func checkOf(r queries.PublicationCheckRow) (publication.Check, error) {
 		FinishedAt: derefTime(r.FinishedAt), ScannedAt: derefTime(r.ScannedAt), Stale: r.Stale, Version: r.Version,
 		RowCounts: publication.RowCounts{AnnotationCount: int(r.AnnotationCount), RunCount: int(r.RunCount), LogCount: int(r.LogCount),
 			SkippedLogCount: int(r.SkippedLogCount), IssueCount: int(r.IssueCount), LabelCount: int(r.LabelCount), CommentCount: int(r.CommentCount),
-			ReviewCount: int(r.ReviewCount), DeliveryCount: int(r.DeliveryCount), EnvironmentCount: int(r.EnvironmentCount)}}
+			ReviewCount: int(r.ReviewCount), DeliveryCount: int(r.DeliveryCount), EnvironmentCount: int(r.EnvironmentCount),
+			ArtifactCount: int(r.ArtifactCount)}}
 	for to, from := range map[*uuid.UUID]*uuid.UUID{&c.RepoID: r.RepoID, &c.CreatedBy: r.CreatedBy} {
 		if from != nil {
 			*to = *from
@@ -238,7 +239,7 @@ func (s *PublicationStore) Claim(ctx context.Context, lease time.Duration) (publ
 			SearchedSecretCount: r.SearchedSecretCount, UnsearchedSecretCount: r.UnsearchedSecretCount, AnnotationCount: r.AnnotationCount,
 			RunCount: r.RunCount, LogCount: r.LogCount, SkippedLogCount: r.SkippedLogCount, IssueCount: r.IssueCount, LabelCount: r.LabelCount,
 			CommentCount: r.CommentCount, ReviewCount: r.ReviewCount, DeliveryCount: r.DeliveryCount, EnvironmentCount: r.EnvironmentCount,
-			ScannedAt: r.ScannedAt, Truncated: r.Truncated, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt,
+			ArtifactCount: r.ArtifactCount, ScannedAt: r.ScannedAt, Truncated: r.Truncated, CreatedBy: r.CreatedBy, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt,
 			FinishedAt: r.FinishedAt, Version: r.Version})
 		if err != nil {
 			return err
@@ -287,7 +288,7 @@ func setRowCounts(params *queries.FinishPublicationCheckParams, c publication.Ro
 	for to, from := range map[*int32]int{&params.AnnotationCount: c.AnnotationCount, &params.RunCount: c.RunCount, &params.LogCount: c.LogCount,
 		&params.SkippedLogCount: c.SkippedLogCount, &params.IssueCount: c.IssueCount, &params.LabelCount: c.LabelCount,
 		&params.CommentCount: c.CommentCount, &params.ReviewCount: c.ReviewCount, &params.DeliveryCount: c.DeliveryCount,
-		&params.EnvironmentCount: c.EnvironmentCount} {
+		&params.EnvironmentCount: c.EnvironmentCount, &params.ArtifactCount: c.ArtifactCount} {
 		*to = int32(from) //nolint:gosec // a repository's rows of one kind, far fewer than 2^31
 	}
 }
