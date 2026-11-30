@@ -6653,6 +6653,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/deliveries:
     get:
       operationId: listArchivedBranchDeliveries
+      x-visitor: true
       summary: >-
         A page of the archived branch's deliveries, newest first, of the kinds the query names: those to every
         environment it had, whatever became of them, queued before another branch took its name, so the teardowns its

@@ -19,6 +19,8 @@ func TestVisitorsReadJobsAndDelivery(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
 	s.check(t, append(jobsAndDeliveryReads(t, s.Stack), jobsAndDeliveryChanges(t, s.Stack)...))
+	s.check(t, []leak{read(websitePath + "/archived-branches/" + s.archived.Old.String() + "/deliveries"),
+		read(websitePath + "/archived-branches/" + s.archived.Gone.String() + "/deliveries")})
 	t.Run("a visitor reads no cluster a target names", s.checkClusters)
 	t.Run("a visitor reads no subject of a commit no live ref reaches", s.checkSubjects)
 	t.Run("a visitor finds no run by a commit no live ref reaches", s.checkRunsByCommit)
@@ -45,15 +47,19 @@ func (s *leakStack) checkClusters(t *testing.T) {
 }
 
 // checkSubjects checks that a visitor, and someone signed in who belongs to neither organization, read no subject of
-// the delivery of a commit no live ref reaches, gone's, but that of feature's, and a member reads both.
+// the delivery of a commit no live ref reaches, gone's, by its number or in gone's archived deliveries, but that of
+// feature's, and a member reads both.
 func (s *leakStack) checkSubjects(t *testing.T) {
 	gone, feature := s.Delivery(t, stacktest.Website, "gone", "e"), s.Delivery(t, stacktest.Website, "feature", "b")
 	for caller, want := range map[string]string{"anyone": "", "nia": "", "max": "Change e"} {
 		var d, f Delivery
 		decodeInto(t, s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d", websitePath, gone)), &d)
 		decodeInto(t, s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d", websitePath, feature)), &f)
-		if d.Subject != want || f.Subject != "Change b" {
-			t.Errorf("%s: gone's delivery's subject %q, feature's %q; want %q, then Change b", caller, d.Subject, f.Subject, want)
+		var archived struct{ Deliveries []Delivery }
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/archived-branches/"+s.archived.Gone.String()+"/deliveries?kind=deliver"), &archived)
+		if d.Subject != want || f.Subject != "Change b" || len(archived.Deliveries) == 0 || archived.Deliveries[0].Subject != want {
+			t.Errorf("%s: gone's delivery's subject %q, feature's %q, gone's archived deliveries %+v; want %q, then Change b",
+				caller, d.Subject, f.Subject, archived.Deliveries, want)
 		}
 	}
 }

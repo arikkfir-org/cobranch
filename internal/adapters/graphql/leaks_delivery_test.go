@@ -16,14 +16,14 @@ func TestVisitorsReadJobsAndDelivery(t *testing.T) {
 	s := newLeakStack(t)
 	for _, caller := range []string{"anyone", "nia"} {
 		t.Run(caller, func(t *testing.T) {
-			s.checkReads(t, caller, jobsAndDeliveryReads(t, s.Stack))
+			s.checkReads(t, caller, jobsAndDeliveryReads(t, s.Stack, s.archived))
 			s.checkChanges(t, caller, jobsAndDeliveryChanges(t, s.Stack))
 		})
 	}
 	gone, feature := s.Delivery(t, stacktest.Website, "gone", "e"), s.Delivery(t, stacktest.Website, "feature", "b")
 	document := website(fmt.Sprintf(`deliveryTargets { name clusterSecretID } environments { branch clusterSecretID }
-		feature: delivery(number: %d) { subject } gone: delivery(number: %d) { subject } runs(sha: "%s") { total runs { number } }`,
-		feature, gone, stacktest.SHA("e")))
+		feature: delivery(number: %d) { subject } gone: delivery(number: %d) { subject } runs(sha: "%s") { total runs { number } }
+		archivedBranchDeliveries(id: "%s", kinds: [DELIVER]) { deliveries { subject } }`, feature, gone, stacktest.SHA("e"), s.archived.Gone))
 	for _, tt := range []struct {
 		name, caller string
 		member       bool
@@ -41,8 +41,9 @@ func TestVisitorsReadJobsAndDelivery(t *testing.T) {
 			}
 			if len(got.Errors) > 0 || lookup(repo, "deliveryTargets", "1", "clusterSecretID") != wantCluster ||
 				lookup(repo, "feature", "subject") != "Change b" || lookup(repo, "gone", "subject") != wantSubject ||
-				lookup(repo, "runs", "total") != wantTotal {
-				t.Errorf("%+v; want previews' cluster %v, gone's subject %q and %v runs at its commit", got, wantCluster, wantSubject, wantTotal)
+				lookup(repo, "runs", "total") != wantTotal || lookup(repo, "archivedBranchDeliveries", "deliveries", "0", "subject") != wantSubject {
+				t.Errorf("%+v; want previews' cluster %v, gone's subject %q, by number and archived, and %v runs at its commit", got, wantCluster,
+					wantSubject, wantTotal)
 			}
 			envs, _ := lookup(repo, "environments").([]any)
 			for _, e := range envs {
@@ -55,8 +56,9 @@ func TestVisitorsReadJobsAndDelivery(t *testing.T) {
 }
 
 // jobsAndDeliveryReads are the reads of jobs and delivery: every field of website's runs and environments marked for
-// visitors, which a visitor reads, and handbook's, which they don't, nor by their IDs under website.
-func jobsAndDeliveryReads(t *testing.T, s *stacktest.Stack) []read {
+// visitors, which a visitor reads, and handbook's, which they don't, nor by their IDs under website. archived are
+// website's archived branches, whose deliveries a visitor reads too.
+func jobsAndDeliveryReads(t *testing.T, s *stacktest.Stack, archived stacktest.Archived) []read {
 	t.Helper()
 	repo := []string{"organization", "repository"}
 	under := func(path ...string) []string { return append(append([]string{}, repo...), path...) }
@@ -73,6 +75,8 @@ func jobsAndDeliveryReads(t *testing.T, s *stacktest.Stack) []read {
 		{document: website(fmt.Sprintf(`delivery(number: %d) { subject }`, delivery)), path: under("delivery", "subject")},
 		{document: website(`deliveryTargets { name }`), path: under("deliveryTargets", "0")},
 		{document: website(`branch(name: "feature") { environments { id } }`), path: under("branch", "environments", "0")},
+		{document: website(`archivedBranchDeliveries(id: "` + archived.Old.String() + `") { deliveries { number } }`),
+			path: under("archivedBranchDeliveries", "deliveries", "0")},
 		{document: acme(`repository(slug: "handbook") { runs { total } environments { id } }`), path: repo, hidden: true},
 		{document: website(`environment(id: "` + s.Environment(t, stacktest.Handbook, "main").String() + `") { id }`), path: under("environment"),
 			hidden: true},

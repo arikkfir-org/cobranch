@@ -11262,7 +11262,7 @@ extend type Repository {
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
   delivery(number: Int!): Delivery @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
-  archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage
+  archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
   deliveryTargets: [DeliveryTarget!]! @visitor
 }
