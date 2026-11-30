@@ -6,6 +6,7 @@ import { fromNow, plural, shortSHA, whenExactly } from "../../lib/format.js";
 import { authorAvatar, icon } from "../../lib/icons.js";
 import { readTagged } from "../../lib/live.js";
 import { popover } from "../../lib/menu.js";
+import { visiting } from "../../lib/organization.js";
 import { commitReviews } from "../../lib/reviews.js";
 import { render } from "../../lib/router.js";
 import { me } from "../../lib/state.js";
@@ -13,13 +14,14 @@ import { me } from "../../lib/state.js";
 export const under = "";
 export const accepts = (rest) => rest.length === 1;
 export const crumbs = ({ rest }) => [{ label: shortSHA(rest[0]) }];
-export default ({ path, at, rest, can, fail, follow }) => repositoryCommit(path, at, rest[0], can, fail, follow);
+export default ({ org, path, at, rest, can, fail, follow }) => repositoryCommit(org, path, at, rest[0], can, fail, follow);
 
 // repositoryCommit is a commit's page, as the Commit screens draw it: its subject beside Browse files and its SHA,
 // its message's body, who wrote, committed and pushed it, the branch that brought it, and its parents, the annotations
 // principals set on it and its jobs, then its changes, and the reviews of it, which a reviewer submits on its branch.
-// It follows its annotations and its reviews with follow(path, tag).
-async function repositoryCommit(path, at, sha, can, fail, follow) {
+// It follows its annotations and its reviews with follow(path, tag). A visitor reads only the commits a live branch or
+// tag reaches, so one the API answers 404 for is not public to them, as far as they can tell.
+async function repositoryCommit(org, path, at, sha, can, fail, follow) {
   const commit = path + "/commits/" + encodeURIComponent(sha);
   let c;
   try {
@@ -29,9 +31,8 @@ async function repositoryCommit(path, at, sha, can, fail, follow) {
     follow(commit + "/reviews", reviews.tag);
   } catch (err) {
     if (err.status !== 404 && err.status !== 400) throw err;
-    return [h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon("git-commit-horizontal")),
-      h("h2", { class: "empty-title" }, "No commit " + shortSHA(sha)),
-      h("p", { class: "empty-description" }, "This repository holds no commit " + shortSHA(sha) + ". It may live on a branch that was deleted, or in another repository.")))];
+    if (visiting(org)) return [noCommit("lock", "No public commit " + shortSHA(sha), "Visitors read the commits a live branch or tag reaches. None of this repository’s reaches " + shortSHA(sha) + ", or it holds no such commit.")];
+    return [noCommit("git-commit-horizontal", "No commit " + shortSHA(sha), "This repository holds no commit " + shortSHA(sha) + ". It may live on a branch that was deleted, or in another repository.")];
   }
   const [first, ...rest] = c.message.split("\n");
   const body = rest.filter((line) => !coAuthor.test(line)).join("\n").trim();
@@ -44,6 +45,10 @@ async function repositoryCommit(path, at, sha, can, fail, follow) {
   if (reviews && branch) reviews.querySelector(".card-header").append(h("a", { class: "card-meta", href: at.changes(branch), "data-nav": "" }, "Review on " + branch));
   return [header, ...await diffView(path + "/commits/" + c.sha + "/diff", at), reviews].filter(Boolean);
 }
+
+// noCommit is the Empty state a commit's page shows in place of a commit it can't read.
+const noCommit = (glyph, title, text) => h("section", { class: "card empty-centred" }, h("div", { class: "empty" }, h("span", { class: "empty-icon" }, icon(glyph)),
+  h("h2", { class: "empty-title" }, title), h("p", { class: "empty-description" }, text)));
 
 // coAuthor is a Co-authored-by trailer: the meta line names its people, so the body leaves it out.
 const coAuthor = /^co-authored-by:\s*(.*?)\s*(<[^>]*>)?\s*$/i;
