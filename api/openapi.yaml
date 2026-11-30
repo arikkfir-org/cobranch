@@ -10667,7 +10667,8 @@ components:
       type: object
       description: >-
         A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its
-        name is free for a new branch, which is another branch.
+        name is free for a new branch, which is another branch. A visitor reads it without its commit while no live
+        branch or tag reaches its head.
       required: [id, name, head, createdAt, archivedAt, cause, merged]
       properties:
         id:

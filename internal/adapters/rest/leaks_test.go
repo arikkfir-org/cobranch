@@ -28,15 +28,15 @@ type leakStack struct {
 	// tokens are the bearer tokens of the callers, by name: Nia, who belongs to no organization, and Max, a Member of
 	// Acme and Globex's Owner. A caller not named here has no credential.
 	tokens map[string]string
-	// archived is the ID of website's archived branch, old, which a live branch reaches.
-	archived string
+	// archived are website's archived branches.
+	archived stacktest.Archived
 }
 
 // newLeakStack returns the API over a new stack with code pushed to it (stacktest.Stack.PushCode).
 func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
-	s.archived = s.PushCode(t).String()
+	s.archived = s.PushCode(t)
 	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))
@@ -91,8 +91,20 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
 	s.check(t, append(organizationAndCodeReads(), closedToVisitors()...))
-	s.check(t, []leak{read(websitePath + "/archived-branches"), read(websitePath + "/archived-branches/" + s.archived),
-		read(websitePath + "/archived-branches/" + s.archived + "/diff"), read(websitePath + "/archived-branches/" + s.archived + "/diff-counts")})
+	old, gone := websitePath+"/archived-branches/"+s.archived.Old.String(), websitePath+"/archived-branches/"+s.archived.Gone.String()
+	s.check(t, []leak{read(websitePath + "/archived-branches"), read(old), read(old + "/diff"), read(old + "/diff-counts"), read(gone),
+		hidden(gone + "/diff"), hidden(gone + "/diff-counts")})
+	t.Run("a visitor reads no commit of an archived head that no live ref reaches", func(t *testing.T) {
+		for caller, wantCommit := range map[string]bool{"anyone": false, "nia": false, "max": true} {
+			var b ArchivedBranch
+			decodeInto(t, s.call(caller, http.MethodGet, gone), &b)
+			var page struct{ Branches []ArchivedBranch }
+			decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/archived-branches?name=gone"), &page)
+			if (b.Commit != nil) != wantCommit || len(page.Branches) != 1 || (page.Branches[0].Commit != nil) != wantCommit {
+				t.Errorf("%s: %+v, listed as %+v; want its commit: %t", caller, b, page.Branches, wantCommit)
+			}
+		}
+	})
 	t.Run("a visitor lists the public repositories alone", func(t *testing.T) {
 		var body struct{ Repositories []Repository }
 		decodeInto(t, s.call("anyone", http.MethodGet, "/v1/orgs/acme/repos"), &body)

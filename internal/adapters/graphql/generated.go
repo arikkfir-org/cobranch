@@ -10830,7 +10830,7 @@ type ArchivedBranch {
   name: String!
   "The object it was at when archived."
   head: String!
-  "The commit it was at; null while its head is no commit a push recorded."
+  "The commit it was at; null while its head is no commit a push recorded, and to a visitor while no live branch or tag reaches it."
   commit: Commit
   createdAt: Time!
   archivedAt: Time!
@@ -10862,7 +10862,7 @@ type DeletedBranch {
   name: String!
   "The object it was at when deleted."
   head: String!
-  "The commit it was at; null while its head is no commit a push recorded."
+  "The commit it was at; null while its head is no commit a push recorded, and to a visitor while no live branch or tag reaches it."
   commit: Commit
   createdAt: Time!
   deletedAt: Time!

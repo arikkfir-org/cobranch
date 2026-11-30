@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -32,15 +33,15 @@ type leakStack struct {
 	// tokens are the bearer tokens of the callers, by name: Nia, who belongs to no organization, and Max, a Member of
 	// Acme and Globex's Owner. A caller not named here has no credential.
 	tokens map[string]string
-	// archived is the ID of website's archived branch, old, which a live branch reaches.
-	archived string
+	// archived are website's archived branches.
+	archived stacktest.Archived
 }
 
 // newLeakStack returns the API over a new stack with code pushed to it (stacktest.Stack.PushCode).
 func newLeakStack(t *testing.T) *leakStack {
 	t.Helper()
 	s := &leakStack{Stack: stacktest.New(t)}
-	s.archived = s.PushCode(t).String()
+	s.archived = s.PushCode(t)
 	s.tokens = map[string]string{"nia": s.Token(t, stacktest.Nia), "max": s.Token(t, stacktest.Max)}
 	s.handler = server.Authenticate("cobranch-session", s.Sessions, "", NewHandler("v1", "", s.Sessions, s.Orgs, s.Repos, s.Code, s.Issues, s.Chats,
 		s.Agents, s.Secrets, s.Mirrors, s.Publication, s.Artifacts, s.Overview))
@@ -115,15 +116,19 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	})
 	t.Run("a member reads their private repository, and what no live ref reaches", func(t *testing.T) {
 		got := s.query(t, "max", acme(`handbook: repository(slug: "handbook") { branches { name } }
-			website: repository(slug: "website") { commit(sha: "`+stacktest.SHA("e")+`") { sha } }`))
+			website: repository(slug: "website") { commit(sha: "`+stacktest.SHA("e")+`") { sha }
+				archivedBranch(id: "`+s.archived.Gone.String()+`") { commit { sha } } }`))
 		org, _ := got.Data["organization"].(map[string]any)
-		if len(got.Errors) > 0 || org["handbook"] == nil || org["website"].(map[string]any)["commit"] == nil {
-			t.Errorf("%+v, want handbook's branches and the commit", got)
+		website, _ := org["website"].(map[string]any)
+		gone, _ := website["archivedBranch"].(map[string]any)
+		if len(got.Errors) > 0 || org["handbook"] == nil || website["commit"] == nil || gone["commit"] == nil {
+			t.Errorf("%+v, want handbook's branches, the commit and gone's", got)
 		}
 	})
 }
 
-// read is a document and the path of what it reads, which a visitor reads, or else finds null.
+// read is a document and the path of what it reads, by field names and list indexes, which a visitor reads, or else
+// finds null.
 type read struct {
 	document string
 	path     []string
@@ -132,22 +137,29 @@ type read struct {
 
 // organizationAndCodeReads are the reads of organizations and code: Acme's, and every field of website's marked for
 // visitors, which a visitor reads, but for what no live ref of website reaches; and handbook's and Globex's, which they
-// don't. archived is website's archived branch.
-func organizationAndCodeReads(archived string) []read {
-	a, e := stacktest.SHA("a"), stacktest.SHA("e")
+// don't. archived are website's archived branches: gone's code is hidden, for no live ref reaches its head.
+func organizationAndCodeReads(archived stacktest.Archived) []read {
+	a, e, old, gone := stacktest.SHA("a"), stacktest.SHA("e"), archived.Old.String(), archived.Gone.String()
 	cases := []read{
 		{document: acme(`slug viewerPermissions repositories { slug }`), path: []string{"organization"}},
 		{document: acme(`repository(slug: "handbook") { slug }`), path: []string{"organization", "repository"}, hidden: true},
 		{document: `{ organization(slug: "globex") { slug } }`, path: []string{"organization"}, hidden: true},
 		{document: website(`review(id: "` + uuid.NewString() + `") { id }`), path: []string{"organization", "repository", "review"}, hidden: true},
 		{document: website(`commit(sha: "` + e + `") { sha }`), path: []string{"organization", "repository", "commit"}, hidden: true},
+		{document: website(`archivedBranch(id: "` + gone + `") { head commit { sha reviews { id } annotations { name } } }`),
+			path: []string{"organization", "repository", "archivedBranch", "commit"}, hidden: true},
+		{document: website(`archivedBranches(name: "gone") { branches { head commit { sha } } }`),
+			path: []string{"organization", "repository", "archivedBranches", "branches", "0", "commit"}, hidden: true},
+		{document: website(`archivedBranches(name: "gone") { branches { head } }`),
+			path: []string{"organization", "repository", "archivedBranches", "branches", "0", "head"}},
+		{document: website(`archivedBranch(id: "` + gone + `") { head }`), path: []string{"organization", "repository", "archivedBranch", "head"}},
 	}
 	for _, field := range []string{`viewerPermissions`, `branches { name aiReview { state } }`, `branch(name: "feature") { name }`,
-		`archivedBranches { archivedCount }`, `archivedBranch(id: "` + archived + `") { name }`, `history { nextCursor }`,
+		`archivedBranches { archivedCount }`, `archivedBranch(id: "` + old + `") { name }`, `history { nextCursor }`,
 		`commit(sha: "` + a + `") { sha annotations { name } reviews { id } }`, `tags { name }`, `tree { __typename }`,
 		`treeCommits { __typename }`, `paths { __typename }`, `blob(path: "README.md") { __typename }`, `blame(path: "README.md") { __typename }`,
 		`branchDiff(name: "feature") { __typename }`, `branchDiffCounts(name: "feature") { __typename }`,
-		`archivedBranchDiff(id: "` + archived + `") { __typename }`, `archivedBranchDiffCounts(id: "` + archived + `") { __typename }`,
+		`archivedBranchDiff(id: "` + old + `") { __typename }`, `archivedBranchDiffCounts(id: "` + old + `") { __typename }`,
 		`commitDiff(sha: "` + a + `") { __typename }`} {
 		name, _, _ := strings.Cut(field, "(")
 		name, _, _ = strings.Cut(name, " ")
@@ -169,8 +181,16 @@ func (s *leakStack) checkReads(t *testing.T, caller string, reads []read) {
 			got := s.query(t, caller, tt.document)
 			var value any = got.Data
 			for _, key := range tt.path {
-				fields, _ := value.(map[string]any)
-				value = fields[key]
+				switch at := value.(type) {
+				case map[string]any:
+					value = at[key]
+				case []any:
+					i, _ := strconv.Atoi(key)
+					value = nil
+					if i < len(at) {
+						value = at[i]
+					}
+				}
 			}
 			if len(got.Errors) > 0 || (value == nil) != tt.hidden {
 				t.Errorf("%s: %+v, want it read (hidden: %t)", tt.document, got, tt.hidden)
@@ -193,7 +213,7 @@ func (s *leakStack) checkClosed(t *testing.T) {
 		{"Repository", (*RepositoryResolver)(nil), website},
 		{"Branch", (*BranchResolver)(nil), func(selection string) string { return website(`branch(name: "feature") { ` + selection + ` }`) }},
 		{"ArchivedBranch", (*ArchivedBranchResolver)(nil), func(selection string) string {
-			return website(`archivedBranch(id: "` + s.archived + `") { ` + selection + ` }`)
+			return website(`archivedBranch(id: "` + s.archived.Old.String() + `") { ` + selection + ` }`)
 		}},
 	} {
 		for _, field := range closedFields(schema, at.object, reflect.TypeOf(at.resolver).Elem()) {

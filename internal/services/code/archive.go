@@ -259,15 +259,20 @@ func archiveRequest(b Branch, head string, bypass bool) (ArchiveRequest, error) 
 
 // ArchivedBranchNamed reads the repository's branch of name archived last, which no live branch has; it takes
 // repo.read, and answers repos.ErrNotFound for a name no archived branch had, or a live branch has. An archived
-// branch's ID names it for good; its name only until a branch of that name is pushed again.
+// branch's ID names it for good; its name only until a branch of that name is pushed again. A visitor reads it without
+// its commit while no live branch or tag reaches its head (hideUnreached).
 func (s *Service) ArchivedBranchNamed(ctx context.Context, v Viewer, repoID uuid.UUID, name string) (ArchivedBranch, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.ArchivedBranchNamed")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)
 	}
 	b, err := s.store.ArchivedBranchNamed(ctx, repoID, name)
+	if err == nil && visiting {
+		err = s.hideUnreached(ctx, repoID, &b)
+	}
 	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)
 	}
@@ -275,30 +280,51 @@ func (s *Service) ArchivedBranchNamed(ctx context.Context, v Viewer, repoID uuid
 }
 
 // ArchivedBranch reads one of the repository's archived branches by its ID; it takes repo.read, and answers
-// repos.ErrNotFound for an ID no archived branch of the repository has, a live branch's included.
+// repos.ErrNotFound for an ID no archived branch of the repository has, a live branch's included. A visitor reads it
+// without its commit while no live branch or tag reaches its head (hideUnreached).
 func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, id uuid.UUID) (ArchivedBranch, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.ArchivedBranch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", id.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)
 	}
 	b, err := s.store.ArchivedBranch(ctx, repoID, id)
+	if err == nil && visiting {
+		err = s.hideUnreached(ctx, repoID, &b)
+	}
 	if err != nil {
 		return ArchivedBranch{}, recordFailure(span, "reading the archived branch", err)
 	}
 	return b, nil
 }
 
+// hideUnreached leaves out b's commit, for a visitor, while no live branch or tag reaches its head: a visitor reads
+// such a branch, with its head, but none of its code, its commit's message, people, annotations and reviews included
+// (D14 of the public access design).
+func (s *Service) hideUnreached(ctx context.Context, repoID uuid.UUID, b *ArchivedBranch) error {
+	if b.Commit == nil {
+		return nil
+	}
+	err := s.reached(ctx, repoID, b.Head)
+	if errors.Is(err, ErrRefNotFound) {
+		b.Commit, err = nil, nil
+	}
+	return err
+}
+
 // ArchivedBranches lists a page of the repository's archived branches that filter keeps, latest archived first, from
 // before (the zero cursor for the latest); it takes repo.read. limit 0 asks for DefaultPageSize. The Branches tab's
-// archived list shows it.
+// archived list shows it. A visitor reads each without its commit while no live branch or tag reaches its head
+// (hideUnreached).
 func (s *Service) ArchivedBranches(ctx context.Context, v Viewer, repoID uuid.UUID, filter ArchivedFilter, before ArchivedCursor,
 	limit int) (ArchivedPage, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.ArchivedBranches")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return ArchivedPage{}, recordFailure(span, "listing the archived branches", err)
 	}
 	if err := validArchivedPage(filter, limit); err != nil {
@@ -319,6 +345,11 @@ func (s *Service) ArchivedBranches(ctx context.Context, v Viewer, repoID uuid.UU
 	if len(list) > limit {
 		page.Branches = list[:limit]
 		page.Next = ArchivedCursor{At: list[limit-1].ArchivedAt, ID: list[limit-1].ID}
+	}
+	for i := 0; visiting && i < len(page.Branches); i++ {
+		if err := s.hideUnreached(ctx, repoID, &page.Branches[i]); err != nil {
+			return ArchivedPage{}, recordFailure(span, "listing the archived branches", err)
+		}
 	}
 	return page, nil
 }

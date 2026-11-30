@@ -659,7 +659,7 @@ type ArchivePolicy struct {
 	MergedAfterSeconds *int64 `json:"mergedAfterSeconds,omitempty"`
 }
 
-// ArchivedBranch A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its name is free for a new branch, which is another branch.
+// ArchivedBranch A branch whose ref was removed: out of Git, with the record of what it was kept. Its ID names it for good; its name is free for a new branch, which is another branch. A visitor reads it without its commit while no live branch or tag reaches its head.
 type ArchivedBranch struct {
 	// AheadCount How many commits it had that main lacked when it was archived; left out when no push worked it out.
 	AheadCount *int      `json:"aheadCount,omitempty"`
