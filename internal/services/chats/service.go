@@ -125,8 +125,8 @@ var (
 	branchRules = rules{scope: auth.ScopeRepository, view: repos.PermRead, read: repos.PermRead, post: PermPost, moderate: PermModerate,
 		where: "on the repository"}
 	// issueRules are an issue's chat's: at its organization, as the issues service takes them, which refuses a viewer
-	// who sees the organization but not its issues.
-	issueRules = rules{scope: auth.ScopeOrganization, view: orgs.PermRead, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
+	// who sees the organization but not its issues, unless it reads them on the issue's repository (issueAccess).
+	issueRules = rules{scope: auth.ScopeOrganization, view: orgs.PermView, read: permIssueRead, post: permIssuePost, moderate: permIssueModerate,
 		where: "at the organization"}
 	// orgConversationRules are the rules of a conversation about the organization or with one of its agents, and
 	// repoConversationRules of one about a repository: its owner, who alone reads it, posts and moderates there while
@@ -162,11 +162,43 @@ func (a access) forbidden(permission, what string) error {
 // another's conversation but for the thread of a task its owner asked v for there, and auth.ErrForbidden when v sees
 // it but doesn't read its chat.
 func (s *Service) holds(ctx context.Context, v Viewer, subj Subject) (access, error) {
-	if subj.Private() && subj.OwnerID != v.ID {
+	switch {
+	case subj.Private() && subj.OwnerID != v.ID:
 		return s.holdsForTask(ctx, v, subj)
+	case subj.Kind() == KindIssue:
+		viewerAccess, repoIDs, err := s.issueAccess(ctx, v, subj.OrgID)
+		if err == nil && !reads(repoIDs, subj) {
+			return access{}, repos.ErrNotFound
+		}
+		return viewerAccess, err
 	}
 	r, scopeID := rulesOf(subj)
 	return s.holdsBy(ctx, v, r, scopeID)
+}
+
+// issueAccess returns what v may do in the chats of the organization's issues, as holdsBy does by issueRules there;
+// with issues.read on some of its repositories alone, such as a public repository's, v reads the chats of the issues
+// attached to those, repoIDs, as the issues service reads the issues, and posts in none. repoIDs is nil when v reads
+// every issue's chat.
+func (s *Service) issueAccess(ctx context.Context, v Viewer, orgID uuid.UUID) (access, []uuid.UUID, error) {
+	viewerAccess, err := s.holdsBy(ctx, v, issueRules, orgID)
+	if !errors.Is(err, auth.ErrForbidden) {
+		return viewerAccess, nil, err
+	}
+	repoIDs, listErr := s.authz.Repositories(ctx, v.ID, orgID, permIssueRead)
+	switch {
+	case listErr != nil:
+		return access{}, nil, fmt.Errorf("listing the repositories whose issues the viewer reads: %w", listErr)
+	case len(repoIDs) == 0:
+		return access{}, nil, err
+	}
+	return access{rules: issueRules}, repoIDs, nil
+}
+
+// reads reports whether a viewer who reads the chats of the issues attached to repoIDs, or of every issue for nil,
+// reads the issue's.
+func reads(repoIDs []uuid.UUID, subj Subject) bool {
+	return repoIDs == nil || (subj.IssueRepoID != uuid.Nil && slices.Contains(repoIDs, subj.IssueRepoID))
 }
 
 // rulesOf is the rules of the subject's chat, and the ID of the scope where they hold.
@@ -250,18 +282,26 @@ func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, branchID
 	return subj, recordFailure(span, "finding the chat", err)
 }
 
-// Issue finds the chat of one of the organization's issues by number, its comments; it takes issues.read. A number no
-// issue has is repos.ErrNotFound, as is an organization the viewer may not see; one the viewer sees without reading
-// its issues is auth.ErrForbidden.
+// Issue finds the chat of one of the organization's issues by number, its comments; it takes issues.read, at the
+// organization or on the issue's repository. A number no issue has is repos.ErrNotFound, as is an organization the
+// viewer may not see, and an issue of another repository for a viewer who reads only some repositories' issues; one
+// the viewer sees without reading any of its issues is auth.ErrForbidden.
 func (s *Service) Issue(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (Subject, error) {
 	ctx, span := tracer.Start(ctx, "chats.Service.Issue")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	if _, err := s.holdsBy(ctx, v, issueRules, orgID); err != nil {
+	_, repoIDs, err := s.issueAccess(ctx, v, orgID)
+	if err != nil {
 		return Subject{}, recordFailure(span, "finding the chat", err)
 	}
 	subj, err := s.store.Issue(ctx, orgID, number)
-	return subj, recordFailure(span, "finding the chat", err)
+	if err == nil && !reads(repoIDs, subj) {
+		err = repos.ErrNotFound
+	}
+	if err != nil {
+		return Subject{}, recordFailure(span, "finding the chat", err)
+	}
+	return subj, nil
 }
 
 // Organization finds the viewer's own conversation about the organization, which only they read; it takes org.read.
@@ -766,15 +806,22 @@ func (s *Service) watch(subj Subject) (<-chan struct{}, func()) {
 
 // read checks that v reads the chat, then lists at most MaxUpdates of the chat's updates after cursor after, at a
 // branch's head now, by an issue's identifier now, or by a conversation's subject now: repos.ErrNotFound once the
-// issue, or the repository or agent a conversation is about, is gone.
+// issue, or the repository or agent a conversation is about, is gone. An issue moved to another repository is checked
+// again there.
 func (s *Service) read(ctx context.Context, v Viewer, subj Subject, after int64) ([]Update, error) {
 	viewerAccess, err := s.holds(ctx, v, subj)
 	if err != nil {
 		return nil, err
 	}
+	issueRepoID := subj.IssueRepoID
 	subj, err = s.current(ctx, subj)
 	if err != nil {
 		return nil, err
+	}
+	if subj.IssueRepoID != issueRepoID {
+		if viewerAccess, err = s.holds(ctx, v, subj); err != nil {
+			return nil, err
+		}
 	}
 	list, err := s.updates(ctx, subj, viewerAccess, after)
 	if err != nil {

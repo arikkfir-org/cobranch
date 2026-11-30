@@ -206,7 +206,7 @@ REST’s `…/chat/updates?waitSeconds=15` follow it alike.
   read together and resolve together. An issue's threads point at no file: the issue may be about no repository, or
   several. The service and the schema both refuse an anchor on one.
 - **The issues' permissions rule it,** at the organization, not the repository's: `issues.read` reads the comments,
-  `issues.write` comments, answers, edits and deletes the viewer's own, and resolves and reopens their own threads, and
+  as does `issues.read` on the issue's repository, `issues.write` comments, answers, edits and deletes the viewer's own, and resolves and reopens their own threads, and
   `issues.manage` deletes anyone's and resolves anyone's. A viewer who can't see the organization finds no issue; a
   Guest, who can, is refused, as for the issue itself.
 - **Live, as a branch chat is.** Each change appends its event, `chat.thread.started` to `chat.thread.reopened`, naming
@@ -268,10 +268,10 @@ change, merge patches, and lists paged by an opaque cursor with `Link: rel="next
 | Its branches | `GET /issues/{number}/branches` | `Issue.branches` | `issues.read`, or `issues.read` on its repository, and `repo.read` per branch |
 | A branch's issue | the branch's `issue` | `Branch.issue` | `issues.read`, or `issues.read` on the issue's repository |
 | Link or unlink by hand | `PUT` or `DELETE /repos/{repo}/branches/{branch}/issue` | `linkBranch`, `unlinkBranch` | `issues.write`, `repo.read` |
-| Its comments, newest thread first, with their messages | `GET /issues/{number}/chat` | `Issue.chat` | `issues.read` |
+| Its comments, newest thread first, with their messages | `GET /issues/{number}/chat` | `Issue.chat` | `issues.read`, or `issues.read` on its repository |
 | Comment: start a thread, or answer one | `POST /issues/{number}/chat/threads`, `POST …/threads/{thread}/messages` | `startIssueChatThread`, `postIssueChatMessage` | `issues.write` |
 | Edit or delete a message, resolve or reopen a thread | `PATCH` or `DELETE …/messages/{message}`, `PATCH …/threads/{thread}`, `If-Match` | `editIssueChatMessage`, `deleteIssueChatMessage`, `resolveIssueChatThread` | `issues.write` for the viewer's own, `issues.manage` for anyone's |
-| Follow them live | `GET /issues/{number}/chat/updates?updatesCursor=&waitSeconds=` | `issueChatUpdates` | `issues.read` |
+| Follow them live | `GET /issues/{number}/chat/updates?updatesCursor=&waitSeconds=` | `issueChatUpdates` | `issues.read`, or `issues.read` on its repository |
 | The key | the organization's `issueKey` | `Organization.issueKey`, `updateOrganization` | `org.manage` to change |
 | List labels, by name, with their issues' count | `GET /labels` | `Organization.labels` | `issues.read` at the organization |
 | Create a label | `POST /labels`, 201 with `Location`, 409 for a name taken | `createLabel` | `issues.manage` |

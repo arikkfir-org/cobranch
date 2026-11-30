@@ -4359,9 +4359,10 @@ paths:
   /orgs/{org}/issues/{number}/chat:
     get:
       operationId: listIssueChatThreads
+      x-visitor: true
       summary: >-
         A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they
-        were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read:
+        were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read:
         listIssueChatUpdates after it answers every change the page may lack.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4453,7 +4454,8 @@ paths:
   /orgs/{org}/issues/{number}/chat/threads/{thread}:
     get:
       operationId: getIssueChatThread
-      summary: One of the issue's chat threads, with its messages in the order they were posted; takes issues.read.
+      x-visitor: true
+      summary: One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4566,7 +4568,8 @@ paths:
   /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getIssueChatMessage
-      summary: One of the messages of one of the issue's chat threads; takes issues.read.
+      x-visitor: true
+      summary: One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4669,9 +4672,10 @@ paths:
   /orgs/{org}/issues/{number}/chat/updates:
     get:
       operationId: listIssueChatUpdates
+      x-visitor: true
       summary: >-
         The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now;
-        takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
+        takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
         the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID,
         holds the chat as it is.
       parameters:
@@ -6729,6 +6733,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat:
     get:
       operationId: listArchivedChatThreads
+      x-visitor: true
       summary: >-
         A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads
         newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it
@@ -6823,6 +6828,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}:
     get:
       operationId: getArchivedChatThread
+      x-visitor: true
       summary: One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6937,6 +6943,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getArchivedChatMessage
+      x-visitor: true
       summary: One of the messages of one of the archived branch's chat threads; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7041,6 +7048,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates:
     get:
       operationId: listArchivedChatUpdates
+      x-visitor: true
       summary: >-
         The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now;
         takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
@@ -7187,6 +7195,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat:
     get:
       operationId: listChatThreads
+      x-visitor: true
       summary: >-
         A page of the branch's chat, its threads newest first, each with its messages in the order they were posted;
         takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it
@@ -7281,6 +7290,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}:
     get:
       operationId: getChatThread
+      x-visitor: true
       summary: One of the branch's chat threads, with its messages in the order they were posted; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7395,6 +7405,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getChatMessage
+      x-visitor: true
       summary: One of the messages of one of the branch's chat threads; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7499,6 +7510,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates:
     get:
       operationId: listChatUpdates
+      x-visitor: true
       summary: >-
         The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now;
         takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
@@ -11384,7 +11396,7 @@ components:
         taskID:
           type: string
           format: uuid
-          description: The task of the agent that posted it; absent for a person's message, and once the task is deleted.
+          description: The task of the agent that posted it; absent for a person's message, once the task is deleted, and for a visitor, who reads no agent's work.
         taskNumber:
           type: integer
           format: int64
@@ -11392,7 +11404,7 @@ components:
         askedTaskID:
           type: string
           format: uuid
-          description: The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
+          description: The task it asked an agent for; absent for a message that asked nobody, once the task is deleted, and for a visitor.
         askedTaskNumber:
           type: integer
           format: int64

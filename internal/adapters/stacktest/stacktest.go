@@ -304,6 +304,24 @@ func Capitalized(reason string) string {
 	return strings.ToUpper(reason[:1]) + reason[1:]
 }
 
+// BranchThread starts a thread of Olivia's on the chat of repo's live branch, whose one message asks the
+// organization's reviewer for a task there, with the chat's event, and returns the thread's ID and the message's.
+func (s *Stack) BranchThread(t *testing.T, repo uuid.UUID, branch string) (thread, message uuid.UUID) {
+	t.Helper()
+	thread, message, task := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	s.Exec(t, `INSERT INTO chat_threads (id, org_id, repo_id, branch_id, created_by)
+		SELECT $1, org_id, repo_id, id, $2 FROM branches WHERE repo_id = $3 AND name = $4 AND archived_at IS NULL`, thread, Olivia, repo, branch)
+	s.Exec(t, `INSERT INTO agent_tasks (id, org_id, number, agent_id, title, repo_id, branch_id, kind, thread_id, assigned_by)
+		SELECT $1, t.org_id, 1000 + (SELECT count(*) FROM agent_tasks WHERE org_id = t.org_id), a.principal_id, 'Review it', t.repo_id, t.branch_id, 'chat', t.id, $2
+		FROM chat_threads t JOIN agents a ON a.org_id = t.org_id AND a.purpose = 'review' WHERE t.id = $3`, task, Olivia, thread)
+	s.Exec(t, `INSERT INTO chat_messages (id, thread_id, org_id, author_id, body, asked_task_id)
+		SELECT $1, id, org_id, $2, 'Review it, please', $3 FROM chat_threads WHERE id = $4`, message, Olivia, task, thread)
+	s.Exec(t, `INSERT INTO events (actor_id, kind, subject_id, details, org_id)
+		SELECT $1, 'chat.thread.started', branch_id, jsonb_build_object('thread', id, 'message', $2::uuid), org_id FROM chat_threads WHERE id = $3`,
+		Olivia, message, thread)
+	return thread, message
+}
+
 // archived is the ID of website's archived branch name.
 func (s *Stack) archived(t *testing.T, name string) uuid.UUID {
 	t.Helper()

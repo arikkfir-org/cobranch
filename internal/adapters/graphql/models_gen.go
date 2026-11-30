@@ -504,11 +504,11 @@ type ChatMessage struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 	// Who deleted it; null while it is there, and once they are gone.
 	DeletedBy *PrincipalRef `json:"deletedBy,omitempty"`
-	// The task of the agent that posted it; null for a person's message, and once the task is deleted.
+	// The task of the agent that posted it; null for a person's message, once the task is deleted, and for a visitor, who reads no agent's work.
 	TaskID *string `json:"taskID,omitempty"`
 	// That task's number in its organization.
 	TaskNumber *int `json:"taskNumber,omitempty"`
-	// The task it asked an agent for; null for a message that asked nobody, and once the task is deleted.
+	// The task it asked an agent for; null for a message that asked nobody, once the task is deleted, and for a visitor.
 	AskedTaskID *string `json:"askedTaskID,omitempty"`
 	// That task's number in its organization.
 	AskedTaskNumber *int `json:"askedTaskNumber,omitempty"`
@@ -947,7 +947,7 @@ type Issue struct {
 	Activity []*IssueEvent `json:"activity"`
 	// The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads.
 	Branches []*IssueBranch `json:"branches"`
-	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read. first is 1 to 100.
+	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100.
 	Chat *ChatPage `json:"chat"`
 }
 

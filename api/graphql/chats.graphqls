@@ -4,7 +4,7 @@
 
 extend type Repository {
   "A page of the chat of one of the repository's branches: by branch, its name without refs/heads/, the live one, or else the one of that name archived last; or by archivedBranchID, an archived branch's ID, which names it whatever took its name since. Name it one way (BAD_USER_INPUT, branch.invalid otherwise). An archived branch's chat stays open. Its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
-  chat(branch: String, archivedBranchID: ID, first: Int! = 30, after: String): ChatPage
+  chat(branch: String, archivedBranchID: ID, first: Int! = 30, after: String): ChatPage @visitor
 }
 
 "A page of a branch's chat."
@@ -68,11 +68,11 @@ type ChatMessage {
   deletedAt: Time
   "Who deleted it; null while it is there, and once they are gone."
   deletedBy: PrincipalRef
-  "The task of the agent that posted it; null for a person's message, and once the task is deleted."
+  "The task of the agent that posted it; null for a person's message, once the task is deleted, and for a visitor, who reads no agent's work."
   taskID: ID
   "That task's number in its organization."
   taskNumber: Int
-  "The task it asked an agent for; null for a message that asked nobody, and once the task is deleted."
+  "The task it asked an agent for; null for a message that asked nobody, once the task is deleted, and for a visitor."
   askedTaskID: ID
   "That task's number in its organization."
   askedTaskNumber: Int
@@ -164,14 +164,14 @@ extend type Mutation {
 
 type Subscription {
   "The changes to the chat of one of the repository's branches, named as Repository.chat names it, after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
-  chatUpdates(repositoryID: ID!, branch: String, archivedBranchID: ID, updatesCursor: String!): ChatUpdate!
+  chatUpdates(repositoryID: ID!, branch: String, archivedBranchID: ID, updatesCursor: String!): ChatUpdate! @visitor
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Comments").
 extend type Issue {
-  "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read. first is 1 to 100."
-  chat(first: Int! = 30, after: String): ChatPage!
+  "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100."
+  chat(first: Int! = 30, after: String): ChatPage! @visitor
 }
 
 extend type Mutation {
@@ -188,6 +188,6 @@ extend type Mutation {
 }
 
 extend type Subscription {
-  "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, checked at every read, and ends once the viewer no longer reads the organization's issues or the issue is deleted. Over WebSocket (graphql-transport-ws)."
-  issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate!
+  "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, at the organization or on the issue's repository, checked at every read, and ends once the viewer no longer reads the issue or it is deleted. Over WebSocket (graphql-transport-ws)."
+  issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate! @visitor
 }
