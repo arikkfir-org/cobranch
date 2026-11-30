@@ -59,6 +59,12 @@ var RepositorySources = []Source{SourceGit, SourceRepository, SourceAnnotations,
 // OrganizationSources are what a check of an organization's own content reads.
 var OrganizationSources = []Source{SourceOrganization}
 
+// ReaderVersion counts the changes to what a worker reads of a check's sources, a new source included. A check names
+// its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
+// servers that start checks, reads less of them than they name: such a check records the older version, and reads only
+// part of what would be published. Bump it with every such change.
+const ReaderVersion = 1
+
 // State is where a check stands.
 type State string
 
@@ -97,6 +103,9 @@ type Check struct {
 	// repository after it isn't in the check. Zero before it was scanned, and for a check from before checks read more
 	// than the history.
 	ScannedAt time.Time
+	// ReaderVersion is the ReaderVersion of the worker that scanned it: zero before, and for a check that a worker from
+	// before the version was recorded scanned.
+	ReaderVersion int
 	// Stale is whether what it reads changed after ScannedAt, so that it no longer vouches for what is there now.
 	Stale bool
 	// FindingCount counts its findings and OpenFindingCount those nobody decided yet.
@@ -135,8 +144,12 @@ func (c Check) Current() bool {
 }
 
 // Complete reports whether the check names every source a check of its repository, or of its organization's own
-// content, reads: one from before a source was added, or that a server from before it started, read only part.
+// content, reads, and was scanned by a worker that reads all of them: one from before a source was added or a source
+// read more, one that a server from before it started, and one that a worker from before it scanned, read only part.
 func (c Check) Complete() bool {
+	if c.ReaderVersion < ReaderVersion {
+		return false
+	}
 	sources := RepositorySources
 	if c.RepoID == uuid.Nil {
 		sources = OrganizationSources

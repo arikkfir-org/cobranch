@@ -13,7 +13,7 @@ SELECT id FROM organizations WHERE id = @org_id FOR NO KEY UPDATE;
 -- name: UnfinishedPublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.reader_version, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
 FROM publication_checks c
@@ -25,7 +25,7 @@ INSERT INTO publication_checks (id, org_id, repo_id, sources, created_by)
 VALUES (@id, @org_id, @repo_id, @sources, @actor_id::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
-    comment_count, review_count, delivery_count, environment_count, artifact_count, scanned_at, truncated, created_by, created_at, started_at,
+    comment_count, review_count, delivery_count, environment_count, artifact_count, reader_version, scanned_at, truncated, created_by, created_at, started_at,
     finished_at, version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale;
 
@@ -34,7 +34,7 @@ RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped
 -- name: PublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.reader_version, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
@@ -48,7 +48,7 @@ FROM publication_checks c WHERE c.id = $1;
 -- name: PublicationChecks :many
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
-    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.artifact_count, c.reader_version, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
@@ -100,7 +100,7 @@ WHERE id = (
 )
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
-    comment_count, review_count, delivery_count, environment_count, artifact_count, scanned_at, truncated, created_by, created_at, started_at,
+    comment_count, review_count, delivery_count, environment_count, artifact_count, reader_version, scanned_at, truncated, created_by, created_at, started_at,
     finished_at, version,
     attempts, lease_until;
 
@@ -118,6 +118,7 @@ UPDATE publication_checks SET state = @state, reason = sqlc.narg(reason), lease_
     issue_count = @issue_count, label_count = @label_count, comment_count = @comment_count, review_count = @review_count,
     delivery_count = @delivery_count, environment_count = @environment_count, artifact_count = @artifact_count,
     scanned_at = sqlc.narg(scanned_at)::timestamptz,
+    reader_version = CASE WHEN @state::text = 'done' THEN @reader_version::integer ELSE 0 END,
     truncated = @truncated
 WHERE id = @id AND lease_until = @lease_until;
 

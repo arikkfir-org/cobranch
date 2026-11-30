@@ -52,11 +52,13 @@ func (f *publicationFixture) claim(t *testing.T, want uuid.UUID) publication.Cla
 	return c
 }
 
-// finish records the scan of claimed as done with findings, and fails t unless the claim held.
+// finish records the scan of claimed as done with findings, by a worker of the current ReaderVersion, and fails t
+// unless the claim held.
 func (f *publicationFixture) finish(t *testing.T, claimed publication.Claimed, findings ...publication.Finding) {
 	t.Helper()
 	held, err := f.checks.Finish(context.Background(), claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{"refs/heads/main": "c3"},
-		FileCount: 4, SkippedFileCount: 1, CommitCount: 3, TagCount: 1, SearchedSecretCount: 1, UnsearchedSecretCount: 2, Findings: findings})
+		FileCount: 4, SkippedFileCount: 1, CommitCount: 3, TagCount: 1, SearchedSecretCount: 1, UnsearchedSecretCount: 2, ReaderVersion: publication.ReaderVersion,
+		Findings: findings})
 	if err != nil || !held {
 		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
 	}
@@ -108,11 +110,15 @@ func TestPublicationStoreScan(t *testing.T) {
 	if _, found, err := f.checks.Claim(ctx, time.Minute); found || err != nil {
 		t.Errorf("Claim() of a check another worker holds = %t, %v", found, err)
 	}
-	held, err := f.checks.Finish(ctx, first, publication.Result{State: publication.StatePending, Reason: "try again", DueAt: time.Now().Add(-time.Second)})
+	held, err := f.checks.Finish(ctx, first, publication.Result{State: publication.StatePending, Reason: "try again", DueAt: time.Now().Add(-time.Second),
+		ReaderVersion: publication.ReaderVersion})
 	if err != nil || !held {
 		t.Fatalf("Finish() of a failed attempt = %t, %v", held, err)
 	}
-	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.State != publication.StatePending || got.Reason != "try again" || !got.FinishedAt.IsZero() {
+	// A failed attempt records no version, so a worker from before it was recorded, which writes none, can't finish the
+	// check with the version a newer one's attempt left.
+	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.State != publication.StatePending || got.Reason != "try again" || !got.FinishedAt.IsZero() ||
+		got.ReaderVersion != 0 {
 		t.Errorf("after a failed attempt, the check is %+v, %v", got, err)
 	}
 	second := f.claim(t, c.ID)
@@ -127,7 +133,7 @@ func TestPublicationStoreScan(t *testing.T) {
 	got, err := f.checks.Get(ctx, c.ID)
 	if err != nil || got.State != publication.StateDone || got.Reason != "" || got.FinishedAt.IsZero() || got.FileCount != 4 || got.SkippedFileCount != 1 ||
 		got.CommitCount != 3 || got.TagCount != 1 || got.SearchedSecretCount != 1 || got.UnsearchedSecretCount != 2 || got.FindingCount != 2 ||
-		got.OpenFindingCount != 2 || !maps.Equal(got.Refs, map[string]string{"refs/heads/main": "c3"}) || got.Clean() {
+		got.OpenFindingCount != 2 || !maps.Equal(got.Refs, map[string]string{"refs/heads/main": "c3"}) || got.Clean() || got.ReaderVersion != publication.ReaderVersion {
 		t.Fatalf("after its scan, the check is %+v, %v", got, err)
 	}
 	found, err := f.checks.Findings(ctx, c.ID)

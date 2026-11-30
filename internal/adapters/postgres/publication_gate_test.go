@@ -238,7 +238,7 @@ func scanned(ctx context.Context, t *testing.T, checks *PublicationStore, actor,
 	if err != nil || !found || claimed.ID != c.ID {
 		t.Fatalf("Claim() = %+v, %t, %v; want %s", claimed, found, err, c.ID)
 	}
-	held, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ScannedAt: claimed.StartedAt})
+	held, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ScannedAt: claimed.StartedAt, ReaderVersion: publication.ReaderVersion})
 	if err != nil || !held {
 		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
 	}

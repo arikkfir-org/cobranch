@@ -39,9 +39,10 @@ type Result struct {
 	CommitCount, TagCount                      int
 	SearchedSecretCount, UnsearchedSecretCount int
 	RowCounts
-	ScannedAt time.Time
-	Truncated bool
-	Findings  []Finding
+	ScannedAt     time.Time
+	ReaderVersion int
+	Truncated     bool
+	Findings      []Finding
 }
 
 // ScanStore is what the database keeps for the worker that scans.
@@ -176,7 +177,7 @@ func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	}
 	scanner, unsearched := NewScanner(stored)
 	p := &pass{scanner: scanner, found: newFindings(claimed.ID), result: Result{State: StateDone, ScannedAt: scannedAt,
-		SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}}
+		ReaderVersion: ReaderVersion, SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}}
 	if slices.Contains(claimed.Sources, SourceGit) {
 		if err := c.scanHistory(ctx, claimed, p); err != nil {
 			return Result{}, err

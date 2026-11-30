@@ -263,7 +263,7 @@ func (s *Store) Finish(_ context.Context, claimed publication.Claimed, r publica
 	}
 	c.FileCount, c.SkippedFileCount, c.CommitCount, c.TagCount = r.FileCount, r.SkippedFileCount, r.CommitCount, r.TagCount
 	c.SearchedSecretCount, c.UnsearchedSecretCount, c.Truncated = r.SearchedSecretCount, r.UnsearchedSecretCount, r.Truncated
-	c.RowCounts, c.ScannedAt = r.RowCounts, r.ScannedAt
+	c.RowCounts, c.ScannedAt, c.ReaderVersion = r.RowCounts, r.ScannedAt, r.ReaderVersion
 	if r.State == publication.StateDone {
 		s.Found[c.ID] = append(s.Found[c.ID], r.Findings...)
 	}

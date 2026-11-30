@@ -344,8 +344,9 @@ func TestProcessScansRows(t *testing.T) {
 			t.Parallel()
 			got := process(t, 0, fakes{vals: values{stored: []secrets.Received{token}}, walk: history{objects: tc.objects},
 				rows: records{rows: tc.rows, runs: runs.listed()}, logs: logs{kept: tc.logs}}, tc.sources...)
-			if got.check.State != publication.StateDone || got.check.RowCounts != tc.wantCounts || got.check.ScannedAt.IsZero() {
-				t.Errorf("check = %+v, want it done, scanned, with counts %+v", got.check, tc.wantCounts)
+			if got.check.State != publication.StateDone || got.check.RowCounts != tc.wantCounts || got.check.ScannedAt.IsZero() ||
+				got.check.ReaderVersion != publication.ReaderVersion {
+				t.Errorf("check = %+v, want it done, scanned by this version's readers, with counts %+v", got.check, tc.wantCounts)
 			}
 			findings := make([]string, 0, len(got.findings))
 			for _, f := range got.findings {

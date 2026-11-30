@@ -3,10 +3,14 @@
 -- "What a check reads"), counts them, and names a finding in one by the artifact. A change to what it reads of them
 -- makes the repository's check stale; one to an artifact nobody marked public changes nothing a visitor would read.
 -- It reads names too: each ref's, whose findings name the object the ref points at, and each archived branch's, which
--- no ref names any more, and whose changes make the check stale as its rows' do.
+-- no ref names any more, and whose changes make the check stale as its rows' do. A check records the version of what
+-- the worker that scanned it reads, so that one a worker from before scanned, which a rolling upgrade keeps running
+-- beside the servers that start checks, reads as having read only part: it records none.
 -- +goose Up
 
-ALTER TABLE publication_checks ADD COLUMN artifact_count integer NOT NULL DEFAULT 0;
+ALTER TABLE publication_checks
+    ADD COLUMN artifact_count integer NOT NULL DEFAULT 0,
+    ADD COLUMN reader_version integer NOT NULL DEFAULT 0;
 
 ALTER TABLE publication_findings
     DROP CONSTRAINT publication_findings_object_kind_check,
@@ -66,8 +70,8 @@ CREATE CONSTRAINT TRIGGER publication_deleted AFTER DELETE ON branches DEFERRABL
     FOR EACH ROW WHEN (OLD.archived_at IS NOT NULL) EXECUTE FUNCTION publication_row_changed('repo');
 
 -- +goose Down
--- Rolling back forgets the findings in artifacts, refs' names and archived branches' names, and how many artifacts each
--- check read.
+-- Rolling back forgets the findings in artifacts, refs' names and archived branches' names, how many artifacts each
+-- check read, and the version of what its worker read.
 DROP TRIGGER publication_deleted ON branches;
 DROP TRIGGER publication_changed ON branches;
 DROP TRIGGER publication_changed ON artifact_versions;
@@ -81,4 +85,4 @@ ALTER TABLE publication_findings
         AND (object_sha IS NULL) = (object_id IS NOT NULL)),
     ADD CONSTRAINT publication_findings_object_kind_check CHECK (object_kind IN ('file', 'commit', 'tag', 'repository', 'annotation', 'run', 'log',
         'issue', 'label', 'comment', 'review', 'delivery', 'environment', 'organization'));
-ALTER TABLE publication_checks DROP COLUMN artifact_count;
+ALTER TABLE publication_checks DROP COLUMN reader_version, DROP COLUMN artifact_count;

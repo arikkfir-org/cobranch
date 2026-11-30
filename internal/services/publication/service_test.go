@@ -479,7 +479,7 @@ func wantOrganizationCheck(ctx context.Context, t *testing.T, f *fixture, c publ
 func TestCleared(t *testing.T) {
 	t.Parallel()
 	scanned := time.Date(2026, 11, 28, 8, 0, 0, 0, time.UTC)
-	done := publication.Check{State: publication.StateDone, ScannedAt: scanned}
+	done := publication.Check{State: publication.StateDone, ScannedAt: scanned, ReaderVersion: publication.ReaderVersion}
 	open := publication.Finding{ID: uuid.New(), Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectFile, Path: "id_rsa"}
 	dismissed := open
 	dismissed.ID, dismissed.Decision = uuid.New(), publication.DecisionDismissed
@@ -504,6 +504,8 @@ func TestCleared(t *testing.T) {
 		{name: "a finding nobody decided", checks: []checked{{check: done, findings: []publication.Finding{open, dismissed}}},
 			want: "1 of the newest check's findings are neither fixed nor dismissed"},
 		{name: "a check from before scans were timed", checks: []checked{{check: publication.Check{State: publication.StateDone}}}, want: "only part"},
+		{name: "a check a worker from before scanned", checks: []checked{{check: with(done, func(c *publication.Check) { c.ReaderVersion = 0 })}},
+			want: "only part"},
 		{name: "a check of the history alone", checks: []checked{{check: with(done, func(c *publication.Check) { c.Sources = []publication.Source{publication.SourceGit} })}},
 			want: "only part"},
 		{name: "a stale check", checks: []checked{{check: with(done, func(c *publication.Check) { c.Stale = true })}}, want: "changed after it read it"},

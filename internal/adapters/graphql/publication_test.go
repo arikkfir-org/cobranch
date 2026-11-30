@@ -235,7 +235,8 @@ func TestPublicationCleared(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a clean, current check", viewer: olivia, document: func(f *orgFixture) string {
 			document := websiteChecks(`publicationCheck(id: "`+current.String()+`")`, ` { clean stale cleared }`)(f)
-			f.publicationStore.Add(publication.Check{ID: current, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone, ScannedAt: now, CreatedAt: now})
+			f.publicationStore.Add(publication.Check{ID: current, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone, ScannedAt: now,
+				ReaderVersion: publication.ReaderVersion, CreatedAt: now})
 			return document
 		}, want: []string{`{"clean":true,"stale":false,"cleared":true}`}},
 		{name: "a check of the history alone, with findings nobody decided", viewer: olivia,
