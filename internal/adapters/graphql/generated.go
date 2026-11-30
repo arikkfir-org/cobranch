@@ -9924,14 +9924,14 @@ extend type Mutation {
 
 extend type Organization {
   "One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read."
-  artifact(id: ID!): Artifact
-  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
-  artifacts(kind: ArtifactKind, repositoryID: ID, mine: Boolean): [Artifact!]!
+  artifact(id: ID!): Artifact @visitor
+  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.view, so a visitor lists a public organization's public artifacts. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
+  artifacts(kind: ArtifactKind, repositoryID: ID, mine: Boolean): [Artifact!]! @visitor
 }
 
 extend type Repository {
   "The artifacts attached to the repository that the viewer may list or read, of kind when it is given, newest change first; takes repo.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
-  artifacts(kind: ArtifactKind): [Artifact!]!
+  artifacts(kind: ArtifactKind): [Artifact!]! @visitor
 }
 
 extend type User {
@@ -10017,7 +10017,7 @@ type Artifact {
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
   agent: ArtifactPrincipal
-  "The number of the agent's task it was written in; null when a person or a script wrote it, or once the task is gone."
+  "The number of the agent's task it was written in; null when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work."
   taskNumber: Int64
   "The branch it came from; empty for none."
   branch: String
@@ -10036,9 +10036,9 @@ type Artifact {
   "What the viewer holds on it, sorted: Organization.artifact answers it all, a list which of artifacts.list and artifacts.read."
   permissions: [String!]
   "Its versions, newest first, without their bodies; null for a viewer who may only list it."
-  versions: [ArtifactVersion!]
+  versions: [ArtifactVersion!] @visitor
   "One of its versions with its body, 0 for its newest; null unless it is there."
-  versionByNumber(number: Int!): ArtifactVersion
+  versionByNumber(number: Int!): ArtifactVersion @visitor
   "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization."
   access: ArtifactAccess
 }
@@ -10067,7 +10067,7 @@ type ArtifactVersion {
   size: Int64!
   "Who added it; null once they are gone."
   author: ArtifactPrincipal
-  "The number of the agent's task it was written in; null for none."
+  "The number of the agent's task it was written in; null for none, and for a visitor."
   taskNumber: Int64
   "Why it was written; empty for no reason given."
   note: String!

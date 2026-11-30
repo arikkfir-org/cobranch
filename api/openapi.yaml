@@ -1714,9 +1714,10 @@ paths:
   /orgs/{org}/artifacts:
     get:
       operationId: listOrganizationArtifacts
+      x-visitor: true
       summary: >-
         The organization's artifacts the caller may list or read, newest change first, without their bodies: those
-        attached to its repositories, the caller's own and those shared with the caller; takes org.read. Each says
+        attached to its repositories, the caller's own and those shared with the caller; takes org.view, so a visitor lists a public organization's public artifacts. Each says
         which of artifacts.list and artifacts.read the caller holds on it, so one listed without artifacts.read shows as
         one that doesn't open.
         With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a
@@ -1818,6 +1819,7 @@ paths:
   /orgs/{org}/artifacts/{id}:
     get:
       operationId: getArtifact
+      x-visitor: true
       summary: One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -1906,6 +1908,7 @@ paths:
   /orgs/{org}/artifacts/{id}/versions:
     get:
       operationId: listArtifactVersions
+      x-visitor: true
       summary: An artifact's versions, newest first, without their bodies; takes artifacts.read on it.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -1988,6 +1991,7 @@ paths:
   /orgs/{org}/artifacts/{id}/versions/{version}:
     get:
       operationId: getArtifactVersion
+      x-visitor: true
       summary: A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -2018,6 +2022,7 @@ paths:
   /orgs/{org}/artifacts/{id}/versions/{version}/raw:
     get:
       operationId: getArtifactVersionRaw
+      x-visitor: true
       summary: >-
         A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data
         URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. Takes artifacts.read on the artifact.
@@ -5911,6 +5916,7 @@ paths:
   /orgs/{org}/repos/{repo}/artifacts:
     get:
       operationId: listArtifacts
+      x-visitor: true
       summary: The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -13060,7 +13066,7 @@ components:
         taskNumber:
           type: integer
           format: int64
-          description: The number of the agent's task it was written in; absent when a person or a script wrote it, or once the task is gone.
+          description: The number of the agent's task it was written in; absent when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work.
         branch:
           type: string
           description: The branch it came from; empty for none.
@@ -13182,7 +13188,7 @@ components:
         taskNumber:
           type: integer
           format: int64
-          description: The number of the agent's task it was written in; absent for none.
+          description: The number of the agent's task it was written in; absent for none, and for a visitor.
         note:
           type: string
         createdAt:

@@ -152,8 +152,9 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   visitor, by SHA too, in the API and over Git. A delivery of one shows a visitor no subject, and runs asked for by its
   SHA are none. The runs and deliveries themselves stay listed: their logs are what the publication check reads, and
   their SHAs say nothing of the commit.
-- **Agents' work stays closed.** A branch shows a visitor no AI review, and a run of a job that names an agent no task:
-  the reviewer's latest task and an agent's run's task are agents' work, which `cobranch_public` doesn't read.
+- **Agents' work stays closed.** A branch shows a visitor no AI review, a run of a job that names an agent no task, an
+  issue assigned to an agent no task, a message no task it came from or asked for, and an artifact no task that wrote
+  it: tasks are agents' work, which `cobranch_public` doesn't read.
 - **Failures name no secret, nor a cluster.** A run whose job may not read one of its secrets names the secret for the members who must grant it; a visitor reads its reason, and its job's annotation, with "one of the organization's secrets" or "one of a repository's secrets" in its place, and "its repository" where a grant reaches it. A delivery's reason says what its target's cluster answered, which may name the cluster, where it is and the secret that holds its kubeconfig: a visitor reads a delivery, and its target's annotation `delivery/<target>`, without it.
 
 ## Making something public

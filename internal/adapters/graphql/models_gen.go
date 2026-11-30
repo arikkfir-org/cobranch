@@ -304,7 +304,7 @@ type Artifact struct {
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 	// The agent that wrote it; null when a person or a script wrote it, or once the agent is gone.
 	Agent *ArtifactPrincipal `json:"agent,omitempty"`
-	// The number of the agent's task it was written in; null when a person or a script wrote it, or once the task is gone.
+	// The number of the agent's task it was written in; null when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work.
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 	// The branch it came from; empty for none.
 	Branch *string `json:"branch,omitempty"`
@@ -381,7 +381,7 @@ type ArtifactVersion struct {
 	Size int64 `json:"size"`
 	// Who added it; null once they are gone.
 	Author *ArtifactPrincipal `json:"author,omitempty"`
-	// The number of the agent's task it was written in; null for none.
+	// The number of the agent's task it was written in; null for none, and for a visitor.
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 	// Why it was written; empty for no reason given.
 	Note      string    `json:"note"`
@@ -1544,7 +1544,7 @@ type Organization struct {
 	Spend *OrganizationSpend `json:"spend"`
 	// One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read.
 	Artifact *Artifact `json:"artifact,omitempty"`
-	// The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it.
+	// The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.view, so a visitor lists a public organization's public artifacts. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it.
 	Artifacts []*Artifact `json:"artifacts"`
 	// The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read.
 	Attention []*AttentionBranch `json:"attention"`

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -70,9 +71,6 @@ func artifactOf(r queries.ArtifactRow) artifacts.Artifact {
 	if r.TaskID != nil {
 		a.TaskID = *r.TaskID
 	}
-	if r.TaskNumber != nil {
-		a.TaskNumber = *r.TaskNumber
-	}
 	return a
 }
 
@@ -83,10 +81,25 @@ func versionOf(r queries.ArtifactVersionRow) artifacts.Version {
 	if r.TaskID != nil {
 		v.TaskID = *r.TaskID
 	}
-	if r.TaskNumber != nil {
-		v.TaskNumber = *r.TaskNumber
-	}
 	return v
+}
+
+// artifactTaskNumbers finds the numbers of the tasks that taskIDs name, by ID, skipping uuid.Nil: none for a visitor,
+// who reads no agent's work, so that the artifacts and versions they read name no task's number.
+func artifactTaskNumbers(ctx context.Context, q *queries.Queries, taskIDs ...uuid.UUID) (map[uuid.UUID]int64, error) {
+	ids := slices.DeleteFunc(taskIDs, func(id uuid.UUID) bool { return id == uuid.Nil })
+	if len(ids) == 0 || auth.Visiting(ctx) {
+		return nil, nil
+	}
+	rows, err := q.ArtifactTaskNumbers(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("finding the tasks' numbers: %w", err)
+	}
+	out := make(map[uuid.UUID]int64, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Number
+	}
+	return out, nil
 }
 
 // IDsWith lists the IDs of the organization's artifacts, or the repository's for a repoID, where the principal holds
@@ -102,13 +115,23 @@ func (s *ArtifactStore) IDsWith(ctx context.Context, principalID, orgID, repoID 
 
 // List reads the artifacts ids names, newest change first.
 func (s *ArtifactStore) List(ctx context.Context, ids []uuid.UUID) ([]artifacts.Artifact, error) {
-	rows, err := s.db.OfAny(Artifacts, ids).Artifacts(ctx, ids)
+	scope := s.db.OfAny(Artifacts, ids)
+	rows, err := scope.Artifacts(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("reading the artifacts: %w", err)
 	}
 	out := make([]artifacts.Artifact, 0, len(rows))
+	taskIDs := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, artifactOf(queries.ArtifactRow(r)))
+		a := artifactOf(queries.ArtifactRow(r))
+		out, taskIDs = append(out, a), append(taskIDs, a.TaskID)
+	}
+	numbers, err := artifactTaskNumbers(ctx, scope.Queries, taskIDs...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].TaskNumber = numbers[out[i].TaskID]
 	}
 	return out, nil
 }
@@ -123,7 +146,10 @@ func get(ctx context.Context, q *queries.Queries, id uuid.UUID) (artifacts.Artif
 	if err != nil {
 		return artifacts.Artifact{}, wrapArtifact("reading the artifact", err)
 	}
-	return artifactOf(r), nil
+	a := artifactOf(r)
+	numbers, err := artifactTaskNumbers(ctx, q, a.TaskID)
+	a.TaskNumber = numbers[a.TaskID]
+	return a, err
 }
 
 // Create writes the artifact, its first version and its makers' roles, and records the event.
@@ -234,27 +260,40 @@ func (s *ArtifactStore) AddVersion(ctx context.Context, actor uuid.UUID, id uuid
 
 // Versions lists the artifact's versions, newest first, without their bodies.
 func (s *ArtifactStore) Versions(ctx context.Context, id uuid.UUID) ([]artifacts.Version, error) {
-	rows, err := s.db.Of(Artifacts, id).ArtifactVersions(ctx, id)
+	scope := s.db.Of(Artifacts, id)
+	rows, err := scope.ArtifactVersions(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("listing the artifact's versions: %w", err)
 	}
 	out := make([]artifacts.Version, 0, len(rows))
+	taskIDs := make([]uuid.UUID, 0, len(rows))
 	for _, r := range rows {
 		v := versionOf(queries.ArtifactVersionRow{ArtifactID: r.ArtifactID, Number: r.Number, ID: r.ID, MediaType: r.MediaType,
-			AuthorID: r.AuthorID, AuthorName: r.AuthorName, TaskID: r.TaskID, TaskNumber: r.TaskNumber, Note: r.Note, CreatedAt: r.CreatedAt})
+			AuthorID: r.AuthorID, AuthorName: r.AuthorName, TaskID: r.TaskID, Note: r.Note, CreatedAt: r.CreatedAt})
 		v.Size = r.Size
-		out = append(out, v)
+		out, taskIDs = append(out, v), append(taskIDs, v.TaskID)
+	}
+	numbers, err := artifactTaskNumbers(ctx, scope.Queries, taskIDs...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].TaskNumber = numbers[out[i].TaskID]
 	}
 	return out, nil
 }
 
 // Version finds a version of the artifact with its body.
 func (s *ArtifactStore) Version(ctx context.Context, id uuid.UUID, number int32) (artifacts.Version, error) {
-	r, err := s.db.Of(Artifacts, id).ArtifactVersion(ctx, id, number)
+	scope := s.db.Of(Artifacts, id)
+	r, err := scope.ArtifactVersion(ctx, id, number)
 	if err != nil {
 		return artifacts.Version{}, wrapArtifact("reading the version", err)
 	}
-	return versionOf(r), nil
+	v := versionOf(r)
+	numbers, err := artifactTaskNumbers(ctx, scope.Queries, v.TaskID)
+	v.TaskNumber = numbers[v.TaskID]
+	return v, err
 }
 
 // VersionByID finds the version a call wrote, by its ID, with its body.

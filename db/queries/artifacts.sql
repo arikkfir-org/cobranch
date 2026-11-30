@@ -42,14 +42,13 @@ ORDER BY a.id;
 
 -- name: Artifact :one
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
 JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
-LEFT JOIN agent_tasks t ON t.id = a.task_id
 LEFT JOIN principals cb ON cb.id = a.created_by
 LEFT JOIN principals ub ON ub.id = a.updated_by
 WHERE a.id = $1;
@@ -57,14 +56,13 @@ WHERE a.id = $1;
 -- Artifacts reads the artifacts ids names, newest change first.
 -- name: Artifacts :many
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
 JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
-LEFT JOIN agent_tasks t ON t.id = a.task_id
 LEFT JOIN principals cb ON cb.id = a.created_by
 LEFT JOIN principals ub ON ub.id = a.updated_by
 WHERE a.id = ANY (@ids::uuid[])
@@ -107,15 +105,20 @@ DELETE FROM artifacts WHERE id = $1;
 -- ArtifactVersions lists an artifact's versions, newest first, without their bodies.
 -- name: ArtifactVersions :many
 SELECT v.artifact_id, v.number, v.id, v.media_type, octet_length(v.body)::bigint AS size, v.author_id, p.display_name AS author_name,
-       v.task_id, t.number AS task_number, v.note, v.created_at
-FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id LEFT JOIN agent_tasks t ON t.id = v.task_id
+       v.task_id, v.note, v.created_at
+FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 ORDER BY v.number DESC;
 
 -- name: ArtifactVersion :one
 SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.author_id, p.display_name AS author_name,
-       v.task_id, t.number AS task_number, v.note, v.created_at
-FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id LEFT JOIN agent_tasks t ON t.id = v.task_id
+       v.task_id, v.note, v.created_at
+FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 AND v.number = $2;
+
+-- ArtifactTaskNumbers finds the numbers of the tasks that ids name, as artifacts and their versions name the tasks
+-- that wrote them, which visitors don't read.
+-- name: ArtifactTaskNumbers :many
+SELECT id, number FROM agent_tasks WHERE id = ANY (@ids::uuid[]);
 
 -- ArtifactVersionByID finds the version a call wrote, by the call's ID.
 -- name: ArtifactVersionByID :one

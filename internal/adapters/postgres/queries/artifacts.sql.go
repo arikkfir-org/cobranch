@@ -24,14 +24,13 @@ func (q *Queries) AdvanceArtifact(ctx context.Context, number int32, actorID uui
 
 const artifact = `-- name: Artifact :one
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
 JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
-LEFT JOIN agent_tasks t ON t.id = a.task_id
 LEFT JOIN principals cb ON cb.id = a.created_by
 LEFT JOIN principals ub ON ub.id = a.updated_by
 WHERE a.id = $1
@@ -54,7 +53,6 @@ type ArtifactRow struct {
 	AgentID            *uuid.UUID
 	AgentName          *string
 	TaskID             *uuid.UUID
-	TaskNumber         *int64
 	Branch             string
 	HeadVersion        int32
 	MediaType          string
@@ -87,7 +85,6 @@ func (q *Queries) Artifact(ctx context.Context, id uuid.UUID) (ArtifactRow, erro
 		&i.AgentID,
 		&i.AgentName,
 		&i.TaskID,
-		&i.TaskNumber,
 		&i.Branch,
 		&i.HeadVersion,
 		&i.MediaType,
@@ -198,10 +195,41 @@ func (q *Queries) ArtifactPermissions(ctx context.Context, principalID uuid.UUID
 	return items, nil
 }
 
+const artifactTaskNumbers = `-- name: ArtifactTaskNumbers :many
+SELECT id, number FROM agent_tasks WHERE id = ANY ($1::uuid[])
+`
+
+type ArtifactTaskNumbersRow struct {
+	ID     uuid.UUID
+	Number int64
+}
+
+// ArtifactTaskNumbers finds the numbers of the tasks that ids name, as artifacts and their versions name the tasks
+// that wrote them, which visitors don't read.
+func (q *Queries) ArtifactTaskNumbers(ctx context.Context, ids []uuid.UUID) ([]ArtifactTaskNumbersRow, error) {
+	rows, err := q.db.Query(ctx, artifactTaskNumbers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ArtifactTaskNumbersRow
+	for rows.Next() {
+		var i ArtifactTaskNumbersRow
+		if err := rows.Scan(&i.ID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const artifactVersion = `-- name: ArtifactVersion :one
 SELECT v.artifact_id, v.number, v.id, v.media_type, v.body, v.author_id, p.display_name AS author_name,
-       v.task_id, t.number AS task_number, v.note, v.created_at
-FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id LEFT JOIN agent_tasks t ON t.id = v.task_id
+       v.task_id, v.note, v.created_at
+FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 AND v.number = $2
 `
 
@@ -214,7 +242,6 @@ type ArtifactVersionRow struct {
 	AuthorID   *uuid.UUID
 	AuthorName *string
 	TaskID     *uuid.UUID
-	TaskNumber *int64
 	Note       string
 	CreatedAt  time.Time
 }
@@ -231,7 +258,6 @@ func (q *Queries) ArtifactVersion(ctx context.Context, artifactID uuid.UUID, num
 		&i.AuthorID,
 		&i.AuthorName,
 		&i.TaskID,
-		&i.TaskNumber,
 		&i.Note,
 		&i.CreatedAt,
 	)
@@ -258,8 +284,8 @@ func (q *Queries) ArtifactVersionByID(ctx context.Context, id uuid.UUID) (Artifa
 
 const artifactVersions = `-- name: ArtifactVersions :many
 SELECT v.artifact_id, v.number, v.id, v.media_type, octet_length(v.body)::bigint AS size, v.author_id, p.display_name AS author_name,
-       v.task_id, t.number AS task_number, v.note, v.created_at
-FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id LEFT JOIN agent_tasks t ON t.id = v.task_id
+       v.task_id, v.note, v.created_at
+FROM artifact_versions v LEFT JOIN principals p ON p.id = v.author_id
 WHERE v.artifact_id = $1 ORDER BY v.number DESC
 `
 
@@ -272,7 +298,6 @@ type ArtifactVersionsRow struct {
 	AuthorID   *uuid.UUID
 	AuthorName *string
 	TaskID     *uuid.UUID
-	TaskNumber *int64
 	Note       string
 	CreatedAt  time.Time
 }
@@ -296,7 +321,6 @@ func (q *Queries) ArtifactVersions(ctx context.Context, artifactID uuid.UUID) ([
 			&i.AuthorID,
 			&i.AuthorName,
 			&i.TaskID,
-			&i.TaskNumber,
 			&i.Note,
 			&i.CreatedAt,
 		); err != nil {
@@ -312,14 +336,13 @@ func (q *Queries) ArtifactVersions(ctx context.Context, artifactID uuid.UUID) ([
 
 const artifacts = `-- name: Artifacts :many
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
 JOIN artifact_versions v ON v.artifact_id = a.id AND v.number = a.head_version
 LEFT JOIN principals ow ON ow.id = a.owner_id
 LEFT JOIN principals ag ON ag.id = a.agent_id
-LEFT JOIN agent_tasks t ON t.id = a.task_id
 LEFT JOIN principals cb ON cb.id = a.created_by
 LEFT JOIN principals ub ON ub.id = a.updated_by
 WHERE a.id = ANY ($1::uuid[])
@@ -343,7 +366,6 @@ type ArtifactsRow struct {
 	AgentID            *uuid.UUID
 	AgentName          *string
 	TaskID             *uuid.UUID
-	TaskNumber         *int64
 	Branch             string
 	HeadVersion        int32
 	MediaType          string
@@ -383,7 +405,6 @@ func (q *Queries) Artifacts(ctx context.Context, ids []uuid.UUID) ([]ArtifactsRo
 			&i.AgentID,
 			&i.AgentName,
 			&i.TaskID,
-			&i.TaskNumber,
 			&i.Branch,
 			&i.HeadVersion,
 			&i.MediaType,

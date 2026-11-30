@@ -2,6 +2,7 @@ package artifacts_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -144,5 +145,23 @@ func TestPublicAudienceLists(t *testing.T) {
 	}
 	if len(own) != 2 {
 		t.Errorf("Olivia lists %d artifacts, want both, each once", len(own))
+	}
+}
+
+// TestPublicAudienceListsInTheOrganization checks that a visitor, who sees a public organization without reading it,
+// lists its public artifacts there, and nothing at a private organization.
+func TestPublicAudienceListsInTheOrganization(t *testing.T) {
+	anyone := artifacts.Viewer{Principal: auth.Anonymous}
+	f := newFixture(t)
+	if _, err := f.service.ListOrganization(t.Context(), anyone, f.acme, artifacts.Filter{}); !errors.Is(err, artifacts.ErrNotFound) {
+		t.Errorf("ListOrganization() of a private organization = %v, want %v", err, artifacts.ErrNotFound)
+	}
+	f.public()
+	if err := f.publish(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.service.ListOrganization(t.Context(), anyone, f.acme, artifacts.Filter{})
+	if err != nil || len(listed) != 1 || listed[0].ID != f.plan.ID {
+		t.Errorf("ListOrganization() = %+v, %v; want the plan alone", listed, err)
 	}
 }

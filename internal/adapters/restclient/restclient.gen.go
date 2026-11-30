@@ -742,7 +742,7 @@ type Artifact struct {
 	RepositoryAccess *ArtifactReach `json:"repositoryAccess,omitempty"`
 	Summary          *string        `json:"summary,omitempty"`
 
-	// TaskNumber The number of the agent's task it was written in; absent when a person or a script wrote it, or once the task is gone.
+	// TaskNumber The number of the agent's task it was written in; absent when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work.
 	TaskNumber *int64     `json:"taskNumber,omitempty"`
 	Title      string     `json:"title"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
@@ -798,7 +798,7 @@ type ArtifactVersion struct {
 	// Size Its body's length in bytes.
 	Size int64 `json:"size"`
 
-	// TaskNumber The number of the agent's task it was written in; absent for none.
+	// TaskNumber The number of the agent's task it was written in; absent for none, and for a visitor.
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 }
 

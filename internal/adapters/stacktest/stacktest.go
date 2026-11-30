@@ -322,6 +322,26 @@ func (s *Stack) BranchThread(t *testing.T, repo uuid.UUID, branch string) (threa
 	return thread, message
 }
 
+// Artifact makes an artifact of Olivia's attached to repo, with one version that the organization's reviewer wrote on
+// a task, open to everyone when public is, and returns its ID.
+func (s *Stack) Artifact(t *testing.T, repo uuid.UUID, title string, public bool) uuid.UUID {
+	t.Helper()
+	id, task := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	s.Exec(t, `INSERT INTO agent_tasks (id, org_id, number, agent_id, title, repo_id, assigned_by)
+		SELECT $1, r.org_id, 1000 + (SELECT count(*) FROM agent_tasks WHERE org_id = r.org_id), a.principal_id, 'Write it', r.id, $2
+		FROM repositories r JOIN agents a ON a.org_id = r.org_id AND a.purpose = 'review' WHERE r.id = $3`, task, Olivia, repo)
+	access := "none"
+	if public {
+		access = "view"
+	}
+	s.Exec(t, `INSERT INTO artifacts (id, org_id, repo_id, owner_id, title, kind, public_access, agent_id, task_id, created_by, updated_by)
+		SELECT $1, t.org_id, t.repo_id, $2, $3, 'document', $4, t.agent_id, t.id, t.agent_id, t.agent_id FROM agent_tasks t WHERE t.id = $5`,
+		id, Olivia, title, access, task)
+	s.Exec(t, `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body, author_id, task_id)
+		SELECT id, 1, $2, 'text/markdown', '# '||title, agent_id, task_id FROM artifacts WHERE id = $1`, id, uuid.Must(uuid.NewV7()))
+	return id
+}
+
 // archived is the ID of website's archived branch name.
 func (s *Stack) archived(t *testing.T, name string) uuid.UUID {
 	t.Helper()
