@@ -9919,7 +9919,7 @@ enum ArtifactKind {
   PAGE
 }
 
-"An artifact's widest audience: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization."
+"An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess."
 enum ArtifactAudience {
   ORGANIZATION
   REPOSITORY
@@ -9966,7 +9966,7 @@ type Artifact {
   organizationAccess: ArtifactReach
   "How far everyone reaches it, signed in or not, while its repository is public."
   publicAccess: ArtifactPublicAccess
-  "Its widest audience, as the list's badge names it."
+  "Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in publicAccess."
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
   agent: ArtifactPrincipal
@@ -11421,9 +11421,9 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
+  "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage!
-  "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read."
+  "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue
   "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read."
   labels: [Label!]!
@@ -11553,12 +11553,12 @@ enum LinkedBy {
 }
 
 extend type Branch {
-  "The issue it works on, and how it was linked; null for none, and for a viewer who holds no issues.read. main works on none."
+  "The issue it works on, and how it was linked; null for none, and for a viewer who doesn't read that issue. main works on none."
   issue: BranchIssue
 }
 
 extend type ArchivedBranch {
-  "The issue it worked on, and how it was linked; null for none, and for a viewer who holds no issues.read."
+  "The issue it worked on, and how it was linked; null for none, and for a viewer who doesn't read that issue."
   issue: BranchIssue
 }
 

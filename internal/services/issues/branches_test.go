@@ -54,7 +54,7 @@ func TestNamed(t *testing.T) {
 func (f *fixture) writer() issues.Viewer {
 	wren := user("Wren")
 	f.orgs.AddUser(wren.ID, wren.DisplayName)
-	role := orgs.Role{ID: uuid.New(), Name: "Writer", OrgID: f.acme.ID, Permissions: []string{orgs.PermRead, issues.PermWrite, repos.PermRead}}
+	role := orgs.Role{ID: uuid.New(), Name: "Writer", OrgID: f.acme.ID, Permissions: []string{orgs.PermView, orgs.PermRead, issues.PermWrite, repos.PermRead}}
 	f.orgs.RoleList = append(f.orgs.RoleList, role)
 	f.orgs.AddMember(f.acme.ID, wren.ID, role.ID)
 	return wren

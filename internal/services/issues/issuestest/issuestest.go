@@ -198,6 +198,8 @@ func matches(i issues.Issue, q issues.Query) bool {
 		return false
 	case q.RepositoryID != nil && *q.RepositoryID != repoOf(i.Repository):
 		return false
+	case q.RepositoryIDs != nil && (i.Repository == nil || !slices.Contains(q.RepositoryIDs, i.Repository.ID)):
+		return false
 	}
 	for _, id := range q.LabelIDs {
 		if !slices.ContainsFunc(i.Labels, func(l issues.IssueLabel) bool { return l.ID == id }) {
