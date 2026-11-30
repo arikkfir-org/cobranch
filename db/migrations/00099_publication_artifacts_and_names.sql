@@ -3,7 +3,7 @@
 -- "What a check reads"), counts them, and names a finding in one by the artifact. A change to what it reads of them
 -- makes the repository's check stale; one to an artifact nobody marked public changes nothing a visitor would read.
 -- It reads names too: each ref's, whose findings name the object the ref points at, and each archived branch's, which
--- no ref names any more.
+-- no ref names any more, and whose changes make the check stale as its rows' do.
 -- +goose Up
 
 ALTER TABLE publication_checks ADD COLUMN artifact_count integer NOT NULL DEFAULT 0;
@@ -18,7 +18,8 @@ ALTER TABLE publication_findings
 
 -- +goose StatementBegin
 -- publication_artifact_changed records a change to an artifact marked public, or to one marked public or no longer
--- so, as a change to what a check of its repository reads: its title, its summary, or a version written of it.
+-- so, as a change to what a check of its repository reads: its title, its summary, a version written of it, its
+-- deletion, or its move to another repository, which changes the one it left too.
 CREATE FUNCTION publication_artifact_changed() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
     org uuid;
@@ -31,8 +32,16 @@ BEGIN
             org := NEW.org_id;
             repo := NEW.repo_id;
         END IF;
+    ELSIF TG_OP = 'DELETE' THEN
+        IF OLD.public_access = 'view' THEN
+            org := OLD.org_id;
+            repo := OLD.repo_id;
+        END IF;
     ELSIF (OLD.public_access = 'view' OR NEW.public_access = 'view')
-        AND (OLD.title, OLD.summary, OLD.public_access) IS DISTINCT FROM (NEW.title, NEW.summary, NEW.public_access) THEN
+        AND (OLD.repo_id, OLD.title, OLD.summary, OLD.public_access) IS DISTINCT FROM (NEW.repo_id, NEW.title, NEW.summary, NEW.public_access) THEN
+        IF OLD.public_access = 'view' AND OLD.repo_id IS NOT NULL AND OLD.repo_id IS DISTINCT FROM NEW.repo_id THEN
+            PERFORM publication_changed(OLD.org_id, OLD.repo_id);
+        END IF;
         org := NEW.org_id;
         repo := NEW.repo_id;
     END IF;
@@ -44,14 +53,23 @@ END
 $$;
 -- +goose StatementEnd
 
-CREATE CONSTRAINT TRIGGER publication_changed AFTER INSERT OR UPDATE ON artifacts DEFERRABLE INITIALLY DEFERRED
+-- An artifact's versions are deleted only with it, which counts them.
+CREATE CONSTRAINT TRIGGER publication_changed AFTER INSERT OR UPDATE OR DELETE ON artifacts DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION publication_artifact_changed();
 CREATE CONSTRAINT TRIGGER publication_changed AFTER INSERT ON artifact_versions DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW EXECUTE FUNCTION publication_artifact_changed();
+-- An archived branch's name, which a check reads, as it is archived, restored or deleted for good. A live branch's name
+-- is its ref's, which 00098 follows.
+CREATE CONSTRAINT TRIGGER publication_changed AFTER UPDATE ON branches DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (OLD.archived_at IS NOT NULL OR NEW.archived_at IS NOT NULL) EXECUTE FUNCTION publication_row_changed('repo', 'name', 'archived_at');
+CREATE CONSTRAINT TRIGGER publication_deleted AFTER DELETE ON branches DEFERRABLE INITIALLY DEFERRED
+    FOR EACH ROW WHEN (OLD.archived_at IS NOT NULL) EXECUTE FUNCTION publication_row_changed('repo');
 
 -- +goose Down
 -- Rolling back forgets the findings in artifacts, refs' names and archived branches' names, and how many artifacts each
 -- check read.
+DROP TRIGGER publication_deleted ON branches;
+DROP TRIGGER publication_changed ON branches;
 DROP TRIGGER publication_changed ON artifact_versions;
 DROP TRIGGER publication_changed ON artifacts;
 DROP FUNCTION publication_artifact_changed();

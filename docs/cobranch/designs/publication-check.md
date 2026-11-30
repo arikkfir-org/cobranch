@@ -216,8 +216,9 @@ Making something public publishes at once all it holds, so it waits for more tha
   transaction and fired only by the columns a check reads, records in `publication_changes` when the scope's content
   last changed: one row per repository and per organization's own content, and only once something of it was checked, so
   content nobody checks costs nothing. An artifact counts only while it is marked public, or as it is marked public or
-  no longer: its owners' drafts change nothing a visitor reads. A check is stale when that time is after its
-  `scanned_at`; reading it costs one row.
+  no longer: its owners' drafts change nothing a visitor reads. An archived branch counts by its name, as it is
+  archived, restored or deleted for good; a live branch's name is its ref's. A check is stale when that time is after
+  its `scanned_at`; reading it costs one row.
 - **A deletion counts, and so does a stored secret.** A row deleted is a change to what a check read, as an update is;
   one deleted with what it belongs to (a run's steps, an environment's objects, an issue's activity, a chat's messages)
   is counted by that, and a deleted repository's checks go with it. A stored secret added, deleted or given another
