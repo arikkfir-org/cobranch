@@ -29,6 +29,12 @@ type Store interface {
 	// Update writes the organization's settings, claiming its slug when it changed, if it is at version (any with
 	// AnyVersion), and answers its version since; or ErrSlugTaken, or ErrChanged when it changed since version.
 	Update(ctx context.Context, actor uuid.UUID, org Organization, version int64) (int64, error)
+	// SetVisibility makes the organization public, granting Anonymous Visitor there, or private, taking every role
+	// Anonymous holds there and on its repositories, if it is at version (any with AnyVersion), records it, and answers
+	// its version since; or ErrChanged when it changed since version.
+	SetVisibility(ctx context.Context, actor, orgID uuid.UUID, visibility Visibility, version int64) (int64, error)
+	// PublicAccess reads what the installation allows of public access.
+	PublicAccess(ctx context.Context) (PublicAccess, error)
 	// OrganizationsOf lists the organizations user belongs to, by name.
 	OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]Organization, error)
 	// CreatedCount counts the organizations the user created for themselves, those that still exist.

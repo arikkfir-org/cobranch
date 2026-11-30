@@ -10,6 +10,7 @@ import (
 
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // GetSettings answers the installation's settings with their ETag, or 304 while If-None-Match names it.
@@ -46,6 +47,10 @@ func (a api) ChangeSettings(ctx context.Context, req ChangeSettingsRequestObject
 	if req.Body.Mirrors != nil {
 		forbidden := *req.Body.Mirrors == MirrorsForbidden
 		change.MirrorsForbidden = &forbidden
+	}
+	if req.Body.PublicAccess != nil {
+		access := orgs.PublicAccess(*req.Body.PublicAccess)
+		change.PublicAccess = &access
 	}
 	if app := req.Body.GithubApp; app != nil {
 		change.GitHubApp = &admin.GitHubAppChange{ID: app.Id, Slug: app.Slug, ClientID: app.ClientID}
@@ -119,7 +124,8 @@ func settings(s admin.Settings) Settings {
 	out := Settings{SignUp: SignUpPolicy(s.SignUp), SignUpDomains: nonNil(s.SignUpDomains), SelfServe: s.SelfServe,
 		OrganizationsPerUser: s.Limits.OrganizationsPerUser, RepositoriesPerOrganization: s.Limits.RepositoriesPerOrganization,
 		GitDataPerOrganization: s.Limits.GitDataPerOrganization, Locked: make([]SettingsLocked, 0, len(s.Locked)), UpdatedAt: s.UpdatedAt,
-		Mirrors: MirrorsAllowed, MirrorHosts: nonNil(s.Mirrors.Hosts), MirrorsPerRepository: int64(s.Mirrors.MaxPerRepository)}
+		Mirrors: MirrorsAllowed, MirrorHosts: nonNil(s.Mirrors.Hosts), MirrorsPerRepository: int64(s.Mirrors.MaxPerRepository),
+		PublicAccess: PublicAccessPolicy(s.PublicAccess)}
 	if s.Mirrors.Forbidden {
 		out.Mirrors = MirrorsForbidden
 	}

@@ -13,6 +13,7 @@ import (
 
 	"cobranch.dev/internal/services/admin"
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // read GETs the settings as Ada and returns their ETag.
@@ -67,7 +68,7 @@ func TestGetSettings(t *testing.T) {
 			}
 			got := decode[Settings](t, rec.Body.Bytes())
 			if got.SignUp != tt.wantSignUp || !got.SelfServe || !slices.Equal(got.Locked, tt.wantLocked) || got.SignUpDomains == nil ||
-				rec.Header().Get("ETag") == "" {
+				got.PublicAccess != PublicAccessForbidden || rec.Header().Get("ETag") == "" {
 				t.Errorf("settings = %+v with ETag %q", got, rec.Header().Get("ETag"))
 			}
 		})
@@ -99,6 +100,8 @@ func TestChangeSettings(t *testing.T) {
 					t.Errorf("settings = %+v", got)
 				}
 			}},
+		{name: "public access allowed", viewer: ada, ifMatch: same, body: `{"publicAccess":"allowed"}`, wantStatus: 200, check: allowsPublicAccess},
+		{name: "not a public access policy", viewer: ada, ifMatch: same, body: `{"publicAccess":"sometimes"}`, wantStatus: 400, wantCode: "public_access.invalid"},
 		{name: "no If-Match", viewer: ada, body: `{"selfServe":false}`, wantStatus: 428, wantCode: "precondition.required"},
 		{name: "an old ETag", viewer: ada, ifMatch: func(string) string { return `"0123"` }, body: `{"selfServe":false}`, wantStatus: 412, wantCode: "precondition.failed"},
 		{name: "a weak ETag", viewer: ada, ifMatch: func(e string) string { return "W/" + e }, body: `{"selfServe":false}`, wantStatus: 412, wantCode: "precondition.failed"},
@@ -128,6 +131,14 @@ func TestChangeSettings(t *testing.T) {
 				t.Errorf("the change's ETag %s isn't the settings' %s", rec.Header().Get("ETag"), now)
 			}
 		})
+	}
+}
+
+// allowsPublicAccess checks that the change allowed public access, and nothing else.
+func allowsPublicAccess(t *testing.T, f *fixture, got Settings) {
+	t.Helper()
+	if got.PublicAccess != PublicAccessAllowed || f.store.Installation.PublicAccess != orgs.PublicAccessAllowed || !got.SelfServe || got.SignUp != "anyone" {
+		t.Errorf("settings = %+v, stored %+v", got, f.store.Installation)
 	}
 }
 

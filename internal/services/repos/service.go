@@ -49,6 +49,12 @@ type Store interface {
 	// Revoke takes the role from the principal on the repository and records it, or ErrNotFound when it doesn't hold
 	// it.
 	Revoke(ctx context.Context, actor uuid.UUID, repo Repository, principalID, roleID uuid.UUID) error
+	// SetVisibility makes the repository public, granting Anonymous Public reader on it, or takes it from Anonymous,
+	// and records it. Under its organization's lock, it refuses with ErrOrganizationPrivate a repository turned public
+	// while Anonymous holds no Visitor at its organization.
+	SetVisibility(ctx context.Context, actor uuid.UUID, repo Repository, visibility Visibility) error
+	// PublicAccess reads what the installation allows of public access.
+	PublicAccess(ctx context.Context) (orgs.PublicAccess, error)
 }
 
 // The permissions this slice checks.
@@ -429,7 +435,7 @@ func wrap(what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted), errors.Is(err, ErrOrganizationPrivate):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

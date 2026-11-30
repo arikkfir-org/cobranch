@@ -238,6 +238,10 @@ own ([artifacts](artifacts.md#access)).
   holds those two roles and no other, and whatever it holds counts only for reading: `org.view`, `repo.read`,
   `issues.read`, `artifacts.list` and `artifacts.read`. Its grant at an organization never reaches the organization's
   repositories.
+- **Turned public, never granted.** Anonymous's grants change only through `PUT …/visibility`: `org.manage` turns an
+  organization public or private, and `repo.manage` a repository, which turns public only in a public organization. An
+  organization going private takes its repositories with it, in the same transaction, and a repository going private
+  is Internal again while others still reach it.
 - **Jobs for outside pushes.** A repository setting, off by default, decides whether jobs run for branch tips pushed
   from outside the organization, by Anonymous or by a user who is not a member. While it is off, such a branch's jobs
   wait for a member with `jobs.run` to start them.

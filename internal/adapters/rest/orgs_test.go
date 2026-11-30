@@ -370,7 +370,7 @@ func TestOrganizations(t *testing.T) {
 		{name: "get as an outsider", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "get a public organization as a visitor, without its settings", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme"), wantStatus: 200,
 			before: func(f *orgFixture) {
-				f.store.PublicAccess = true
+				f.store.AllowPublicAccess(true)
 				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 			},
 			check: withoutSettings},

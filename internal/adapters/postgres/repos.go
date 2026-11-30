@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -54,26 +53,34 @@ func wrapRepo(what string, err error) error {
 	return wrap(what, err)
 }
 
-// repository is the domain's view of a repositories row, Internal when shared lists it.
-func repository(r queries.Repository, shared []uuid.UUID) repos.Repository {
+// repository is the domain's view of a repositories row, with the visibility visibilities gives it: Public where it
+// says true, Internal where it says false, and Private where it says nothing.
+func repository(r queries.Repository, visibilities map[uuid.UUID]bool) repos.Repository {
 	out := repos.Repository{ID: r.ID, OrgID: r.OrgID, Slug: r.Slug, Name: r.Name, Description: r.Description,
 		ObjectFormat: r.ObjectFormat, CreatedAt: r.CreatedAt, Visibility: repos.VisibilityPrivate}
 	if r.CreatedBy != nil {
 		out.CreatedBy = *r.CreatedBy
 	}
-	if slices.Contains(shared, r.ID) {
+	if public, ok := visibilities[r.ID]; ok {
 		out.Visibility = repos.VisibilityInternal
+		if public {
+			out.Visibility = repos.VisibilityPublic
+		}
 	}
 	return out
 }
 
-// shared lists the IDs of the organization's Internal repositories.
-func (s *RepoStore) shared(ctx context.Context, orgID uuid.UUID) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).SharedRepositories(ctx, orgID, auth.RoleOwner)
+// visibilities says which of the organization's repositories aren't Private, each true when it is Public.
+func (s *RepoStore) visibilities(ctx context.Context, orgID uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := s.db.In(orgID).RepositoryVisibilities(ctx, auth.AnonymousID, auth.RoleOwner, orgID)
 	if err != nil {
-		return nil, fmt.Errorf("listing the shared repositories: %w", err)
+		return nil, fmt.Errorf("listing the repositories' visibilities: %w", err)
 	}
-	return ids, nil
+	out := make(map[uuid.UUID]bool, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Public
+	}
+	return out, nil
 }
 
 // Create makes the repository, claims its slug, makes its creator its Maintainer, and records it: under a lock of its
@@ -117,11 +124,11 @@ func (s *RepoStore) BySlug(ctx context.Context, orgID uuid.UUID, slug string) (r
 	if err != nil {
 		return repos.Repository{}, wrapRepo("finding the repository", err)
 	}
-	shared, err := s.shared(ctx, orgID)
+	visibilities, err := s.visibilities(ctx, orgID)
 	if err != nil {
 		return repos.Repository{}, err
 	}
-	return repository(row.Repository, shared), nil
+	return repository(row.Repository, visibilities), nil
 }
 
 // ByPath finds a repository by its organization's slug and its own, each one it has or had.
@@ -130,11 +137,11 @@ func (s *RepoStore) ByPath(ctx context.Context, orgSlug, slug string) (repos.Rep
 	if err != nil {
 		return repos.Repository{}, wrapRepo("finding the repository", err)
 	}
-	shared, err := s.shared(ctx, row.Repository.OrgID)
+	visibilities, err := s.visibilities(ctx, row.Repository.OrgID)
 	if err != nil {
 		return repos.Repository{}, err
 	}
-	return repository(row.Repository, shared), nil
+	return repository(row.Repository, visibilities), nil
 }
 
 // ByID finds a repository.
@@ -143,11 +150,11 @@ func (s *RepoStore) ByID(ctx context.Context, id uuid.UUID) (repos.Repository, e
 	if err != nil {
 		return repos.Repository{}, wrapRepo("finding the repository", err)
 	}
-	shared, err := s.shared(ctx, row.OrgID)
+	visibilities, err := s.visibilities(ctx, row.OrgID)
 	if err != nil {
 		return repos.Repository{}, err
 	}
-	return repository(row, shared), nil
+	return repository(row, visibilities), nil
 }
 
 // Among lists those of ids that are the organization's repositories, by slug.
@@ -156,13 +163,13 @@ func (s *RepoStore) Among(ctx context.Context, orgID uuid.UUID, ids []uuid.UUID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories: %w", err)
 	}
-	shared, err := s.shared(ctx, orgID)
+	visibilities, err := s.visibilities(ctx, orgID)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]repos.Repository, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, repository(r, shared))
+		out = append(out, repository(r, visibilities))
 	}
 	return out, nil
 }
@@ -295,6 +302,55 @@ func (s *RepoStore) Grant(ctx context.Context, actor uuid.UUID, repo repos.Repos
 		}
 		return orgEvent(ctx, q, &repo.OrgID, actor, "repo.role_granted", principalID, map[string]any{"repo": repo.ID, "role": roleID})
 	})
+}
+
+// SetVisibility makes the repository public, granting Anonymous Public reader on it, or takes Public reader from
+// Anonymous there, and records it unless it had that visibility already. It holds its organization's row, as its
+// organization going private does, and refuses with repos.ErrOrganizationPrivate a repository turned public while
+// Anonymous holds no Visitor at its organization.
+func (s *RepoStore) SetVisibility(ctx context.Context, actor uuid.UUID, repo repos.Repository, visibility repos.Visibility) error {
+	return s.transact(ctx, s.db.In(repo.OrgID), "setting the repository's visibility", actor, func(ctx context.Context, q *queries.Queries) error {
+		if _, err := q.LockOrganization(ctx, repo.OrgID); err != nil {
+			return wrapRepo("locking the organization", err)
+		}
+		changedCount, err := changePublicReader(ctx, q, repo, visibility)
+		if err != nil || changedCount == 0 {
+			return err
+		}
+		return orgEvent(ctx, q, &repo.OrgID, actor, "repo.visibility_changed", repo.ID, map[string]any{"visibility": visibility})
+	})
+}
+
+// changePublicReader grants Anonymous Public reader on the repository for VisibilityPublic, once Anonymous holds Visitor
+// at its organization (repos.ErrOrganizationPrivate before), or takes it for any other, and counts the grants it
+// changed.
+func changePublicReader(ctx context.Context, q *queries.Queries, repo repos.Repository, visibility repos.Visibility) (int64, error) {
+	if visibility != repos.VisibilityPublic {
+		revokedCount, err := q.DeleteRepositoryGrant(ctx, auth.AnonymousID, auth.RolePublicReader, repo.ID)
+		if err != nil {
+			return 0, fmt.Errorf("revoking Anonymous's Public reader: %w", err)
+		}
+		return revokedCount, nil
+	}
+	organizationPublic, err := q.HoldsRole(ctx, auth.AnonymousID, auth.RoleVisitor, repo.OrgID)
+	if err != nil {
+		return 0, fmt.Errorf("reading whether the organization is public: %w", err)
+	}
+	if !organizationPublic {
+		return 0, repos.ErrOrganizationPrivate
+	}
+	grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		PrincipalID: auth.AnonymousID, RoleID: auth.RolePublicReader, Scope: string(auth.ScopeRepository), ScopeID: &repo.ID, Source: string(auth.SourceGrant),
+	})
+	if err != nil {
+		return 0, fmt.Errorf("granting Anonymous Public reader: %w", err)
+	}
+	return grantedCount, nil
+}
+
+// PublicAccess reads what the installation allows of public access.
+func (s *RepoStore) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) {
+	return readPublicAccess(ctx, s.db.Everywhere(installation).Queries)
 }
 
 // Revoke takes the role from the principal on the repository.

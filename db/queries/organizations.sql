@@ -12,13 +12,17 @@ SELECT count(*) FROM organizations WHERE created_by = @user_id::uuid AND deletin
 -- name: InsertSlug :exec
 INSERT INTO organization_slugs (slug, org_id) VALUES ($1, $2);
 
--- OrganizationBySlug finds a live organization by any slug it has had.
+-- OrganizationBySlug finds a live organization by any slug it has had, and whether it is public: Anonymous holds a role
+-- there, whatever the installation allows.
 -- name: OrganizationBySlug :one
-SELECT sqlc.embed(o) FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL;
+SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = @slug AND o.deleting_at IS NULL;
 
--- OrganizationByID finds a live organization: one being deleted is gone for everyone.
+-- OrganizationByID finds a live organization, and whether it is public, as OrganizationBySlug does: one being deleted
+-- is gone for everyone.
 -- name: OrganizationByID :one
-SELECT * FROM organizations WHERE id = $1 AND deleting_at IS NULL;
+SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o WHERE o.id = @id AND o.deleting_at IS NULL;
 
 -- UpdateOrganization writes a live organization's settings and answers its version since.
 -- name: UpdateOrganization :one
@@ -27,10 +31,26 @@ UPDATE organizations SET slug = @slug, name = @name, membership_role_id = @membe
 WHERE id = @id AND deleting_at IS NULL
 RETURNING version;
 
--- OrganizationsOf lists the live organizations a user belongs to, by name.
+-- BumpOrganizationVersion counts a change to a live organization that no column of its row holds, such as its
+-- visibility, in its version, which bump_version raises, and answers the version since.
+-- name: BumpOrganizationVersion :one
+UPDATE organizations SET version = version WHERE id = @id AND deleting_at IS NULL RETURNING version;
+
+-- DeleteAnonymousGrants takes every role Anonymous holds at the organization and on its repositories, which makes them
+-- all private, and answers where each was.
+-- name: DeleteAnonymousGrants :many
+DELETE FROM grants g
+WHERE g.principal_id = @anonymous_id::uuid
+  AND ((g.scope = 'organization' AND g.scope_id = @org_id::uuid)
+    OR (g.scope = 'repository' AND g.scope_id IN (SELECT rp.id FROM repositories rp WHERE rp.org_id = @org_id::uuid)))
+RETURNING g.scope, g.scope_id;
+
+-- OrganizationsOf lists the live organizations a user belongs to, by name, each with whether it is public, as
+-- OrganizationBySlug says.
 -- name: OrganizationsOf :many
-SELECT sqlc.embed(o) FROM organizations o JOIN memberships m ON m.org_id = o.id
-WHERE m.user_id = $1 AND o.deleting_at IS NULL ORDER BY o.name, o.slug;
+SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o JOIN memberships m ON m.org_id = o.id
+WHERE m.user_id = @user_id AND o.deleting_at IS NULL ORDER BY o.name, o.slug;
 
 -- ListenOrganizations has the connection hear the notifications that migration 00065's triggers send when a
 -- membership, a grant, an organization or one of its roles changes, naming the principal or the organization.

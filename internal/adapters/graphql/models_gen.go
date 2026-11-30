@@ -884,6 +884,12 @@ type Hunk struct {
 	Lines   []*DiffLine `json:"lines"`
 }
 
+// What the installation allows.
+type Installation struct {
+	// Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without.
+	PublicAccess PublicAccess `json:"publicAccess"`
+}
+
 // An invitation to an email; only a user who holds it, verified, accepts it.
 type Invitation struct {
 	ID               string `json:"id"`
@@ -1498,7 +1504,9 @@ type Organization struct {
 	// The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read.
 	Providers []string  `json:"providers,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
-	// Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name.
+	// Who sees it. It says PUBLIC whatever the installation allows (Query.installation), which turning public access off leaves as it is, counting for nothing until it is allowed again.
+	Visibility OrganizationVisibility `json:"visibility"`
+	// Counts its changes from 1, those of its visibility too: what updateOrganization's, setOrganizationVisibility's and deleteOrganization's expectedVersion name.
 	Version int `json:"version"`
 	// The permissions the viewer holds here.
 	ViewerPermissions []string `json:"viewerPermissions"`
@@ -4794,6 +4802,120 @@ func (e MirrorVisibility) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// Who sees an organization, as Anonymous's grants say.
+type OrganizationVisibility string
+
+const (
+	// Those who hold a role there.
+	OrganizationVisibilityPrivate OrganizationVisibility = "PRIVATE"
+	// Everyone, while the installation allows public access: its name, its slug and those of its repositories that are public themselves.
+	OrganizationVisibilityPublic OrganizationVisibility = "PUBLIC"
+)
+
+var AllOrganizationVisibility = []OrganizationVisibility{
+	OrganizationVisibilityPrivate,
+	OrganizationVisibilityPublic,
+}
+
+func (e OrganizationVisibility) IsValid() bool {
+	switch e {
+	case OrganizationVisibilityPrivate, OrganizationVisibilityPublic:
+		return true
+	}
+	return false
+}
+
+func (e OrganizationVisibility) String() string {
+	return string(e)
+}
+
+func (e *OrganizationVisibility) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = OrganizationVisibility(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid OrganizationVisibility", str)
+	}
+	return nil
+}
+
+func (e OrganizationVisibility) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *OrganizationVisibility) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e OrganizationVisibility) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Whether an installation allows public organizations and repositories.
+type PublicAccess string
+
+const (
+	PublicAccessAllowed   PublicAccess = "ALLOWED"
+	PublicAccessForbidden PublicAccess = "FORBIDDEN"
+)
+
+var AllPublicAccess = []PublicAccess{
+	PublicAccessAllowed,
+	PublicAccessForbidden,
+}
+
+func (e PublicAccess) IsValid() bool {
+	switch e {
+	case PublicAccessAllowed, PublicAccessForbidden:
+		return true
+	}
+	return false
+}
+
+func (e PublicAccess) String() string {
+	return string(e)
+}
+
+func (e *PublicAccess) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PublicAccess(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PublicAccess", str)
+	}
+	return nil
+}
+
+func (e PublicAccess) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PublicAccess) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PublicAccess) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // What of a repository's content, or an organization's own, a check reads.
 type PublicationCheckSource string
 
@@ -5203,7 +5325,7 @@ func (e RenderKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Who reaches a repository, as its grants say: nobody sets it.
+// Who reaches a repository, as its grants say: setRepositoryVisibility turns it public or private, and its grants make a private one internal.
 type RepositoryVisibility string
 
 const (
@@ -5211,16 +5333,19 @@ const (
 	RepositoryVisibilityPrivate RepositoryVisibility = "PRIVATE"
 	// Someone else too, through a grant on it or a role at the organization.
 	RepositoryVisibilityInternal RepositoryVisibility = "INTERNAL"
+	// Everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (Query.installation).
+	RepositoryVisibilityPublic RepositoryVisibility = "PUBLIC"
 )
 
 var AllRepositoryVisibility = []RepositoryVisibility{
 	RepositoryVisibilityPrivate,
 	RepositoryVisibilityInternal,
+	RepositoryVisibilityPublic,
 }
 
 func (e RepositoryVisibility) IsValid() bool {
 	switch e {
-	case RepositoryVisibilityPrivate, RepositoryVisibilityInternal:
+	case RepositoryVisibilityPrivate, RepositoryVisibilityInternal, RepositoryVisibilityPublic:
 		return true
 	}
 	return false

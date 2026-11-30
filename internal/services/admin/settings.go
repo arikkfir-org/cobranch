@@ -36,13 +36,15 @@ var (
 )
 
 // StoredSettings are the installation's settings as the database keeps them: those a sign-up follows, the
-// installation's limits, what it allows of mirrors and its GitHub App.
+// installation's limits, what it allows of mirrors and of public access, and its GitHub App.
 type StoredSettings struct {
 	auth.InstallationSettings
 	// Limits are the limits an administrator set: nil where they set none.
 	Limits limits.Settings
 	// Mirrors is what an administrator allows of mirrors; its MaxPerRepository is 0 where they set none.
 	Mirrors mirrors.Policy
+	// PublicAccess is whether an administrator allows public organizations and repositories: forbidden by default.
+	PublicAccess orgs.PublicAccess
 	// GitHubApp is the installation's GitHub App with its sealed private key: nil while it has none.
 	GitHubApp *StoredGitHubApp
 }
@@ -55,6 +57,8 @@ type Settings struct {
 	Limits limits.Limits
 	// Mirrors is what the installation allows of mirrors, its MaxPerRepository an administrator's or the default.
 	Mirrors mirrors.Policy
+	// PublicAccess is whether the installation allows public organizations and repositories.
+	PublicAccess orgs.PublicAccess
 	// GitHubApp is the installation's GitHub App, never with its key: nil while it has none.
 	GitHubApp *GitHubApp
 	// Locked names the settings the chart's values set (SettingSignUp, SettingSelfServe and the limits'), which the
@@ -74,9 +78,10 @@ func (s Settings) Fingerprint() string {
 	if s.GitHubApp != nil {
 		app = *s.GitHubApp
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%s|%t|%d|%d|%d|%s|%t|%s|%d|%d|%s", s.Version, s.SignUp, strings.Join(s.SignUpDomains, ","),
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d|%s|%s|%t|%d|%d|%d|%s|%t|%s|%d|%d|%s|%s", s.Version, s.SignUp, strings.Join(s.SignUpDomains, ","),
 		s.SelfServe, s.Limits.OrganizationsPerUser, s.Limits.RepositoriesPerOrganization, s.Limits.GitDataPerOrganization,
-		strings.Join(s.Locked, ","), s.Mirrors.Forbidden, strings.Join(s.Mirrors.Hosts, ","), s.Mirrors.MaxPerRepository, app.ID, app.Slug+"|"+app.ClientID))
+		strings.Join(s.Locked, ","), s.Mirrors.Forbidden, strings.Join(s.Mirrors.Hosts, ","), s.Mirrors.MaxPerRepository, app.ID, app.Slug+"|"+app.ClientID,
+		s.PublicAccess))
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -95,6 +100,9 @@ type SettingsChange struct {
 	MirrorHosts *[]string
 	// MirrorsPerRepository is the most mirrors a repository keeps, 1 to mirrors.MaxPerRepositoryLimit.
 	MirrorsPerRepository *int64
+	// PublicAccess is whether the installation allows public organizations and repositories. Forbidding it leaves
+	// what was public in place, counting for nothing until it is allowed again.
+	PublicAccess *orgs.PublicAccess
 	// GitHubApp sets the installation's GitHub App; RemoveGitHubApp removes it.
 	GitHubApp *GitHubAppChange
 }
@@ -146,7 +154,11 @@ func (s *Service) ChangeSettings(ctx context.Context, v auth.User, match string,
 func (s *Service) show(storedSettings StoredSettings) Settings {
 	out := Settings{SignUpSettings: s.values.SignUpSettings(storedSettings.InstallationSettings), Limits: limits.Resolve(s.limitValues, storedSettings.Limits),
 		Version: storedSettings.Version, UpdatedAt: storedSettings.UpdatedAt, UpdatedBy: storedSettings.UpdatedBy,
-		Mirrors: mirrors.Policy{Forbidden: storedSettings.Mirrors.Forbidden, Hosts: storedSettings.Mirrors.Hosts, MaxPerRepository: storedSettings.Mirrors.Limit()}}
+		Mirrors:      mirrors.Policy{Forbidden: storedSettings.Mirrors.Forbidden, Hosts: storedSettings.Mirrors.Hosts, MaxPerRepository: storedSettings.Mirrors.Limit()},
+		PublicAccess: orgs.PublicAccessForbidden}
+	if storedSettings.PublicAccess == orgs.PublicAccessAllowed {
+		out.PublicAccess = orgs.PublicAccessAllowed
+	}
 	if app := storedSettings.GitHubApp; app != nil {
 		out.GitHubApp = &GitHubApp{ID: app.ID, Slug: app.Slug, ClientID: app.ClientID}
 	}
@@ -170,9 +182,16 @@ func (s *Service) apply(storedSettings StoredSettings, change SettingsChange) (S
 	if err != nil {
 		return storedSettings, err
 	}
-	next := StoredSettings{InstallationSettings: signUp, Limits: storedSettings.Limits, Mirrors: storedSettings.Mirrors, GitHubApp: storedSettings.GitHubApp}
+	next := StoredSettings{InstallationSettings: signUp, Limits: storedSettings.Limits, Mirrors: storedSettings.Mirrors,
+		PublicAccess: storedSettings.PublicAccess, GitHubApp: storedSettings.GitHubApp}
 	if next.Mirrors, err = appliedMirrors(storedSettings.Mirrors, change); err != nil {
 		return storedSettings, err
+	}
+	if change.PublicAccess != nil {
+		if *change.PublicAccess != orgs.PublicAccessForbidden && *change.PublicAccess != orgs.PublicAccessAllowed {
+			return storedSettings, &orgs.ValidationError{Field: "publicAccess", Code: "public_access.invalid", Message: "public access is allowed or forbidden"}
+		}
+		next.PublicAccess = *change.PublicAccess
 	}
 	if change.GitHubApp != nil {
 		if next.GitHubApp, err = s.appliedGitHubApp(storedSettings.GitHubApp, *change.GitHubApp); err != nil {
