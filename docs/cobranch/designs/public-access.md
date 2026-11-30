@@ -107,9 +107,6 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   private organization or repository has no visitors: its services answer whoever holds nothing there, as before. A
   GraphQL mutation names what it changes by ID, so its service answers it, and refuses a visitor, whose permissions only
   read: `FORBIDDEN` where they read, `NOT_FOUND` elsewhere.
-  Until [ENG-341](https://linear.app/arikkfir/issue/ENG-341)'s last pull request, callers with no credential alone are
-  visitors: a signed-in caller reads as themselves, as the services answered them before, a non-member included (see
-  [the slices](#slices)).
 - **The authorizer is unchanged in shape.** Services keep asking `Can` and `Holds`; the grants store adds Anonymous's
   grants to the caller's own, clamped. No service learns the word "public".
 - **PostgreSQL gets a third role.** A visitor's work runs pinned to the organization, as [tenant
@@ -152,8 +149,9 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   visitor, by SHA too, in the API and over Git. A delivery of one shows a visitor no subject, and runs asked for by its
   SHA are none. The runs and deliveries themselves stay listed: their logs are what the publication check reads, and
   their SHAs say nothing of the commit.
-- **Agents' work stays closed.** A branch shows a visitor no AI review, and a run of a job that names an agent no task:
-  the reviewer's latest task and an agent's run's task are agents' work, which `cobranch_public` doesn't read.
+- **Agents' work stays closed.** A branch shows a visitor no AI review, a run of a job that names an agent no task, an
+  issue assigned to an agent no task, a message no task it came from or asked for, and an artifact no task that wrote
+  it: tasks are agents' work, which `cobranch_public` doesn't read.
 - **Failures name no secret, nor a cluster.** A run whose job may not read one of its secrets names the secret for the members who must grant it; a visitor reads its reason, and its job's annotation, with "one of the organization's secrets" or "one of a repository's secrets" in its place, and "its repository" where a grant reaches it. A delivery's reason says what its target's cluster answered, which may name the cluster, where it is and the secret that holds its kubeconfig: a visitor reads a delivery, and its target's annotation `delivery/<target>`, without it.
 
 ## Making something public
@@ -190,7 +188,7 @@ check.
 | REST | Operations marked `visitor` admit Anonymous; `GET /orgs/{org}` and a repository carry `visibility` (`private`, `internal`, `public`); `PUT …/visibility`; `POST`, `GET …/publication-checks`; `GET /installation` says whether public access is allowed |
 | GraphQL | `organization`, `repository` and the fields under them resolve for a visitor; `viewer` is null without a credential; subscriptions on public subjects open for visitors |
 | Live updates | The long polls and subscriptions a member's page uses, for the same subjects, limited per address |
-| Rate limits | An installation limit per address for visitors, with a lower one for costly reads: diffs, blame, live logs |
+| Rate limits | Each REST and GraphQL server replica answers one visitor's address 300 requests a minute, 30 of them costly reads (a diff, blame, a tree's last commits, a run's logs), a minute's worth at once and then at that rate; past either it answers `429` (`rate.limited`) with `Retry-After`, or `RATE_LIMITED` with `retryAfterSeconds`. A GraphQL operation counts once, and each costly field in it once more; an IPv6 address counts by its /64. Members and previews aren't limited. The chart's `visitors` values change both, and name how many proxies in front of the servers append to `X-Forwarded-For` (D15). Git's clones and fetches aren't counted yet |
 | Console | A signed-out shell: the public organization and repository pages with a Sign in button, a static organization row in place of the switcher when signed out (a signed-in non-member keeps their own), the pane only on a branch's and an issue's page, read-only on its shared chat with no composer and no private conversation, no settings, every action hidden; a Public badge beside the name; an artifact's access dialog sets its public audience, Everyone, and one everyone reads shows Public on its page and in the lists' Access column; the two switches, the check's report and the preview. Where the installation forbids public access, neither switch turns anything public, and an organization or repository still public shows Public, paused in its Settings: its grants stay, visitors find nothing until the installation allows it again, and Make private still works. Each screen is in Figma first |
 | Git over HTTPS | Clone and fetch of a public repository need no credential; a push still asks for one. Git over SSH needs a key, as always, and a non-member's key reads what is public. A visitor's fetch speaks protocol v0 and gets only what a live branch or tag reaches (D14): a want of anything else asks a caller with no credential for one, so a member's client that fetched as nobody asks again as the member, and refuses a visitor with a credential as Git does, `not our ref` |
 | Back-office | The installation setting, beside sign-up policy; the list of public organizations |
@@ -230,6 +228,7 @@ Migration numbers come from the registry when each slice starts.
 | D12 | Visitors read the names of the organization's members alone | A public organization doesn't open the installation's directory of people; someone who acted and has since left shows unnamed | Every person on the installation, as members read them | Decided |
 | D13 | Visitors read Anonymous's grants and the roles they hold | What is public is no secret: a visitor's read of an organization or a repository then says it is public as a member's does, and still runs as `cobranch_public`. The authorizer alone reads as a member's (`Checking()`), since it reads the caller's own grants and the installation setting and answers only yes or no | Every store read that touches grants run as a member's (`Checking()`): a read that returns rows would then step outside the third layer | Decided |
 | D14 | A visitor reads a commit, tree or blob only while a live branch or tag reaches it | Archived branches aren't refs, and the publication check scans what live refs reach: a commit only an archived or deleted branch, or a rewritten history, still holds was never checked. Visitors still list archived branches; one whose head no live ref reaches answers 404 for its code, in the API and over Git, and the Console shows its code tabs empty. Pushes recorded every commit a branch ever held, and the API reads a commit, its annotations and reviews, and history along first parents from those records, so for a visitor it first asks the Git server whether a live ref reaches the commit. Git's own `uploadpack.allowReachableSHA1InWant` holds commits alone, in protocol v0 alone, and lets any tree or blob through by its name, so the Git server reads a visitor's wants itself before `upload-pack` runs and speaks v0 to visitors. A caller with no credential who wants what no ref reaches gets a challenge rather than a refusal, since Git sends its credential only once asked: an agent's fetch of an archived head by its SHA then asks again as the agent | Visitors read whatever the repository keeps, archived heads included: the check would have to scan every archived head, and a history rewritten to drop a secret would still serve it by its SHA | Decided |
+| D15 | Visitors' limits are each replica's, in memory | They bound what one address asks of one server, which is what they protect, with nothing written per request and no store to run; an address gets as much of each replica | A shared counter in PostgreSQL or a cache: a write on every visitor's request, for a bound that is still each replica's capacity |
 
 ## Security and failure modes
 
@@ -242,7 +241,7 @@ Migration numbers come from the registry when each slice starts.
 | An organization goes private while its repositories are public | They go private in the same transaction |
 | A secret sits in old logs or history | The publication check finds its exact value; the switch stays off until it is fixed or dismissed |
 | A secret is printed transformed, or was never stored in Cobranch | Patterns may miss it: the residual risk a person's reading covers, and why an installation publishing old data scouts it with outside scanners too |
-| Visitors hammer costly reads | The per-address limits; live logs and diffs sooner |
+| Visitors hammer costly reads | The per-address limits, costly reads' ten times tighter: `429` with `Retry-After` once an address has spent a minute's worth |
 | A log object or pack is asked for by ID | The service's check is the only layer; each has a test |
 | A visitor asks for a commit or a file by its SHA that only a deleted, archived or rewritten branch held | The API answers 404, and Git a challenge with no credential or `not our ref` with one (D14) |
 | Public access must stop now | The installation setting, off: every visitor read answers 404 on the next request |

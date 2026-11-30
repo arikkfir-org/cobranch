@@ -100,6 +100,34 @@ type Server struct {
 	Limits
 	// RunLogs are where the REST and GraphQL servers read runs' logs.
 	RunLogs
+	// Visitors are what visitors may ask of the REST and GraphQL servers.
+	Visitors
+}
+
+// Visitors are how much a visitor, a caller who holds nothing of their own where they read a public organization or
+// repository, may ask of each REST and GraphQL server replica a minute from one address, and how a server reads that
+// address.
+type Visitors struct {
+	// RequestsPerMinute are the requests an address makes a minute, and CostlyReadsPerMinute those of them that are
+	// costly reads, such as diffs, blame and runs' logs: each a minute's worth at once, then at that rate; 0 limits none.
+	RequestsPerMinute    int `envconfig:"VISITORS_REQUESTS_PER_MINUTE" default:"300"`
+	CostlyReadsPerMinute int `envconfig:"VISITORS_COSTLY_READS_PER_MINUTE" default:"30"`
+	// TrustedProxyCount is how many proxies in front of the servers append the address they saw to X-Forwarded-For,
+	// such as 1 behind a load balancer: the outermost one's is the visitor's. 0 reads the connection's.
+	TrustedProxyCount int `envconfig:"VISITORS_TRUSTED_PROXY_COUNT"`
+}
+
+// check refuses a number below 0.
+func (v Visitors) check() error {
+	switch {
+	case v.RequestsPerMinute < 0:
+		return fmt.Errorf("COBRANCH_VISITORS_REQUESTS_PER_MINUTE is %d: a limit is 0, for none, or more", v.RequestsPerMinute)
+	case v.CostlyReadsPerMinute < 0:
+		return fmt.Errorf("COBRANCH_VISITORS_COSTLY_READS_PER_MINUTE is %d: a limit is 0, for none, or more", v.CostlyReadsPerMinute)
+	case v.TrustedProxyCount < 0:
+		return fmt.Errorf("COBRANCH_VISITORS_TRUSTED_PROXY_COUNT is %d: a count is 0 or more", v.TrustedProxyCount)
+	}
+	return nil
 }
 
 // RunLogs are where the REST and GraphQL servers read runs' logs: an ended run's from the object store, where the
@@ -154,7 +182,10 @@ func LoadServer() (Server, error) {
 		return Server{}, fmt.Errorf("reading the server's configuration from the COBRANCH_ variables: %w", err)
 	}
 	lower(c.SignUpDomains)
-	if err := c.check(); err != nil {
+	if err := c.Limits.check(); err != nil {
+		return Server{}, err
+	}
+	if err := c.Visitors.check(); err != nil {
 		return Server{}, err
 	}
 	return c, nil

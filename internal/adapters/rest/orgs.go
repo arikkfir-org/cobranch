@@ -26,6 +26,7 @@ type Organizations interface {
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
+	Visitor(ctx context.Context, v orgs.Viewer, slug string) (bool, error)
 	ViewerPermissions(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]string, error)
 	Update(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, settings orgs.Settings) (orgs.Organization, error)
 	SetVisibility(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, visibility orgs.Visibility) (orgs.Organization, error)
@@ -169,7 +170,7 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusConflict, "visibility.check_required",
 			"Making it public waits for a clean and current check of what it would publish: start one, and fix or dismiss what it finds.")
 	case errors.Is(err, orgs.ErrNotFound), errors.Is(err, repos.ErrNotFound):
-		return refuse(http.StatusNotFound, kind+".not_found", "There is no such "+kind+", or you may not see it.")
+		return notFound(kind)
 	case errors.Is(err, orgs.ErrNotMember):
 		return refuse(http.StatusNotFound, "member.not_found", "You don't belong to this organization.")
 	}
@@ -179,6 +180,12 @@ func fail(err error, kind string) error {
 		}
 	}
 	return err
+}
+
+// notFound refuses a request for what kind names as if it weren't there, as the authorizer answers whoever may not see
+// it.
+func notFound(kind string) error {
+	return refuse(http.StatusNotFound, kind+".not_found", "There is no such "+kind+", or you may not see it.")
 }
 
 // organization is o as the API shows it, with what the viewer holds there, and without the settings the service

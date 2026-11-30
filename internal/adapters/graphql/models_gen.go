@@ -304,7 +304,7 @@ type Artifact struct {
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 	// The agent that wrote it; null when a person or a script wrote it, or once the agent is gone.
 	Agent *ArtifactPrincipal `json:"agent,omitempty"`
-	// The number of the agent's task it was written in; null when a person or a script wrote it, or once the task is gone.
+	// The number of the agent's task it was written in; null when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work.
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 	// The branch it came from; empty for none.
 	Branch *string `json:"branch,omitempty"`
@@ -381,7 +381,7 @@ type ArtifactVersion struct {
 	Size int64 `json:"size"`
 	// Who added it; null once they are gone.
 	Author *ArtifactPrincipal `json:"author,omitempty"`
-	// The number of the agent's task it was written in; null for none.
+	// The number of the agent's task it was written in; null for none, and for a visitor.
 	TaskNumber *int64 `json:"taskNumber,omitempty"`
 	// Why it was written; empty for no reason given.
 	Note      string    `json:"note"`
@@ -504,11 +504,11 @@ type ChatMessage struct {
 	DeletedAt *time.Time `json:"deletedAt,omitempty"`
 	// Who deleted it; null while it is there, and once they are gone.
 	DeletedBy *PrincipalRef `json:"deletedBy,omitempty"`
-	// The task of the agent that posted it; null for a person's message, and once the task is deleted.
+	// The task of the agent that posted it; null for a person's message, once the task is deleted, and for a visitor, who reads no agent's work.
 	TaskID *string `json:"taskID,omitempty"`
 	// That task's number in its organization.
 	TaskNumber *int `json:"taskNumber,omitempty"`
-	// The task it asked an agent for; null for a message that asked nobody, and once the task is deleted.
+	// The task it asked an agent for; null for a message that asked nobody, once the task is deleted, and for a visitor.
 	AskedTaskID *string `json:"askedTaskID,omitempty"`
 	// That task's number in its organization.
 	AskedTaskNumber *int `json:"askedTaskNumber,omitempty"`
@@ -927,7 +927,7 @@ type Issue struct {
 	Priority        IssuePriority `json:"priority"`
 	// Who works on it; null for nobody, or once they are gone.
 	Assignee *IssuePrincipal `json:"assignee,omitempty"`
-	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, and for a viewer who doesn't read the repository the task works in.
+	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work.
 	Task *IssueTask `json:"task,omitempty"`
 	// The repository it is about; null for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
@@ -947,7 +947,7 @@ type Issue struct {
 	Activity []*IssueEvent `json:"activity"`
 	// The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads.
 	Branches []*IssueBranch `json:"branches"`
-	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read. first is 1 to 100.
+	// A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100.
 	Chat *ChatPage `json:"chat"`
 }
 
@@ -991,7 +991,7 @@ type IssueEvent struct {
 	Changes []*IssueChange `json:"changes"`
 	// The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
-	// The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository.
+	// The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
 	Task *IssueEventTask `json:"task,omitempty"`
 }
 
@@ -1544,7 +1544,7 @@ type Organization struct {
 	Spend *OrganizationSpend `json:"spend"`
 	// One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read.
 	Artifact *Artifact `json:"artifact,omitempty"`
-	// The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it.
+	// The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.view, so a visitor lists a public organization's public artifacts. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it.
 	Artifacts []*Artifact `json:"artifacts"`
 	// The branches of the organization that need the viewer, at most 20, of the repositories they read: Blocked with a head they wrote (FIX), waiting for an approval they may give of a head they neither wrote nor reviewed (REVIEW), Ready and theirs to merge (MERGE), or Processing with a head they wrote (WATCH); by need in that order, then the latest moved first. Takes org.read.
 	Attention []*AttentionBranch `json:"attention"`
@@ -1558,7 +1558,7 @@ type Organization struct {
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
-	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
+	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
 	Labels []*Label `json:"labels"`
 	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`

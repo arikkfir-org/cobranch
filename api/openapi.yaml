@@ -7,14 +7,15 @@ info:
   description: >-
     The REST surface of Cobranch, the surface of its SDKs. Every operation takes a credential, a bearer token or the
     session cookie, but those that say otherwise: an operation with an empty `security` takes none and reads nothing of
-    an organization's, and one marked `x-visitor` also answers a visitor, a caller with no credential, with what the
-    organization and its repositories make public. Without a credential, any other operation answers 401. A signed-in
-    caller reads as themselves for now, as the services answer them, a non-member included; a later release makes one
-    who holds nothing of their own in the organization a visitor too. A signed-in caller who may make an organization or
-    one of its repositories public previews it as a visitor with header `Cobranch-Preview`, `{org}` or `{org}/{repo}`:
-    the operations marked `x-visitor` answer as they will to a visitor once it is public, any other answers 403
-    (`preview.read_only`), one who may not preview it gets 403 (`preview.forbidden`), and every answer varies by the
-    header.
+    an organization's, and one marked `x-visitor` also answers a visitor, a caller with no credential or one who holds
+    nothing of their own in the organization, with what the organization and its repositories make public. Without a
+    credential, any other operation answers 401, and a visitor with one finds it missing, 404. A signed-in caller who
+    may make an organization or one of its repositories public previews it as a visitor with header
+    `Cobranch-Preview`, `{org}` or `{org}/{repo}`: the operations marked `x-visitor` answer as they will to a visitor
+    once it is public, any other answers 403 (`preview.read_only`), one who may not preview it gets 403
+    (`preview.forbidden`), and every answer varies by the header. A visitor's address makes so many requests of a server
+    a minute, and fewer costly reads (a diff, blame, a tree's last commits, a run's logs); past either, an operation
+    answers 429 (`rate.limited`) with `Retry-After`, the seconds until it may ask again.
   license:
     name: MIT
     identifier: MIT
@@ -1714,9 +1715,10 @@ paths:
   /orgs/{org}/artifacts:
     get:
       operationId: listOrganizationArtifacts
+      x-visitor: true
       summary: >-
         The organization's artifacts the caller may list or read, newest change first, without their bodies: those
-        attached to its repositories, the caller's own and those shared with the caller; takes org.read. Each says
+        attached to its repositories, the caller's own and those shared with the caller; takes org.view, so a visitor lists a public organization's public artifacts. Each says
         which of artifacts.list and artifacts.read the caller holds on it, so one listed without artifacts.read shows as
         one that doesn't open.
         With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a
@@ -1818,6 +1820,7 @@ paths:
   /orgs/{org}/artifacts/{id}:
     get:
       operationId: getArtifact
+      x-visitor: true
       summary: One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -1906,6 +1909,7 @@ paths:
   /orgs/{org}/artifacts/{id}/versions:
     get:
       operationId: listArtifactVersions
+      x-visitor: true
       summary: An artifact's versions, newest first, without their bodies; takes artifacts.read on it.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -1988,6 +1992,7 @@ paths:
   /orgs/{org}/artifacts/{id}/versions/{version}:
     get:
       operationId: getArtifactVersion
+      x-visitor: true
       summary: A version of an artifact, 0 for its newest, with its body and, for Markdown, the sanitized HTML the Console shows; takes artifacts.read on it.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -2018,6 +2023,7 @@ paths:
   /orgs/{org}/artifacts/{id}/versions/{version}/raw:
     get:
       operationId: getArtifactVersionRaw
+      x-visitor: true
       summary: >-
         A version's body, 0 for the newest version's, served as something that runs nothing and loads nothing but data
         URLs, whatever it holds: an HTML page sandboxed, an SVG as an image. Takes artifacts.read on the artifact.
@@ -4058,6 +4064,7 @@ paths:
   /orgs/{org}/issues:
     get:
       operationId: listIssues
+      x-visitor: true
       summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4183,6 +4190,7 @@ paths:
   /orgs/{org}/issues/{number}:
     get:
       operationId: getIssue
+      x-visitor: true
       summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4274,6 +4282,7 @@ paths:
   /orgs/{org}/issues/{number}/branches:
     get:
       operationId: listIssueBranches
+      x-visitor: true
       summary: >-
         The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by
         repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the
@@ -4317,6 +4326,7 @@ paths:
   /orgs/{org}/issues/{number}/activity:
     get:
       operationId: listIssueActivity
+      x-visitor: true
       summary: What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4355,9 +4365,10 @@ paths:
   /orgs/{org}/issues/{number}/chat:
     get:
       operationId: listIssueChatThreads
+      x-visitor: true
       summary: >-
         A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they
-        were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read:
+        were posted; takes issues.read, at the organization or on the issue's repository. Its updatesCursor is where the chat's updates stood when the page was read:
         listIssueChatUpdates after it answers every change the page may lack.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4449,7 +4460,8 @@ paths:
   /orgs/{org}/issues/{number}/chat/threads/{thread}:
     get:
       operationId: getIssueChatThread
-      summary: One of the issue's chat threads, with its messages in the order they were posted; takes issues.read.
+      x-visitor: true
+      summary: One of the issue's chat threads, with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4562,7 +4574,8 @@ paths:
   /orgs/{org}/issues/{number}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getIssueChatMessage
-      summary: One of the messages of one of the issue's chat threads; takes issues.read.
+      x-visitor: true
+      summary: One of the messages of one of the issue's chat threads; takes issues.read, at the organization or on the issue's repository.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4665,9 +4678,10 @@ paths:
   /orgs/{org}/issues/{number}/chat/updates:
     get:
       operationId: listIssueChatUpdates
+      x-visitor: true
       summary: >-
         The changes to the issue's chat after a cursor, in order, each with its thread and message as they are now;
-        takes issues.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
+        takes issues.read, at the organization or on the issue's repository, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
         the chat by asking again after the answer's updatesCursor. Applying them in order, replacing threads and messages by ID,
         holds the chat as it is.
       parameters:
@@ -4716,7 +4730,7 @@ paths:
   /orgs/{org}/labels:
     get:
       operationId: listLabels
-      summary: The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
+      summary: The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
       responses:
@@ -4781,7 +4795,7 @@ paths:
   /orgs/{org}/labels/{label}:
     get:
       operationId: getLabel
-      summary: One of the organization's labels; takes issues.read.
+      summary: One of the organization's labels; takes issues.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/label"
@@ -5903,6 +5917,7 @@ paths:
   /orgs/{org}/repos/{repo}/artifacts:
     get:
       operationId: listArtifacts
+      x-visitor: true
       summary: The artifacts attached to the repository that the caller may list or read, newest change first, without their bodies; takes repo.read. Each says which of artifacts.list and artifacts.read the caller holds on it. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6725,6 +6740,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat:
     get:
       operationId: listArchivedChatThreads
+      x-visitor: true
       summary: >-
         A page of the archived branch's chat, which stays open: people post to it as to a live branch's. Its threads
         newest first, each with its messages in the order they were posted; takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listArchivedChatUpdates after it
@@ -6819,6 +6835,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}:
     get:
       operationId: getArchivedChatThread
+      x-visitor: true
       summary: One of the archived branch's chat threads, with its messages in the order they were posted; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -6933,6 +6950,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getArchivedChatMessage
+      x-visitor: true
       summary: One of the messages of one of the archived branch's chat threads; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7037,6 +7055,7 @@ paths:
   /orgs/{org}/repos/{repo}/archived-branches/{id}/chat/updates:
     get:
       operationId: listArchivedChatUpdates
+      x-visitor: true
       summary: >-
         The changes to the archived branch's chat after a cursor, in order, each with its thread and message as they are now;
         takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
@@ -7183,6 +7202,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat:
     get:
       operationId: listChatThreads
+      x-visitor: true
       summary: >-
         A page of the branch's chat, its threads newest first, each with its messages in the order they were posted;
         takes repo.read. Its updatesCursor is where the chat's updates stood when the page was read: listChatUpdates after it
@@ -7277,6 +7297,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}:
     get:
       operationId: getChatThread
+      x-visitor: true
       summary: One of the branch's chat threads, with its messages in the order they were posted; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7391,6 +7412,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat/threads/{thread}/messages/{message}:
     get:
       operationId: getChatMessage
+      x-visitor: true
       summary: One of the messages of one of the branch's chat threads; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7495,6 +7517,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/chat/updates:
     get:
       operationId: listChatUpdates
+      x-visitor: true
       summary: >-
         The changes to the branch's chat after a cursor, in order, each with its thread and message as they are now;
         takes repo.read, checked at every read. With none yet, it waits up to wait seconds for one, so a client follows
@@ -10594,8 +10617,7 @@ components:
       type: object
       description: >-
         The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, for a viewer who doesn't read that issue, and for a
-        visitor.
+        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
       required: [number, identifier, title, state, priority, linkedBy]
       properties:
         number:
@@ -11019,7 +11041,7 @@ components:
           description: Counts its changes from 1; its ETag.
     IssueTask:
       type: object
-      description: The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, and for a viewer who doesn't read the repository the task works in.
+      description: The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
       required: [number, state]
       properties:
         number:
@@ -11214,7 +11236,7 @@ components:
       type: object
       description: >-
         The task an issue.task_started names, which its agent assignee started on it; the event is left out for a
-        viewer who doesn't read the task's repository.
+        viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
       required: [number]
       properties:
         number:
@@ -11381,7 +11403,7 @@ components:
         taskID:
           type: string
           format: uuid
-          description: The task of the agent that posted it; absent for a person's message, and once the task is deleted.
+          description: The task of the agent that posted it; absent for a person's message, once the task is deleted, and for a visitor, who reads no agent's work.
         taskNumber:
           type: integer
           format: int64
@@ -11389,7 +11411,7 @@ components:
         askedTaskID:
           type: string
           format: uuid
-          description: The task it asked an agent for; absent for a message that asked nobody, and once the task is deleted.
+          description: The task it asked an agent for; absent for a message that asked nobody, once the task is deleted, and for a visitor.
         askedTaskNumber:
           type: integer
           format: int64
@@ -13045,7 +13067,7 @@ components:
         taskNumber:
           type: integer
           format: int64
-          description: The number of the agent's task it was written in; absent when a person or a script wrote it, or once the task is gone.
+          description: The number of the agent's task it was written in; absent when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work.
         branch:
           type: string
           description: The branch it came from; empty for none.
@@ -13167,7 +13189,7 @@ components:
         taskNumber:
           type: integer
           format: int64
-          description: The number of the agent's task it was written in; absent for none.
+          description: The number of the agent's task it was written in; absent for none, and for a visitor.
         note:
           type: string
         createdAt:

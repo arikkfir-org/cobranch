@@ -36,7 +36,7 @@ Agents take part in all five when someone asks them.
 | An organization's | The viewer's conversation about the organization | Its owner alone, with `org.read` | Its owner, and the agents they ask |
 | A repository's | The viewer's conversation about the repository | Its owner alone, with `repo.read` | Its owner, and the agents they ask |
 | A branch's, and its commits', files' and jobs' | The branch's chat | Everyone with `repo.read` | `messages.post`, and the agents anyone asks |
-| An issue's | The issue's chat, its comments | Everyone with `issues.read` | `issues.write`, and the agents anyone asks |
+| An issue's | The issue's chat, its comments | Everyone with `issues.read`, at the organization or on its repository | `issues.write`, and the agents anyone asks |
 | An agent's | The viewer's conversation with the agent | Its owner alone, with `org.read` | Its owner, and the agent |
 
 - **One conversation per person per subject.** Max's conversation about the website repository is one chat, with as many

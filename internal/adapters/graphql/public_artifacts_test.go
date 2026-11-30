@@ -35,8 +35,9 @@ func TestPublicArtifacts(t *testing.T) {
 			want: []string{`"publicAccess":"VIEW","access":{"publicAccess":"VIEW"}`}},
 		{name: "open a viewed one to everyone", viewer: maxim, document: onArtifact(chartID, "updateArtifact", `, input: {publicAccess: VIEW}`, ` { title }`),
 			wantCode: forbidden},
-		{name: "someone from elsewhere reads a public one", viewer: nia, document: publicPlanQuery(`{ title publicAccess permissions access { publicAccess } }`),
-			want: []string{`"title":"Plan","publicAccess":"VIEW","permissions":["artifacts.list","artifacts.read"],"access":null`}},
+		{name: "someone from elsewhere reads a public one", viewer: nia, document: publicPlanQuery(`{ title publicAccess permissions }`),
+			want: []string{`"title":"Plan","publicAccess":"VIEW","permissions":["artifacts.list","artifacts.read"]`}},
+		{name: "but not who reaches it", viewer: nia, document: publicPlanQuery(`{ access { publicAccess } }`), wantCode: notFound},
 		{name: "someone from elsewhere lists it", viewer: nia, document: func(f *orgFixture) string {
 			f.withPublicPlan()
 			return `{ organization(slug: "acme") { repository(slug: "website") { artifacts { id } } } }`

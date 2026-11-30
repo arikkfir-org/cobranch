@@ -104,6 +104,20 @@ limits:
   # The Git data an organization stores, its repositories' packs, such as 5Gi; 1Gi by default.
   gitDataPerOrganization: null
 
+# Visitors (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md): how much a
+# caller who holds nothing of their own where they read a public organization or repository may ask of each REST and
+# GraphQL server replica a minute from one address, a minute's worth at once and then at that rate, and how the servers
+# read that address. Members are never limited. 0 limits none.
+visitors:
+  # Every request an address makes.
+  requestsPerMinute: 300
+  # The costly reads among them: diffs, blame, a tree's last commits and runs' logs.
+  costlyReadsPerMinute: 30
+  # How many proxies in front of the servers append the address they saw to X-Forwarded-For, such as 1 for a Gateway
+  # that sees the caller's own address: the outermost one's is the visitor's. 0 reads the connection's, which behind a
+  # proxy is the proxy's, so that every visitor shares one allowance.
+  trustedProxyCount: 0
+
 # The object store, where the Git server and maintenance keep Git's packs
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-object-storage.md).
 blob:

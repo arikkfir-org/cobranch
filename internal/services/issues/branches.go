@@ -132,8 +132,8 @@ func (s *Service) Branches(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 }
 
 // OfBranch is the issue a live branch of the organization's repository works on, for v: nil when it has none, when
-// v doesn't read that issue, since a branch shows its issue only to those who read it, when v is a visitor, and when v
-// doesn't read the repository or the branch doesn't live, as the branch's own page answers those.
+// v doesn't read that issue, since a branch shows its issue only to those who read it, and when v doesn't read the
+// repository or the branch doesn't live, as the branch's own page answers those.
 func (s *Service) OfBranch(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, name string) (*Link, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.OfBranch")
 	defer span.End()
@@ -198,14 +198,16 @@ func (s *Service) OfArchivedBranch(ctx context.Context, v Viewer, orgID, repoID,
 	return link, nil
 }
 
-// linkOf is the issue b works on, for v, who reads the issues r reaches: nil when b has none, or one beyond r, and
-// for a visitor, since issues aren't open to visitors yet (ENG-341): an issue's read reaches its agent's task, which
-// stays closed to them.
+// linkOf is the issue b works on, for v, who reads the issues r reaches: nil when b has none, or one beyond r, which a
+// visitor's read finds not there at all.
 func (s *Service) linkOf(ctx context.Context, v Viewer, orgID uuid.UUID, r reach, b Branch) (*Link, error) {
-	if b.IssueID == uuid.Nil || auth.Visiting(ctx) {
+	if b.IssueID == uuid.Nil {
 		return nil, nil
 	}
 	issue, err := s.store.ByID(ctx, b.IssueID)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, wrap("finding the issue", err)
 	}

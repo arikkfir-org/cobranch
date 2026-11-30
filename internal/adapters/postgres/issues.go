@@ -58,13 +58,20 @@ func (s *IssueStore) Create(ctx context.Context, actor uuid.UUID, issue issues.I
 		}
 		out = issueOf(row)
 		started, err := linkNaming(ctx, q, actor, out)
-		if err != nil || !started {
+		if err != nil {
 			return err
 		}
-		if row, err = q.IssueByNumber(ctx, issue.OrgID, number); err != nil {
-			return fmt.Errorf("reading the started issue back: %w", err)
+		if started {
+			if row, err = q.IssueByNumber(ctx, issue.OrgID, number); err != nil {
+				return fmt.Errorf("reading the started issue back: %w", err)
+			}
+			out = issueOf(row)
 		}
-		out = issueOf(row)
+		list := []issues.Issue{out}
+		if err := withIssueTasks(ctx, q, list); err != nil {
+			return err
+		}
+		out = list[0]
 		return nil
 	})
 	return out, err
@@ -75,14 +82,19 @@ func (s *IssueStore) Get(ctx context.Context, orgID uuid.UUID, number int) (issu
 	if number < 1 || number > maxInt32 {
 		return issues.Issue{}, issues.ErrNotFound
 	}
-	row, err := s.db.In(orgID).IssueByNumber(ctx, orgID, int32(number))
+	scope := s.db.In(orgID)
+	row, err := scope.IssueByNumber(ctx, orgID, int32(number))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return issues.Issue{}, issues.ErrNotFound
 	}
 	if err != nil {
 		return issues.Issue{}, fmt.Errorf("finding issue %d: %w", number, err)
 	}
-	return issueOf(row), nil
+	list := []issues.Issue{issueOf(row)}
+	if err := withIssueTasks(ctx, scope, list); err != nil {
+		return issues.Issue{}, err
+	}
+	return list[0], nil
 }
 
 // maxInt32 is the largest number an issue takes.
@@ -99,7 +111,8 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	if labels == nil {
 		labels = []uuid.UUID{}
 	}
-	rows, err := s.db.In(orgID).ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, States: states, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
+	scope := s.db.In(orgID)
+	rows, err := scope.ListIssues(ctx, queries.ListIssuesParams{OrgID: orgID, States: states, AssigneeID: q.AssigneeID, RepoID: q.RepositoryID, RepoIDs: q.RepositoryIDs, LabelIDs: labels,
 		Pattern: pattern(q.Text), Number: narrow(q.Number), Below: narrow(q.Below), Lim: int32(q.Limit + 1)})
 	if err != nil {
 		return nil, false, fmt.Errorf("listing the issues: %w", err)
@@ -111,6 +124,9 @@ func (s *IssueStore) List(ctx context.Context, orgID uuid.UUID, q issues.Query) 
 	out := make([]issues.Issue, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, issueOf(queries.IssueByNumberRow(r)))
+	}
+	if err := withIssueTasks(ctx, scope, out); err != nil {
+		return nil, false, err
 	}
 	return out, more, nil
 }
@@ -240,9 +256,9 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 		}
 		out = append(out, e)
 	}
-	tasks, err := s.db.Of(Issues, issueID).IssueTaskStarts(ctx, &issueID)
+	tasks, err := s.taskStarts(ctx, issueID)
 	if err != nil {
-		return nil, fmt.Errorf("listing the issue's tasks: %w", err)
+		return nil, err
 	}
 	for _, t := range tasks {
 		e := issues.Event{ID: t.ID, Kind: "issue.task_started", At: t.StartedAt,
@@ -258,6 +274,19 @@ func (s *IssueStore) Activity(ctx context.Context, issueID uuid.UUID) ([]issues.
 	// Both lists are oldest first; a stable sort keeps an event before a task's start at the same instant.
 	slices.SortStableFunc(out, func(a, b issues.Event) int { return a.At.Compare(b.At) })
 	return out, nil
+}
+
+// taskStarts lists the starts of the tasks the issue's assignments gave agents, oldest first, for a member: a visitor
+// reads no agent's work, which their role may not read at all, so their issue's activity shows none.
+func (s *IssueStore) taskStarts(ctx context.Context, issueID uuid.UUID) ([]queries.IssueTaskStartsRow, error) {
+	if auth.Visiting(ctx) {
+		return nil, nil
+	}
+	tasks, err := s.db.Of(Issues, issueID).IssueTaskStarts(ctx, &issueID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the issue's tasks: %w", err)
+	}
+	return tasks, nil
 }
 
 // Assignee finds one of the organization's members or agents, or issues.ErrNotFound (issues.Store).
@@ -321,7 +350,6 @@ func issueOf(r queries.IssueByNumberRow) issues.Issue {
 	if i.AssigneeID != nil && r.AssigneeName != nil {
 		out.Assignee = &issues.Principal{ID: *i.AssigneeID, DisplayName: *r.AssigneeName, IsAgent: r.AssigneeKind != nil && *r.AssigneeKind == string(auth.KindAgent)}
 	}
-	out.Task = issueTaskOf(r.Task)
 	out.Branch = issueBranchOf(r.Branch)
 	if i.CreatedBy != nil && r.CreatorName != nil {
 		out.CreatedBy = &issues.Principal{ID: *i.CreatedBy, DisplayName: *r.CreatorName}
@@ -349,25 +377,39 @@ func issueBranchOf(raw []byte) *issues.LiveBranch {
 	return &issues.LiveBranch{Repository: issues.Repository{ID: b.Repo, Slug: b.Slug}, Name: b.Name}
 }
 
-// issueTaskOf is the task an issue's agent assignee works on it in, from the JSON IssueByNumber reads; nil for none.
-func issueTaskOf(raw []byte) *issues.Task {
-	if len(raw) == 0 {
+// issueTasksReader reads the tasks issues gave their agents: a scope of the store's, or a transaction's queries.
+type issueTasksReader interface {
+	IssueTasks(ctx context.Context, issueIDs []uuid.UUID) ([]queries.IssueTasksRow, error)
+}
+
+// withIssueTasks sets on each of list whose assignee is an agent the newest task it gave the agent on it, for a member:
+// a visitor reads no agent's work, which their role may not read at all, so their issues show none.
+func withIssueTasks(ctx context.Context, q issueTasksReader, list []issues.Issue) error {
+	ids := make([]uuid.UUID, 0, len(list))
+	for _, i := range list {
+		if i.Assignee != nil && i.Assignee.IsAgent {
+			ids = append(ids, i.ID)
+		}
+	}
+	if auth.Visiting(ctx) || len(ids) == 0 {
 		return nil
 	}
-	var t struct {
-		Number int64      `json:"number"`
-		State  string     `json:"state"`
-		Repo   *uuid.UUID `json:"repo"`
+	rows, err := q.IssueTasks(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("reading the issues' tasks: %w", err)
 	}
-	// The query builds this JSON itself: it never fails to read, and an issue shows no task if it somehow did.
-	if err := json.Unmarshal(raw, &t); err != nil {
-		return nil
+	tasks := make(map[uuid.UUID]*issues.Task, len(rows))
+	for _, r := range rows {
+		t := &issues.Task{Number: r.Number, State: agents.TaskState(r.State)}
+		if r.RepoID != nil {
+			t.RepoID = *r.RepoID
+		}
+		tasks[r.IssueID] = t
 	}
-	out := &issues.Task{Number: t.Number, State: agents.TaskState(t.State)}
-	if t.Repo != nil {
-		out.RepoID = *t.Repo
+	for i := range list {
+		list[i].Task = tasks[list[i].ID]
 	}
-	return out
+	return nil
 }
 
 func principalID(p *issues.Principal) *uuid.UUID {

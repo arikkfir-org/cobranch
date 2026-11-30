@@ -56,6 +56,6 @@ func TestPublicArtifactAPI(t *testing.T) {
 			}
 		}},
 		{name: "someone from elsewhere doesn't learn who reaches it", viewer: nia, method: "GET", path: publicPlan(t, "/access"), wantStatus: 404,
-			wantCode: "artifact.not_found"},
+			wantCode: "organization.not_found"},
 	})
 }

@@ -25,7 +25,7 @@ func AllowOrigin(origins []string, h http.Handler) http.Handler {
 		}
 		w.Header().Set("Access-Control-Allow-Origin", origin)
 		w.Header().Set("Access-Control-Allow-Credentials", "true")
-		w.Header().Set("Access-Control-Expose-Headers", RequestIDHeader+", Link, ETag, "+ServerTimingHeader)
+		w.Header().Set("Access-Control-Expose-Headers", RequestIDHeader+", Link, ETag, Retry-After, "+ServerTimingHeader)
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
 			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, If-Match, If-None-Match, "+RequestIDHeader+", "+PreviewHeader+", traceparent, tracestate")

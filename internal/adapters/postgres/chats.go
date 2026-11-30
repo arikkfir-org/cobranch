@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
@@ -87,7 +88,7 @@ func (s *ChatStore) Issue(ctx context.Context, orgID uuid.UUID, number int) (cha
 		return chats.Subject{}, fmt.Errorf("finding issue %d: %w", number, err)
 	}
 	return chats.Subject{OrgID: row.OrgID, IssueID: row.ID, Number: int(row.Number), IssueIdentifier: row.IssueKey + "-" + strconv.Itoa(int(row.Number)),
-		OrgSlug: row.OrgSlug}, nil
+		IssueRepoID: orNil(row.RepoID), OrgSlug: row.OrgSlug}, nil
 }
 
 // Conversation finds owner's private conversation about the organization, its repository repoID or with its agent
@@ -222,11 +223,47 @@ func withMessages(ctx context.Context, q *queries.Queries, threads []chats.Threa
 	if err != nil {
 		return fmt.Errorf("listing the messages: %w", err)
 	}
+	messages := make([]queries.ChatMessage, len(rows))
+	for i, r := range rows {
+		messages[i] = r.ChatMessage
+	}
+	tasks, err := chatTasks(ctx, q, messages)
+	if err != nil {
+		return err
+	}
 	for _, r := range rows {
 		i := at[r.ChatMessage.ThreadID]
-		threads[i].Messages = append(threads[i].Messages, chatMessageOf(queries.ChatMessagesByIDRow(r)))
+		threads[i].Messages = append(threads[i].Messages, chatMessageOf(queries.ChatMessagesByIDRow(r), tasks))
 	}
 	return nil
+}
+
+// chatTasks finds the tasks that messages came from and asked for, by ID: none for a visitor, who reads no agent's
+// work, so that their messages name no task.
+func chatTasks(ctx context.Context, q *queries.Queries, messages []queries.ChatMessage) (map[uuid.UUID]queries.ChatTasksRow, error) {
+	if auth.Visiting(ctx) {
+		return nil, nil
+	}
+	var ids []uuid.UUID
+	for _, m := range messages {
+		for _, id := range []*uuid.UUID{m.TaskID, m.AskedTaskID} {
+			if id != nil {
+				ids = append(ids, *id)
+			}
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.ChatTasks(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("finding the messages' tasks: %w", err)
+	}
+	out := make(map[uuid.UUID]queries.ChatTasksRow, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r
+	}
+	return out, nil
 }
 
 // Message finds a message of one of the subject's threads, or repos.ErrNotFound (chats.Store).
@@ -254,17 +291,22 @@ func chatMessages(ctx context.Context, q *queries.Queries, subj chats.Subject, i
 		return nil, fmt.Errorf("finding the messages: %w", err)
 	}
 	threadIDs := make([]uuid.UUID, 0, len(rows))
-	for _, r := range rows {
-		threadIDs = append(threadIDs, r.ChatMessage.ThreadID)
+	messages := make([]queries.ChatMessage, len(rows))
+	for i, r := range rows {
+		threadIDs, messages[i] = append(threadIDs, r.ChatMessage.ThreadID), r.ChatMessage
 	}
 	threads, err := chatThreads(ctx, q, subj, threadIDs)
+	if err != nil {
+		return nil, err
+	}
+	tasks, err := chatTasks(ctx, q, messages)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[uuid.UUID]chats.Message, len(rows))
 	for _, r := range rows {
 		if _, ours := threads[r.ChatMessage.ThreadID]; ours {
-			out[r.ChatMessage.ID] = chatMessageOf(r)
+			out[r.ChatMessage.ID] = chatMessageOf(r, tasks)
 		}
 	}
 	return out, nil
@@ -591,18 +633,22 @@ func chatThreadOf(t queries.ChatThread, starter, resolver, reviewedSHA *string) 
 }
 
 // chatMessageOf is the domain's view of a chat_messages row, with the display names of its author and deleter, the
-// number of the task it came from, the number and agent of the task it asked for, and the artifact it names.
-func chatMessageOf(r queries.ChatMessagesByIDRow) chats.Message {
+// artifact it names, and of tasks, the tasks of its messages by ID, the number of the task it came from and the number
+// and agent of the task it asked for.
+func chatMessageOf(r queries.ChatMessagesByIDRow, tasks map[uuid.UUID]queries.ChatTasksRow) chats.Message {
 	m := r.ChatMessage
 	out := chats.Message{ID: m.ID, ThreadID: m.ThreadID, Body: m.Body, Author: principalOf(m.AuthorID, r.AuthorName), CreatedAt: m.CreatedAt,
 		EditedAt: m.EditedAt, DeletedAt: m.DeletedAt, DeletedBy: principalOf(m.DeletedBy, r.DeleterName),
 		Artifact: cardOf(m, r.ArtifactTitle, r.ArtifactKind), Version: m.Version}
-	if m.TaskID != nil && r.TaskNumber != nil {
-		out.Task = &chats.TaskRef{ID: *m.TaskID, Number: *r.TaskNumber}
+	if m.TaskID != nil {
+		if t, found := tasks[*m.TaskID]; found {
+			out.Task = &chats.TaskRef{ID: t.ID, Number: t.Number}
+		}
 	}
-	if m.AskedTaskID != nil && r.AskedNumber != nil && r.AskedAgentID != nil {
-		out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: *m.AskedTaskID, Number: *r.AskedNumber},
-			Agent: chats.Principal{ID: *r.AskedAgentID, DisplayName: orEmpty(r.AskedAgentName)}}
+	if m.AskedTaskID != nil {
+		if t, found := tasks[*m.AskedTaskID]; found {
+			out.Asked = &chats.AskedTask{TaskRef: chats.TaskRef{ID: t.ID, Number: t.Number}, Agent: chats.Principal{ID: t.AgentID, DisplayName: orEmpty(t.AgentName)}}
+		}
 	}
 	return out
 }

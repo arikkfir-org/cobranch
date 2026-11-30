@@ -74,6 +74,9 @@ type Subject struct {
 	Archived bool
 	// IssueID is the issue's; uuid.Nil for any other chat.
 	IssueID uuid.UUID
+	// IssueRepoID is the repository the issue is attached to, where issues.read reads its chat too; uuid.Nil for an
+	// issue attached to none, and for any other chat.
+	IssueRepoID uuid.UUID
 	// Number is the issue's number in its organization, and IssueIdentifier its identifier, such as ACME-42.
 	Number          int
 	IssueIdentifier string

@@ -38,7 +38,7 @@ func TestPublicIssuesAPI(t *testing.T) {
 		{name: "nor its activity", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/issues/3/activity"),
 			wantStatus: 404, wantCode: "issue.not_found"},
 		{name: "nor the organization's labels", viewer: publicIssues(nia), method: http.MethodGet, path: fixed("/v1/orgs/acme/labels"),
-			wantStatus: 403, wantCode: "auth.forbidden"},
+			wantStatus: 404, wantCode: "organization.not_found"},
 		{name: "nor while public access is forbidden", viewer: publicIssues(func(f *orgFixture) *auth.Authentication {
 			f.store.AllowPublicAccess(false)
 			return nia(f)

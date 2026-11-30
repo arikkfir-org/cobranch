@@ -9924,14 +9924,14 @@ extend type Mutation {
 
 extend type Organization {
   "One of the organization's artifacts by ID: null unless it is there and the viewer holds artifacts.read on it, which a grant on the artifact or on its owner gives without its repository's repo.read."
-  artifact(id: ID!): Artifact
-  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
-  artifacts(kind: ArtifactKind, repositoryID: ID, mine: Boolean): [Artifact!]!
+  artifact(id: ID!): Artifact @visitor
+  "The organization's artifacts the viewer may list or read, newest change first: those attached to its repositories, the viewer's own and those shared with the viewer; only those of kind, attached to repositoryID, or the viewer's own when mine, when they are given. Takes org.view, so a visitor lists a public organization's public artifacts. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
+  artifacts(kind: ArtifactKind, repositoryID: ID, mine: Boolean): [Artifact!]! @visitor
 }
 
 extend type Repository {
   "The artifacts attached to the repository that the viewer may list or read, of kind when it is given, newest change first; takes repo.read. Each one's permissions say which of artifacts.list and artifacts.read the viewer holds on it."
-  artifacts(kind: ArtifactKind): [Artifact!]!
+  artifacts(kind: ArtifactKind): [Artifact!]! @visitor
 }
 
 extend type User {
@@ -10017,7 +10017,7 @@ type Artifact {
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
   agent: ArtifactPrincipal
-  "The number of the agent's task it was written in; null when a person or a script wrote it, or once the task is gone."
+  "The number of the agent's task it was written in; null when a person or a script wrote it, once the task is gone, and for a visitor, who reads no agent's work."
   taskNumber: Int64
   "The branch it came from; empty for none."
   branch: String
@@ -10036,9 +10036,9 @@ type Artifact {
   "What the viewer holds on it, sorted: Organization.artifact answers it all, a list which of artifacts.list and artifacts.read."
   permissions: [String!]
   "Its versions, newest first, without their bodies; null for a viewer who may only list it."
-  versions: [ArtifactVersion!]
+  versions: [ArtifactVersion!] @visitor
   "One of its versions with its body, 0 for its newest; null unless it is there."
-  versionByNumber(number: Int!): ArtifactVersion
+  versionByNumber(number: Int!): ArtifactVersion @visitor
   "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization."
   access: ArtifactAccess
 }
@@ -10067,7 +10067,7 @@ type ArtifactVersion {
   size: Int64!
   "Who added it; null once they are gone."
   author: ArtifactPrincipal
-  "The number of the agent's task it was written in; null for none."
+  "The number of the agent's task it was written in; null for none, and for a visitor."
   taskNumber: Int64
   "Why it was written; empty for no reason given."
   note: String!
@@ -10146,7 +10146,7 @@ input NewArtifactVersion {
 
 extend type Repository {
   "A page of the chat of one of the repository's branches: by branch, its name without refs/heads/, the live one, or else the one of that name archived last; or by archivedBranchID, an archived branch's ID, which names it whatever took its name since. Name it one way (BAD_USER_INPUT, branch.invalid otherwise). An archived branch's chat stays open. Its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; null unless such a branch is or was there; takes repo.read. first is 1 to 100."
-  chat(branch: String, archivedBranchID: ID, first: Int! = 30, after: String): ChatPage
+  chat(branch: String, archivedBranchID: ID, first: Int! = 30, after: String): ChatPage @visitor
 }
 
 "A page of a branch's chat."
@@ -10210,11 +10210,11 @@ type ChatMessage {
   deletedAt: Time
   "Who deleted it; null while it is there, and once they are gone."
   deletedBy: PrincipalRef
-  "The task of the agent that posted it; null for a person's message, and once the task is deleted."
+  "The task of the agent that posted it; null for a person's message, once the task is deleted, and for a visitor, who reads no agent's work."
   taskID: ID
   "That task's number in its organization."
   taskNumber: Int
-  "The task it asked an agent for; null for a message that asked nobody, and once the task is deleted."
+  "The task it asked an agent for; null for a message that asked nobody, once the task is deleted, and for a visitor."
   askedTaskID: ID
   "That task's number in its organization."
   askedTaskNumber: Int
@@ -10306,14 +10306,14 @@ extend type Mutation {
 
 type Subscription {
   "The changes to the chat of one of the repository's branches, named as Repository.chat names it, after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes repo.read, checked at every read, and ends once the viewer no longer reads the repository. Over WebSocket (graphql-transport-ws)."
-  chatUpdates(repositoryID: ID!, branch: String, archivedBranchID: ID, updatesCursor: String!): ChatUpdate!
+  chatUpdates(repositoryID: ID!, branch: String, archivedBranchID: ID, updatesCursor: String!): ChatUpdate! @visitor
 }
 
 # An issue's comments are a chat of its own, whose threads point at no file
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/issues.md, "Comments").
 extend type Issue {
-  "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read. first is 1 to 100."
-  chat(first: Int! = 30, after: String): ChatPage!
+  "A page of its chat, its comments: its threads newest first, from the newest or from after, where the previous page's nextCursor says the next one starts, each with its messages in the order they were posted; takes issues.read, at the organization or on the issue's repository. first is 1 to 100."
+  chat(first: Int! = 30, after: String): ChatPage! @visitor
 }
 
 extend type Mutation {
@@ -10330,8 +10330,8 @@ extend type Mutation {
 }
 
 extend type Subscription {
-  "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, checked at every read, and ends once the viewer no longer reads the organization's issues or the issue is deleted. Over WebSocket (graphql-transport-ws)."
-  issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate!
+  "The changes to the chat of one of the organization's issues after cursor updatesCursor, as a chat page's updatesCursor or an update's cursor names it, in order, as they come; takes issues.read, at the organization or on the issue's repository, checked at every read, and ends once the viewer no longer reads the issue or it is deleted. Over WebSocket (graphql-transport-ws)."
+  issueChatUpdates(organizationID: ID!, number: Int!, updatesCursor: String!): ChatUpdate! @visitor
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/code.graphqls", Input: `# A repository's code as pushes recorded it: its branches, its history and its commits
@@ -11470,10 +11470,10 @@ extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
   "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
-  issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage!
+  issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage! @visitor
   "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
-  issue(number: Int!): Issue
-  "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read."
+  issue(number: Int!): Issue @visitor
+  "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization."
   labels: [Label!]!
 }
 
@@ -11556,7 +11556,7 @@ type Issue {
   priority: IssuePriority!
   "Who works on it; null for nobody, or once they are gone."
   assignee: IssuePrincipal
-  "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, and for a viewer who doesn't read the repository the task works in."
+  "The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work."
   task: IssueTask
   "The repository it is about; null for none, and for a viewer who doesn't read it."
   repository: IssueRepository
@@ -11573,9 +11573,9 @@ type Issue {
   "Counts its changes from 1: a change names it in expectedVersion to refuse one made meanwhile."
   version: Int!
   "What happened to it, oldest first; takes issues.read. A move between repositories names only those the viewer reads, as a link names only their branches."
-  activity: [IssueEvent!]!
+  activity: [IssueEvent!]! @visitor
   "The branches linked to it, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads."
-  branches: [IssueBranch!]!
+  branches: [IssueBranch!]! @visitor
 }
 
 "A branch linked to an issue: the commit it is at, its status as a request to merge, and how it was linked. A deleted branch stays linked."
@@ -11602,12 +11602,12 @@ enum LinkedBy {
 
 extend type Branch {
   "The issue it works on, and how it was linked; null for none, and for a viewer who doesn't read that issue. main works on none."
-  issue: BranchIssue
+  issue: BranchIssue @visitor
 }
 
 extend type ArchivedBranch {
   "The issue it worked on, and how it was linked; null for none, and for a viewer who doesn't read that issue."
-  issue: BranchIssue
+  issue: BranchIssue @visitor
 }
 
 "The issue a branch works on, and how the branch was linked to it."
@@ -11704,7 +11704,7 @@ type IssueEvent {
   changes: [IssueChange!]!
   "The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds."
   branch: IssueEventBranch
-  "The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository."
+  "The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work."
   task: IssueEventTask
 }
 
@@ -12576,7 +12576,7 @@ input RepositoryInput {
 "An instant, as RFC 3339."
 scalar Time
 
-"Marks a field that visitors read: a caller with no credential reads it as a visitor, what Anonymous may. Any other field that runs a resolver takes a credential. A signed-in caller reads every field as themselves for now, as its services answer them, a non-member included; a later release makes whoever holds nothing of their own at the public organization or repository the field reads a visitor too, whom any other field there answers NOT_FOUND. A signed-in caller who may make an organization or one of its repositories public previews it as a visitor with header Cobranch-Preview, {org} or {org}/{repo}: these fields answer as they will to a visitor once it is public, any other FORBIDDEN (preview.read_only), and one who may not preview it gets FORBIDDEN (preview.forbidden)."
+"Marks a field that visitors read: whoever holds nothing of their own at the public organization or repository the field reads, a caller with no credential among them, reads it as a visitor, what Anonymous may. Any other field that runs a resolver takes a credential, and answers a signed-in visitor NOT_FOUND. A signed-in caller who may make an organization or one of its repositories public previews it as a visitor with header Cobranch-Preview, {org} or {org}/{repo}: these fields answer as they will to a visitor once it is public, any other FORBIDDEN (preview.read_only), and one who may not preview it gets FORBIDDEN (preview.forbidden). A visitor's address makes so many operations of a server a minute, and fewer costly reads (a diff, blame, a tree's last commits, a run's logs); past either, a field answers RATE_LIMITED (rate.limited) with retryAfterSeconds, the seconds until it may ask again."
 directive @visitor on FIELD_DEFINITION
 
 type Query {

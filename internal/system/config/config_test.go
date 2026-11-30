@@ -21,7 +21,8 @@ var every = []string{"HTTP_ADDR", "DATABASE_URL", "BLOB_URL", "BLOB_MOVE_FROM_UR
 	"JOBS_RUNNER_ROLE", "JOBS_OWNER_ROLE", "JOBS_LOGS_ROLE", "JOBS_LOGS_READER", "JOBS_LOGS_RETENTION", "JOBS_WEBHOOKS_ALLOWED_CIDRS", "JOBS_EGRESS_EXCEPT", "JOBS_EGRESS_DNS", "JOBS_RESOURCES", "JOBS_QUOTA", "JOBS_NODE_SELECTOR", "JOBS_TOLERATIONS", "JOBS_AFFINITY",
 	"JOBS_IMAGE_PULL_SECRETS", "REST_URL", "GIT_URL", "TOKEN", "SHA", "WORKSPACE", "TOKEN_FILE", "MODEL_PROVIDER", "MODEL", "MODEL_KEY_FILE", "MODEL_URL",
 	"MODEL_MAX_TOKENS", "MAX_TURNS", "SHELL_TIMEOUT", "AGENTS_IMAGE", "AGENTS_RESOURCES", "AGENTS_TIMEOUT", "AGENTS_IDLE_TIMEOUT", "AGENTS_MAX_TURNS",
-	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS"}
+	"AGENTS_SHELL_TIMEOUT", "AGENTS_MODEL_MAX_TOKENS", "AGENTS_PROVIDER_URLS", "VISITORS_REQUESTS_PER_MINUTE", "VISITORS_COSTLY_READS_PER_MINUTE",
+	"VISITORS_TRUSTED_PROXY_COUNT"}
 
 // clean unsets every variable, then sets env.
 func clean(t *testing.T, env map[string]string) {
@@ -46,7 +47,8 @@ func mustURL(t *testing.T, s string) URL {
 
 // serverDefaults is the server's configuration when no variable is set.
 func serverDefaults(*testing.T) Server {
-	return Server{HTTPAddr: ":8080", ShutdownTimeout: 20 * time.Second, RunLogs: RunLogs{JobsLogsMaxBytes: 10 << 20}}
+	return Server{HTTPAddr: ":8080", ShutdownTimeout: 20 * time.Second, RunLogs: RunLogs{JobsLogsMaxBytes: 10 << 20},
+		Visitors: Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30}}
 }
 
 func TestLoadServer(t *testing.T) {
@@ -90,6 +92,7 @@ func TestLoadServer(t *testing.T) {
 					Providers:      Providers{{ID: "google", Name: "Google", Preset: "google", ClientID: "c1"}}, SecretsKey: "a secrets key of at least 32 characters",
 					GitInternalURL: mustURL(t, "http://cobranch-git-server-internal"),
 					RunLogs:        RunLogs{BlobURL: "gs://objects", JobsPodsEnabled: true, JobsNamespacePrefix: "cobranch-jobs-", JobsLogsMaxBytes: 1 << 20},
+					Visitors:       Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30},
 				}
 			},
 		},
@@ -106,6 +109,35 @@ func TestLoadServer(t *testing.T) {
 			}
 			if want := tt.want; err == nil && !reflect.DeepEqual(got, want(t)) {
 				t.Errorf("LoadServer() = %+v, want %+v", got, want(t))
+			}
+		})
+	}
+}
+
+func TestLoadServerVisitors(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    Visitors
+		wantErr bool
+	}{
+		{name: "defaults", env: map[string]string{}, want: Visitors{RequestsPerMinute: 300, CostlyReadsPerMinute: 30}},
+		{name: "every variable", env: map[string]string{"COBRANCH_VISITORS_REQUESTS_PER_MINUTE": "600",
+			"COBRANCH_VISITORS_COSTLY_READS_PER_MINUTE": "0", "COBRANCH_VISITORS_TRUSTED_PROXY_COUNT": "1"},
+			want: Visitors{RequestsPerMinute: 600, TrustedProxyCount: 1}},
+		{name: "requests below 0", env: map[string]string{"COBRANCH_VISITORS_REQUESTS_PER_MINUTE": "-1"}, wantErr: true},
+		{name: "costly reads below 0", env: map[string]string{"COBRANCH_VISITORS_COSTLY_READS_PER_MINUTE": "-1"}, wantErr: true},
+		{name: "proxies below 0", env: map[string]string{"COBRANCH_VISITORS_TRUSTED_PROXY_COUNT": "-1"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clean(t, tt.env)
+			got, err := LoadServer()
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("LoadServer() error = %v, want error %t", err, tt.wantErr)
+			}
+			if err == nil && got.Visitors != tt.want {
+				t.Errorf("Visitors = %+v, want %+v", got.Visitors, tt.want)
 			}
 		})
 	}

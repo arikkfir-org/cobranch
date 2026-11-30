@@ -13,10 +13,10 @@ SELECT b.id, b.org_id, b.repo_id, b.name, b.head, (b.archived_at IS NOT NULL)::b
 FROM branches b JOIN repositories r ON r.id = b.repo_id JOIN organizations o ON o.id = b.org_id
 WHERE b.repo_id = $1 AND b.id = $2 AND b.archived_at IS NOT NULL;
 
--- IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with its
--- organization's slug and issue key.
+-- IssueChatSubject finds one of an organization's issues by number, as the subject of its chat, with the repository
+-- it is attached to, if any, and its organization's slug and issue key.
 -- name: IssueChatSubject :one
-SELECT i.id, i.org_id, i.number, o.slug AS org_slug, o.issue_key
+SELECT i.id, i.org_id, i.number, i.repo_id, o.slug AS org_slug, o.issue_key
 FROM issues i JOIN organizations o ON o.id = i.org_id
 WHERE i.org_id = $1 AND i.number = $2;
 
@@ -99,31 +99,29 @@ LEFT JOIN reviews rv ON rv.id = t.review_id
 WHERE t.org_id = @org_id AND (t.branch_id = @subject_id::uuid OR t.issue_id = @subject_id::uuid OR t.conversation_id = @subject_id::uuid) AND t.id = ANY (@ids::uuid[]);
 
 -- ChatMessagesOf lists the messages of the threads that thread_ids name, by thread and then in the order they were
--- posted, with the display names of their authors and deleters, the number of the task each came from, the number and
--- agent of the task each asked for, and the title and kind of the artifact each names.
+-- posted, with the display names of their authors and deleters, and the title and kind of the artifact each names.
+-- ChatTasks reads the tasks they came from and asked for, which visitors don't read.
 -- name: ChatMessagesOf :many
-SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, tk.number AS task_number,
-    ak.number AS asked_number, ak.agent_id AS asked_agent_id, ag.name AS asked_agent_name,
-    ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
-    LEFT JOIN agent_tasks tk ON tk.id = m.task_id
-    LEFT JOIN agent_tasks ak ON ak.id = m.asked_task_id LEFT JOIN agents ag ON ag.principal_id = ak.agent_id
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.thread_id = ANY (@thread_ids::uuid[])
 ORDER BY m.thread_id, m.created_at, m.id;
 
--- ChatMessagesByID finds the messages that ids name, with the display names of their authors and deleters, the
--- number of the task each came from, the number and agent of the task each asked for, and the title and kind of the
--- artifact each names.
+-- ChatMessagesByID finds the messages that ids name, with the display names of their authors and deleters, and the
+-- title and kind of the artifact each names, as ChatMessagesOf lists them.
 -- name: ChatMessagesByID :many
-SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, tk.number AS task_number,
-    ak.number AS asked_number, ak.agent_id AS asked_agent_id, ag.name AS asked_agent_name,
-    ar.title AS artifact_title, ar.kind AS artifact_kind
+SELECT sqlc.embed(m), a.display_name AS author_name, d.display_name AS deleter_name, ar.title AS artifact_title, ar.kind AS artifact_kind
 FROM chat_messages m LEFT JOIN principals a ON a.id = m.author_id LEFT JOIN principals d ON d.id = m.deleted_by
-    LEFT JOIN agent_tasks tk ON tk.id = m.task_id
-    LEFT JOIN agent_tasks ak ON ak.id = m.asked_task_id LEFT JOIN agents ag ON ag.principal_id = ak.agent_id
     LEFT JOIN artifacts ar ON ar.id = m.artifact_id
 WHERE m.id = ANY (@ids::uuid[]);
+
+-- ChatTasks finds the tasks that ids name, as messages name those they came from and asked for: each one's number and
+-- agent, with the agent's name.
+-- name: ChatTasks :many
+SELECT t.id, t.number, t.agent_id, ag.name AS agent_name
+FROM agent_tasks t LEFT JOIN agents ag ON ag.principal_id = t.agent_id
+WHERE t.id = ANY (@ids::uuid[]);
 
 -- InsertChatThread starts a thread of a branch's chat, in its repository, of an issue's or of a conversation, perhaps a
 -- comment of a review: none when one of its ID is there already.

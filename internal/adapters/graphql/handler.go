@@ -27,8 +27,8 @@ const maxSubscription = time.Hour
 // Origin; each closes after an hour. A mutation runs over POST and WebSocket alone: GET's
 // transport refuses it, so a cross-site navigation changes nothing, and a page from another origin opens no WebSocket.
 // It times each root field of a query or a mutation. A caller with no credential reads the fields marked for visitors
-// alone, as a visitor (admit), and so does one who asks for a preview (server.PreviewHeader), as its preview's; every
-// answer varies by it.
+// alone, as a visitor, and so does a signed-in caller who holds nothing of their own where they read (admit), and one
+// who asks for a preview (server.PreviewHeader), as its preview's; every answer varies by it.
 func NewHandler(version, pages string, sessions Sessions, organizations Organizations, repositories Repositories, code Code, issues Issues, chats Chats,
 	agents Agents, secrets Secrets, mirrors Mirrors, publication Publication, artifacts Artifacts, overview Overview, opts ...Option,
 ) http.Handler {
@@ -36,8 +36,9 @@ func NewHandler(version, pages string, sessions Sessions, organizations Organiza
 	for _, opt := range opts {
 		opt(&o)
 	}
-	srv := handler.New(NewExecutableSchema(Config{Resolvers: &Resolver{Version: version, Sessions: sessions, Orgs: organizations, Repos: repositories,
-		Code: code, IssueService: issues, Chats: chats, Agents: agents, Secrets: secrets, Mirrors: mirrors, Publication: publication, Artifacts: artifacts, Overview: overview}}))
+	resolver := &Resolver{Version: version, Sessions: sessions, Orgs: organizations, Repos: repositories,
+		Code: code, IssueService: issues, Chats: chats, Agents: agents, Secrets: secrets, Mirrors: mirrors, Publication: publication, Artifacts: artifacts, Overview: overview}
+	srv := handler.New(NewExecutableSchema(Config{Resolvers: resolver}))
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})
 	var origins []string
@@ -52,7 +53,8 @@ func NewHandler(version, pages string, sessions Sessions, organizations Organiza
 	})
 	srv.Use(extension.Introspection{})
 	srv.Use(newFieldTimer(o.meter))
-	srv.AroundFields(admit)
+	srv.AroundOperations(withDecisions)
+	srv.AroundFields(resolver.admit)
 	preview := previewOf(organizations, repositories)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", server.PreviewHeader)

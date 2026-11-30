@@ -224,7 +224,7 @@ their versions and the grants on them.
 
 | REST | Does | Takes |
 | --- | --- | --- |
-| `GET /orgs/{org}/artifacts` | The organization's artifacts the viewer may list or read, newest change first; `kind`, `repositoryID` and `mine` filter | `org.read`; `artifacts.list` or `artifacts.read` on each |
+| `GET /orgs/{org}/artifacts` | The organization's artifacts the viewer may list or read, newest change first; `kind`, `repositoryID` and `mine` filter | `org.view`; `artifacts.list` or `artifacts.read` on each |
 | `POST /orgs/{org}/artifacts` | Creates one attached to no repository, with its first version: `id`, `title`, `summary`, `kind`, `organizationAccess`, `mediaType`, `body`, `note` | `org.read` |
 | `GET /orgs/{org}/repos/{repo}/artifacts` | The artifacts attached to the repository that the viewer may list or read, newest change first; `kind` filters | `repo.read`; `artifacts.list` or `artifacts.read` on each |
 | `POST /orgs/{org}/repos/{repo}/artifacts` | Creates one attached to the repository: the same fields, `repositoryAccess` and `branch` too | `artifacts.create` on the repository |

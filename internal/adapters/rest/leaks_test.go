@@ -54,8 +54,7 @@ func (s *leakStack) call(caller, method, path string) *httptest.ResponseRecorder
 	return rec
 }
 
-// leak is a request and what each caller gets: anyone with no credential, and Nia, signed in and a member of nothing,
-// who reads as herself, as the services answer her; 0 for what isn't checked.
+// leak is a request and what each caller gets: anyone with no credential, and Nia, signed in and a member of nothing.
 type leak struct {
 	method, path string
 	anyone, nia  int
@@ -71,10 +70,10 @@ func hidden(path string) leak {
 	return leak{method: http.MethodGet, path: path, anyone: http.StatusNotFound, nia: http.StatusNotFound}
 }
 
-// closed is a request to an operation not marked for visitors: sign in first. Nia reaches it as herself, and its
-// service answers her.
+// closed is a request to an operation not marked for visitors: sign in first, and for Nia, who visits there, as if
+// it weren't there.
 func closed(method, path string) leak {
-	return leak{method: method, path: path, anyone: http.StatusUnauthorized}
+	return leak{method: method, path: path, anyone: http.StatusUnauthorized, nia: http.StatusNotFound}
 }
 
 // The paths of the seeded repositories.
@@ -84,9 +83,9 @@ const (
 	ledgerPath   = "/v1/orgs/globex/repos/ledger"
 )
 
-// TestVisitorsReadOrganizationsAndCode checks what a visitor, and someone signed in who belongs to neither organization,
-// reads of organizations and code through the API: Acme and its public repository website, but no commit of it that
-// no live ref reaches, and nothing of handbook, of Globex, or of what no visitor reads anywhere.
+// TestVisitorsReadOrganizationsAndCode checks what a visitor reads of organizations and code through the API: Acme and
+// its public repository website, but no commit of it that no live ref reaches, and nothing of handbook, of Globex, or
+// of what no visitor reads anywhere.
 func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
@@ -95,7 +94,7 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	s.check(t, []leak{read(websitePath + "/archived-branches"), read(old), read(old + "/diff"), read(old + "/diff-counts"), read(gone),
 		hidden(gone + "/diff"), hidden(gone + "/diff-counts")})
 	t.Run("a visitor reads no commit of an archived head that no live ref reaches", s.checkArchivedCommits)
-	t.Run("a visitor reads a branch without the issue it works on", s.checkBranchIssues)
+	t.Run("a visitor reads a branch with the issue it works on", s.checkBranchIssues)
 	t.Run("a visitor lists the public repositories alone", func(t *testing.T) {
 		var body struct{ Repositories []Repository }
 		decodeInto(t, s.call("anyone", http.MethodGet, "/v1/orgs/acme/repos"), &body)
@@ -137,11 +136,10 @@ func (s *leakStack) checkArchivedCommits(t *testing.T) {
 	}
 }
 
-// checkBranchIssues checks that a visitor reads feature and old, archived, without the issue they work on, which
-// visitors don't read yet, and someone signed in who belongs to neither organization, who reads as herself, and a
-// member read them with it.
+// checkBranchIssues checks that a visitor, someone signed in who belongs to neither organization and a member read
+// feature and old, archived, with the issue they work on, ACME-2, website's.
 func (s *leakStack) checkBranchIssues(t *testing.T) {
-	for caller, wantIssue := range map[string]bool{"anyone": false, "nia": true, "max": true} {
+	for caller, wantIssue := range map[string]bool{"anyone": true, "nia": true, "max": true} {
 		var b Branch
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/branches/feature"), &b)
 		var a ArchivedBranch
@@ -158,7 +156,7 @@ func (s *leakStack) check(t *testing.T, cases []leak) {
 	for _, tt := range cases {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			for caller, want := range map[string]int{"anyone": tt.anyone, "nia": tt.nia} {
-				if rec := s.call(caller, tt.method, tt.path); want != 0 && rec.Code != want {
+				if rec := s.call(caller, tt.method, tt.path); rec.Code != want {
 					t.Errorf("%s: status = %d, want %d: %s", caller, rec.Code, want, rec.Body)
 				}
 			}
@@ -197,16 +195,19 @@ func closedToVisitors() []leak {
 	const acme, website = "/v1/orgs/acme", websitePath
 	var cases []leak
 	for _, path := range []string{"/members", "/roles", "/api-keys", "/secrets", "/agents", "/tasks", "/spend", "/usage", "/overview",
-		"/attention", "/activity", "/conversation", "/model-providers", "/models", "/invitations", "/join-requests"} {
+		"/attention", "/activity", "/conversation", "/model-providers", "/models", "/invitations", "/join-requests", "/publication-checks"} {
 		cases = append(cases, closed(http.MethodGet, acme+path))
 	}
-	for _, path := range []string{"/access", "/roles", "/secrets", "/mirrors", "/publication-checks", "/conversation", "/branches/main/viewed",
+	for _, path := range []string{"/access", "/roles", "/secrets", "/mirrors", "/mirror-connection?url=https://github.com/acme/website", "/publication-checks", "/conversation", "/branches/main/viewed",
 		"/deleted-branches/gone"} {
 		cases = append(cases, closed(http.MethodGet, website+path))
 	}
-	return append(cases, closed(http.MethodPatch, acme), closed(http.MethodDelete, acme), closed(http.MethodPost, acme+"/repos"),
-		closed(http.MethodPatch, website), closed(http.MethodPost, website+"/branches/feature/merge"), closed(http.MethodDelete, website+"/branches/feature"),
-		closed(http.MethodPut, website+"/commits/"+stacktest.SHA("a")+"/annotations/ci"), closed(http.MethodPost, website+"/commits/"+stacktest.SHA("a")+"/reviews"))
+	return append(cases, closed(http.MethodPatch, acme), closed(http.MethodDelete, acme),
+		closed(http.MethodPost, acme+"/repos"), closed(http.MethodPatch, website),
+		closed(http.MethodPost, website+"/branches/feature/merge"),
+		closed(http.MethodDelete, website+"/branches/feature"),
+		closed(http.MethodPut, website+"/commits/"+stacktest.SHA("a")+"/annotations/ci"),
+		closed(http.MethodPost, website+"/commits/"+stacktest.SHA("a")+"/reviews"))
 }
 
 // decodeInto decodes rec's JSON body into v, failing the test unless rec answered 200.

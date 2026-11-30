@@ -54,10 +54,14 @@ type Viewer = auth.User
 
 // reads checks that v reads the repository, or the organization for uuid.Nil: ErrNotFound otherwise.
 func (s *Service) reads(ctx context.Context, v Viewer, orgID, repoID uuid.UUID) error {
-	permission, scope, scopeID := repos.PermRead, auth.ScopeRepository, repoID
 	if repoID == uuid.Nil {
-		permission, scope, scopeID = orgs.PermRead, auth.ScopeOrganization, orgID
+		return s.can(ctx, v, orgs.PermRead, auth.ScopeOrganization, orgID)
 	}
+	return s.can(ctx, v, repos.PermRead, auth.ScopeRepository, repoID)
+}
+
+// can checks that v holds permission at the scope: ErrNotFound otherwise.
+func (s *Service) can(ctx context.Context, v Viewer, permission string, scope auth.Scope, scopeID uuid.UUID) error {
 	if err := s.authz.Can(ctx, v.ID, permission, scope, scopeID); err != nil {
 		if errors.Is(err, auth.ErrForbidden) {
 			return ErrNotFound
@@ -116,7 +120,8 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, k
 }
 
 // ListOrganization lists the organization's artifacts that v may list or read and f keeps, newest change first: those
-// attached to its repositories, v's own, and those shared with v. It takes org.read.
+// attached to its repositories, v's own, and those shared with v. It takes org.view, which a visitor holds at a public
+// organization, whose public artifacts they list alone.
 func (s *Service) ListOrganization(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) (_ []Artifact, err error) {
 	ctx, span := tracer.Start(ctx, "artifacts.Service.ListOrganization", trace.WithAttributes(orgAttr(orgID)))
 	defer span.End()
@@ -124,7 +129,7 @@ func (s *Service) ListOrganization(ctx context.Context, v Viewer, orgID uuid.UUI
 	if f.Kind != "" && !validKind(f.Kind) {
 		return nil, invalid("kind", "artifact.kind_invalid", "an artifact is a document, a diagram, a report or a page")
 	}
-	if err := s.reads(ctx, v, orgID, uuid.Nil); err != nil {
+	if err := s.can(ctx, v, orgs.PermView, auth.ScopeOrganization, orgID); err != nil {
 		return nil, err
 	}
 	return s.listed(ctx, v, orgID, f)

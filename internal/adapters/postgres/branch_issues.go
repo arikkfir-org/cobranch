@@ -22,14 +22,19 @@ import (
 
 // ByID finds an issue by its ID, or issues.ErrNotFound (issues.Store).
 func (s *IssueStore) ByID(ctx context.Context, issueID uuid.UUID) (issues.Issue, error) {
-	row, err := s.db.Of(Issues, issueID).IssueByID(ctx, issueID)
+	scope := s.db.Of(Issues, issueID)
+	row, err := scope.IssueByID(ctx, issueID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return issues.Issue{}, issues.ErrNotFound
 	}
 	if err != nil {
 		return issues.Issue{}, fmt.Errorf("finding issue %s: %w", issueID, err)
 	}
-	return issueOf(queries.IssueByNumberRow(row)), nil
+	list := []issues.Issue{issueOf(queries.IssueByNumberRow(row))}
+	if err := withIssueTasks(ctx, scope, list); err != nil {
+		return issues.Issue{}, err
+	}
+	return list[0], nil
 }
 
 // Branches lists the branches linked to the issue, the live ones first, by repository and name (issues.Store).

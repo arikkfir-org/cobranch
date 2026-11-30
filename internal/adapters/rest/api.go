@@ -73,7 +73,7 @@ func NewHandler(version string, sessions Sessions, organizations Organizations, 
 	})
 	mux := http.NewServeMux()
 	HandlerWithOptions(strict, StdHTTPServerOptions{BaseURL: BaseURL, BaseRouter: mux, ErrorHandlerFunc: badRequest,
-		Middlewares: []MiddlewareFunc{admit(context.Background(), a.preview)}})
+		Middlewares: []MiddlewareFunc{a.admit(context.Background(), a.preview)}})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, r, http.StatusNotFound, "route.not_found", "No operation has this method and path.")
 	})
