@@ -11,6 +11,8 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/extension"
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/coder/websocket"
+
+	"cobranch.dev/internal/adapters/server"
 )
 
 // maxSubscription is how long a WebSocket stays open: its client connects again, and its credential is checked again
@@ -25,7 +27,8 @@ const maxSubscription = time.Hour
 // Origin; each closes after an hour. A mutation runs over POST and WebSocket alone: GET's
 // transport refuses it, so a cross-site navigation changes nothing, and a page from another origin opens no WebSocket.
 // It times each root field of a query or a mutation. A caller with no credential reads the fields marked for visitors
-// alone, as a visitor (admit).
+// alone, as a visitor (admit), and so does one who asks for a preview (server.PreviewHeader), as its preview's; every
+// answer varies by it.
 func NewHandler(version, pages string, sessions Sessions, organizations Organizations, repositories Repositories, code Code, issues Issues, chats Chats,
 	agents Agents, secrets Secrets, mirrors Mirrors, publication Publication, artifacts Artifacts, overview Overview, opts ...Option,
 ) http.Handler {
@@ -50,7 +53,10 @@ func NewHandler(version, pages string, sessions Sessions, organizations Organiza
 	srv.Use(extension.Introspection{})
 	srv.Use(newFieldTimer(o.meter))
 	srv.AroundFields(admit)
+	preview := previewOf(organizations, repositories)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", server.PreviewHeader)
+		r = asksPreview(r, preview)
 		if r.Header.Get("Upgrade") != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), maxSubscription)
 			defer cancel()

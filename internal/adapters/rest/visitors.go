@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sync"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -53,8 +54,9 @@ func readAdmissions() (map[string]admission, error) {
 // and parameters are known and before its body is read. A caller with no credential reaches only those marked for
 // visitors or for anyone, the former as a visitor (auth.AsVisitor), which viewer reads as Anonymous and the database
 // holds to public rows, and gets 401 from any other. A caller with a credential reaches every operation as
-// themselves, and its services answer them. Without the OpenAPI document every operation takes a credential.
-func admit(ctx context.Context) MiddlewareFunc {
+// themselves, and its services answer them, unless they ask for a preview (server.PreviewHeader), which preview
+// lets them make or refuses (previewed). Without the OpenAPI document every operation takes a credential.
+func admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
 		slog.ErrorContext(ctx, "Reading which operations visitors reach failed: every operation takes a credential", "error", err)
@@ -62,6 +64,9 @@ func admit(ctx context.Context) MiddlewareFunc {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, err := admitted(r.Context(), admissions[r.Pattern])
+			if scope := r.Header.Get(server.PreviewHeader); scope != "" {
+				ctx, err = previewed(r.Context(), admissions[r.Pattern], scope, preview)
+			}
 			if err != nil {
 				internalError(w, r, err)
 				return

@@ -33,8 +33,12 @@ func admit(ctx context.Context, next graphql.Resolver) (any, error) {
 	return next(ctx)
 }
 
-// admitted returns the context the field fc names runs in, which admits whom admit says, or the error that refuses it.
+// admitted returns the context the field fc names runs in, which admits whom admit says, or the error that refuses it;
+// a request that asks for a preview (asksPreview) is admitted as the preview's.
 func admitted(ctx context.Context, fc *graphql.FieldContext) (context.Context, error) {
+	if p, ok := ctx.Value(previewKey{}).(*previewRequest); ok {
+		return p.admitted(ctx, fc)
+	}
 	_, signedIn := auth.Viewer(ctx)
 	switch {
 	case signedIn, slices.Contains(anyoneReaches, fc.Object+"."+fc.Field.Name):
