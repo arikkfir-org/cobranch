@@ -12816,7 +12816,7 @@ components:
             and for an object of the Git history.
         commitSHA:
           type: string
-          description: For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit; for an annotation, a review or a branch's comment, the commit it is on.
+          description: For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit; for a ref, the commit it names when one of the refs is a branch, absent when they are all tags; for an annotation, a review or a branch's comment, the commit it is on.
         path:
           type: string
           description: >-

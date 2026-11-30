@@ -372,7 +372,7 @@ type Object struct {
 	// SHA is the object: a file's blob, a commit, an annotated tag.
 	SHA string
 	// Commit is, for a file, the oldest commit that brought its content in at Path, none for a file no commit holds,
-	// and for a commit, itself.
+	// for a commit, itself, and for a ref, the commit it names when it is a branch.
 	Commit string
 	// Path is a file's path, or for a file no commit holds, the name Git gives it from the ref that names it
 	// ("refs/tags/v1:config.yml" in a tree, "refs/tags/v1" for a blob); or an annotated tag's ref.

@@ -4498,7 +4498,7 @@ type PublicationCheckState string
 type PublicationFinding struct {
 	CheckID openapi_types.UUID `json:"checkID"`
 
-	// CommitSHA For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit; for an annotation, a review or a branch's comment, the commit it is on.
+	// CommitSHA For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit; for a ref, the commit it names when one of the refs is a branch, absent when they are all tags; for an annotation, a review or a branch's comment, the commit it is on.
 	CommitSHA *string `json:"commitSHA,omitempty"`
 
 	// DecidedAt When they decided; absent while nobody has.

@@ -1851,7 +1851,7 @@ type PublicationFinding struct {
 	ObjectNumber *int `json:"objectNumber,omitempty"`
 	// The row's field that holds it, such as an issue's title, description or activity, or a run's definition; null for a LOG and for an object of the history.
 	Field *string `json:"field,omitempty"`
-	// The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, and for other rows.
+	// The commit that brought the file's content in, its oldest, or the commit whose message it is, or the commit a REF names when one of the refs is a branch, or the commit an annotation, a review or a branch's comment is on; null for a TAG, for a file no commit holds, for refs that are all tags, and for other rows.
 	CommitSha *string `json:"commitSHA,omitempty"`
 	// The file's path, or for a file no commit holds, the name Git gives it from the ref that names it (refs/tags/v1:config.yml in a tree, refs/tags/v1 for a blob); or the annotated tag's ref; or where in a row, a log's container, an annotation's or a label's name, or a branch comment's or an environment's branch; null for a COMMIT.
 	Path *string `json:"path,omitempty"`

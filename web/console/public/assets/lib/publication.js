@@ -205,7 +205,9 @@ function where(f, at, org) {
   }
   if (f.object === "tag") return [h("code", {}, f.path || shortSHA(f.objectSHA)), h("span", {}, "An annotated tag's message" + line)];
   if (f.object === "ref") {
-    return [commit(f.objectSHA), h("span", {}, "The name of " + (f.occurrenceCount > 1 ? count(f.occurrenceCount) + " refs that point" : "a branch or tag that points") + " at it")];
+    // A branch names a commit, which the finding links; a tag alone may name an annotated tag, which has no page.
+    return [f.commitSHA ? commit(f.commitSHA) : h("code", {}, shortSHA(f.objectSHA)),
+      h("span", {}, "The name of " + (f.occurrenceCount > 1 ? count(f.occurrenceCount) + " refs that point" : "a branch or tag that points") + " at it")];
   }
   const [name, what] = rowPlace(f, at, org);
   const among = f.object === "artifact" ? " of its versions" : " of its job's runs";

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -206,7 +207,12 @@ func (c *Checker) scanHistory(ctx context.Context, claimed Claimed, p *pass) err
 	p.result.Refs = map[string]string{}
 	for _, ref := range snapshot.Refs {
 		p.result.Refs[ref.Name] = ref.SHA
-		if err := p.object(Object{Kind: ObjectRef, SHA: ref.SHA, Content: []byte(ref.Name)}); err != nil {
+		o := Object{Kind: ObjectRef, SHA: ref.SHA, Content: []byte(ref.Name)}
+		// A branch names a commit, whose page a finding can link; a tag may name an annotated tag, which has none.
+		if strings.HasPrefix(ref.Name, "refs/heads/") {
+			o.Commit = ref.SHA
+		}
+		if err := p.object(o); err != nil {
 			return err
 		}
 	}
@@ -318,6 +324,10 @@ func (f *findings) add(o Object, m Match) {
 	at := place{kind: m.Kind, rule: m.Rule, secretID: m.SecretID, object: o.Kind, where: o.Path}
 	if o.Kind == ObjectCommit || o.Kind == ObjectRef {
 		at.where = o.SHA
+	}
+	// The names of the refs that name one object are one finding, at the commit if any of them is a branch's.
+	if i, seen := f.byPlace[at]; seen && o.Kind == ObjectRef && f.found[i].CommitSHA == "" {
+		f.found[i].CommitSHA = o.Commit
 	}
 	f.record(at, Finding{Kind: m.Kind, Rule: m.Rule, SecretID: m.SecretID, SecretName: m.SecretName, Object: o.Kind, ObjectSHA: o.SHA,
 		CommitSHA: o.Commit, Path: o.Path, Line: m.Line})
