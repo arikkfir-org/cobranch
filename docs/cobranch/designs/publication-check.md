@@ -225,9 +225,11 @@ Making something public publishes at once all it holds, so it waits for more tha
 - **The Make public dialog says where it stands.** Its banner is the newest check of what it would publish, and its
   action stays off until that check clears it: none yet (Start check), running, failed (Check again), findings to decide
   or too many (Open report, the report on Settings · Publication), changed since (Check again), or clean.
-- **The API decides, not the dialog.** Making something public asks the check again in its own transaction and refuses
-  with `409` (`visibility.check_required`) while the newest check doesn't clear it
-  ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)'s switch calls it).
+- **The API decides, not the dialog.** Turning an organization or a repository public asks for the newest check of what
+  it would publish as it turns, and refuses with `409` (`visibility.check_required`) while that check doesn't clear it,
+  whatever the dialog showed ([ENG-339](https://linear.app/arikkfir/issue/ENG-339)'s switches, through the port
+  `orgs.Checks`; without one, nothing turns public). One already public isn't asked again, and turning private never is:
+  the check gates the turn, not each change after it.
 - **A run's logs are kept before its steps.** A log lands in the object store, which no trigger sees; keeping the run's
   steps after it marks the change, so a check that began before goes stale and one that begins after finds the log.
 
@@ -286,6 +288,7 @@ deleted row its: `object_id` is no reference, so a finding outlives the comment 
 | A run's log is larger than 16 MiB | It is skipped and counted, as a large file is: the report says how many |
 | What a check read changes after its scan began | The check goes stale as the change commits: making something public waits for a newer check, and the dialog says so at once |
 | A secret is stored after a scan, or given another value | Every check of the organization goes stale: the scan never searched for that value |
+| A change commits as the switch turns it public | It is published as a change just after the turn would be: the check vouches for what was there as it turned, and a public repository publishes each change as it lands |
 | A change commits in the instant between its trigger and its commit, as a scan begins | The trigger times the change a moment before it is seen: a scan that began in between may miss it and stay current. The window is the trigger's own run at commit, far shorter than any scan's first read; a newer check reads the change |
 | A run's log lands while a scan reads | A run's logs are kept before its steps, and keeping its steps marks the change: a check that began before goes stale, and one that begins after finds the log |
 | A server from before the gate made a check, or maintenance one of the history alone | The check names fewer sources than its scope's: it isn't complete, so it doesn't clear making anything public, and the dialog asks for a newer one |
@@ -329,8 +332,8 @@ something public needs.
 | 3 · The Console | The report and its decisions, and the mirror's wait, match their Figma screens, light and dark, and follow live |
 | 4 · Turned public on GitHub | A GitHub remote turned public pauses its mirror before the next push and is set back to private |
 | 5 · Every source ([ENG-344](https://linear.app/arikkfir/issue/ENG-344)) | A secret planted in a commit, a log and an issue, plain and in base64, is found in each; a value in a job's definition is one finding for all its runs; the report names the row and its field, never the value |
-| 6 · Current, and the gate | An organization's own content is checked; a change to what a check read makes it stale at once; the Make public dialog shows the newest check and enables its action only while that check is clean and current; Settings · Publication of an organization; each matches its Figma screen, light and dark |
-| 7 · Artifacts, and the switch | Artifacts marked public are read; the API refuses to make something public that its newest check doesn't clear |
+| 6 · Current, and the gate | An organization's own content is checked; a change to what a check read makes it stale at once; the Make public dialog shows the newest check and enables its action only while that check is clean and current, and the API refuses to make something public that its newest check doesn't clear; Settings · Publication of an organization; each matches its Figma screen, light and dark |
+| 7 · Artifacts and names | Artifacts marked public are read, with every version, and so are refs' names and archived branches' names |
 | 8 · Preview | A person who may publish sees the organization or the repository as a visitor would, before it is public |
 
 ## Open questions
