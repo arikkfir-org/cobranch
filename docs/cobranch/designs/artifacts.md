@@ -261,7 +261,7 @@ their versions and the grants on them.
 
 The organization’s page, the tab and the artifact’s page are files of their own under the Console’s organization and
 repository pages, on the new shell; a list’s Access column shows the widest audience as a quiet badge: Only you,
-Repository or Organization.
+Repository or Organization, and beside it the Public tag while everyone reads the artifact; a visitor, who lists only those, sees the tag alone and no Access filter.
 
 - **Three places** (21). The organization's Artifacts page is a sidebar item after Agents, listing the organization's
   artifacts with filters Kind, Repository and Mine; the repository's Artifacts tab lists those attached to it; the
@@ -272,6 +272,7 @@ Repository or Organization.
   Versions, each opening that version, an older one under a banner that leads back to the newest; Share and Manage open
   the access dialog, Download saves the version shown, and Edit opens its title and body in an editor that adds a
   version, with a note on why.
+- **Public** ([ENG-342](https://linear.app/arikkfir/issue/ENG-342)). On an artifact attached to a repository, the access dialog's Everyone sets its public audience, No access or Can view, and says it counts while that repository is public. While it does, the page's header shows the Public tag in place of the widest audience, and Access lists Everyone · public; while the repository isn't public, the header keeps the widest audience and the Everyone row says when it counts. Figma: Artifact · Public, Artifact · Public · Repository not public, Artifact · Share, Repository · Artifacts · Public, Repository · Artifacts · Visitor and Artifacts · Public.
 - **Account** gains Artifact access: who lists or reads all of one's artifacts, with Share, and a button on each that
   stops it.
 - **Ask an agent for one** starts an Ask in the repository's conversation, prefilled with "Write a … about …".
