@@ -108,6 +108,8 @@ type Scope struct {
 	row   uuid.UUID
 	// visitor is true for a scope whose work in an organization reads as a visitor, which its context says.
 	visitor bool
+	// checks is true for the scope of the authorizer's own reads, which a visitor's context leaves as they are.
+	checks bool
 }
 
 // In is the scope of one organization: its queries run as role cobranch_tenant with the organization pinned, so they
@@ -145,6 +147,15 @@ func (d *DB) Deferred() Scope {
 	return d.scope(Scope{deferred: true})
 }
 
+// Checking is s for the authorizer's own reads of who holds what: the caller's grants and Anonymous's, the roles they
+// hold and whether the installation allows public access. A visitor's role may read none of them, and the authorizer
+// needs them to decide what a visitor may read, so they run in s as a member's work would, whatever the request.
+// Nothing they read reaches the caller: the authorizer answers only whether a permission is held.
+func (s Scope) Checking() Scope {
+	s.checks = true
+	return s.db.scope(s)
+}
+
 func (d *DB) scope(s Scope) Scope {
 	s.db = d
 	s.Queries = queries.New(scopedConn{s})
@@ -153,9 +164,9 @@ func (d *DB) scope(s Scope) Scope {
 
 // visiting is s for work in ctx: as a visitor's when ctx reads as one and s names an organization. Work that spans
 // organizations is the servers' own (authenticating, the object store's keys), which a visitor's request needs as
-// anyone's does, so it stays as it is.
+// anyone's does, so it stays as it is, and so do the authorizer's checks (Checking).
 func (s Scope) visiting(ctx context.Context) Scope {
-	if !s.everywhere && auth.Visiting(ctx) {
+	if !s.everywhere && !s.checks && auth.Visiting(ctx) {
 		s.visitor = true
 	}
 	return s

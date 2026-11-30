@@ -122,8 +122,10 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   a test holds the columns to them step by step.
 - **Who runs as `cobranch_public`.** Whoever answers a request marks it a visitor's (`auth.AsVisitor`) once it knows the
   caller holds nothing of their own in the organization. Every scope of that request's work in an organization (`In`,
-  `Of`) then pins as `cobranch_public` instead of `cobranch_tenant`, through `pin_visitor`, and no store changes. A
-  member's request runs as `cobranch_tenant`, as today; `Everywhere` runs as the owner, as today, so finding an
+  `Of`) then pins as `cobranch_public` instead of `cobranch_tenant`, through `pin_visitor`, and no store changes. The
+  authorizer's own reads of grants, roles and the installation setting, which that role may not make, run as a member's
+  work would (`Checking()`): it needs them to decide what a visitor may read, and answers only whether a permission is
+  held. A member's request runs as `cobranch_tenant`, as today; `Everywhere` runs as the owner, as today, so finding an
   organization by its slug still comes first.
 - **A visitor's work names its organization.** A visitor's `Deferred` transaction is refused, and a visitor's work never
   joins a member's transaction, nor a member's a visitor's: each would read rows the other may not.
@@ -207,7 +209,7 @@ Migration numbers come from the registry when each slice starts.
 | D8 | Rendered manifests stay private | A chart renders Secrets and credentials in environment variables; nobody asked to publish them | Masking `Secret` objects: other kinds carry credentials too | Agreed |
 | D9 | A third database role, `SELECT` only | A visitor is the caller least known; the database should hold it hardest | Policies alone on `cobranch_tenant`: a visitor's query could still write, and still read any table | Agreed |
 | D10 | A check before publishing, in the product | Every operator's organizations hold old logs and history written when they were private; only Cobranch can search for its own stored secret values | A warning dialog alone | Agreed |
-| D11 | A request marks itself a visitor's; the stores' scopes stay | The scope a store names still says which organization, and the mark only which role pins it, so the API marks a visitor's requests and no store method changes | A visitor's twin of each scope, `InAsVisitor` beside `In`: a second call at every store method a visitor reaches | Decided |
+| D11 | A request marks itself a visitor's; the stores' scopes stay | The scope a store names still says which organization, and the mark only which role pins it, so the API marks a visitor's requests and no store method changes; only the grants store's reads for the authorizer name `Checking()` | A visitor's twin of each scope, `InAsVisitor` beside `In`: a second call at every store method a visitor reaches | Decided |
 | D12 | Visitors read the names of the organization's members alone | A public organization doesn't open the installation's directory of people; someone who acted and has since left shows unnamed | Every person on the installation, as members read them | Decided |
 
 ## Security and failure modes

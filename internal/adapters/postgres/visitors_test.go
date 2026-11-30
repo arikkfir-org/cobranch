@@ -493,6 +493,43 @@ func TestVisitorScopes(t *testing.T) {
 	}
 }
 
+// TestVisitorsAreAuthorized checks that the authorizer, over the grants store, answers for a visitor's request: its
+// reads of grants and roles, which a visitor's role may not make, run as a member's would (Checking), and answer what
+// Anonymous's grants make public, to Anonymous and to a signed-in person who isn't a member alike.
+func TestVisitorsAreAuthorized(t *testing.T) {
+	t.Parallel()
+	f := newVisitorsFixture(t)
+	ctx := auth.AsVisitor(context.Background())
+	stranger := uuid.New()
+	if _, err := f.pool.Exec(ctx, "INSERT INTO principals (id, kind, display_name) VALUES ($1, 'user', 'Stranger')", stranger); err != nil {
+		t.Fatal(err)
+	}
+	authorizer := auth.NewAuthorizer(NewOrgStore(f.pool))
+	for _, principal := range []struct {
+		name string
+		id   uuid.UUID
+	}{{"Anonymous", auth.AnonymousID}, {"a signed-in person who isn't a member", stranger}} {
+		for _, c := range []struct {
+			scope   auth.Scope
+			scopeID uuid.UUID
+			want    []string
+		}{
+			{auth.ScopeOrganization, f.globex, []string{"org.view"}},
+			{auth.ScopeRepository, f.ledger, []string{"issues.read", "repo.read"}},
+			{auth.ScopeRepository, f.vault, nil},
+			{auth.ScopeOrganization, f.acme, nil},
+			{auth.ScopeRepository, f.website, nil},
+		} {
+			if got, err := authorizer.Holds(ctx, principal.id, c.scope, c.scopeID); err != nil || !slices.Equal(got, c.want) {
+				t.Errorf("%s at the %s %s holds %v (%v), want %v", principal.name, c.scope, c.scopeID, got, err, c.want)
+			}
+		}
+		if got, err := authorizer.Repositories(ctx, principal.id, f.globex, "repo.read"); err != nil || !slices.Equal(got, []uuid.UUID{f.ledger}) {
+			t.Errorf("%s reads Globex's repositories %v (%v), want ledger alone", principal.name, got, err)
+		}
+	}
+}
+
 // TestVisitorScopesJoin checks that a visitor's work and a member's never share a transaction, nor a visitor's work
 // one that spans organizations, while a visitor's transaction admits its own organization's work and a row's.
 func TestVisitorScopesJoin(t *testing.T) {

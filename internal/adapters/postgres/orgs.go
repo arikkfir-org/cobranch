@@ -93,19 +93,19 @@ func issueKey(org orgs.Organization) string {
 func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	switch scope {
 	case auth.ScopeRepository:
-		permissions, err := s.db.Of(Repositories, scopeID).RepositoryPermissions(ctx, principalID, scopeID, auth.RepositoryPermissions)
+		permissions, err := s.db.Of(Repositories, scopeID).Checking().RepositoryPermissions(ctx, principalID, scopeID, auth.RepositoryPermissions)
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions at the repository: %w", err)
 		}
 		return permissions, nil
 	case auth.ScopeSecret:
-		permissions, err := s.db.Of(Secrets, scopeID).SecretPermissions(ctx, principalID, scopeID, auth.SecretPermissions)
+		permissions, err := s.db.Of(Secrets, scopeID).Checking().SecretPermissions(ctx, principalID, scopeID, auth.SecretPermissions)
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions on the secret: %w", err)
 		}
 		return permissions, nil
 	case auth.ScopeArtifact:
-		permissions, err := s.db.Of(Artifacts, scopeID).ArtifactPermissions(ctx, principalID, scopeID, auth.ArtifactPermissions)
+		permissions, err := s.db.Of(Artifacts, scopeID).Checking().ArtifactPermissions(ctx, principalID, scopeID, auth.ArtifactPermissions)
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions on the artifact: %w", err)
 		}
@@ -115,7 +115,7 @@ func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope
 	if scopeID != uuid.Nil {
 		id = &scopeID
 	}
-	permissions, err := s.grantsScope(scope, scopeID).Permissions(ctx, principalID, string(scope), id)
+	permissions, err := s.grantsScope(scope, scopeID).Checking().Permissions(ctx, principalID, string(scope), id)
 	if err != nil {
 		return nil, fmt.Errorf("reading the permissions: %w", err)
 	}
@@ -125,7 +125,7 @@ func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope
 // Repositories lists the IDs of the organization's repositories where principalID holds permission, through a grant
 // on the repository or a role at the organization.
 func (s *OrgStore) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).RepositoriesWith(ctx, orgID, principalID, permission)
+	ids, err := s.db.In(orgID).Checking().RepositoriesWith(ctx, orgID, principalID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories with %s: %w", permission, err)
 	}
@@ -142,9 +142,9 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 	)
 	switch scope {
 	case auth.ScopeOrganization:
-		permissions, err = s.db.In(scopeID).PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
+		permissions, err = s.db.In(scopeID).Checking().PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
 	case auth.ScopeRepository:
-		permissions, err = s.db.Of(Repositories, scopeID).PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
+		permissions, err = s.db.Of(Repositories, scopeID).Checking().PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
 	default:
 		return nil, nil
 	}
@@ -157,7 +157,7 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 // PublicRepositories lists the IDs of the organization's repositories where Anonymous's grants give permission to
 // everyone, as Public answers at each.
 func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
+	ids, err := s.db.In(orgID).Checking().PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the public repositories with %s: %w", permission, err)
 	}
