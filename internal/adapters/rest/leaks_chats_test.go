@@ -48,7 +48,7 @@ func TestVisitorsReadChats(t *testing.T) {
 		}
 	})
 	t.Run("but not the task a message asked an agent for", func(t *testing.T) {
-		for caller, asks := range map[string]bool{"anyone": false, "max": true} {
+		for caller, asks := range map[string]bool{"anyone": false, "nia": false, "max": true} {
 			var m ChatMessage
 			decodeInto(t, s.call(caller, http.MethodGet, feature+"/threads/"+thread.String()+"/messages/"+message.String()), &m)
 			if (m.AskedTaskID != nil) != asks || (m.AskedAgent != nil) != asks || m.Body == "" {

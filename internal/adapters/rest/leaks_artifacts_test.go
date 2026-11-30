@@ -36,7 +36,7 @@ func TestVisitorsReadArtifacts(t *testing.T) {
 		}
 	})
 	t.Run("a member alone reads the task that wrote it", func(t *testing.T) {
-		for caller, written := range map[string]bool{"anyone": false, "max": true} {
+		for caller, written := range map[string]bool{"anyone": false, "nia": false, "max": true} {
 			var a Artifact
 			decodeInto(t, s.call(caller, http.MethodGet, acme+plan.String()), &a)
 			var versions struct{ Versions []ArtifactVersion }

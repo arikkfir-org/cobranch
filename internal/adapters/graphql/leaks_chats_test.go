@@ -49,7 +49,7 @@ func TestVisitorsReadChats(t *testing.T) {
 	}
 	t.Run("a member alone reads the task a message asked for", func(t *testing.T) {
 		document := website(`chat(branch: "feature") { threads { messages { body askedTaskID } } }`)
-		for caller, asks := range map[string]bool{"anyone": false, "max": true} {
+		for caller, asks := range map[string]bool{"anyone": false, "nia": false, "max": true} {
 			got := s.query(t, caller, document)
 			message := in("repository", "chat", "threads", "0", "messages", "0")
 			if len(got.Errors) > 0 || lookup(got.Data, append(message, "body")...) == nil || (lookup(got.Data, append(message, "askedTaskID")...) != nil) != asks {

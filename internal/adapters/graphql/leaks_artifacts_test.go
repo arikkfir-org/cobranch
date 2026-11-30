@@ -41,11 +41,13 @@ func TestVisitorsReadArtifacts(t *testing.T) {
 		})
 	}
 	t.Run("a visitor reads neither who reaches it nor the task that wrote it", func(t *testing.T) {
-		if got := s.query(t, "anyone", artifact(plan, `access { publicAccess }`)); !slices.Equal(got.codes(), []string{unauthenticated}) {
-			t.Errorf("access: %+v, want %s alone", got, unauthenticated)
+		for caller, want := range map[string]string{"anyone": unauthenticated, "nia": notFound} {
+			if got := s.query(t, caller, artifact(plan, `access { publicAccess }`)); !slices.Equal(got.codes(), []string{want}) {
+				t.Errorf("%s: access: %+v, want %s alone", caller, got, want)
+			}
 		}
 		document := artifact(plan, `taskNumber versions { taskNumber }`)
-		for caller, written := range map[string]bool{"anyone": false, "max": true} {
+		for caller, written := range map[string]bool{"anyone": false, "nia": false, "max": true} {
 			got := s.query(t, caller, document)
 			if len(got.Errors) > 0 || (lookup(got.Data, in("artifact", "taskNumber")...) != nil) != written ||
 				(lookup(got.Data, in("artifact", "versions", "0", "taskNumber")...) != nil) != written {

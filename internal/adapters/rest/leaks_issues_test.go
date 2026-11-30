@@ -25,7 +25,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 		closed(http.MethodPut, websitePath+"/branches/feature/issue"))
 	s.check(t, cases)
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {
-		for _, caller := range []string{"anyone", "max"} {
+		for _, caller := range []string{"anyone", "nia", "max"} {
 			var page struct{ Issues []Issue }
 			decodeInto(t, s.call(caller, http.MethodGet, acme+"/issues?state=backlog&state=todo&state=in_progress&state=in_review&state=done&state=canceled"), &page)
 			var numbers []int

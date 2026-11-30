@@ -26,7 +26,7 @@ func TestVisitorsReadIssues(t *testing.T) {
 	}
 	t.Run("a visitor lists website's issues alone", func(t *testing.T) {
 		document := acme(`issues(filter: {states: [BACKLOG, TODO, IN_PROGRESS, IN_REVIEW, DONE, CANCELED]}) { issues { number } }`)
-		for caller, want := range map[string][]any{"anyone": numbers(7, 3, 2, 1), "max": numbers(7, 6, 5, 4, 3, 2, 1)} {
+		for caller, want := range map[string][]any{"anyone": numbers(7, 3, 2, 1), "nia": numbers(7, 3, 2, 1), "max": numbers(7, 6, 5, 4, 3, 2, 1)} {
 			got := s.query(t, caller, document)
 			var listed []any
 			issues, _ := lookup(got.Data, "organization", "issues", "issues").([]any)

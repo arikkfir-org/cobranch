@@ -74,7 +74,7 @@ func previewed(ctx context.Context, admission admission, scope string, preview p
 		return ctx, nil
 	case !signedIn:
 		return nil, errUnauthenticated
-	case admission == admitsSignedIn:
+	case admission == admitsSignedIn, admission == admitsOutsiders:
 		return nil, errPreviewReadOnly
 	}
 	p, err := preview(ctx, scope)

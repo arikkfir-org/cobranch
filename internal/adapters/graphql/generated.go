@@ -12576,7 +12576,7 @@ input RepositoryInput {
 "An instant, as RFC 3339."
 scalar Time
 
-"Marks a field that visitors read: a caller with no credential reads it as a visitor, what Anonymous may. Any other field that runs a resolver takes a credential. A signed-in caller reads every field as themselves for now, as its services answer them, a non-member included; a later release makes whoever holds nothing of their own at the public organization or repository the field reads a visitor too, whom any other field there answers NOT_FOUND. A signed-in caller who may make an organization or one of its repositories public previews it as a visitor with header Cobranch-Preview, {org} or {org}/{repo}: these fields answer as they will to a visitor once it is public, any other FORBIDDEN (preview.read_only), and one who may not preview it gets FORBIDDEN (preview.forbidden)."
+"Marks a field that visitors read: whoever holds nothing of their own at the public organization or repository the field reads, a caller with no credential among them, reads it as a visitor, what Anonymous may. Any other field that runs a resolver takes a credential, and answers a signed-in visitor NOT_FOUND. A signed-in caller who may make an organization or one of its repositories public previews it as a visitor with header Cobranch-Preview, {org} or {org}/{repo}: these fields answer as they will to a visitor once it is public, any other FORBIDDEN (preview.read_only), and one who may not preview it gets FORBIDDEN (preview.forbidden)."
 directive @visitor on FIELD_DEFINITION
 
 type Query {
