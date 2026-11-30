@@ -95,10 +95,21 @@ The same answer for a caller with no credential and for a signed-in person who i
 
 A mistake in one layer is held by the next: an operation opened by accident still finds nothing it may read.
 
-- **The adapters are closed by default.** Today every REST operation and GraphQL field answers `401` to a caller with no
-  credential. Each read that a visitor may make is marked `visitor` in the OpenAPI document and the GraphQL schema, one
-  by one; a test lists every operation and fails for one that admits a caller with no credential without the mark, and
-  for a marked one that isn't a `GET` or a query.
+- **The adapters are closed by default.** Every REST operation, and every GraphQL field that runs a resolver, answers a
+  caller with no credential `401` (`UNAUTHENTICATED`) before its handler reads a body. Each read that a visitor may make
+  is marked, `x-visitor` in the OpenAPI document and `@visitor` in the GraphQL schema, one by one; the few that read
+  nothing of an organization's, such as the version, take no credential and are named in a list of their own. A test
+  lists every operation and field, and fails one that admits a caller with no credential unmarked and unlisted, a marked
+  operation that isn't a `GET` of an organization's path, or a marked mutation.
+- **A signed-in visitor finds the rest missing.** Whoever holds nothing of their own at the public organization a
+  request reads, nor on the public repository when it reads one, reads its marked operations and fields as a visitor,
+  and every other one there answers `404` (`NOT_FOUND`) as if it weren't there; asking to join is the one exception. A
+  private organization or repository has no visitors: its services answer whoever holds nothing there, as before. A
+  GraphQL mutation names what it changes by ID, so its service answers it, and refuses a visitor, whose permissions only
+  read: `FORBIDDEN` where they read, `NOT_FOUND` elsewhere.
+  Until [ENG-341](https://linear.app/arikkfir/issue/ENG-341)'s last pull request, callers with no credential alone are
+  visitors: a signed-in caller reads as themselves, as the services answered them before, a non-member included (see
+  [the slices](#slices)).
 - **The authorizer is unchanged in shape.** Services keep asking `Can` and `Holds`; the grants store adds Anonymous's
   grants to the caller's own, clamped. No service learns the word "public".
 - **PostgreSQL gets a third role.** A visitor's work runs pinned to the organization, as [tenant
@@ -139,6 +150,8 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   those the service's check is the only layer, so each has a test that a visitor is refused the private ones by ID.
 - **Unreachable commits.** A commit that no live ref reaches (a deleted branch, a rewritten history) answers 404 to a
   visitor, by SHA too, in the API and over Git.
+- **Agents' work stays closed.** A branch shows a visitor no AI review: the reviewer's latest task is an agent's work,
+  which `cobranch_public` doesn't read.
 
 ## Making something public
 
@@ -247,7 +260,7 @@ slice.
 | --- | --- | --- | --- |
 | 1 · The model | [ENG-339](https://linear.app/arikkfir/issue/ENG-339) | An Owner can turn an organization and a repository public through the API where the installation allows it; the rules hold; the authorizer answers for Anonymous; a Guest no longer lists API keys. No visitor reaches anything yet | 2: the permission, roles and clamp; the setting, visibility API and Back-office |
 | 2 · The database role | [ENG-340](https://linear.app/arikkfir/issue/ENG-340) | A visitor's scope runs as `cobranch_public`; tests show it reads public rows alone and writes nothing | 1 |
-| 3 · The API's reads | [ENG-341](https://linear.app/arikkfir/issue/ENG-341) | With no credential, `curl` reads a public repository's branches, files, runs, logs, deliveries, environments, issues and public artifacts, and gets 404 for every private ID; the leak tests run in CI | 3, by area: organization and code; jobs, logs and delivery; issues and artifacts, with live updates and limits |
+| 3 · The API's reads | [ENG-341](https://linear.app/arikkfir/issue/ENG-341) | With no credential, `curl` reads a public repository's branches, files, runs, logs, deliveries, environments, issues and public artifacts, and gets 404 for every private ID; a signed-in non-member holds exactly a visitor's permissions, and finds the access list, API keys, mirrors, spend and settings missing; the leak tests run in CI | 3, by area: organization and code; jobs, logs and delivery; issues and artifacts, with live updates and limits. The first two make visitors of callers with no credential alone, and a signed-in caller reads as themselves, as before; the third makes a signed-in non-member a visitor too, once every area reads as one. An installation allows public access only on a build with all three |
 | 4 · The Console | [ENG-342](https://linear.app/arikkfir/issue/ENG-342) | A signed-out browser opens a public organization and repository, light and dark, as its Figma screens; an Owner flips the switches | 3: the signed-out shell and pages; the switches and badges; artifacts' public audience |
 | 5 · Git over HTTPS | [ENG-343](https://linear.app/arikkfir/issue/ENG-343) | `git clone` of a public repository works with no credential; a private one still asks | 1 |
 | 6 · The publication check | [ENG-344](https://linear.app/arikkfir/issue/ENG-344) | Turning public takes a clean report; a planted secret in a log, a commit and an issue is found; preview as a visitor works | 2: the scan and report; the gate, preview and Console |

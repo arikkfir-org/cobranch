@@ -29,7 +29,7 @@ func publicFixture() *fixture {
 
 var anonymous = code.Viewer{Principal: auth.Anonymous}
 
-// commitReads are the reads of one of the repository's commits by its name.
+// commitReads are the reads of one of the repository's commits by its name, and of a review of it by the review's ID.
 var commitReads = map[string]func(ctx context.Context, f *fixture, v code.Viewer, sha string) error{
 	"Commit": func(ctx context.Context, f *fixture, v code.Viewer, sha string) error {
 		if _, _, err := f.service.Commit(ctx, v, f.repo, sha); err != nil {
@@ -46,6 +46,16 @@ var commitReads = map[string]func(ctx context.Context, f *fixture, v code.Viewer
 	"Reviews": func(ctx context.Context, f *fixture, v code.Viewer, sha string) error {
 		if _, err := f.service.Reviews(ctx, v, f.repo, sha, code.ReviewQuery{}); err != nil {
 			return fmt.Errorf("reading the reviews: %w", err)
+		}
+		return nil
+	},
+	"Review": func(ctx context.Context, f *fixture, v code.Viewer, sha string) error {
+		r, err := f.store.SubmitReview(ctx, f.max.ID, f.repo, sha, code.ReviewInput{State: code.ReviewApproved})
+		if err != nil {
+			return fmt.Errorf("submitting a review: %w", err)
+		}
+		if _, err := f.service.Review(ctx, v, f.repo, r.ID); err != nil {
+			return fmt.Errorf("reading the review by its ID: %w", err)
 		}
 		return nil
 	},

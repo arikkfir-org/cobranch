@@ -16,6 +16,10 @@ resolver:
   type: Resolver
 omit_gqlgen_version_in_file_notice: true
 skip_mod_tidy: true
+# visitors.go reads @visitor off each field's definition: gqlgen calls nothing for it.
+directives:
+  visitor:
+    skip_runtime: true
 models:
   Int64:
     model: github.com/99designs/gqlgen/graphql.Int64

@@ -23,7 +23,7 @@ func TestViewedFilesQuery(t *testing.T) {
 				`{"path":"gone.go","object":null,"viewedAt":"2026-10-30T12:00:00Z"}]}`}},
 		{name: "none yet", viewer: olivia, document: viewed("feature"), want: []string{`"files":[]`}},
 		{name: "a branch that doesn't live is null", viewer: olivia, document: viewed("gone"), want: []string{`"viewedFiles":null`}},
-		{name: "no one signed in", document: viewed("feature"), wantCode: unauthenticated},
+		{name: "no one signed in", before: turnWebsitePublic, document: viewed("feature"), wantCode: unauthenticated},
 	})
 }
 

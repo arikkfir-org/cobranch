@@ -74,7 +74,7 @@ func TestDiffCountsAPI(t *testing.T) {
 			wantStatus: 404, wantCode: "branch.not_found"},
 		{name: "a Member who doesn't read it counts nothing", viewer: maxim, method: "GET", path: fixed(feature), wantStatus: 404,
 			wantCode: "repository.not_found"},
-		{name: "no one signed in", method: "GET", path: fixed(feature), wantStatus: 401, wantCode: "auth.unauthenticated"},
+		{name: "no one signed in, of a private repository", method: "GET", path: fixed(feature), wantStatus: 404, wantCode: "repository.not_found"},
 	})
 }
 

@@ -14,15 +14,23 @@ import (
 // unauthenticated is the error code of a field that needs a signed-in viewer and has Anonymous.
 const unauthenticated = "UNAUTHENTICATED"
 
-// viewer returns who the request signs in, or an UNAUTHENTICATED error for Anonymous.
+// viewer returns who the request reads or acts for: who its credential signs in, or Anonymous when it has none and
+// admit let the field through as a visitor's, to a field marked for visitors; an UNAUTHENTICATED error for any other
+// field with no credential.
 func viewer(ctx context.Context) (auth.Authentication, error) {
 	v, ok := auth.Viewer(ctx)
-	if !ok {
-		return auth.Authentication{}, &gqlerror.Error{
-			Path: graphql.GetPath(ctx), Message: "sign in first", Extensions: map[string]any{"code": unauthenticated},
-		}
+	switch {
+	case ok:
+		return v, nil
+	case auth.Visiting(ctx):
+		return auth.Authentication{User: auth.User{Principal: auth.Anonymous}}, nil
 	}
-	return v, nil
+	return auth.Authentication{}, signInFirst(ctx)
+}
+
+// signInFirst is the UNAUTHENTICATED error of a field that needs a signed-in viewer and has none.
+func signInFirst(ctx context.Context) error {
+	return &gqlerror.Error{Path: graphql.GetPath(ctx), Message: "sign in first", Extensions: map[string]any{"code": unauthenticated}}
 }
 
 // user is u as the API shows them; sessions, organizations and the rest resolve on their own.

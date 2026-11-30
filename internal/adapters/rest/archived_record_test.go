@@ -55,7 +55,8 @@ func TestArchivedBranchDiffAPI(t *testing.T) {
 			wantCode: "branch.not_found"},
 		{name: "a Member who doesn't read it sees no diff", viewer: withArchived(maxim), method: "GET", path: fixed(archivedPath(1, "/diff")),
 			wantStatus: 404, wantCode: "repository.not_found"},
-		{name: "no one signed in", method: "GET", path: fixed(archivedPath(1, "/diff-counts")), wantStatus: 401, wantCode: "auth.unauthenticated"},
+		{name: "no one signed in, of a private repository", method: "GET", path: fixed(archivedPath(1, "/diff-counts")), wantStatus: 404,
+			wantCode: "repository.not_found"},
 	})
 }
 

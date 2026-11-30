@@ -642,7 +642,7 @@ type DeletedBranch struct {
 	Name string `json:"name"`
 	// The object it was at when deleted.
 	Head string `json:"head"`
-	// The commit it was at; null while its head is no commit a push recorded.
+	// The commit it was at; null while its head is no commit a push recorded, and to a visitor while no live branch or tag reaches it.
 	Commit    *Commit   `json:"commit,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	DeletedAt time.Time `json:"deletedAt"`

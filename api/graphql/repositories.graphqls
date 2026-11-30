@@ -13,9 +13,9 @@ enum RepositoryVisibility {
 
 extend type Organization {
   "The repositories the viewer reads, by slug; takes org.view."
-  repositories: [Repository!]!
+  repositories: [Repository!]! @visitor
   "A repository by its slug, current or former: null unless the viewer reads it."
-  repository(slug: String!): Repository
+  repository(slug: String!): Repository @visitor
 }
 
 extend type Mutation {
@@ -46,7 +46,7 @@ type Repository {
   createdByID: ID
   createdAt: Time!
   "The permissions the viewer holds on the repository."
-  viewerPermissions: [String!]!
+  viewerPermissions: [String!]! @visitor
   "Who holds roles on the repository, by display name, with each role, how it reaches the repository and since when; takes repo.read. A role at the organization counts when it gives a repository permission."
   access: [RepositoryAccess!]!
   "The roles the repository grants, each with the permissions it gives there; takes repo.read."

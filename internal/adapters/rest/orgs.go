@@ -85,13 +85,18 @@ func refuse(status int, code, detail string) error {
 // errUnauthenticated refuses an operation that needs a signed-in viewer and has Anonymous.
 var errUnauthenticated = refuse(http.StatusUnauthorized, "auth.unauthenticated", "Sign in first.")
 
-// viewer returns who the request signs in, or errUnauthenticated.
+// viewer returns who the request reads or acts for: who its credential signs in, or Anonymous when it has none and
+// admit let it through as a visitor's, to an operation marked for visitors; errUnauthenticated for any other request
+// with no credential.
 func viewer(ctx context.Context) (orgs.Viewer, error) {
 	v, ok := auth.Viewer(ctx)
-	if !ok {
-		return orgs.Viewer{}, errUnauthenticated
+	switch {
+	case ok:
+		return v.User, nil
+	case auth.Visiting(ctx):
+		return auth.User{Principal: auth.Anonymous}, nil
 	}
-	return v.User, nil
+	return orgs.Viewer{}, errUnauthenticated
 }
 
 // conflicts maps the domain's conflicts to their codes.

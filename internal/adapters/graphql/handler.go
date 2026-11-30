@@ -24,7 +24,8 @@ const maxSubscription = time.Hour
 // run over WebSocket (graphql-transport-ws), for the API's own pages, from origin pages, and for clients that send no
 // Origin; each closes after an hour. A mutation runs over POST and WebSocket alone: GET's
 // transport refuses it, so a cross-site navigation changes nothing, and a page from another origin opens no WebSocket.
-// It times each root field of a query or a mutation.
+// It times each root field of a query or a mutation. A caller with no credential reads the fields marked for visitors
+// alone, as a visitor (admit).
 func NewHandler(version, pages string, sessions Sessions, organizations Organizations, repositories Repositories, code Code, issues Issues, chats Chats,
 	agents Agents, secrets Secrets, mirrors Mirrors, publication Publication, artifacts Artifacts, overview Overview, opts ...Option,
 ) http.Handler {
@@ -48,6 +49,7 @@ func NewHandler(version, pages string, sessions Sessions, organizations Organiza
 	})
 	srv.Use(extension.Introspection{})
 	srv.Use(newFieldTimer(o.meter))
+	srv.AroundFields(admit)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Upgrade") != "" {
 			ctx, cancel := context.WithTimeout(r.Context(), maxSubscription)
