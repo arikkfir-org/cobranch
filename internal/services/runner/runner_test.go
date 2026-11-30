@@ -577,6 +577,50 @@ func TestSweep(t *testing.T) {
 		[]string{"bbbb/main"})
 }
 
+// loggedArchive is a runner.Archive that records each log it keeps among the store's events, so a test sees when.
+type loggedArchive struct{ s *store }
+
+func (a loggedArchive) Put(_ context.Context, _, runID uuid.UUID, container string, _ []byte) error {
+	a.s.events = append(a.s.events, "archived "+runID.String()[:4]+"/"+container)
+	return nil
+}
+
+// TestKeepsLogsBeforeSteps checks that a run's logs are in the archive before its steps are kept, whether the run ends
+// with its pod or ended otherwise: keeping the steps makes the repository's publication check stale, so a check that
+// begins after it finds the logs where it reads them.
+func TestKeepsLogsBeforeSteps(t *testing.T) {
+	org := id("0001")
+	steps := []jobs.Step{{Name: "main", State: jobs.StepFailed, ExitCode: 2}}
+	for _, tt := range []struct {
+		name  string
+		store *store
+		pod   runner.Pod
+		keep  func(*runner.Service) error
+		want  []string
+	}{
+		{name: "a run that ends with its pod", store: &store{running: []runner.Running{{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: now.Add(-time.Minute)}}},
+			pod: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2", Steps: steps},
+			keep: func(svc *runner.Service) error { return svc.Follow(context.Background()) },
+			want: []string{"archived aaaa/main", "kept aaaa's steps: main failed", "failed: container main exited 2"}},
+		{name: "a run cancelled while its pod ran", store: &store{standing: map[uuid.UUID]runner.Standing{id("aaaa"): {RepoID: id("0002"), State: jobs.StateCancelled}},
+			orgs: []uuid.UUID{org}}, pod: runner.Pod{Outcome: runner.Failed, Steps: steps},
+			keep: func(svc *runner.Service) error { return svc.Sweep(context.Background()) },
+			want: []string{"dropped dead tokens", "dropped slots before 2026-11-01 09:00:00", "archived aaaa/main", "kept aaaa's steps: main failed"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): tt.pod}}}
+			svc := runner.NewService(tt.store, c, vault{}, loggedArchive{tt.store}, &poster{}, authz{}, settings)
+			svc.SetClock(func() time.Time { return now })
+			if err := tt.keep(svc); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(tt.store.events, tt.want) {
+				t.Errorf("events = %q, want %q", tt.store.events, tt.want)
+			}
+		})
+	}
+}
+
 // TestSweepStopsSteps keeps the steps of a run cancelled while its pod ran as they ended: one still running fails when
 // the run ended, or when it started if that was later, or now when the run keeps no end; the rest stay as they were.
 func TestSweepStopsSteps(t *testing.T) {
