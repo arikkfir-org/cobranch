@@ -1043,7 +1043,20 @@ func TestMirrorStoreStartPublicationChecks(t *testing.T) {
 			if again, err := f.store.StartPublicationChecks(ctx); err != nil || again != 0 {
 				t.Errorf("StartPublicationChecks() again = %d, %v, want none: the check it started is unfinished", again, err)
 			}
+			if tt.wantCount > 0 {
+				f.wantEverySource(t)
+			}
 		})
+	}
+}
+
+// wantEverySource fails t unless website's newest check reads every source a check of a repository reads, as one that
+// someone starts does: a check of its history alone would clear a public mirror of what it never read.
+func (f *mirrorFixture) wantEverySource(t *testing.T) {
+	t.Helper()
+	newest, err := NewPublicationStore(f.pool).List(context.Background(), f.acme.ID, f.website.ID, publication.Cursor{}, 1)
+	if err != nil || len(newest) != 1 || !slices.Equal(newest[0].Sources, publication.RepositorySources) {
+		t.Errorf("the check started = %+v, %v; want one that reads %v", newest, err, publication.RepositorySources)
 	}
 }
 

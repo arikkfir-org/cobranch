@@ -1080,20 +1080,21 @@ WITH waiting AS (
         WHERE m.visibility = 'public' AND m.state <> 'deleting' AND (newest.id IS NULL OR newest.finished_at < m.created_at))
     ORDER BY r.id FOR NO KEY UPDATE
 )
-INSERT INTO publication_checks (id, org_id, repo_id)
-SELECT uuidv7(), waiting.org_id, waiting.id FROM waiting
+INSERT INTO publication_checks (id, org_id, repo_id, sources)
+SELECT uuidv7(), waiting.org_id, waiting.id, $1::text[] FROM waiting
 ON CONFLICT DO NOTHING
 `
 
 // StartPublicationChecks starts a publication check, pending and due at once, of each repository whose public mirror,
 // but one being deleted, waits for one that nothing started: a repository never checked, or whose newest check finished before the mirror
 // was added. Adding a public mirror starts its check or joins the unfinished one, so only a mirror a server older than
-// the checks added, while they rolled out, waits so. The checks are Cobranch's own, so they name nobody. It locks each
+// the checks added, while they rolled out, waits so. Each reads the sources a check of a repository reads, which the
+// store names, never the column's default. The checks are Cobranch's own, so they name nobody. It locks each
 // repository first, as LockCheckedRepository does, so a check someone starts meanwhile is made before or after it, never
 // between their read and write of the unfinished one; and it skips a repository whose check started while it waited
 // for the lock, which its snapshot, taken before, doesn't see.
-func (q *Queries) StartPublicationChecks(ctx context.Context) (int64, error) {
-	result, err := q.db.Exec(ctx, startPublicationChecks)
+func (q *Queries) StartPublicationChecks(ctx context.Context, sources []string) (int64, error) {
+	result, err := q.db.Exec(ctx, startPublicationChecks, sources)
 	if err != nil {
 		return 0, err
 	}

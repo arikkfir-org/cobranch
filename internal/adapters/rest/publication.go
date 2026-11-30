@@ -30,7 +30,9 @@ func publicationCheck(c publication.Check) PublicationCheck {
 		UnsearchedSecretCount: c.UnsearchedSecretCount, FindingCount: c.FindingCount, OpenFindingCount: c.OpenFindingCount, Truncated: c.Truncated,
 		Clean: c.Clean(), Version: c.Version, CreatedAt: c.CreatedAt.UTC(), Sources: mapAll(c.Sources, func(s publication.Source) PublicationCheckSources {
 			return PublicationCheckSources(s)
-		})}
+		}), AnnotationCount: c.AnnotationCount, RunCount: c.RunCount, LogCount: c.LogCount, SkippedLogCount: c.SkippedLogCount,
+		IssueCount: c.IssueCount, LabelCount: c.LabelCount, CommentCount: c.CommentCount, ReviewCount: c.ReviewCount, DeliveryCount: c.DeliveryCount,
+		EnvironmentCount: c.EnvironmentCount}
 	if c.Reason != "" {
 		out.Reason = &c.Reason
 	}
@@ -40,7 +42,7 @@ func publicationCheck(c publication.Check) PublicationCheck {
 	if c.CreatedBy != uuid.Nil {
 		out.CreatedByID = &c.CreatedBy
 	}
-	for to, from := range map[**time.Time]time.Time{&out.StartedAt: c.StartedAt, &out.FinishedAt: c.FinishedAt} {
+	for to, from := range map[**time.Time]time.Time{&out.StartedAt: c.StartedAt, &out.ScannedAt: c.ScannedAt, &out.FinishedAt: c.FinishedAt} {
 		if !from.IsZero() {
 			at := from.UTC()
 			*to = &at
@@ -52,19 +54,23 @@ func publicationCheck(c publication.Check) PublicationCheck {
 // publicationFinding is f as the API shows it.
 func publicationFinding(f publication.Finding) PublicationFinding {
 	out := PublicationFinding{Id: f.ID, CheckID: f.CheckID, Kind: PublicationFindingKind(f.Kind), Object: PublicationFindingObject(f.Object),
-		ObjectSHA: f.ObjectSHA, OccurrenceCount: f.OccurrenceCount, Version: f.Version}
-	for to, from := range map[**string]string{&out.Rule: f.Rule, &out.SecretName: f.SecretName, &out.CommitSHA: f.CommitSHA, &out.Path: f.Path} {
+		OccurrenceCount: f.OccurrenceCount, Version: f.Version}
+	for to, from := range map[**string]string{&out.Rule: f.Rule, &out.SecretName: f.SecretName, &out.ObjectSHA: f.ObjectSHA, &out.Field: f.Field,
+		&out.CommitSHA: f.CommitSHA, &out.Path: f.Path} {
 		if from != "" {
 			*to = &from
 		}
 	}
-	for to, from := range map[**uuid.UUID]uuid.UUID{&out.SecretID: f.SecretID, &out.DecidedByID: f.DecidedBy} {
+	for to, from := range map[**uuid.UUID]uuid.UUID{&out.SecretID: f.SecretID, &out.ObjectID: f.ObjectID, &out.DecidedByID: f.DecidedBy} {
 		if from != uuid.Nil {
 			*to = &from
 		}
 	}
 	if f.Line > 0 {
 		out.Line = &f.Line
+	}
+	if f.ObjectNumber > 0 {
+		out.ObjectNumber = &f.ObjectNumber
 	}
 	if f.Decision != publication.DecisionOpen {
 		decision := PublicationFindingDecision(f.Decision)

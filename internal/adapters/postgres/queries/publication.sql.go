@@ -21,7 +21,8 @@ WHERE id = (
     ORDER BY c.due_at, c.id LIMIT 1 FOR UPDATE SKIP LOCKED
 )
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
-    searched_secret_count, unsearched_secret_count, truncated, created_by, created_at, started_at, finished_at, version,
+    searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
+    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
     attempts, lease_until
 `
 
@@ -39,6 +40,17 @@ type ClaimPublicationCheckRow struct {
 	TagCount              int32
 	SearchedSecretCount   int32
 	UnsearchedSecretCount int32
+	AnnotationCount       int32
+	RunCount              int32
+	LogCount              int32
+	SkippedLogCount       int32
+	IssueCount            int32
+	LabelCount            int32
+	CommentCount          int32
+	ReviewCount           int32
+	DeliveryCount         int32
+	EnvironmentCount      int32
+	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
 	CreatedAt             time.Time
@@ -69,6 +81,17 @@ func (q *Queries) ClaimPublicationCheck(ctx context.Context, leaseSeconds float6
 		&i.TagCount,
 		&i.SearchedSecretCount,
 		&i.UnsearchedSecretCount,
+		&i.AnnotationCount,
+		&i.RunCount,
+		&i.LogCount,
+		&i.SkippedLogCount,
+		&i.IssueCount,
+		&i.LabelCount,
+		&i.CommentCount,
+		&i.ReviewCount,
+		&i.DeliveryCount,
+		&i.EnvironmentCount,
+		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -101,8 +124,12 @@ UPDATE publication_checks SET state = $1, reason = $2, lease_until = NULL,
     finished_at = CASE WHEN $1::text IN ('done', 'failed') THEN now() ELSE NULL END,
     refs = coalesce($4::jsonb, refs),
     file_count = $5, skipped_file_count = $6, commit_count = $7, tag_count = $8,
-    searched_secret_count = $9, unsearched_secret_count = $10, truncated = $11
-WHERE id = $12 AND lease_until = $13
+    searched_secret_count = $9, unsearched_secret_count = $10,
+    annotation_count = $11, run_count = $12, log_count = $13, skipped_log_count = $14,
+    issue_count = $15, label_count = $16, comment_count = $17, review_count = $18,
+    delivery_count = $19, environment_count = $20, scanned_at = $21::timestamptz,
+    truncated = $22
+WHERE id = $23 AND lease_until = $24
 `
 
 type FinishPublicationCheckParams struct {
@@ -116,6 +143,17 @@ type FinishPublicationCheckParams struct {
 	TagCount              int32
 	SearchedSecretCount   int32
 	UnsearchedSecretCount int32
+	AnnotationCount       int32
+	RunCount              int32
+	LogCount              int32
+	SkippedLogCount       int32
+	IssueCount            int32
+	LabelCount            int32
+	CommentCount          int32
+	ReviewCount           int32
+	DeliveryCount         int32
+	EnvironmentCount      int32
+	ScannedAt             *time.Time
 	Truncated             bool
 	ID                    uuid.UUID
 	LeaseUntil            *time.Time
@@ -135,6 +173,17 @@ func (q *Queries) FinishPublicationCheck(ctx context.Context, arg FinishPublicat
 		arg.TagCount,
 		arg.SearchedSecretCount,
 		arg.UnsearchedSecretCount,
+		arg.AnnotationCount,
+		arg.RunCount,
+		arg.LogCount,
+		arg.SkippedLogCount,
+		arg.IssueCount,
+		arg.LabelCount,
+		arg.CommentCount,
+		arg.ReviewCount,
+		arg.DeliveryCount,
+		arg.EnvironmentCount,
+		arg.ScannedAt,
 		arg.Truncated,
 		arg.ID,
 		arg.LeaseUntil,
@@ -149,7 +198,8 @@ const insertPublicationCheck = `-- name: InsertPublicationCheck :one
 INSERT INTO publication_checks (id, org_id, repo_id, sources, created_by)
 VALUES ($1, $2, $3, $4, $5::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
-    searched_secret_count, unsearched_secret_count, truncated, created_by, created_at, started_at, finished_at, version,
+    searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
+    comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count
 `
 
@@ -175,6 +225,17 @@ type InsertPublicationCheckRow struct {
 	TagCount              int32
 	SearchedSecretCount   int32
 	UnsearchedSecretCount int32
+	AnnotationCount       int32
+	RunCount              int32
+	LogCount              int32
+	SkippedLogCount       int32
+	IssueCount            int32
+	LabelCount            int32
+	CommentCount          int32
+	ReviewCount           int32
+	DeliveryCount         int32
+	EnvironmentCount      int32
+	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
 	CreatedAt             time.Time
@@ -209,6 +270,17 @@ func (q *Queries) InsertPublicationCheck(ctx context.Context, arg InsertPublicat
 		&i.TagCount,
 		&i.SearchedSecretCount,
 		&i.UnsearchedSecretCount,
+		&i.AnnotationCount,
+		&i.RunCount,
+		&i.LogCount,
+		&i.SkippedLogCount,
+		&i.IssueCount,
+		&i.LabelCount,
+		&i.CommentCount,
+		&i.ReviewCount,
+		&i.DeliveryCount,
+		&i.EnvironmentCount,
+		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -222,12 +294,13 @@ func (q *Queries) InsertPublicationCheck(ctx context.Context, arg InsertPublicat
 }
 
 const insertPublicationFindings = `-- name: InsertPublicationFindings :exec
-INSERT INTO publication_findings (id, org_id, check_id, kind, rule, secret_id, secret_name, object_kind, object_sha, commit_sha, path, line,
-    occurrence_count)
+INSERT INTO publication_findings (id, org_id, check_id, kind, rule, secret_id, secret_name, object_kind, object_sha, object_id, object_number,
+    commit_sha, path, field, line, occurrence_count)
 SELECT unnest($1::uuid[]), $2::uuid, $3::uuid, unnest($4::text[]), nullif(unnest($5::text[]), ''),
     nullif(unnest($6::text[]), '')::uuid, nullif(unnest($7::text[]), ''), unnest($8::text[]),
-    unnest($9::text[]), nullif(unnest($10::text[]), ''), nullif(unnest($11::text[]), ''),
-    nullif(unnest($12::int[]), 0), unnest($13::int[])
+    nullif(unnest($9::text[]), ''), nullif(unnest($10::text[]), '')::uuid, nullif(unnest($11::bigint[]), 0),
+    nullif(unnest($12::text[]), ''), nullif(unnest($13::text[]), ''), nullif(unnest($14::text[]), ''),
+    nullif(unnest($15::int[]), 0), unnest($16::int[])
 `
 
 type InsertPublicationFindingsParams struct {
@@ -240,14 +313,17 @@ type InsertPublicationFindingsParams struct {
 	SecretNames      []string
 	ObjectKinds      []string
 	ObjectShas       []string
+	ObjectIds        []string
+	ObjectNumbers    []int64
 	CommitShas       []string
 	Paths            []string
+	Fields           []string
 	Lines            []int32
 	OccurrenceCounts []int32
 }
 
 // InsertPublicationFindings writes a check's findings, one for each element of the arrays, in their order: an empty
-// rule, secret ID, secret name, commit, path or line is none.
+// rule, secret ID, secret name, object SHA, object ID, commit, path or field, and a zero object number or line, is none.
 func (q *Queries) InsertPublicationFindings(ctx context.Context, arg InsertPublicationFindingsParams) error {
 	_, err := q.db.Exec(ctx, insertPublicationFindings,
 		arg.Ids,
@@ -259,8 +335,11 @@ func (q *Queries) InsertPublicationFindings(ctx context.Context, arg InsertPubli
 		arg.SecretNames,
 		arg.ObjectKinds,
 		arg.ObjectShas,
+		arg.ObjectIds,
+		arg.ObjectNumbers,
 		arg.CommitShas,
 		arg.Paths,
+		arg.Fields,
 		arg.Lines,
 		arg.OccurrenceCounts,
 	)
@@ -282,7 +361,9 @@ func (q *Queries) LockCheckedRepository(ctx context.Context, repoID uuid.UUID, o
 
 const publicationCheck = `-- name: PublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
-    c.searched_secret_count, c.unsearched_secret_count, c.truncated, c.created_by, c.created_at, c.started_at, c.finished_at, c.version,
+    c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
 FROM publication_checks c WHERE c.id = $1
@@ -302,6 +383,17 @@ type PublicationCheckRow struct {
 	TagCount              int32
 	SearchedSecretCount   int32
 	UnsearchedSecretCount int32
+	AnnotationCount       int32
+	RunCount              int32
+	LogCount              int32
+	SkippedLogCount       int32
+	IssueCount            int32
+	LabelCount            int32
+	CommentCount          int32
+	ReviewCount           int32
+	DeliveryCount         int32
+	EnvironmentCount      int32
+	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
 	CreatedAt             time.Time
@@ -330,6 +422,17 @@ func (q *Queries) PublicationCheck(ctx context.Context, id uuid.UUID) (Publicati
 		&i.TagCount,
 		&i.SearchedSecretCount,
 		&i.UnsearchedSecretCount,
+		&i.AnnotationCount,
+		&i.RunCount,
+		&i.LogCount,
+		&i.SkippedLogCount,
+		&i.IssueCount,
+		&i.LabelCount,
+		&i.CommentCount,
+		&i.ReviewCount,
+		&i.DeliveryCount,
+		&i.EnvironmentCount,
+		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -344,7 +447,9 @@ func (q *Queries) PublicationCheck(ctx context.Context, id uuid.UUID) (Publicati
 
 const publicationChecks = `-- name: PublicationChecks :many
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
-    c.searched_secret_count, c.unsearched_secret_count, c.truncated, c.created_by, c.created_at, c.started_at, c.finished_at, c.version,
+    c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
 FROM publication_checks c
@@ -375,6 +480,17 @@ type PublicationChecksRow struct {
 	TagCount              int32
 	SearchedSecretCount   int32
 	UnsearchedSecretCount int32
+	AnnotationCount       int32
+	RunCount              int32
+	LogCount              int32
+	SkippedLogCount       int32
+	IssueCount            int32
+	LabelCount            int32
+	CommentCount          int32
+	ReviewCount           int32
+	DeliveryCount         int32
+	EnvironmentCount      int32
+	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
 	CreatedAt             time.Time
@@ -416,6 +532,17 @@ func (q *Queries) PublicationChecks(ctx context.Context, arg PublicationChecksPa
 			&i.TagCount,
 			&i.SearchedSecretCount,
 			&i.UnsearchedSecretCount,
+			&i.AnnotationCount,
+			&i.RunCount,
+			&i.LogCount,
+			&i.SkippedLogCount,
+			&i.IssueCount,
+			&i.LabelCount,
+			&i.CommentCount,
+			&i.ReviewCount,
+			&i.DeliveryCount,
+			&i.EnvironmentCount,
+			&i.ScannedAt,
 			&i.Truncated,
 			&i.CreatedBy,
 			&i.CreatedAt,
@@ -437,7 +564,7 @@ func (q *Queries) PublicationChecks(ctx context.Context, arg PublicationChecksPa
 
 const publicationFinding = `-- name: PublicationFinding :one
 SELECT f.id, f.check_id, f.kind, f.rule, f.secret_id, coalesce(s.name, f.secret_name, '')::text AS secret_name, f.object_kind, f.object_sha,
-    f.commit_sha, f.path, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
+    f.object_id, f.object_number, f.commit_sha, f.path, f.field, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
 FROM publication_findings f LEFT JOIN secrets s ON s.id = f.secret_id
 WHERE f.id = $1
 `
@@ -450,9 +577,12 @@ type PublicationFindingRow struct {
 	SecretID        *uuid.UUID
 	SecretName      string
 	ObjectKind      string
-	ObjectSha       string
+	ObjectSha       *string
+	ObjectID        *uuid.UUID
+	ObjectNumber    *int64
 	CommitSha       *string
 	Path            *string
+	Field           *string
 	Line            *int32
 	OccurrenceCount int32
 	Decision        *string
@@ -474,8 +604,11 @@ func (q *Queries) PublicationFinding(ctx context.Context, id uuid.UUID) (Publica
 		&i.SecretName,
 		&i.ObjectKind,
 		&i.ObjectSha,
+		&i.ObjectID,
+		&i.ObjectNumber,
 		&i.CommitSha,
 		&i.Path,
+		&i.Field,
 		&i.Line,
 		&i.OccurrenceCount,
 		&i.Decision,
@@ -514,7 +647,7 @@ func (q *Queries) PublicationFindingVersion(ctx context.Context, id uuid.UUID) (
 
 const publicationFindings = `-- name: PublicationFindings :many
 SELECT f.id, f.check_id, f.kind, f.rule, f.secret_id, coalesce(s.name, f.secret_name, '')::text AS secret_name, f.object_kind, f.object_sha,
-    f.commit_sha, f.path, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
+    f.object_id, f.object_number, f.commit_sha, f.path, f.field, f.line, f.occurrence_count, f.decision, f.decided_by, f.decided_at, f.version
 FROM publication_findings f LEFT JOIN secrets s ON s.id = f.secret_id
 WHERE f.check_id = $1 ORDER BY f.id
 `
@@ -527,9 +660,12 @@ type PublicationFindingsRow struct {
 	SecretID        *uuid.UUID
 	SecretName      string
 	ObjectKind      string
-	ObjectSha       string
+	ObjectSha       *string
+	ObjectID        *uuid.UUID
+	ObjectNumber    *int64
 	CommitSha       *string
 	Path            *string
+	Field           *string
 	Line            *int32
 	OccurrenceCount int32
 	Decision        *string
@@ -558,8 +694,11 @@ func (q *Queries) PublicationFindings(ctx context.Context, checkID uuid.UUID) ([
 			&i.SecretName,
 			&i.ObjectKind,
 			&i.ObjectSha,
+			&i.ObjectID,
+			&i.ObjectNumber,
 			&i.CommitSha,
 			&i.Path,
+			&i.Field,
 			&i.Line,
 			&i.OccurrenceCount,
 			&i.Decision,
@@ -577,9 +716,411 @@ func (q *Queries) PublicationFindings(ctx context.Context, checkID uuid.UUID) ([
 	return items, nil
 }
 
+const publishedAnnotations = `-- name: PublishedAnnotations :many
+SELECT id, sha, name, summary, link FROM annotations WHERE repo_id = $1 AND id > $2 ORDER BY id LIMIT $3
+`
+
+type PublishedAnnotationsRow struct {
+	ID      uuid.UUID
+	Sha     string
+	Name    string
+	Summary string
+	Link    string
+}
+
+// PublishedAnnotations lists a page of the annotations on the repository's commits, by ID.
+func (q *Queries) PublishedAnnotations(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedAnnotationsRow, error) {
+	rows, err := q.db.Query(ctx, publishedAnnotations, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedAnnotationsRow
+	for rows.Next() {
+		var i PublishedAnnotationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sha,
+			&i.Name,
+			&i.Summary,
+			&i.Link,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedBranchComments = `-- name: PublishedBranchComments :many
+SELECT m.id, m.body, t.sha, b.name AS branch_name
+FROM chat_messages m JOIN chat_threads t ON t.id = m.thread_id JOIN branches b ON b.id = t.branch_id
+WHERE t.repo_id = $1 AND m.id > $2 AND m.deleted_at IS NULL
+ORDER BY m.id LIMIT $3
+`
+
+type PublishedBranchCommentsRow struct {
+	ID         uuid.UUID
+	Body       string
+	Sha        *string
+	BranchName string
+}
+
+// PublishedBranchComments lists a page of the messages on the chats of the repository's branches, its reviews' threads
+// among them, by ID, each with its branch's name and the commit its thread points at; never deleted ones. A person's
+// private conversation about the repository isn't a branch's.
+func (q *Queries) PublishedBranchComments(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedBranchCommentsRow, error) {
+	rows, err := q.db.Query(ctx, publishedBranchComments, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedBranchCommentsRow
+	for rows.Next() {
+		var i PublishedBranchCommentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.Sha,
+			&i.BranchName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedDeliveries = `-- name: PublishedDeliveries :many
+SELECT id, number, trigger, reason FROM deliveries WHERE repo_id = $1 AND number > $2 ORDER BY number LIMIT $3
+`
+
+type PublishedDeliveriesRow struct {
+	ID      uuid.UUID
+	Number  int64
+	Trigger string
+	Reason  string
+}
+
+// PublishedDeliveries lists a page of the repository's deliveries, by number.
+func (q *Queries) PublishedDeliveries(ctx context.Context, repoID uuid.UUID, afterNumber int64, rowLimit int32) ([]PublishedDeliveriesRow, error) {
+	rows, err := q.db.Query(ctx, publishedDeliveries, repoID, afterNumber, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedDeliveriesRow
+	for rows.Next() {
+		var i PublishedDeliveriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Trigger,
+			&i.Reason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedEnvironments = `-- name: PublishedEnvironments :many
+SELECT e.id, e.branch, e.namespace, coalesce(e.revision, '')::text AS revision,
+    coalesce((SELECT string_agg(concat_ws(' ', o.kind, concat_ws('/', nullif(o.namespace, ''), o.name), nullif(o.message, '')), E'\n' ORDER BY o.position)
+        FROM environment_objects o WHERE o.environment_id = e.id), '')::text AS objects
+FROM environments e WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND e.id > $2 ORDER BY e.id LIMIT $3
+`
+
+type PublishedEnvironmentsRow struct {
+	ID        uuid.UUID
+	Branch    string
+	Namespace string
+	Revision  string
+	Objects   string
+}
+
+// PublishedEnvironments lists a page of the repository's environments, by ID, but those deleted, which nobody reads,
+// each with its objects, one line each: the object's kind, namespace and name, and what the cluster says of it.
+func (q *Queries) PublishedEnvironments(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedEnvironmentsRow, error) {
+	rows, err := q.db.Query(ctx, publishedEnvironments, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedEnvironmentsRow
+	for rows.Next() {
+		var i PublishedEnvironmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Branch,
+			&i.Namespace,
+			&i.Revision,
+			&i.Objects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedIssueComments = `-- name: PublishedIssueComments :many
+SELECT m.id, m.body, i.number AS issue_number
+FROM chat_messages m JOIN chat_threads t ON t.id = m.thread_id JOIN issues i ON i.id = t.issue_id
+WHERE i.repo_id = $1 AND m.id > $2 AND m.deleted_at IS NULL
+ORDER BY m.id LIMIT $3
+`
+
+type PublishedIssueCommentsRow struct {
+	ID          uuid.UUID
+	Body        string
+	IssueNumber int32
+}
+
+// PublishedIssueComments lists a page of the messages on the chats of the issues attached to the repository, by ID,
+// each with its issue's number; never deleted ones.
+func (q *Queries) PublishedIssueComments(ctx context.Context, repoID *uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedIssueCommentsRow, error) {
+	rows, err := q.db.Query(ctx, publishedIssueComments, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedIssueCommentsRow
+	for rows.Next() {
+		var i PublishedIssueCommentsRow
+		if err := rows.Scan(&i.ID, &i.Body, &i.IssueNumber); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedIssues = `-- name: PublishedIssues :many
+SELECT i.id, i.number, i.title, i.description,
+    coalesce((SELECT jsonb_agg(e.details ORDER BY e.seq) FROM events e WHERE e.subject_id = i.id AND e.kind LIKE 'issue.%'), '[]')::jsonb AS activity
+FROM issues i WHERE i.repo_id = $1 AND i.number > $2 ORDER BY i.number LIMIT $3
+`
+
+type PublishedIssuesRow struct {
+	ID          uuid.UUID
+	Number      int32
+	Title       string
+	Description string
+	Activity    []byte
+}
+
+// PublishedIssues lists a page of the issues attached to the repository, by number, each with its activity, whose
+// events keep what its title was before.
+func (q *Queries) PublishedIssues(ctx context.Context, repoID *uuid.UUID, afterNumber int32, rowLimit int32) ([]PublishedIssuesRow, error) {
+	rows, err := q.db.Query(ctx, publishedIssues, repoID, afterNumber, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedIssuesRow
+	for rows.Next() {
+		var i PublishedIssuesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.Title,
+			&i.Description,
+			&i.Activity,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedLabels = `-- name: PublishedLabels :many
+SELECT l.id, l.name, l.description FROM labels l
+WHERE l.id IN (SELECT il.label_id FROM issue_labels il JOIN issues i ON i.id = il.issue_id WHERE i.repo_id = $1)
+ORDER BY l.id
+`
+
+type PublishedLabelsRow struct {
+	ID          uuid.UUID
+	Name        string
+	Description string
+}
+
+// PublishedLabels lists the organization's labels that the issues attached to the repository bear.
+func (q *Queries) PublishedLabels(ctx context.Context, repoID *uuid.UUID) ([]PublishedLabelsRow, error) {
+	rows, err := q.db.Query(ctx, publishedLabels, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedLabelsRow
+	for rows.Next() {
+		var i PublishedLabelsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Description); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedRepository = `-- name: PublishedRepository :one
+SELECT slug, name, description FROM repositories WHERE id = $1
+`
+
+type PublishedRepositoryRow struct {
+	Slug        string
+	Name        string
+	Description string
+}
+
+// PublishedRepository reads what the repository says of itself. It and the queries after it read the rows of a
+// repository's that a check reads beyond its history, what making the repository public publishes, each a page of
+// them at a time in a stable order, from after the last row of the page before.
+func (q *Queries) PublishedRepository(ctx context.Context, repoID uuid.UUID) (PublishedRepositoryRow, error) {
+	row := q.db.QueryRow(ctx, publishedRepository, repoID)
+	var i PublishedRepositoryRow
+	err := row.Scan(&i.Slug, &i.Name, &i.Description)
+	return i, err
+}
+
+const publishedReviews = `-- name: PublishedReviews :many
+SELECT id, sha, body FROM reviews WHERE repo_id = $1 AND id > $2 ORDER BY id LIMIT $3
+`
+
+type PublishedReviewsRow struct {
+	ID   uuid.UUID
+	Sha  string
+	Body string
+}
+
+// PublishedReviews lists a page of the repository's reviews, by ID.
+func (q *Queries) PublishedReviews(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedReviewsRow, error) {
+	rows, err := q.db.Query(ctx, publishedReviews, repoID, afterID, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedReviewsRow
+	for rows.Next() {
+		var i PublishedReviewsRow
+		if err := rows.Scan(&i.ID, &i.Sha, &i.Body); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedRunJobs = `-- name: PublishedRunJobs :many
+SELECT id, number, job_id FROM job_runs WHERE repo_id = $1
+`
+
+type PublishedRunJobsRow struct {
+	ID     uuid.UUID
+	Number int64
+	JobID  uuid.UUID
+}
+
+// PublishedRunJobs lists the repository's runs, each with its job.
+func (q *Queries) PublishedRunJobs(ctx context.Context, repoID uuid.UUID) ([]PublishedRunJobsRow, error) {
+	rows, err := q.db.Query(ctx, publishedRunJobs, repoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedRunJobsRow
+	for rows.Next() {
+		var i PublishedRunJobsRow
+		if err := rows.Scan(&i.ID, &i.Number, &i.JobID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const publishedRuns = `-- name: PublishedRuns :many
+SELECT r.id, r.number, r.job_id, r.trigger, r.definition, r.reason,
+    coalesce((SELECT string_agg(s.name || coalesce(': ' || nullif(s.reason, ''), ''), E'\n' ORDER BY s.position)
+        FROM job_run_steps s WHERE s.run_id = r.id), '')::text AS steps
+FROM job_runs r WHERE r.repo_id = $1 AND r.number > $2 ORDER BY r.number LIMIT $3
+`
+
+type PublishedRunsRow struct {
+	ID         uuid.UUID
+	Number     int64
+	JobID      uuid.UUID
+	Trigger    []byte
+	Definition []byte
+	Reason     string
+	Steps      string
+}
+
+// PublishedRuns lists a page of the repository's runs, by number, each with what triggered it, its job's definition
+// then, why it ended, and its steps, one line each: the step's name and, if the cluster said one, why it ended.
+func (q *Queries) PublishedRuns(ctx context.Context, repoID uuid.UUID, afterNumber int64, rowLimit int32) ([]PublishedRunsRow, error) {
+	rows, err := q.db.Query(ctx, publishedRuns, repoID, afterNumber, rowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PublishedRunsRow
+	for rows.Next() {
+		var i PublishedRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Number,
+			&i.JobID,
+			&i.Trigger,
+			&i.Definition,
+			&i.Reason,
+			&i.Steps,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const unfinishedPublicationCheck = `-- name: UnfinishedPublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
-    c.searched_secret_count, c.unsearched_secret_count, c.truncated, c.created_by, c.created_at, c.started_at, c.finished_at, c.version,
+    c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
+    c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
+    c.started_at, c.finished_at, c.version,
     0::bigint AS finding_count, 0::bigint AS open_finding_count
 FROM publication_checks c WHERE c.repo_id = $1 AND c.state IN ('pending', 'scanning')
 `
@@ -598,6 +1139,17 @@ type UnfinishedPublicationCheckRow struct {
 	TagCount              int32
 	SearchedSecretCount   int32
 	UnsearchedSecretCount int32
+	AnnotationCount       int32
+	RunCount              int32
+	LogCount              int32
+	SkippedLogCount       int32
+	IssueCount            int32
+	LabelCount            int32
+	CommentCount          int32
+	ReviewCount           int32
+	DeliveryCount         int32
+	EnvironmentCount      int32
+	ScannedAt             *time.Time
 	Truncated             bool
 	CreatedBy             *uuid.UUID
 	CreatedAt             time.Time
@@ -627,6 +1179,17 @@ func (q *Queries) UnfinishedPublicationCheck(ctx context.Context, repoID *uuid.U
 		&i.TagCount,
 		&i.SearchedSecretCount,
 		&i.UnsearchedSecretCount,
+		&i.AnnotationCount,
+		&i.RunCount,
+		&i.LogCount,
+		&i.SkippedLogCount,
+		&i.IssueCount,
+		&i.LabelCount,
+		&i.CommentCount,
+		&i.ReviewCount,
+		&i.DeliveryCount,
+		&i.EnvironmentCount,
+		&i.ScannedAt,
 		&i.Truncated,
 		&i.CreatedBy,
 		&i.CreatedAt,

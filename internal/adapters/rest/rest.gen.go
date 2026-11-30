@@ -1315,13 +1315,31 @@ func (e PageViewPage) Valid() bool {
 
 // Defines values for PublicationCheckSources.
 const (
-	PublicationCheckSourcesGit PublicationCheckSources = "git"
+	PublicationCheckSourcesAnnotations PublicationCheckSources = "annotations"
+	PublicationCheckSourcesDeliveries  PublicationCheckSources = "deliveries"
+	PublicationCheckSourcesGit         PublicationCheckSources = "git"
+	PublicationCheckSourcesIssues      PublicationCheckSources = "issues"
+	PublicationCheckSourcesJobs        PublicationCheckSources = "jobs"
+	PublicationCheckSourcesRepository  PublicationCheckSources = "repository"
+	PublicationCheckSourcesReviews     PublicationCheckSources = "reviews"
 )
 
 // Valid indicates whether the value is a known member of the PublicationCheckSources enum.
 func (e PublicationCheckSources) Valid() bool {
 	switch e {
+	case PublicationCheckSourcesAnnotations:
+		return true
+	case PublicationCheckSourcesDeliveries:
+		return true
 	case PublicationCheckSourcesGit:
+		return true
+	case PublicationCheckSourcesIssues:
+		return true
+	case PublicationCheckSourcesJobs:
+		return true
+	case PublicationCheckSourcesRepository:
+		return true
+	case PublicationCheckSourcesReviews:
 		return true
 	default:
 		return false
@@ -1390,17 +1408,47 @@ func (e PublicationFindingKind) Valid() bool {
 
 // Defines values for PublicationFindingObject.
 const (
-	PublicationFindingObjectCommit PublicationFindingObject = "commit"
-	PublicationFindingObjectFile   PublicationFindingObject = "file"
-	PublicationFindingObjectTag    PublicationFindingObject = "tag"
+	PublicationFindingObjectAnnotation  PublicationFindingObject = "annotation"
+	PublicationFindingObjectComment     PublicationFindingObject = "comment"
+	PublicationFindingObjectCommit      PublicationFindingObject = "commit"
+	PublicationFindingObjectDelivery    PublicationFindingObject = "delivery"
+	PublicationFindingObjectEnvironment PublicationFindingObject = "environment"
+	PublicationFindingObjectFile        PublicationFindingObject = "file"
+	PublicationFindingObjectIssue       PublicationFindingObject = "issue"
+	PublicationFindingObjectLabel       PublicationFindingObject = "label"
+	PublicationFindingObjectLog         PublicationFindingObject = "log"
+	PublicationFindingObjectRepository  PublicationFindingObject = "repository"
+	PublicationFindingObjectReview      PublicationFindingObject = "review"
+	PublicationFindingObjectRun         PublicationFindingObject = "run"
+	PublicationFindingObjectTag         PublicationFindingObject = "tag"
 )
 
 // Valid indicates whether the value is a known member of the PublicationFindingObject enum.
 func (e PublicationFindingObject) Valid() bool {
 	switch e {
+	case PublicationFindingObjectAnnotation:
+		return true
+	case PublicationFindingObjectComment:
+		return true
 	case PublicationFindingObjectCommit:
 		return true
+	case PublicationFindingObjectDelivery:
+		return true
+	case PublicationFindingObjectEnvironment:
+		return true
 	case PublicationFindingObjectFile:
+		return true
+	case PublicationFindingObjectIssue:
+		return true
+	case PublicationFindingObjectLabel:
+		return true
+	case PublicationFindingObjectLog:
+		return true
+	case PublicationFindingObjectRepository:
+		return true
+	case PublicationFindingObjectReview:
+		return true
+	case PublicationFindingObjectRun:
 		return true
 	case PublicationFindingObjectTag:
 		return true
@@ -4211,10 +4259,16 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
-// PublicationCheck A check of what publishing a repository would make public: its whole Git history, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+// PublicationCheck A check of what publishing a repository would make public: its whole Git history, and everything else of its a visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
 type PublicationCheck struct {
+	// AnnotationCount How many annotations it read.
+	AnnotationCount int `json:"annotationCount"`
+
 	// Clean Whether the check lets the publication go ahead, done, not truncated, with every finding decided.
 	Clean bool `json:"clean"`
+
+	// CommentCount How many messages of the issues' and the branches' chats it read.
+	CommentCount int `json:"commentCount"`
 
 	// CommitCount How many commit messages it read.
 	CommitCount int       `json:"commitCount"`
@@ -4222,6 +4276,12 @@ type PublicationCheck struct {
 
 	// CreatedByID Who started it, a person or a mirror; absent once they are gone.
 	CreatedByID *openapi_types.UUID `json:"createdByID,omitempty"`
+
+	// DeliveryCount How many deliveries it read.
+	DeliveryCount int `json:"deliveryCount"`
+
+	// EnvironmentCount How many environments it read.
+	EnvironmentCount int `json:"environmentCount"`
 
 	// FileCount How many files it read, each version once.
 	FileCount int `json:"fileCount"`
@@ -4232,6 +4292,15 @@ type PublicationCheck struct {
 	// FinishedAt When it was done or failed; absent before.
 	FinishedAt *time.Time         `json:"finishedAt,omitempty"`
 	Id         openapi_types.UUID `json:"id"`
+
+	// IssueCount How many issues it read.
+	IssueCount int `json:"issueCount"`
+
+	// LabelCount How many of the labels the issues bear it read.
+	LabelCount int `json:"labelCount"`
+
+	// LogCount How many of the logs kept of the runs it read, one for each of a run's containers.
+	LogCount int `json:"logCount"`
 
 	// OpenFindingCount How many of them nobody decided yet.
 	OpenFindingCount int                `json:"openFindingCount"`
@@ -4244,13 +4313,25 @@ type PublicationCheck struct {
 	Refs         *map[string]string `json:"refs,omitempty"`
 	RepositoryID openapi_types.UUID `json:"repositoryID"`
 
+	// ReviewCount How many reviews it read.
+	ReviewCount int `json:"reviewCount"`
+
+	// RunCount How many runs it read.
+	RunCount int `json:"runCount"`
+
+	// ScannedAt When the scan it is done with began to read; what changed in the repository after isn't in it. Absent before, and for a check done before checks read more than the Git history.
+	ScannedAt *time.Time `json:"scannedAt,omitempty"`
+
 	// SearchedSecretCount How many of the organization's stored secrets, its repositories' included, it searched for by value, as they are and in base64, hex and URL encoding.
 	SearchedSecretCount int `json:"searchedSecretCount"`
 
 	// SkippedFileCount How many files it didn't read, binary ones and those over 16 MiB.
 	SkippedFileCount int `json:"skippedFileCount"`
 
-	// Sources What the check reads; git is the repository's whole Git history, every file, commit message and annotated tag its refs reach.
+	// SkippedLogCount How many it didn't read, those over 16 MiB.
+	SkippedLogCount int `json:"skippedLogCount"`
+
+	// Sources What the check reads: git is the repository's whole Git history, every file, commit message and annotated tag its refs reach; repository its slug, name and description; annotations the annotations on its commits; jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews and the messages of its branches' chats, their threads included; deliveries its deliveries and environments.
 	Sources []PublicationCheckSources `json:"sources"`
 
 	// StartedAt When its last scan began; absent before.
@@ -4282,7 +4363,7 @@ type PublicationCheckState string
 type PublicationFinding struct {
 	CheckID openapi_types.UUID `json:"checkID"`
 
-	// CommitSHA For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit.
+	// CommitSHA For a file, the oldest commit that brought that content in at path, absent for a file no commit holds; for a commit's message, the commit; for an annotation, a review or a branch's comment, the commit it is on.
 	CommitSHA *string `json:"commitSHA,omitempty"`
 
 	// DecidedAt When they decided; absent while nobody has.
@@ -4293,7 +4374,10 @@ type PublicationFinding struct {
 
 	// Decision What a person decided of it, fixed (the secret is gone from the history, or rotated) or dismissed (it is no secret); absent while nobody has.
 	Decision *PublicationFindingDecision `json:"decision,omitempty"`
-	Id       openapi_types.UUID          `json:"id"`
+
+	// Field The row's field that holds it, such as an issue's title, description or activity (what its events kept of it, its titles before), a run's trigger, definition, reason or steps, or a comment's body; absent for a log and for an object of the Git history.
+	Field *string            `json:"field,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
 
 	// Kind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
 	Kind PublicationFindingKind `json:"kind"`
@@ -4301,16 +4385,22 @@ type PublicationFinding struct {
 	// Line The line of its first match, from 1.
 	Line *int `json:"line,omitempty"`
 
-	// Object What holds it, a file's content, a commit's message, or an annotated tag's.
+	// Object What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment.
 	Object PublicationFindingObject `json:"object"`
 
-	// ObjectSHA The blob, commit or tag that holds it.
-	ObjectSHA string `json:"objectSHA"`
+	// ObjectID The row that holds it, by its ID, a log by its run's; absent for an object of the Git history. The row may be gone since, as a comment someone deleted to fix it.
+	ObjectID *openapi_types.UUID `json:"objectID,omitempty"`
 
-	// OccurrenceCount How many versions of the file hold it.
+	// ObjectNumber The number people know the row by, a run's, a log's run's, an issue's, a comment's issue's or a delivery's; absent for the rest.
+	ObjectNumber *int64 `json:"objectNumber,omitempty"`
+
+	// ObjectSHA The blob, commit or tag that holds it; absent for a row.
+	ObjectSHA *string `json:"objectSHA,omitempty"`
+
+	// OccurrenceCount How many versions of the file hold it, or how many of a job's runs, or their logs, hold it in that field or container; the run with the lowest number stands for them.
 	OccurrenceCount int `json:"occurrenceCount"`
 
-	// Path The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref.
+	// Path The file's path; for a file no commit holds, the name Git gives it from the ref that names it, refs/tags/v1:config.yml in a tree or refs/tags/v1 for a blob; or the annotated tag's ref. For a row, where in it: a log's container, an annotation's or a label's name, or a branch's comment's or an environment's branch.
 	Path *string `json:"path,omitempty"`
 
 	// Rule The credential pattern that matched, such as private-key or github-token, for a finding of kind pattern.
@@ -4332,7 +4422,7 @@ type PublicationFindingDecision string
 // PublicationFindingKind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
 type PublicationFindingKind string
 
-// PublicationFindingObject What holds it, a file's content, a commit's message, or an annotated tag's.
+// PublicationFindingObject What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment.
 type PublicationFindingObject string
 
 // PublicationFindingPatch What a person decided of a finding.
@@ -4343,7 +4433,7 @@ type PublicationFindingPatch struct {
 
 // PublicationReport A publication check with its findings.
 type PublicationReport struct {
-	// Check A check of what publishing a repository would make public: its whole Git history, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+	// Check A check of what publishing a repository would make public: its whole Git history, and everything else of its a visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
 	Check PublicationCheck `json:"check"`
 
 	// Findings What the check found, in the order it found it.
@@ -7444,10 +7534,10 @@ type ServerInterface interface {
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/paths)
 	GetPaths(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetPathsParams)
-	// ListPublicationChecks A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history, for what looks like a secret.
+	// ListPublicationChecks A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history and every row a visitor would read, for what looks like a secret.
 	// (GET /orgs/{org}/repos/{repo}/publication-checks)
 	ListPublicationChecks(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params ListPublicationChecksParams)
-	// StartPublicationCheck Starts a publication check of the repository's whole Git history, every file, commit message and annotated tag its refs reach, for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+	// StartPublicationCheck Starts a publication check of everything publishing the repository would make public, every file, commit message and annotated tag its refs reach and every row a visitor would read (its sources), for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
 	// (POST /orgs/{org}/repos/{repo}/publication-checks)
 	StartPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, repo Repo)
 	// GetPublicationCheck One of the repository's publication checks with its findings, in the order it found them; takes repo.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
@@ -50005,10 +50095,10 @@ type StrictServerInterface interface {
 	// GetPaths The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/paths)
 	GetPaths(ctx context.Context, request GetPathsRequestObject) (GetPathsResponseObject, error)
-	// ListPublicationChecks A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history, for what looks like a secret.
+	// ListPublicationChecks A page of the repository's publication checks, newest first, without their findings; takes repo.manage. A check scans what publishing the repository would make public, its whole Git history and every row a visitor would read, for what looks like a secret.
 	// (GET /orgs/{org}/repos/{repo}/publication-checks)
 	ListPublicationChecks(ctx context.Context, request ListPublicationChecksRequestObject) (ListPublicationChecksResponseObject, error)
-	// StartPublicationCheck Starts a publication check of the repository's whole Git history, every file, commit message and annotated tag its refs reach, for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+	// StartPublicationCheck Starts a publication check of everything publishing the repository would make public, every file, commit message and annotated tag its refs reach and every row a visitor would read (its sources), for credential patterns and the values of the organization's stored secrets; takes repo.manage. A repository with a check pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
 	// (POST /orgs/{org}/repos/{repo}/publication-checks)
 	StartPublicationCheck(ctx context.Context, request StartPublicationCheckRequestObject) (StartPublicationCheckResponseObject, error)
 	// GetPublicationCheck One of the repository's publication checks with its findings, in the order it found them; takes repo.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.

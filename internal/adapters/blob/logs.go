@@ -13,12 +13,14 @@ import (
 	"gocloud.dev/blob"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/runner"
 )
 
 // Logs keeps ended runs' logs in the object store, one object per container under logs/<repository>/<run>/:
-// runner.Archive, and code.ArchivedLogs for the REST and GraphQL servers
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Pods and scripts").
+// runner.Archive, code.ArchivedLogs for the REST and GraphQL servers
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "Pods and scripts"), and
+// publication.Logs for the mirror worker's publication checks.
 type Logs struct {
 	Bucket *blob.Bucket
 }
@@ -26,6 +28,7 @@ type Logs struct {
 var (
 	_ runner.Archive    = Logs{}
 	_ code.ArchivedLogs = Logs{}
+	_ publication.Logs  = Logs{}
 )
 
 // logsPrefix starts every log's key.
@@ -68,6 +71,36 @@ func (l Logs) Read(ctx context.Context, repoID, runID uuid.UUID) (map[string][]b
 			return nil, fmt.Errorf("reading %s: %w", obj.Key, err)
 		}
 		out[strings.TrimPrefix(obj.Key, prefix)] = log
+	}
+}
+
+// Walk calls visit with each log kept of the repository's runs, in the order of their keys, reading none larger than
+// maxSize; a key of another shape is left alone (publication.Logs).
+func (l Logs) Walk(ctx context.Context, repoID uuid.UUID, maxSize int64, visit func(publication.Log) error) error {
+	prefix := logsPrefix + repoID.String() + "/"
+	it := l.Bucket.List(&blob.ListOptions{Prefix: prefix})
+	for {
+		obj, err := it.Next(ctx)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("listing %s: %w", prefix, err)
+		}
+		run, container, found := strings.Cut(strings.TrimPrefix(obj.Key, prefix), "/")
+		runID, err := uuid.Parse(run)
+		if obj.IsDir || !found || err != nil || container == "" || strings.Contains(container, "/") {
+			continue
+		}
+		log := publication.Log{RunID: runID, Container: container, Size: obj.Size}
+		if obj.Size <= maxSize {
+			if log.Content, err = l.Bucket.ReadAll(ctx, obj.Key); err != nil {
+				return fmt.Errorf("reading %s: %w", obj.Key, err)
+			}
+		}
+		if err := visit(log); err != nil {
+			return err
+		}
 	}
 }
 

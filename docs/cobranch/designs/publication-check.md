@@ -1,10 +1,10 @@
 # The Cobranch publication check
 
 > **Snapshot.** This design lives in its [publication check page](https://claude.ai/artifact/3j4gFyoshQhkDuNa5RwQBP),
-> linked with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-11-28, and synced
+> linked with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-11-29, and synced
 > again once Cobranch's shape settles.
 
-**Status**: Being built 2026-11-28 · Gates [public mirrors](remote-mirrors.md#publishing-through-a-mirror) · Searches
+**Status**: Being built 2026-11-29 · Gates [public mirrors](remote-mirrors.md#publishing-through-a-mirror) · Searches
 [stored secrets](jobs.md#secrets) · Reused by [public
 access](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing)
 
@@ -15,10 +15,12 @@ publication go ahead.
 
 ## Scope
 
-How Cobranch checks what something private would publish before it is published: a repository's whole Git history first,
-through a mirror on a public remote, and later everything the [public access
-plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing) makes public. The check is a product feature of its
-own, in a package of its own, which the mirrors service calls today and making a repository public will call unchanged.
+How Cobranch checks what something private would publish before it is published: a repository's whole Git history and
+every row of it a visitor would read, its runs and their logs, its issues, chats and reviews, its deliveries and
+environments, through a mirror on a public remote today and, with the [public access
+plan](https://claude.ai/artifact/Wtbb3wLiNPp6HaBCG6JSv9#publishing), when the repository itself turns public. The check
+is a product feature of its own, in a package of its own, which the mirrors service calls today and making a repository
+public will call unchanged.
 
 **Before something private is published, a check scans it, people decide each finding, and only a clean check lets it
 through**
@@ -28,7 +30,8 @@ through**
 Clean means done, complete and with no open finding: a scan that found nothing is clean at once.
 
 - **What would become public is scanned whole.** Every file version every ref reaches, every commit message and every
-  annotated tag: a secret deleted ten commits ago is still published by a push of the history ([what a check
+  annotated tag: a secret deleted ten commits ago is still published by a push of the history. And every row a visitor
+  would read: a run's definition, the log kept of it, an issue's old title, a comment ([what a check
   reads](#what-a-check-reads)).
 - **Two kinds of search.** Patterns for well-known credentials, Cobranch's own tokens among them; and the exact values
   of the organization's stored secrets, in the forms they are written in, which only Cobranch can search for because it
@@ -37,29 +40,43 @@ Clean means done, complete and with no open finding: a scan that found nothing i
   Nothing is decided for them ([findings and decisions](#findings-and-decisions)).
 - **Only a clean check lets it through.** Done, complete, and with no open finding. A caller that waits for the check
   waits for that ([who asks for one](#who-asks-for-one)).
-- **Out of scope:** scanning each push before it lands, rules a person writes, and the sources other than Git; each is
-  an [open question](#open-questions).
+- **Out of scope:** scanning each push before it lands, and rules a person writes; each is an [open
+  question](#open-questions). Artifacts marked public and an organization's own check come with making a repository or
+  an organization public ([ENG-344](https://linear.app/arikkfir/issue/ENG-344)'s second pull request).
 
 ## What a check reads
 
-A check names its sources, and reads only those, at one snapshot of the repository taken when the scan starts.
+A check names its sources, and reads only those: every check of a repository names them all, the history at one snapshot
+of the repository taken when the scan starts, and the rows as the scan reaches them.
 
 | Source | What it reads | Status |
 | --- | --- | --- |
 | `git` | Every file version the repository's refs reach, each blob once, with the oldest commit that brought it in and its path there, or, for a tree or a blob a tag names that no commit holds, the name Git gives it (`refs/tags/v1:config.yml`); every commit's message; every annotated tag's message, by its ref, and the message of each tag one names in turn | Built |
-| Archived logs, runs and annotations | What the public access plan publishes of jobs | Later, with that plan |
-| Issues, comments, chats and reviews | The same, for conversation | Later |
-| Artifacts marked public, deliveries' messages and environment URLs | The same | Later |
+| `repository` | What the repository says of itself: its slug, name and description | Built |
+| `annotations` | The annotations on its commits: their names, summaries and links | Built |
+| `jobs` | Its runs, each with what triggered it, its job's definition then, why it ended and its steps' reasons; and the log kept of each of a run's containers, from the object store | Built |
+| `issues` | The issues attached to it, their titles, descriptions and activity (what their events kept, their titles before among it); the labels they bear; the messages of their chats | Built |
+| `reviews` | Its reviews' bodies, and the messages of its branches' chats, their threads included | Built |
+| `deliveries` | Its deliveries' triggers and reasons; its environments' branches, namespaces, revisions and objects, what a visitor's environment URL is made of | Built |
+| Artifacts marked public, an organization's name and description | What a public organization or repository shows of itself beside its repositories | Later, with public access |
 
 - **One snapshot.** The scan reads the refs and packs as they were when it was claimed, as a mirror's sync does: a push
   during the scan changes nothing it reads, and the report records every ref and its commit.
 - **Each blob once.** A file that stays the same over a thousand commits is read once; the finding counts how many
   versions of the file hold it.
-- **Skipped, and counted.** A binary file (a NUL byte in its first 8,000) and a file over 16 MiB are skipped; the report
-  says how many. A submodule pins another repository's commit and holds no file to read. A commit or an annotated tag
-  over 16 MiB isn't skipped: no message is that large but one that hides something, so the check fails, naming it.
-- **A repository's check alone, for now.** `repo_id` is empty for a check of an organization's own content, which no
-  source reads yet.
+- **Rows as a visitor reads them.** A row is read by its fields, and a finding names the row, the field and where in it:
+  an issue's description, the log of a run's container, a comment on a branch. A JSON field, such as a run's definition,
+  is read by its strings, unescaped, so a value it escapes is found as it is. A deleted message, a person's private
+  conversation and a log whose run is gone show to nobody, and aren't read.
+- **Rows are of their moment too.** They are read a page at a time, at no one snapshot: what changed after the scan
+  began may or may not be in it, so the check records `scanned_at`, when it began to read, and what changed after is a
+  newer check's.
+- **Skipped, and counted.** A binary file (a NUL byte in its first 8,000) and a file or a log over 16 MiB are skipped;
+  the report says how many. A submodule pins another repository's commit and holds no file to read. A commit or an
+  annotated tag over 16 MiB isn't skipped: no message is that large but one that hides something, so the check fails,
+  naming it.
+- **A repository's check alone, for now.** `repo_id` is empty for a check of an organization's own content, which comes
+  with making an organization public.
 
 ## What it looks for
 
@@ -90,15 +107,15 @@ A secret shorter than 8 bytes can’t be told from ordinary text: it isn’t sea
   repository uses can be pasted into another.
 - **In the forms a value is written in:** as it is, in hex (lower and upper case), URL-encoded (as a query and as a
   path), and in base64 (standard and URL-safe, at each of the three alignments a value can start at inside a longer
-  encoded text). One index searches for every form of every secret at once: it knows each form by the 8 bytes of it
-  that the fewest others share, and compares a form whole only where a text holds those, so it holds the forms and a few
+  encoded text). One index searches for every form of every secret at once: it knows each form by the 8 bytes of it that
+  the fewest others share, and compares a form whole only where a text holds those, so it holds the forms and a few
   hundred bytes for each, about twenty times the values: 87 MiB at the bounds below, measured with random values, which
   share no forms.
 - **At most 10,000 secrets, holding 4 MiB.** An organization with more secrets, or whose secrets hold more as Cobranch
   keeps them (sealed, a few dozen bytes more than each value), fails its checks at once, saying so, before the worker
   opens any: their forms would hold too much of the worker's memory, and a check that searched for only some of them
-  couldn't vouch for the rest. One query reads the count and the size with the values, and no value when they pass
-  the bounds. 4 MiB is two thousand certificates or keys of 2 KiB.
+  couldn't vouch for the rest. One query reads the count and the size with the values, and no value when they pass the
+  bounds. 4 MiB is two thousand certificates or keys of 2 KiB.
 - **Short secrets aren't searched.** A value shorter than 8 bytes can't be told from ordinary text; the report counts
   how many weren't searched, so a person knows to look.
 - **Values stay in the scan.** The worker opens the secrets into memory for the scan alone. A finding names the secret
@@ -115,7 +132,9 @@ A check that found more than 1,000 findings records the first 1,000 and is never
 
 - **One finding per place.** A rule or a secret found at a file's path is one finding however many versions of the file
   hold it, with the commit that first brought it in, its line there and how many versions hold it. A commit's message or
-  a tag's is a place of its own.
+  a tag's is a place of its own. So is each of a row's fields, with one exception: what each run of a job holds, in a
+  field or in the log of a container, is one finding, which its oldest run stands for, counting the runs, since a value
+  in a job's definition is in every run of it.
 - **At most 1,000.** A check that finds more records the first 1,000 and says it was truncated. A truncated check is
   never clean: fix what it found and start another.
 - **Fixed or dismissed.** Fixed says the secret is gone from what would be published, or rotated so it no longer works.
@@ -129,10 +148,10 @@ A check that found more than 1,000 findings records the first 1,000 and is never
 
 ## The scan
 
-**A scan: the worker claims the check, reads one snapshot, walks the history once and records every finding in one
-transaction**
+**A scan: the worker claims the check, reads one snapshot, walks the history once, reads every row and log, and records
+every finding in one transaction**
 
-![A scan: the worker claims the check, reads one snapshot, walks the history once and records every finding in one transaction](publication-check/scan.svg)
+![A scan: the worker claims the check, reads one snapshot, walks the history once, reads every row and log, and records every finding in one transaction](publication-check/scan.svg)
 
 The workspace links the snapshot’s packs, as a mirror’s sync does: no second copy of the repository, and a push during
 the scan changes nothing it reads.
@@ -145,8 +164,8 @@ the scan changes nothing it reads.
   rather than stop every worker in turn.
 - **Retried, then failed.** A scan that fails inside Cobranch is due again a minute later, then two; the third failure
   fails the check, and the operator's logs say why. A failure that trying again can't mend, such as an installation
-  without a secrets key or a commit too large to read, fails the check at once, saying so. Starting another check is
-  the way on.
+  without a secrets key or a commit too large to read, fails the check at once, saying so. Starting another check is the
+  way on.
 - **Results in one transaction.** The check's counts, its findings and its state are written together, so a report is
   never half there.
 - **Followed live.** Every change to a check or a finding notifies its organization's followers, as every Console page
@@ -158,10 +177,12 @@ the scan changes nothing it reads.
 | --- | --- | --- |
 | A mirror on a public remote | The mirrors service calls `Begin` when a public mirror is added, or a mirror turns public, having checked that its caller may publish the repository, in the transaction that writes the mirror; maintenance starts one for a public mirror that a server from before the checks added ([public mirrors](remote-mirrors.md#publishing-through-a-mirror)) | The mirror's syncs, while the repository's newest check isn't clean |
 | A person | Start, in the API or the Console: to see where a repository stands before publishing it | Nothing |
-| Making a repository public | The public access plan calls the same service, with more sources | The switch to public |
+| Making a repository public | The public access plan calls the same service | The switch to public |
 
 - **One unfinished check per repository.** Starting one while another is unfinished answers that one, so a person and a
-  mirror asking at once share a scan.
+  mirror asking at once share a scan. Every check reads every source for that reason: a mirror's check is the
+  repository's check, so a public mirror waits for a finding in an issue too, which a person decides as they would
+  before making the repository public.
 - **A check is of a moment.** It reads the history as it was; a push afterwards isn't in it. A caller that publishes as
   it lands, as a mirror does, waits for the check before its first push, and for any newer check someone starts: what is
   pushed after a clean one is published as it lands, as for a public repository.
@@ -188,11 +209,12 @@ check with REST's `waitSeconds`, as every Console page does.
 
 | Table | What it holds |
 | --- | --- |
-| `publication_checks` | `id`, `org_id`, `repo_id`, `state` (`pending`, `scanning`, `done`, `failed`) and its `reason`, `sources`, the `refs` it scanned at, the counts of files read and skipped, commits, tags, and secrets searched and too short to, `truncated`, `due_at`, `lease_until`, `attempts`, `created_by`, `created_at`, `started_at`, `finished_at`, `version`; at most one unfinished per repository; policy `organization`, trigger `audit()` on creation and deletion |
-| `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`), `object_sha`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
+| `publication_checks` | `id`, `org_id`, `repo_id`, `state` (`pending`, `scanning`, `done`, `failed`) and its `reason`, `sources`, the `refs` it scanned at, `scanned_at`, the counts of files read and skipped, commits, tags, of each kind of row read and of logs skipped, and secrets searched and too short to, `truncated`, `due_at`, `lease_until`, `attempts`, `created_by`, `created_at`, `started_at`, `finished_at`, `version`; at most one unfinished per repository; policy `organization`, trigger `audit()` on creation and deletion |
+| `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`, or a row's: `repository`, `annotation`, `run`, `log`, `issue`, `label`, `comment`, `review`, `delivery`, `environment`), `object_sha` for an object of the history or `object_id` for a row, never both, `object_number` (a run's, an issue's or a delivery's), `field`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
 
-Migration `00088_publication_checks.sql`. A check goes with its repository, and its findings with the check. A deleted
-secret leaves its findings, without the link.
+Migrations `00088_publication_checks.sql` and `00097_publication_rows.sql`. A check goes with its repository, and its
+findings with the check. A deleted secret leaves its findings, without the link, and a deleted row its: `object_id` is
+no reference, so a finding outlives the comment someone deleted to fix it.
 
 ## Security and failure modes
 
@@ -211,6 +233,9 @@ secret leaves its findings, without the link.
 | A tag names a tree or a blob that no commit holds | The scan reads its files too, by `<ref>:<path>`, or by the ref for a blob |
 | Adding a public mirror, or turning one public, fails | No check starts: the mirror's write and the check's start are one transaction, so a refused write holds none of the repository's other public mirrors, and a check that can't start writes no mirror |
 | A server from before the checks adds a public mirror while they roll out | The mirror waits, and the next maintenance run, within the hour, starts a check of its repository: one never checked, or whose newest check finished before the mirror was added. It locks the repository as every start does, so a check someone starts meanwhile is made before or after it, and it starts none where one did |
+| A secret sits in a log, an issue's old title or a deleted branch's chat | A log is read from the object store, an issue's activity holds its old titles, and a deleted branch's chat goes with the branch: each is read while a visitor could read it |
+| A comment changes while the scan reads | It may or may not be in the check: the check is of `scanned_at`, and a newer check reads the change |
+| A run's log is larger than 16 MiB | It is skipped and counted, as a large file is: the report says how many |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 
@@ -225,14 +250,18 @@ secret leaves its findings, without the link.
 | D5 | The whole history every time | A check is of a moment and must be complete; histories scan in minutes | An incremental scan from the last check: a rewritten history, or a new secret, would need the whole scan anyway | Agreed, revisited if scans grow long |
 | D6 | One finding per place | A secret kept in a file for a year is one decision, not hundreds | One per occurrence: unreadable reports and 1,000 reached at once | Agreed |
 | D7 | `repo.manage` for every operation | A report maps where secrets sit; publishing takes it | `repo.read` to read reports: a reader would learn where to look | Agreed |
+| D8 | Every check reads every source, a mirror's too | One unfinished check per repository, which a mirror and a person share; a mirror's check then also vouches for making the repository public | A mirror's check of the history alone: two checks of one repository, each clean of a different thing, and a person who reads one taking it for the other | Built, [ENG-344](https://linear.app/arikkfir/issue/ENG-344) |
+| D9 | A job's runs are one finding | A value in a job's definition is in every run of it: one decision, not one per run | One per run: a report of a hundred runs, each the same | Built |
+| D10 | A finding names its row by ID, number and field, never by a reference | A finding outlives the row someone deleted to fix it, and its trail says where it was | A foreign key: deleting the comment would delete the finding and its decision | Built |
 
 ## Slices
 
-**Built in four pull requests: the check first, then the mirrors that wait for it**
+**Built in five pull requests: the check first, then the mirrors that wait for it, then every source**
 
-![Built in four pull requests: the check first, then the mirrors that wait for it](publication-check/slices.svg)
+![Built in five pull requests: the check first, then the mirrors that wait for it, then every source](publication-check/slices.svg)
 
-Slice 5 of remote mirrors, [ENG-331](https://linear.app/arikkfir/issue/ENG-331); the public access plan reuses the check
+Pull requests 1 to 4 are slice 5 of remote mirrors, [ENG-331](https://linear.app/arikkfir/issue/ENG-331); the fifth is
+the first of [ENG-344](https://linear.app/arikkfir/issue/ENG-344)’s, for public access, which reuses the check
 unchanged.
 
 | Pull request | Done when |
@@ -241,6 +270,7 @@ unchanged.
 | 2 · Public mirrors wait | A mirror on a public remote syncs only while its repository's newest check is clean; adding one takes `repo.manage` |
 | 3 · The Console | The report and its decisions, and the mirror's wait, match their Figma screens, light and dark, and follow live |
 | 4 · Turned public on GitHub | A GitHub remote turned public pauses its mirror before the next push and is set back to private |
+| 5 · Every source ([ENG-344](https://linear.app/arikkfir/issue/ENG-344)) | A secret planted in a commit, a log and an issue, plain and in base64, is found in each; a value in a job's definition is one finding for all its runs; the report names the row and its field, never the value |
 
 ## Open questions
 

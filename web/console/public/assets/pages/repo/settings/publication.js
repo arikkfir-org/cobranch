@@ -4,10 +4,10 @@ import { fromNow, capitalized, plural, shortSHA, whenExactly } from "../../../li
 import { icon } from "../../../lib/icons.js";
 import { readTagged } from "../../../lib/live.js";
 import { render } from "../../../lib/router.js";
-import { me } from "../../../lib/state.js";
+import { base, me } from "../../../lib/state.js";
 
 export const tab = { label: "Publication", order: 40 };
-// A report says where secrets sit in the repository's history, so only those who may publish it read it.
+// A report says where secrets sit in what the repository would publish, so only those who may publish it read it.
 export const allowed = (can) => can("repo.manage");
 
 // states is how an unfinished or failed check's Status reads, and in which tone; a done one reads by its findings.
@@ -25,8 +25,9 @@ const rules = {
 
 const quiet = ([word, tone], title) => h("span", { class: "badge-quiet tone-" + tone, title: title || null }, word);
 const count = (n) => n.toLocaleString();
-// many is a count of things in words, "1,204 files", as plural says it with the count grouped.
-const many = (n, word) => count(n) + plural(n, word).replace(/^\d+/, "");
+// many is a count of things in words, "1,204 files", as plural says it with the count grouped, or with words for a
+// word whose plural isn't its own with an s.
+const many = (n, word, words) => count(n) + (words && n !== 1 ? " " + words : plural(n, word).replace(/^\d+/, ""));
 // remoteName is a mirror's remote without its scheme and the user it signs in as, as the Mirrors tab names it.
 const remoteName = (m) => m.url.replace(/^[a-z]+:\/\/([^@/]*@)?/, "");
 
@@ -36,8 +37,8 @@ const standing = (c) => c.state !== "done" ? states[c.state]
   : c.truncated ? ["Too many findings", "danger"]
     : c.openFindingCount ? [count(c.openFindingCount) + " to decide", "warning"] : ["Clean", "success"];
 
-// The repository's publication check: what publishing it would make public, its whole Git history, read for what looks
-// like a secret. It shows the newest check, where it stands and what it read, and its findings, which whoever manages
+// The repository's publication check: what publishing it would make public, its whole Git history and everything else
+// a visitor would read, read for what looks like a secret. It shows the newest check, where it stands and what it read, and its findings, which whoever manages
 // the repository marks fixed, dismisses or reopens; a banner names the public mirrors that wait for a clean check.
 // Start check starts one, unless one is unfinished, which it would answer instead. It follows the check and the
 // mirrors.
@@ -52,7 +53,7 @@ export default async ({ org, path, at, fail, follow }) => {
     onclick: () => api("POST", checks, {}).then(render).catch(fail) }, "Start check");
   const header = (action) => h("header", { class: "section-header" }, h("div", { class: "section-header-text" },
     h("h2", { class: "section-header-title" }, "Publication check"),
-    h("p", { class: "section-header-description" }, "Before this repository is published, Cobranch reads its whole Git history for what looks like a secret. A public mirror syncs only while the newest check is clean.")),
+    h("p", { class: "section-header-description" }, "Before this repository is published, Cobranch reads everything a visitor would see for what looks like a secret: its whole Git history, its runs and their logs, its issues, reviews and chats, and its deliveries. A public mirror syncs only while the newest check is clean.")),
   action);
   if (!page.checks.length) {
     return [h("div", { class: "repo-publication" }, header(start(true)),
@@ -74,7 +75,7 @@ export default async ({ org, path, at, fail, follow }) => {
     header(unfinished ? null : start(failed)),
     waitingBanner(mirrors.filter((m) => m.state === "active" && m.visibility === "public" && !m.publicationCleared), unfinished, failed),
     checkCard(check, whoIs),
-    !unfinished && findings.length ? findingsCard(findings, at, whoIs, decide) : null)];
+    !unfinished && findings.length ? findingsCard(findings, (f) => where(f, at, org), whoIs, decide) : null)];
 };
 
 // waitingBanner names the active public mirrors that wait for a clean check, and what they wait for: this check to end and its
@@ -101,8 +102,9 @@ function checkCard(c, whoIs) {
         : !c.findingCount ? "it found nothing that looks like a secret"
           : many(c.findingCount, "finding") + ", " + (c.openFindingCount ? count(c.findingCount - c.openFindingCount) + " decided" : "all decided"));
   const facts = c.state === "done" ? [fact("Started", started),
-    fact("Read", many(c.fileCount, "file") + ", " + many(c.commitCount, "commit message") + " and " + many(c.tagCount, "annotated tag") +
+    fact(c.sources.length > 1 ? "History" : "Read", many(c.fileCount, "file") + ", " + many(c.commitCount, "commit message") + " and " + many(c.tagCount, "annotated tag") +
       (c.skippedFileCount ? "; " + many(c.skippedFileCount, "file") + " skipped, binary or over 16 MiB" : "")),
+    c.sources.length > 1 ? fact("Everything else", rowsRead(c)) : null,
     fact("Secrets", many(c.searchedSecretCount, "stored secret") + ", by value, as they are and encoded" +
       (c.unsearchedSecretCount ? "; " + count(c.unsearchedSecretCount) + " too short to search" : ""))]
     : c.reason ? [fact(c.state === "failed" ? "Why" : "Last attempt", c.reason + (c.state === "failed" ? "" : " It tries again.")), fact("Started", started)]
@@ -111,24 +113,33 @@ function checkCard(c, whoIs) {
     h("header", { class: "card-header" }, h("h2", { class: "card-title" }, "Newest check")),
     h("p", { class: "publication-status", title: whenExactly(c.finishedAt || c.startedAt || c.createdAt) }, quiet(standing(c)), h("span", {}, status)),
     facts.length ? h("div", { class: "facts" }, facts)
-      : h("p", { class: "card-body card-note" }, "It reads the whole history, every file, commit message and annotated tag its refs reach. Its findings show once the scan ends."));
+      : h("p", { class: "card-body card-note" }, "It reads the whole history, every file, commit message and annotated tag its refs reach, and everything else a visitor would see. Its findings show once the scan ends."));
+}
+
+// rowsRead is what a check read beside the history, each kind it read any of.
+function rowsRead(c) {
+  const read = [[c.annotationCount, "annotation"], [c.runCount, "run"], [c.logCount, "log"], [c.issueCount, "issue"], [c.labelCount, "label"],
+    [c.commentCount, "comment"], [c.reviewCount, "review"], [c.deliveryCount, "delivery", "deliveries"], [c.environmentCount, "environment"]]
+    .filter(([n]) => n).map(([n, word, words]) => many(n, word, words));
+  const list = read.length > 1 ? read.slice(0, -1).join(", ") + " and " + read.at(-1) : read[0] || "The repository's name and description";
+  return list + (c.skippedLogCount ? "; " + many(c.skippedLogCount, "log") + " skipped, over 16 MiB" : "");
 }
 
 const fact = (label, value) => h("div", { class: "fact-row" }, h("span", { class: "fact-label" }, label), h("span", { class: "fact-value" }, value));
 
 // findingsCard lists the check's findings, in the order it found them: what found each, where it sits in the history,
 // and what someone decided of it, with the decisions it takes.
-function findingsCard(findings, at, whoIs, decide) {
+function findingsCard(findings, whereOf, whoIs, decide) {
   const ghost = (label, title, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", title, onclick }, label);
   const row = (f) => {
     const decidedBy = f.decidedByID && whoIs(f.decidedByID);
     return h("tr", {},
       h("td", { class: "cell-two-lines" }, h("span", {}, f.kind === "secret" ? f.secretName : rules[f.rule] || f.rule),
         h("span", {}, f.kind === "secret" ? "A stored secret's value" : "Pattern " + f.rule)),
-      h("td", { class: "cell-two-lines" }, ...where(f, at)),
+      h("td", { class: "cell-two-lines" }, ...whereOf(f)),
       h("td", {}, quiet(decisions[f.decision || "open"], f.decision ? capitalized(f.decision) + (decidedBy ? " by " + decidedBy : "") + ", " + fromNow(f.decidedAt) : null)),
       h("td", { class: "cell-actions" }, f.decision ? ghost("Reopen", "Take the decision back", () => decide(f, null))
-        : [ghost("Mark fixed", "It's gone from the history, or rotated, so publishing it harms nobody", () => decide(f, "fixed")),
+        : [ghost("Mark fixed", "It's gone from what would be published, or rotated, so publishing it harms nobody", () => decide(f, "fixed")),
           ghost("Dismiss", "It's no secret", () => decide(f, "dismissed"))]));
   };
   return h("div", { class: "card" }, h("table", { class: "table publication-findings" },
@@ -136,9 +147,9 @@ function findingsCard(findings, at, whoIs, decide) {
     h("tbody", {}, findings.map(row))));
 }
 
-// where is where a finding sits: the file at the commit that brought it in, the commit whose message holds it, or the
-// annotated tag's ref, over what holds it and its line.
-function where(f, at) {
+// where is where a finding sits: the file at the commit that brought it in, the commit whose message holds it, the
+// annotated tag's ref, or the row that holds it, over what holds it and its line.
+function where(f, at, org) {
   const line = f.line ? ", line " + f.line : "";
   const commit = (sha) => h("a", { href: at.commit(sha), "data-nav": "" }, shortSHA(sha));
   if (f.object === "file") {
@@ -149,5 +160,35 @@ function where(f, at) {
     const sha = f.commitSHA || f.objectSHA;
     return [h("a", { href: at.commit(sha), "data-nav": "" }, h("code", {}, shortSHA(sha))), h("span", {}, "A commit's message" + line)];
   }
-  return [h("code", {}, f.path || shortSHA(f.objectSHA)), h("span", {}, "An annotated tag's message" + line)];
+  if (f.object === "tag") return [h("code", {}, f.path || shortSHA(f.objectSHA)), h("span", {}, "An annotated tag's message" + line)];
+  const [name, what] = rowPlace(f, at, org);
+  return [name, h("span", {}, what + line, f.commitSHA && f.object !== "review" ? [" · on ", commit(f.commitSHA)] : null,
+    f.occurrenceCount > 1 ? ", in " + count(f.occurrenceCount) + " of its job's runs" : "")];
+}
+
+// fields names a row's fields as people call them.
+const fields = { slug: "slug", name: "name", description: "description", summary: "summary", link: "link", trigger: "trigger",
+  definition: "job definition", reason: "reason it ended", steps: "steps", title: "title", activity: "history", body: "body",
+  branch: "branch", namespace: "namespace", revision: "revision", objects: "objects" };
+
+// rowPlace is the row a finding sits in, by its name and as a link to its page where it has one, and what of it holds
+// the finding.
+function rowPlace(f, at, org) {
+  const link = (href, label) => h("a", { href, "data-nav": "" }, label);
+  const field = fields[f.field] || f.field;
+  const issue = () => link(base + org.slug + "/issues/" + f.objectNumber, org.issueKey + "-" + f.objectNumber);
+  switch (f.object) {
+    case "repository": return [h("span", {}, "This repository"), "Its " + field];
+    case "annotation": return [h("code", {}, f.path), "An annotation's " + field];
+    case "run": return [link(at.run(f.objectNumber), "Run #" + f.objectNumber), "Its " + field];
+    case "log": return [link(at.run(f.objectNumber), "Run #" + f.objectNumber), "The log of " + f.path];
+    case "issue": return [issue(), "Its " + field];
+    case "label": return [h("code", {}, f.path), "A label's " + field];
+    case "comment": return f.objectNumber ? [issue(), "A comment in its chat"]
+      : [link(at.branchPage(f.path), h("code", {}, f.path)), "A comment in the branch's chat"];
+    case "review": return [link(at.commit(f.commitSHA), "Review of " + shortSHA(f.commitSHA)), "Its " + field];
+    case "delivery": return [h("span", {}, "Delivery #" + f.objectNumber), "Its " + field];
+    case "environment": return [link(at.environment(f.objectID), h("code", {}, f.path)), "An environment's " + field];
+    default: return [h("span", {}, f.object), field ? "Its " + field : ""];
+  }
 }
