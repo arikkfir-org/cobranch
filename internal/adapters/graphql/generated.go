@@ -11256,20 +11256,20 @@ extend type Subscription {
 
 extend type Repository {
   "The repository's environments, by target and then branch, each with its newest delivery; takes repo.read."
-  environments: [Environment!]!
+  environments: [Environment!]! @visitor
   "One of the repository's environments by ID: null unless it is there; takes repo.read."
-  environment(id: ID!): Environment
+  environment(id: ID!): Environment @visitor
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
-  delivery(number: Int!): Delivery
+  delivery(number: Int!): Delivery @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
   archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
-  deliveryTargets: [DeliveryTarget!]!
+  deliveryTargets: [DeliveryTarget!]! @visitor
 }
 
 extend type Branch {
   "The branch's environments, by target, each with its newest delivery; takes repo.read."
-  environments: [Environment!]!
+  environments: [Environment!]! @visitor
 }
 
 extend type Mutation {
@@ -11290,7 +11290,7 @@ type Environment {
   target: PrincipalRef!
   "The branch's short name."
   branch: String!
-  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
+  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
@@ -11300,7 +11300,7 @@ type Environment {
   "The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
-  objects: [EnvironmentObject!]!
+  objects: [EnvironmentObject!]! @visitor
   "The commit of its last successful delivery; null before one."
   revision: String
   "When a delivery last succeeded; null before one."
@@ -11312,7 +11312,7 @@ type Environment {
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
-  deliveries(first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage!
+  deliveries(first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage! @visitor
   createdAt: Time!
   "Counts its changes from 1."
   version: Int!
@@ -11360,7 +11360,7 @@ type DeliveryTarget {
   name: String!
   "The branch patterns it delivers."
   branches: [String!]!
-  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
+  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
@@ -11408,7 +11408,7 @@ type Delivery {
   kind: DeliveryKind!
   "The commit it delivers; null for a teardown."
   sha: String
-  "The first line of that commit's message; empty for a teardown."
+  "The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit."
   subject: String!
   trigger: DeliveryTrigger!
   "The push that queued it; null for any other."
@@ -11790,10 +11790,10 @@ scalar Map
 scalar Any
 
 extend type Repository {
-  "A page of the repository's runs, newest first, those the filters given keep: at commit sha, of the job named job, on the branch named branch, on the branch of ID branchID, live or archived, which tells it from another of its name archived before it (those on its name queued since its creation and before another branch took the name), in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100."
-  runs(sha: String, job: String, branch: String, branchID: ID, states: [RunState!], query: String, first: Int! = 30, after: String): RunPage!
+  "A page of the repository's runs, newest first, those the filters given keep: at commit sha (none for a visitor while no live branch or tag reaches it), of the job named job, on the branch named branch, on the branch of ID branchID, live or archived, which tells it from another of its name archived before it (those on its name queued since its creation and before another branch took the name), in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100."
+  runs(sha: String, job: String, branch: String, branchID: ID, states: [RunState!], query: String, first: Int! = 30, after: String): RunPage! @visitor
   "One of the repository's runs by number: null unless it is there; takes repo.read."
-  run(number: Int!): Run
+  run(number: Int!): Run @visitor
 }
 
 extend type Mutation {
@@ -11838,7 +11838,7 @@ type Run {
   rerunOf: Int
   "The job as it was declared when the run was queued."
   definition: Job!
-  "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, and until its task is assigned."
+  "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise."
@@ -11857,13 +11857,13 @@ type Run {
   them once it ended, from its pod while it runs, when they are live and grow. None for a run that never started a pod,
   such as a webhook's or an agent's.
   """
-  logs: [RunLog!]!
+  logs: [RunLog!]! @visitor
   """
   Its steps, its pod's containers in the order they run (the checkout's, the job's init containers', then its
   containers'): as the controller kept them once it ended, from its pod while it runs. None for a run that never started
   a pod, such as a webhook's or an agent's.
   """
-  steps: [RunStep!]!
+  steps: [RunStep!]! @visitor
 }
 
 "One of a run's containers' logs, with the values the run masks hidden."
@@ -12961,7 +12961,7 @@ extend type Repository {
   "The repository's own secrets, by name and never with their values; takes secrets.manage on the repository."
   secrets: [Secret!]!
   "The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run."
-  jobPrincipals: [Grantee!]!
+  jobPrincipals: [Grantee!]! @visitor
 }
 
 extend type Mutation {

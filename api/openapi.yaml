@@ -5988,6 +5988,7 @@ paths:
   /orgs/{org}/repos/{repo}/jobs:
     get:
       operationId: listRepositoryJobs
+      x-visitor: true
       summary: The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8326,6 +8327,7 @@ paths:
   /orgs/{org}/repos/{repo}/runs:
     get:
       operationId: listRuns
+      x-visitor: true
       summary: >-
         A page of the repository's runs of its jobs, newest first, those its filters keep; the first page counts them
         all. Takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it
@@ -8335,7 +8337,7 @@ paths:
         - $ref: "#/components/parameters/repo"
         - name: sha
           in: query
-          description: Only the runs at this commit, by its full name.
+          description: Only the runs at this commit, by its full name; none for a visitor while no live branch or tag reaches it.
           x-go-name: SHA
           schema:
             type: string
@@ -8426,6 +8428,7 @@ paths:
   /orgs/{org}/repos/{repo}/runs/{number}:
     get:
       operationId: getRun
+      x-visitor: true
       summary: One of the repository's runs by its number; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8517,6 +8520,7 @@ paths:
   /orgs/{org}/repos/{repo}/environments:
     get:
       operationId: listEnvironments
+      x-visitor: true
       summary: The repository's environments, by target and then branch, each with its newest delivery; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8560,6 +8564,7 @@ paths:
   /orgs/{org}/repos/{repo}/environments/{environment}:
     get:
       operationId: getEnvironment
+      x-visitor: true
       summary: One of the repository's environments, with its newest delivery; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the environment to change before it answers 304, so a client follows the environment by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8593,6 +8598,7 @@ paths:
   /orgs/{org}/repos/{repo}/environments/{environment}/objects:
     get:
       operationId: listEnvironmentObjects
+      x-visitor: true
       summary: What one of the repository's environments holds, in the order its last apply applied it, each with its health as last read; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8632,6 +8638,7 @@ paths:
   /orgs/{org}/repos/{repo}/targets:
     get:
       operationId: listDeliveryTargets
+      x-visitor: true
       summary: The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8670,6 +8677,7 @@ paths:
   /orgs/{org}/repos/{repo}/environments/{environment}/deliveries:
     get:
       operationId: listDeliveries
+      x-visitor: true
       summary: A page of one of the repository's environments' deliveries, newest first; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8824,6 +8832,7 @@ paths:
   /orgs/{org}/repos/{repo}/deliveries/{number}:
     get:
       operationId: getDelivery
+      x-visitor: true
       summary: One of the repository's deliveries by its number; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8957,6 +8966,7 @@ paths:
   /orgs/{org}/repos/{repo}/runs/{number}/logs:
     get:
       operationId: getRunLogs
+      x-visitor: true
       summary: >-
         One of the repository's runs' logs, the checkout's first and then by container, with the values the run masks
         hidden: as the controller kept them once it ended, from its pod while it runs, when they are live and grow;
@@ -8981,6 +8991,7 @@ paths:
   /orgs/{org}/repos/{repo}/runs/{number}/logs/{container}:
     get:
       operationId: getRunLog
+      x-visitor: true
       summary: >-
         One of a run's containers' logs as text, with the values the run masks hidden and bytes that aren't UTF-8 read as
         U+FFFD, as getRunLogs reads them; takes repo.read. A container that hasn't logged answers 404.
@@ -9016,6 +9027,7 @@ paths:
   /orgs/{org}/repos/{repo}/runs/{number}/steps:
     get:
       operationId: getRunSteps
+      x-visitor: true
       summary: >-
         One of the repository's runs' steps, its pod's containers in the order they run (the checkout's, the job's init
         containers', then its containers'): as the controller kept them once it ended, from its pod while it runs; takes
@@ -11617,7 +11629,8 @@ components:
           format: int64
           description: >-
             The number of the agent's task the run of a job that names an agent is, in its organization, whose
-            transcript stands in for its logs; absent for any other run, and until its task is assigned.
+            transcript stands in for its logs; absent for any other run, until its task is assigned, and to a visitor, who reads no
+            agent's work.
         state:
           $ref: "#/components/schemas/RunState"
         reason:
@@ -11849,7 +11862,7 @@ components:
         clusterSecretID:
           type: string
           format: uuid
-          description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
+          description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster, and to a visitor, from whom the cluster stays private.
         clusterName:
           type: string
           description: The name of that secret, for a viewer who holds secrets.manage where it lives; absent otherwise.
@@ -11946,7 +11959,7 @@ components:
         clusterSecretID:
           type: string
           format: uuid
-          description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster.
+          description: The ID of the secret that holds its cluster's kubeconfig; absent for the installation's own cluster, and to a visitor, from whom the cluster stays private.
         clusterName:
           type: string
           description: The name of that secret, for a viewer who holds secrets.manage where it lives; absent otherwise.
@@ -11996,7 +12009,7 @@ components:
           description: The commit it delivers; absent for a teardown.
         subject:
           type: string
-          description: The first line of that commit's message; empty for a teardown.
+          description: The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit.
         trigger:
           type: string
           description: What queued it. schedule is the controller's own, which resyncs each environment every while and tears down one whose branch is gone.

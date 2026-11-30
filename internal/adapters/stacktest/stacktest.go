@@ -6,6 +6,7 @@ package stacktest
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -51,6 +52,30 @@ var (
 	// LinkedIssue is ACME-2, an issue of website's that PushCode links feature and old to.
 	LinkedIssue = uuid.MustParse("00000000-0000-7000-8000-00000000d302")
 )
+
+// ClusterSecretID is the ID that the stack's /cobranch.yaml gives target previews as the secret of its cluster.
+var ClusterSecretID = uuid.MustParse("00000000-0000-7000-8000-00000000e001")
+
+// settingsFile is the /cobranch.yaml at every branch tip the stack pushes: job build runs on every push, target
+// production delivers main to the installation's own cluster, and target previews delivers the other branches PushCode
+// pushes to the cluster of ClusterSecretID.
+var settingsFile = `jobs:
+  build:
+    on: {push: }
+    script: make
+delivery:
+  targets:
+    production:
+      branches: [main]
+      namespace: ${repository}
+      url: https://${repository}.example.com
+    previews:
+      branches: [feature, old, gone]
+      clusterSecretID: ` + ClusterSecretID.String() + `
+      namespace: ${repository}-${branch.slug}
+  roots:
+    - path: deploy
+`
 
 // Stack is the domain's services over a seeded database of a test's own.
 type Stack struct {
@@ -100,6 +125,7 @@ func (s *Stack) wire(ctx context.Context) {
 	s.Repos = repos.NewService(postgres.NewRepoStore(s.Pool), authorizer).WithNotifier(changes)
 	s.Code = code.NewService(postgres.NewCodeStore(s.Pool), s.Objects, renderer, authorizer)
 	s.Code.WithNotifier(changes)
+	s.Code.WithRunLogs(archivedLogs{}, nil, 0)
 	agentStore := postgres.NewAgentStore(s.Pool)
 	s.Agents = agents.NewService(agentStore, authorizer).WithProviders(models.Providers()...).WithNotifier(changes)
 	s.Issues = issues.NewService(postgres.NewIssueStore(s.Pool), renderer, authorizer).WithAgents(s.Agents, agentStore).WithNotifier(changes)
@@ -164,9 +190,9 @@ func SHA(letter string) string {
 	return strings.Repeat(letter, 40)
 }
 
-// Push records Olivia's push into repo of branches, each set to the commit its letter names, bringing those commits
-// (each child of the one before), and lets the push worker process it, so that the repository's branches and commits
-// read as a push made them.
+// Push records Olivia's push into repo of branches, each set to the commit its letter names and holding the stack's
+// /cobranch.yaml, bringing those commits (each child of the one before), and lets the push worker process it, so that
+// the repository's branches, commits, runs and deliveries read as a push made them.
 func (s *Stack) Push(t *testing.T, repo uuid.UUID, branches map[string]string, letters ...string) {
 	t.Helper()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -181,8 +207,17 @@ func (s *Stack) Push(t *testing.T, repo uuid.UUID, branches map[string]string, l
 		}
 		push.Commits, parent = append(push.Commits, c), c.SHA
 	}
+	settings, err := code.ParseSettings([]byte(settingsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, letter := range branches {
 		push.Updates = append(push.Updates, git.RefUpdate{Name: "refs/heads/" + name, Old: git.ZeroSHA, New: SHA(letter)})
+		push.Settings = append(push.Settings, git.TipSettings{Branch: name, Blob: SHA("9"), Settings: encoded})
 	}
 	s.record(t, push)
 }
@@ -196,6 +231,18 @@ func (s *Stack) Remove(t *testing.T, repo uuid.UUID, branch, letter string) {
 		Updates:    []git.RefUpdate{{Name: "refs/heads/" + branch, Old: SHA(letter), New: git.ZeroSHA}}})
 }
 
+// RunLog is what the log of each ended run's step main says, in the stack's archive of runs' logs.
+const RunLog = "Built\n"
+
+// archivedLogs is the stack's archive of runs' logs, which the object store keeps: every run logged RunLog from its one
+// step, main.
+type archivedLogs struct{}
+
+// Read reads a run's logs, by container (code.ArchivedLogs).
+func (archivedLogs) Read(context.Context, uuid.UUID, uuid.UUID) (map[string][]byte, error) {
+	return map[string][]byte{"main": []byte(RunLog)}, nil
+}
+
 // Archived are the IDs of website's archived branches that PushCode leaves: old, whose head a live branch reaches, and
 // gone, whose head none does.
 type Archived struct {
@@ -207,7 +254,8 @@ type Archived struct {
 // leaves one, which the Git server's fake doesn't hold either: its internal call answers a visitor so for such a commit.
 // The fake holds every repository's objects alike, so its branches name website's commits: handbook's and ledger's
 // reads stop at their repositories, before any reaches it. Feature and old work on LinkedIssue, linked by hand.
-// PushCode returns the IDs of old and gone.
+// Each push runs job build at each commit it sets a branch to and delivers each branch (Push), and PushCode ends each
+// run still queued, with one step, main, whose log is RunLog. It returns the IDs of old and gone.
 func (s *Stack) PushCode(t *testing.T) Archived {
 	t.Helper()
 	s.Push(t, Website, map[string]string{"main": "a", "feature": "b", "old": "b"}, "a", "b")
@@ -223,6 +271,9 @@ func (s *Stack) PushCode(t *testing.T) Archived {
 	s.Remove(t, Website, "gone", "e")
 	s.Exec(t, `INSERT INTO branch_issues (branch_id, org_id, issue_id, link_method)
 		SELECT id, org_id, $1, 'hand' FROM branches WHERE repo_id = $2 AND name IN ('feature', 'old')`, LinkedIssue, Website)
+	s.Exec(t, "UPDATE job_runs SET state = 'succeeded', started_at = queued_at, ended_at = queued_at WHERE state = 'queued'")
+	s.Exec(t, `INSERT INTO job_run_steps (run_id, position, name, state, started_at, ended_at)
+		SELECT id, 0, 'main', 'succeeded', started_at, ended_at FROM job_runs WHERE state = 'succeeded'`)
 	return Archived{Old: s.archived(t, "old"), Gone: s.archived(t, "gone")}
 }
 
@@ -234,6 +285,40 @@ func (s *Stack) archived(t *testing.T, name string) uuid.UUID {
 		t.Fatal(err)
 	}
 	return id
+}
+
+// Run is the number of the run of job build at the commit letter names in repo: one, whichever of the branches at the
+// commit a push queued it for first.
+func (s *Stack) Run(t *testing.T, repo uuid.UUID, letter string) int64 {
+	t.Helper()
+	return s.number(t, "SELECT number FROM job_runs WHERE repo_id = $1 AND sha = $2", repo, SHA(letter))
+}
+
+// Delivery is the number of the delivery of the commit letter names in repo, to branch's environment.
+func (s *Stack) Delivery(t *testing.T, repo uuid.UUID, branch, letter string) int64 {
+	t.Helper()
+	return s.number(t, `SELECT d.number FROM deliveries d JOIN environments e ON e.id = d.environment_id
+		WHERE d.repo_id = $1 AND e.branch = $2 AND d.sha = $3`, repo, branch, SHA(letter))
+}
+
+// Environment is the ID of repo's environment of branch.
+func (s *Stack) Environment(t *testing.T, repo uuid.UUID, branch string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := s.Pool.QueryRow(t.Context(), "SELECT id FROM environments WHERE repo_id = $1 AND branch = $2", repo, branch).Scan(&id); err != nil {
+		t.Fatalf("finding %s's environment of %s: %v", repo, branch, err)
+	}
+	return id
+}
+
+// number is the number that query finds with args, as the database's owner.
+func (s *Stack) number(t *testing.T, query string, args ...any) int64 {
+	t.Helper()
+	var n int64
+	if err := s.Pool.QueryRow(t.Context(), query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s %v: %v", query, args, err)
+	}
+	return n
 }
 
 // record records push and lets the push worker process every push recorded.
