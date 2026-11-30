@@ -149,22 +149,23 @@ func (s *Service) reads(ctx context.Context, v Viewer, repoID uuid.UUID) (bool, 
 	return true, nil
 }
 
-// readCommit checks that v may read the repository's commit named sha: that v reads the repository, or
-// repos.ErrNotFound; that sha is a commit's full name; and, when v visits the repository, that a live branch or tag
-// reaches the commit (reached), or repos.ErrNotFound, as for a commit the repository doesn't hold.
-func (s *Service) readCommit(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) error {
+// readCommit checks that v may read the repository's commit named sha, and reports whether v visits the repository:
+// that v reads the repository, or repos.ErrNotFound; that sha is a commit's full name; and, when v visits the
+// repository, that a live branch or tag reaches the commit (reached), or repos.ErrNotFound, as for a commit the
+// repository doesn't hold.
+func (s *Service) readCommit(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) (bool, error) {
 	visiting, err := s.reads(ctx, v, repoID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := ValidateSHA("sha", sha); err != nil || !visiting {
-		return err
+		return visiting, err
 	}
 	err = s.reached(ctx, repoID, sha)
 	if errors.Is(err, ErrRefNotFound) {
-		return repos.ErrNotFound
+		return true, repos.ErrNotFound
 	}
-	return err
+	return true, err
 }
 
 // reached checks that a live branch or tag of the repository reaches the commit named sha, for a visitor, or answers
@@ -196,12 +197,13 @@ func (s *Service) Branches(ctx context.Context, v Viewer, repoID uuid.UUID) ([]B
 	ctx, span := tracer.Start(ctx, "code.Service.Branches")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return nil, recordFailure(span, "reading the branches", err)
 	}
 	branches, err := s.store.Branches(ctx, repoID)
 	if err == nil {
-		err = s.renderCommits(ctx, repoID, headsOf(branches...))
+		err = s.readCommits(ctx, repoID, visiting, headsOf(branches...))
 	}
 	if err == nil {
 		err = s.applyArchivePolicy(ctx, repoID, branches)
@@ -222,12 +224,13 @@ func (s *Service) Branch(ctx context.Context, v Viewer, repoID uuid.UUID, name s
 	ctx, span := tracer.Start(ctx, "code.Service.Branch")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", name))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return Branch{}, recordFailure(span, "reading the branch", err)
 	}
 	b, err := s.store.Branch(ctx, repoID, name)
 	if err == nil {
-		err = s.renderCommits(ctx, repoID, headsOf(b))
+		err = s.readCommits(ctx, repoID, visiting, headsOf(b))
 	}
 	found := []Branch{b}
 	if err == nil {
@@ -285,12 +288,13 @@ func (s *Service) Commit(ctx context.Context, v Viewer, repoID uuid.UUID, sha st
 	ctx, span := tracer.Start(ctx, "code.Service.Commit")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.readCommit(ctx, v, repoID, sha); err != nil {
+	visiting, err := s.readCommit(ctx, v, repoID, sha)
+	if err != nil {
 		return Commit{}, Push{}, recordFailure(span, "reading the commit", err)
 	}
 	commit, push, err := s.store.Commit(ctx, repoID, sha)
 	if err == nil {
-		err = s.renderCommits(ctx, repoID, []Commit{commit})
+		err = s.readCommits(ctx, repoID, visiting, []Commit{commit})
 	}
 	if err != nil {
 		return Commit{}, Push{}, recordFailure(span, "reading the commit", err)

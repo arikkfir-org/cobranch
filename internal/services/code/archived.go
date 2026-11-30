@@ -80,10 +80,11 @@ func (s *Service) ArchivedBranchDeliveries(ctx context.Context, v Viewer, repoID
 	ctx, span := tracer.Start(ctx, "code.Service.ArchivedBranchDeliveries")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch.id", id.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the archived branch's deliveries", err)
 	}
-	limit, err := deliveriesLimit(kinds, before, limit)
+	limit, err = deliveriesLimit(kinds, before, limit)
 	if err != nil {
 		return DeliveryPage{}, err
 	}
@@ -94,5 +95,9 @@ func (s *Service) ArchivedBranchDeliveries(ctx context.Context, v Viewer, repoID
 	if err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the archived branch's deliveries", err)
 	}
-	return deliveryPage(list, limit), nil
+	page := deliveryPage(list, limit)
+	if err := s.visitorPage(ctx, repoID, visiting, page); err != nil {
+		return DeliveryPage{}, recordFailure(span, "reading the archived branch's deliveries", err)
+	}
+	return page, nil
 }

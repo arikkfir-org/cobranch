@@ -30,7 +30,8 @@ func (s *Service) TreeCommits(ctx context.Context, v Viewer, repoID uuid.UUID, r
 	ctx, span := tracer.Start(ctx, "code.Service.TreeCommits")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
-	if err := s.check(ctx, v, repoID, ref, path); err != nil {
+	visiting, err := s.check(ctx, v, repoID, ref, path)
+	if err != nil {
 		return TreeCommits{}, recordFailure(span, "reading the tree's last commits", err)
 	}
 	last, err := s.objects.LastCommits(ctx, repoID, ref, path)
@@ -39,7 +40,7 @@ func (s *Service) TreeCommits(ctx context.Context, v Viewer, repoID uuid.UUID, r
 	}
 	out, err := s.recordedLast(ctx, repoID, last)
 	if err == nil {
-		err = s.renderCommits(ctx, repoID, out.Commits)
+		err = s.readCommits(ctx, repoID, visiting, out.Commits)
 	}
 	if err != nil {
 		return TreeCommits{}, recordFailure(span, "reading the tree's last commits", err)

@@ -64,7 +64,7 @@ func TestRunLogsAPI(t *testing.T) {
 			}},
 		{name: "a container that hasn't logged", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/1/logs/sidecar"),
 			wantStatus: 404, wantCode: "log.not_found"},
-		{name: "anonymous", viewer: withLogs(nil), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main"), wantStatus: 401},
+		{name: "anonymous, who visits a private repository", viewer: withLogs(nil), method: http.MethodGet, path: fixed(runsPath + "/1/logs/main"), wantStatus: 404, wantCode: "repository.not_found"},
 	})
 }
 
@@ -90,6 +90,6 @@ func TestRunStepsAPI(t *testing.T) {
 			}},
 		{name: "a run that isn't there", viewer: withLogs(maxReading), method: http.MethodGet, path: fixed(runsPath + "/9/steps"), wantStatus: 404},
 		{name: "someone who can't read it", viewer: withLogs(nia), method: http.MethodGet, path: fixed(runsPath + "/1/steps"), wantStatus: 404},
-		{name: "anonymous", viewer: withLogs(nil), method: http.MethodGet, path: fixed(runsPath + "/1/steps"), wantStatus: 401},
+		{name: "anonymous, who visits a private repository", viewer: withLogs(nil), method: http.MethodGet, path: fixed(runsPath + "/1/steps"), wantStatus: 404, wantCode: "repository.not_found"},
 	})
 }

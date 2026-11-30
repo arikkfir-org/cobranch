@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -102,7 +103,7 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	for _, caller := range []string{"anyone", "nia"} {
 		t.Run(caller, func(t *testing.T) {
 			s.checkReads(t, caller, organizationAndCodeReads(s.archived))
-			s.checkChanges(t, caller)
+			s.checkChanges(t, caller, organizationAndCodeChanges())
 		})
 	}
 	t.Run("anyone", func(t *testing.T) { s.checkClosed(t) })
@@ -179,28 +180,34 @@ func (s *leakStack) checkReads(t *testing.T, caller string, reads []read) {
 		}
 		t.Run(name, func(t *testing.T) {
 			got := s.query(t, caller, tt.document)
-			var value any = got.Data
-			for _, key := range tt.path {
-				switch at := value.(type) {
-				case map[string]any:
-					value = at[key]
-				case []any:
-					i, _ := strconv.Atoi(key)
-					value = nil
-					if i < len(at) {
-						value = at[i]
-					}
-				}
-			}
-			if len(got.Errors) > 0 || (value == nil) != tt.hidden {
+			if len(got.Errors) > 0 || (lookup(got.Data, tt.path...) == nil) != tt.hidden {
 				t.Errorf("%s: %+v, want it read (hidden: %t)", tt.document, got, tt.hidden)
 			}
 		})
 	}
 }
 
-// checkClosed runs a subtest of each field of Acme, website and its branches that runs a resolver and isn't marked
-// for visitors, which checks a caller with no credential is asked to sign in first.
+// lookup is what data holds at path, by field names and list indexes; nil for what isn't there.
+func lookup(data any, path ...string) any {
+	for _, key := range path {
+		switch at := data.(type) {
+		case map[string]any:
+			data = at[key]
+		case []any:
+			i, _ := strconv.Atoi(key)
+			data = nil
+			if i < len(at) {
+				data = at[i]
+			}
+		default:
+			return nil
+		}
+	}
+	return data
+}
+
+// checkClosed runs a subtest of each field of Acme, website, its branches, runs and environments that runs a resolver
+// and isn't marked for visitors, which checks a caller with no credential is asked to sign in first.
 func (s *leakStack) checkClosed(t *testing.T) {
 	t.Helper()
 	schema := NewExecutableSchema(Config{}).Schema()
@@ -215,6 +222,12 @@ func (s *leakStack) checkClosed(t *testing.T) {
 		{"ArchivedBranch", (*ArchivedBranchResolver)(nil), func(selection string) string {
 			return website(`archivedBranch(id: "` + s.archived.Old.String() + `") { ` + selection + ` }`)
 		}},
+		{"Run", (*RunResolver)(nil), func(selection string) string {
+			return website(fmt.Sprintf(`run(number: %d) { %s }`, s.Run(t, stacktest.Website, "a"), selection))
+		}},
+		{"Environment", (*EnvironmentResolver)(nil), func(selection string) string {
+			return website(`environment(id: "` + s.Environment(t, stacktest.Website, "main").String() + `") { ` + selection + ` }`)
+		}},
 	} {
 		for _, field := range closedFields(schema, at.object, reflect.TypeOf(at.resolver).Elem()) {
 			t.Run(at.object+"."+field.Name, func(t *testing.T) {
@@ -227,21 +240,30 @@ func (s *leakStack) checkClosed(t *testing.T) {
 	}
 }
 
-// checkChanges runs a subtest of each of a few mutations of Acme and website, which checks caller is refused it: asked
-// to sign in first, or, signed in, refused by its service, which what Anonymous's grants give everyone never passes.
-func (s *leakStack) checkChanges(t *testing.T, caller string) {
-	t.Helper()
-	schema := NewExecutableSchema(Config{}).Schema()
-	annotation := valueOf(schema, &ast.Type{NamedType: "AnnotationInput"})
-	acmeID, websiteID := `"`+stacktest.Acme.String()+`"`, `"`+stacktest.Website.String()+`"`
-	for _, change := range []string{
+// The IDs of Acme and website, as GraphQL values.
+var (
+	acmeID    = `"` + stacktest.Acme.String() + `"`
+	websiteID = `"` + stacktest.Website.String() + `"`
+)
+
+// organizationAndCodeChanges are a few mutations of Acme and website and of website's code.
+func organizationAndCodeChanges() []string {
+	annotation := valueOf(NewExecutableSchema(Config{}).Schema(), &ast.Type{NamedType: "AnnotationInput"})
+	return []string{
 		`setOrganizationVisibility(id: ` + acmeID + `, visibility: PRIVATE) { visibility }`,
 		`inviteMember(organizationID: ` + acmeID + `, email: "nia@example.com", roleID: "` + auth.RoleMember.String() + `") { id }`,
 		`setRepositoryVisibility(id: ` + websiteID + `, visibility: PRIVATE) { visibility }`,
 		`mergeBranch(repositoryID: ` + websiteID + `, branch: "feature") { __typename }`,
 		`archiveBranch(repositoryID: ` + websiteID + `, branch: "feature")`,
 		`setAnnotation(repositoryID: ` + websiteID + `, sha: "` + stacktest.SHA("a") + `", name: "ci", input: ` + annotation + `) { id }`,
-	} {
+	}
+}
+
+// checkChanges runs a subtest of each of changes, mutations, which checks caller is refused it: asked to sign in
+// first, or, signed in, refused by its service, which what Anonymous's grants give everyone never passes.
+func (s *leakStack) checkChanges(t *testing.T, caller string, changes []string) {
+	t.Helper()
+	for _, change := range changes {
 		name, _, _ := strings.Cut(change, "(")
 		t.Run(name, func(t *testing.T) {
 			got := s.query(t, caller, `mutation { `+change+` }`)

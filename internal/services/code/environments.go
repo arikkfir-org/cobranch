@@ -261,41 +261,44 @@ type EnvironmentStore interface {
 
 // Environments lists the repository's live environments, by target and then branch, those of branch alone when it is
 // given, each with its newest delivery, its URL, what it renders and, for a viewer who may manage its cluster's
-// secret, the secret's name; it takes repo.read.
+// secret, the secret's name; it takes repo.read. A visitor reads them as readEnvironments has it.
 func (s *Service) Environments(ctx context.Context, v Viewer, repoID uuid.UUID, branch string) ([]Environment, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Environments")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", branch))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return nil, recordFailure(span, "reading the environments", err)
 	}
 	list, err := s.store.Environments(ctx, repoID, branch)
 	if err != nil {
 		return nil, recordFailure(span, "reading the environments", err)
 	}
-	if err := s.nameEnvironmentClusters(ctx, v, repoID, list); err != nil {
+	if err := s.readEnvironments(ctx, v, repoID, visiting, list); err != nil {
 		return nil, recordFailure(span, "reading the environments", err)
 	}
 	return list, nil
 }
 
-// Environment finds one of the repository's live environments, with its newest delivery; it takes repo.read. One
-// that isn't there is repos.ErrNotFound.
+// Environment finds one of the repository's live environments, with its newest delivery, as Environments lists it; it
+// takes repo.read. One that isn't there is repos.ErrNotFound.
 func (s *Service) Environment(ctx context.Context, v Viewer, repoID, id uuid.UUID) (Environment, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Environment")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", id.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return Environment{}, recordFailure(span, "reading the environment", err)
 	}
 	e, err := s.store.Environment(ctx, repoID, id)
 	if err != nil {
 		return Environment{}, recordFailure(span, "reading the environment", err)
 	}
-	if e, err = s.nameEnvironmentCluster(ctx, v, repoID, e); err != nil {
+	list := []Environment{e}
+	if err := s.readEnvironments(ctx, v, repoID, visiting, list); err != nil {
 		return Environment{}, recordFailure(span, "reading the environment", err)
 	}
-	return e, nil
+	return list[0], nil
 }
 
 // EnvironmentObjects lists what one of the repository's environments holds, in the order its last apply applied it,
@@ -315,12 +318,14 @@ func (s *Service) EnvironmentObjects(ctx context.Context, v Viewer, repoID, envi
 }
 
 // DeliveryTargets lists the targets the repository's default branch's /cobranch.yaml declares, in its order, each with
-// its cluster's secret's name for a viewer who may manage it; it takes repo.read.
+// its cluster's secret's name for a viewer who may manage it; it takes repo.read. A visitor reads none of their clusters,
+// which stay private.
 func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUID) ([]DeliveryTarget, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.DeliveryTargets")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return nil, recordFailure(span, "reading the targets", err)
 	}
 	targets, err := s.store.DeliveryTargets(ctx, repoID)
@@ -328,8 +333,10 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 		return nil, recordFailure(span, "reading the targets", err)
 	}
 	var ids []uuid.UUID
-	for _, t := range targets {
-		if t.ClusterSecretID != nil {
+	for i, t := range targets {
+		if visiting {
+			targets[i].ClusterSecretID = nil
+		} else if t.ClusterSecretID != nil {
 			ids = append(ids, *t.ClusterSecretID)
 		}
 	}
@@ -346,6 +353,63 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+// readEnvironments makes envs what v reads of them: for a member, each with its cluster's secret named where v may
+// manage it (nameEnvironmentClusters); for a visitor, each without the cluster its target names, which stays private
+// (the public access design, "What a visitor reads"), and with its newest delivery as visitorDeliveries has it.
+func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UUID, visiting bool, envs []Environment) error {
+	if !visiting {
+		return s.nameEnvironmentClusters(ctx, v, repoID, envs)
+	}
+	var latest []*Delivery
+	for i := range envs {
+		envs[i].ClusterSecretID = nil
+		if envs[i].Latest != nil {
+			latest = append(latest, envs[i].Latest)
+		}
+	}
+	return s.visitorDeliveries(ctx, repoID, latest)
+}
+
+// visitorDeliveries makes deliveries what a visitor reads of them. Each is without its reason, which says what the
+// target's cluster answered, and so may name the cluster, where it is and the secret that holds its kubeconfig, which
+// stay private (the public access design, "What a visitor reads"). Each whose commit no live branch or tag reaches is
+// without its subject too: it is the commit's message, which a visitor reads only while a live ref reaches the commit
+// (D14 of the public access design), as the commit itself. It asks the Git server once a commit.
+func (s *Service) visitorDeliveries(ctx context.Context, repoID uuid.UUID, deliveries []*Delivery) error {
+	reached := map[string]bool{}
+	for _, d := range deliveries {
+		d.Reason = ""
+		if d.Subject == "" {
+			continue
+		}
+		ok, asked := reached[d.SHA]
+		if !asked {
+			err := s.reached(ctx, repoID, d.SHA)
+			if err != nil && !errors.Is(err, ErrRefNotFound) {
+				return err
+			}
+			ok = err == nil
+			reached[d.SHA] = ok
+		}
+		if !ok {
+			d.Subject = ""
+		}
+	}
+	return nil
+}
+
+// visitorPage is visitorDeliveries over a page of deliveries, for a visitor.
+func (s *Service) visitorPage(ctx context.Context, repoID uuid.UUID, visiting bool, page DeliveryPage) error {
+	if !visiting {
+		return nil
+	}
+	list := make([]*Delivery, len(page.Deliveries))
+	for i := range page.Deliveries {
+		list[i] = &page.Deliveries[i]
+	}
+	return s.visitorDeliveries(ctx, repoID, list)
 }
 
 // nameEnvironmentCluster is e with its cluster's secret named for v, as nameEnvironmentClusters names a list's: the
@@ -407,16 +471,17 @@ func (s *Service) clusterNames(ctx context.Context, v Viewer, repoID uuid.UUID, 
 
 // Deliveries lists a page of one of the repository's environments' deliveries of kinds, or of every kind when it is
 // empty, newest first, before the delivery numbered before (0 for the newest); it takes repo.read. limit 0 asks for
-// DefaultPageSize.
+// DefaultPageSize. A visitor reads them as visitorDeliveries has them.
 func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentID uuid.UUID, kinds []DeliveryKind, before int64,
 	limit int) (DeliveryPage, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Deliveries")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.environment.id", environmentID.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
-	limit, err := deliveriesLimit(kinds, before, limit)
+	limit, err = deliveriesLimit(kinds, before, limit)
 	if err != nil {
 		return DeliveryPage{}, err
 	}
@@ -424,7 +489,11 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentI
 	if err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
-	return deliveryPage(list, limit), nil
+	page := deliveryPage(list, limit)
+	if err := s.visitorPage(ctx, repoID, visiting, page); err != nil {
+		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
+	}
+	return page, nil
 }
 
 // deliveriesLimit checks a page of deliveries asked for, its length, where it starts and its kinds, and answers its
@@ -454,16 +523,20 @@ func deliveryPage(list []Delivery, limit int) DeliveryPage {
 	return page
 }
 
-// Delivery finds one of the repository's deliveries by its number; it takes repo.read. One that isn't there is
-// repos.ErrNotFound.
+// Delivery finds one of the repository's deliveries by its number, as Deliveries lists it; it takes repo.read. One
+// that isn't there is repos.ErrNotFound.
 func (s *Service) Delivery(ctx context.Context, v Viewer, repoID uuid.UUID, number int64) (Delivery, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Delivery")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return Delivery{}, recordFailure(span, "reading the delivery", err)
 	}
 	d, err := s.store.Delivery(ctx, repoID, number)
+	if err == nil && visiting {
+		err = s.visitorDeliveries(ctx, repoID, []*Delivery{&d})
+	}
 	if err != nil {
 		return Delivery{}, recordFailure(span, "reading the delivery", err)
 	}

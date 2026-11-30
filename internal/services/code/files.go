@@ -112,7 +112,7 @@ func (s *Service) Tree(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pat
 	ctx, span := tracer.Start(ctx, "code.Service.Tree")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
-	if err := s.check(ctx, v, repoID, ref, path); err != nil {
+	if _, err := s.check(ctx, v, repoID, ref, path); err != nil {
 		return Tree{}, recordFailure(span, "reading the tree", err)
 	}
 	tree, err := s.objects.Tree(ctx, repoID, ref, path)
@@ -133,7 +133,7 @@ func (s *Service) Paths(ctx context.Context, v Viewer, repoID uuid.UUID, ref str
 	ctx, span := tracer.Start(ctx, "code.Service.Paths")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref))
-	if err := s.check(ctx, v, repoID, ref, ""); err != nil {
+	if _, err := s.check(ctx, v, repoID, ref, ""); err != nil {
 		return Paths{}, recordFailure(span, "reading the tree's paths", err)
 	}
 	paths, err := s.objects.Paths(ctx, repoID, ref)
@@ -152,7 +152,7 @@ func (s *Service) File(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pat
 	ctx, span := tracer.Start(ctx, "code.Service.File")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
-	if err := s.check(ctx, v, repoID, ref, path); err != nil {
+	if _, err := s.check(ctx, v, repoID, ref, path); err != nil {
 		return File{}, recordFailure(span, "reading the file", err)
 	}
 	if path == "" {
@@ -190,7 +190,7 @@ func (s *Service) Raw(ctx context.Context, v Viewer, repoID uuid.UUID, ref, path
 	ctx, span := tracer.Start(ctx, "code.Service.Raw")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
-	if err := s.check(ctx, v, repoID, ref, path); err != nil {
+	if _, err := s.check(ctx, v, repoID, ref, path); err != nil {
 		return Raw{}, recordFailure(span, "reading the file's bytes", err)
 	}
 	if path == "" {
@@ -203,16 +203,18 @@ func (s *Service) Raw(ctx context.Context, v Viewer, repoID uuid.UUID, ref, path
 	return raw, nil
 }
 
-// check checks that v reads the repository, then that ref and path are ones the Git server takes.
-func (s *Service) check(ctx context.Context, v Viewer, repoID uuid.UUID, ref, path string) error {
-	if err := s.requireRead(ctx, v, repoID); err != nil {
-		return err
+// check checks that v reads the repository, then that ref and path are ones the Git server takes, and reports whether
+// v visits the repository (reads).
+func (s *Service) check(ctx context.Context, v Viewer, repoID uuid.UUID, ref, path string) (bool, error) {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
+		return false, err
 	}
 	if err := ValidateRef(ref); err != nil {
-		return fmt.Errorf("checking the ref: %w", err)
+		return false, fmt.Errorf("checking the ref: %w", err)
 	}
 	if err := ValidatePath(path); err != nil {
-		return fmt.Errorf("checking the path: %w", err)
+		return false, fmt.Errorf("checking the path: %w", err)
 	}
-	return nil
+	return visiting, nil
 }

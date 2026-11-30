@@ -302,14 +302,17 @@ func (s *Service) ArchivedBranch(ctx context.Context, v Viewer, repoID, id uuid.
 
 // hideUnreached leaves out b's commit, for a visitor, while no live branch or tag reaches its head: a visitor reads
 // such a branch, with its head, but none of its code, its commit's message, people, annotations and reviews included
-// (D14 of the public access design).
+// (D14 of the public access design). A commit a live ref reaches keeps its annotations as visitorAnnotation has them.
 func (s *Service) hideUnreached(ctx context.Context, repoID uuid.UUID, b *ArchivedBranch) error {
 	if b.Commit == nil {
 		return nil
 	}
 	err := s.reached(ctx, repoID, b.Head)
-	if errors.Is(err, ErrRefNotFound) {
+	switch {
+	case errors.Is(err, ErrRefNotFound):
 		b.Commit, err = nil, nil
+	case err == nil:
+		visitorAnnotations(b.Commit.Annotations)
 	}
 	return err
 }

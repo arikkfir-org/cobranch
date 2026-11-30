@@ -120,7 +120,7 @@ func TestListRunsAPI(t *testing.T) {
 		{name: "a commit that isn't one", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "?sha=main"), wantStatus: 400},
 		{name: "too many a page", viewer: withRuns(maxReading), method: http.MethodGet, path: fixed(runsPath + "?limit=101"), wantStatus: 400},
 		{name: "someone who can't read it", viewer: withRuns(nia), method: http.MethodGet, path: fixed(runsPath), wantStatus: 404},
-		{name: "anonymous", viewer: withRuns(nil), method: http.MethodGet, path: fixed(runsPath), wantStatus: 401, wantCode: "auth.unauthenticated"},
+		{name: "anonymous, who visits a private repository", viewer: withRuns(nil), method: http.MethodGet, path: fixed(runsPath), wantStatus: 404, wantCode: "repository.not_found"},
 	})
 }
 

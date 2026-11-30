@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -15,6 +16,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/secrets"
 )
 
 // AnnotationStatus is where an annotation stands: Pending or In progress while its principal works on it, then Failed
@@ -162,19 +164,43 @@ func ValidateAnnotation(in AnnotationInput) error {
 }
 
 // Annotations lists the annotations on one of the repository's commits, by name; it takes repo.read. A commit the
-// repository doesn't hold is repos.ErrNotFound, and so, to a visitor, is one no live branch or tag reaches.
+// repository doesn't hold is repos.ErrNotFound, and so, to a visitor, is one no live branch or tag reaches; a visitor
+// reads each as visitorAnnotation has it.
 func (s *Service) Annotations(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) ([]Annotation, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Annotations")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.readCommit(ctx, v, repoID, sha); err != nil {
+	visiting, err := s.readCommit(ctx, v, repoID, sha)
+	if err != nil {
 		return nil, recordFailure(span, "reading the annotations", err)
 	}
 	list, err := s.store.Annotations(ctx, repoID, sha)
 	if err != nil {
 		return nil, recordFailure(span, "reading the annotations", err)
 	}
+	if visiting {
+		visitorAnnotations(list)
+	}
 	return list, nil
+}
+
+// visitorAnnotation is what a visitor reads of a. A target's annotation is without its summary, which says what its
+// delivery's reason does, and so stays as private (visitorDeliveries). Any other is without the secrets its summary
+// names (secrets.Unnamed): a run's job's annotation says what the run's reason does (visitorRun).
+func visitorAnnotation(a Annotation) Annotation {
+	if strings.HasPrefix(a.Name, DeliveryAnnotation("")) {
+		a.Summary = ""
+	} else {
+		a.Summary = secrets.Unnamed(a.Summary)
+	}
+	return a
+}
+
+// visitorAnnotations makes list what a visitor reads of it (visitorAnnotation).
+func visitorAnnotations(list []Annotation) {
+	for i := range list {
+		list[i] = visitorAnnotation(list[i])
+	}
 }
 
 // SetAnnotation sets an annotation on one of the repository's commits for v, or changes the one v set there before,

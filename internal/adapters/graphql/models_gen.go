@@ -237,9 +237,10 @@ type AgentSpend struct {
 type Annotation struct {
 	ID string `json:"id"`
 	// 1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit, such as ci/build.
-	Name    string           `json:"name"`
-	Status  AnnotationStatus `json:"status"`
-	Summary string           `json:"summary"`
+	Name   string           `json:"name"`
+	Status AnnotationStatus `json:"status"`
+	// What it says. A visitor reads a target's, delivery/<target>, empty, as its delivery's reason, and any other without the secrets it names, nor the repository a grant on one may be made on.
+	Summary string `json:"summary"`
 	// Where its details are; empty without one.
 	Link string `json:"link"`
 	// Who set it; null once they are gone.
@@ -666,13 +667,13 @@ type Delivery struct {
 	Kind   DeliveryKind `json:"kind"`
 	// The commit it delivers; null for a teardown.
 	Sha *string `json:"sha,omitempty"`
-	// The first line of that commit's message; empty for a teardown.
+	// The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit.
 	Subject string          `json:"subject"`
 	Trigger DeliveryTrigger `json:"trigger"`
 	// The push that queued it; null for any other.
 	Push  *string       `json:"push,omitempty"`
 	State DeliveryState `json:"state"`
-	// Why it waits, failed or was cancelled; empty otherwise.
+	// Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
 	// Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited.
 	StartedBy *PrincipalRef `json:"startedBy,omitempty"`
@@ -695,7 +696,7 @@ type DeliveryTarget struct {
 	Name string `json:"name"`
 	// The branch patterns it delivers.
 	Branches []string `json:"branches"`
-	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster.
+	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private.
 	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
@@ -769,7 +770,7 @@ type Environment struct {
 	Target *PrincipalRef `json:"target"`
 	// The branch's short name.
 	Branch string `json:"branch"`
-	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster.
+	// The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private.
 	ClusterSecretID *string `json:"clusterSecretID,omitempty"`
 	// The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise.
 	ClusterName *string `json:"clusterName,omitempty"`
@@ -1982,7 +1983,7 @@ type Repository struct {
 	ArchivedBranchDeliveries *DeliveryPage `json:"archivedBranchDeliveries,omitempty"`
 	// The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read.
 	DeliveryTargets []*DeliveryTarget `json:"deliveryTargets"`
-	// A page of the repository's runs, newest first, those the filters given keep: at commit sha, of the job named job, on the branch named branch, on the branch of ID branchID, live or archived, which tells it from another of its name archived before it (those on its name queued since its creation and before another branch took the name), in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100.
+	// A page of the repository's runs, newest first, those the filters given keep: at commit sha (none for a visitor while no live branch or tag reaches it), of the job named job, on the branch named branch, on the branch of ID branchID, live or archived, which tells it from another of its name archived before it (those on its name queued since its creation and before another branch took the name), in one of states, and those whose job's name or branch or tag holds query, ignoring case, or whose commit's name starts with it (up to 200 characters, on one line); from the newest, or from after, where the previous page's nextCursor says the next one starts. The first page counts them all. Takes repo.read. first is 1 to 100.
 	Runs *RunPage `json:"runs"`
 	// One of the repository's runs by number: null unless it is there; takes repo.read.
 	Run *Run `json:"run,omitempty"`

@@ -4,20 +4,20 @@
 
 extend type Repository {
   "The repository's environments, by target and then branch, each with its newest delivery; takes repo.read."
-  environments: [Environment!]!
+  environments: [Environment!]! @visitor
   "One of the repository's environments by ID: null unless it is there; takes repo.read."
-  environment(id: ID!): Environment
+  environment(id: ID!): Environment @visitor
   "One of the repository's deliveries by number: null unless it is there; takes repo.read."
-  delivery(number: Int!): Delivery
+  delivery(number: Int!): Delivery @visitor
   "A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read."
-  archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage
+  archivedBranchDeliveries(id: ID!, first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage @visitor
   "The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read."
-  deliveryTargets: [DeliveryTarget!]!
+  deliveryTargets: [DeliveryTarget!]! @visitor
 }
 
 extend type Branch {
   "The branch's environments, by target, each with its newest delivery; takes repo.read."
-  environments: [Environment!]!
+  environments: [Environment!]! @visitor
 }
 
 extend type Mutation {
@@ -38,7 +38,7 @@ type Environment {
   target: PrincipalRef!
   "The branch's short name."
   branch: String!
-  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
+  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
@@ -48,7 +48,7 @@ type Environment {
   "The roots its branch's head renders for it, in order; empty while its target or its /cobranch.yaml is gone, or its roots can't be planned."
   renders: [Render!]!
   "What it holds, in the order its last apply applied it, each with its health as last read."
-  objects: [EnvironmentObject!]!
+  objects: [EnvironmentObject!]! @visitor
   "The commit of its last successful delivery; null before one."
   revision: String
   "When a delivery last succeeded; null before one."
@@ -60,7 +60,7 @@ type Environment {
   "Its newest delivery; null before one."
   latestDelivery: Delivery
   "A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100."
-  deliveries(first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage!
+  deliveries(first: Int! = 30, after: String, kinds: [DeliveryKind!]! = []): DeliveryPage! @visitor
   createdAt: Time!
   "Counts its changes from 1."
   version: Int!
@@ -108,7 +108,7 @@ type DeliveryTarget {
   name: String!
   "The branch patterns it delivers."
   branches: [String!]!
-  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster."
+  "The ID of the secret that holds its cluster's kubeconfig; null for the installation's own cluster, and to a visitor, from whom the cluster stays private."
   clusterSecretID: ID
   "The name of that secret, for a viewer who holds secrets.manage where it lives; null otherwise."
   clusterName: String
@@ -156,13 +156,13 @@ type Delivery {
   kind: DeliveryKind!
   "The commit it delivers; null for a teardown."
   sha: String
-  "The first line of that commit's message; empty for a teardown."
+  "The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit."
   subject: String!
   trigger: DeliveryTrigger!
   "The push that queued it; null for any other."
   push: ID
   state: DeliveryState!
-  "Why it waits, failed or was cancelled; empty otherwise."
+  "Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
   startedBy: PrincipalRef

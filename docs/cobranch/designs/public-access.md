@@ -44,8 +44,8 @@ A visitor of a public repository sees what the owner asked for, and what those p
 | --- | --- | --- |
 | The organization | Name, slug, its public repositories | Members, roles and grants, invitations, API keys, secrets, agents and their tasks, models, spend of any kind (agents', tasks', models'), caps, usage and limits, the activity and audit trail, every Settings page |
 | Branches and files | Branches, tags, commits, diffs, files, blame, history, annotations, the branch's status and merge requirements | Who has access; every repository Settings page; secrets, even their names; what a task or review cost |
-| Jobs and logs | Runs, their steps, their definition, their logs, archived and live, masked as today | The run's token and Secret; webhook signing secrets |
-| Delivery and environments | Targets' names, deliveries and their states, environments, their objects' kinds, names and health, the environment's URL | The rendered manifests; the cluster a target names |
+| Jobs and logs | Runs, their steps, their definition, their logs, archived and live, masked as today | The run's token and Secret; webhook signing secrets; the names of the secrets a failure names |
+| Delivery and environments | Targets' names, deliveries and their states, environments, their objects' kinds, names and health, the environment's URL | The rendered manifests; the cluster a target names; why a delivery failed or waits, and its target's annotation's summary |
 | Issues | Issues attached to a public repository: fields, labels, activity, comments, linked branches | Issues attached to a private repository or to none |
 | Artifacts | Artifacts of the repository whose owner marked them public, every version | Every other artifact, listed or not |
 | Reviews and chats | Reviews, review threads and the branch's shared chat, read-only | Every private conversation; agents' task transcripts |
@@ -149,9 +149,12 @@ A mistake in one layer is held by the next: an operation opened by accident stil
 - **What the database can't hold.** Logs, Git packs and artifact bodies kept in blob storage are outside any policy: for
   those the service's check is the only layer, so each has a test that a visitor is refused the private ones by ID.
 - **Unreachable commits.** A commit that no live ref reaches (a deleted branch, a rewritten history) answers 404 to a
-  visitor, by SHA too, in the API and over Git.
-- **Agents' work stays closed.** A branch shows a visitor no AI review: the reviewer's latest task is an agent's work,
-  which `cobranch_public` doesn't read.
+  visitor, by SHA too, in the API and over Git. A delivery of one shows a visitor no subject, and runs asked for by its
+  SHA are none. The runs and deliveries themselves stay listed: their logs are what the publication check reads, and
+  their SHAs say nothing of the commit.
+- **Agents' work stays closed.** A branch shows a visitor no AI review, and a run of a job that names an agent no task:
+  the reviewer's latest task and an agent's run's task are agents' work, which `cobranch_public` doesn't read.
+- **Failures name no secret, nor a cluster.** A run whose job may not read one of its secrets names the secret for the members who must grant it; a visitor reads its reason, and its job's annotation, with "one of the organization's secrets" or "one of a repository's secrets" in its place, and "its repository" where a grant reaches it. A delivery's reason says what its target's cluster answered, which may name the cluster, where it is and the secret that holds its kubeconfig: a visitor reads a delivery, and its target's annotation `delivery/<target>`, without it.
 
 ## Making something public
 

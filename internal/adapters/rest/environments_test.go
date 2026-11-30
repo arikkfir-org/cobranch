@@ -83,7 +83,7 @@ func TestListEnvironmentsAPI(t *testing.T) {
 				}
 			}},
 		{name: "someone who can't read it", viewer: withEnvironments(nia), method: http.MethodGet, path: fixed(environmentsPath), wantStatus: 404},
-		{name: "anonymous", viewer: withEnvironments(nil), method: http.MethodGet, path: fixed(environmentsPath), wantStatus: 401, wantCode: "auth.unauthenticated"},
+		{name: "anonymous, who visits a private repository", viewer: withEnvironments(nil), method: http.MethodGet, path: fixed(environmentsPath), wantStatus: 404, wantCode: "repository.not_found"},
 	})
 }
 

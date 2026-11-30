@@ -88,7 +88,7 @@ func (s *Service) History(ctx context.Context, v Viewer, repoID uuid.UUID, q His
 		page, err = s.byParents(ctx, repoID, q, size, visiting)
 	}
 	if err == nil {
-		err = s.renderCommits(ctx, repoID, page.Commits)
+		err = s.readCommits(ctx, repoID, visiting, page.Commits)
 	}
 	if err != nil {
 		return Page{}, recordFailure(span, "reading the history", err)

@@ -636,9 +636,11 @@ type Annotation struct {
 	StartedAt time.Time `json:"startedAt"`
 
 	// Status Where an annotation stands, in any order its principal sets them.
-	Status    AnnotationStatus `json:"status"`
-	Summary   string           `json:"summary"`
-	UpdatedAt time.Time        `json:"updatedAt"`
+	Status AnnotationStatus `json:"status"`
+
+	// Summary What it says. A visitor reads a target's, delivery/<target>, empty, as its delivery's reason, and any other without the secrets it names, nor the repository a grant on one may be made on.
+	Summary   string    `json:"summary"`
+	UpdatedAt time.Time `json:"updatedAt"`
 
 	// Version Counts its changes from 1. Its ETag is this number in quotes, which If-Match names to refuse a change made meanwhile.
 	Version int64 `json:"version"`

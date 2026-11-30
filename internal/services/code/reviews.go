@@ -129,7 +129,7 @@ func (s *Service) Reviews(ctx context.Context, v Viewer, repoID uuid.UUID, sha s
 	ctx, span := tracer.Start(ctx, "code.Service.Reviews")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.readCommit(ctx, v, repoID, sha); err != nil {
+	if _, err := s.readCommit(ctx, v, repoID, sha); err != nil {
 		return ReviewPage{}, recordFailure(span, "reading the reviews", err)
 	}
 	size, err := pageSize(q.Limit)
@@ -290,11 +290,15 @@ func (s *Service) renderReviews(ctx context.Context, repoID uuid.UUID, groups ..
 	return nil
 }
 
-// renderCommits renders the bodies of the reviews of commits, the repository's, as renderReviews does.
-func (s *Service) renderCommits(ctx context.Context, repoID uuid.UUID, commits []Commit) error {
+// readCommits makes commits, the repository's, what the viewer reads of them: the bodies of their reviews rendered, as
+// renderReviews does, and, for a visitor, their annotations as visitorAnnotation has them.
+func (s *Service) readCommits(ctx context.Context, repoID uuid.UUID, visiting bool, commits []Commit) error {
 	groups := make([][]Review, 0, len(commits))
 	for _, c := range commits {
 		groups = append(groups, c.Reviews)
+		if visiting {
+			visitorAnnotations(c.Annotations)
+		}
 	}
 	return s.renderReviews(ctx, repoID, groups...)
 }
