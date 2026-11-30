@@ -213,6 +213,11 @@ func dialWS(ctx context.Context, url, origin string) (*websocket.Conn, error) {
 	if origin != "" {
 		header.Set("Origin", origin)
 	}
+	return dialWSWith(ctx, url, header)
+}
+
+// dialWSWith opens a WebSocket to url, asking with header.
+func dialWSWith(ctx context.Context, url string, header http.Header) (*websocket.Conn, error) {
 	conn, resp, err := websocket.Dial(ctx, url, &websocket.DialOptions{Subprotocols: []string{"graphql-transport-ws"}, HTTPHeader: header})
 	if resp != nil && resp.Body != nil {
 		_ = resp.Body.Close() // an upgrade's body is empty, and a refusal's is read by nobody

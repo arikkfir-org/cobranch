@@ -27,6 +27,7 @@ type Organizations interface {
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
 	Visitor(ctx context.Context, v orgs.Viewer, slug string) (bool, error)
+	VisitorByID(ctx context.Context, v orgs.Viewer, id uuid.UUID) (bool, error)
 	Visits(ctx context.Context, v orgs.Viewer, org orgs.Organization) (bool, error)
 	ViewerPermissions(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]string, error)
 	Update(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, settings orgs.Settings) (orgs.Organization, error)

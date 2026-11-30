@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -20,6 +22,22 @@ func (s *Service) Visitor(ctx context.Context, v Viewer, orgSlug, slug string) (
 	}
 	if err != nil {
 		return false, fmt.Errorf("finding repository %s/%s: %w", orgSlug, slug, err)
+	}
+	return s.Visits(ctx, v, repo)
+}
+
+// VisitorByID reports whether v reads the repository id names as a visitor (Visits). A repository that isn't there
+// has no visitors, as for Visitor.
+func (s *Service) VisitorByID(ctx context.Context, v Viewer, id uuid.UUID) (bool, error) {
+	if v.ID == auth.AnonymousID {
+		return true, nil
+	}
+	repo, err := s.store.ByID(ctx, id)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("finding repository %s: %w", id, err)
 	}
 	return s.Visits(ctx, v, repo)
 }

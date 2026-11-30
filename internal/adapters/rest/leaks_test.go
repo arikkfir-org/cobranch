@@ -195,10 +195,10 @@ func closedToVisitors() []leak {
 	const acme, website = "/v1/orgs/acme", websitePath
 	var cases []leak
 	for _, path := range []string{"/members", "/roles", "/api-keys", "/secrets", "/agents", "/tasks", "/spend", "/usage", "/overview",
-		"/attention", "/activity", "/conversation", "/model-providers", "/models", "/invitations", "/join-requests"} {
+		"/attention", "/activity", "/conversation", "/model-providers", "/models", "/invitations", "/join-requests", "/publication-checks"} {
 		cases = append(cases, closed(http.MethodGet, acme+path))
 	}
-	for _, path := range []string{"/access", "/roles", "/secrets", "/mirrors", "/publication-checks", "/conversation", "/branches/main/viewed",
+	for _, path := range []string{"/access", "/roles", "/secrets", "/mirrors", "/mirror-connection?url=https://github.com/acme/website", "/publication-checks", "/conversation", "/branches/main/viewed",
 		"/deleted-branches/gone"} {
 		cases = append(cases, closed(http.MethodGet, website+path))
 	}

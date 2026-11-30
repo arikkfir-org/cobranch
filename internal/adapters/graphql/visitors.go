@@ -74,18 +74,20 @@ func (r *Resolver) admitted(ctx context.Context, fc *graphql.FieldContext) (cont
 	return nil, refuse(ctx, notFound, at.kind+".not_found", "there is no such "+at.kind+", or you may not see it")
 }
 
-// scope is where a field reads: an organization or a repository, by what the API showed of it or, for
-// Query.organization, by the slug it names; kind says which, and is empty for a field that reads nothing of an
-// organization's.
+// scope is where a field reads: an organization or a repository, by what the API showed of it, by the slug
+// Query.organization names, or by the ID a query's or a subscription's own argument names; kind says which, and is
+// empty for a field that reads nothing of an organization's.
 type scope struct {
 	kind string
 	org  *Organization
 	repo *Repository
 	slug string
+	id   string
 }
 
-// scopeOf is where the field fc names reads: the organization or the repository nearest above it, or the organization
-// Query.organization names.
+// scopeOf is where the field fc names reads: the organization or the repository nearest above it, the organization
+// Query.organization names, or the repository or organization a query or a subscription names by its repositoryID or
+// organizationID, such as the chat updates a subscription follows. A mutation's service answers whom it names by ID.
 func scopeOf(fc *graphql.FieldContext) scope {
 	for parent := fc.Parent; parent != nil; parent = parent.Parent {
 		switch result := parent.Result.(type) {
@@ -103,6 +105,15 @@ func scopeOf(fc *graphql.FieldContext) scope {
 		slug, _ := fc.Args["slug"].(string)
 		return scope{kind: "organization", slug: slug}
 	}
+	if fc.Object != "Query" && fc.Object != "Subscription" {
+		return scope{}
+	}
+	if id, ok := fc.Args["repositoryID"].(string); ok {
+		return scope{kind: "repository", id: id}
+	}
+	if id, ok := fc.Args["organizationID"].(string); ok {
+		return scope{kind: "organization", id: id}
+	}
 	return scope{}
 }
 
@@ -118,6 +129,8 @@ func (r *Resolver) visits(ctx context.Context, v auth.User, at scope) (bool, err
 		key, decide = "organization "+at.org.ID, func() (bool, error) { return r.organizationVisits(ctx, v, at.org) }
 	case at.slug != "":
 		key, decide = "organization slug "+at.slug, func() (bool, error) { return r.organizationVisitor(ctx, v, at.slug) }
+	case at.id != "":
+		key, decide = at.kind+" "+at.id, func() (bool, error) { return r.visitorByID(ctx, v, at) }
 	default:
 		return false, nil
 	}
@@ -149,6 +162,24 @@ func (r *Resolver) organizationVisitor(ctx context.Context, v auth.User, slug st
 		return false, fmt.Errorf("finding whether %s visits organization %s: %w", v.ID, slug, err)
 	}
 	return visitor, nil
+}
+
+// visitorByID reports whether v visits the repository or organization at names by ID. An ID that is no UUID names
+// nothing, which has no visitors: its resolver refuses it.
+func (r *Resolver) visitorByID(ctx context.Context, v auth.User, at scope) (bool, error) {
+	id, err := uuid.Parse(at.id)
+	if err != nil {
+		return false, nil //nolint:nilerr // an ID that is no UUID names nothing, which its resolver refuses
+	}
+	visitor := r.Orgs.VisitorByID
+	if at.kind == "repository" {
+		visitor = r.Repos.VisitorByID
+	}
+	visits, err := visitor(ctx, v, id)
+	if err != nil {
+		return false, fmt.Errorf("finding whether %s visits %s %s: %w", v.ID, at.kind, id, err)
+	}
+	return visits, nil
 }
 
 // repositoryVisits reports whether v visits repo, as the API showed it.

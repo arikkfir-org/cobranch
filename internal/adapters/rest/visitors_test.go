@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/adapters/server"
@@ -57,6 +58,54 @@ func TestOperationAdmissions(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestSignedInVisitorAdmissions holds a signed-in caller who holds nothing at public Acme and website, Nia, to exactly
+// what a visitor reaches there: every operation of api/openapi.yaml at their paths that is marked for visitors serves
+// her as a visitor, asking to join serves her as herself, and every other answers 404 before its handler runs, the
+// access list, API keys, mirrors, spend and every Settings page's data among them. Elsewhere she is herself.
+func TestSignedInVisitorAdmissions(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newOrgFixture(t)
+	publicAcme(f)
+	f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+	gate := api{orgs: f.service, repos: f.repos}.admit(t.Context(), api{}.preview)
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			t.Run(op.OperationID, func(t *testing.T) {
+				r, want := visitedRequest(t, f, method, path, op)
+				if got := answered(gate, r, method+" "+BaseURL+path); got != want {
+					t.Errorf("as a signed-in visitor: %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+// visitedRequest is Nia's request of op, at method and path, at f's public Acme and website when the path names them,
+// and what answered says of it: served as a visitor when op is marked for visitors, as herself when it takes no
+// credential, is for whoever doesn't belong yet, or reads nothing of an organization's, and refused with 404 otherwise.
+func visitedRequest(t *testing.T, f *orgFixture, method, path string, op *openapi3.Operation) (*http.Request, string) {
+	r := httptest.NewRequest(method, BaseURL+path, nil).WithContext(auth.WithViewer(t.Context(), f.nia))
+	want := ""
+	if strings.HasPrefix(path, "/orgs/{org}") {
+		r.SetPathValue("org", "acme")
+		want = "404"
+	}
+	if strings.HasPrefix(path, "/orgs/{org}/repos/{repo}") {
+		r.SetPathValue("repo", "website")
+	}
+	switch {
+	case op.Extensions["x-visitor"] == true:
+		return r, servedAsVisitor
+	case op.Security != nil && len(*op.Security) == 0,
+		slices.ContainsFunc(outsidersReach, func(id string) bool { return handlerName(id) == handlerName(op.OperationID) }):
+		return r, ""
+	}
+	return r, want
 }
 
 // checkMarks fails the test of the operation operationID, at method and path, unless what marks it admit is one of

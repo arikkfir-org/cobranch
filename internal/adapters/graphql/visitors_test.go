@@ -89,6 +89,60 @@ func checkPreviewAdmission(t *testing.T, signedIn auth.Authentication, fc *graph
 	}
 }
 
+// TestSignedInVisitorFieldAdmissions holds a signed-in caller who holds nothing at public Acme and website, Nia, to
+// exactly what a visitor reads there: every field below Acme, and every query's and subscription's that names Acme or
+// website, reads as a visitor's when it is marked for visitors and answers NOT_FOUND before its resolver runs when it
+// isn't, who reaches the website, its keys and secrets, and spend and settings among them. A mutation's service answers
+// her as herself, and refuses her, whose permissions only read.
+func TestSignedInVisitorFieldAdmissions(t *testing.T) {
+	f := visitedFixture(uuid.New(), true, true)
+	r := &Resolver{Orgs: f.service, Repos: f.repos}
+	ctx := auth.WithViewer(t.Context(), *nia(f))
+	for _, def := range NewExecutableSchema(Config{}).Schema().Types {
+		if def.Kind != ast.Object || strings.HasPrefix(def.Name, "__") {
+			continue
+		}
+		for _, field := range def.Fields {
+			if !strings.HasPrefix(field.Name, "__") {
+				t.Run(def.Name+"."+field.Name, func(t *testing.T) {
+					fc, want := visitedField(f, def.Name, field)
+					if got := admittedAs(ctx, r, fc); got != want {
+						t.Errorf("as a signed-in visitor: %q, want %q", got, want)
+					}
+				})
+			}
+		}
+	}
+}
+
+// visitedField is the field of object def defines as a visitor reads it at f's public Acme and website, and what
+// admittedAs says of it there: a field of a query, a mutation or a subscription names Acme's slug and Acme's or the
+// website's ID where it takes one, and any other field reads below Acme. One that reads nothing of an organization's,
+// a mutation, and one named in anyoneReaches serve their caller as themselves.
+func visitedField(f *orgFixture, object string, def *ast.FieldDefinition) (*graphql.FieldContext, string) {
+	root := object == "Query" || object == "Mutation" || object == "Subscription"
+	named := object == "Query" && def.Name == "organization"
+	fc := fieldOf(object, def, &graphql.FieldContext{Object: "Query",
+		Result: &Organization{ID: f.acme.ID.String(), Slug: "acme", Visibility: OrganizationVisibilityPublic}}, nil)
+	if root {
+		ids := map[string]any{"organizationID": f.acme.ID.String(), "repositoryID": f.website.ID.String()}
+		args := map[string]any{"slug": "acme"}
+		for _, arg := range def.Arguments {
+			if id, ok := ids[arg.Name]; ok {
+				args[arg.Name], named = id, true
+			}
+		}
+		fc = fieldOf(object, def, nil, args)
+	}
+	switch {
+	case slices.Contains(anyoneReaches, object+"."+def.Name), object == "Mutation", root && !named:
+		return fc, ""
+	case def.Directives.ForName(visitorDirective) != nil:
+		return fc, servedAsVisitor
+	}
+	return fc, notFound
+}
+
 // checkMarks fails the test of the field name of object unless what marks it admit is one of the admissions: visitors
 // on a field that reads, or anyone on a query's named in anyoneReaches.
 func checkMarks(t *testing.T, object, name string, visitors, anyone bool) {
@@ -197,6 +251,49 @@ func TestVisitors(t *testing.T) {
 			for i, field := range fieldsAt(f, tt.at, tt.slug, !tt.private, !tt.private && !tt.websitePrivate) {
 				if got := admittedAs(ctx, r, field); got != tt.want[i] {
 					t.Errorf("%s.%s: %q, want %q", field.Object, field.Field.Name, got, tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+// TestVisitorsByID checks who follows a chat as a visitor, where a subscription names its repository or its
+// organization by ID: whoever holds nothing at the public repository or organization it names, and no one where it is
+// private, an ID names nothing, or the caller belongs.
+func TestVisitorsByID(t *testing.T) {
+	tests := []struct {
+		name                    string
+		viewer                  func(f *orgFixture) *auth.Authentication
+		private, websitePrivate bool
+		// id is the ID the subscriptions name, of the website and of Acme unless set.
+		id string
+		// want is what following a branch's chat, by the website's ID, and an issue's, by Acme's, answer, as
+		// admittedAs says.
+		want [2]string
+	}{
+		{name: "someone who isn't a member", viewer: nia, want: [2]string{servedAsVisitor, servedAsVisitor}},
+		{name: "a Member", viewer: maxim},
+		{name: "someone who isn't a member, of a private organization", viewer: nia, private: true},
+		{name: "someone who isn't a member, of a private repository", viewer: nia, websitePrivate: true, want: [2]string{"", servedAsVisitor}},
+		{name: "an ID of nothing", viewer: nia, id: uuid.NewString()},
+		{name: "an ID that is no UUID", viewer: nia, id: "nope"},
+	}
+	schema := NewExecutableSchema(Config{}).Schema()
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := visitedFixture(uuid.New(), !tt.private, !tt.private && !tt.websitePrivate)
+			r := &Resolver{Orgs: f.service, Repos: f.repos}
+			ctx := auth.WithViewer(t.Context(), *tt.viewer(f))
+			for i, follows := range []struct{ field, arg, id string }{
+				{"chatUpdates", "repositoryID", f.website.ID.String()}, {"issueChatUpdates", "organizationID", f.acme.ID.String()},
+			} {
+				id := follows.id
+				if tt.id != "" {
+					id = tt.id
+				}
+				fc := fieldOf("Subscription", schema.Types["Subscription"].Fields.ForName(follows.field), nil, map[string]any{follows.arg: id})
+				if got := admittedAs(ctx, r, fc); got != tt.want[i] {
+					t.Errorf("%s: %q, want %q", follows.field, got, tt.want[i])
 				}
 			}
 		})

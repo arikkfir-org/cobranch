@@ -2,6 +2,7 @@ package graphql
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -58,23 +59,29 @@ func TestVisitorsReadChats(t *testing.T) {
 		}
 	})
 	t.Run("a visitor follows a public branch's and issue's chats", func(t *testing.T) {
-		s.checkSubscription(t, `issueChatUpdates(`+issue+`, updatesCursor: "0") { kind message { body } }`, `"kind":"THREAD_STARTED"`)
-		s.checkSubscription(t, `issueChatUpdates(organizationID: `+acmeID+`, number: 4, updatesCursor: "0") { kind }`, `NOT_FOUND`)
-		s.checkSubscription(t, `chatUpdates(repositoryID: `+websiteID+`, branch: "feature", updatesCursor: "0") { kind message { askedTaskID body } }`,
-			`"kind":"THREAD_STARTED","message":{"askedTaskID":null,"body":"Review it, please"}`)
-		s.checkSubscription(t, `chatUpdates(repositoryID: "`+stacktest.Handbook.String()+`", branch: "main", updatesCursor: "0") { kind }`, `NOT_FOUND`)
+		for _, caller := range []string{"anyone", "nia"} {
+			s.checkSubscription(t, caller, `issueChatUpdates(`+issue+`, updatesCursor: "0") { kind message { body } }`, `"kind":"THREAD_STARTED"`)
+			s.checkSubscription(t, caller, `issueChatUpdates(organizationID: `+acmeID+`, number: 4, updatesCursor: "0") { kind }`, `NOT_FOUND`)
+			s.checkSubscription(t, caller, `chatUpdates(repositoryID: `+websiteID+`, branch: "feature", updatesCursor: "0") { kind message { askedTaskID body } }`,
+				`"kind":"THREAD_STARTED","message":{"askedTaskID":null,"body":"Review it, please"}`)
+			s.checkSubscription(t, caller, `chatUpdates(repositoryID: "`+stacktest.Handbook.String()+`", branch: "main", updatesCursor: "0") { kind }`, `NOT_FOUND`)
+		}
 	})
 }
 
-// checkSubscription subscribes to subscription with no credential, and checks that the first message the server sends
-// holds want.
-func (s *leakStack) checkSubscription(t *testing.T, subscription, want string) {
+// checkSubscription subscribes to subscription as caller, named in tokens or anyone without a credential, and checks
+// that the first message the server sends holds want.
+func (s *leakStack) checkSubscription(t *testing.T, caller, subscription, want string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	srv := httptest.NewServer(s.handler)
 	defer srv.Close()
-	conn, err := dialWS(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), "")
+	header := http.Header{}
+	if token, ok := s.tokens[caller]; ok {
+		header.Set("Authorization", "Bearer "+token)
+	}
+	conn, err := dialWSWith(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), header)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +89,6 @@ func (s *leakStack) checkSubscription(t *testing.T, subscription, want string) {
 	c := &wsClient{t: t, ctx: ctx, conn: conn}
 	c.subscribe(`subscription { ` + subscription + ` }`)
 	if m := c.read(); !strings.Contains(string(m.Payload), want) {
-		t.Errorf("%s: first message %s %s, want %s", subscription, m.Type, m.Payload, want)
+		t.Errorf("%s: %s: first message %s %s, want %s", caller, subscription, m.Type, m.Payload, want)
 	}
 }
