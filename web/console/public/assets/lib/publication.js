@@ -4,6 +4,7 @@
 // https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
 
 import { api } from "./api.js";
+import { artifactHref } from "./artifacts.js";
 import { h } from "./dom.js";
 import { fromNow, capitalized, plural, shortSHA, whenExactly } from "./format.js";
 import { icon } from "./icons.js";
@@ -159,7 +160,8 @@ function readFacts(c) {
 // rowsRead is what a check read beside the history, each kind it read any of.
 function rowsRead(c) {
   const read = [[c.annotationCount, "annotation"], [c.runCount, "run"], [c.logCount, "log"], [c.issueCount, "issue"], [c.labelCount, "label"],
-    [c.commentCount, "comment"], [c.reviewCount, "review"], [c.deliveryCount, "delivery", "deliveries"], [c.environmentCount, "environment"]]
+    [c.commentCount, "comment"], [c.reviewCount, "review"], [c.deliveryCount, "delivery", "deliveries"], [c.environmentCount, "environment"],
+    [c.artifactCount, "artifact"]]
     .filter(([n]) => n).map(([n, word, words]) => many(n, word, words));
   const list = read.length > 1 ? read.slice(0, -1).join(", ") + " and " + read.at(-1) : read[0] || "The repository's name and description";
   return list + (c.skippedLogCount ? "; " + many(c.skippedLogCount, "log") + " skipped, over 16 MiB" : "");
@@ -188,7 +190,8 @@ function findingsCard(findings, whereOf, whoIs, decide) {
 }
 
 // where is where a finding sits: the file at the commit that brought it in, the commit whose message holds it, the
-// annotated tag's ref, or the row that holds it, over what holds it and its line.
+// annotated tag's ref, what the ref whose name holds it points at, or the row that holds it, over what holds it and its
+// line.
 function where(f, at, org) {
   const line = f.line ? ", line " + f.line : "";
   const commit = (sha) => h("a", { href: at.commit(sha), "data-nav": "" }, shortSHA(sha));
@@ -201,15 +204,19 @@ function where(f, at, org) {
     return [h("a", { href: at.commit(sha), "data-nav": "" }, h("code", {}, shortSHA(sha))), h("span", {}, "A commit's message" + line)];
   }
   if (f.object === "tag") return [h("code", {}, f.path || shortSHA(f.objectSHA)), h("span", {}, "An annotated tag's message" + line)];
+  if (f.object === "ref") {
+    return [commit(f.objectSHA), h("span", {}, "The name of " + (f.occurrenceCount > 1 ? count(f.occurrenceCount) + " refs that point" : "a branch or tag that points") + " at it")];
+  }
   const [name, what] = rowPlace(f, at, org);
+  const among = f.object === "artifact" ? " of its versions" : " of its job's runs";
   return [name, h("span", {}, what + line, f.commitSHA && f.object !== "review" ? [" · on ", commit(f.commitSHA)] : null,
-    f.occurrenceCount > 1 ? ", in " + count(f.occurrenceCount) + " of its job's runs" : "")];
+    f.occurrenceCount > 1 ? ", in " + count(f.occurrenceCount) + among : "")];
 }
 
 // fields names a row's fields as people call them.
 const fields = { slug: "URL name", name: "name", description: "description", summary: "summary", link: "link", trigger: "trigger",
   definition: "job definition", reason: "reason it ended", steps: "steps", title: "title", activity: "history", body: "body",
-  branch: "branch", namespace: "namespace", revision: "revision", objects: "objects" };
+  branch: "branch", namespace: "namespace", revision: "revision", objects: "objects", note: "note" };
 
 // rowPlace is the row a finding sits in, by its name and as a link to its page where it has one, and what of it holds
 // the finding.
@@ -230,6 +237,9 @@ function rowPlace(f, at, org) {
     case "review": return [link(at.commit(f.commitSHA), "Review of " + shortSHA(f.commitSHA)), "Its " + field];
     case "delivery": return [h("span", {}, "Delivery #" + f.objectNumber), "Its " + field];
     case "environment": return [link(at.environment(f.objectID), h("code", {}, f.path)), "An environment's " + field];
+    case "branch": return [link(at.archived(f.objectID), "An archived branch"), "Its " + field];
+    case "artifact": return [link(artifactHref(org, { id: f.objectID }, f.objectNumber), f.objectNumber ? "Artifact, version " + f.objectNumber : "Artifact"),
+      "Its " + field];
     default: return [h("span", {}, f.object), field ? "Its " + field : ""];
   }
 }
