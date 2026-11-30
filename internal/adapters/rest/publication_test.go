@@ -95,8 +95,8 @@ func TestPublicationAPIStart(t *testing.T) {
 	})
 }
 
-// TestPublicationAPIRead lists a repository's checks and reads one with its findings.
-func TestPublicationAPIRead(t *testing.T) {
+// TestPublicationAPIList checks the pages of a repository's checks, newest first, and waiting for a change to them.
+func TestPublicationAPIList(t *testing.T) {
 	newer := uuid.MustParse("00000000-0000-7000-8000-00000000cc09")
 	withTwo := func(f *orgFixture) {
 		withCheck(f)
@@ -128,6 +128,21 @@ func TestPublicationAPIRead(t *testing.T) {
 				}
 			}},
 		{name: "list them as a Reader", viewer: maxim, before: withCheck, method: "GET", path: fixed(checksPath), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "list them already held, waiting for a change", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "?limit=1"),
+			wantStatus: 200, checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
+				started := time.Now()
+				again := f.callWith(&f.olivia, "GET", checksPath+"?limit=1&waitSeconds=1", "", http.Header{"If-None-Match": []string{rec.Header().Get("Etag")}})
+				if again.Code != http.StatusNotModified || time.Since(started) < time.Second {
+					t.Errorf("listed again with its ETag = %d after %s, want 304 once the wait passed", again.Code, time.Since(started))
+				}
+			}},
+		{name: "wait too long for the list", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "?waitSeconds=60"), wantStatus: 400},
+	})
+}
+
+// TestPublicationAPIRead checks reading one check and its report, and waiting for a change to it.
+func TestPublicationAPIRead(t *testing.T) {
+	runOrgCases(t, []orgCase{
 		{name: "read one", viewer: olivia, before: withCheck, method: "GET", path: fixed(scannedPath), wantStatus: 200,
 			check: func(t *testing.T, _ *orgFixture, body []byte) {
 				got := decode[PublicationReport](t, body)
@@ -152,15 +167,6 @@ func TestPublicationAPIRead(t *testing.T) {
 		{name: "read one that isn't there", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "/" + uuid.NewString()), wantStatus: 404,
 			wantCode: "publication_check.not_found"},
 		{name: "wait too long", viewer: olivia, before: withCheck, method: "GET", path: fixed(scannedPath + "?waitSeconds=60"), wantStatus: 400},
-		{name: "list them already held, waiting for a change", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "?limit=1"),
-			wantStatus: 200, checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
-				started := time.Now()
-				again := f.callWith(&f.olivia, "GET", checksPath+"?limit=1&waitSeconds=1", "", http.Header{"If-None-Match": []string{rec.Header().Get("Etag")}})
-				if again.Code != http.StatusNotModified || time.Since(started) < time.Second {
-					t.Errorf("listed again with its ETag = %d after %s, want 304 once the wait passed", again.Code, time.Since(started))
-				}
-			}},
-		{name: "wait too long for the list", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "?waitSeconds=60"), wantStatus: 400},
 	})
 }
 

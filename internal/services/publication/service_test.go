@@ -487,10 +487,6 @@ func TestCleared(t *testing.T) {
 		change(&c)
 		return c
 	}
-	type checked struct {
-		check    publication.Check
-		findings []publication.Finding
-	}
 	for _, tc := range []struct {
 		name   string
 		org    bool
@@ -517,23 +513,7 @@ func TestCleared(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t)
-			repo := uuid.New()
-			f.store.Orgs.Repos[repo] = f.acme
-			checkedRepo := repo
-			if tc.org {
-				checkedRepo = uuid.Nil
-				f.store.Add(with(done, func(c *publication.Check) {
-					c.ID, c.OrgID, c.RepoID, c.Sources = uuid.New(), f.acme, repo, publication.RepositorySources
-				}))
-			}
-			for i, c := range tc.checks {
-				c.check.ID, c.check.OrgID, c.check.RepoID = uuid.New(), f.acme, checkedRepo
-				if c.check.Sources == nil {
-					c.check.Sources = map[bool][]publication.Source{false: publication.RepositorySources, true: publication.OrganizationSources}[tc.org]
-				}
-				c.check.CreatedAt = f.store.Now.Add(time.Duration(i) * time.Minute)
-				f.store.Add(c.check, slices.Clone(c.findings)...)
-			}
+			checkedRepo := addChecked(f, tc.org, done, tc.checks)
 			err := f.service.Cleared(context.Background(), f.acme, checkedRepo)
 			switch {
 			case tc.want == "" && err != nil:
@@ -543,4 +523,33 @@ func TestCleared(t *testing.T) {
 			}
 		})
 	}
+}
+
+// checked is a check TestCleared adds, with its findings.
+type checked struct {
+	check    publication.Check
+	findings []publication.Finding
+}
+
+// addChecked adds checks, oldest first, to f's store for a new repository of acme, or for acme's own content when org
+// is set, beside a clean check of that repository, and returns the scope's repository ID: uuid.Nil for acme's own.
+func addChecked(f *fixture, org bool, done publication.Check, checks []checked) uuid.UUID {
+	repo := uuid.New()
+	f.store.Orgs.Repos[repo] = f.acme
+	checkedRepo := repo
+	if org {
+		checkedRepo = uuid.Nil
+		repoCheck := done
+		repoCheck.ID, repoCheck.OrgID, repoCheck.RepoID, repoCheck.Sources = uuid.New(), f.acme, repo, publication.RepositorySources
+		f.store.Add(repoCheck)
+	}
+	for i, c := range checks {
+		c.check.ID, c.check.OrgID, c.check.RepoID = uuid.New(), f.acme, checkedRepo
+		if c.check.Sources == nil {
+			c.check.Sources = map[bool][]publication.Source{false: publication.RepositorySources, true: publication.OrganizationSources}[org]
+		}
+		c.check.CreatedAt = f.store.Now.Add(time.Duration(i) * time.Minute)
+		f.store.Add(c.check, slices.Clone(c.findings)...)
+	}
+	return checkedRepo
 }

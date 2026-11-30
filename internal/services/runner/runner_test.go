@@ -599,7 +599,7 @@ func TestKeepsLogsBeforeSteps(t *testing.T) {
 		want  []string
 	}{
 		{name: "a run that ends with its pod", store: &store{running: []runner.Running{{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: now.Add(-time.Minute)}}},
-			pod: runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2", Steps: steps},
+			pod:  runner.Pod{Outcome: runner.Failed, Reason: "container main exited 2", Steps: steps},
 			keep: func(svc *runner.Service) error { return svc.Follow(context.Background()) },
 			want: []string{"archived aaaa/main", "kept aaaa's steps: main failed", "failed: container main exited 2"}},
 		{name: "a run cancelled while its pod ran", store: &store{standing: map[uuid.UUID]runner.Standing{id("aaaa"): {RepoID: id("0002"), State: jobs.StateCancelled}},
