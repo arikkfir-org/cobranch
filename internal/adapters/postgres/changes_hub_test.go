@@ -213,7 +213,7 @@ func TestOrganizationPagesNotify(t *testing.T) {
 	const org, repo = "notify_changes('org_id')", "notify_changes('org_id', 'repo_id')"
 	for table, want := range map[string]string{"repositories": org, "branches": repo, "annotations": repo, "pushes": repo, "reviews": repo,
 		"issues": org, "branch_issues": "notify_branch_issue_changes()", "agent_tasks": org, "task_spend": org, "job_runs": repo, "deliveries": repo, "artifacts": org,
-		"packs": repo, "organization_limits": org, "environments": repo} {
+		"packs": repo, "organization_limits": org, "environments": repo, "publication_checks": org, "publication_changes": repo} {
 		def := defs[table]
 		if !strings.Contains(def, "AFTER INSERT OR DELETE OR UPDATE") || !strings.Contains(def, want) {
 			t.Errorf("table %s's trigger notify_changes = %q; want one after every change, %s", table, def, want)

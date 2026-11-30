@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -124,7 +125,22 @@ func (c Check) Finished() bool {
 // Current reports whether the check read what is there now: scanned, by a scan that read everything a public
 // repository or organization shows, and nothing it reads changed since.
 func (c Check) Current() bool {
-	return c.State == StateDone && !c.ScannedAt.IsZero() && !c.Stale
+	return c.State == StateDone && !c.ScannedAt.IsZero() && c.Complete() && !c.Stale
+}
+
+// Complete reports whether the check names every source a check of its repository, or of its organization's own
+// content, reads: one from before a source was added, or that a server from before it started, read only part.
+func (c Check) Complete() bool {
+	sources := RepositorySources
+	if c.RepoID == uuid.Nil {
+		sources = OrganizationSources
+	}
+	for _, source := range sources {
+		if !slices.Contains(c.Sources, source) {
+			return false
+		}
+	}
+	return true
 }
 
 // Cleared reports whether the check lets the organization or the repository be made public: clean and current.

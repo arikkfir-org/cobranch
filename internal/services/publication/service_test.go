@@ -465,7 +465,9 @@ func TestCleared(t *testing.T) {
 			want: "more than the 1000 findings"},
 		{name: "a finding nobody decided", checks: []checked{{check: done, findings: []publication.Finding{open, dismissed}}},
 			want: "1 of the newest check's findings are neither fixed nor dismissed"},
-		{name: "a check of the history alone", checks: []checked{{check: publication.Check{State: publication.StateDone}}}, want: "history alone"},
+		{name: "a check from before scans were timed", checks: []checked{{check: publication.Check{State: publication.StateDone}}}, want: "only part"},
+		{name: "a check of the history alone", checks: []checked{{check: with(done, func(c *publication.Check) { c.Sources = []publication.Source{publication.SourceGit} })}},
+			want: "only part"},
 		{name: "a stale check", checks: []checked{{check: with(done, func(c *publication.Check) { c.Stale = true })}}, want: "changed after it read it"},
 		{name: "the organization's own", org: true, checks: []checked{{check: done}}},
 		{name: "a repository's check doesn't clear its organization", org: true, want: "nothing was checked yet"},
@@ -478,10 +480,15 @@ func TestCleared(t *testing.T) {
 			checkedRepo := repo
 			if tc.org {
 				checkedRepo = uuid.Nil
-				f.store.Add(with(done, func(c *publication.Check) { c.ID, c.OrgID, c.RepoID = uuid.New(), f.acme, repo }))
+				f.store.Add(with(done, func(c *publication.Check) {
+					c.ID, c.OrgID, c.RepoID, c.Sources = uuid.New(), f.acme, repo, publication.RepositorySources
+				}))
 			}
 			for i, c := range tc.checks {
 				c.check.ID, c.check.OrgID, c.check.RepoID = uuid.New(), f.acme, checkedRepo
+				if c.check.Sources == nil {
+					c.check.Sources = map[bool][]publication.Source{false: publication.RepositorySources, true: publication.OrganizationSources}[tc.org]
+				}
 				c.check.CreatedAt = f.store.Now.Add(time.Duration(i) * time.Minute)
 				f.store.Add(c.check, slices.Clone(c.findings)...)
 			}

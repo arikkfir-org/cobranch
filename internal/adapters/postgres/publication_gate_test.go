@@ -171,8 +171,11 @@ func TestPublicationChangesTimedAtCommit(t *testing.T) {
 // finishes it clean, scanned from its claim on as the worker scans, and fails t unless it is current.
 func scanned(ctx context.Context, t *testing.T, checks *PublicationStore, actor, orgID, repoID uuid.UUID) publication.Check {
 	t.Helper()
-	c, created, err := checks.Create(ctx, actor, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: orgID, RepoID: repoID,
-		Sources: publication.RepositorySources})
+	sources := publication.RepositorySources
+	if repoID == uuid.Nil {
+		sources = publication.OrganizationSources
+	}
+	c, created, err := checks.Create(ctx, actor, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: orgID, RepoID: repoID, Sources: sources})
 	if err != nil || !created {
 		t.Fatalf("Create() = %+v, %t, %v; want a new check", c, created, err)
 	}

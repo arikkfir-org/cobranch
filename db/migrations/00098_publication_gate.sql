@@ -11,13 +11,17 @@ CREATE UNIQUE INDEX publication_checks_organization_unfinished ON publication_ch
 -- When what a check of a repository, or of an organization's own content (repo_id NULL), reads last changed: a check
 -- whose scan began before it is stale. A row is kept only once something was checked, so content nobody checks costs
 -- nothing; the triggers below keep it as each change commits. It is Cobranch's bookkeeping, not anyone's data, so it
--- isn't audited and notifies nobody.
+-- isn't audited.
 CREATE TABLE publication_changes (
     org_id uuid NOT NULL REFERENCES organizations (id) ON DELETE CASCADE,
     repo_id uuid REFERENCES repositories (id) ON DELETE CASCADE,
     changed_at timestamptz NOT NULL
 );
 CREATE UNIQUE INDEX publication_changes_scope ON publication_changes (org_id, repo_id) NULLS NOT DISTINCT;
+-- A change notifies what the check's pages follow, so a report and a Make public dialog show at once that the check
+-- they show went stale, which changes no row of the check's own.
+CREATE TRIGGER notify_changes AFTER INSERT OR UPDATE OR DELETE ON publication_changes
+    FOR EACH ROW EXECUTE FUNCTION notify_changes('org_id', 'repo_id');
 
 -- +goose StatementBegin
 -- publication_changed records that what a check of the repository, or of the organization's own content when repo is

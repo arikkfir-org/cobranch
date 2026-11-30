@@ -133,8 +133,8 @@ func clearance(c Check) error {
 		return fmt.Errorf("%w: the newest check found more than the %d findings it records", ErrNotCleared, MaxFindings)
 	case c.OpenFindingCount > 0:
 		return fmt.Errorf("%w: %d of the newest check's findings are neither fixed nor dismissed", ErrNotCleared, c.OpenFindingCount)
-	case c.ScannedAt.IsZero():
-		return fmt.Errorf("%w: the newest check read the history alone", ErrNotCleared)
+	case c.ScannedAt.IsZero() || !c.Complete():
+		return fmt.Errorf("%w: the newest check read only part of what would be published", ErrNotCleared)
 	case c.Stale:
 		return fmt.Errorf("%w: what the newest check read changed after it read it", ErrNotCleared)
 	}
