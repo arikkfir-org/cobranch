@@ -249,6 +249,59 @@ Making something public publishes at once all it holds, so it waits for more tha
 - **A run's logs are kept before its steps.** A log lands in the object store, which no trigger sees; keeping the run's
   steps after it marks the change, so a check that began before goes stale and one that begins after finds the log.
 
+## Preview as a visitor
+
+**A preview: the person’s own permission lets them in, then their read runs as a visitor’s, with one scope read as
+public**
+
+![A preview: the person’s own permission lets them in, then their read runs as a visitor’s, with one scope read as public](publication-check/preview.svg)
+
+The database’s half is built in pull request 8; the header and the Console’s tab come in pull request 9. The scope read
+as public is the transaction’s alone: a visitor’s request without the header, or anyone else’s, reads it private.
+
+Someone who may publish sees the organization or the repository as a visitor will once it is public, before anyone else
+can: the same pages, served by the same path a visitor's request takes, with one scope read as public for their requests
+alone. Built in two pull requests: in pull request 8 the database reads a previewed scope as public, with migration
+`00100_public_preview.sql`, and in pull request 9 the API's header and the Console's tab ask for it, once
+[ENG-341](https://linear.app/arikkfir/issue/ENG-341) has every area served to visitors and signed-in callers read as
+visitors.
+
+- **Who.** Whoever may turn it public, where it can turn public: `org.manage` for an organization, and `repo.manage` for
+  a repository in a public organization, on an installation that allows public access, as `orgs.Service.Preview` and
+  `repos.Service.Preview` decide before anything reads as public. Anyone else asking for a preview gets `403`
+  (`preview.forbidden`), or `404` in an organization they can't see, and nothing reads as public. The database holds the
+  same line on its own: a previewed organization being deleted, or on an installation that forbids public access, and a
+  previewed repository of a private organization, read as they are.
+- **One scope.** A preview reads as public the organization, or one repository of a public organization, and what
+  turning it public would publish with it, nothing else: the organization's other private repositories stay hidden, and
+  what is public already shows as it does. An organization's preview reads its repositories on which Anonymous holds
+  Public reader already, which turn public with it; through Cobranch's API there are none, since turning an organization
+  private takes every role Anonymous holds on its repositories.
+- **The visitor's own path.** The request runs as a visitor's (`auth.Previewing`, which is `auth.AsVisitor` with the
+  scope), through the same marks (`x-visitor`, `@visitor`), the same role `cobranch_public` and its policies, and the
+  same rule that a commit no live ref reaches answers `404`. The scope the transaction reads as public is the only
+  difference: the store pins it with `pin_preview` beside `pin_visitor`, and every visitor policy that admits what is
+  public admits what `previewed_organization()` and `previewed_repositories()` name too. The preview then shows what the
+  server will serve, not what the Console guesses, and a page that would leak once public leaks in the preview first.
+- **The grants Make public writes.** `anonymous_grants()` lists Anonymous's grants with those turning the scope public
+  would write: Visitor at the organization, or Public reader on the repository, the only roles Anonymous may hold there
+  (constraint `grants_anonymous`). The authorizer's reads of what is public and the policy on `roles` read it, so a
+  preview and a publication can't hold different permissions. A request that reads as a visitor holds nothing of its
+  own, whoever makes it, so the person previewing holds what a visitor would, not what they hold themselves.
+- **Read-only.** A preview is a visitor's: reads alone. A write that asks for one answers `403` (`preview.read_only`),
+  and the pin's role may only `SELECT` whatever the code does.
+- **Never shared.** Every answer is `Cache-Control: private, no-cache` already; a preview's also says
+  `Vary: Cobranch-Preview`, so neither the browser nor a proxy answers a member's page with it.
+- **The Console.** Preview as a visitor, in the Make public dialog and on Settings · Publication, opens the scope's page
+  in a new tab: the signed-out shell a visitor sees, under a banner that says nothing there is public yet, with Exit
+  preview. Every request of that tab asks for the preview; a link out of the scope leaves it. Pages follow live as a
+  visitor's do. An organization's preview shows only the repositories that would turn public with it, none through
+  Cobranch's API. In Figma: Repository · Preview and Organization · Preview, light and dark, and Preview as a visitor in
+  every Make public dialog and on every Settings · Publication.
+- **Not over Git, and not a check.** A clone isn't previewed: Git serves what the Files and History pages show, under
+  the same rule for commits. A preview shows what a visitor would read and changes nothing the gate asks: the switch
+  still waits for a clean and current check.
+
 ## Permissions and API
 
 Every operation on a repository's checks takes `repo.manage`, the permission that publishing a repository takes, and on
@@ -264,6 +317,9 @@ organization the caller can't see answers `404`, as everywhere.
 
 An organization's own checks are the same routes under `/v1/orgs/{org}/publication-checks`.
 
+A preview is no route of its own: header `Cobranch-Preview: {org}` or `{org}/{repo}` on any read a visitor may make, in
+REST and GraphQL alike, asks for the scope it names to read as public (proposed, pull request 9).
+
 GraphQL has the same: `repository.publicationChecks` and `organization.publicationChecks`, a page newest first, and
 `repository.publicationCheck` and `organization.publicationCheck`, each check with its `findings`, `stale` and
 `cleared`; `startPublicationCheck`; and `decidePublicationFinding`, whose `input.decision` is `FIXED`, `DISMISSED` or
@@ -278,10 +334,12 @@ GraphQL has the same: `repository.publicationChecks` and `organization.publicati
 | `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`, `ref`, or a row's: `organization`, `repository`, `branch`, `annotation`, `run`, `log`, `issue`, `label`, `comment`, `review`, `delivery`, `environment`, `artifact`), `object_sha` for an object of the history or what a ref points at, or `object_id` for a row, never both, `object_number` (a run's, an issue's, a delivery's or an artifact's version's), `field`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
 | `publication_changes` | `org_id`, `repo_id` (empty for the organization's own content), `changed_at`: when what a check of that scope reads last changed, kept by constraint triggers and notifying as it changes; one row per scope; policy `organization`, closed to visitors; Cobranch's bookkeeping, not audited |
 
-Migrations `00088_publication_checks.sql`, `00097_publication_rows.sql`, `00098_publication_gate.sql` and
-`00099_publication_artifacts_and_names.sql`. A check goes with its repository, and its findings with the check. A
-deleted secret leaves its findings, without the link, and a deleted row its: `object_id` is no reference, so a finding
-outlives the comment someone deleted to fix it.
+Migrations `00088_publication_checks.sql`, `00097_publication_rows.sql`, `00098_publication_gate.sql`,
+`00099_publication_artifacts_and_names.sql` and, for the preview, `00100_public_preview.sql`, which adds no table:
+functions `pin_preview`, `previewed_organization()`, `previewed_repositories()` and `anonymous_grants()`, and the
+visitor policies that read them. A check goes with its repository, and its findings with the check. A deleted secret
+leaves its findings, without the link, and a deleted row its: `object_id` is no reference, so a finding outlives the
+comment someone deleted to fix it.
 
 ## Security and failure modes
 
@@ -315,6 +373,11 @@ outlives the comment someone deleted to fix it.
 | A source is added to what a check reads | Every check from before names fewer sources: it no longer clears making something public (D13), though a public mirror's clean check still holds; Check again reads them all |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
+| Someone who may not publish asks for a preview | `403`, or `404` in an organization they can't see; nothing reads as public |
+| A preview's answer is cached and shown to a member, or a member's to the preview | It can't be: every answer is `private, no-cache`, and a preview's varies by `Cobranch-Preview` |
+| A preview tries to write | `403`: the API refuses a write that asks for one, and the pin's role may only `SELECT` |
+| A preview's work would join a member's transaction, or a visitor's | The store refuses it: a transaction runs one scope, and a preview's is no other's |
+| A preview names a scope that can't turn public | It reads as a visitor reads: the database admits a previewed organization only while it isn't being deleted and the installation allows public access, and a previewed repository only in a public organization |
 
 ## Decisions
 
@@ -333,15 +396,17 @@ outlives the comment someone deleted to fix it.
 | D11 | Making something public waits for a current check; a public mirror for a clean one | Making something public publishes at once all it holds, so it needs a check of what is there now; a mirror publishes each push as it lands, as a public repository does, so what changes after its clean check is published as it would be anyway | A current check for mirrors too: every comment would pause every public mirror until a newer check | Built |
 | D12 | Staleness kept by deferred triggers, a row per scope | Reading it costs a row; a change is timed as it commits, so a transaction open across a scan's start still makes the check stale; deleted rows count too | Comparing each source's last change at read: most rows keep no time of change, a deletion leaves none, and each read would query every source | Built |
 | D13 | A check clears only if it names every source of its scope | A check that read part of what would be published can't vouch for the rest, whatever it found | Clearing any clean check: a check of the history alone, from before every source, would publish issues and logs nobody read | Built |
+| D14 | A preview runs the visitor's own path, with its scope read as public for that request | It then shows what the server will serve, through the same marks, role and policies, so a leak shows in the preview before it is public | The Console hiding what a visitor wouldn't see: it would preview the Console's guess, not the server's answer. Turning it public, unlisted, for a moment: that publishes it. A role of its own: a second set of policies to keep equal to the visitor's | Built in the database, pull request 8 |
+| D15 | The scope in a request header, `Cobranch-Preview` | REST and GraphQL both carry it, and the Console's links stay the pages' own | A path prefix: every route twice, and GraphQL has no path. A cookie: every tab of the browser would preview, and Git would receive it too | Proposed |
 
 ## Slices
 
-**Built in eight pull requests: the check, the mirrors that wait for it, every source, then the switch that waits for it
-too**
+**Built in nine pull requests: the check, the mirrors that wait for it, every source, the switch that waits for it too,
+then the preview**
 
-![Built in eight pull requests: the check, the mirrors that wait for it, every source, then the switch that waits for it too](publication-check/slices.svg)
+![Built in nine pull requests: the check, the mirrors that wait for it, every source, the switch that waits for it too, then the preview](publication-check/slices.svg)
 
-Pull requests 1 to 4 are slice 5 of remote mirrors, [ENG-331](https://linear.app/arikkfir/issue/ENG-331); 5 to 8 are
+Pull requests 1 to 4 are slice 5 of remote mirrors, [ENG-331](https://linear.app/arikkfir/issue/ENG-331); 5 to 9 are
 [ENG-344](https://linear.app/arikkfir/issue/ENG-344)’s, for public access, which reuses the check and adds what making
 something public needs.
 
@@ -354,7 +419,8 @@ something public needs.
 | 5 · Every source ([ENG-344](https://linear.app/arikkfir/issue/ENG-344)) | A secret planted in a commit, a log and an issue, plain and in base64, is found in each; a value in a job's definition is one finding for all its runs; the report names the row and its field, never the value |
 | 6 · Current, and the gate | An organization's own content is checked; a change to what a check read makes it stale at once; the Make public dialog shows the newest check and enables its action only while that check is clean and current, and the API refuses to make something public that its newest check doesn't clear; Settings · Publication of an organization; each matches its Figma screen, light and dark |
 | 7 · Artifacts and names | Artifacts marked public are read, with every version, and so are refs' names and archived branches' names |
-| 8 · Preview | A person who may publish sees the organization or the repository as a visitor would, before it is public |
+| 8 · Preview in the database | A transaction that previews a scope reads it, and only it, as a visitor will once it is public, with the permissions turning it public would grant, and writes nothing; who may preview is decided |
+| 9 · Preview | A person who may publish sees the organization or the repository as a visitor would, before it is public, through the visitor's own path; anyone else is refused; the Console's preview matches its Figma screen, light and dark |
 
 ## Open questions
 
@@ -363,5 +429,6 @@ something public needs.
 | Q1 | Scan each push to a public repository or mirror before it lands? | A follow-up, as the public access plan says: the Git server's push path would scan what the push adds |
 | Q2 | Let an organization add rules of its own, or allow paths? | Not yet: dismissing a finding covers a false one, and its trail says why |
 | Q3 | Scan incrementally from the last clean check? | Only if whole scans grow long; D5 |
+| Q4 | Preview a repository before its organization is public, both read as public? | No: a repository can't turn public before its organization, so its preview is offered where its Make public is |
 
 Cobranch is a Kfirs project, created by Arik Kfir.

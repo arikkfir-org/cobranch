@@ -15,13 +15,13 @@ INSERT INTO organization_slugs (slug, org_id) VALUES ($1, $2);
 -- OrganizationBySlug finds a live organization by any slug it has had, and whether it is public: Anonymous holds a role
 -- there, whatever the installation allows.
 -- name: OrganizationBySlug :one
-SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = @slug AND o.deleting_at IS NULL;
 
 -- OrganizationByID finds a live organization, and whether it is public, as OrganizationBySlug does: one being deleted
 -- is gone for everyone.
 -- name: OrganizationByID :one
-SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+SELECT sqlc.embed(o), EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
 FROM organizations o WHERE o.id = @id AND o.deleting_at IS NULL;
 
 -- UpdateOrganization writes a live organization's settings and answers its version since.
@@ -104,10 +104,11 @@ WHERE g.principal_id = @principal_id AND g.scope = @scope AND g.scope_id IS NOT 
 ORDER BY 1;
 
 -- PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
--- none while the installation forbids public access.
+-- none while the installation forbids public access. Anonymous's grants are anonymous_grants(): in a preview, the one
+-- that turning the organization or a repository public would write counts too.
 -- name: PublicOrganizationPermissions :many
-SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
-WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'organization' AND g.scope_id = @org_id::uuid
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+WHERE g.scope = 'organization' AND g.scope_id = @org_id::uuid
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
 ORDER BY 1;
 

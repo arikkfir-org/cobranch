@@ -149,11 +149,11 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 	)
 	switch scope {
 	case auth.ScopeOrganization:
-		permissions, err = s.db.In(scopeID).Checking().PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
+		permissions, err = s.db.In(scopeID).Checking().PublicOrganizationPermissions(ctx, scopeID)
 	case auth.ScopeRepository:
-		permissions, err = s.db.Of(Repositories, scopeID).Checking().PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
+		permissions, err = s.db.Of(Repositories, scopeID).Checking().PublicRepositoryPermissions(ctx, scopeID)
 	case auth.ScopeArtifact:
-		permissions, err = s.db.Of(Artifacts, scopeID).Checking().PublicArtifactPermissions(ctx, scopeID, auth.AnonymousID)
+		permissions, err = s.db.Of(Artifacts, scopeID).Checking().PublicArtifactPermissions(ctx, scopeID)
 	default:
 		return nil, nil
 	}
@@ -166,7 +166,7 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 // PublicRepositories lists the IDs of the organization's repositories where Anonymous's grants give permission to
 // everyone, as Public answers at each.
 func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).Checking().PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
+	ids, err := s.db.In(orgID).Checking().PublicRepositoriesWith(ctx, orgID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the public repositories with %s: %w", permission, err)
 	}
@@ -176,7 +176,7 @@ func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, perm
 // PublicArtifacts lists the IDs of the organization's artifacts, those attached to the repository for a repoID, that
 // everyone lists and reads, as Public answers at each.
 func (s *OrgStore) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).Checking().PublicArtifactsWith(ctx, orgID, nullable(repoID), auth.AnonymousID)
+	ids, err := s.db.In(orgID).Checking().PublicArtifactsWith(ctx, orgID, nullable(repoID))
 	if err != nil {
 		return nil, fmt.Errorf("listing the public artifacts: %w", err)
 	}
@@ -274,18 +274,22 @@ func dropPending(ctx context.Context, q *queries.Queries, orgID, userID uuid.UUI
 	return nil
 }
 
-// BySlug finds an organization by any slug it has had.
+// BySlug finds an organization by any slug it has had. A preview of it reads it again in its own scope, which alone
+// pins the preview (pin_preview), so that it reads as public there as it does by its ID.
 func (s *OrgStore) BySlug(ctx context.Context, slug string) (orgs.Organization, error) {
-	row, err := s.db.Everywhere("finding an organization by its slug, before it is known").OrganizationBySlug(ctx, auth.AnonymousID, slug)
+	row, err := s.db.Everywhere("finding an organization by its slug, before it is known").OrganizationBySlug(ctx, slug)
 	if err != nil {
 		return orgs.Organization{}, wrapOrg("reading the organization", err)
+	}
+	if p, previewing := auth.PreviewOf(ctx); previewing && p.OrgID == row.Organization.ID {
+		return s.ByID(ctx, p.OrgID)
 	}
 	return organization(row.Organization, row.Public), nil
 }
 
 // ByID finds an organization.
 func (s *OrgStore) ByID(ctx context.Context, id uuid.UUID) (orgs.Organization, error) {
-	row, err := s.db.In(id).OrganizationByID(ctx, auth.AnonymousID, id)
+	row, err := s.db.In(id).OrganizationByID(ctx, id)
 	if err != nil {
 		return orgs.Organization{}, wrapOrg("reading the organization", err)
 	}
@@ -305,7 +309,7 @@ func (s *OrgStore) Update(ctx context.Context, actor uuid.UUID, org orgs.Organiz
 		if expected != orgs.AnyVersion && expected != current {
 			return orgs.ErrChanged
 		}
-		before, err := q.OrganizationByID(ctx, auth.AnonymousID, org.ID)
+		before, err := q.OrganizationByID(ctx, org.ID)
 		if err != nil {
 			return wrapOrg("reading the organization", err)
 		}

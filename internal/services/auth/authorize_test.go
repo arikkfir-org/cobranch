@@ -456,7 +456,7 @@ func TestAmong(t *testing.T) {
 
 // TestAuthorizerAddsWhatIsPublic holds the authorizer to the public access design: everyone holds what Anonymous's
 // grants give, clamped to reading, whatever their credential, and Anonymous holds nothing else. Own answers what each
-// holds without what is public.
+// holds without what is public, which is nothing for a request that reads as a visitor, a preview's included.
 func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 	user, repo, private := uuid.New(), uuid.New(), uuid.New()
 	g := grants{held: []string{"org.read", "repo.push", "repo.read"}, repos: []uuid.UUID{private},
@@ -469,6 +469,7 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 	tests := []struct {
 		name          string
 		viewer        *auth.Authentication
+		as            func(context.Context) context.Context
 		principal     uuid.UUID
 		scope         auth.Scope
 		wantHeld      []string
@@ -485,6 +486,13 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
 		{name: "a task whose assigner is gone still reads what is public", viewer: task, principal: user, scope: auth.ScopeRepository,
 			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
+		{name: "a member whose request reads as a visitor holds what is public alone", viewer: session, as: auth.AsVisitor,
+			principal: user, scope: auth.ScopeRepository, wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
+		{name: "a member who previews as a visitor holds what is public alone", viewer: session,
+			as: func(ctx context.Context) context.Context {
+				return auth.Previewing(ctx, auth.Preview{OrgID: uuid.New(), RepoID: repo})
+			},
+			principal: user, scope: auth.ScopeRepository, wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
 		{name: "nothing is public at a secret", viewer: session, principal: auth.AnonymousID, scope: auth.ScopeSecret, wantRepos: []uuid.UUID{repo}},
 		{name: "nothing is public at the installation", viewer: session, principal: user, scope: auth.ScopeInstallation,
 			wantHeld: []string{"org.read", "repo.push", "repo.read"}, wantOwn: []string{"org.read", "repo.push", "repo.read"},
@@ -492,10 +500,7 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
-			if tt.viewer != nil {
-				ctx = auth.WithViewer(ctx, *tt.viewer)
-			}
+			ctx := request(tt.viewer, tt.as)
 			a := auth.NewAuthorizer(g)
 			held, err := a.Holds(ctx, tt.principal, tt.scope, repo)
 			if err != nil || !slices.Equal(held, tt.wantHeld) {
@@ -512,6 +517,18 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 			}
 		})
 	}
+}
+
+// request is the context of a request that viewer makes, none for Anonymous, and that as marks, if it isn't nil.
+func request(viewer *auth.Authentication, as func(context.Context) context.Context) context.Context {
+	ctx := context.Background()
+	if viewer != nil {
+		ctx = auth.WithViewer(ctx, *viewer)
+	}
+	if as != nil {
+		ctx = as(ctx)
+	}
+	return ctx
 }
 
 // TestAuthorizerListsNothingAmongForAnonymous holds Among to Anonymous's grants giving no artifact to everyone yet, even
@@ -544,8 +561,20 @@ func TestAuthorizerAddsWhatIsPublicAtAnArtifact(t *testing.T) {
 
 func TestAuthorizerListsNothingAmongForAnonymous(t *testing.T) {
 	list := func(context.Context, uuid.UUID) ([]uuid.UUID, error) { return []uuid.UUID{uuid.New()}, nil }
-	got, err := auth.NewAuthorizer(grants{}).Among(context.Background(), auth.AnonymousID, "artifacts.read", list)
-	if err != nil || len(got) != 0 {
-		t.Errorf("Among() = %v, %v, want none", got, err)
+	user := uuid.New()
+	tests := []struct {
+		name      string
+		ctx       context.Context
+		principal uuid.UUID
+	}{
+		{"Anonymous", context.Background(), auth.AnonymousID},
+		{"a member whose request reads as a visitor", auth.AsVisitor(context.Background()), user},
+		{"a member who previews as a visitor", auth.Previewing(context.Background(), auth.Preview{OrgID: uuid.New()}), user},
+	}
+	for _, tt := range tests {
+		got, err := auth.NewAuthorizer(grants{}).Among(tt.ctx, tt.principal, "artifacts.read", list)
+		if err != nil || len(got) != 0 {
+			t.Errorf("%s: Among() = %v, %v, want none", tt.name, got, err)
+		}
 	}
 }

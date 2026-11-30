@@ -115,17 +115,17 @@ func (q *Queries) InsertRepository(ctx context.Context, arg InsertRepositoryPara
 const publicRepositoriesWith = `-- name: PublicRepositoriesWith :many
 SELECT rp.id FROM repositories rp
 WHERE rp.org_id = $1::uuid AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
-  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $2::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
-  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
-              WHERE g.principal_id = $2::uuid AND g.scope = 'repository' AND g.scope_id = rp.id
-                AND $3::text = ANY (r.permissions))
+  AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
+  AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+              WHERE g.scope = 'repository' AND g.scope_id = rp.id
+                AND $2::text = ANY (r.permissions))
 ORDER BY rp.slug
 `
 
 // PublicRepositoriesWith lists the IDs of the organization's repositories where Anonymous's grants give the permission
 // to everyone, as PublicRepositoryPermissions answers at each.
-func (q *Queries) PublicRepositoriesWith(ctx context.Context, orgID uuid.UUID, anonymousID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, publicRepositoriesWith, orgID, anonymousID, permission)
+func (q *Queries) PublicRepositoriesWith(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, publicRepositoriesWith, orgID, permission)
 	if err != nil {
 		return nil, err
 	}
@@ -145,19 +145,20 @@ func (q *Queries) PublicRepositoriesWith(ctx context.Context, orgID uuid.UUID, a
 }
 
 const publicRepositoryPermissions = `-- name: PublicRepositoryPermissions :many
-SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
 JOIN repositories rp ON rp.id = g.scope_id
-WHERE g.principal_id = $1::uuid AND g.scope = 'repository' AND g.scope_id = $2::uuid
+WHERE g.scope = 'repository' AND g.scope_id = $1::uuid
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
-  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = $1::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
+  AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
 ORDER BY 1
 `
 
 // PublicRepositoryPermissions lists what Anonymous's grants on the repository give, which everyone holds there: none
 // while the installation forbids public access or the repository's organization is private, since a repository is
 // public only inside a public organization. Anonymous's grant at the organization never reaches the repository.
-func (q *Queries) PublicRepositoryPermissions(ctx context.Context, anonymousID uuid.UUID, repoID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, publicRepositoryPermissions, anonymousID, repoID)
+// Anonymous's grants are anonymous_grants(), with a preview's, as PublicOrganizationPermissions reads them.
+func (q *Queries) PublicRepositoryPermissions(ctx context.Context, repoID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, publicRepositoryPermissions, repoID)
 	if err != nil {
 		return nil, err
 	}
@@ -508,15 +509,15 @@ func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids 
 const repositoryVisibilities = `-- name: RepositoryVisibilities :many
 SELECT v.id, v.public FROM (
     SELECT rp.id,
-           (EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = $1::uuid AND a.scope = 'repository' AND a.scope_id = rp.id)
-            AND EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = $1::uuid AND a.scope = 'organization' AND a.scope_id = rp.org_id))::boolean AS public,
+           (EXISTS (SELECT 1 FROM anonymous_grants() a WHERE a.scope = 'repository' AND a.scope_id = rp.id)
+            AND EXISTS (SELECT 1 FROM anonymous_grants() a WHERE a.scope = 'organization' AND a.scope_id = rp.org_id))::boolean AS public,
            EXISTS (
                SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN principals p ON p.id = g.principal_id AND p.kind = 'user'
                WHERE 'repo.read' = ANY (r.permissions) AND g.principal_id IS DISTINCT FROM rp.created_by
                  AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
-                 AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $2
+                 AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $1
                                    AND o.scope = 'organization' AND o.scope_id = rp.org_id)) AS shared
-    FROM repositories rp WHERE rp.org_id = $3
+    FROM repositories rp WHERE rp.org_id = $2
 ) v WHERE v.public OR v.shared
 `
 
@@ -530,8 +531,8 @@ type RepositoryVisibilitiesRow struct {
 // Internal, which a user besides its creator and the organization's Owners reads, through a grant on the repository or
 // a role at the organization. Agents and API keys don't count, so the AI reviewer, which reads every repository,
 // leaves them Private.
-func (q *Queries) RepositoryVisibilities(ctx context.Context, anonymousID uuid.UUID, ownerRoleID uuid.UUID, orgID uuid.UUID) ([]RepositoryVisibilitiesRow, error) {
-	rows, err := q.db.Query(ctx, repositoryVisibilities, anonymousID, ownerRoleID, orgID)
+func (q *Queries) RepositoryVisibilities(ctx context.Context, ownerRoleID uuid.UUID, orgID uuid.UUID) ([]RepositoryVisibilitiesRow, error) {
+	rows, err := q.db.Query(ctx, repositoryVisibilities, ownerRoleID, orgID)
 	if err != nil {
 		return nil, err
 	}

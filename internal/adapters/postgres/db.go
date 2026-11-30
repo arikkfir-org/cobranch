@@ -37,7 +37,8 @@ func (e *ConflictError) Unwrap() error { return e.Err }
 // says why where it runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/tenant-isolation.md).
 // A request that reads as a visitor (auth.AsVisitor) works in an organization as a visitor whatever scope names it,
 // reading its public rows alone and writing nothing
-// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md).
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md); one that previews a scope
+// as a visitor (auth.Previewing) reads that scope as public too, and so do the authorizer's reads for it.
 type DB struct {
 	pool *pgxpool.Pool
 }
@@ -110,6 +111,9 @@ type Scope struct {
 	visitor bool
 	// checks is true for the scope of the authorizer's own reads, which a visitor's context leaves as they are.
 	checks bool
+	// preview is the scope its work reads as public besides what is, which a preview's context says: none for a zero
+	// OrgID.
+	preview auth.Preview
 }
 
 // In is the scope of one organization: its queries run as role cobranch_tenant with the organization pinned, so they
@@ -164,10 +168,14 @@ func (d *DB) scope(s Scope) Scope {
 
 // visiting is s for work in ctx: as a visitor's when ctx reads as one and s names an organization. Work that spans
 // organizations is the servers' own (authenticating, the object store's keys), which a visitor's request needs as
-// anyone's does, so it stays as it is, and so do the authorizer's checks (Checking).
+// anyone's does, so it stays as it is, and so do the authorizer's checks (Checking). Work in an organization for a
+// preview, the authorizer's checks included, reads the previewed scope as public.
 func (s Scope) visiting(ctx context.Context) Scope {
 	if !s.everywhere && !s.checks && auth.Visiting(ctx) {
 		s.visitor = true
+	}
+	if p, ok := auth.PreviewOf(ctx); ok && !s.everywhere {
+		s.preview = p
 	}
 	return s
 }
@@ -186,6 +194,9 @@ func (s Scope) String() string {
 	if s.visitor {
 		name += ", as a visitor"
 	}
+	if s.preview.OrgID != uuid.Nil {
+		name += ", previewing " + s.preview.String()
+	}
 	return name
 }
 
@@ -199,10 +210,16 @@ func (s Scope) pin() (string, []any) {
 	if s.visitor {
 		fn = "pin_visitor"
 	}
+	sql, args := "SELECT "+fn+"($1)", []any{s.org}
 	if s.table != "" {
-		return "SELECT " + fn + "_of($1::regclass, $2)", []any{string(s.table), s.row}
+		sql, args = "SELECT "+fn+"_of($1::regclass, $2)", []any{string(s.table), s.row}
 	}
-	return "SELECT " + fn + "($1)", []any{s.org}
+	if s.preview.OrgID != uuid.Nil {
+		n := len(args)
+		sql += fmt.Sprintf(", pin_preview($%d, $%d)", n+1, n+2)
+		args = append(args, s.preview.OrgID, nullable(s.preview.RepoID))
+	}
+	return sql, args
 }
 
 // begin is the statement that begins a transaction bound to the scope, in one round trip. Its values are a UUID's
@@ -212,13 +229,23 @@ func (s Scope) begin() string {
 	if s.visitor {
 		fn = "pin_visitor"
 	}
+	var sql string
 	switch {
 	case s.everywhere, s.deferred:
 		return "BEGIN"
 	case s.table != "":
-		return fmt.Sprintf("BEGIN; SELECT %s_of('%s', '%s')", fn, s.table, s.row)
+		sql = fmt.Sprintf("BEGIN; SELECT %s_of('%s', '%s')", fn, s.table, s.row)
+	default:
+		sql = fmt.Sprintf("BEGIN; SELECT %s('%s')", fn, s.org)
 	}
-	return fmt.Sprintf("BEGIN; SELECT %s('%s')", fn, s.org)
+	if s.preview.OrgID != uuid.Nil {
+		repo := "NULL"
+		if s.preview.RepoID != uuid.Nil {
+			repo = "'" + s.preview.RepoID.String() + "'"
+		}
+		sql += fmt.Sprintf("; SELECT pin_preview('%s', %s)", s.preview.OrgID, repo)
+	}
+	return sql
 }
 
 // running is the transaction a context carries, with the scope it runs in, so a store method called within another's
@@ -235,11 +262,11 @@ type txKey struct{}
 // Deferred one is pinned by the first work that names an organization; one pinned to an organization admits work in
 // that organization or in a row's, which its policies then hold to it; one pinned by a row first learns which
 // organization that was. Anything else would silently find less than it asked for, so it is refused. A visitor's work
-// and a member's never share a transaction, which would read as the one that began it.
+// and a member's never share a transaction, which would read as the one that began it, nor a preview's and any other.
 func (r running) join(ctx context.Context, s Scope) error {
 	outer := *r.scope
 	switch {
-	case s.visitor != outer.visitor && !s.everywhere:
+	case (s.visitor != outer.visitor || s.preview != outer.preview) && !s.everywhere:
 		return fmt.Errorf("a transaction in %s can't run work in %s", outer, s)
 	case outer.deferred && (s.deferred || s.everywhere):
 		return nil
