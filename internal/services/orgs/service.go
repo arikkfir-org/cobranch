@@ -243,10 +243,24 @@ func (s *Service) Get(ctx context.Context, v Viewer, slug string) (Organization,
 	if err != nil {
 		return Organization{}, err
 	}
-	if !slices.Contains(permissions, PermRead) {
-		return org.withoutSettings(), nil
+	return shown(org, permissions), nil
+}
+
+// shown is org as a viewer who holds permissions there sees it: without its settings unless they hold org.read.
+func shown(org Organization, permissions []string) Organization {
+	if slices.Contains(permissions, PermRead) {
+		return org
 	}
-	return org, nil
+	return org.withoutSettings()
+}
+
+// shownTo is org as v sees it now, from the permissions v holds there.
+func (s *Service) shownTo(ctx context.Context, v Viewer, org Organization) (Organization, error) {
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, org.ID)
+	if err != nil {
+		return Organization{}, fmt.Errorf("reading the viewer's permissions: %w", err)
+	}
+	return shown(org, permissions), nil
 }
 
 // requireRead returns the permissions v holds at the organization, or ErrNotFound without org.read.
@@ -681,7 +695,7 @@ func (s *Service) AcceptInvitation(ctx context.Context, v Viewer, id uuid.UUID) 
 	if err := s.store.Accept(ctx, v.ID, inv, v.ID, s.now()); err != nil {
 		return Organization{}, wrap("accepting the invitation", err)
 	}
-	return org, nil
+	return s.shownTo(ctx, v, org)
 }
 
 // DeclineInvitation ends invitation id, which must name one of v's verified emails.

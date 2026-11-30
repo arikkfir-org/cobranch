@@ -358,6 +358,21 @@ func TestExpiredRowsDontBlock(t *testing.T) {
 	})
 }
 
+// TestAcceptingWithoutOrgRead checks that an invitee whose role holds org.view alone gets the organization without its
+// settings, as Get would answer them.
+func TestAcceptingWithoutOrgRead(t *testing.T) {
+	f := newFixture(t)
+	viewer := orgs.Role{ID: uuid.New(), Name: "Viewer", Permissions: []string{"org.view"}, OrgID: f.acme.ID}
+	f.store.RoleList = append(f.store.RoleList, viewer)
+	inv := orgs.Invitation{ID: uuid.New(), OrgID: f.acme.ID, Email: "nia@example.com", RoleID: viewer.ID, InvitedBy: f.olivia.ID,
+		State: orgs.StatePending, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	f.store.Invites[inv.ID] = inv
+	org, err := f.service.AcceptInvitation(t.Context(), f.nia, inv.ID)
+	if err != nil || !org.SettingsWithheld || org.MembershipRoleID != uuid.Nil || org.Slug != "acme" {
+		t.Errorf("AcceptInvitation() = %+v, %v, want Acme without its settings", org, err)
+	}
+}
+
 func TestAcceptingInvitations(t *testing.T) {
 	runCases(t, []testCase{
 		{name: "the invitee sees theirs", run: func(ctx context.Context, f *fixture) error {
@@ -380,7 +395,7 @@ func TestAcceptingInvitations(t *testing.T) {
 				return got(err)
 			}
 			m, err := f.store.Member(ctx, f.acme.ID, f.nia.ID)
-			if org.ID != f.acme.ID || err != nil || len(m.Roles) != 1 || m.Roles[0].ID != auth.RoleMember {
+			if org.ID != f.acme.ID || org.SettingsWithheld || err != nil || len(m.Roles) != 1 || m.Roles[0].ID != auth.RoleMember {
 				t.Errorf("AcceptInvitation() = %+v, member %+v (%v)", org, m, err)
 			}
 			return nil
