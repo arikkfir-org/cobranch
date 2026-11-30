@@ -133,6 +133,51 @@ func (s *Service) requireRead(ctx context.Context, v Viewer, repoID uuid.UUID) e
 	return err
 }
 
+// reads checks that v reads the repository, or answers repos.ErrNotFound, and reports whether v visits it: reads it
+// only as anyone may, holding no repo.read of their own.
+func (s *Service) reads(ctx context.Context, v Viewer, repoID uuid.UUID) (bool, error) {
+	own, err := s.authz.Own(ctx, v.ID, auth.ScopeRepository, repoID)
+	if err != nil {
+		return false, fmt.Errorf("reading the viewer's own permissions: %w", err)
+	}
+	if slices.Contains(own, repos.PermRead) {
+		return false, nil
+	}
+	if err := s.requireRead(ctx, v, repoID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// readCommit checks that v may read the repository's commit named sha: that v reads the repository, or
+// repos.ErrNotFound; that sha is a commit's full name; and, when v visits the repository, that a live branch or tag
+// reaches the commit (reached), or repos.ErrNotFound, as for a commit the repository doesn't hold.
+func (s *Service) readCommit(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) error {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
+		return err
+	}
+	if err := ValidateSHA("sha", sha); err != nil || !visiting {
+		return err
+	}
+	err = s.reached(ctx, repoID, sha)
+	if errors.Is(err, ErrRefNotFound) {
+		return repos.ErrNotFound
+	}
+	return err
+}
+
+// reached checks that a live branch or tag of the repository reaches the commit named sha, for a visitor, or answers
+// ErrRefNotFound. Pushes recorded every commit a branch ever held, but a visitor reads one only while a live ref
+// reaches it, in the API as over Git (D14 of the public access design), and only the Git server walks what the refs
+// reach: its internal call resolves a visitor's every ref so, and a walk of one commit from sha asks it.
+func (s *Service) reached(ctx context.Context, repoID uuid.UUID, sha string) error {
+	if _, err := s.objects.Log(ctx, repoID, LogQuery{Ref: sha, Limit: 1}); err != nil {
+		return fmt.Errorf("finding commit %s among what the refs reach: %w", sha, err)
+	}
+	return nil
+}
+
 // holds returns what v holds on the repository, or repos.ErrNotFound without repo.read.
 func (s *Service) holds(ctx context.Context, v Viewer, repoID uuid.UUID) ([]string, error) {
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeRepository, repoID)
@@ -235,16 +280,13 @@ func rank(b Branch) int {
 }
 
 // Commit finds one of the repository's commits by its full name, with the push that first brought it; it takes
-// repo.read.
+// repo.read, and a visitor reads only a commit a live branch or tag reaches.
 func (s *Service) Commit(ctx context.Context, v Viewer, repoID uuid.UUID, sha string) (Commit, Push, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Commit")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	if err := s.readCommit(ctx, v, repoID, sha); err != nil {
 		return Commit{}, Push{}, recordFailure(span, "reading the commit", err)
-	}
-	if err := ValidateSHA("sha", sha); err != nil {
-		return Commit{}, Push{}, err
 	}
 	commit, push, err := s.store.Commit(ctx, repoID, sha)
 	if err == nil {

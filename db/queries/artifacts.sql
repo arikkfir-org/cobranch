@@ -13,9 +13,36 @@ WHERE a.org_id = @org_id::uuid AND (sqlc.narg(repo_id)::uuid IS NULL OR a.repo_i
   AND EXISTS (SELECT 1 FROM artifact_permissions(@principal_id::uuid, a.id) ap WHERE ap.permission = @permission::text)
 ORDER BY a.id;
 
+-- PublicArtifactPermissions lists what everyone holds on an artifact through its public audience: artifacts.list and
+-- artifacts.read while the audience views it and Anonymous's grants give repo.read on its repository, as
+-- PublicRepositoryPermissions answers them there: while the installation allows public access and the organization is
+-- public too.
+-- name: PublicArtifactPermissions :many
+SELECT unnest('{artifacts.list,artifacts.read}'::text[])::text AS permission FROM artifacts a
+WHERE a.id = @artifact_id::uuid AND a.public_access = 'view' AND a.repo_id IS NOT NULL
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = @anonymous_id::uuid AND o.scope = 'organization' AND o.scope_id = a.org_id)
+  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
+              WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'repository' AND g.scope_id = a.repo_id
+                AND 'repo.read' = ANY (r.permissions))
+ORDER BY 1;
+
+-- PublicArtifactsWith lists the IDs of the organization's artifacts, or those attached to the repository when repo_id
+-- names one, that everyone lists and reads, as PublicArtifactPermissions answers at each.
+-- name: PublicArtifactsWith :many
+SELECT a.id FROM artifacts a
+WHERE a.org_id = @org_id::uuid AND (sqlc.narg(repo_id)::uuid IS NULL OR a.repo_id = sqlc.narg(repo_id)::uuid)
+  AND a.public_access = 'view' AND a.repo_id IS NOT NULL
+  AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
+  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = @anonymous_id::uuid AND o.scope = 'organization' AND o.scope_id = a.org_id)
+  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
+              WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'repository' AND g.scope_id = a.repo_id
+                AND 'repo.read' = ANY (r.permissions))
+ORDER BY a.id;
+
 -- name: Artifact :one
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
@@ -30,7 +57,7 @@ WHERE a.id = $1;
 -- Artifacts reads the artifacts ids names, newest change first.
 -- name: Artifacts :many
 SELECT a.id, a.org_id, o.slug AS org_slug, a.repo_id, rp.slug AS repo_slug, a.owner_id, ow.display_name AS owner_name, a.title, a.summary, a.kind,
-       a.repository_access, a.organization_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
+       a.repository_access, a.organization_access, a.public_access, a.agent_id, ag.display_name AS agent_name, a.task_id, t.number AS task_number, a.branch, a.head_version,
        v.media_type, a.version, a.created_by, cb.display_name AS created_by_name, a.created_at, a.updated_by, ub.display_name AS updated_by_name,
        a.updated_at
 FROM artifacts a JOIN organizations o ON o.id = a.org_id LEFT JOIN repositories rp ON rp.id = a.repo_id
@@ -65,7 +92,8 @@ SELECT id, org_id, repo_id, title, head_version, version, created_by FROM artifa
 
 -- name: UpdateArtifact :exec
 UPDATE artifacts SET title = @title, summary = @summary, repository_access = @repository_access,
-    organization_access = @organization_access, updated_by = @actor_id::uuid, updated_at = now()
+    organization_access = @organization_access, public_access = @public_access, updated_by = @actor_id::uuid,
+    updated_at = now()
 WHERE id = @id;
 
 -- AdvanceArtifact makes number the artifact's newest version.

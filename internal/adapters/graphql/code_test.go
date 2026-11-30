@@ -79,6 +79,33 @@ func TestCodeQueries(t *testing.T) {
 	})
 }
 
+// TestVisitorCommitQueries checks that a visitor reads only a commit a live branch or tag reaches, and a reader any
+// commit a push recorded.
+func TestVisitorCommitQueries(t *testing.T) {
+	repo := func(fields string) func(*orgFixture) string {
+		return fixed(`{ organization(slug: "acme") { repository(slug: "website") { ` + fields + ` } } }`)
+	}
+	runOrgCases(t, []orgCase{
+		{name: "a visitor reads a commit a live ref reaches", viewer: nia, document: publicWebsite(repo(`commit(sha: "` + shaOf("c") + `") { sha }`)),
+			want: []string{`"commit":{"sha":"` + shaOf("c") + `"}`}},
+		{name: "a visitor finds none that no live ref reaches", viewer: nia, document: publicWebsite(repo(`commit(sha: "` + shaOf("f") + `") { sha }`)),
+			want: []string{`"commit":null`}},
+		{name: "a reader reads a commit no live ref reaches", viewer: olivia, document: publicWebsite(repo(`commit(sha: "` + shaOf("f") + `") { sha }`)),
+			want: []string{`"commit":{"sha":"` + shaOf("f") + `"}`}},
+	})
+}
+
+// publicWebsite is document once Acme and its website are public, and the website holds commit f on c, which a push
+// recorded and only a branch since deleted held: no live ref reaches it.
+func publicWebsite(document func(*orgFixture) string) func(*orgFixture) string {
+	return func(f *orgFixture) string {
+		publicAcme(f)
+		f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+		f.codeStore.Add(f.website.ID, f.push, code.Commit{SHA: shaOf("f"), Parents: []string{shaOf("c")}, Message: "Gone\n"})
+		return document(f)
+	}
+}
+
 // archivedSSO is the ID of branch add-sso, archived.
 var archivedSSO = uuid.New()
 

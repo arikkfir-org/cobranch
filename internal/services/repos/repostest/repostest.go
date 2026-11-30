@@ -5,6 +5,7 @@ package repostest
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -53,12 +54,18 @@ func slugKey(orgID uuid.UUID, slug string) [2]string {
 	return [2]string{orgID.String(), slug}
 }
 
-// shown is repo as the store answers it, Internal once someone besides its creator and the Owners reads it.
+// shown is repo as the store answers it: Public while Anonymous holds a role on it and at its organization, Internal
+// once someone besides its creator and the Owners reads it.
 func (s *Store) shown(ctx context.Context, repo repos.Repository) repos.Repository {
 	repo.Visibility = repos.VisibilityPrivate
+	if s.anonymousHolds(auth.ScopeRepository, repo.ID) && s.anonymousHolds(auth.ScopeOrganization, repo.OrgID) {
+		repo.Visibility = repos.VisibilityPublic
+		return repo
+	}
 	for _, g := range s.Orgs.Grants {
 		reaches := (g.Scope == auth.ScopeRepository && g.ScopeID == repo.ID) || (g.Scope == auth.ScopeOrganization && g.ScopeID == repo.OrgID)
-		if !reaches || g.Principal == repo.CreatedBy || slices.Contains(s.Orgs.Grants, orgstest.Grant{Principal: g.Principal, Role: auth.RoleOwner, Scope: auth.ScopeOrganization, ScopeID: repo.OrgID}) {
+		if !reaches || g.Principal == repo.CreatedBy || g.Principal == auth.AnonymousID ||
+			slices.Contains(s.Orgs.Grants, orgstest.Grant{Principal: g.Principal, Role: auth.RoleOwner, Scope: auth.ScopeOrganization, ScopeID: repo.OrgID}) {
 			continue
 		}
 		permissions, _ := s.Orgs.Permissions(ctx, g.Principal, auth.ScopeRepository, repo.ID) // the fake's Permissions never fails
@@ -271,4 +278,43 @@ func (s *Store) Revoke(_ context.Context, _ uuid.UUID, repo repos.Repository, pr
 	s.Orgs.Grants = slices.Delete(s.Orgs.Grants, i, i+1)
 	s.Events = append(s.Events, "repo.role_revoked")
 	return nil
+}
+
+// anonymousHolds reports whether Anonymous holds a role at the scope.
+func (s *Store) anonymousHolds(scope auth.Scope, scopeID uuid.UUID) bool {
+	return slices.ContainsFunc(s.Orgs.Grants, func(g orgstest.Grant) bool {
+		return g.Principal == auth.AnonymousID && g.Scope == scope && g.ScopeID == scopeID
+	})
+}
+
+// SetVisibility grants Anonymous Public reader on the repository, while it holds Visitor at its organization, or takes
+// it, and records the change unless it had that visibility already.
+func (s *Store) SetVisibility(_ context.Context, _ uuid.UUID, repo repos.Repository, visibility repos.Visibility) error {
+	if s.Fail != nil {
+		return s.Fail
+	}
+	held := len(s.Orgs.Grants)
+	if visibility != repos.VisibilityPublic {
+		s.Orgs.Grants = slices.DeleteFunc(s.Orgs.Grants, func(g orgstest.Grant) bool {
+			return g == orgstest.Grant{Principal: auth.AnonymousID, Role: auth.RolePublicReader, Scope: auth.ScopeRepository, ScopeID: repo.ID}
+		})
+	} else {
+		if !s.anonymousHolds(auth.ScopeOrganization, repo.OrgID) {
+			return repos.ErrOrganizationPrivate
+		}
+		s.Orgs.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, repo.ID)
+	}
+	if len(s.Orgs.Grants) != held {
+		s.Events = append(s.Events, "repo.visibility_changed")
+	}
+	return nil
+}
+
+// PublicAccess reads the installation's setting from Orgs.
+func (s *Store) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) {
+	publicAccess, err := s.Orgs.PublicAccess(ctx)
+	if err != nil {
+		return "", fmt.Errorf("reading what the installation allows: %w", err)
+	}
+	return publicAccess, nil
 }

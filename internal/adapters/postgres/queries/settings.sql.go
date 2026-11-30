@@ -16,12 +16,12 @@ const changeInstallationSettings = `-- name: ChangeInstallationSettings :one
 UPDATE installation_settings
 SET sign_up = $1, sign_up_domains = $2, self_serve = $3,
     organizations_per_user = $4, repositories_per_organization = $5,
-    git_data_per_organization = $6, mirrors = $7, mirror_hosts = $8,
-    mirrors_per_repository = $9, github_app_id = $10,
-    github_app_slug = $11, github_app_private_key = $12,
-    github_app_client_id = $13, github_app_client_secret = $14,
-    updated_at = $15, updated_by = $16
-WHERE version = $17
+    git_data_per_organization = $6, mirrors = $7, mirror_hosts = $8, public_access = $9,
+    mirrors_per_repository = $10, github_app_id = $11,
+    github_app_slug = $12, github_app_private_key = $13,
+    github_app_client_id = $14, github_app_client_secret = $15,
+    updated_at = $16, updated_by = $17
+WHERE version = $18
 RETURNING id, sign_up, sign_up_domains, self_serve, version, updated_at, updated_by, organizations_per_user, repositories_per_organization, git_data_per_organization, mirrors, mirror_hosts, mirrors_per_repository, github_app_id, github_app_slug, github_app_private_key, github_app_client_id, github_app_client_secret, public_access
 `
 
@@ -34,6 +34,7 @@ type ChangeInstallationSettingsParams struct {
 	GitDataPerOrganization      *int64
 	Mirrors                     string
 	MirrorHosts                 []string
+	PublicAccess                string
 	MirrorsPerRepository        *int64
 	GithubAppID                 *int64
 	GithubAppSlug               *string
@@ -57,6 +58,7 @@ func (q *Queries) ChangeInstallationSettings(ctx context.Context, arg ChangeInst
 		arg.GitDataPerOrganization,
 		arg.Mirrors,
 		arg.MirrorHosts,
+		arg.PublicAccess,
 		arg.MirrorsPerRepository,
 		arg.GithubAppID,
 		arg.GithubAppSlug,

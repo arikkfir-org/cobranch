@@ -68,8 +68,6 @@ type Store struct {
 	RoleList     []orgs.Role
 	installation []orgs.Role
 	anonymous    []orgs.Role
-	// PublicAccess is the installation's setting: while it is false, Anonymous's grants give nobody anything.
-	PublicAccess bool
 	// RepositoryRoles holds the built-in repository roles; Repos maps each repository to its organization, so the
 	// authorizer's reads at a repository see the roles at its organization too.
 	RepositoryRoles []orgs.Role
@@ -112,10 +110,10 @@ type Deleting struct {
 }
 
 // ArtifactScope is where an artifact lives, the repository it is attached to (uuid.Nil for none), whose it is, and how
-// far its audiences reach it: "none", "view" or "edit".
+// far its audiences reach it: "none", "view" or "edit", and its public one "none" or "view".
 type ArtifactScope struct {
-	OrgID, RepoID, OwnerID               uuid.UUID
-	RepositoryAccess, OrganizationAccess string
+	OrgID, RepoID, OwnerID                             uuid.UUID
+	RepositoryAccess, OrganizationAccess, PublicAccess string
 }
 
 // Entry is an administrator's entry into an organization, with its reason.
@@ -258,10 +256,29 @@ func (s *Store) Repositories(ctx context.Context, principal, orgID uuid.UUID, pe
 	return out, nil
 }
 
-// Public lists what Anonymous's grants give everyone at an organization or a repository, while PublicAccess is on: at a
-// repository, its grants on the repository while Anonymous holds a grant at the repository's organization too.
-func (s *Store) Public(_ context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
-	if !s.PublicAccess {
+// AllowPublicAccess sets the installation's setting to allowed or forbidden: while it is forbidden, Anonymous's grants
+// give nobody anything.
+func (s *Store) AllowPublicAccess(allowed bool) {
+	s.Installation.PublicAccess = orgs.PublicAccessForbidden
+	if allowed {
+		s.Installation.PublicAccess = orgs.PublicAccessAllowed
+	}
+}
+
+// PublicAccess reads what the installation allows of public access, forbidden unless a test allowed it.
+func (s *Store) PublicAccess(context.Context) (orgs.PublicAccess, error) {
+	if s.Installation.PublicAccess == orgs.PublicAccessAllowed {
+		return orgs.PublicAccessAllowed, nil
+	}
+	return orgs.PublicAccessForbidden, nil
+}
+
+// Public lists what Anonymous's grants give everyone at an organization or a repository, while the installation allows
+// public access: at a repository, its grants on the repository while Anonymous holds a grant at the repository's
+// organization too; at an artifact, artifacts.list and artifacts.read while its public audience views it and its
+// repository gives everyone repo.read.
+func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
+	if access, _ := s.PublicAccess(ctx); access != orgs.PublicAccessAllowed { // the fake's PublicAccess never fails
 		return nil, nil
 	}
 	switch scope {
@@ -272,8 +289,32 @@ func (s *Store) Public(_ context.Context, scope auth.Scope, scopeID uuid.UUID) (
 			return nil, nil
 		}
 		return s.heldPermissions(auth.AnonymousID, scope, scopeID), nil
+	case auth.ScopeArtifact:
+		at := s.Artifacts[scopeID]
+		if at.PublicAccess != "view" || at.RepoID == uuid.Nil {
+			return nil, nil
+		}
+		if permissions, _ := s.Public(ctx, auth.ScopeRepository, at.RepoID); !slices.Contains(permissions, "repo.read") {
+			return nil, nil
+		}
+		return []string{"artifacts.list", "artifacts.read"}, nil
 	}
 	return nil, nil
+}
+
+// PublicArtifacts lists the organization's artifacts, the repository's for a repoID, that everyone lists and reads, as
+// Public answers, in no particular order.
+func (s *Store) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, at := range s.Artifacts {
+		if at.OrgID != orgID || (repoID != uuid.Nil && at.RepoID != repoID) {
+			continue
+		}
+		if permissions, _ := s.Public(ctx, auth.ScopeArtifact, id); len(permissions) > 0 {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // PublicRepositories lists the organization's repositories where Anonymous's grants give permission to everyone, as
@@ -335,7 +376,7 @@ func (s *Store) BySlug(_ context.Context, slug string) (orgs.Organization, error
 	if !ok {
 		return orgs.Organization{}, orgs.ErrNotFound
 	}
-	return s.Orgs[id], nil
+	return s.shown(s.Orgs[id]), nil
 }
 
 // ByID finds an organization.
@@ -344,7 +385,48 @@ func (s *Store) ByID(_ context.Context, id uuid.UUID) (orgs.Organization, error)
 	if !ok {
 		return orgs.Organization{}, orgs.ErrNotFound
 	}
-	return org, nil
+	return s.shown(org), nil
+}
+
+// shown is org as the store answers it, public while Anonymous holds a role there.
+func (s *Store) shown(org orgs.Organization) orgs.Organization {
+	org.Visibility = orgs.VisibilityPrivate
+	if slices.ContainsFunc(s.Grants, func(g Grant) bool {
+		return g.Principal == auth.AnonymousID && g.Scope == auth.ScopeOrganization && g.ScopeID == org.ID
+	}) {
+		org.Visibility = orgs.VisibilityPublic
+	}
+	return org
+}
+
+// SetVisibility grants Anonymous Visitor at the organization, or takes every role Anonymous holds there and on its
+// repositories, if it is at version, and answers its version since, bumped when its visibility changed.
+func (s *Store) SetVisibility(_ context.Context, _, orgID uuid.UUID, visibility orgs.Visibility, version int64) (int64, error) {
+	if s.Fail != nil {
+		return 0, s.Fail
+	}
+	org, ok := s.Orgs[orgID]
+	if !ok {
+		return 0, orgs.ErrNotFound
+	}
+	if version != orgs.AnyVersion && version != org.Version {
+		return 0, orgs.ErrChanged
+	}
+	held := len(s.Grants)
+	if visibility == orgs.VisibilityPublic {
+		s.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, orgID)
+	} else {
+		s.Grants = slices.DeleteFunc(s.Grants, func(g Grant) bool {
+			return g.Principal == auth.AnonymousID && ((g.Scope == auth.ScopeOrganization && g.ScopeID == orgID) || (g.Scope == auth.ScopeRepository && s.Repos[g.ScopeID] == orgID))
+		})
+	}
+	if len(s.Grants) == held {
+		return org.Version, nil
+	}
+	org.Version++
+	s.Orgs[orgID] = org
+	s.Events = append(s.Events, "org.visibility_changed")
+	return org.Version, nil
 }
 
 // Update writes the organization, claiming a new slug, and answers its version since.
@@ -370,7 +452,7 @@ func (s *Store) OrganizationsOf(_ context.Context, user uuid.UUID) ([]orgs.Organ
 	var out []orgs.Organization
 	for id, users := range s.Memberships {
 		if slices.Contains(users, user) {
-			out = append(out, s.Orgs[id])
+			out = append(out, s.shown(s.Orgs[id]))
 		}
 	}
 	slices.SortFunc(out, func(a, b orgs.Organization) int { return cmpStrings(a.Name, b.Name) })

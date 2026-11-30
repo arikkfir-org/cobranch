@@ -17,6 +17,7 @@ sql:
           content_oid: ContentOID
           readable_repo_ids: ReadableRepoIDs
           label_ids: LabelIDs
+          repo_ids: RepoIDs
         overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID

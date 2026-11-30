@@ -200,7 +200,7 @@ VALUES ($1, $2, $3, $4, $5::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
     comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
-    0::bigint AS finding_count, 0::bigint AS open_finding_count
+    0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
 `
 
 type InsertPublicationCheckParams struct {
@@ -244,6 +244,7 @@ type InsertPublicationCheckRow struct {
 	Version               int64
 	FindingCount          int64
 	OpenFindingCount      int64
+	Stale                 bool
 }
 
 // InsertPublicationCheck writes a check, pending and due at once.
@@ -289,6 +290,7 @@ func (q *Queries) InsertPublicationCheck(ctx context.Context, arg InsertPublicat
 		&i.Version,
 		&i.FindingCount,
 		&i.OpenFindingCount,
+		&i.Stale,
 	)
 	return i, err
 }
@@ -346,6 +348,19 @@ func (q *Queries) InsertPublicationFindings(ctx context.Context, arg InsertPubli
 	return err
 }
 
+const lockCheckedOrganization = `-- name: LockCheckedOrganization :one
+SELECT id FROM organizations WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// LockCheckedOrganization locks the organization to the end of the transaction, so two checks of its own content
+// started at once are made one after the other.
+func (q *Queries) LockCheckedOrganization(ctx context.Context, orgID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockCheckedOrganization, orgID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const lockCheckedRepository = `-- name: LockCheckedRepository :one
 SELECT id FROM repositories WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE
 `
@@ -365,7 +380,9 @@ SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_c
     c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
-    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
+    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
+    EXISTS (SELECT 1 FROM publication_changes ch WHERE ch.org_id = c.org_id AND ch.repo_id IS NOT DISTINCT FROM c.repo_id
+        AND ch.changed_at > c.scanned_at) AS stale
 FROM publication_checks c WHERE c.id = $1
 `
 
@@ -402,9 +419,11 @@ type PublicationCheckRow struct {
 	Version               int64
 	FindingCount          int64
 	OpenFindingCount      int64
+	Stale                 bool
 }
 
-// PublicationCheck reads a check with how many findings it has, and how many of them nobody decided.
+// PublicationCheck reads a check with how many findings it has, how many of them nobody decided, and whether what it
+// read changed after it began to read (publication_changes).
 func (q *Queries) PublicationCheck(ctx context.Context, id uuid.UUID) (PublicationCheckRow, error) {
 	row := q.db.QueryRow(ctx, publicationCheck, id)
 	var i PublicationCheckRow
@@ -441,6 +460,7 @@ func (q *Queries) PublicationCheck(ctx context.Context, id uuid.UUID) (Publicati
 		&i.Version,
 		&i.FindingCount,
 		&i.OpenFindingCount,
+		&i.Stale,
 	)
 	return i, err
 }
@@ -451,9 +471,11 @@ SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_c
     c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
-    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
+    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
+    EXISTS (SELECT 1 FROM publication_changes ch WHERE ch.org_id = c.org_id AND ch.repo_id IS NOT DISTINCT FROM c.repo_id
+        AND ch.changed_at > c.scanned_at) AS stale
 FROM publication_checks c
-WHERE c.org_id = $1 AND c.repo_id = $2
+WHERE c.org_id = $1 AND (c.repo_id = $2::uuid OR ($2::uuid IS NULL AND c.repo_id IS NULL))
   AND ($3::timestamptz IS NULL OR (c.created_at, c.id) < ($3::timestamptz, $4::uuid))
 ORDER BY c.created_at DESC, c.id DESC LIMIT $5
 `
@@ -499,10 +521,12 @@ type PublicationChecksRow struct {
 	Version               int64
 	FindingCount          int64
 	OpenFindingCount      int64
+	Stale                 bool
 }
 
-// PublicationChecks lists a repository's checks, the newest first, from before the check that before_at and before_id
-// name, or from the newest without one, each with how many findings it has and how many nobody decided.
+// PublicationChecks lists a repository's checks, or the organization's own when repo_id is NULL, the newest first,
+// from before the check that before_at and before_id name, or from the newest without one, each with how many findings
+// it has, how many nobody decided, and whether it is stale.
 func (q *Queries) PublicationChecks(ctx context.Context, arg PublicationChecksParams) ([]PublicationChecksRow, error) {
 	rows, err := q.db.Query(ctx, publicationChecks,
 		arg.OrgID,
@@ -551,6 +575,7 @@ func (q *Queries) PublicationChecks(ctx context.Context, arg PublicationChecksPa
 			&i.Version,
 			&i.FindingCount,
 			&i.OpenFindingCount,
+			&i.Stale,
 		); err != nil {
 			return nil, err
 		}
@@ -987,6 +1012,23 @@ func (q *Queries) PublishedLabels(ctx context.Context, repoID *uuid.UUID) ([]Pub
 	return items, nil
 }
 
+const publishedOrganization = `-- name: PublishedOrganization :one
+SELECT slug, name FROM organizations WHERE id = $1
+`
+
+type PublishedOrganizationRow struct {
+	Slug string
+	Name string
+}
+
+// PublishedOrganization reads what the organization says of itself, all a check of its own content reads.
+func (q *Queries) PublishedOrganization(ctx context.Context, orgID uuid.UUID) (PublishedOrganizationRow, error) {
+	row := q.db.QueryRow(ctx, publishedOrganization, orgID)
+	var i PublishedOrganizationRow
+	err := row.Scan(&i.Slug, &i.Name)
+	return i, err
+}
+
 const publishedRepository = `-- name: PublishedRepository :one
 SELECT slug, name, description FROM repositories WHERE id = $1
 `
@@ -1121,8 +1163,9 @@ SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_c
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
     c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
-    0::bigint AS finding_count, 0::bigint AS open_finding_count
-FROM publication_checks c WHERE c.repo_id = $1 AND c.state IN ('pending', 'scanning')
+    0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
+FROM publication_checks c
+WHERE c.org_id = $1 AND (c.repo_id = $2::uuid OR ($2::uuid IS NULL AND c.repo_id IS NULL)) AND c.state IN ('pending', 'scanning')
 `
 
 type UnfinishedPublicationCheckRow struct {
@@ -1158,12 +1201,13 @@ type UnfinishedPublicationCheckRow struct {
 	Version               int64
 	FindingCount          int64
 	OpenFindingCount      int64
+	Stale                 bool
 }
 
-// UnfinishedPublicationCheck finds the repository's check that is pending or being scanned, which a repository has
-// one of at most.
-func (q *Queries) UnfinishedPublicationCheck(ctx context.Context, repoID *uuid.UUID) (UnfinishedPublicationCheckRow, error) {
-	row := q.db.QueryRow(ctx, unfinishedPublicationCheck, repoID)
+// UnfinishedPublicationCheck finds the repository's check that is pending or being scanned, or the organization's
+// own when repo_id is NULL, which each has one of at most.
+func (q *Queries) UnfinishedPublicationCheck(ctx context.Context, orgID uuid.UUID, repoID *uuid.UUID) (UnfinishedPublicationCheckRow, error) {
+	row := q.db.QueryRow(ctx, unfinishedPublicationCheck, orgID, repoID)
 	var i UnfinishedPublicationCheckRow
 	err := row.Scan(
 		&i.ID,
@@ -1198,6 +1242,7 @@ func (q *Queries) UnfinishedPublicationCheck(ctx context.Context, repoID *uuid.U
 		&i.Version,
 		&i.FindingCount,
 		&i.OpenFindingCount,
+		&i.Stale,
 	)
 	return i, err
 }

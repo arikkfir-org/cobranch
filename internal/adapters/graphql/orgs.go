@@ -28,6 +28,8 @@ type Organizations interface {
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
 	ViewerPermissions(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]string, error)
 	Update(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, settings orgs.Settings) (orgs.Organization, error)
+	SetVisibility(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, visibility orgs.Visibility) (orgs.Organization, error)
+	Installation(ctx context.Context) (orgs.Installation, error)
 	Delete(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64) error
 	Roles(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]orgs.Role, error)
 	BuiltInRoles(ctx context.Context) ([]orgs.Role, error)
@@ -70,36 +72,37 @@ const (
 
 // conflicts maps the domain's conflicts to their reasons.
 var conflicts = map[error]string{
-	orgs.ErrSlugTaken:         "slug.taken",
-	orgs.ErrInvited:           "invitation.exists",
-	orgs.ErrRequested:         "join_request.exists",
-	orgs.ErrAlreadyMember:     "member.exists",
-	orgs.ErrLastOwner:         "org.last_owner",
-	orgs.ErrInviterGone:       "invitation.inviter_gone",
-	orgs.ErrRoleNameTaken:     "role.name_taken",
-	orgs.ErrRoleInUse:         "role.in_use",
-	orgs.ErrBuiltInRole:       "role.built_in",
-	orgs.ErrGranted:           "grant.exists",
-	orgs.ErrTwoSecrets:        "api_key.two_secrets",
-	orgs.ErrLastKeyRole:       "api_key.last_role",
-	repos.ErrSlugTaken:        "slug.taken",
-	repos.ErrGranted:          "grant.exists",
-	chats.ErrIDTaken:          "chat.id_taken",
-	chats.ErrDeleted:          "message.deleted",
-	chats.ErrBranchArchived:   "branch.archived",
-	code.ErrRunEnded:          "run.ended",
-	code.ErrRunNotWaiting:     "run.not_waiting",
-	code.ErrReviewOff:         "review.off",
-	code.ErrNoReviewer:        "reviewer.missing",
-	code.ErrReviewerNoModel:   "reviewer.no_model",
-	code.ErrReviewerSuspended: "reviewer.suspended",
-	agents.ErrNameTaken:       "agent.name_taken",
-	agents.ErrBuiltIn:         "agent.built_in",
-	agents.ErrDeclared:        "agent.declared",
-	agents.ErrEnded:           "task.ended",
-	agents.ErrTransition:      "task.transition_invalid",
-	agents.ErrProviderInUse:   "model_provider.in_use",
-	agents.ErrModelInUse:      "model.in_use",
+	orgs.ErrSlugTaken:            "slug.taken",
+	orgs.ErrInvited:              "invitation.exists",
+	orgs.ErrRequested:            "join_request.exists",
+	orgs.ErrAlreadyMember:        "member.exists",
+	orgs.ErrLastOwner:            "org.last_owner",
+	orgs.ErrInviterGone:          "invitation.inviter_gone",
+	orgs.ErrRoleNameTaken:        "role.name_taken",
+	orgs.ErrRoleInUse:            "role.in_use",
+	orgs.ErrBuiltInRole:          "role.built_in",
+	orgs.ErrGranted:              "grant.exists",
+	orgs.ErrTwoSecrets:           "api_key.two_secrets",
+	orgs.ErrLastKeyRole:          "api_key.last_role",
+	repos.ErrSlugTaken:           "slug.taken",
+	repos.ErrGranted:             "grant.exists",
+	repos.ErrOrganizationPrivate: "visibility.organization_private",
+	chats.ErrIDTaken:             "chat.id_taken",
+	chats.ErrDeleted:             "message.deleted",
+	chats.ErrBranchArchived:      "branch.archived",
+	code.ErrRunEnded:             "run.ended",
+	code.ErrRunNotWaiting:        "run.not_waiting",
+	code.ErrReviewOff:            "review.off",
+	code.ErrNoReviewer:           "reviewer.missing",
+	code.ErrReviewerNoModel:      "reviewer.no_model",
+	code.ErrReviewerSuspended:    "reviewer.suspended",
+	agents.ErrNameTaken:          "agent.name_taken",
+	agents.ErrBuiltIn:            "agent.built_in",
+	agents.ErrDeclared:           "agent.declared",
+	agents.ErrEnded:              "task.ended",
+	agents.ErrTransition:         "task.transition_invalid",
+	agents.ErrProviderInUse:      "model_provider.in_use",
+	agents.ErrModelInUse:         "model.in_use",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",
@@ -136,6 +139,11 @@ func fail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, conflict, "precondition.failed", "it changed since you read it: read it again")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(ctx, forbidden, "", "you lack the permission this takes")
+	case errors.Is(err, orgs.ErrPublicAccessForbidden):
+		return refuse(ctx, forbidden, "public_access.forbidden", "this installation forbids public access: its administrator allows it in the Back-office")
+	case errors.Is(err, orgs.ErrNotCleared):
+		return refuse(ctx, conflict, "visibility.check_required",
+			"making it public waits for a clean and current check of what it would publish: start one, and fix or dismiss what it finds")
 	case errors.Is(err, orgs.ErrNotFound), errors.Is(err, repos.ErrNotFound):
 		return refuse(ctx, notFound, kind+".not_found", "there is no such "+kind+", or you may not see it")
 	case errors.Is(err, orgs.ErrNotMember):
@@ -162,7 +170,11 @@ func parseID(ctx context.Context, id, kind string) (uuid.UUID, error) {
 // organization is o as the API shows it, its settings null where the service withheld them; its lazy fields resolve on
 // their own.
 func organization(o orgs.Organization) *Organization {
-	out := &Organization{ID: o.ID.String(), Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: int(o.Version)}
+	out := &Organization{ID: o.ID.String(), Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: OrganizationVisibilityPrivate,
+		Version: int(o.Version)}
+	if o.Visibility == orgs.VisibilityPublic {
+		out.Visibility = OrganizationVisibilityPublic
+	}
 	if !o.SettingsWithheld {
 		roleID := o.MembershipRoleID.String()
 		out.MembershipRoleID, out.AcceptsJoinRequests, out.Providers, out.IssueKey = &roleID, &o.AcceptsJoinRequests, o.Providers, &o.IssueKey

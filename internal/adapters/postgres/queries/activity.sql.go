@@ -59,7 +59,7 @@ LIMIT $5
 
 type OrganizationActivityParams struct {
 	OrgID    *uuid.UUID
-	RepoIds  []uuid.UUID
+	RepoIDs  []uuid.UUID
 	BeforeAt *time.Time
 	BeforeID uuid.UUID
 	Lim      int32
@@ -103,7 +103,7 @@ type OrganizationActivityRow struct {
 func (q *Queries) OrganizationActivity(ctx context.Context, arg OrganizationActivityParams) ([]OrganizationActivityRow, error) {
 	rows, err := q.db.Query(ctx, organizationActivity,
 		arg.OrgID,
-		arg.RepoIds,
+		arg.RepoIDs,
 		arg.BeforeAt,
 		arg.BeforeID,
 		arg.Lim,

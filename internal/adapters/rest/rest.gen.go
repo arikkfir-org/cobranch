@@ -296,6 +296,24 @@ func (e ArtifactMediaType) Valid() bool {
 	}
 }
 
+// Defines values for ArtifactPublicAccess.
+const (
+	ArtifactPublicAccessNone ArtifactPublicAccess = "none"
+	ArtifactPublicAccessView ArtifactPublicAccess = "view"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactPublicAccess enum.
+func (e ArtifactPublicAccess) Valid() bool {
+	switch e {
+	case ArtifactPublicAccessNone:
+		return true
+	case ArtifactPublicAccessView:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ArtifactReach.
 const (
 	ArtifactReachEdit ArtifactReach = "edit"
@@ -668,6 +686,24 @@ func (e GranteeKind) Valid() bool {
 	case GranteeKindTarget:
 		return true
 	case GranteeKindUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InstallationPublicAccess.
+const (
+	InstallationPublicAccessAllowed   InstallationPublicAccess = "allowed"
+	InstallationPublicAccessForbidden InstallationPublicAccess = "forbidden"
+)
+
+// Valid indicates whether the value is a known member of the InstallationPublicAccess enum.
+func (e InstallationPublicAccess) Valid() bool {
+	switch e {
+	case InstallationPublicAccessAllowed:
+		return true
+	case InstallationPublicAccessForbidden:
 		return true
 	default:
 		return false
@@ -1166,6 +1202,24 @@ func (e NewMirrorVisibility) Valid() bool {
 	}
 }
 
+// Defines values for OrganizationVisibility.
+const (
+	OrganizationVisibilityPrivate OrganizationVisibility = "private"
+	OrganizationVisibilityPublic  OrganizationVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the OrganizationVisibility enum.
+func (e OrganizationVisibility) Valid() bool {
+	switch e {
+	case OrganizationVisibilityPrivate:
+		return true
+	case OrganizationVisibilityPublic:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PageViewNavigation.
 const (
 	Load  PageViewNavigation = "load"
@@ -1200,6 +1254,7 @@ const (
 	PageViewPageOrganizationIssues         PageViewPage = "organization.issues"
 	PageViewPageOrganizationMembers        PageViewPage = "organization.members"
 	PageViewPageOrganizationNewRepository  PageViewPage = "organization.new-repository"
+	PageViewPageOrganizationPublication    PageViewPage = "organization.publication"
 	PageViewPageOrganizationRoles          PageViewPage = "organization.roles"
 	PageViewPageOrganizationSecrets        PageViewPage = "organization.secrets"
 	PageViewPageOrganizationSettings       PageViewPage = "organization.settings"
@@ -1258,6 +1313,8 @@ func (e PageViewPage) Valid() bool {
 		return true
 	case PageViewPageOrganizationNewRepository:
 		return true
+	case PageViewPageOrganizationPublication:
+		return true
 	case PageViewPageOrganizationRoles:
 		return true
 	case PageViewPageOrganizationSecrets:
@@ -1315,13 +1372,14 @@ func (e PageViewPage) Valid() bool {
 
 // Defines values for PublicationCheckSources.
 const (
-	PublicationCheckSourcesAnnotations PublicationCheckSources = "annotations"
-	PublicationCheckSourcesDeliveries  PublicationCheckSources = "deliveries"
-	PublicationCheckSourcesGit         PublicationCheckSources = "git"
-	PublicationCheckSourcesIssues      PublicationCheckSources = "issues"
-	PublicationCheckSourcesJobs        PublicationCheckSources = "jobs"
-	PublicationCheckSourcesRepository  PublicationCheckSources = "repository"
-	PublicationCheckSourcesReviews     PublicationCheckSources = "reviews"
+	PublicationCheckSourcesAnnotations  PublicationCheckSources = "annotations"
+	PublicationCheckSourcesDeliveries   PublicationCheckSources = "deliveries"
+	PublicationCheckSourcesGit          PublicationCheckSources = "git"
+	PublicationCheckSourcesIssues       PublicationCheckSources = "issues"
+	PublicationCheckSourcesJobs         PublicationCheckSources = "jobs"
+	PublicationCheckSourcesOrganization PublicationCheckSources = "organization"
+	PublicationCheckSourcesRepository   PublicationCheckSources = "repository"
+	PublicationCheckSourcesReviews      PublicationCheckSources = "reviews"
 )
 
 // Valid indicates whether the value is a known member of the PublicationCheckSources enum.
@@ -1336,6 +1394,8 @@ func (e PublicationCheckSources) Valid() bool {
 	case PublicationCheckSourcesIssues:
 		return true
 	case PublicationCheckSourcesJobs:
+		return true
+	case PublicationCheckSourcesOrganization:
 		return true
 	case PublicationCheckSourcesRepository:
 		return true
@@ -1408,19 +1468,20 @@ func (e PublicationFindingKind) Valid() bool {
 
 // Defines values for PublicationFindingObject.
 const (
-	PublicationFindingObjectAnnotation  PublicationFindingObject = "annotation"
-	PublicationFindingObjectComment     PublicationFindingObject = "comment"
-	PublicationFindingObjectCommit      PublicationFindingObject = "commit"
-	PublicationFindingObjectDelivery    PublicationFindingObject = "delivery"
-	PublicationFindingObjectEnvironment PublicationFindingObject = "environment"
-	PublicationFindingObjectFile        PublicationFindingObject = "file"
-	PublicationFindingObjectIssue       PublicationFindingObject = "issue"
-	PublicationFindingObjectLabel       PublicationFindingObject = "label"
-	PublicationFindingObjectLog         PublicationFindingObject = "log"
-	PublicationFindingObjectRepository  PublicationFindingObject = "repository"
-	PublicationFindingObjectReview      PublicationFindingObject = "review"
-	PublicationFindingObjectRun         PublicationFindingObject = "run"
-	PublicationFindingObjectTag         PublicationFindingObject = "tag"
+	PublicationFindingObjectAnnotation   PublicationFindingObject = "annotation"
+	PublicationFindingObjectComment      PublicationFindingObject = "comment"
+	PublicationFindingObjectCommit       PublicationFindingObject = "commit"
+	PublicationFindingObjectDelivery     PublicationFindingObject = "delivery"
+	PublicationFindingObjectEnvironment  PublicationFindingObject = "environment"
+	PublicationFindingObjectFile         PublicationFindingObject = "file"
+	PublicationFindingObjectIssue        PublicationFindingObject = "issue"
+	PublicationFindingObjectLabel        PublicationFindingObject = "label"
+	PublicationFindingObjectLog          PublicationFindingObject = "log"
+	PublicationFindingObjectOrganization PublicationFindingObject = "organization"
+	PublicationFindingObjectRepository   PublicationFindingObject = "repository"
+	PublicationFindingObjectReview       PublicationFindingObject = "review"
+	PublicationFindingObjectRun          PublicationFindingObject = "run"
+	PublicationFindingObjectTag          PublicationFindingObject = "tag"
 )
 
 // Valid indicates whether the value is a known member of the PublicationFindingObject enum.
@@ -1443,6 +1504,8 @@ func (e PublicationFindingObject) Valid() bool {
 	case PublicationFindingObjectLabel:
 		return true
 	case PublicationFindingObjectLog:
+		return true
+	case PublicationFindingObjectOrganization:
 		return true
 	case PublicationFindingObjectRepository:
 		return true
@@ -1521,6 +1584,7 @@ func (e RepositoryObjectFormat) Valid() bool {
 const (
 	RepositoryVisibilityInternal RepositoryVisibility = "internal"
 	RepositoryVisibilityPrivate  RepositoryVisibility = "private"
+	RepositoryVisibilityPublic   RepositoryVisibility = "public"
 )
 
 // Valid indicates whether the value is a known member of the RepositoryVisibility enum.
@@ -1529,6 +1593,8 @@ func (e RepositoryVisibility) Valid() bool {
 	case RepositoryVisibilityInternal:
 		return true
 	case RepositoryVisibilityPrivate:
+		return true
+	case RepositoryVisibilityPublic:
 		return true
 	default:
 		return false
@@ -1802,6 +1868,24 @@ func (e TreeEntryKind) Valid() bool {
 	case TreeEntryKindSymlink:
 		return true
 	case TreeEntryKindTree:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VisibilityChangeVisibility.
+const (
+	VisibilityChangeVisibilityPrivate VisibilityChangeVisibility = "private"
+	VisibilityChangeVisibilityPublic  VisibilityChangeVisibility = "public"
+)
+
+// Valid indicates whether the value is a known member of the VisibilityChangeVisibility enum.
+func (e VisibilityChangeVisibility) Valid() bool {
+	switch e {
+	case VisibilityChangeVisibilityPrivate:
+		return true
+	case VisibilityChangeVisibilityPublic:
 		return true
 	default:
 		return false
@@ -2223,7 +2307,7 @@ type ArchivedBranch struct {
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// Merge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -2241,7 +2325,7 @@ type Artifact struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
 
-	// Audience Its widest audience, as the list's badge names it.
+	// Audience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 
 	// Branch The branch it came from; empty for none.
@@ -2271,6 +2355,9 @@ type Artifact struct {
 	// Permissions What the caller holds on it, sorted; getArtifact answers it all, a list which of artifacts.list and artifacts.read.
 	Permissions *[]string `json:"permissions,omitempty"`
 
+	// PublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
+
 	// Repository The repository an artifact is attached to; absent for none.
 	Repository *ArtifactRepository `json:"repository,omitempty"`
 
@@ -2290,7 +2377,7 @@ type Artifact struct {
 	Version *int64 `json:"version,omitempty"`
 }
 
-// ArtifactAudience Its widest audience, as the list's badge names it.
+// ArtifactAudience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
 type ArtifactAudience string
 
 // ArtifactAccess Who reaches an artifact; grants on its repository and at its organization reach it too.
@@ -2299,6 +2386,9 @@ type ArtifactAccess struct {
 
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess ArtifactReach `json:"organizationAccess"`
+
+	// PublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+	PublicAccess ArtifactPublicAccess `json:"publicAccess"`
 
 	// RepositoryAccess How far an audience reaches an artifact.
 	RepositoryAccess ArtifactReach `json:"repositoryAccess"`
@@ -2333,11 +2423,17 @@ type ArtifactPatch struct {
 	// OrganizationAccess How far an audience reaches an artifact.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
 
+	// PublicAccess Takes an artifact attached to a repository.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
+
 	// RepositoryAccess How far an audience reaches an artifact.
 	RepositoryAccess *ArtifactReach `json:"repositoryAccess,omitempty"`
 	Summary          *string        `json:"summary,omitempty"`
 	Title            *string        `json:"title,omitempty"`
 }
+
+// ArtifactPublicAccess How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+type ArtifactPublicAccess string
 
 // ArtifactReach How far an audience reaches an artifact.
 type ArtifactReach string
@@ -2463,7 +2559,7 @@ type Branch struct {
 	// Id Names the branch for good, archived too; a branch pushed again under its name is another.
 	Id openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// ManualJobs The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
@@ -2516,7 +2612,7 @@ type BranchCheck struct {
 // BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
 type BranchCheckKind string
 
-// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 type BranchIssue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42.
 	Identifier string `json:"identifier"`
@@ -3097,6 +3193,15 @@ type Hunk struct {
 	// Section The heading Git found above it, such as a function's; empty when it found none.
 	Section string `json:"section"`
 }
+
+// Installation What the installation allows.
+type Installation struct {
+	// PublicAccess Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without.
+	PublicAccess InstallationPublicAccess `json:"publicAccess"`
+}
+
+// InstallationPublicAccess Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without.
+type InstallationPublicAccess string
 
 // Invitation An invitation to an email, which only a user holding it, verified, accepts.
 type Invitation struct {
@@ -3976,12 +4081,18 @@ type Organization struct {
 	// Slug The current slug; a request by an old one gets the organization with this one.
 	Slug string `json:"slug"`
 
-	// Version Counts its changes; its ETag, which changing or deleting it names in If-Match.
+	// Version Counts its changes, those of its visibility too; its ETag, which changing or deleting it names in If-Match.
 	Version int64 `json:"version"`
 
 	// ViewerPermissions The permissions the viewer holds at the organization.
 	ViewerPermissions []string `json:"viewerPermissions"`
+
+	// Visibility Who sees it. Public, everyone, while the installation allows public access (getInstallation): it says public whatever the installation allows, which turning public access off leaves as it is, counting for nothing until it is allowed again.
+	Visibility OrganizationVisibility `json:"visibility"`
 }
+
+// OrganizationVisibility Who sees it. Public, everyone, while the installation allows public access (getInstallation): it says public whatever the installation allows, which turning public access off leaves as it is, counting for nothing until it is allowed again.
+type OrganizationVisibility string
 
 // OrganizationOverview How an organization's work stands, and what it did over a period of days in a time zone. Amounts are US dollars, as decimals with at most six digits after the point, such as 42.18.
 type OrganizationOverview struct {
@@ -4260,13 +4371,16 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
-// PublicationCheck A check of what publishing a repository would make public: its whole Git history, and everything else of its a visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+// PublicationCheck A check of what publishing a repository would make public: its whole Git history, and everything else of its a visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for credential patterns and for the values of the organization's stored secrets; or of what publishing an organization would of its own content, what it says of itself. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each; and it lets the repository or the organization be made public once it is current too, nothing it read having changed since.
 type PublicationCheck struct {
 	// AnnotationCount How many annotations it read.
 	AnnotationCount int `json:"annotationCount"`
 
 	// Clean Whether the check lets the publication go ahead, done, not truncated, with every finding decided.
 	Clean bool `json:"clean"`
+
+	// Cleared Whether it lets the repository or the organization be made public, clean and current, having read everything a visitor would read with nothing of it changed since.
+	Cleared bool `json:"cleared"`
 
 	// CommentCount How many messages of the issues' and the branches' chats it read.
 	CommentCount int `json:"commentCount"`
@@ -4311,8 +4425,10 @@ type PublicationCheck struct {
 	Reason *string `json:"reason,omitempty"`
 
 	// Refs The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.
-	Refs         *map[string]string `json:"refs,omitempty"`
-	RepositoryID openapi_types.UUID `json:"repositoryID"`
+	Refs *map[string]string `json:"refs,omitempty"`
+
+	// RepositoryID The repository it checks; absent for a check of the organization's own content.
+	RepositoryID *openapi_types.UUID `json:"repositoryID,omitempty"`
 
 	// ReviewCount How many reviews it read.
 	ReviewCount int `json:"reviewCount"`
@@ -4332,8 +4448,11 @@ type PublicationCheck struct {
 	// SkippedLogCount How many it didn't read, those over 16 MiB.
 	SkippedLogCount int `json:"skippedLogCount"`
 
-	// Sources What the check reads: git is the repository's whole Git history, every file, commit message and annotated tag its refs reach; repository its slug, name and description; annotations the annotations on its commits; jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews and the messages of its branches' chats, their threads included; deliveries its deliveries and environments.
+	// Sources What the check reads: git is the repository's whole Git history, every file, commit message and annotated tag its refs reach; repository its slug, name and description; annotations the annotations on its commits; jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews and the messages of its branches' chats, their threads included; deliveries its deliveries and environments; organization what the organization says of itself, its slug and name, all a check of its own content reads.
 	Sources []PublicationCheckSources `json:"sources"`
+
+	// Stale Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now.
+	Stale bool `json:"stale"`
 
 	// StartedAt When its last scan began; absent before.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
@@ -4386,7 +4505,7 @@ type PublicationFinding struct {
 	// Line The line of its first match, from 1.
 	Line *int `json:"line,omitempty"`
 
-	// Object What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment.
+	// Object What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment; or what the organization says of itself.
 	Object PublicationFindingObject `json:"object"`
 
 	// ObjectID The row that holds it, by its ID, a log by its run's; absent for an object of the Git history. The row may be gone since, as a comment someone deleted to fix it.
@@ -4423,7 +4542,7 @@ type PublicationFindingDecision string
 // PublicationFindingKind What found it, a credential pattern, which rule names, or a stored secret's value, which secretName names.
 type PublicationFindingKind string
 
-// PublicationFindingObject What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment.
+// PublicationFindingObject What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row, what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a label, a comment of an issue's or a branch's chat, a review, a delivery or an environment; or what the organization says of itself.
 type PublicationFindingObject string
 
 // PublicationFindingPatch What a person decided of a finding.
@@ -4434,7 +4553,7 @@ type PublicationFindingPatch struct {
 
 // PublicationReport A publication check with its findings.
 type PublicationReport struct {
-	// Check A check of what publishing a repository would make public: its whole Git history, and everything else of its a visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for credential patterns and for the values of the organization's stored secrets. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
+	// Check A check of what publishing a repository would make public: its whole Git history, and everything else of its a visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for credential patterns and for the values of the organization's stored secrets; or of what publishing an organization would of its own content, what it says of itself. It is clean, and lets the publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each; and it lets the repository or the organization be made public once it is current too, nothing it read having changed since.
 	Check PublicationCheck `json:"check"`
 
 	// Findings What the check found, in the order it found it.
@@ -4509,14 +4628,14 @@ type Repository struct {
 	// ViewerPermissions The permissions the viewer holds on the repository.
 	ViewerPermissions []string `json:"viewerPermissions"`
 
-	// Visibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
+	// Visibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
 	Visibility RepositoryVisibility `json:"visibility"`
 }
 
 // RepositoryObjectFormat The hash its history's objects are named by.
 type RepositoryObjectFormat string
 
-// RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too.
+// RepositoryVisibility Who reaches it, as its grants say. Private, its creator and the organization's Owners; internal, someone else too; public, everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (getInstallation).
 type RepositoryVisibility string
 
 // RepositoryAccess A principal's roles on a repository.
@@ -5181,6 +5300,14 @@ type ViewerUsage struct {
 	Organizations Usage `json:"organizations"`
 }
 
+// VisibilityChange The visibility an organization or a repository turns to.
+type VisibilityChange struct {
+	Visibility VisibilityChangeVisibility `json:"visibility"`
+}
+
+// VisibilityChangeVisibility defines model for VisibilityChange.Visibility.
+type VisibilityChangeVisibility string
+
 // AgentID defines model for agent.
 type AgentID = openapi_types.UUID
 
@@ -5249,6 +5376,9 @@ type IfMatchOrganization = string
 
 // IfMatchPreferences defines model for ifMatchPreferences.
 type IfMatchPreferences = string
+
+// IfMatchRepository defines model for ifMatchRepository.
+type IfMatchRepository = string
 
 // IfMatchSecret defines model for ifMatchSecret.
 type IfMatchSecret = string
@@ -5330,6 +5460,12 @@ type UserID = openapi_types.UUID
 
 // WaitForChange defines model for waitForChange.
 type WaitForChange = int
+
+// GetInstallationParams defines parameters for GetInstallation.
+type GetInstallationParams struct {
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
 
 // ListMyOrganizationsParams defines parameters for ListMyOrganizations.
 type ListMyOrganizationsParams struct {
@@ -5885,6 +6021,36 @@ type GetOrganizationOverviewParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// ListOrganizationPublicationChecksParams defines parameters for ListOrganizationPublicationChecks.
+type ListOrganizationPublicationChecksParams struct {
+	// Cursor Where the page starts, as the previous page's Link names it; the newest check when left out. Opaque.
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit How many checks the page holds at most.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// GetOrganizationPublicationCheckParams defines parameters for GetOrganizationPublicationCheck.
+type GetOrganizationPublicationCheckParams struct {
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
+	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
+	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// DecideOrganizationPublicationFindingParams defines parameters for DecideOrganizationPublicationFinding.
+type DecideOrganizationPublicationFindingParams struct {
+	// IfMatch The ETag of the finding the decision was made on, which refuses with 412 one decided meanwhile; * names whichever is there.
+	IfMatch *IfMatchFinding `json:"If-Match,omitempty"`
+}
+
 // ListRepositoriesParams defines parameters for ListRepositories.
 type ListRepositoriesParams struct {
 	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
@@ -6429,6 +6595,9 @@ type ListPublicationChecksParams struct {
 	// Limit How many checks the page holds at most.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 
+	// WaitSeconds How many seconds to wait for the list to change while it is still the one If-None-Match names; at most 15, so a server that stops lets every wait end first.
+	WaitSeconds *WaitForChange `form:"waitSeconds,omitempty" json:"waitSeconds,omitempty"`
+
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
@@ -6548,6 +6717,12 @@ type GetTreeCommitsParams struct {
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// SetRepositoryVisibilityParams defines parameters for SetRepositoryVisibility.
+type SetRepositoryVisibilityParams struct {
+	// IfMatch The ETag of the repository the change was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
+	IfMatch *IfMatchRepository `json:"If-Match,omitempty"`
 }
 
 // ListRolesParams defines parameters for ListRoles.
@@ -6673,6 +6848,12 @@ type GetOrganizationUsageParams struct {
 
 	// IfNoneMatch The ETag of the answer the caller holds; while it is still theirs, the answer is 304.
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
+}
+
+// SetOrganizationVisibilityParams defines parameters for SetOrganizationVisibility.
+type SetOrganizationVisibilityParams struct {
+	// IfMatch The ETag of the organization the change or deletion was decided on, which refuses with 412 one changed meanwhile; * names whichever is there.
+	IfMatch *IfMatchOrganization `json:"If-Match,omitempty"`
 }
 
 // ListPermissionsParams defines parameters for ListPermissions.
@@ -6814,6 +6995,9 @@ type SetModelProviderJSONRequestBody = ModelProviderInput
 // SetModelJSONRequestBody defines body for SetModel for application/json ContentType.
 type SetModelJSONRequestBody = ModelInput
 
+// DecideOrganizationPublicationFindingApplicationMergePatchPlusJSONRequestBody defines body for DecideOrganizationPublicationFinding for application/merge-patch+json ContentType.
+type DecideOrganizationPublicationFindingApplicationMergePatchPlusJSONRequestBody = PublicationFindingPatch
+
 // CreateRepositoryJSONRequestBody defines body for CreateRepository for application/json ContentType.
 type CreateRepositoryJSONRequestBody = RepositoryInput
 
@@ -6898,6 +7082,9 @@ type DecidePublicationFindingApplicationMergePatchPlusJSONRequestBody = Publicat
 // CreateRepositorySecretJSONRequestBody defines body for CreateRepositorySecret for application/json ContentType.
 type CreateRepositorySecretJSONRequestBody = NewSecret
 
+// SetRepositoryVisibilityJSONRequestBody defines body for SetRepositoryVisibility for application/json ContentType.
+type SetRepositoryVisibilityJSONRequestBody = VisibilityChange
+
 // CreateRoleJSONRequestBody defines body for CreateRole for application/json ContentType.
 type CreateRoleJSONRequestBody = RoleInput
 
@@ -6919,11 +7106,17 @@ type AssignTaskJSONRequestBody = TaskInput
 // AppendTranscriptJSONRequestBody defines body for AppendTranscript for application/json ContentType.
 type AppendTranscriptJSONRequestBody = TranscriptEntryInput
 
+// SetOrganizationVisibilityJSONRequestBody defines body for SetOrganizationVisibility for application/json ContentType.
+type SetOrganizationVisibilityJSONRequestBody = VisibilityChange
+
 // ReportPageViewsJSONRequestBody defines body for ReportPageViews for application/json ContentType.
 type ReportPageViewsJSONRequestBody = PageViews
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetInstallation What the installation allows of public organizations and repositories, which its administrator sets in the Back-office; takes a signed-in caller.
+	// (GET /installation)
+	GetInstallation(w http.ResponseWriter, r *http.Request, params GetInstallationParams)
 	// GetMe Who the request's credential signs in.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -7089,10 +7282,10 @@ type ServerInterface interface {
 	// GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 	// (GET /orgs/{org}/artifacts/{id})
 	GetArtifact(w http.ResponseWriter, r *http.Request, org Org, id Id, params GetArtifactParams)
-	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/artifacts/{id})
 	UpdateArtifact(w http.ResponseWriter, r *http.Request, org Org, id Id, params UpdateArtifactParams)
-	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it.
+	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
 	// (GET /orgs/{org}/artifacts/{id}/access)
 	GetArtifactAccess(w http.ResponseWriter, r *http.Request, org Org, id Id)
 	// ShareArtifact Gives one of the organization's members, API keys or agents a role on the artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives.
@@ -7152,7 +7345,7 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
@@ -7161,16 +7354,16 @@ type ServerInterface interface {
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
-	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueParams)
 	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params UpdateIssueParams)
-	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueActivityParams)
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueBranchesParams)
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
@@ -7269,6 +7462,18 @@ type ServerInterface interface {
 	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches and repositories are those the viewer reads, and issues show only to a viewer holding issues.read; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
 	// (GET /orgs/{org}/overview)
 	GetOrganizationOverview(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationOverviewParams)
+	// ListOrganizationPublicationChecks A page of the organization's publication checks of its own content, newest first, without their findings; takes org.manage. A check of an organization's own content scans what it says of itself, its slug and name, all a public organization shows a visitor beside its public repositories, whose own checks read theirs.
+	// (GET /orgs/{org}/publication-checks)
+	ListOrganizationPublicationChecks(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationPublicationChecksParams)
+	// StartOrganizationPublicationCheck Starts a publication check of what publishing the organization would make public of its own content, its slug and name (its sources), for credential patterns and the values of its stored secrets; takes org.manage. An organization with a check of its own pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+	// (POST /orgs/{org}/publication-checks)
+	StartOrganizationPublicationCheck(w http.ResponseWriter, r *http.Request, org Org)
+	// GetOrganizationPublicationCheck One of the organization's publication checks of its own content with its findings, in the order it found them; takes org.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
+	// (GET /orgs/{org}/publication-checks/{id})
+	GetOrganizationPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, id Id, params GetOrganizationPublicationCheckParams)
+	// DecideOrganizationPublicationFinding Records what a person decided of one of the check's findings, fixed (the secret is gone, or rotated, so publishing it harms nobody) or dismissed (it is no secret), or takes the decision back with null; takes org.manage. The decision names the finding's ETag in If-Match; without it, the answer is 428.
+	// (PATCH /orgs/{org}/publication-checks/{id}/findings/{finding})
+	DecideOrganizationPublicationFinding(w http.ResponseWriter, r *http.Request, org Org, id Id, finding Finding, params DecideOrganizationPublicationFindingParams)
 	// ListRepositories The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos)
 	ListRepositories(w http.ResponseWriter, r *http.Request, org Org, params ListRepositoriesParams)
@@ -7598,6 +7803,9 @@ type ServerInterface interface {
 	// GetTreeCommits What last changed the directory at a path of the commit a ref names, for a listing of its entries to show beside each: how many commits changed it, the latest of them, and the latest that changed each of its entries, as git log -- path lists them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/tree/commits)
 	GetTreeCommits(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params GetTreeCommitsParams)
+	// SetRepositoryVisibility Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation that allows public access (403 public_access.forbidden), a newest publication check of the repository that is clean and current (409 visibility.check_required) and a public organization (409 visibility.organization_private). Private is always allowed, and leaves it internal while others than its creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the repository changed.
+	// (PUT /orgs/{org}/repos/{repo}/visibility)
+	SetRepositoryVisibility(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params SetRepositoryVisibilityParams)
 	// ListRoles The roles the organization grants, the built-in ones first, then its own; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/roles)
 	ListRoles(w http.ResponseWriter, r *http.Request, org Org, params ListRolesParams)
@@ -7661,6 +7869,9 @@ type ServerInterface interface {
 	// GetOrganizationUsage What the organization takes of what its limits cap, each against the limit that applies, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too. With If-None-Match and wait, it waits up to wait seconds for the usage to change before it answers 304, so a client follows the usage by asking again with the answer's ETag.
 	// (GET /orgs/{org}/usage)
 	GetOrganizationUsage(w http.ResponseWriter, r *http.Request, org Org, params GetOrganizationUsageParams)
+	// SetOrganizationVisibility Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (403 public_access.forbidden) and a newest publication check of the organization's own content that is clean and current (409 visibility.check_required). Private takes every one of its repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+	// (PUT /orgs/{org}/visibility)
+	SetOrganizationVisibility(w http.ResponseWriter, r *http.Request, org Org, params SetOrganizationVisibilityParams)
 	// ReportPageViews Reports how long Console pages took to show and how many Git reads each took, for the installation's metrics (cobranch.console.page.duration and cobranch.console.page.git.reads). Takes no credential: the sign-in page reports too. Records nothing about who viewed what.
 	// (POST /page-views)
 	ReportPageViews(w http.ResponseWriter, r *http.Request)
@@ -7685,6 +7896,47 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetInstallation operation middleware
+func (siw *ServerInterfaceWrapper) GetInstallation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetInstallationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInstallation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -13398,6 +13650,261 @@ func (siw *ServerInterfaceWrapper) GetOrganizationOverview(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOrganizationOverview(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrganizationPublicationChecks operation middleware
+func (siw *ServerInterfaceWrapper) ListOrganizationPublicationChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrganizationPublicationChecksParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrganizationPublicationChecks(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartOrganizationPublicationCheck operation middleware
+func (siw *ServerInterfaceWrapper) StartOrganizationPublicationCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartOrganizationPublicationCheck(w, r, org)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrganizationPublicationCheck operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganizationPublicationCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetOrganizationPublicationCheckParams
+
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch IfNoneMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganizationPublicationCheck(w, r, org, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideOrganizationPublicationFinding operation middleware
+func (siw *ServerInterfaceWrapper) DecideOrganizationPublicationFinding(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id Id
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "finding" -------------
+	var finding Finding
+
+	err = runtime.BindStyledParameterWithOptions("simple", "finding", r.PathValue("finding"), &finding, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "finding", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DecideOrganizationPublicationFindingParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchFinding
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideOrganizationPublicationFinding(w, r, org, id, finding, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19469,6 +19976,19 @@ func (siw *ServerInterfaceWrapper) ListPublicationChecks(w http.ResponseWriter, 
 		return
 	}
 
+	// ------------- Optional query parameter "waitSeconds" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "waitSeconds", r.URL.Query(), &params.WaitSeconds, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "waitSeconds"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "waitSeconds", Err: err})
+		}
+		return
+	}
+
 	headers := r.Header
 
 	// ------------- Optional header parameter "If-None-Match" -------------
@@ -20796,6 +21316,65 @@ func (siw *ServerInterfaceWrapper) GetTreeCommits(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SetRepositoryVisibility operation middleware
+func (siw *ServerInterfaceWrapper) SetRepositoryVisibility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo Repo
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetRepositoryVisibilityParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchRepository
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetRepositoryVisibility(w, r, org, repo, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRoles operation middleware
 func (siw *ServerInterfaceWrapper) ListRoles(w http.ResponseWriter, r *http.Request) {
 
@@ -21963,6 +22542,56 @@ func (siw *ServerInterfaceWrapper) GetOrganizationUsage(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// SetOrganizationVisibility operation middleware
+func (siw *ServerInterfaceWrapper) SetOrganizationVisibility(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org" -------------
+	var org Org
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org", r.PathValue("org"), &org, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetOrganizationVisibilityParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatchOrganization
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOrganizationVisibility(w, r, org, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ReportPageViews operation middleware
 func (siw *ServerInterfaceWrapper) ReportPageViews(w http.ResponseWriter, r *http.Request) {
 
@@ -22178,6 +22807,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/version", wrapper.GetVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/installation", wrapper.GetInstallation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/page-views", wrapper.ReportPageViews)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/task", wrapper.GetMyTask)
@@ -22207,6 +22837,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/orgs/{org}", wrapper.DeleteOrganization)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}", wrapper.GetOrganization)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}", wrapper.UpdateOrganization)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/visibility", wrapper.SetOrganizationVisibility)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/usage", wrapper.GetOrganizationUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/overview", wrapper.GetOrganizationOverview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/attention", wrapper.ListOrganizationAttention)
@@ -22321,6 +22952,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos", wrapper.CreateRepository)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}", wrapper.GetRepository)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}", wrapper.UpdateRepository)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/visibility", wrapper.SetRepositoryVisibility)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/roles", wrapper.ListRepositoryRoles)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/access", wrapper.ListRepositoryAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/access/{principal}/roles", wrapper.GrantRepositoryRole)
@@ -22340,6 +22972,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks", wrapper.StartPublicationCheck)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks/{id}", wrapper.GetPublicationCheck)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/publication-checks/{id}/findings/{finding}", wrapper.DecidePublicationFinding)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/publication-checks", wrapper.ListOrganizationPublicationChecks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/publication-checks", wrapper.StartOrganizationPublicationCheck)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/publication-checks/{id}", wrapper.GetOrganizationPublicationCheck)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/orgs/{org}/publication-checks/{id}/findings/{finding}", wrapper.DecideOrganizationPublicationFinding)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.ListArtifacts)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/artifacts", wrapper.CreateArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/orgs/{org}/repos/{repo}/jobs", wrapper.ListRepositoryJobs)
@@ -22431,6 +23067,83 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetInstallationRequestObject struct {
+	Params GetInstallationParams
+}
+
+type GetInstallationResponseObject interface {
+	VisitGetInstallationResponse(w http.ResponseWriter) error
+}
+
+type GetInstallation200ResponseHeaders struct {
+	ETag string
+}
+
+type GetInstallation200JSONResponse struct {
+	Body    Installation
+	Headers GetInstallation200ResponseHeaders
+}
+
+func (response GetInstallation200JSONResponse) VisitGetInstallationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstallation304ResponseHeaders struct {
+	ETag string
+}
+
+type GetInstallation304Response struct {
+	Headers GetInstallation304ResponseHeaders
+}
+
+func (response GetInstallation304Response) VisitGetInstallationResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetInstallation401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetInstallation401ApplicationProblemPlusJSONResponse) VisitGetInstallationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInstallationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInstallationdefaultApplicationProblemPlusJSONResponse) VisitGetInstallationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -34534,6 +35247,483 @@ type GetOrganizationOverviewdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetOrganizationOverviewdefaultApplicationProblemPlusJSONResponse) VisitGetOrganizationOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationPublicationChecksRequestObject struct {
+	Org    Org `json:"org"`
+	Params ListOrganizationPublicationChecksParams
+}
+
+type ListOrganizationPublicationChecksResponseObject interface {
+	VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error
+}
+
+type ListOrganizationPublicationChecks200ResponseHeaders struct {
+	ETag string
+	Link *string
+}
+
+type ListOrganizationPublicationChecks200JSONResponse struct {
+	Body struct {
+		Checks []PublicationCheck `json:"checks"`
+	}
+	Headers ListOrganizationPublicationChecks200ResponseHeaders
+}
+
+func (response ListOrganizationPublicationChecks200JSONResponse) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	if response.Headers.Link != nil {
+		w.Header().Set("Link", fmt.Sprint(*response.Headers.Link))
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationPublicationChecks304ResponseHeaders struct {
+	ETag string
+}
+
+type ListOrganizationPublicationChecks304Response struct {
+	Headers ListOrganizationPublicationChecks304ResponseHeaders
+}
+
+func (response ListOrganizationPublicationChecks304Response) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type ListOrganizationPublicationChecks400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListOrganizationPublicationChecks400ApplicationProblemPlusJSONResponse) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationPublicationChecks401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOrganizationPublicationChecks401ApplicationProblemPlusJSONResponse) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationPublicationChecks403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOrganizationPublicationChecks403ApplicationProblemPlusJSONResponse) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationPublicationChecks404ApplicationProblemPlusJSONResponse Problem
+
+func (response ListOrganizationPublicationChecks404ApplicationProblemPlusJSONResponse) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrganizationPublicationChecksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListOrganizationPublicationChecksdefaultApplicationProblemPlusJSONResponse) VisitListOrganizationPublicationChecksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationPublicationCheckRequestObject struct {
+	Org Org `json:"org"`
+}
+
+type StartOrganizationPublicationCheckResponseObject interface {
+	VisitStartOrganizationPublicationCheckResponse(w http.ResponseWriter) error
+}
+
+type StartOrganizationPublicationCheck202ResponseHeaders struct {
+	ETag     string
+	Location string
+}
+
+type StartOrganizationPublicationCheck202JSONResponse struct {
+	Body    PublicationCheck
+	Headers StartOrganizationPublicationCheck202ResponseHeaders
+}
+
+func (response StartOrganizationPublicationCheck202JSONResponse) VisitStartOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationPublicationCheck401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response StartOrganizationPublicationCheck401ApplicationProblemPlusJSONResponse) VisitStartOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationPublicationCheck403ApplicationProblemPlusJSONResponse Problem
+
+func (response StartOrganizationPublicationCheck403ApplicationProblemPlusJSONResponse) VisitStartOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationPublicationCheck404ApplicationProblemPlusJSONResponse Problem
+
+func (response StartOrganizationPublicationCheck404ApplicationProblemPlusJSONResponse) VisitStartOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartOrganizationPublicationCheckdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartOrganizationPublicationCheckdefaultApplicationProblemPlusJSONResponse) VisitStartOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationPublicationCheckRequestObject struct {
+	Org    Org `json:"org"`
+	Id     Id  `json:"id"`
+	Params GetOrganizationPublicationCheckParams
+}
+
+type GetOrganizationPublicationCheckResponseObject interface {
+	VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error
+}
+
+type GetOrganizationPublicationCheck200ResponseHeaders struct {
+	ETag string
+}
+
+type GetOrganizationPublicationCheck200JSONResponse struct {
+	Body    PublicationReport
+	Headers GetOrganizationPublicationCheck200ResponseHeaders
+}
+
+func (response GetOrganizationPublicationCheck200JSONResponse) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationPublicationCheck304ResponseHeaders struct {
+	ETag string
+}
+
+type GetOrganizationPublicationCheck304Response struct {
+	Headers GetOrganizationPublicationCheck304ResponseHeaders
+}
+
+func (response GetOrganizationPublicationCheck304Response) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetOrganizationPublicationCheck400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetOrganizationPublicationCheck400ApplicationProblemPlusJSONResponse) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationPublicationCheck401ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOrganizationPublicationCheck401ApplicationProblemPlusJSONResponse) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationPublicationCheck403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOrganizationPublicationCheck403ApplicationProblemPlusJSONResponse) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationPublicationCheck404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetOrganizationPublicationCheck404ApplicationProblemPlusJSONResponse) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganizationPublicationCheckdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOrganizationPublicationCheckdefaultApplicationProblemPlusJSONResponse) VisitGetOrganizationPublicationCheckResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFindingRequestObject struct {
+	Org     Org     `json:"org"`
+	Id      Id      `json:"id"`
+	Finding Finding `json:"finding"`
+	Params  DecideOrganizationPublicationFindingParams
+	Body    *DecideOrganizationPublicationFindingApplicationMergePatchPlusJSONRequestBody
+}
+
+type DecideOrganizationPublicationFindingResponseObject interface {
+	VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error
+}
+
+type DecideOrganizationPublicationFinding200ResponseHeaders struct {
+	ETag string
+}
+
+type DecideOrganizationPublicationFinding200JSONResponse struct {
+	Body    PublicationFinding
+	Headers DecideOrganizationPublicationFinding200ResponseHeaders
+}
+
+func (response DecideOrganizationPublicationFinding200JSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFinding400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DecideOrganizationPublicationFinding400ApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFinding401ApplicationProblemPlusJSONResponse Problem
+
+func (response DecideOrganizationPublicationFinding401ApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFinding403ApplicationProblemPlusJSONResponse Problem
+
+func (response DecideOrganizationPublicationFinding403ApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFinding404ApplicationProblemPlusJSONResponse Problem
+
+func (response DecideOrganizationPublicationFinding404ApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFinding412ApplicationProblemPlusJSONResponse Problem
+
+func (response DecideOrganizationPublicationFinding412ApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFinding428ApplicationProblemPlusJSONResponse Problem
+
+func (response DecideOrganizationPublicationFinding428ApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideOrganizationPublicationFindingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DecideOrganizationPublicationFindingdefaultApplicationProblemPlusJSONResponse) VisitDecideOrganizationPublicationFindingResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -46916,6 +48106,156 @@ func (response GetTreeCommitsdefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type SetRepositoryVisibilityRequestObject struct {
+	Org    Org  `json:"org"`
+	Repo   Repo `json:"repo"`
+	Params SetRepositoryVisibilityParams
+	Body   *SetRepositoryVisibilityJSONRequestBody
+}
+
+type SetRepositoryVisibilityResponseObject interface {
+	VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error
+}
+
+type SetRepositoryVisibility200ResponseHeaders struct {
+	ETag string
+}
+
+type SetRepositoryVisibility200JSONResponse struct {
+	Body    Repository
+	Headers SetRepositoryVisibility200ResponseHeaders
+}
+
+func (response SetRepositoryVisibility200JSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetRepositoryVisibility400ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility401ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility403ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility404ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility409ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility412ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility412ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibility428ApplicationProblemPlusJSONResponse Problem
+
+func (response SetRepositoryVisibility428ApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetRepositoryVisibilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetRepositoryVisibilitydefaultApplicationProblemPlusJSONResponse) VisitSetRepositoryVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRolesRequestObject struct {
 	Org    Org `json:"org"`
 	Params ListRolesParams
@@ -49266,6 +50606,155 @@ func (response GetOrganizationUsagedefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type SetOrganizationVisibilityRequestObject struct {
+	Org    Org `json:"org"`
+	Params SetOrganizationVisibilityParams
+	Body   *SetOrganizationVisibilityJSONRequestBody
+}
+
+type SetOrganizationVisibilityResponseObject interface {
+	VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error
+}
+
+type SetOrganizationVisibility200ResponseHeaders struct {
+	ETag string
+}
+
+type SetOrganizationVisibility200JSONResponse struct {
+	Body    Organization
+	Headers SetOrganizationVisibility200ResponseHeaders
+}
+
+func (response SetOrganizationVisibility200JSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response SetOrganizationVisibility400ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility401ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility401ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility403ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility403ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility404ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility404ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility409ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility409ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility412ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility412ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(412)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibility428ApplicationProblemPlusJSONResponse Problem
+
+func (response SetOrganizationVisibility428ApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(428)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrganizationVisibilitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetOrganizationVisibilitydefaultApplicationProblemPlusJSONResponse) VisitSetOrganizationVisibilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReportPageViewsRequestObject struct {
 	Body *ReportPageViewsJSONRequestBody
 }
@@ -49485,6 +50974,9 @@ func (response GetVersiondefaultApplicationProblemPlusJSONResponse) VisitGetVers
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetInstallation What the installation allows of public organizations and repositories, which its administrator sets in the Back-office; takes a signed-in caller.
+	// (GET /installation)
+	GetInstallation(ctx context.Context, request GetInstallationRequestObject) (GetInstallationResponseObject, error)
 	// GetMe Who the request's credential signs in.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -49650,10 +51142,10 @@ type StrictServerInterface interface {
 	// GetArtifact One of the organization's artifacts, with what the caller holds on it, without its versions' bodies; takes artifacts.read on it, which a grant on the artifact gives without its repository's repo.read.
 	// (GET /orgs/{org}/artifacts/{id})
 	GetArtifact(ctx context.Context, request GetArtifactRequestObject) (GetArtifactResponseObject, error)
-	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+	// UpdateArtifact Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/artifacts/{id})
 	UpdateArtifact(ctx context.Context, request UpdateArtifactRequestObject) (UpdateArtifactResponseObject, error)
-	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it.
+	// GetArtifactAccess Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
 	// (GET /orgs/{org}/artifacts/{id}/access)
 	GetArtifactAccess(ctx context.Context, request GetArtifactAccessRequestObject) (GetArtifactAccessResponseObject, error)
 	// ShareArtifact Gives one of the organization's members, API keys or agents a role on the artifact, in place of any role it held on it; takes artifacts.manage on it and every permission the role gives.
@@ -49713,7 +51205,7 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
@@ -49722,16 +51214,16 @@ type StrictServerInterface interface {
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
-	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(ctx context.Context, request GetIssueRequestObject) (GetIssueResponseObject, error)
 	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(ctx context.Context, request UpdateIssueRequestObject) (UpdateIssueResponseObject, error)
-	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(ctx context.Context, request ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error)
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(ctx context.Context, request ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error)
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
@@ -49830,6 +51322,18 @@ type StrictServerInterface interface {
 	// GetOrganizationOverview How the organization's work stands, and what it did over a period of days in a time zone: its members, repositories and agents, its open issues and those opened in the period, its Ready and Blocked branches, its agents at work and tasks queued, the period's totals and each of its days, and each repository's share. Takes org.read. Branches and repositories are those the viewer reads, and issues show only to a viewer holding issues.read; the days count every task and job run of the organization, as its usage counts every repository. With If-None-Match and wait, it waits up to wait seconds for the figures to change before it answers 304, so a client follows the figures by asking again with the answer's ETag.
 	// (GET /orgs/{org}/overview)
 	GetOrganizationOverview(ctx context.Context, request GetOrganizationOverviewRequestObject) (GetOrganizationOverviewResponseObject, error)
+	// ListOrganizationPublicationChecks A page of the organization's publication checks of its own content, newest first, without their findings; takes org.manage. A check of an organization's own content scans what it says of itself, its slug and name, all a public organization shows a visitor beside its public repositories, whose own checks read theirs.
+	// (GET /orgs/{org}/publication-checks)
+	ListOrganizationPublicationChecks(ctx context.Context, request ListOrganizationPublicationChecksRequestObject) (ListOrganizationPublicationChecksResponseObject, error)
+	// StartOrganizationPublicationCheck Starts a publication check of what publishing the organization would make public of its own content, its slug and name (its sources), for credential patterns and the values of its stored secrets; takes org.manage. An organization with a check of its own pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+	// (POST /orgs/{org}/publication-checks)
+	StartOrganizationPublicationCheck(ctx context.Context, request StartOrganizationPublicationCheckRequestObject) (StartOrganizationPublicationCheckResponseObject, error)
+	// GetOrganizationPublicationCheck One of the organization's publication checks of its own content with its findings, in the order it found them; takes org.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
+	// (GET /orgs/{org}/publication-checks/{id})
+	GetOrganizationPublicationCheck(ctx context.Context, request GetOrganizationPublicationCheckRequestObject) (GetOrganizationPublicationCheckResponseObject, error)
+	// DecideOrganizationPublicationFinding Records what a person decided of one of the check's findings, fixed (the secret is gone, or rotated, so publishing it harms nobody) or dismissed (it is no secret), or takes the decision back with null; takes org.manage. The decision names the finding's ETag in If-Match; without it, the answer is 428.
+	// (PATCH /orgs/{org}/publication-checks/{id}/findings/{finding})
+	DecideOrganizationPublicationFinding(ctx context.Context, request DecideOrganizationPublicationFindingRequestObject) (DecideOrganizationPublicationFindingResponseObject, error)
 	// ListRepositories The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/repos)
 	ListRepositories(ctx context.Context, request ListRepositoriesRequestObject) (ListRepositoriesResponseObject, error)
@@ -50159,6 +51663,9 @@ type StrictServerInterface interface {
 	// GetTreeCommits What last changed the directory at a path of the commit a ref names, for a listing of its entries to show beside each: how many commits changed it, the latest of them, and the latest that changed each of its entries, as git log -- path lists them; takes repo.read. It reads the Git server: an installation without one answers 503.
 	// (GET /orgs/{org}/repos/{repo}/tree/commits)
 	GetTreeCommits(ctx context.Context, request GetTreeCommitsRequestObject) (GetTreeCommitsResponseObject, error)
+	// SetRepositoryVisibility Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation that allows public access (403 public_access.forbidden), a newest publication check of the repository that is clean and current (409 visibility.check_required) and a public organization (409 visibility.organization_private). Private is always allowed, and leaves it internal while others than its creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the repository changed.
+	// (PUT /orgs/{org}/repos/{repo}/visibility)
+	SetRepositoryVisibility(ctx context.Context, request SetRepositoryVisibilityRequestObject) (SetRepositoryVisibilityResponseObject, error)
 	// ListRoles The roles the organization grants, the built-in ones first, then its own; takes org.read. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
 	// (GET /orgs/{org}/roles)
 	ListRoles(ctx context.Context, request ListRolesRequestObject) (ListRolesResponseObject, error)
@@ -50222,6 +51729,9 @@ type StrictServerInterface interface {
 	// GetOrganizationUsage What the organization takes of what its limits cap, each against the limit that applies, with the Git data of each of its repositories the viewer reads; takes org.read. The totals count every repository, those the viewer doesn't read too. With If-None-Match and wait, it waits up to wait seconds for the usage to change before it answers 304, so a client follows the usage by asking again with the answer's ETag.
 	// (GET /orgs/{org}/usage)
 	GetOrganizationUsage(ctx context.Context, request GetOrganizationUsageRequestObject) (GetOrganizationUsageResponseObject, error)
+	// SetOrganizationVisibility Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (403 public_access.forbidden) and a newest publication check of the organization's own content that is clean and current (409 visibility.check_required). Private takes every one of its repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+	// (PUT /orgs/{org}/visibility)
+	SetOrganizationVisibility(ctx context.Context, request SetOrganizationVisibilityRequestObject) (SetOrganizationVisibilityResponseObject, error)
 	// ReportPageViews Reports how long Console pages took to show and how many Git reads each took, for the installation's metrics (cobranch.console.page.duration and cobranch.console.page.git.reads). Takes no credential: the sign-in page reports too. Records nothing about who viewed what.
 	// (POST /page-views)
 	ReportPageViews(ctx context.Context, request ReportPageViewsRequestObject) (ReportPageViewsResponseObject, error)
@@ -50275,6 +51785,32 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetInstallation operation middleware
+func (sh *strictHandler) GetInstallation(w http.ResponseWriter, r *http.Request, params GetInstallationParams) {
+	var request GetInstallationRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetInstallation(ctx, request.(GetInstallationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInstallation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInstallationResponseObject); ok {
+		if err := validResponse.VisitGetInstallationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetMe operation middleware
@@ -53691,6 +55227,123 @@ func (sh *strictHandler) GetOrganizationOverview(w http.ResponseWriter, r *http.
 	}
 }
 
+// ListOrganizationPublicationChecks operation middleware
+func (sh *strictHandler) ListOrganizationPublicationChecks(w http.ResponseWriter, r *http.Request, org Org, params ListOrganizationPublicationChecksParams) {
+	var request ListOrganizationPublicationChecksRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOrganizationPublicationChecks(ctx, request.(ListOrganizationPublicationChecksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrganizationPublicationChecks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrganizationPublicationChecksResponseObject); ok {
+		if err := validResponse.VisitListOrganizationPublicationChecksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartOrganizationPublicationCheck operation middleware
+func (sh *strictHandler) StartOrganizationPublicationCheck(w http.ResponseWriter, r *http.Request, org Org) {
+	var request StartOrganizationPublicationCheckRequestObject
+
+	request.Org = org
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartOrganizationPublicationCheck(ctx, request.(StartOrganizationPublicationCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartOrganizationPublicationCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartOrganizationPublicationCheckResponseObject); ok {
+		if err := validResponse.VisitStartOrganizationPublicationCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrganizationPublicationCheck operation middleware
+func (sh *strictHandler) GetOrganizationPublicationCheck(w http.ResponseWriter, r *http.Request, org Org, id Id, params GetOrganizationPublicationCheckParams) {
+	var request GetOrganizationPublicationCheckRequestObject
+
+	request.Org = org
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOrganizationPublicationCheck(ctx, request.(GetOrganizationPublicationCheckRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganizationPublicationCheck")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationPublicationCheckResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationPublicationCheckResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideOrganizationPublicationFinding operation middleware
+func (sh *strictHandler) DecideOrganizationPublicationFinding(w http.ResponseWriter, r *http.Request, org Org, id Id, finding Finding, params DecideOrganizationPublicationFindingParams) {
+	var request DecideOrganizationPublicationFindingRequestObject
+
+	request.Org = org
+	request.Id = id
+	request.Finding = finding
+	request.Params = params
+
+	var body DecideOrganizationPublicationFindingApplicationMergePatchPlusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DecideOrganizationPublicationFinding(ctx, request.(DecideOrganizationPublicationFindingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideOrganizationPublicationFinding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideOrganizationPublicationFindingResponseObject); ok {
+		if err := validResponse.VisitDecideOrganizationPublicationFindingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRepositories operation middleware
 func (sh *strictHandler) ListRepositories(w http.ResponseWriter, r *http.Request, org Org, params ListRepositoriesParams) {
 	var request ListRepositoriesRequestObject
@@ -57012,6 +58665,41 @@ func (sh *strictHandler) GetTreeCommits(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// SetRepositoryVisibility operation middleware
+func (sh *strictHandler) SetRepositoryVisibility(w http.ResponseWriter, r *http.Request, org Org, repo Repo, params SetRepositoryVisibilityParams) {
+	var request SetRepositoryVisibilityRequestObject
+
+	request.Org = org
+	request.Repo = repo
+	request.Params = params
+
+	var body SetRepositoryVisibilityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetRepositoryVisibility(ctx, request.(SetRepositoryVisibilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetRepositoryVisibility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetRepositoryVisibilityResponseObject); ok {
+		if err := validResponse.VisitSetRepositoryVisibilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListRoles operation middleware
 func (sh *strictHandler) ListRoles(w http.ResponseWriter, r *http.Request, org Org, params ListRolesParams) {
 	var request ListRolesRequestObject
@@ -57628,6 +59316,40 @@ func (sh *strictHandler) GetOrganizationUsage(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOrganizationUsageResponseObject); ok {
 		if err := validResponse.VisitGetOrganizationUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetOrganizationVisibility operation middleware
+func (sh *strictHandler) SetOrganizationVisibility(w http.ResponseWriter, r *http.Request, org Org, params SetOrganizationVisibilityParams) {
+	var request SetOrganizationVisibilityRequestObject
+
+	request.Org = org
+	request.Params = params
+
+	var body SetOrganizationVisibilityJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetOrganizationVisibility(ctx, request.(SetOrganizationVisibilityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetOrganizationVisibility")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetOrganizationVisibilityResponseObject); ok {
+		if err := validResponse.VisitSetOrganizationVisibilityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -10,7 +10,7 @@ SELECT * FROM installation_settings;
 UPDATE installation_settings
 SET sign_up = sqlc.narg(sign_up), sign_up_domains = @sign_up_domains, self_serve = sqlc.narg(self_serve),
     organizations_per_user = sqlc.narg(organizations_per_user), repositories_per_organization = sqlc.narg(repositories_per_organization),
-    git_data_per_organization = sqlc.narg(git_data_per_organization), mirrors = @mirrors, mirror_hosts = @mirror_hosts,
+    git_data_per_organization = sqlc.narg(git_data_per_organization), mirrors = @mirrors, mirror_hosts = @mirror_hosts, public_access = @public_access,
     mirrors_per_repository = sqlc.narg(mirrors_per_repository), github_app_id = sqlc.narg(github_app_id),
     github_app_slug = sqlc.narg(github_app_slug), github_app_private_key = sqlc.narg(github_app_private_key),
     github_app_client_id = sqlc.narg(github_app_client_id), github_app_client_secret = sqlc.narg(github_app_client_secret),

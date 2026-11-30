@@ -312,7 +312,25 @@ func TestCommitAPI(t *testing.T) {
 			wantStatus: 404, wantCode: "repository.not_found"},
 		{name: "a token with repo.read alone reads it", viewer: oliviaToken("repo.read"), method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
 			wantStatus: 200},
+		{name: "a visitor reads a commit a live ref reaches", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("c")),
+			before: publicWebsite, wantStatus: 200},
+		{name: "a visitor finds none that no live ref reaches", viewer: nia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("f")),
+			before: publicWebsite, wantStatus: 404, wantCode: "commit.not_found"},
+		{name: "a visitor walks no history from a commit no live ref reaches", viewer: nia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/commits?ref=" + shaOf("f")), before: publicWebsite, wantStatus: 404, wantCode: "ref.not_found"},
+		{name: "a visitor finds no annotations on a commit no live ref reaches", viewer: nia, method: "GET",
+			path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("f") + "/annotations"), before: publicWebsite, wantStatus: 404, wantCode: "commit.not_found"},
+		{name: "a reader reads a commit no live ref reaches", viewer: olivia, method: "GET", path: fixed("/v1/orgs/acme/repos/website/commits/" + shaOf("f")),
+			before: publicWebsite, wantStatus: 200},
 	})
+}
+
+// publicWebsite turns Acme and its website public, and gives the website commit f on c, which a push recorded and only
+// a branch since deleted held: no live ref reaches it.
+func publicWebsite(f *orgFixture) {
+	publicAcme(f)
+	f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+	f.codeStore.Add(f.website.ID, f.push, code.Commit{SHA: shaOf("f"), Parents: []string{shaOf("c")}, Message: "Gone\n"})
 }
 
 // liveSSO and archivedSSO are the IDs of branches add-sso, the live one and the one archived before it.

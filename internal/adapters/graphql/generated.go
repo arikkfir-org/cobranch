@@ -227,6 +227,7 @@ type ComplexityRoot struct {
 		OrganizationID     func(childComplexity int) int
 		Owner              func(childComplexity int) int
 		Permissions        func(childComplexity int) int
+		PublicAccess       func(childComplexity int) int
 		Repository         func(childComplexity int) int
 		RepositoryAccess   func(childComplexity int) int
 		Summary            func(childComplexity int) int
@@ -242,6 +243,7 @@ type ComplexityRoot struct {
 	ArtifactAccess struct {
 		Grants             func(childComplexity int) int
 		OrganizationAccess func(childComplexity int) int
+		PublicAccess       func(childComplexity int) int
 		RepositoryAccess   func(childComplexity int) int
 	}
 
@@ -582,6 +584,10 @@ type ComplexityRoot struct {
 		Section  func(childComplexity int) int
 	}
 
+	Installation struct {
+		PublicAccess func(childComplexity int) int
+	}
+
 	Invitation struct {
 		CreatedAt        func(childComplexity int) int
 		Email            func(childComplexity int) int
@@ -888,7 +894,7 @@ type ComplexityRoot struct {
 		CreateRepository          func(childComplexity int, organizationID string, input RepositoryInput) int
 		CreateRole                func(childComplexity int, organizationID string, input RoleInput) int
 		CreateSecret              func(childComplexity int, organizationID string, repositoryID *string, input NewSecret) int
-		DecidePublicationFinding  func(childComplexity int, organizationID string, repositoryID string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) int
+		DecidePublicationFinding  func(childComplexity int, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) int
 		DeclineInvitation         func(childComplexity int, id string) int
 		DeclineJoinRequest        func(childComplexity int, organizationID string, id string) int
 		DeleteAPIKey              func(childComplexity int, organizationID string, id string) int
@@ -951,13 +957,15 @@ type ComplexityRoot struct {
 		SetAnnotation             func(childComplexity int, repositoryID string, sha string, name string, input AnnotationInput, expectedVersion *int) int
 		SetModel                  func(childComplexity int, organizationID string, provider string, model string, input ModelInput, expectedVersion *int) int
 		SetModelProvider          func(childComplexity int, organizationID string, provider string, secretID string, expectedVersion *int) int
+		SetOrganizationVisibility func(childComplexity int, id string, visibility OrganizationVisibility, expectedVersion *int) int
+		SetRepositoryVisibility   func(childComplexity int, id string, visibility RepositoryVisibility) int
 		ShareArtifact             func(childComplexity int, organizationID string, id string, principalID string, role ArtifactRole) int
 		ShareMyArtifacts          func(childComplexity int, principalID string, role ArtifactRole) int
 		StartChatThread           func(childComplexity int, repositoryID string, branch *string, archivedBranchID *string, input ChatThreadInput) int
 		StartConversationThread   func(childComplexity int, scope ConversationScope, input ChatThreadInput) int
 		StartDelivery             func(childComplexity int, repositoryID string, number int) int
 		StartIssueChatThread      func(childComplexity int, organizationID string, number int, input ChatThreadInput) int
-		StartPublicationCheck     func(childComplexity int, organizationID string, repositoryID string) int
+		StartPublicationCheck     func(childComplexity int, organizationID string, repositoryID *string) int
 		StartRun                  func(childComplexity int, repositoryID string, number int) int
 		SubmitReview              func(childComplexity int, repositoryID string, sha string, input ReviewInput) int
 		SyncMirror                func(childComplexity int, organizationID string, repositoryID string, id string, planID *string) int
@@ -1018,6 +1026,8 @@ type ComplexityRoot struct {
 		Name                    func(childComplexity int) int
 		Overview                func(childComplexity int, from *string, to *string, zone *string) int
 		Providers               func(childComplexity int) int
+		PublicationCheck        func(childComplexity int, id string) int
+		PublicationChecks       func(childComplexity int, first int, after *string) int
 		Repositories            func(childComplexity int) int
 		Repository              func(childComplexity int, slug string) int
 		Roles                   func(childComplexity int) int
@@ -1029,6 +1039,7 @@ type ComplexityRoot struct {
 		Usage                   func(childComplexity int) int
 		Version                 func(childComplexity int) int
 		ViewerPermissions       func(childComplexity int) int
+		Visibility              func(childComplexity int) int
 	}
 
 	OrganizationOverview struct {
@@ -1135,6 +1146,7 @@ type ComplexityRoot struct {
 	PublicationCheck struct {
 		AnnotationCount       func(childComplexity int) int
 		Clean                 func(childComplexity int) int
+		Cleared               func(childComplexity int) int
 		CommentCount          func(childComplexity int) int
 		CommitCount           func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
@@ -1161,6 +1173,7 @@ type ComplexityRoot struct {
 		SkippedFileCount      func(childComplexity int) int
 		SkippedLogCount       func(childComplexity int) int
 		Sources               func(childComplexity int) int
+		Stale                 func(childComplexity int) int
 		StartedAt             func(childComplexity int) int
 		State                 func(childComplexity int) int
 		TagCount              func(childComplexity int) int
@@ -1210,6 +1223,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
+		Installation func(childComplexity int) int
 		MyTask       func(childComplexity int) int
 		Organization func(childComplexity int, slug string) int
 		Permissions  func(childComplexity int, scope RoleScope) int
@@ -1663,14 +1677,16 @@ type MutationResolver interface {
 	UpdateMirror(ctx context.Context, organizationID string, repositoryID string, id string, input MirrorChange, expectedVersion *int) (*Mirror, error)
 	DeleteMirror(ctx context.Context, organizationID string, repositoryID string, id string, expectedVersion *int) (bool, error)
 	SyncMirror(ctx context.Context, organizationID string, repositoryID string, id string, planID *string) (*Mirror, error)
-	StartPublicationCheck(ctx context.Context, organizationID string, repositoryID string) (*PublicationCheck, error)
-	DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error)
+	StartPublicationCheck(ctx context.Context, organizationID string, repositoryID *string) (*PublicationCheck, error)
+	DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error)
 	CreateRepository(ctx context.Context, organizationID string, input RepositoryInput) (*Repository, error)
 	UpdateRepository(ctx context.Context, id string, input RepositoryInput) (*Repository, error)
+	SetRepositoryVisibility(ctx context.Context, id string, visibility RepositoryVisibility) (*Repository, error)
 	GrantRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error)
 	RevokeRepositoryRole(ctx context.Context, repositoryID string, principalID string, roleID string) (bool, error)
 	CreateOrganization(ctx context.Context, slug string, name string) (*Organization, error)
 	UpdateOrganization(ctx context.Context, id string, input OrganizationSettings, expectedVersion *int) (*Organization, error)
+	SetOrganizationVisibility(ctx context.Context, id string, visibility OrganizationVisibility, expectedVersion *int) (*Organization, error)
 	DeleteOrganization(ctx context.Context, id string, expectedVersion *int) (bool, error)
 	InviteMember(ctx context.Context, organizationID string, email string, roleID string) (*Invitation, error)
 	CancelInvitation(ctx context.Context, organizationID string, id string) (bool, error)
@@ -1722,6 +1738,8 @@ type OrganizationResolver interface {
 	Issues(ctx context.Context, obj *Organization, filter *IssueFilter, first int, after *string) (*IssuePage, error)
 	Issue(ctx context.Context, obj *Organization, number int) (*Issue, error)
 	Labels(ctx context.Context, obj *Organization) ([]*Label, error)
+	PublicationChecks(ctx context.Context, obj *Organization, first int, after *string) (*PublicationCheckPage, error)
+	PublicationCheck(ctx context.Context, obj *Organization, id string) (*PublicationCheck, error)
 	Repositories(ctx context.Context, obj *Organization) ([]*Repository, error)
 	Repository(ctx context.Context, obj *Organization, slug string) (*Repository, error)
 	Secrets(ctx context.Context, obj *Organization) ([]*Secret, error)
@@ -1735,6 +1753,7 @@ type QueryResolver interface {
 	Version(ctx context.Context) (string, error)
 	Viewer(ctx context.Context) (*User, error)
 	MyTask(ctx context.Context) (*MyTask, error)
+	Installation(ctx context.Context) (*Installation, error)
 	Organization(ctx context.Context, slug string) (*Organization, error)
 	Permissions(ctx context.Context, scope RoleScope) ([]string, error)
 	Roles(ctx context.Context, scope RoleScope) ([]*Role, error)
@@ -2595,6 +2614,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Artifact.Permissions(childComplexity), true
+	case "Artifact.publicAccess":
+		if e.ComplexityRoot.Artifact.PublicAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Artifact.PublicAccess(childComplexity), true
 	case "Artifact.repository":
 		if e.ComplexityRoot.Artifact.Repository == nil {
 			break
@@ -2673,6 +2698,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ArtifactAccess.OrganizationAccess(childComplexity), true
+	case "ArtifactAccess.publicAccess":
+		if e.ComplexityRoot.ArtifactAccess.PublicAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ArtifactAccess.PublicAccess(childComplexity), true
 	case "ArtifactAccess.repositoryAccess":
 		if e.ComplexityRoot.ArtifactAccess.RepositoryAccess == nil {
 			break
@@ -4112,6 +4143,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Hunk.Section(childComplexity), true
 
+	case "Installation.publicAccess":
+		if e.ComplexityRoot.Installation.PublicAccess == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Installation.PublicAccess(childComplexity), true
+
 	case "Invitation.createdAt":
 		if e.ComplexityRoot.Invitation.CreatedAt == nil {
 			break
@@ -5540,7 +5578,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.DecidePublicationFinding(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["checkID"].(string), args["id"].(string), args["input"].(PublicationFindingPatch), args["expectedVersion"].(*int)), true
+		return e.ComplexityRoot.Mutation.DecidePublicationFinding(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["checkID"].(string), args["id"].(string), args["input"].(PublicationFindingPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.declineInvitation":
 		if e.ComplexityRoot.Mutation.DeclineInvitation == nil {
 			break
@@ -6223,6 +6261,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetModelProvider(childComplexity, args["organizationID"].(string), args["provider"].(string), args["secretID"].(string), args["expectedVersion"].(*int)), true
+	case "Mutation.setOrganizationVisibility":
+		if e.ComplexityRoot.Mutation.SetOrganizationVisibility == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setOrganizationVisibility_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetOrganizationVisibility(childComplexity, args["id"].(string), args["visibility"].(OrganizationVisibility), args["expectedVersion"].(*int)), true
+	case "Mutation.setRepositoryVisibility":
+		if e.ComplexityRoot.Mutation.SetRepositoryVisibility == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setRepositoryVisibility_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetRepositoryVisibility(childComplexity, args["id"].(string), args["visibility"].(RepositoryVisibility)), true
 	case "Mutation.shareArtifact":
 		if e.ComplexityRoot.Mutation.ShareArtifact == nil {
 			break
@@ -6299,7 +6359,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.StartPublicationCheck(childComplexity, args["organizationID"].(string), args["repositoryID"].(string)), true
+		return e.ComplexityRoot.Mutation.StartPublicationCheck(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string)), true
 	case "Mutation.startRun":
 		if e.ComplexityRoot.Mutation.StartRun == nil {
 			break
@@ -6734,6 +6794,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.Providers(childComplexity), true
+	case "Organization.publicationCheck":
+		if e.ComplexityRoot.Organization.PublicationCheck == nil {
+			break
+		}
+
+		args, err := ec.field_Organization_publicationCheck_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Organization.PublicationCheck(childComplexity, args["id"].(string)), true
+	case "Organization.publicationChecks":
+		if e.ComplexityRoot.Organization.PublicationChecks == nil {
+			break
+		}
+
+		args, err := ec.field_Organization_publicationChecks_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Organization.PublicationChecks(childComplexity, args["first"].(int), args["after"].(*string)), true
 	case "Organization.repositories":
 		if e.ComplexityRoot.Organization.Repositories == nil {
 			break
@@ -6820,6 +6902,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Organization.ViewerPermissions(childComplexity), true
+	case "Organization.visibility":
+		if e.ComplexityRoot.Organization.Visibility == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Organization.Visibility(childComplexity), true
 
 	case "OrganizationOverview.agents":
 		if e.ComplexityRoot.OrganizationOverview.Agents == nil {
@@ -7218,6 +7306,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.Clean(childComplexity), true
+	case "PublicationCheck.cleared":
+		if e.ComplexityRoot.PublicationCheck.Cleared == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Cleared(childComplexity), true
 	case "PublicationCheck.commentCount":
 		if e.ComplexityRoot.PublicationCheck.CommentCount == nil {
 			break
@@ -7374,6 +7468,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PublicationCheck.Sources(childComplexity), true
+	case "PublicationCheck.stale":
+		if e.ComplexityRoot.PublicationCheck.Stale == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PublicationCheck.Stale(childComplexity), true
 	case "PublicationCheck.startedAt":
 		if e.ComplexityRoot.PublicationCheck.StartedAt == nil {
 			break
@@ -7582,6 +7682,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Push.Transport(childComplexity), true
+
+	case "Query.installation":
+		if e.ComplexityRoot.Query.Installation == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Installation(childComplexity), true
 
 	case "Query.myTask":
 		if e.ComplexityRoot.Query.MyTask == nil {
@@ -9828,7 +9935,7 @@ extend type User {
 extend type Mutation {
   "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryID; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
   createArtifact(organizationID: ID!, repositoryID: ID, input: NewArtifact!): Artifact!
-  "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   updateArtifact(organizationID: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
   "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   addArtifactVersion(organizationID: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
@@ -9852,7 +9959,7 @@ enum ArtifactKind {
   PAGE
 }
 
-"An artifact's widest audience: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization."
+"An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess."
 enum ArtifactAudience {
   ORGANIZATION
   REPOSITORY
@@ -9864,6 +9971,12 @@ enum ArtifactReach {
   NONE
   VIEW
   EDIT
+}
+
+"How far an artifact's public audience reaches it: everyone, signed in or not, while its repository is public."
+enum ArtifactPublicAccess {
+  NONE
+  VIEW
 }
 
 "A role an artifact grants: viewer reads it, editor adds its versions and changes its title and summary, owner also changes its audiences, shares it and deletes it. A person grants lister or viewer on themselves, which lists or reads every artifact they own."
@@ -9891,7 +10004,9 @@ type Artifact {
   repositoryAccess: ArtifactReach
   "How far the principals reading its organization reach it."
   organizationAccess: ArtifactReach
-  "Its widest audience, as the list's badge names it."
+  "How far everyone reaches it, signed in or not, while its repository is public."
+  publicAccess: ArtifactPublicAccess
+  "Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in publicAccess."
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
   agent: ArtifactPrincipal
@@ -9917,7 +10032,7 @@ type Artifact {
   versions: [ArtifactVersion!]
   "One of its versions with its body, 0 for its newest; null unless it is there."
   versionByNumber(number: Int!): ArtifactVersion
-  "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it."
+  "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization."
   access: ArtifactAccess
 }
 
@@ -9960,6 +10075,7 @@ type ArtifactVersion {
 type ArtifactAccess {
   repositoryAccess: ArtifactReach!
   organizationAccess: ArtifactReach!
+  publicAccess: ArtifactPublicAccess!
   grants: [ArtifactGrant!]!
 }
 
@@ -10001,6 +10117,8 @@ input ArtifactPatch {
   summary: String
   repositoryAccess: ArtifactReach
   organizationAccess: ArtifactReach
+  "Takes an artifact attached to a repository."
+  publicAccess: ArtifactPublicAccess
 }
 
 "What adds a version."
@@ -11343,9 +11461,9 @@ enum DeliveryState {
 extend type Organization {
   "The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read."
   issueKey: String
-  "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
+  "A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100."
   issues(filter: IssueFilter, first: Int! = 50, after: String): IssuePage!
-  "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read."
+  "One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository."
   issue(number: Int!): Issue
   "The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read."
   labels: [Label!]!
@@ -11475,12 +11593,12 @@ enum LinkedBy {
 }
 
 extend type Branch {
-  "The issue it works on, and how it was linked; null for none, and for a viewer who holds no issues.read. main works on none."
+  "The issue it works on, and how it was linked; null for none, and for a viewer who doesn't read that issue. main works on none."
   issue: BranchIssue
 }
 
 extend type ArchivedBranch {
-  "The issue it worked on, and how it was linked; null for none, and for a viewer who holds no issues.read."
+  "The issue it worked on, and how it was linked; null for none, and for a viewer who doesn't read that issue."
   issue: BranchIssue
 }
 
@@ -12100,9 +12218,16 @@ input MirrorChange {
   state: MirrorState
 }
 `, BuiltIn: false},
-	{Name: "../../../api/graphql/publication.graphqls", Input: `# A repository's publication checks: what Cobranch found that looks like a secret in what the repository would publish,
-# and what people decided of each finding
+	{Name: "../../../api/graphql/publication.graphqls", Input: `# A repository's publication checks, and an organization's of its own content: what Cobranch found that looks like a
+# secret in what the repository or the organization would publish, and what people decided of each finding
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+
+extend type Organization {
+  "A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100."
+  publicationChecks(first: Int! = 30, after: String): PublicationCheckPage!
+  "One of the organization's checks of its own content, or null when it has none by this ID; takes org.manage."
+  publicationCheck(id: ID!): PublicationCheck
+}
 
 extend type Repository {
   "A page of the repository's publication checks, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100."
@@ -12112,10 +12237,10 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Starts a check of everything a repository would publish, or answers its unfinished one; takes repo.manage."
-  startPublicationCheck(organizationID: ID!, repositoryID: ID!): PublicationCheck!
-  "Records what the viewer decided of one of a check's findings; takes repo.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
-  decidePublicationFinding(organizationID: ID!, repositoryID: ID!, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
+  "Starts a check of everything a repository would publish, or without repositoryID of what the organization would of its own content, or answers its unfinished one; takes repo.manage, or org.manage."
+  startPublicationCheck(organizationID: ID!, repositoryID: ID): PublicationCheck!
+  "Records what the viewer decided of one of a check's findings, a repository's, or without repositoryID the organization's own; takes repo.manage, or org.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
+  decidePublicationFinding(organizationID: ID!, repositoryID: ID, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
 }
 
 "Where a publication check stands."
@@ -12128,7 +12253,7 @@ enum PublicationCheckState {
   FAILED
 }
 
-"What of a repository's content a check reads."
+"What of a repository's content, or an organization's own, a check reads."
 enum PublicationCheckSource {
   "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
   GIT
@@ -12144,6 +12269,8 @@ enum PublicationCheckSource {
   REVIEWS
   "Its deliveries and environments."
   DELIVERIES
+  "What the organization says of itself: its slug and name."
+  ORGANIZATION
 }
 
 "What made a finding."
@@ -12154,7 +12281,7 @@ enum PublicationFindingKind {
   SECRET
 }
 
-"What of a repository holds a finding: an object of its history, or a row."
+"What of a repository, or of an organization's own content, holds a finding: an object of a repository's history, or a row."
 enum PublicationFindingObject {
   "A file's content, at the commit that brought it in."
   FILE
@@ -12182,6 +12309,8 @@ enum PublicationFindingObject {
   DELIVERY
   "An environment."
   ENVIRONMENT
+  "What the organization says of itself."
+  ORGANIZATION
 }
 
 "What a person decided of a finding."
@@ -12192,7 +12321,7 @@ enum PublicationFindingDecision {
   DISMISSED
 }
 
-"A page of a repository's publication checks."
+"A page of a repository's publication checks, or of an organization's of its own content."
 type PublicationCheckPage {
   checks: [PublicationCheck!]!
   "Where the next page starts, as publicationChecks' after; null after the last page."
@@ -12206,13 +12335,14 @@ type PublicationCheckRef {
   sha: String!
 }
 
-"A check of what a repository would publish: its whole history and every row a visitor would read, scanned for what looks like a secret."
+"A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret."
 type PublicationCheck {
   "What it found, in the order it found them; takes repo.manage."
   findings: [PublicationFinding!]!
   id: ID!
   organizationID: ID!
-  repositoryID: ID!
+  "The repository it checks; null for a check of the organization's own content."
+  repositoryID: ID
   state: PublicationCheckState!
   "Why it failed, or why its last attempt did; null otherwise."
   reason: String
@@ -12252,6 +12382,10 @@ type PublicationCheck {
   truncated: Boolean!
   "Whether it lets the publication go ahead: done, not truncated, and every finding decided."
   clean: Boolean!
+  "Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now."
+  stale: Boolean!
+  "Whether it lets the repository or the organization be made public: clean, and current, having read everything a visitor would read with nothing of it changed since."
+  cleared: Boolean!
   "Counts its changes from 1."
   version: Int!
   "Who started it; null once they are gone, or for one a service started."
@@ -12259,7 +12393,7 @@ type PublicationCheck {
   createdAt: Time!
   "When its last attempt began; null before the first."
   startedAt: Time
-  "When the scan it is done with began to read: what changed in the repository after isn't in it. Null before, and for a check done before checks read more than the history."
+  "When the scan it is done with began to read: what changed after isn't in it. Null before, and for a check done before checks read more than the history."
   scannedAt: Time
   "When it ended; null until it does."
   finishedAt: Time
@@ -12311,12 +12445,14 @@ input PublicationFindingPatch {
 	{Name: "../../../api/graphql/repositories.graphqls", Input: `# Repositories: an organization's Git repositories, their settings and the grants that reach them
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
 
-"Who reaches a repository, as its grants say: nobody sets it."
+"Who reaches a repository, as its grants say: setRepositoryVisibility turns it public or private, and its grants make a private one internal."
 enum RepositoryVisibility {
   "Its creator and the organization's Owners alone."
   PRIVATE
   "Someone else too, through a grant on it or a role at the organization."
   INTERNAL
+  "Everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (Query.installation)."
+  PUBLIC
 }
 
 extend type Organization {
@@ -12331,6 +12467,8 @@ extend type Mutation {
   createRepository(organizationID: ID!, input: RepositoryInput!): Repository!
   "Changes a repository's slug, name and description; takes repo.manage. A new slug keeps the old one as a redirect."
   updateRepository(id: ID!, input: RepositoryInput!): Repository!
+  "Turns a repository PUBLIC or PRIVATE, and answers it with its visibility since; takes repo.manage. Public takes an installation that allows public access (FORBIDDEN, public_access.forbidden), a newest publication check of the repository that is clean and current (CONFLICT, visibility.check_required) and a public organization (CONFLICT, visibility.organization_private). Private is always allowed, and leaves it INTERNAL while others than its creator and the organization's Owners read it; INTERNAL isn't asked for (BAD_USER_INPUT, visibility.invalid)."
+  setRepositoryVisibility(id: ID!, visibility: RepositoryVisibility!): Repository!
   "Gives one of the organization's members or API keys a role on the repository, or one of its jobs Secret reader; takes org.grants.manage and every permission the role gives there."
   grantRepositoryRole(repositoryID: ID!, principalID: ID!, roleID: ID!): Boolean!
   "Takes a role from a principal on the repository; takes org.grants.manage and every permission the role gives there."
@@ -12552,6 +12690,8 @@ enum RoleScope {
 }
 
 extend type Query {
+  "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
+  installation: Installation!
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization
   "The permissions a role granted at a scope may hold, from the catalog."
@@ -12581,6 +12721,8 @@ extend type Mutation {
   createOrganization(slug: String!, name: String!): Organization!
   "Changes an organization's settings; takes org.manage. A new slug keeps the old one as an alias. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   updateOrganization(id: ID!, input: OrganizationSettings!, expectedVersion: Int): Organization!
+  "Turns an organization PUBLIC or PRIVATE; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (FORBIDDEN, public_access.forbidden) and a newest publication check of the organization's own content that is clean and current (CONFLICT, visibility.check_required). Private takes every one of its repositories private with it, at once, and is always allowed. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
+  setOrganizationVisibility(id: ID!, visibility: OrganizationVisibility!, expectedVersion: Int): Organization!
   "Deletes an organization with everything it holds, and answers true; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   deleteOrganization(id: ID!, expectedVersion: Int): Boolean!
   "Invites an email to the organization with a role; takes org.members.manage and the role's permissions."
@@ -12625,6 +12767,26 @@ extend type Mutation {
   revokeAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
 }
 
+"Who sees an organization, as Anonymous's grants say."
+enum OrganizationVisibility {
+  "Those who hold a role there."
+  PRIVATE
+  "Everyone, while the installation allows public access: its name, its slug and those of its repositories that are public themselves."
+  PUBLIC
+}
+
+"What the installation allows."
+type Installation {
+  "Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without."
+  publicAccess: PublicAccess!
+}
+
+"Whether an installation allows public organizations and repositories."
+enum PublicAccess {
+  ALLOWED
+  FORBIDDEN
+}
+
 "An organization: a slug for its URLs, a name, and its settings."
 type Organization {
   id: ID!
@@ -12637,7 +12799,9 @@ type Organization {
   "The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read."
   providers: [String!]
   createdAt: Time!
-  "Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name."
+  "Who sees it. It says PUBLIC whatever the installation allows (Query.installation), which turning public access off leaves as it is, counting for nothing until it is allowed again."
+  visibility: OrganizationVisibility!
+  "Counts its changes from 1, those of its visibility too: what updateOrganization's, setOrganizationVisibility's and deleteOrganization's expectedVersion name."
   version: Int!
   "The permissions the viewer holds here."
   viewerPermissions: [String!]!
@@ -13307,6 +13471,8 @@ func (ec *executionContext) childFields_Artifact(ctx context.Context, field grap
 		return ec.fieldContext_Artifact_repositoryAccess(ctx, field)
 	case "organizationAccess":
 		return ec.fieldContext_Artifact_organizationAccess(ctx, field)
+	case "publicAccess":
+		return ec.fieldContext_Artifact_publicAccess(ctx, field)
 	case "audience":
 		return ec.fieldContext_Artifact_audience(ctx, field)
 	case "agent":
@@ -13347,6 +13513,8 @@ func (ec *executionContext) childFields_ArtifactAccess(ctx context.Context, fiel
 		return ec.fieldContext_ArtifactAccess_repositoryAccess(ctx, field)
 	case "organizationAccess":
 		return ec.fieldContext_ArtifactAccess_organizationAccess(ctx, field)
+	case "publicAccess":
+		return ec.fieldContext_ArtifactAccess_publicAccess(ctx, field)
 	case "grants":
 		return ec.fieldContext_ArtifactAccess_grants(ctx, field)
 	}
@@ -14027,6 +14195,14 @@ func (ec *executionContext) childFields_Hunk(ctx context.Context, field graphql.
 	return nil, fmt.Errorf("no field named %q was found under type Hunk", field.Name)
 }
 
+func (ec *executionContext) childFields_Installation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "publicAccess":
+		return ec.fieldContext_Installation_publicAccess(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Installation", field.Name)
+}
+
 func (ec *executionContext) childFields_Invitation(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -14641,6 +14817,8 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_providers(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Organization_createdAt(ctx, field)
+	case "visibility":
+		return ec.fieldContext_Organization_visibility(ctx, field)
 	case "version":
 		return ec.fieldContext_Organization_version(ctx, field)
 	case "viewerPermissions":
@@ -14689,6 +14867,10 @@ func (ec *executionContext) childFields_Organization(ctx context.Context, field 
 		return ec.fieldContext_Organization_issue(ctx, field)
 	case "labels":
 		return ec.fieldContext_Organization_labels(ctx, field)
+	case "publicationChecks":
+		return ec.fieldContext_Organization_publicationChecks(ctx, field)
+	case "publicationCheck":
+		return ec.fieldContext_Organization_publicationCheck(ctx, field)
 	case "repositories":
 		return ec.fieldContext_Organization_repositories(ctx, field)
 	case "repository":
@@ -14963,6 +15145,10 @@ func (ec *executionContext) childFields_PublicationCheck(ctx context.Context, fi
 		return ec.fieldContext_PublicationCheck_truncated(ctx, field)
 	case "clean":
 		return ec.fieldContext_PublicationCheck_clean(ctx, field)
+	case "stale":
+		return ec.fieldContext_PublicationCheck_stale(ctx, field)
+	case "cleared":
+		return ec.fieldContext_PublicationCheck_cleared(ctx, field)
 	case "version":
 		return ec.fieldContext_PublicationCheck_version(ctx, field)
 	case "createdByID":
@@ -16473,8 +16659,8 @@ func (ec *executionContext) field_Mutation_decidePublicationFinding_args(ctx con
 	}
 	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -18503,6 +18689,58 @@ func (ec *executionContext) field_Mutation_setModel_args(ctx context.Context, ra
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_setOrganizationVisibility_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "visibility",
+		func(ctx context.Context, v any) (OrganizationVisibility, error) {
+			return ec.unmarshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["visibility"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setRepositoryVisibility_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "visibility",
+		func(ctx context.Context, v any) (RepositoryVisibility, error) {
+			return ec.unmarshalNRepositoryVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositoryVisibility(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["visibility"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_shareArtifact_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -18687,8 +18925,8 @@ func (ec *executionContext) field_Mutation_startPublicationCheck_args(ctx contex
 	}
 	args["organizationID"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOID2ᚖstring(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -19412,6 +19650,42 @@ func (ec *executionContext) field_Organization_overview_args(ctx context.Context
 		return nil, err
 	}
 	args["zone"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Organization_publicationCheck_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Organization_publicationChecks_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg1
 	return args, nil
 }
 
@@ -23401,6 +23675,29 @@ func (ec *executionContext) fieldContext_Artifact_organizationAccess(_ context.C
 	return graphql.NewScalarFieldContext("Artifact", field, false, false, "ArtifactReach")
 }
 
+func (ec *executionContext) _Artifact_publicAccess(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Artifact_publicAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicAccess, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ArtifactPublicAccess) graphql.Marshaler {
+			return ec.marshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Artifact_publicAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Artifact", field, false, false, "ArtifactPublicAccess")
+}
+
 func (ec *executionContext) _Artifact_audience(ctx context.Context, field graphql.CollectedField, obj *Artifact) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -23856,6 +24153,29 @@ func (ec *executionContext) _ArtifactAccess_organizationAccess(ctx context.Conte
 }
 func (ec *executionContext) fieldContext_ArtifactAccess_organizationAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ArtifactAccess", field, false, false, "ArtifactReach")
+}
+
+func (ec *executionContext) _ArtifactAccess_publicAccess(ctx context.Context, field graphql.CollectedField, obj *ArtifactAccess) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ArtifactAccess_publicAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicAccess, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ArtifactPublicAccess) graphql.Marshaler {
+			return ec.marshalNArtifactPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ArtifactAccess_publicAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ArtifactAccess", field, false, false, "ArtifactPublicAccess")
 }
 
 func (ec *executionContext) _ArtifactAccess_grants(ctx context.Context, field graphql.CollectedField, obj *ArtifactAccess) (ret graphql.Marshaler) {
@@ -29650,6 +29970,29 @@ func (ec *executionContext) fieldContext_Hunk_lines(_ context.Context, field gra
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Installation_publicAccess(ctx context.Context, field graphql.CollectedField, obj *Installation) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Installation_publicAccess(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PublicAccess, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PublicAccess) graphql.Marshaler {
+			return ec.marshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Installation_publicAccess(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Installation", field, false, false, "PublicAccess")
 }
 
 func (ec *executionContext) _Invitation_id(ctx context.Context, field graphql.CollectedField, obj *Invitation) (ret graphql.Marshaler) {
@@ -37575,7 +37918,7 @@ func (ec *executionContext) _Mutation_startPublicationCheck(ctx context.Context,
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().StartPublicationCheck(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string))
+			return ec.Resolvers.Mutation().StartPublicationCheck(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *PublicationCheck) graphql.Marshaler {
@@ -37619,7 +37962,7 @@ func (ec *executionContext) _Mutation_decidePublicationFinding(ctx context.Conte
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DecidePublicationFinding(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["checkID"].(string), fc.Args["id"].(string), fc.Args["input"].(PublicationFindingPatch), fc.Args["expectedVersion"].(*int))
+			return ec.Resolvers.Mutation().DecidePublicationFinding(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(*string), fc.Args["checkID"].(string), fc.Args["id"].(string), fc.Args["input"].(PublicationFindingPatch), fc.Args["expectedVersion"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *PublicationFinding) graphql.Marshaler {
@@ -37735,6 +38078,50 @@ func (ec *executionContext) fieldContext_Mutation_updateRepository(ctx context.C
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateRepository_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setRepositoryVisibility(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setRepositoryVisibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetRepositoryVisibility(ctx, fc.Args["id"].(string), fc.Args["visibility"].(RepositoryVisibility))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Repository) graphql.Marshaler {
+			return ec.marshalNRepository2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepository(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setRepositoryVisibility(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Repository(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setRepositoryVisibility_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -37911,6 +38298,50 @@ func (ec *executionContext) fieldContext_Mutation_updateOrganization(ctx context
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateOrganization_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setOrganizationVisibility(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setOrganizationVisibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetOrganizationVisibility(ctx, fc.Args["id"].(string), fc.Args["visibility"].(OrganizationVisibility), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Organization) graphql.Marshaler {
+			return ec.marshalNOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganization(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setOrganizationVisibility(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Organization(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setOrganizationVisibility_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -39447,6 +39878,29 @@ func (ec *executionContext) fieldContext_Organization_createdAt(_ context.Contex
 	return graphql.NewScalarFieldContext("Organization", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Organization_visibility(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_visibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Visibility, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v OrganizationVisibility) graphql.Marshaler {
+			return ec.marshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_visibility(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Organization", field, false, false, "OrganizationVisibility")
+}
+
 func (ec *executionContext) _Organization_version(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -40295,6 +40749,94 @@ func (ec *executionContext) fieldContext_Organization_labels(_ context.Context, 
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Label(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_publicationChecks(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_publicationChecks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Organization().PublicationChecks(ctx, obj, fc.Args["first"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationCheckPage) graphql.Marshaler {
+			return ec.marshalNPublicationCheckPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_publicationChecks(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheckPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Organization_publicationChecks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Organization_publicationCheck(ctx context.Context, field graphql.CollectedField, obj *Organization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Organization_publicationCheck(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Organization().PublicationCheck(ctx, obj, fc.Args["id"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationCheck) graphql.Marshaler {
+			return ec.marshalOPublicationCheck2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheck(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Organization_publicationCheck(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Organization",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PublicationCheck(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Organization_publicationCheck_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -42098,11 +42640,11 @@ func (ec *executionContext) _PublicationCheck_repositoryID(ctx context.Context, 
 			return obj.RepositoryID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_PublicationCheck_repositoryID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -42667,6 +43209,52 @@ func (ec *executionContext) _PublicationCheck_clean(ctx context.Context, field g
 	)
 }
 func (ec *executionContext) fieldContext_PublicationCheck_clean(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _PublicationCheck_stale(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_stale(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Stale, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_stale(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _PublicationCheck_cleared(ctx context.Context, field graphql.CollectedField, obj *PublicationCheck) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PublicationCheck_cleared(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cleared, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PublicationCheck_cleared(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PublicationCheck", field, false, false, "Boolean")
 }
 
@@ -43552,6 +44140,38 @@ func (ec *executionContext) fieldContext_Query_myTask(_ context.Context, field g
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MyTask(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_installation(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_installation(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Installation(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Installation) graphql.Marshaler {
+			return ec.marshalNInstallation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐInstallation(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_installation(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Installation(ctx, field)
 		},
 	}
 	return fc, nil
@@ -51769,7 +52389,7 @@ func (ec *executionContext) unmarshalInputArtifactPatch(ctx context.Context, obj
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"title", "summary", "repositoryAccess", "organizationAccess"}
+	fieldsInOrder := [...]string{"title", "summary", "repositoryAccess", "organizationAccess", "publicAccess"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -51804,6 +52424,13 @@ func (ec *executionContext) unmarshalInputArtifactPatch(ctx context.Context, obj
 				return it, err
 			}
 			it.OrganizationAccess = data
+		case "publicAccess":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("publicAccess"))
+			data, err := ec.unmarshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.PublicAccess = data
 		}
 	}
 	return it, nil
@@ -54884,6 +55511,11 @@ func (ec *executionContext) _Artifact(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "publicAccess":
+			out.Values[i] = ec._Artifact_publicAccess(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "audience":
 			out.Values[i] = ec._Artifact_audience(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -54997,6 +55629,11 @@ func (ec *executionContext) _ArtifactAccess(ctx context.Context, sel ast.Selecti
 			}
 		case "organizationAccess":
 			out.Values[i] = ec._ArtifactAccess_organizationAccess(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "publicAccess":
+			out.Values[i] = ec._ArtifactAccess_publicAccess(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -57146,6 +57783,39 @@ func (ec *executionContext) _Hunk(ctx context.Context, sel ast.SelectionSet, obj
 			}
 		case "lines":
 			out.Values[i] = ec._Hunk_lines(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var installationImplementors = []string{"Installation"}
+
+func (ec *executionContext) _Installation(ctx context.Context, sel ast.SelectionSet, obj *Installation) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, installationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Installation")
+		case "publicAccess":
+			out.Values[i] = ec._Installation_publicAccess(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -59559,6 +60229,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setRepositoryVisibility":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setRepositoryVisibility(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "grantRepositoryRole":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_grantRepositoryRole(ctx, field)
@@ -59583,6 +60260,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateOrganization":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateOrganization(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setOrganizationVisibility":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setOrganizationVisibility(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -59933,6 +60617,11 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "visibility":
+			out.Values[i] = ec._Organization_visibility(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "version":
 			out.Values[i] = ec._Organization_version(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -60074,6 +60763,18 @@ func (ec *executionContext) _Organization(ctx context.Context, sel ast.Selection
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Organization_labels(ctx, field, obj)
+				})
+		case "publicationChecks":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_publicationChecks(ctx, field, obj)
+				})
+		case "publicationCheck":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Organization_publicationCheck(ctx, field, obj)
 				})
 		case "repositories":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -60825,7 +61526,7 @@ func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.Selec
 			}
 		case "repositoryID":
 			out.Values[i] = ec._PublicationCheck_repositoryID(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
@@ -60945,6 +61646,16 @@ func (ec *executionContext) _PublicationCheck(ctx context.Context, sel ast.Selec
 			}
 		case "clean":
 			out.Values[i] = ec._PublicationCheck_clean(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "stale":
+			out.Values[i] = ec._PublicationCheck_stale(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "cleared":
+			out.Values[i] = ec._PublicationCheck_cleared(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -61283,6 +61994,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_myTask(ctx, field)
+				})
+		case "installation":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_installation(ctx, field)
 				})
 		case "organization":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -64239,6 +64956,16 @@ func (ec *executionContext) unmarshalNArtifactPatch2cobranchᚗdevᚋinternalᚋ
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNArtifactPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, v any) (ArtifactPublicAccess, error) {
+	var res ArtifactPublicAccess
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNArtifactPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, sel ast.SelectionSet, v ArtifactPublicAccess) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNArtifactReach2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactReach(ctx context.Context, v any) (ArtifactReach, error) {
 	var res ArtifactReach
 	err := res.UnmarshalGQL(v)
@@ -64904,6 +65631,14 @@ func (ec *executionContext) marshalNID2ᚕstringᚄ(ctx context.Context, sel ast
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNInstallation2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐInstallation(ctx context.Context, sel ast.SelectionSet, v *Installation) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Installation!")
+		return graphql.Null
+	}
+	return ec._Installation(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNInt2int(ctx context.Context, v any) (int, error) {
@@ -65669,6 +66404,16 @@ func (ec *executionContext) marshalNOrganizationUsage2ᚖcobranchᚗdevᚋintern
 	return ec._OrganizationUsage(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx context.Context, v any) (OrganizationVisibility, error) {
+	var res OrganizationVisibility
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNOrganizationVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOrganizationVisibility(ctx context.Context, sel ast.SelectionSet, v OrganizationVisibility) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNOverviewDay2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐOverviewDayᚄ(ctx context.Context, sel ast.SelectionSet, v []*OverviewDay) graphql.Marshaler {
 	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
 		fc := graphql.GetFieldContext(ctx)
@@ -65805,6 +66550,16 @@ func (ec *executionContext) marshalNPrincipalRef2ᚖcobranchᚗdevᚋinternalᚋ
 		return graphql.Null
 	}
 	return ec._PrincipalRef(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx context.Context, v any) (PublicAccess, error) {
+	var res PublicAccess
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPublicAccess2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicAccess(ctx context.Context, sel ast.SelectionSet, v PublicAccess) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) marshalNPublicationCheck2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationCheckᚄ(ctx context.Context, sel ast.SelectionSet, v []*PublicationCheck) graphql.Marshaler {
@@ -66994,6 +67749,22 @@ func (ec *executionContext) marshalOArtifactPrincipal2ᚖcobranchᚗdevᚋintern
 		return graphql.Null
 	}
 	return ec._ArtifactPrincipal(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, v any) (*ArtifactPublicAccess, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(ArtifactPublicAccess)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOArtifactPublicAccess2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactPublicAccess(ctx context.Context, sel ast.SelectionSet, v *ArtifactPublicAccess) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOArtifactReach2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐArtifactReach(ctx context.Context, v any) (*ArtifactReach, error) {

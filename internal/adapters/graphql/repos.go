@@ -18,16 +18,27 @@ type Repositories interface {
 	Get(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (repos.Repository, []string, error)
 	ByID(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (repos.Repository, []string, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
+	SetVisibility(ctx context.Context, v repos.Viewer, repoID uuid.UUID, visibility repos.Visibility) (repos.Repository, error)
 	Access(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]repos.Access, error)
 	Roles(ctx context.Context, v repos.Viewer, repoID uuid.UUID) ([]orgs.Role, error)
 	Grant(ctx context.Context, v repos.Viewer, repoID, principalID, roleID uuid.UUID) error
 	Revoke(ctx context.Context, v repos.Viewer, repoID, principalID, roleID uuid.UUID) error
 }
 
+// lower is an enum's value as the domain names it: in lower case.
+func lower[E ~string](value E) string {
+	return strings.ToLower(string(value))
+}
+
+// upper is a domain's value as an enum names it: in upper case.
+func upper[V ~string](value V) string {
+	return strings.ToUpper(string(value))
+}
+
 // repository is r as the API shows it; its lazy fields resolve on their own.
 func repository(r repos.Repository) *Repository {
 	out := &Repository{ID: r.ID.String(), OrganizationID: r.OrgID.String(), Slug: r.Slug, Name: r.Name, Description: r.Description,
-		ObjectFormat: r.ObjectFormat, Visibility: RepositoryVisibility(strings.ToUpper(string(r.Visibility))),
+		ObjectFormat: r.ObjectFormat, Visibility: RepositoryVisibility(upper(r.Visibility)),
 		CreatedAt: r.CreatedAt}
 	if r.CreatedBy != uuid.Nil {
 		id := r.CreatedBy.String()

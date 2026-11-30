@@ -21,27 +21,34 @@ var _ publication.Records = (*PublicationStore)(nil)
 // messages, holds a few MiB.
 const rowPage = 200
 
-// rowReader reads one kind of a repository's rows, a page at a time, in the organization's scope.
-type rowReader func(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error
+// rowReader reads one kind of a repository's rows, or of an organization's own, a page at a time, in the
+// organization's scope: checkedID is the repository's ID, or the organization's.
+type rowReader func(ctx context.Context, q Scope, checkedID uuid.UUID, visit func(publication.Row) error) error
 
 // rowReaders are the readers of each source's rows: the history is the Git server's, and the logs kept of the runs the
 // object store's.
 var rowReaders = map[publication.Source][]rowReader{
-	publication.SourceRepository:  {repositoryRows},
-	publication.SourceAnnotations: {annotationRows},
-	publication.SourceJobs:        {runRows},
-	publication.SourceIssues:      {issueRows, labelRows, issueCommentRows},
-	publication.SourceReviews:     {reviewRows, branchCommentRows},
-	publication.SourceDeliveries:  {deliveryRows, environmentRows},
+	publication.SourceOrganization: {organizationRows},
+	publication.SourceRepository:   {repositoryRows},
+	publication.SourceAnnotations:  {annotationRows},
+	publication.SourceJobs:         {runRows},
+	publication.SourceIssues:       {issueRows, labelRows, issueCommentRows},
+	publication.SourceReviews:      {reviewRows, branchCommentRows},
+	publication.SourceDeliveries:   {deliveryRows, environmentRows},
 }
 
-// Walk calls visit with each of the repository's rows that sources name, a page at a time (publication.Records).
+// Walk calls visit with each of the repository's rows that sources name, or the organization's own with the zero
+// repoID, a page at a time (publication.Records).
 func (s *PublicationStore) Walk(ctx context.Context, orgID, repoID uuid.UUID, sources []publication.Source, visit func(publication.Row) error) error {
 	q := s.db.In(orgID)
+	checkedID := repoID
+	if repoID == uuid.Nil {
+		checkedID = orgID
+	}
 	for _, source := range sources {
 		for _, read := range rowReaders[source] {
-			if err := read(ctx, q, repoID, visit); err != nil {
-				return fmt.Errorf("reading the repository's %s: %w", source, err)
+			if err := read(ctx, q, checkedID, visit); err != nil {
+				return fmt.Errorf("reading the rows of %s: %w", source, err)
 			}
 		}
 	}
@@ -119,6 +126,14 @@ func jsonText(doc []byte) string {
 		}
 		out.WriteByte('\n')
 	}
+}
+
+func organizationRows(ctx context.Context, q Scope, orgID uuid.UUID, visit func(publication.Row) error) error {
+	o, err := q.PublishedOrganization(ctx, orgID)
+	if err != nil {
+		return fmt.Errorf("reading the organization: %w", err)
+	}
+	return visit(publication.Row{Kind: publication.ObjectOrganization, ID: orgID, Fields: fields("slug", o.Slug, "name", o.Name)})
 }
 
 func repositoryRows(ctx context.Context, q Scope, repoID uuid.UUID, visit func(publication.Row) error) error {

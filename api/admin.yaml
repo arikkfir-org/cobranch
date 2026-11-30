@@ -621,7 +621,7 @@ components:
     Organization:
       type: object
       description: An organization as an administrator sees it, never its content.
-      required: [id, slug, name, createdAt, members, repositories, gitData]
+      required: [id, slug, name, createdAt, visibility, members, repositories, gitData]
       properties:
         id:
           type: string
@@ -633,6 +633,11 @@ components:
         createdAt:
           type: string
           format: date-time
+        visibility:
+          type: string
+          enum: [private, public]
+          x-enum-varnames: [OrganizationPrivate, OrganizationPublic]
+          description: Whether everyone sees it, while the installation allows public access; it says public whatever the installation allows.
         members:
           type: integer
           description: How many members it has.
@@ -709,9 +714,10 @@ components:
       description: >-
         The installation's settings: each the chart's values' where they set it (locked), else an administrator's, else
         its default (anyone signs up, and creates organizations; 5 organizations per user, 100 repositories and 1 GiB
-        of Git data per organization; mirrors allowed on any host, 5 a repository; no GitHub App).
+        of Git data per organization; mirrors allowed on any host, 5 a repository; public access forbidden; no GitHub
+        App).
       required: [signUp, signUpDomains, selfServe, organizationsPerUser, repositoriesPerOrganization, gitDataPerOrganization,
-        mirrors, mirrorHosts, mirrorsPerRepository, locked, updatedAt]
+        mirrors, mirrorHosts, mirrorsPerRepository, publicAccess, locked, updatedAt]
       properties:
         signUp:
           $ref: "#/components/schemas/SignUpPolicy"
@@ -746,6 +752,8 @@ components:
           type: integer
           format: int64
           description: The most mirrors a repository keeps.
+        publicAccess:
+          $ref: "#/components/schemas/PublicAccessPolicy"
         githubApp:
           $ref: "#/components/schemas/GitHubApp"
         locked:
@@ -802,6 +810,8 @@ components:
           format: int64
           minimum: 1
           maximum: 50
+        publicAccess:
+          $ref: "#/components/schemas/PublicAccessPolicy"
         githubApp:
           $ref: "#/components/schemas/GitHubAppChange"
     MirrorsPolicy:
@@ -811,6 +821,13 @@ components:
         synced; those there are stay as they stand.
       enum: [allowed, forbidden]
       x-enum-varnames: [MirrorsAllowed, MirrorsForbidden]
+    PublicAccessPolicy:
+      type: string
+      description: >-
+        Whether organizations and repositories may turn public, readable by everyone. While forbidden, none turns
+        public, and those that are public stay so, counting for nothing until it is allowed again.
+      enum: [allowed, forbidden]
+      x-enum-varnames: [PublicAccessAllowed, PublicAccessForbidden]
     GitHubApp:
       type: object
       description: >-

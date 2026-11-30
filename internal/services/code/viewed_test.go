@@ -23,7 +23,8 @@ func viewedFixture() (*fixture, code.Viewer) {
 		{Path: "README.md", Object: sha(1), ViewedAt: now.Add(-time.Hour)}, {Path: "gone.txt", ViewedAt: now.Add(-time.Hour)}}
 	o := orgstest.NewStore()
 	org := uuid.New()
-	o.Repos[f.repo], o.PublicAccess = org, true
+	o.Repos[f.repo] = org
+	o.AllowPublicAccess(true)
 	o.Grant(f.max.ID, auth.RoleReader, auth.ScopeRepository, f.repo)
 	o.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, org)
 	o.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.repo)
@@ -52,7 +53,7 @@ func TestViewed(t *testing.T) {
 		{name: "the viewer's marks, by path", branch: "main", want: []string{"README.md@" + sha(1), "gone.txt@"}},
 		{name: "none on a branch the viewer marked nothing on", branch: "feature/x", want: []string{}},
 		{name: "a branch that isn't there", branch: "gone", wantErr: repos.ErrNotFound},
-		{name: "a viewer who doesn't read the repository, which isn't public", viewer: func(f *fixture, _ code.Viewer) code.Viewer { f.orgs.PublicAccess = false; return f.nia },
+		{name: "a viewer who doesn't read the repository, which isn't public", viewer: func(f *fixture, _ code.Viewer) code.Viewer { f.orgs.AllowPublicAccess(false); return f.nia },
 			branch: "main", wantErr: repos.ErrNotFound},
 		{name: "Anonymous, who has no marks", viewer: func(_ *fixture, anon code.Viewer) code.Viewer { return anon }, branch: "main",
 			wantErr: auth.ErrForbidden},
@@ -123,7 +124,7 @@ func TestUpdateViewedRefused(t *testing.T) {
 		{name: "an object that isn't one's full name", changes: []code.ViewedChange{{Path: "x", Object: "abc"}}, wantErr: invalid("object.invalid")},
 		{name: "more marks than a branch keeps", full: true, changes: []code.ViewedChange{{Path: "one-more.txt"}}, wantErr: invalid("viewed.too_many")},
 		{name: "a branch that isn't there", branch: "gone", changes: []code.ViewedChange{{Path: "x"}}, wantErr: repos.ErrNotFound},
-		{name: "a viewer who doesn't read the repository, which isn't public", viewer: func(f *fixture, _ code.Viewer) code.Viewer { f.orgs.PublicAccess = false; return f.nia },
+		{name: "a viewer who doesn't read the repository, which isn't public", viewer: func(f *fixture, _ code.Viewer) code.Viewer { f.orgs.AllowPublicAccess(false); return f.nia },
 			changes: []code.ViewedChange{{Path: "x"}}, wantErr: repos.ErrNotFound},
 		{name: "Anonymous, who keeps no marks", viewer: func(_ *fixture, anon code.Viewer) code.Viewer { return anon },
 			changes: []code.ViewedChange{{Path: "x"}}, wantErr: auth.ErrForbidden},

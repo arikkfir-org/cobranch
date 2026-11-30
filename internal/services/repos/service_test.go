@@ -30,6 +30,7 @@ type fixture struct {
 	orgs                         *orgstest.Store
 	store                        *repostest.Store
 	service                      *repos.Service
+	checks                       orgstest.Checks // the scopes whose publication check doesn't clear them
 	acme                         orgs.Organization
 	olivia, max, gwen, rita, nia repos.Viewer
 	website, secret              repos.Repository
@@ -46,7 +47,8 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	o := orgstest.NewStore()
 	s := repostest.NewStore(o)
-	f := &fixture{orgs: o, store: s, service: repos.NewService(s, auth.NewAuthorizer(o))}
+	f := &fixture{orgs: o, store: s, checks: orgstest.Checks{}}
+	f.service = repos.NewService(s, auth.NewAuthorizer(o)).WithChecks(f.checks)
 	f.service.SetClock(func() time.Time { return now })
 	f.olivia, f.max, f.gwen, f.rita, f.nia = user("Olivia"), user("Max"), user("Gwen"), user("Rita"), user("Nia")
 	for _, v := range []repos.Viewer{f.olivia, f.max, f.gwen, f.rita, f.nia} {
@@ -353,6 +355,56 @@ func TestLocate(t *testing.T) {
 			return got(err)
 		}, wantErr: repos.ErrNotFound},
 	})
+}
+
+// TestVisiting tells a visitor of website, made public, from a reader of its own: Anonymous, Nia, who belongs nowhere,
+// Gwen, a Guest with no grant on it, and Max under a token that lists no repo.read all read it as anyone may; Max and
+// Olivia, whose grants give repo.read there, don't. Anonymous and Nia, who hold nothing of their own there, are
+// outsiders too. Anonymous finds nothing of secret.
+func TestVisiting(t *testing.T) {
+	public := func(f *fixture) {
+		f.orgs.AllowPublicAccess(true)
+		f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+		f.orgs.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+	}
+	issuesOnly := func(ctx context.Context, f *fixture) context.Context {
+		return auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: f.max.Principal},
+			Credential: auth.Credential{Kind: auth.CredentialPersonalToken, PrincipalID: f.max.ID, Permissions: []string{"issues.read"}}})
+	}
+	tests := []struct {
+		name                       string
+		viewer                     func(f *fixture) repos.Viewer
+		ctx                        func(ctx context.Context, f *fixture) context.Context
+		wantVisiting, wantOutsider bool
+	}{
+		{name: "anonymous", viewer: func(*fixture) repos.Viewer { return repos.Viewer{Principal: auth.Anonymous} }, wantVisiting: true, wantOutsider: true},
+		{name: "an outsider", viewer: func(f *fixture) repos.Viewer { return f.nia }, wantVisiting: true, wantOutsider: true},
+		{name: "a Guest with no grant on it", viewer: func(f *fixture) repos.Viewer { return f.gwen }, wantVisiting: true},
+		{name: "a token that lists no repo.read", viewer: func(f *fixture) repos.Viewer { return f.max }, ctx: issuesOnly, wantVisiting: true},
+		{name: "a Developer", viewer: func(f *fixture) repos.Viewer { return f.max }},
+		{name: "the Owner", viewer: func(f *fixture) repos.Viewer { return f.olivia }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture(t)
+			public(f)
+			ctx := t.Context()
+			if tt.ctx != nil {
+				ctx = tt.ctx(ctx, f)
+			}
+			v := tt.viewer(f)
+			repo, held, err := f.service.Locate(ctx, v, "acme", "website")
+			if err != nil || repo.ID != f.website.ID || !slices.Contains(held, repos.PermRead) {
+				t.Fatalf("Locate() = %s holding %v, %v", repo.Slug, held, err)
+			}
+			if visiting, outsider, err := f.service.Visiting(ctx, v, repo); err != nil || visiting != tt.wantVisiting || outsider != tt.wantOutsider {
+				t.Errorf("Visiting() = %v, %v, %v, want %v, %v", visiting, outsider, err, tt.wantVisiting, tt.wantOutsider)
+			}
+			if _, _, err := f.service.Locate(ctx, repos.Viewer{Principal: auth.Anonymous}, "acme", "secret"); !errors.Is(err, repos.ErrNotFound) {
+				t.Errorf("Locate(secret) as Anonymous = %v, want ErrNotFound", err)
+			}
+		})
+	}
 }
 
 func TestUpdate(t *testing.T) {

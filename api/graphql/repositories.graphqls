@@ -1,12 +1,14 @@
 # Repositories: an organization's Git repositories, their settings and the grants that reach them
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/git-hosting.md, "Repositories").
 
-"Who reaches a repository, as its grants say: nobody sets it."
+"Who reaches a repository, as its grants say: setRepositoryVisibility turns it public or private, and its grants make a private one internal."
 enum RepositoryVisibility {
   "Its creator and the organization's Owners alone."
   PRIVATE
   "Someone else too, through a grant on it or a role at the organization."
   INTERNAL
+  "Everyone, while the installation allows public access and its organization is public too. It says public whatever the installation allows (Query.installation)."
+  PUBLIC
 }
 
 extend type Organization {
@@ -21,6 +23,8 @@ extend type Mutation {
   createRepository(organizationID: ID!, input: RepositoryInput!): Repository!
   "Changes a repository's slug, name and description; takes repo.manage. A new slug keeps the old one as a redirect."
   updateRepository(id: ID!, input: RepositoryInput!): Repository!
+  "Turns a repository PUBLIC or PRIVATE, and answers it with its visibility since; takes repo.manage. Public takes an installation that allows public access (FORBIDDEN, public_access.forbidden), a newest publication check of the repository that is clean and current (CONFLICT, visibility.check_required) and a public organization (CONFLICT, visibility.organization_private). Private is always allowed, and leaves it INTERNAL while others than its creator and the organization's Owners read it; INTERNAL isn't asked for (BAD_USER_INPUT, visibility.invalid)."
+  setRepositoryVisibility(id: ID!, visibility: RepositoryVisibility!): Repository!
   "Gives one of the organization's members or API keys a role on the repository, or one of its jobs Secret reader; takes org.grants.manage and every permission the role gives there."
   grantRepositoryRole(repositoryID: ID!, principalID: ID!, roleID: ID!): Boolean!
   "Takes a role from a principal on the repository; takes org.grants.manage and every permission the role gives there."

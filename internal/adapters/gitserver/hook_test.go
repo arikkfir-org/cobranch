@@ -113,9 +113,11 @@ func TestIdxObjects(t *testing.T) {
 func TestProtocolEnv(t *testing.T) {
 	tests := []struct {
 		name, service, header string
+		visiting              bool
 		want                  []string
 	}{
 		{name: "a fetch in protocol v2", service: uploadPack, header: "version=2", want: []string{"GIT_PROTOCOL=version=2"}},
+		{name: "a visitor's fetch, which speaks v0 alone", service: uploadPack, header: "version=2", visiting: true},
 		{name: "a fetch in protocol v2 with more", service: uploadPack, header: "version=2:object-format=sha1", want: []string{"GIT_PROTOCOL=version=2:object-format=sha1"}},
 		{name: "a fetch in protocol v0", service: uploadPack},
 		{name: "a push, which speaks v0 alone", service: receivePack, header: "version=2"},
@@ -127,7 +129,7 @@ func TestProtocolEnv(t *testing.T) {
 			if tt.header != "" {
 				r.Header.Set("Git-Protocol", tt.header)
 			}
-			if got := (&Server{}).protocolEnv(r, tt.service); strings.Join(got, " ") != strings.Join(tt.want, " ") {
+			if got := (&Server{}).protocolEnv(r, tt.service, tt.visiting); strings.Join(got, " ") != strings.Join(tt.want, " ") {
 				t.Errorf("protocolEnv() = %v, want %v", got, tt.want)
 			}
 		})

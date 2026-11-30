@@ -60,7 +60,7 @@ func (f *artifactFixture) holds(t *testing.T, what string, principal, id uuid.UU
 func (f *artifactFixture) audiences(t *testing.T, a artifacts.Artifact, repository, organization artifacts.Reach) {
 	t.Helper()
 	if _, err := f.store.Update(context.Background(), f.olivia, a.ID, artifacts.AnyVersion, artifacts.Changes{Title: a.Title,
-		RepositoryAccess: repository, OrganizationAccess: organization}); err != nil {
+		RepositoryAccess: repository, OrganizationAccess: organization, PublicAccess: artifacts.ReachNone}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -103,12 +103,12 @@ func (f *artifactFixture) checkChanged(t *testing.T, plan artifacts.Artifact) {
 	t.Helper()
 	ctx := context.Background()
 	changed, err := f.store.Update(ctx, f.max, plan.ID, 1, artifacts.Changes{Title: "Roadmap", Summary: "Q1", RepositoryAccess: artifacts.ReachView,
-		OrganizationAccess: artifacts.ReachNone})
+		OrganizationAccess: artifacts.ReachNone, PublicAccess: artifacts.ReachNone})
 	if err != nil || changed.Title != "Roadmap" || changed.Summary != "Q1" || changed.Version != 2 || changed.UpdatedBy.ID != f.max ||
 		changed.RepositoryAccess != artifacts.ReachView {
 		t.Fatalf("Update() = %+v, %v", changed, err)
 	}
-	if _, err := f.store.Update(ctx, f.max, plan.ID, 1, artifacts.Changes{Title: "x", RepositoryAccess: "none", OrganizationAccess: "none"}); !errors.Is(err, artifacts.ErrChanged) {
+	if _, err := f.store.Update(ctx, f.max, plan.ID, 1, artifacts.Changes{Title: "x", RepositoryAccess: "none", OrganizationAccess: "none", PublicAccess: "none"}); !errors.Is(err, artifacts.ErrChanged) {
 		t.Errorf("Update() of an old version = %v, want %v", err, artifacts.ErrChanged)
 	}
 }
@@ -324,8 +324,12 @@ func TestArtifactsOfNoRepository(t *testing.T) {
 	f.holds(t, "a member, when the organization's readers view it", f.olivia, notes.ID, "artifacts.read")
 	f.holds(t, "an agent reading the organization", f.scout.ID, notes.ID, "artifacts.read")
 	if _, err := f.store.Update(ctx, f.max, notes.ID, artifacts.AnyVersion, artifacts.Changes{Title: "Notes", RepositoryAccess: artifacts.ReachView,
-		OrganizationAccess: artifacts.ReachNone}); err == nil {
+		OrganizationAccess: artifacts.ReachNone, PublicAccess: artifacts.ReachNone}); err == nil {
 		t.Error("Update() gave one of no repository a repository audience")
+	}
+	if _, err := f.store.Update(ctx, f.max, notes.ID, artifacts.AnyVersion, artifacts.Changes{Title: "Notes", RepositoryAccess: artifacts.ReachNone,
+		OrganizationAccess: artifacts.ReachNone, PublicAccess: artifacts.ReachView}); err == nil {
+		t.Error("Update() gave one of no repository a public audience")
 	}
 }
 

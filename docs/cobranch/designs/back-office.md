@@ -176,6 +176,10 @@ organizations. Lifetimes and mail come with later slices.
   installation's secrets key as a provider's client secret is, kept out of the audit log, and never shown again: the
   settings answer the App's ID, slug and client ID only, a change that leaves the key or the client secret out keeps it
   while the ID stays, and `DELETE /v1/settings/github-app` forgets the App. No value of the chart sets any of them, so none is ever locked.
+- **Public access is the Back-office's alone.** An administrator allows organizations and repositories to turn public,
+  forbidden until they do ([public access](public-access.md#how-a-read-is-answered)). Forbidding it again turns nothing
+  private: what is public stays so, readable by nobody new until it is allowed again. The organizations' list marks the
+  public ones. No value of the chart sets it.
 
 ## Identity providers
 

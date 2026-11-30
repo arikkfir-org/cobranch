@@ -75,8 +75,9 @@ func artifact(a artifacts.Artifact) Artifact {
 	}
 	repoAccess, orgAccess, audience, media := ArtifactReach(a.RepositoryAccess), ArtifactReach(a.OrganizationAccess), ArtifactAudience(a.Audience()),
 		ArtifactMediaType(a.MediaType)
+	publicAccess := ArtifactPublicAccess(a.PublicAccess)
 	createdAt, updatedAt := a.CreatedAt.UTC(), a.UpdatedAt.UTC()
-	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &audience
+	out.Summary, out.RepositoryAccess, out.OrganizationAccess, out.PublicAccess, out.Audience = &a.Summary, &repoAccess, &orgAccess, &publicAccess, &audience
 	out.Agent, out.TaskNumber, out.Branch, out.Head, out.MediaType = artifactPrincipal(a.Agent), taskNumber(a.TaskNumber), &a.Branch, &a.Head, &media
 	out.Version, out.CreatedBy, out.CreatedAt, out.UpdatedBy, out.UpdatedAt = &a.Version, artifactPrincipal(a.CreatedBy), &createdAt,
 		artifactPrincipal(a.UpdatedBy), &updatedAt
@@ -320,6 +321,10 @@ func (a api) UpdateArtifact(ctx context.Context, req UpdateArtifactRequestObject
 		r := artifacts.Reach(*b.OrganizationAccess)
 		p.OrganizationAccess = &r
 	}
+	if b.PublicAccess != nil {
+		r := artifacts.Reach(*b.PublicAccess)
+		p.PublicAccess = &r
+	}
 	updatedArtifact, err := a.artifacts.Update(ctx, v, org.ID, req.Id, match, p)
 	if err != nil {
 		return nil, artifactFail(err, "artifact")
@@ -474,7 +479,8 @@ func (a api) GetArtifactAccess(ctx context.Context, req GetArtifactAccessRequest
 		return nil, artifactFail(err, "artifact")
 	}
 	return GetArtifactAccess200JSONResponse{RepositoryAccess: ArtifactReach(access.RepositoryAccess),
-		OrganizationAccess: ArtifactReach(access.OrganizationAccess), Grants: nonNil(mapAll(access.Grants, artifactGrant))}, nil
+		OrganizationAccess: ArtifactReach(access.OrganizationAccess), PublicAccess: ArtifactPublicAccess(access.PublicAccess),
+		Grants: nonNil(mapAll(access.Grants, artifactGrant))}, nil
 }
 
 // ShareArtifact gives a principal a role on an artifact.

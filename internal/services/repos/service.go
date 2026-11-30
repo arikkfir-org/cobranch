@@ -49,6 +49,12 @@ type Store interface {
 	// Revoke takes the role from the principal on the repository and records it, or ErrNotFound when it doesn't hold
 	// it.
 	Revoke(ctx context.Context, actor uuid.UUID, repo Repository, principalID, roleID uuid.UUID) error
+	// SetVisibility makes the repository public, granting Anonymous Public reader on it, or takes it from Anonymous,
+	// and records it. Under its organization's lock, it refuses with ErrOrganizationPrivate a repository turned public
+	// while Anonymous holds no Visitor at its organization.
+	SetVisibility(ctx context.Context, actor uuid.UUID, repo Repository, visibility Visibility) error
+	// PublicAccess reads what the installation allows of public access.
+	PublicAccess(ctx context.Context) (orgs.PublicAccess, error)
 }
 
 // The permissions this slice checks.
@@ -85,6 +91,8 @@ type Service struct {
 	// notifier says when an organization's repositories may have changed, for those who follow them; nil, which never
 	// does, leaves them to read again once a minute.
 	notifier live.Notifier
+	// checks says whether a publication check clears turning a repository public; nil lets nothing turn public.
+	checks orgs.Checks
 }
 
 // NewService returns a Service over store, checking permissions with authz.
@@ -279,6 +287,25 @@ func (s *Service) Locate(ctx context.Context, v Viewer, orgSlug, slug string) (R
 	return repo, permissions, nil
 }
 
+// Visiting reports whether v reads the repository as a visitor, only through what is public, since its own grants
+// give it no repo.read there, which the Git server holds to what the repository's refs reach; and whether v is an
+// outsider too, holding nothing of its own in the repository or its organization, whose requests then read as a
+// visitor's (auth.AsVisitor).
+func (s *Service) Visiting(ctx context.Context, v Viewer, repo Repository) (visiting, outsider bool, err error) {
+	own, err := s.authz.Own(ctx, v.ID, auth.ScopeRepository, repo.ID)
+	if err != nil {
+		return false, false, fmt.Errorf("reading the viewer's own permissions on the repository: %w", err)
+	}
+	if len(own) > 0 {
+		return !slices.Contains(own, PermRead), false, nil
+	}
+	ownAtOrg, err := s.authz.Own(ctx, v.ID, auth.ScopeOrganization, repo.OrgID)
+	if err != nil {
+		return false, false, fmt.Errorf("reading the viewer's own permissions in the organization: %w", err)
+	}
+	return true, len(ownAtOrg) == 0, nil
+}
+
 // ByID finds a repository with what v holds there, for a viewer with repo.read on it; anyone else gets ErrNotFound.
 func (s *Service) ByID(ctx context.Context, v Viewer, repoID uuid.UUID) (Repository, []string, error) {
 	return s.require(ctx, v, repoID, PermRead)
@@ -429,7 +456,7 @@ func wrap(what string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrSlugTaken), errors.Is(err, ErrGranted), errors.Is(err, ErrOrganizationPrivate):
 		return err
 	}
 	return fmt.Errorf("%s: %w", what, err)

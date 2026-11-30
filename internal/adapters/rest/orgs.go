@@ -28,6 +28,8 @@ type Organizations interface {
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
 	ViewerPermissions(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]string, error)
 	Update(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, settings orgs.Settings) (orgs.Organization, error)
+	SetVisibility(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, visibility orgs.Visibility) (orgs.Organization, error)
+	Installation(ctx context.Context) (orgs.Installation, error)
 	Delete(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64) error
 	Roles(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]orgs.Role, error)
 	FollowRoles(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) (<-chan []orgs.Role, error)
@@ -94,36 +96,37 @@ func viewer(ctx context.Context) (orgs.Viewer, error) {
 
 // conflicts maps the domain's conflicts to their codes.
 var conflicts = map[error]string{
-	orgs.ErrSlugTaken:         "slug.taken",
-	orgs.ErrInvited:           "invitation.exists",
-	orgs.ErrRequested:         "join_request.exists",
-	orgs.ErrAlreadyMember:     "member.exists",
-	orgs.ErrLastOwner:         "org.last_owner",
-	orgs.ErrInviterGone:       "invitation.inviter_gone",
-	orgs.ErrRoleNameTaken:     "role.name_taken",
-	orgs.ErrRoleInUse:         "role.in_use",
-	orgs.ErrBuiltInRole:       "role.built_in",
-	orgs.ErrGranted:           "grant.exists",
-	orgs.ErrTwoSecrets:        "api_key.two_secrets",
-	orgs.ErrLastKeyRole:       "api_key.last_role",
-	repos.ErrSlugTaken:        "slug.taken",
-	repos.ErrGranted:          "grant.exists",
-	chats.ErrIDTaken:          "chat.id_taken",
-	chats.ErrDeleted:          "message.deleted",
-	chats.ErrBranchArchived:   "branch.archived",
-	code.ErrRunEnded:          "run.ended",
-	agents.ErrNameTaken:       "agent.name_taken",
-	agents.ErrBuiltIn:         "agent.built_in",
-	agents.ErrDeclared:        "agent.declared",
-	agents.ErrEnded:           "task.ended",
-	agents.ErrTransition:      "task.transition_invalid",
-	agents.ErrProviderInUse:   "model_provider.in_use",
-	agents.ErrModelInUse:      "model.in_use",
-	code.ErrRunNotWaiting:     "run.not_waiting",
-	code.ErrReviewOff:         "review.off",
-	code.ErrNoReviewer:        "reviewer.missing",
-	code.ErrReviewerNoModel:   "reviewer.no_model",
-	code.ErrReviewerSuspended: "reviewer.suspended",
+	orgs.ErrSlugTaken:            "slug.taken",
+	orgs.ErrInvited:              "invitation.exists",
+	orgs.ErrRequested:            "join_request.exists",
+	orgs.ErrAlreadyMember:        "member.exists",
+	orgs.ErrLastOwner:            "org.last_owner",
+	orgs.ErrInviterGone:          "invitation.inviter_gone",
+	orgs.ErrRoleNameTaken:        "role.name_taken",
+	orgs.ErrRoleInUse:            "role.in_use",
+	orgs.ErrBuiltInRole:          "role.built_in",
+	orgs.ErrGranted:              "grant.exists",
+	orgs.ErrTwoSecrets:           "api_key.two_secrets",
+	orgs.ErrLastKeyRole:          "api_key.last_role",
+	repos.ErrSlugTaken:           "slug.taken",
+	repos.ErrGranted:             "grant.exists",
+	repos.ErrOrganizationPrivate: "visibility.organization_private",
+	chats.ErrIDTaken:             "chat.id_taken",
+	chats.ErrDeleted:             "message.deleted",
+	chats.ErrBranchArchived:      "branch.archived",
+	code.ErrRunEnded:             "run.ended",
+	agents.ErrNameTaken:          "agent.name_taken",
+	agents.ErrBuiltIn:            "agent.built_in",
+	agents.ErrDeclared:           "agent.declared",
+	agents.ErrEnded:              "task.ended",
+	agents.ErrTransition:         "task.transition_invalid",
+	agents.ErrProviderInUse:      "model_provider.in_use",
+	agents.ErrModelInUse:         "model.in_use",
+	code.ErrRunNotWaiting:        "run.not_waiting",
+	code.ErrReviewOff:            "review.off",
+	code.ErrNoReviewer:           "reviewer.missing",
+	code.ErrReviewerNoModel:      "reviewer.no_model",
+	code.ErrReviewerSuspended:    "reviewer.suspended",
 
 	code.ErrEnvironmentPaused:    "environment.paused",
 	code.ErrEnvironmentNotPaused: "environment.not_paused",
@@ -154,6 +157,11 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusPreconditionFailed, "precondition.failed", "It changed since you read it: read it again.")
 	case errors.Is(err, auth.ErrForbidden):
 		return refuse(http.StatusForbidden, "auth.forbidden", "You lack the permission this takes.")
+	case errors.Is(err, orgs.ErrPublicAccessForbidden):
+		return refuse(http.StatusForbidden, "public_access.forbidden", "This installation forbids public access: its administrator allows it in the Back-office.")
+	case errors.Is(err, orgs.ErrNotCleared):
+		return refuse(http.StatusConflict, "visibility.check_required",
+			"Making it public waits for a clean and current check of what it would publish: start one, and fix or dismiss what it finds.")
 	case errors.Is(err, orgs.ErrNotFound), errors.Is(err, repos.ErrNotFound):
 		return refuse(http.StatusNotFound, kind+".not_found", "There is no such "+kind+", or you may not see it.")
 	case errors.Is(err, orgs.ErrNotMember):
@@ -170,7 +178,11 @@ func fail(err error, kind string) error {
 // organization is o as the API shows it, with what the viewer holds there, and without the settings the service
 // withheld.
 func organization(o orgs.Organization, permissions []string) Organization {
-	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: o.Version, ViewerPermissions: nonNil(permissions)}
+	out := Organization{Id: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: OrganizationVisibilityPrivate, Version: o.Version,
+		ViewerPermissions: nonNil(permissions)}
+	if o.Visibility == orgs.VisibilityPublic {
+		out.Visibility = OrganizationVisibilityPublic
+	}
 	if o.SettingsWithheld {
 		return out
 	}

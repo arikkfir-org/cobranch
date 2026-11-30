@@ -16,8 +16,8 @@ import (
 	"cobranch.dev/internal/services/publication"
 )
 
-// Store is a publication.Store and a publication.ScanStore in memory. Its repositories are Orgs'. Fail, when set,
-// fails every write.
+// Store is a publication.Store and a publication.ScanStore in memory. Its organizations and repositories are Orgs'.
+// Fail, when set, fails every write.
 type Store struct {
 	Orgs *orgstest.Store
 	// Checks holds the checks in the order they were created, and Found each check's findings in the order found.
@@ -47,12 +47,16 @@ func NewStore(o *orgstest.Store) *Store {
 }
 
 // Add records a check as it stands, with its findings, and due at once if it is unfinished: one that names no sources
-// reads every source of a repository's, as one a service begins does.
+// reads every source of a repository's, or of an organization's own content with no repository, as one a service
+// begins does.
 func (s *Store) Add(c publication.Check, findings ...publication.Finding) publication.Check {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c.Version == 0 {
 		c.Version = 1
+	}
+	if c.Sources == nil && c.RepoID == uuid.Nil {
+		c.Sources = slices.Clone(publication.OrganizationSources)
 	}
 	if c.Sources == nil {
 		c.Sources = slices.Clone(publication.RepositorySources)
@@ -85,18 +89,22 @@ func (s *Store) counted(c publication.Check) publication.Check {
 	return c
 }
 
-// Create writes c, unless its repository has an unfinished check, which it answers instead.
+// Create writes c, unless its repository, or its organization for a check of its own content, has an unfinished
+// check, which it answers instead.
 func (s *Store) Create(_ context.Context, actor uuid.UUID, c publication.Check) (publication.Check, bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Fail != nil {
 		return publication.Check{}, false, s.Fail
 	}
-	if org, ok := s.Orgs.Repos[c.RepoID]; !ok || org != c.OrgID {
+	if _, ok := s.Orgs.Orgs[c.OrgID]; !ok && c.RepoID == uuid.Nil {
+		return publication.Check{}, false, publication.ErrNotFound
+	}
+	if org, ok := s.Orgs.Repos[c.RepoID]; c.RepoID != uuid.Nil && (!ok || org != c.OrgID) {
 		return publication.Check{}, false, publication.ErrNotFound
 	}
 	for _, existing := range s.Checks {
-		if existing.RepoID == c.RepoID && !existing.Finished() {
+		if existing.OrgID == c.OrgID && existing.RepoID == c.RepoID && !existing.Finished() {
 			return s.counted(existing), false, nil
 		}
 	}
@@ -107,7 +115,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, c publication.Check) 
 	return c, true, nil
 }
 
-// List lists the repository's checks, newest first, from before.
+// List lists the repository's checks, or the organization's own with the zero repoID, newest first, from before.
 func (s *Store) List(_ context.Context, orgID, repoID uuid.UUID, before publication.Cursor, limit int) ([]publication.Check, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

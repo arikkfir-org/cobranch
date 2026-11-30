@@ -1,9 +1,11 @@
 package postgres
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -73,11 +75,15 @@ func wrapOrg(what string, err error) error {
 	return wrap(what, err)
 }
 
-// organization is the domain's view of an organizations row.
-func organization(o queries.Organization) orgs.Organization {
-	return orgs.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, MembershipRoleID: o.MembershipRoleID,
+// organization is the domain's view of an organizations row, public when Anonymous holds a role there.
+func organization(o queries.Organization, public bool) orgs.Organization {
+	out := orgs.Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, MembershipRoleID: o.MembershipRoleID,
 		AcceptsJoinRequests: o.AcceptsJoinRequests, Providers: o.Providers, IssueKey: o.IssueKey, CreatedAt: o.CreatedAt,
-		Version: o.Version}
+		Visibility: orgs.VisibilityPrivate, Version: o.Version}
+	if public {
+		out.Visibility = orgs.VisibilityPublic
+	}
+	return out
 }
 
 // issueKey is the organization's issue key, or its slug's default when it names none.
@@ -93,19 +99,19 @@ func issueKey(org orgs.Organization) string {
 func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	switch scope {
 	case auth.ScopeRepository:
-		permissions, err := s.db.Of(Repositories, scopeID).RepositoryPermissions(ctx, principalID, scopeID, auth.RepositoryPermissions)
+		permissions, err := s.db.Of(Repositories, scopeID).Checking().RepositoryPermissions(ctx, principalID, scopeID, auth.RepositoryPermissions)
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions at the repository: %w", err)
 		}
 		return permissions, nil
 	case auth.ScopeSecret:
-		permissions, err := s.db.Of(Secrets, scopeID).SecretPermissions(ctx, principalID, scopeID, auth.SecretPermissions)
+		permissions, err := s.db.Of(Secrets, scopeID).Checking().SecretPermissions(ctx, principalID, scopeID, auth.SecretPermissions)
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions on the secret: %w", err)
 		}
 		return permissions, nil
 	case auth.ScopeArtifact:
-		permissions, err := s.db.Of(Artifacts, scopeID).ArtifactPermissions(ctx, principalID, scopeID, auth.ArtifactPermissions)
+		permissions, err := s.db.Of(Artifacts, scopeID).Checking().ArtifactPermissions(ctx, principalID, scopeID, auth.ArtifactPermissions)
 		if err != nil {
 			return nil, fmt.Errorf("reading the permissions on the artifact: %w", err)
 		}
@@ -115,7 +121,7 @@ func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope
 	if scopeID != uuid.Nil {
 		id = &scopeID
 	}
-	permissions, err := s.grantsScope(scope, scopeID).Permissions(ctx, principalID, string(scope), id)
+	permissions, err := s.grantsScope(scope, scopeID).Checking().Permissions(ctx, principalID, string(scope), id)
 	if err != nil {
 		return nil, fmt.Errorf("reading the permissions: %w", err)
 	}
@@ -125,7 +131,7 @@ func (s *OrgStore) Permissions(ctx context.Context, principalID uuid.UUID, scope
 // Repositories lists the IDs of the organization's repositories where principalID holds permission, through a grant
 // on the repository or a role at the organization.
 func (s *OrgStore) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).RepositoriesWith(ctx, orgID, principalID, permission)
+	ids, err := s.db.In(orgID).Checking().RepositoriesWith(ctx, orgID, principalID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories with %s: %w", permission, err)
 	}
@@ -134,7 +140,8 @@ func (s *OrgStore) Repositories(ctx context.Context, principalID, orgID uuid.UUI
 
 // Public lists what Anonymous's grants give everyone at an organization or a repository, while the installation allows
 // public access: at a repository, those of its grants on the repository while the repository's organization is public
-// too. Anonymous holds grants nowhere else.
+// too. Anonymous holds grants nowhere else. At an artifact, what its public audience gives while its repository is
+// public.
 func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	var (
 		permissions []string
@@ -142,9 +149,11 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 	)
 	switch scope {
 	case auth.ScopeOrganization:
-		permissions, err = s.db.In(scopeID).PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
+		permissions, err = s.db.In(scopeID).Checking().PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
 	case auth.ScopeRepository:
-		permissions, err = s.db.Of(Repositories, scopeID).PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
+		permissions, err = s.db.Of(Repositories, scopeID).Checking().PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
+	case auth.ScopeArtifact:
+		permissions, err = s.db.Of(Artifacts, scopeID).Checking().PublicArtifactPermissions(ctx, scopeID, auth.AnonymousID)
 	default:
 		return nil, nil
 	}
@@ -157,9 +166,19 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 // PublicRepositories lists the IDs of the organization's repositories where Anonymous's grants give permission to
 // everyone, as Public answers at each.
 func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	ids, err := s.db.In(orgID).PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
+	ids, err := s.db.In(orgID).Checking().PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the public repositories with %s: %w", permission, err)
+	}
+	return ids, nil
+}
+
+// PublicArtifacts lists the IDs of the organization's artifacts, those attached to the repository for a repoID, that
+// everyone lists and reads, as Public answers at each.
+func (s *OrgStore) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := s.db.In(orgID).Checking().PublicArtifactsWith(ctx, orgID, nullable(repoID), auth.AnonymousID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public artifacts: %w", err)
 	}
 	return ids, nil
 }
@@ -257,20 +276,20 @@ func dropPending(ctx context.Context, q *queries.Queries, orgID, userID uuid.UUI
 
 // BySlug finds an organization by any slug it has had.
 func (s *OrgStore) BySlug(ctx context.Context, slug string) (orgs.Organization, error) {
-	row, err := s.db.Everywhere("finding an organization by its slug, before it is known").OrganizationBySlug(ctx, slug)
+	row, err := s.db.Everywhere("finding an organization by its slug, before it is known").OrganizationBySlug(ctx, auth.AnonymousID, slug)
 	if err != nil {
 		return orgs.Organization{}, wrapOrg("reading the organization", err)
 	}
-	return organization(row.Organization), nil
+	return organization(row.Organization, row.Public), nil
 }
 
 // ByID finds an organization.
 func (s *OrgStore) ByID(ctx context.Context, id uuid.UUID) (orgs.Organization, error) {
-	o, err := s.db.In(id).OrganizationByID(ctx, id)
+	row, err := s.db.In(id).OrganizationByID(ctx, auth.AnonymousID, id)
 	if err != nil {
 		return orgs.Organization{}, wrapOrg("reading the organization", err)
 	}
-	return organization(o), nil
+	return organization(row.Organization, row.Public), nil
 }
 
 // Update writes the organization's settings, claiming its slug when it changed: one of its own former slugs comes back
@@ -286,11 +305,11 @@ func (s *OrgStore) Update(ctx context.Context, actor uuid.UUID, org orgs.Organiz
 		if expected != orgs.AnyVersion && expected != current {
 			return orgs.ErrChanged
 		}
-		before, err := q.OrganizationByID(ctx, org.ID)
+		before, err := q.OrganizationByID(ctx, auth.AnonymousID, org.ID)
 		if err != nil {
 			return wrapOrg("reading the organization", err)
 		}
-		if before.Slug != org.Slug {
+		if before.Organization.Slug != org.Slug {
 			claimedCount, err := q.ClaimSlug(ctx, org.Slug, org.ID)
 			if err != nil {
 				return fmt.Errorf("claiming the slug: %w", err)
@@ -311,15 +330,91 @@ func (s *OrgStore) Update(ctx context.Context, actor uuid.UUID, org orgs.Organiz
 	return version, err
 }
 
+// SetVisibility makes the organization public, granting Anonymous Visitor there, or private, taking every role
+// Anonymous holds there and on its repositories, so they all go private together, if it is at expected (any with
+// orgs.AnyVersion). It holds the organization's row, as a repository turned public does, so none turns public while
+// its organization goes private, records the change, and answers the organization's version since: the same when it
+// had that visibility already.
+func (s *OrgStore) SetVisibility(ctx context.Context, actor, orgID uuid.UUID, visibility orgs.Visibility, expected int64) (int64, error) {
+	var version int64
+	err := s.transact(ctx, s.db.In(orgID), "setting the organization's visibility", actor, func(ctx context.Context, q *queries.Queries) error {
+		current, err := q.LockOrganizationVersion(ctx, orgID)
+		if err != nil {
+			return wrapOrg("locking the organization", err)
+		}
+		if expected != orgs.AnyVersion && expected != current {
+			return orgs.ErrChanged
+		}
+		var changed bool
+		if visibility == orgs.VisibilityPublic {
+			changed, err = publish(ctx, q, actor, orgID)
+		} else {
+			changed, err = unpublish(ctx, q, actor, orgID)
+		}
+		if err != nil || !changed {
+			version = current
+			return err
+		}
+		if version, err = q.BumpOrganizationVersion(ctx, orgID); err != nil {
+			return wrapOrg("counting the change in the organization's version", err)
+		}
+		return nil
+	})
+	return version, err
+}
+
+// publish grants Anonymous Visitor at the organization and records it, and answers whether it did: not when Anonymous
+// held it already.
+func publish(ctx context.Context, q *queries.Queries, actor, orgID uuid.UUID) (bool, error) {
+	grantedCount, err := q.InsertGrant(ctx, queries.InsertGrantParams{
+		PrincipalID: auth.AnonymousID, RoleID: auth.RoleVisitor, Scope: string(auth.ScopeOrganization), ScopeID: &orgID, Source: string(auth.SourceGrant),
+	})
+	if err != nil {
+		return false, fmt.Errorf("granting Anonymous Visitor: %w", err)
+	}
+	if grantedCount == 0 {
+		return false, nil
+	}
+	return true, orgEvent(ctx, q, &orgID, actor, "org.visibility_changed", orgID, map[string]any{"visibility": orgs.VisibilityPublic})
+}
+
+// unpublish takes every role Anonymous holds at the organization and on its repositories, records each that was
+// public, the organization first, then each repository, which went private because its organization did, and answers
+// whether any was.
+func unpublish(ctx context.Context, q *queries.Queries, actor, orgID uuid.UUID) (bool, error) {
+	revoked, err := q.DeleteAnonymousGrants(ctx, auth.AnonymousID, orgID)
+	if err != nil {
+		return false, fmt.Errorf("revoking Anonymous's roles: %w", err)
+	}
+	slices.SortFunc(revoked, func(a, b queries.DeleteAnonymousGrantsRow) int {
+		return cmp.Or(cmp.Compare(a.Scope, b.Scope), cmp.Compare(a.ScopeID.String(), b.ScopeID.String()))
+	})
+	for _, g := range revoked {
+		kind, details := "org.visibility_changed", map[string]any{"visibility": orgs.VisibilityPrivate}
+		if g.Scope == string(auth.ScopeRepository) {
+			kind, details["because"] = "repo.visibility_changed", "organization"
+		}
+		if err := orgEvent(ctx, q, &orgID, actor, kind, *g.ScopeID, details); err != nil {
+			return false, err
+		}
+	}
+	return len(revoked) > 0, nil
+}
+
+// PublicAccess reads what the installation allows of public access.
+func (s *OrgStore) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) {
+	return readPublicAccess(ctx, s.db.Everywhere(installation).Queries)
+}
+
 // OrganizationsOf lists the organizations a user belongs to, by name.
 func (s *OrgStore) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]orgs.Organization, error) {
-	rows, err := s.db.Everywhere(personal).OrganizationsOf(ctx, userID)
+	rows, err := s.db.Everywhere(personal).OrganizationsOf(ctx, auth.AnonymousID, userID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the organizations: %w", err)
 	}
 	out := make([]orgs.Organization, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, organization(r.Organization))
+		out = append(out, organization(r.Organization, r.Public))
 	}
 	return out, nil
 }

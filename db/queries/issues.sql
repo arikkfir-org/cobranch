@@ -32,8 +32,9 @@ WHERE i.org_id = $1 AND i.number = $2;
 
 -- ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
 -- states, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
--- UUID, any for none), carrying every one of the labels, whose title or description matches the pattern or whose
--- number the text names (any for an empty pattern), and numbered below below (any for 0).
+-- UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
+-- labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
+-- and numbered below below (any for 0).
 -- name: ListIssues :many
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
        c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
@@ -55,6 +56,7 @@ WHERE i.org_id = @org_id
        OR i.assignee_id IS NOT DISTINCT FROM nullif(sqlc.narg(assignee_id)::uuid, '00000000-0000-0000-0000-000000000000'))
   AND (sqlc.narg(repo_id)::uuid IS NULL
        OR i.repo_id IS NOT DISTINCT FROM nullif(sqlc.narg(repo_id)::uuid, '00000000-0000-0000-0000-000000000000'))
+  AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY (@label_ids::uuid[])) = cardinality(@label_ids::uuid[])
   AND (@pattern::text = '' OR i.title ILIKE @pattern OR i.description ILIKE @pattern OR i.number = @number::integer)
   AND (@below::integer = 0 OR i.number < @below::integer)
@@ -72,6 +74,7 @@ WHERE i.org_id = @org_id
        OR i.assignee_id IS NOT DISTINCT FROM nullif(sqlc.narg(assignee_id)::uuid, '00000000-0000-0000-0000-000000000000'))
   AND (sqlc.narg(repo_id)::uuid IS NULL
        OR i.repo_id IS NOT DISTINCT FROM nullif(sqlc.narg(repo_id)::uuid, '00000000-0000-0000-0000-000000000000'))
+  AND (sqlc.narg(repo_ids)::uuid[] IS NULL OR i.repo_id = ANY (sqlc.narg(repo_ids)::uuid[]))
   AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY (@label_ids::uuid[])) = cardinality(@label_ids::uuid[])
   AND (@pattern::text = '' OR i.title ILIKE @pattern OR i.description ILIKE @pattern OR i.number = @number::integer);
 

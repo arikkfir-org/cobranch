@@ -136,6 +136,8 @@ enum RoleScope {
 }
 
 extend type Query {
+  "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
+  installation: Installation!
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization
   "The permissions a role granted at a scope may hold, from the catalog."
@@ -165,6 +167,8 @@ extend type Mutation {
   createOrganization(slug: String!, name: String!): Organization!
   "Changes an organization's settings; takes org.manage. A new slug keeps the old one as an alias. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   updateOrganization(id: ID!, input: OrganizationSettings!, expectedVersion: Int): Organization!
+  "Turns an organization PUBLIC or PRIVATE; takes org.manage. Public, everyone sees its name, its slug and those of its repositories that are public themselves, and none of them turns public with it; it takes an installation that allows public access (FORBIDDEN, public_access.forbidden) and a newest publication check of the organization's own content that is clean and current (CONFLICT, visibility.check_required). Private takes every one of its repositories private with it, at once, and is always allowed. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
+  setOrganizationVisibility(id: ID!, visibility: OrganizationVisibility!, expectedVersion: Int): Organization!
   "Deletes an organization with everything it holds, and answers true; takes org.manage. It is gone for everyone at once: its slug and old slugs are free, its members keep their accounts and other organizations, and its runs, tasks and deliveries that haven't started applying are cancelled. Its environments are torn down and its GitHub mirrors' repositories archived, and its data deleted once they are, within a day. It can't be undone. With expectedVersion, an organization at another version is refused (CONFLICT, precondition.failed)."
   deleteOrganization(id: ID!, expectedVersion: Int): Boolean!
   "Invites an email to the organization with a role; takes org.members.manage and the role's permissions."
@@ -209,6 +213,26 @@ extend type Mutation {
   revokeAPIKeyRole(organizationID: ID!, id: ID!, roleID: ID!): Boolean!
 }
 
+"Who sees an organization, as Anonymous's grants say."
+enum OrganizationVisibility {
+  "Those who hold a role there."
+  PRIVATE
+  "Everyone, while the installation allows public access: its name, its slug and those of its repositories that are public themselves."
+  PUBLIC
+}
+
+"What the installation allows."
+type Installation {
+  "Whether organizations and repositories may turn public. While forbidden, none turns public, and those that are public stay so, counting for nothing: nobody reads them who couldn't without."
+  publicAccess: PublicAccess!
+}
+
+"Whether an installation allows public organizations and repositories."
+enum PublicAccess {
+  ALLOWED
+  FORBIDDEN
+}
+
 "An organization: a slug for its URLs, a name, and its settings."
 type Organization {
   id: ID!
@@ -221,7 +245,9 @@ type Organization {
   "The identity providers its members may sign in with, or null for all of the installation's; null too for a viewer without org.read."
   providers: [String!]
   createdAt: Time!
-  "Counts its changes from 1: what updateOrganization's and deleteOrganization's expectedVersion name."
+  "Who sees it. It says PUBLIC whatever the installation allows (Query.installation), which turning public access off leaves as it is, counting for nothing until it is allowed again."
+  visibility: OrganizationVisibility!
+  "Counts its changes from 1, those of its visibility too: what updateOrganization's, setOrganizationVisibility's and deleteOrganization's expectedVersion name."
   version: Int!
   "The permissions the viewer holds here."
   viewerPermissions: [String!]!

@@ -125,7 +125,7 @@ own paths are the organization slugs no organization may take. A visitor, signed
 - **Visitors reach an organization’s pages** ([ENG-342](https://linear.app/arikkfir/issue/ENG-342)). A viewer without `org.read` at an organization visits it, signed out or not: its Repositories are their home and the only place in the sidebar, nothing that writes draws, and signed out, Sign in replaces the avatar, returning to the page, and a static row the organization switcher. Signed out, every path that names an organization goes on to it, and the organization’s answer decides: a public one draws, and 401 or 404 shows sign-in. A visitor reads code only while a live branch reaches it, so an archived branch whose head none reaches shows its Files changed empty, saying its changes aren’t public, where the API answers its diff 404; a commit the visitor can't read shows as its SHA alone, unlinked, in that branch's Environment tab and on a run's page, and a link that reaches its page anyway, as the Jobs table's may, finds No public commit there rather than No commit.
 - **A page's tabs are files too.** A page whose views are tabs keeps them in a directory of its own name:
   `pages/org/settings/` holds Settings' General (`index.js`, at `/acme/settings`), Members, Roles, API keys,
-  Agents, Secrets, Models and Usage, each at `/acme/settings/<file>`, `pages/org/agents/` the Agents page's Agents,
+  Agents, Secrets, Publication, Models and Usage, each at `/acme/settings/<file>`, `pages/org/agents/` the Agents page's Agents,
   Activity and Quotas, and `pages/repo/settings/` a repository's Settings' General, Access, Secrets, Mirrors and Publication, at
   `/acme/website/settings` and `/acme/website/settings/<file>`. The shell names each such directory, one entry in `index.html` (a new tabbed page adds its own), and Caddy writes its files'
   names in beside the others; `lib/tabs.js` draws the tab bar from the modules' `tab` (`{ label, order }`),
@@ -297,7 +297,7 @@ makes every page live, a group of pages a slice. The organization switcher was f
 | Settings · API keys | API keys, with their roles and secrets | `principals`, `grants`, `credentials` |
 | Settings · Secrets, and a repository's | The secrets, and who reads each | `secrets`, `grants` |
 | A repository's Settings · Mirrors | Its mirrors, where each stands, and each one's plan and history | `mirrors`, `mirror_syncs`, `publication_checks` and `publication_findings` (a public one's wait) |
-| A repository's Settings · Publication | Its newest publication check, where it stands and what it read, and its findings | `publication_checks`, `publication_findings` |
+| Settings · Publication, and a repository's | The newest publication check of the organization's own content, or of the repository, where it stands and what it read, and its findings | `publication_checks`, `publication_findings`, `publication_changes` (what the check read changed since, so it went stale) |
 | Settings · Usage | Repositories and Git data against the limits | `repositories`, `packs`, `organization_limits` |
 | Overview | Its figures over the period | `memberships`, `repositories`, `agents`, `branches`, `pushes`, `issues`, `agent_tasks`, `task_spend`, `job_runs` |
 | Activity | Branches that need the viewer, repositories, agents and their tasks at work, what happened | `branches`, `annotations`, `reviews`, `pushes`, `repositories`, `agents`, `agent_tasks`, `deliveries`, `mirrors` (a mirror that drifted or began to fail) |

@@ -207,6 +207,8 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.publicationStore = publicationtest.NewStore(store)
 	f.publication = publication.NewService(f.publicationStore, auth.NewAuthorizer(store))
 	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store)).WithChecks(f.publication)
+	f.service.WithChecks(f.publication)
+	f.repos.WithChecks(f.publication)
 }
 
 // shaOf is the object name of 40 letter's.
@@ -297,7 +299,7 @@ func TestOrganizationQueries(t *testing.T) {
 		{name: "an organization the viewer isn't in", viewer: nia, document: fixed(`{ organization(slug: "acme") { slug } }`), want: []string{`{"data":{"organization":null}}`}},
 		{name: "a public organization a visitor reads without its settings", viewer: nia,
 			before: func(f *orgFixture) {
-				f.store.PublicAccess = true
+				f.store.AllowPublicAccess(true)
 				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 			},
 			document: fixed(`{ organization(slug: "acme") { slug issueKey viewerPermissions membershipRoleID acceptsJoinRequests providers } }`),

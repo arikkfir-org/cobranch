@@ -40,16 +40,20 @@ type Organization struct {
 	// IssueKey starts its issues' identifiers, such as ACME in ACME-42.
 	IssueKey  string
 	CreatedAt time.Time
-	// Version counts its changes: its ETag, which a deletion names.
+	// Visibility is whether anyone sees it, as Anonymous's grants say: VisibilityPublic while Anonymous holds Visitor
+	// there, whatever the installation allows.
+	Visibility Visibility
+	// Version counts its changes, its visibility's among them: its ETag, which a deletion names.
 	Version int64
 	// SettingsWithheld says the viewer holds org.view there but not org.read, so Get left out the settings that only
 	// org.read shows: MembershipRoleID, AcceptsJoinRequests, Providers and IssueKey.
 	SettingsWithheld bool
 }
 
-// withoutSettings is o as a viewer with org.view alone sees it: its name and slug, without its settings.
+// withoutSettings is o as a viewer with org.view alone sees it: its name, slug and visibility, without its settings.
 func (o Organization) withoutSettings() Organization {
-	return Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Version: o.Version, SettingsWithheld: true}
+	return Organization{ID: o.ID, Slug: o.Slug, Name: o.Name, CreatedAt: o.CreatedAt, Visibility: o.Visibility, Version: o.Version,
+		SettingsWithheld: true}
 }
 
 // Settings is what a manager changes about an organization.

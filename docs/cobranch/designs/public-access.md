@@ -108,13 +108,14 @@ A mistake in one layer is held by the next: an operation opened by accident stil
 | `cobranch_public` | What it means |
 | --- | --- |
 | `SELECT` only | No visitor request writes a row, whatever the code does; nor may it call a function that writes as the tables' owner |
-| Privileges on a list of tables | The organization and its repositories with their slugs; code (`refs`, `packs`, `pushes`, `commits`, `branches`, `annotations`, `merge_requirements`, `settings_files`, `reviews`); `jobs`, `job_runs`, `job_run_steps`; `delivery_targets`, `environments`, `environment_objects`, `deliveries`; `issues`, `issue_labels`, `labels`, `branch_issues`; `chat_threads`, `chat_messages`; `artifacts`, `artifact_versions`; and parts of `events` and `principals` |
-| Every other table is closed | `secrets`, `credentials`, `memberships`, `invitations`, `grants`, `roles`, `model_providers`, `agents`, `agent_tasks` and their entries, `task_spend`, `organization_limits`, `review_settings`, `installation_settings`, `mirrors`, `preferences`, `conversations`, `audit_log`, `sessions`, `delivery_renders`, the tokens' tables and the counters: reading one fails, loudly. Each carries a policy `public` that admits nothing, so its catalog says the choice was made |
+| Privileges on a list of tables | The organization and its repositories with their slugs; code (`refs`, `packs`, `pushes`, `commits`, `branches`, `annotations`, `merge_requirements`, `settings_files`, `reviews`); `jobs`, `job_runs`, `job_run_steps`; `delivery_targets`, `environments`, `environment_objects`, `deliveries`; `issues`, `issue_labels`, `labels`, `branch_issues`; `chat_threads`, `chat_messages`; `artifacts`, `artifact_versions`; and parts of `events`, `principals`, `grants` and `roles` |
+| Every other table is closed | `secrets`, `credentials`, `memberships`, `invitations`, `model_providers`, `agents`, `agent_tasks` and their entries, `task_spend`, `organization_limits`, `review_settings`, `installation_settings`, `mirrors`, `preferences`, `conversations`, `audit_log`, `sessions`, `delivery_renders`, the tokens' tables and the counters: reading one fails, loudly. Each carries a policy `public` that admits nothing, so its catalog says the choice was made |
 | Policy `public` on `organizations` and `repositories` | Shows the pinned organization only while it is public, and its public repositories alone |
 | Policy `public` on every listed table with `repo_id` | Shows rows of public repositories alone: branches, commits, runs, deliveries, environments, issues, reviews, artifacts the owner made public |
 | Policy `public` on listed child tables | Through the parent, whose own policy holds it: run steps, environment objects, artifact versions, issue labels, chat messages; labels that a public issue carries; chat threads on a branch or an issue the visitor reads, never a private conversation's |
 | `events` | An issue's activity and the events of the chats the visitor reads, which their live updates follow; never the organization's own activity |
 | `principals` | Who acted, by name, while the organization is public: its members, its jobs, targets and agents, and Cobranch's own principals. Never another organization's people, an API key or a mirror |
+| `grants` and `roles` | Anonymous's grants at the organization while it is public and at its public repositories, and the roles they hold: what is public, so that a visitor's read says so. Never a grant to anyone else, nor another role |
 
 - **Two columns make the policies cheap.** `organizations.public` and `repositories.public`, kept by triggers on
   `grants`, `organizations` and the installation setting, so a policy reads a boolean instead of joining grants to roles
@@ -122,9 +123,11 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   a test holds the columns to them step by step.
 - **Who runs as `cobranch_public`.** Whoever answers a request marks it a visitor's (`auth.AsVisitor`) once it knows the
   caller holds nothing of their own in the organization. Every scope of that request's work in an organization (`In`,
-  `Of`) then pins as `cobranch_public` instead of `cobranch_tenant`, through `pin_visitor`, and no store changes. A
-  member's request runs as `cobranch_tenant`, as today; `Everywhere` runs as the owner, as today, so finding an
-  organization by its slug still comes first.
+  `Of`) then pins as `cobranch_public` instead of `cobranch_tenant`, through `pin_visitor`, and no store changes. The
+  authorizer's own reads of grants, roles and the installation setting, which that role may make only in part, run as a
+  member's work would (`Checking()`): it needs them to decide what a visitor may read, and answers only whether a
+  permission is held. A member's request runs as `cobranch_tenant`, as today; `Everywhere` runs as the owner, as today,
+  so finding an organization by its slug still comes first.
 - **A visitor's work names its organization.** A visitor's `Deferred` transaction is refused, and a visitor's work never
   joins a member's transaction, nor a member's a visitor's: each would read rows the other may not.
 - **A new table says whether visitors read it.** Its migration ends with `SELECT open_to_visitors('<table>');`, which
@@ -173,7 +176,7 @@ check.
 | Live updates | The long polls and subscriptions a member's page uses, for the same subjects, limited per address |
 | Rate limits | An installation limit per address for visitors, with a lower one for costly reads: diffs, blame, live logs |
 | Console | A signed-out shell: the public organization and repository pages with a Sign in button, a static organization row in place of the switcher when signed out (a signed-in non-member keeps their own), the pane only on a branch's and an issue's page, read-only on its shared chat with no composer and no private conversation, no settings, every action hidden; a Public badge beside the name; the two switches, the check's report and the preview. Where the installation forbids public access, neither switch turns anything public, and an organization or repository still public shows Public, paused in its Settings: its grants stay, visitors find nothing until the installation allows it again, and Make private still works. Each screen is in Figma first |
-| Git over HTTPS | Clone and fetch of a public repository need no credential; a push still asks for one. Git over SSH needs a key, as always, and a non-member's key reads what is public |
+| Git over HTTPS | Clone and fetch of a public repository need no credential; a push still asks for one. Git over SSH needs a key, as always, and a non-member's key reads what is public. A visitor's fetch speaks protocol v0 and gets only what a live branch or tag reaches (D14): a want of anything else asks a caller with no credential for one, so a member's client that fetched as nobody asks again as the member, and refuses a visitor with a credential as Git does, `not our ref` |
 | Back-office | The installation setting, beside sign-up policy; the list of public organizations |
 
 - **A signed-out visit to a private page** shows the sign-in page, as today: the Console can't tell private from
@@ -207,8 +210,10 @@ Migration numbers come from the registry when each slice starts.
 | D8 | Rendered manifests stay private | A chart renders Secrets and credentials in environment variables; nobody asked to publish them | Masking `Secret` objects: other kinds carry credentials too | Agreed |
 | D9 | A third database role, `SELECT` only | A visitor is the caller least known; the database should hold it hardest | Policies alone on `cobranch_tenant`: a visitor's query could still write, and still read any table | Agreed |
 | D10 | A check before publishing, in the product | Every operator's organizations hold old logs and history written when they were private; only Cobranch can search for its own stored secret values | A warning dialog alone | Agreed |
-| D11 | A request marks itself a visitor's; the stores' scopes stay | The scope a store names still says which organization, and the mark only which role pins it, so the API marks a visitor's requests and no store method changes | A visitor's twin of each scope, `InAsVisitor` beside `In`: a second call at every store method a visitor reaches | Decided |
+| D11 | A request marks itself a visitor's; the stores' scopes stay | The scope a store names still says which organization, and the mark only which role pins it, so the API marks a visitor's requests and no store method changes; only the grants store's reads for the authorizer name `Checking()` | A visitor's twin of each scope, `InAsVisitor` beside `In`: a second call at every store method a visitor reaches | Decided |
 | D12 | Visitors read the names of the organization's members alone | A public organization doesn't open the installation's directory of people; someone who acted and has since left shows unnamed | Every person on the installation, as members read them | Decided |
+| D13 | Visitors read Anonymous's grants and the roles they hold | What is public is no secret: a visitor's read of an organization or a repository then says it is public as a member's does, and still runs as `cobranch_public`. The authorizer alone reads as a member's (`Checking()`), since it reads the caller's own grants and the installation setting and answers only yes or no | Every store read that touches grants run as a member's (`Checking()`): a read that returns rows would then step outside the third layer | Decided |
+| D14 | A visitor reads a commit, tree or blob only while a live branch or tag reaches it | Archived branches aren't refs, and the publication check scans what live refs reach: a commit only an archived or deleted branch, or a rewritten history, still holds was never checked. Visitors still list archived branches; one whose head no live ref reaches answers 404 for its code, in the API and over Git, and the Console shows its code tabs empty. Pushes recorded every commit a branch ever held, and the API reads a commit, its annotations and reviews, and history along first parents from those records, so for a visitor it first asks the Git server whether a live ref reaches the commit. Git's own `uploadpack.allowReachableSHA1InWant` holds commits alone, in protocol v0 alone, and lets any tree or blob through by its name, so the Git server reads a visitor's wants itself before `upload-pack` runs and speaks v0 to visitors. A caller with no credential who wants what no ref reaches gets a challenge rather than a refusal, since Git sends its credential only once asked: an agent's fetch of an archived head by its SHA then asks again as the agent | Visitors read whatever the repository keeps, archived heads included: the check would have to scan every archived head, and a history rewritten to drop a secret would still serve it by its SHA | Decided |
 
 ## Security and failure modes
 
@@ -223,6 +228,7 @@ Migration numbers come from the registry when each slice starts.
 | A secret is printed transformed, or was never stored in Cobranch | Patterns may miss it: the residual risk a person's reading covers, and why an installation publishing old data scouts it with outside scanners too |
 | Visitors hammer costly reads | The per-address limits; live logs and diffs sooner |
 | A log object or pack is asked for by ID | The service's check is the only layer; each has a test |
+| A visitor asks for a commit or a file by its SHA that only a deleted, archived or rewritten branch held | The API answers 404, and Git a challenge with no credential or `not our ref` with one (D14) |
 | Public access must stop now | The installation setting, off: every visitor read answers 404 on the next request |
 
 ## Slices

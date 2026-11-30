@@ -206,16 +206,18 @@ type Page struct {
 }
 
 // Query is a Filter as the store runs it: its states and text resolved, and its cursor decoded into the number the
-// page's issues are below; 0 from the newest.
+// page's issues are below; 0 from the newest. RepositoryIDs, unless nil, keeps only the issues attached to one of
+// them: the repositories whose issues the viewer reads, when it reads no others.
 type Query struct {
-	States       []State
-	AssigneeID   *uuid.UUID
-	RepositoryID *uuid.UUID
-	LabelIDs     []uuid.UUID
-	Text         string
-	Number       int
-	Below        int
-	Limit        int
+	States        []State
+	AssigneeID    *uuid.UUID
+	RepositoryID  *uuid.UUID
+	RepositoryIDs []uuid.UUID
+	LabelIDs      []uuid.UUID
+	Text          string
+	Number        int
+	Below         int
+	Limit         int
 }
 
 // Change is a field an issue's change changed, with its value before and after as people read it: a state's and a

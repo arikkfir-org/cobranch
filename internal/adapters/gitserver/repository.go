@@ -15,11 +15,11 @@ import (
 	"cobranch.dev/internal/services/git"
 )
 
-// workspace builds a throwaway bare repository from snapshot: its refs in packed-refs, its packs hard-linked
-// from the cache, and HEAD at main. It returns the repository's directory and what removes it, which
-// the request calls when it ends.
-func (s *Server) workspace(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot) (string, func(), error) {
-	return workspace(ctx, s.cache, filepath.Join(s.cfg.DataDir, workDir), s.repoConfig(), repoID, snapshot)
+// workspace builds a throwaway bare repository from snapshot, for a visitor or not (repoConfig): its refs in
+// packed-refs, its packs hard-linked from the cache, and HEAD at main. It returns the repository's directory and
+// what removes it, which the request calls when it ends.
+func (s *Server) workspace(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot, visiting bool) (string, func(), error) {
+	return workspace(ctx, s.cache, filepath.Join(s.cfg.DataDir, workDir), s.repoConfig(visiting), repoID, snapshot)
 }
 
 // workspace builds a throwaway bare repository under root from snapshot, with config as its configuration and its
@@ -73,8 +73,13 @@ func layout(dir string, snapshot git.Snapshot, config string) error {
 }
 
 // repoConfig is a throwaway repository's configuration: a fetch may want any object, as its advertisement may come
-// from another snapshot; a push keeps its objects as one pack, checked, under the size limit, and runs the hook.
-func (s *Server) repoConfig() string {
+// from another snapshot, but a visitor's only commits its refs reach, which the Git server checks first, for trees and
+// blobs too (unreached); a push keeps its objects as one pack, checked, under the size limit, and runs the hook.
+func (s *Server) repoConfig(visiting bool) string {
+	wants := "\tallowAnySHA1InWant = true"
+	if visiting {
+		wants = "\tallowReachableSHA1InWant = true"
+	}
 	return strings.Join([]string{
 		"[core]",
 		"\trepositoryformatversion = 0",
@@ -84,7 +89,7 @@ func (s *Server) repoConfig() string {
 		"[gc]",
 		"\tauto = 0",
 		"[uploadpack]",
-		"\tallowAnySHA1InWant = true",
+		wants,
 		"[receive]",
 		"\tunpackLimit = 1",
 		"\tautogc = false",

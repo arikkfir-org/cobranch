@@ -121,17 +121,14 @@ type ReviewPage struct {
 }
 
 // Reviews lists a page of the reviews on one of the repository's commits, in the order they were submitted; it takes
-// repo.read. A commit the repository doesn't hold is repos.ErrNotFound, and a cursor that starts no page of its
-// reviews is cursor.invalid.
+// repo.read. A commit the repository doesn't hold is repos.ErrNotFound, and so, to a visitor, is one no live branch or
+// tag reaches; a cursor that starts no page of its reviews is cursor.invalid.
 func (s *Service) Reviews(ctx context.Context, v Viewer, repoID uuid.UUID, sha string, q ReviewQuery) (ReviewPage, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Reviews")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", sha))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	if err := s.readCommit(ctx, v, repoID, sha); err != nil {
 		return ReviewPage{}, recordFailure(span, "reading the reviews", err)
-	}
-	if err := ValidateSHA("sha", sha); err != nil {
-		return ReviewPage{}, err
 	}
 	size, err := pageSize(q.Limit)
 	if err != nil {

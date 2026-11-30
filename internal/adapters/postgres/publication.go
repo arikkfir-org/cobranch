@@ -16,8 +16,8 @@ import (
 )
 
 // PublicationStore keeps the publication checks and their findings (db/migrations/00088_publication_checks.sql,
-// 00097_publication_rows.sql), and reads the repositories' rows they scan: publication.Store, publication.ScanStore and
-// publication.Records on PostgreSQL.
+// 00097_publication_rows.sql, 00098_publication_gate.sql), and reads the repositories' and organizations' rows they
+// scan: publication.Store, publication.ScanStore and publication.Records on PostgreSQL.
 type PublicationStore struct {
 	db *DB
 }
@@ -46,7 +46,7 @@ func checkOf(r queries.PublicationCheckRow) (publication.Check, error) {
 		FileCount: int(r.FileCount), SkippedFileCount: int(r.SkippedFileCount), CommitCount: int(r.CommitCount), TagCount: int(r.TagCount),
 		SearchedSecretCount: int(r.SearchedSecretCount), UnsearchedSecretCount: int(r.UnsearchedSecretCount), FindingCount: int(r.FindingCount),
 		OpenFindingCount: int(r.OpenFindingCount), Truncated: r.Truncated, CreatedAt: r.CreatedAt, StartedAt: derefTime(r.StartedAt),
-		FinishedAt: derefTime(r.FinishedAt), ScannedAt: derefTime(r.ScannedAt), Version: r.Version,
+		FinishedAt: derefTime(r.FinishedAt), ScannedAt: derefTime(r.ScannedAt), Stale: r.Stale, Version: r.Version,
 		RowCounts: publication.RowCounts{AnnotationCount: int(r.AnnotationCount), RunCount: int(r.RunCount), LogCount: int(r.LogCount),
 			SkippedLogCount: int(r.SkippedLogCount), IssueCount: int(r.IssueCount), LabelCount: int(r.LabelCount), CommentCount: int(r.CommentCount),
 			ReviewCount: int(r.ReviewCount), DeliveryCount: int(r.DeliveryCount), EnvironmentCount: int(r.EnvironmentCount)}}
@@ -95,25 +95,25 @@ func findingOf(r queries.PublicationFindingRow) publication.Finding {
 	return f
 }
 
-// Create writes the check, pending and due at once, and records the event, unless its repository has an unfinished
-// check, which it answers instead.
+// Create writes the check, pending and due at once, and records the event, unless its repository, or its organization
+// for a check of its own content, has an unfinished check, which it answers instead.
 func (s *PublicationStore) Create(ctx context.Context, actor uuid.UUID, c publication.Check) (publication.Check, bool, error) {
 	var out publication.Check
 	created := false
 	err := s.db.In(c.OrgID).Transact(ctx, "starting the check", actor, func(ctx context.Context, q *queries.Queries) error {
-		if _, err := q.LockCheckedRepository(ctx, c.RepoID, c.OrgID); err != nil {
-			return wrapCheck("locking the repository", err)
+		if err := lockChecked(ctx, q, c.OrgID, c.RepoID); err != nil {
+			return err
 		}
-		unfinished, err := q.UnfinishedPublicationCheck(ctx, &c.RepoID)
+		unfinished, err := q.UnfinishedPublicationCheck(ctx, c.OrgID, nullable(c.RepoID))
 		switch {
 		case err == nil:
 			out, err = checkOf(queries.PublicationCheckRow(unfinished))
 			return err
 		case !errors.Is(err, pgx.ErrNoRows):
-			return fmt.Errorf("finding the repository's unfinished check: %w", err)
+			return fmt.Errorf("finding the unfinished check: %w", err)
 		}
 		sources := sourceNames(c.Sources)
-		r, err := q.InsertPublicationCheck(ctx, queries.InsertPublicationCheckParams{ID: c.ID, OrgID: c.OrgID, RepoID: &c.RepoID, Sources: sources,
+		r, err := q.InsertPublicationCheck(ctx, queries.InsertPublicationCheckParams{ID: c.ID, OrgID: c.OrgID, RepoID: nullable(c.RepoID), Sources: sources,
 			ActorID: actor})
 		if err != nil {
 			return fmt.Errorf("inserting the check: %w", err)
@@ -122,14 +122,31 @@ func (s *PublicationStore) Create(ctx context.Context, actor uuid.UUID, c public
 			return err
 		}
 		created = true
-		return orgEvent(ctx, q, &c.OrgID, actor, "publication_check.started", c.ID, map[string]any{"repo": c.RepoID, "sources": sources})
+		return orgEvent(ctx, q, &c.OrgID, actor, "publication_check.started", c.ID, map[string]any{"repo": nullable(c.RepoID), "sources": sources})
 	})
 	return out, created, err
 }
 
-// List lists the repository's checks, the newest first, from before, at most limit.
+// lockChecked locks what a check reads, the repository or the organization with the zero repoID, to the end of the
+// transaction, so that two checks of it started at once are made one after the other: publication.ErrNotFound when
+// the repository isn't the organization's.
+func lockChecked(ctx context.Context, q *queries.Queries, orgID, repoID uuid.UUID) error {
+	if repoID == uuid.Nil {
+		if _, err := q.LockCheckedOrganization(ctx, orgID); err != nil {
+			return wrapCheck("locking the organization", err)
+		}
+		return nil
+	}
+	if _, err := q.LockCheckedRepository(ctx, repoID, orgID); err != nil {
+		return wrapCheck("locking the repository", err)
+	}
+	return nil
+}
+
+// List lists the repository's checks, or the organization's own with the zero repoID, the newest first, from before,
+// at most limit.
 func (s *PublicationStore) List(ctx context.Context, orgID, repoID uuid.UUID, before publication.Cursor, limit int) ([]publication.Check, error) {
-	params := queries.PublicationChecksParams{OrgID: orgID, RepoID: &repoID, BeforeID: before.ID, RowLimit: int32(limit)} //nolint:gosec // a page's size
+	params := queries.PublicationChecksParams{OrgID: orgID, RepoID: nullable(repoID), BeforeID: before.ID, RowLimit: int32(limit)} //nolint:gosec // a page's size
 	if !before.CreatedAt.IsZero() {
 		params.BeforeAt = &before.CreatedAt
 	}

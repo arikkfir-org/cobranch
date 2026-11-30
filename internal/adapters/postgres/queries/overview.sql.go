@@ -31,7 +31,7 @@ type OverviewCountsParams struct {
 	OrgID   uuid.UUID
 	Since   time.Time
 	Until   time.Time
-	RepoIds []uuid.UUID
+	RepoIDs []uuid.UUID
 }
 
 type OverviewCountsRow struct {
@@ -53,7 +53,7 @@ func (q *Queries) OverviewCounts(ctx context.Context, arg OverviewCountsParams) 
 		arg.OrgID,
 		arg.Since,
 		arg.Until,
-		arg.RepoIds,
+		arg.RepoIDs,
 	)
 	var i OverviewCountsRow
 	err := row.Scan(
@@ -165,7 +165,7 @@ type OverviewRepositoriesParams struct {
 	Since   time.Time
 	Until   time.Time
 	OrgID   uuid.UUID
-	RepoIds []uuid.UUID
+	RepoIDs []uuid.UUID
 }
 
 type OverviewRepositoriesRow struct {
@@ -187,7 +187,7 @@ func (q *Queries) OverviewRepositories(ctx context.Context, arg OverviewReposito
 		arg.Since,
 		arg.Until,
 		arg.OrgID,
-		arg.RepoIds,
+		arg.RepoIDs,
 	)
 	if err != nil {
 		return nil, err

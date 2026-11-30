@@ -24,6 +24,7 @@ var now = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 type fixture struct {
 	store                       *orgstest.Store
 	service                     *orgs.Service
+	checks                      orgstest.Checks // the scopes whose publication check doesn't clear them
 	acme, globex                orgs.Organization
 	olivia, max, gwen, mia, nia orgs.Viewer
 	invitation                  orgs.Invitation  // Acme's pending invitation to Nia, as Member
@@ -40,7 +41,8 @@ func user(name, email string) orgs.Viewer {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	s := orgstest.NewStore()
-	f := &fixture{store: s, service: orgs.NewService(s, auth.NewAuthorizer(s))}
+	f := &fixture{store: s, checks: orgstest.Checks{}}
+	f.service = orgs.NewService(s, auth.NewAuthorizer(s)).WithChecks(f.checks)
 	f.service.SetClock(func() time.Time { return now })
 	f.olivia, f.max, f.gwen, f.mia, f.nia = user("Olivia", "olivia@example.com"), user("Max", "max@example.com"),
 		user("Gwen", "gwen@example.com"), user("Mia", "mia@example.com"), user("Nia", "nia@example.com")
@@ -217,14 +219,19 @@ func TestGetWithoutOrgRead(t *testing.T) {
 	}{
 		{name: "a visitor to a public organization reads it without its settings", viewer: func(f *fixture) orgs.Viewer { return f.nia },
 			want: func(f *fixture) orgs.Organization {
-				return orgs.Organization{ID: f.acme.ID, Slug: "acme", Name: "Acme", CreatedAt: now, Version: 1, SettingsWithheld: true}
+				return orgs.Organization{ID: f.acme.ID, Slug: "acme", Name: "Acme", CreatedAt: now, Visibility: orgs.VisibilityPublic, Version: 1,
+					SettingsWithheld: true}
 			}},
 		{name: "a member of a public organization reads its settings", viewer: func(f *fixture) orgs.Viewer { return f.gwen },
-			want: func(f *fixture) orgs.Organization { return f.acme }},
+			want: func(f *fixture) orgs.Organization {
+				org := f.acme
+				org.Visibility = orgs.VisibilityPublic
+				return org
+			}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFixture(t)
-			f.store.PublicAccess = true
+			f.store.AllowPublicAccess(true)
 			f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 			if org, err := f.service.Get(t.Context(), tt.viewer(f), "acme"); err != nil || !reflect.DeepEqual(org, tt.want(f)) {
 				t.Errorf("Get() = %+v, %v, want %+v", org, err, tt.want(f))

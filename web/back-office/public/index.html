@@ -363,7 +363,8 @@
         u.limit && u.amount >= u.limit ? [" ", h("span", { class: "chip" }, "at its limit")] : null);
       const open = (fn, o, tr) => (e) => !e.target.closest("tr").nextElementSibling?.classList.contains("entering") && fn(o, tr);
       const row = (o) => {
-        const tr = h("tr", {}, h("td", {}, h("strong", {}, o.name)), h("td", {}, h("code", {}, o.slug)), h("td", { class: "number" }, String(o.members)),
+        const tr = h("tr", {}, h("td", {}, h("strong", {}, o.name), o.visibility === "public" ? [" ", h("span", { class: "chip", title: "Everyone sees it while the installation allows public access." }, "public")] : null),
+          h("td", {}, h("code", {}, o.slug)), h("td", { class: "number" }, String(o.members)),
           usage(o.repositories, number), usage(o.gitData, bytes), h("td", {}, when(o.createdAt)), h("td", { class: "actions" }));
         tr.lastChild.append(h("button", { class: "button small", type: "button", onclick: open(setLimits, o, tr) }, "Limits"), " ",
           h("button", { class: "button small", type: "button", onclick: open(enter, o, tr) }, "Enter"));
@@ -527,6 +528,8 @@
             : ((input) => ({ el: input, value: () => Number(input.value) }))(h("input", { type: "number", min: 0, step: 1, required: true, disabled: locked, value: s[name] }));
           return { name, locked, field, el: [h("label", {}, label, h("span", {}, help), field.el), lock(locked, "limits." + name)] };
         });
+        const publicAccessAllowed = h("input", { type: "checkbox" });
+        publicAccessAllowed.checked = s.publicAccess === "allowed";
         // What the installation allows of mirrors, and its GitHub App, whose private key and client secret are only ever written.
         const mirrorsAllowed = h("input", { type: "checkbox" });
         mirrorsAllowed.checked = s.mirrors === "allowed";
@@ -553,6 +556,9 @@
           h("label", {}, "Who may sign up", h("span", {}, "The first administrators' emails always may."), policy), domainsLabel, lock(signUpLocked, "auth.signUpPolicy"),
           h("h3", {}, "Organizations"),
           h("label", { class: "check" }, selfServe, "Every new user may create organizations"), lock(selfServeLocked, "organizations.selfServe"),
+          h("h3", {}, "Public access"),
+          h("p", {}, "Public organizations and repositories are readable by everyone, signed in or not: an organization's Owner turns it public, then each of its repositories. While public access isn't allowed, none turns public, and those that are stay public, readable by nobody new until it is allowed again."),
+          h("label", { class: "check" }, publicAccessAllowed, "Organizations and repositories may turn public"),
           h("h3", {}, "Limits"),
           h("p", {}, "0 caps nothing. A limit refuses only what would cross it: whatever anyone already has stays."),
           ...limits.flatMap((l) => l.el),
@@ -584,6 +590,7 @@
           change.mirrors = mirrorsAllowed.checked ? "allowed" : "forbidden";
           change.mirrorHosts = mirrorHosts.value.split(/[\s,]+/).filter(Boolean);
           change.mirrorsPerRepository = Number(mirrorsPerRepository.value);
+          change.publicAccess = publicAccessAllowed.checked ? "allowed" : "forbidden";
           // The App is sent only when something of it changed: a key or a secret alone replaces that of the App already set.
           const app = { id: Number(appID.value), slug: appSlug.value.trim(), clientID: appClientID.value.trim(),
             ...(appClientSecret.value.trim() ? { clientSecret: appClientSecret.value.trim() } : {}), ...(appKey.value.trim() ? { privateKey: appKey.value } : {}) };

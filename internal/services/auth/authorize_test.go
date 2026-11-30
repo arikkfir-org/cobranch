@@ -14,10 +14,11 @@ import (
 // grants is an auth.Grants that answers the same permissions, and the same repositories, for every principal and scope,
 // and the same public ones at every organization and repository.
 type grants struct {
-	held        []string
-	repos       []uuid.UUID
-	public      []string
-	publicRepos []uuid.UUID
+	held            []string
+	repos           []uuid.UUID
+	public          []string
+	publicRepos     []uuid.UUID
+	publicArtifacts []uuid.UUID
 }
 
 func (g grants) Permissions(context.Context, uuid.UUID, auth.Scope, uuid.UUID) ([]string, error) {
@@ -40,6 +41,10 @@ func (g grants) PublicRepositories(_ context.Context, _ uuid.UUID, permission st
 		return nil, nil
 	}
 	return g.publicRepos, nil
+}
+
+func (g grants) PublicArtifacts(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	return g.publicArtifacts, nil
 }
 
 func TestAuthorizerUnderAToken(t *testing.T) {
@@ -128,6 +133,10 @@ func (scoped) PublicRepositories(context.Context, uuid.UUID, string) ([]uuid.UUI
 	return nil, nil
 }
 
+func (scoped) PublicArtifacts(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
 func TestAuthorizerUnderARunToken(t *testing.T) {
 	job, other, org, repo, elsewhere := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
 	g := scoped{repo: repo, held: []string{"secrets.read"}}
@@ -208,6 +217,10 @@ func (g byPrincipal) Repositories(ctx context.Context, principalID, orgID uuid.U
 func (byPrincipal) Public(context.Context, auth.Scope, uuid.UUID) ([]string, error) { return nil, nil }
 
 func (byPrincipal) PublicRepositories(context.Context, uuid.UUID, string) ([]uuid.UUID, error) {
+	return nil, nil
+}
+
+func (byPrincipal) PublicArtifacts(context.Context, uuid.UUID, uuid.UUID) ([]uuid.UUID, error) {
 	return nil, nil
 }
 
@@ -442,7 +455,8 @@ func TestAmong(t *testing.T) {
 }
 
 // TestAuthorizerAddsWhatIsPublic holds the authorizer to the public access design: everyone holds what Anonymous's
-// grants give, clamped to reading, whatever their credential, and Anonymous holds nothing else.
+// grants give, clamped to reading, whatever their credential, and Anonymous holds nothing else. Own answers what each
+// holds without what is public.
 func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 	user, repo, private := uuid.New(), uuid.New(), uuid.New()
 	g := grants{held: []string{"org.read", "repo.push", "repo.read"}, repos: []uuid.UUID{private},
@@ -458,11 +472,13 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 		principal     uuid.UUID
 		scope         auth.Scope
 		wantHeld      []string
+		wantOwn       []string
 		wantRepos     []uuid.UUID
 		wantPushRepos []uuid.UUID
 	}{
 		{name: "a member holds their own and what is public", viewer: session, principal: user, scope: auth.ScopeRepository,
-			wantHeld: []string{"issues.read", "org.read", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
+			wantHeld: []string{"issues.read", "org.read", "repo.push", "repo.read"}, wantOwn: []string{"org.read", "repo.push", "repo.read"},
+			wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
 		{name: "anonymous holds what is public, read-only, and none of its own", principal: auth.AnonymousID, scope: auth.ScopeRepository,
 			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
 		{name: "a token that lists no read permission still reads what is public", viewer: token, principal: user, scope: auth.ScopeRepository,
@@ -471,7 +487,8 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 			wantHeld: []string{"issues.read", "repo.read"}, wantRepos: []uuid.UUID{repo}},
 		{name: "nothing is public at a secret", viewer: session, principal: auth.AnonymousID, scope: auth.ScopeSecret, wantRepos: []uuid.UUID{repo}},
 		{name: "nothing is public at the installation", viewer: session, principal: user, scope: auth.ScopeInstallation,
-			wantHeld: []string{"org.read", "repo.push", "repo.read"}, wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
+			wantHeld: []string{"org.read", "repo.push", "repo.read"}, wantOwn: []string{"org.read", "repo.push", "repo.read"},
+			wantRepos: []uuid.UUID{private, repo}, wantPushRepos: []uuid.UUID{private}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -483,6 +500,9 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 			held, err := a.Holds(ctx, tt.principal, tt.scope, repo)
 			if err != nil || !slices.Equal(held, tt.wantHeld) {
 				t.Errorf("Holds() = %v, %v, want %v", held, err, tt.wantHeld)
+			}
+			if own, err := a.Own(ctx, tt.principal, tt.scope, repo); err != nil || !slices.Equal(own, tt.wantOwn) {
+				t.Errorf("Own() = %v, %v, want %v", own, err, tt.wantOwn)
 			}
 			if got, err := a.Repositories(ctx, tt.principal, uuid.New(), "repo.read"); err != nil || !slices.Equal(got, tt.wantRepos) {
 				t.Errorf("Repositories(repo.read) = %v, %v, want %v", got, err, tt.wantRepos)
@@ -496,6 +516,32 @@ func TestAuthorizerAddsWhatIsPublic(t *testing.T) {
 
 // TestAuthorizerListsNothingAmongForAnonymous holds Among to Anonymous's grants giving no artifact to everyone yet, even
 // where list would answer some for it.
+func TestAuthorizerAddsWhatIsPublicAtAnArtifact(t *testing.T) {
+	user, artifact := uuid.New(), uuid.New()
+	g := grants{held: []string{"artifacts.write"}, public: []string{"artifacts.list", "artifacts.read"}, publicArtifacts: []uuid.UUID{artifact}}
+	a := auth.NewAuthorizer(g)
+	ctx := auth.WithViewer(context.Background(), auth.Authentication{User: auth.User{Principal: auth.Principal{ID: user, Kind: auth.KindUser}},
+		Session: auth.Session{ID: uuid.New()}})
+	if held, err := a.Holds(ctx, user, auth.ScopeArtifact, artifact); err != nil ||
+		!slices.Equal(held, []string{"artifacts.list", "artifacts.read", "artifacts.write"}) {
+		t.Errorf("Holds() = %v, %v, want its own and what its public audience gives", held, err)
+	}
+	tests := []struct {
+		permission string
+		want       []uuid.UUID
+	}{
+		{permission: "artifacts.list", want: []uuid.UUID{artifact}},
+		{permission: "artifacts.read", want: []uuid.UUID{artifact}},
+		{permission: "artifacts.write"},
+		{permission: "repo.read"},
+	}
+	for _, tt := range tests {
+		if got, err := a.PublicArtifacts(ctx, uuid.New(), uuid.Nil, tt.permission); err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("PublicArtifacts(%s) = %v, %v, want %v", tt.permission, got, err, tt.want)
+		}
+	}
+}
+
 func TestAuthorizerListsNothingAmongForAnonymous(t *testing.T) {
 	list := func(context.Context, uuid.UUID) ([]uuid.UUID, error) { return []uuid.UUID{uuid.New()}, nil }
 	got, err := auth.NewAuthorizer(grants{}).Among(context.Background(), auth.AnonymousID, "artifacts.read", list)

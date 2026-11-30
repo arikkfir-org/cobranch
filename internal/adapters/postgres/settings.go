@@ -14,6 +14,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/mirrors"
+	"cobranch.dev/internal/services/orgs"
 )
 
 // installationSettings is the domain's view of the installation_settings row.
@@ -39,6 +40,15 @@ func readInstallationSettings(ctx context.Context, q *queries.Queries) (auth.Ins
 	return installationSettings(row), nil
 }
 
+// readPublicAccess reads what the installation allows of public access with q.
+func readPublicAccess(ctx context.Context, q *queries.Queries) (orgs.PublicAccess, error) {
+	row, err := q.InstallationSettings(ctx)
+	if err != nil {
+		return "", wrap("reading the installation's settings", err)
+	}
+	return orgs.PublicAccess(row.PublicAccess), nil
+}
+
 // InstallationSettings reads the settings the Back-office changes, for a sign-up.
 func (s *AuthStore) InstallationSettings(ctx context.Context) (auth.InstallationSettings, error) {
 	return readInstallationSettings(ctx, s.db.Everywhere(installation).Queries)
@@ -49,7 +59,7 @@ func storedSettings(row queries.InstallationSetting) admin.StoredSettings {
 	out := admin.StoredSettings{InstallationSettings: installationSettings(row), Limits: limits.Settings{
 		OrganizationsPerUser: row.OrganizationsPerUser, RepositoriesPerOrganization: row.RepositoriesPerOrganization,
 		GitDataPerOrganization: row.GitDataPerOrganization,
-	}, Mirrors: mirrors.Policy{Forbidden: row.Mirrors == "forbidden", Hosts: row.MirrorHosts}}
+	}, Mirrors: mirrors.Policy{Forbidden: row.Mirrors == "forbidden", Hosts: row.MirrorHosts}, PublicAccess: orgs.PublicAccess(row.PublicAccess)}
 	if row.MirrorsPerRepository != nil {
 		out.Mirrors.MaxPerRepository = int(*row.MirrorsPerRepository)
 	}
@@ -75,7 +85,10 @@ func (s *OrgStore) ChangeInstallationSettings(ctx context.Context, actor uuid.UU
 	params := queries.ChangeInstallationSettingsParams{SignUpDomains: settings.SignUpDomains, SelfServe: settings.SelfServe,
 		OrganizationsPerUser: settings.Limits.OrganizationsPerUser, RepositoriesPerOrganization: settings.Limits.RepositoriesPerOrganization,
 		GitDataPerOrganization: settings.Limits.GitDataPerOrganization, UpdatedAt: at, UpdatedBy: &actor, Version: settings.Version,
-		Mirrors: "allowed", MirrorHosts: settings.Mirrors.Hosts}
+		Mirrors: "allowed", MirrorHosts: settings.Mirrors.Hosts, PublicAccess: string(orgs.PublicAccessForbidden)}
+	if settings.PublicAccess == orgs.PublicAccessAllowed {
+		params.PublicAccess = string(orgs.PublicAccessAllowed)
+	}
 	if params.SignUpDomains == nil {
 		params.SignUpDomains = []string{}
 	}

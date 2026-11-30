@@ -61,7 +61,8 @@ func (s *Service) History(ctx context.Context, v Viewer, repoID uuid.UUID, q His
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.branch", q.Branch),
 		attribute.String("cobranch.ref", q.Ref), attribute.String("cobranch.path", q.Path), attribute.String("cobranch.parents", string(q.Parents)),
 		attribute.Bool("cobranch.history.query", q.Query != ""))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return Page{}, recordFailure(span, "reading the history", err)
 	}
 	size, err := pageSize(q.Limit)
@@ -84,7 +85,7 @@ func (s *Service) History(ctx context.Context, v Viewer, repoID uuid.UUID, q His
 	case q.Path != "":
 		page, err = s.everyParent(ctx, repoID, q, size)
 	default:
-		page, err = s.byParents(ctx, repoID, q, size)
+		page, err = s.byParents(ctx, repoID, q, size, visiting)
 	}
 	if err == nil {
 		err = s.renderCommits(ctx, repoID, page.Commits)
@@ -95,20 +96,27 @@ func (s *Service) History(ctx context.Context, v Viewer, repoID uuid.UUID, q His
 	return page, nil
 }
 
-// byParents is a page of history of the whole repository, following the parents q asks for.
-func (s *Service) byParents(ctx context.Context, repoID uuid.UUID, q HistoryQuery, size int) (Page, error) {
+// byParents is a page of history of the whole repository, following the parents q asks for, for a visitor when
+// visiting.
+func (s *Service) byParents(ctx context.Context, repoID uuid.UUID, q HistoryQuery, size int, visiting bool) (Page, error) {
 	if q.Parents == ParentsAll {
 		return s.everyParent(ctx, repoID, q, size)
 	}
-	return s.firstParents(ctx, repoID, q, size)
+	return s.firstParents(ctx, repoID, q, size, visiting)
 }
 
 // firstParents is a page of history along first parents, from the commit pushes recorded where it starts, counted
-// on the first page.
-func (s *Service) firstParents(ctx context.Context, repoID uuid.UUID, q HistoryQuery, size int) (Page, error) {
+// on the first page. A visitor's walk starts only from a commit a live branch or tag reaches: a branch's head does,
+// and the Git server resolves a tag for a visitor so, but a cursor or a commit's name it asks about (reached).
+func (s *Service) firstParents(ctx context.Context, repoID uuid.UUID, q HistoryQuery, size int, visiting bool) (Page, error) {
 	from, err := s.firstFrom(ctx, repoID, q)
 	if err != nil || from == "" {
 		return Page{Total: counted(q, 0)}, err
+	}
+	if visiting && (q.Cursor != "" || shaPattern.MatchString(q.Ref)) {
+		if err := s.reached(ctx, repoID, from); err != nil {
+			return Page{}, err
+		}
 	}
 	commits, err := s.store.FirstParents(ctx, repoID, from, q.Query, size+1)
 	if err != nil {

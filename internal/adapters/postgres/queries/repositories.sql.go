@@ -177,7 +177,7 @@ func (q *Queries) PublicRepositoryPermissions(ctx context.Context, anonymousID u
 }
 
 const repositoriesAmong = `-- name: RepositoriesAmong :many
-SELECT id, org_id, slug, name, description, object_format, created_by, created_at FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) ORDER BY slug
+SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public FROM repositories WHERE org_id = $1 AND id = ANY ($2::uuid[]) ORDER BY slug
 `
 
 // RepositoriesAmong lists those of ids that are the organization's repositories, by slug.
@@ -199,6 +199,7 @@ func (q *Queries) RepositoriesAmong(ctx context.Context, orgID uuid.UUID, ids []
 			&i.ObjectFormat,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.Public,
 		); err != nil {
 			return nil, err
 		}
@@ -248,7 +249,7 @@ func (q *Queries) RepositoriesWith(ctx context.Context, orgID uuid.UUID, princip
 }
 
 const repositoryByID = `-- name: RepositoryByID :one
-SELECT id, org_id, slug, name, description, object_format, created_by, created_at FROM repositories WHERE id = $1
+SELECT id, org_id, slug, name, description, object_format, created_by, created_at, public FROM repositories WHERE id = $1
 `
 
 func (q *Queries) RepositoryByID(ctx context.Context, id uuid.UUID) (Repository, error) {
@@ -263,12 +264,13 @@ func (q *Queries) RepositoryByID(ctx context.Context, id uuid.UUID) (Repository,
 		&i.ObjectFormat,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.Public,
 	)
 	return i, err
 }
 
 const repositoryByPath = `-- name: RepositoryByPath :one
-SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at FROM repositories r
+SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public FROM repositories r
 JOIN repository_slugs rs ON rs.repo_id = r.id
 JOIN organization_slugs os ON os.org_id = r.org_id
 WHERE os.slug = $1 AND rs.slug = $2
@@ -292,12 +294,13 @@ func (q *Queries) RepositoryByPath(ctx context.Context, orgSlug string, repoSlug
 		&i.Repository.ObjectFormat,
 		&i.Repository.CreatedBy,
 		&i.Repository.CreatedAt,
+		&i.Repository.Public,
 	)
 	return i, err
 }
 
 const repositoryBySlug = `-- name: RepositoryBySlug :one
-SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at FROM repositories r JOIN repository_slugs s ON s.repo_id = r.id WHERE s.org_id = $1 AND s.slug = $2
+SELECT r.id, r.org_id, r.slug, r.name, r.description, r.object_format, r.created_by, r.created_at, r.public FROM repositories r JOIN repository_slugs s ON s.repo_id = r.id WHERE s.org_id = $1 AND s.slug = $2
 `
 
 type RepositoryBySlugRow struct {
@@ -317,6 +320,7 @@ func (q *Queries) RepositoryBySlug(ctx context.Context, orgID uuid.UUID, slug st
 		&i.Repository.ObjectFormat,
 		&i.Repository.CreatedBy,
 		&i.Repository.CreatedAt,
+		&i.Repository.Public,
 	)
 	return i, err
 }
@@ -501,31 +505,44 @@ func (q *Queries) RepositorySummaries(ctx context.Context, orgID uuid.UUID, ids 
 	return items, nil
 }
 
-const sharedRepositories = `-- name: SharedRepositories :many
-SELECT rp.id FROM repositories rp WHERE rp.org_id = $1 AND EXISTS (
-    SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN principals p ON p.id = g.principal_id AND p.kind = 'user'
-    WHERE 'repo.read' = ANY (r.permissions) AND g.principal_id IS DISTINCT FROM rp.created_by
-      AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
-      AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $2
-                        AND o.scope = 'organization' AND o.scope_id = rp.org_id))
+const repositoryVisibilities = `-- name: RepositoryVisibilities :many
+SELECT v.id, v.public FROM (
+    SELECT rp.id,
+           (EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = $1::uuid AND a.scope = 'repository' AND a.scope_id = rp.id)
+            AND EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = $1::uuid AND a.scope = 'organization' AND a.scope_id = rp.org_id))::boolean AS public,
+           EXISTS (
+               SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN principals p ON p.id = g.principal_id AND p.kind = 'user'
+               WHERE 'repo.read' = ANY (r.permissions) AND g.principal_id IS DISTINCT FROM rp.created_by
+                 AND ((g.scope = 'repository' AND g.scope_id = rp.id) OR (g.scope = 'organization' AND g.scope_id = rp.org_id))
+                 AND NOT EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = g.principal_id AND o.role_id = $2
+                                   AND o.scope = 'organization' AND o.scope_id = rp.org_id)) AS shared
+    FROM repositories rp WHERE rp.org_id = $3
+) v WHERE v.public OR v.shared
 `
 
-// SharedRepositories lists the IDs of the organization's repositories that a user besides their creator and the
-// organization's Owners reads, through a grant on the repository or a role at the organization: the Internal ones.
-// Agents and API keys don't count, so the AI reviewer, which reads every repository, leaves them Private.
-func (q *Queries) SharedRepositories(ctx context.Context, orgID uuid.UUID, ownerRoleID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, sharedRepositories, orgID, ownerRoleID)
+type RepositoryVisibilitiesRow struct {
+	ID     uuid.UUID
+	Public bool
+}
+
+// RepositoryVisibilities lists the IDs of the organization's repositories that aren't Private, each with whether it is
+// public: Anonymous holds a role on it and at the organization, whatever the installation allows. Any other is
+// Internal, which a user besides its creator and the organization's Owners reads, through a grant on the repository or
+// a role at the organization. Agents and API keys don't count, so the AI reviewer, which reads every repository,
+// leaves them Private.
+func (q *Queries) RepositoryVisibilities(ctx context.Context, anonymousID uuid.UUID, ownerRoleID uuid.UUID, orgID uuid.UUID) ([]RepositoryVisibilitiesRow, error) {
+	rows, err := q.db.Query(ctx, repositoryVisibilities, anonymousID, ownerRoleID, orgID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	var items []RepositoryVisibilitiesRow
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i RepositoryVisibilitiesRow
+		if err := rows.Scan(&i.ID, &i.Public); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

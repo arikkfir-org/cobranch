@@ -7,9 +7,24 @@ import (
 )
 
 type (
-	viewerKey struct{}
-	tokenKey  struct{}
+	viewerKey  struct{}
+	tokenKey   struct{}
+	visitorKey struct{}
 )
+
+// AsVisitor returns ctx for a request that reads as a visitor: its caller, signed in or not, holds nothing of their own
+// in the organization it reads, and reads there only what Anonymous may. The layers under the services hold it to that
+// too: the database's work in an organization then reads public rows alone and writes nothing. Whoever answers the
+// request sets it, once it knows the caller holds nothing of their own there; nothing takes it back.
+func AsVisitor(ctx context.Context) context.Context {
+	return context.WithValue(ctx, visitorKey{}, true)
+}
+
+// Visiting reports whether the request ctx belongs to reads as a visitor (AsVisitor).
+func Visiting(ctx context.Context) bool {
+	visiting, _ := ctx.Value(visitorKey{}).(bool)
+	return visiting
+}
 
 // WithViewer returns ctx with who the request's credential resolved to; the servers' middleware sets it.
 func WithViewer(ctx context.Context, a Authentication) context.Context {
