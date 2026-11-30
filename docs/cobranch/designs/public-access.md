@@ -149,9 +149,11 @@ A mistake in one layer is held by the next: an operation opened by accident stil
 - **What the database can't hold.** Logs, Git packs and artifact bodies kept in blob storage are outside any policy: for
   those the service's check is the only layer, so each has a test that a visitor is refused the private ones by ID.
 - **Unreachable commits.** A commit that no live ref reaches (a deleted branch, a rewritten history) answers 404 to a
-  visitor, by SHA too, in the API and over Git.
-- **Agents' work stays closed.** A branch shows a visitor no AI review: the reviewer's latest task is an agent's work,
-  which `cobranch_public` doesn't read.
+  visitor, by SHA too, in the API and over Git. A delivery of one shows a visitor no subject, and runs asked for by its
+  SHA are none. The runs and deliveries themselves stay listed: their logs are what the publication check reads, and
+  their SHAs say nothing of the commit.
+- **Agents' work stays closed.** A branch shows a visitor no AI review, and a run of a job that names an agent no task:
+  the reviewer's latest task and an agent's run's task are agents' work, which `cobranch_public` doesn't read.
 
 ## Making something public
 
