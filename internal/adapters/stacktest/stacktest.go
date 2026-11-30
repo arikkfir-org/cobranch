@@ -277,6 +277,33 @@ func (s *Stack) PushCode(t *testing.T) Archived {
 	return Archived{Old: s.archived(t, "old"), Gone: s.archived(t, "gone")}
 }
 
+// The reasons Cobranch writes of a run whose job may not read a repository's secret and of a delivery whose target may
+// not read the organization's secret that holds its cluster's kubeconfig (FailOnSecrets), and what a visitor reads of
+// the run's: no secret's name, nor the repository a grant may be made on.
+const (
+	RunReason        = `job build may not read repository website's secret "npm-token", which it takes as NPM_TOKEN: grant it Secret reader on the secret or on repository website`
+	UnnamedRunReason = `job build may not read one of a repository's secrets, which it takes as NPM_TOKEN: grant it Secret reader on the secret or on its repository`
+	DeliveryReason   = `target production may not read the organization's secret "prod-kubeconfig", which holds its cluster's kubeconfig: grant it Secret reader on the secret`
+)
+
+// FailOnSecrets fails website's run of build at main's commit, a, for RunReason, and main's delivery of it for
+// DeliveryReason, with the job's and the target's annotations on a failed and saying so, capitalized, as the runner
+// and the deliverer write them. It returns the run's and the delivery's numbers.
+func (s *Stack) FailOnSecrets(t *testing.T) (run, delivery int64) {
+	t.Helper()
+	run, delivery = s.Run(t, Website, "a"), s.Delivery(t, Website, "main", "a")
+	s.Exec(t, "UPDATE job_runs SET state = 'failed', reason = $1 WHERE repo_id = $2 AND number = $3", RunReason, Website, run)
+	s.Exec(t, "UPDATE deliveries SET state = 'failed', reason = $1 WHERE repo_id = $2 AND number = $3", DeliveryReason, Website, delivery)
+	s.Exec(t, `UPDATE annotations SET status = 'failed', summary = CASE WHEN name LIKE 'delivery/%' THEN $1 ELSE $2 END
+		WHERE repo_id = $3 AND sha = $4`, Capitalized(DeliveryReason), Capitalized(RunReason), Website, SHA("a"))
+	return run, delivery
+}
+
+// Capitalized is reason as an annotation's summary says it: starting with a capital letter.
+func Capitalized(reason string) string {
+	return strings.ToUpper(reason[:1]) + reason[1:]
+}
+
 // archived is the ID of website's archived branch name.
 func (s *Stack) archived(t *testing.T, name string) uuid.UUID {
 	t.Helper()

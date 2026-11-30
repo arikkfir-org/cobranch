@@ -19,6 +19,7 @@ import (
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/secrets"
 )
 
 // PermRunJobs starts, cancels and re-runs a repository's runs.
@@ -148,7 +149,7 @@ type RunStore interface {
 
 // Runs lists a page of the repository's runs that q keeps, newest first, and on the first page counts them all; it takes
 // repo.read. A visitor who asks for those at a commit no live branch or tag reaches finds none, as for a commit the
-// repository doesn't hold, as readCommit has it.
+// repository doesn't hold, as readCommit has it, and reads each run as visitorRun has it.
 func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQuery) (RunPage, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Runs")
 	defer span.End()
@@ -183,6 +184,9 @@ func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQu
 	if len(list) > limit {
 		page.Runs = list[:limit]
 		page.Next = list[limit-1].Number
+	}
+	for i := 0; visiting && i < len(page.Runs); i++ {
+		page.Runs[i] = visitorRun(page.Runs[i])
 	}
 	if q.Before == 0 {
 		n, err := s.store.CountRuns(ctx, repoID, q)
@@ -235,19 +239,31 @@ func validateRunsQuery(q RunsQuery) error {
 var runStates = []jobs.State{jobs.StateWaiting, jobs.StateQueued, jobs.StateRunning, jobs.StateSucceeded, jobs.StateFailed, jobs.StateCancelled}
 
 // Run finds one of the repository's runs by its number; it takes repo.read. A run that isn't there is
-// repos.ErrNotFound.
+// repos.ErrNotFound. A visitor reads it as visitorRun has it.
 func (s *Service) Run(ctx context.Context, v Viewer, repoID uuid.UUID, number int64) (Run, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Run")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.run.number", number))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return Run{}, recordFailure(span, "reading the run", err)
 	}
 	r, err := s.store.Run(ctx, repoID, number)
 	if err != nil {
 		return Run{}, recordFailure(span, "reading the run", err)
 	}
+	if visiting {
+		r = visitorRun(r)
+	}
 	return r, nil
+}
+
+// visitorRun is what a visitor reads of r: its reason without the secrets it names (secrets.Unnamed), since a run that
+// may not read one of its job's secrets names the secret for the members who must grant it, and secrets, even their
+// names, stay closed to visitors (the public access design, "What a visitor reads").
+func visitorRun(r Run) Run {
+	r.Reason = secrets.Unnamed(r.Reason)
+	return r
 }
 
 // CancelRun cancels one of the repository's runs that hasn't ended, for v, whose job's annotation then fails naming

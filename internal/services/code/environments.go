@@ -357,8 +357,7 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 
 // readEnvironments makes envs what v reads of them: for a member, each with its cluster's secret named where v may
 // manage it (nameEnvironmentClusters); for a visitor, each without the cluster its target names, which stays private
-// (the public access design, "What a visitor reads"), and without the subject of a newest delivery whose commit no
-// live branch or tag reaches (hideUnreachedSubjects).
+// (the public access design, "What a visitor reads"), and with its newest delivery as visitorDeliveries has it.
 func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UUID, visiting bool, envs []Environment) error {
 	if !visiting {
 		return s.nameEnvironmentClusters(ctx, v, repoID, envs)
@@ -370,15 +369,18 @@ func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UU
 			latest = append(latest, envs[i].Latest)
 		}
 	}
-	return s.hideUnreachedSubjects(ctx, repoID, latest)
+	return s.visitorDeliveries(ctx, repoID, latest)
 }
 
-// hideUnreachedSubjects clears, for a visitor, the subject of each of deliveries whose commit no live branch or tag
-// reaches: it is the commit's message, which a visitor reads only while a live ref reaches the commit (D14 of the
-// public access design), as the commit itself. It asks the Git server once a commit.
-func (s *Service) hideUnreachedSubjects(ctx context.Context, repoID uuid.UUID, deliveries []*Delivery) error {
+// visitorDeliveries makes deliveries what a visitor reads of them. Each is without its reason, which says what the
+// target's cluster answered, and so may name the cluster, where it is and the secret that holds its kubeconfig, which
+// stay private (the public access design, "What a visitor reads"). Each whose commit no live branch or tag reaches is
+// without its subject too: it is the commit's message, which a visitor reads only while a live ref reaches the commit
+// (D14 of the public access design), as the commit itself. It asks the Git server once a commit.
+func (s *Service) visitorDeliveries(ctx context.Context, repoID uuid.UUID, deliveries []*Delivery) error {
 	reached := map[string]bool{}
 	for _, d := range deliveries {
+		d.Reason = ""
 		if d.Subject == "" {
 			continue
 		}
@@ -398,8 +400,8 @@ func (s *Service) hideUnreachedSubjects(ctx context.Context, repoID uuid.UUID, d
 	return nil
 }
 
-// pageSubjects is hideUnreachedSubjects over a page of deliveries, for a visitor.
-func (s *Service) pageSubjects(ctx context.Context, repoID uuid.UUID, visiting bool, page DeliveryPage) error {
+// visitorPage is visitorDeliveries over a page of deliveries, for a visitor.
+func (s *Service) visitorPage(ctx context.Context, repoID uuid.UUID, visiting bool, page DeliveryPage) error {
 	if !visiting {
 		return nil
 	}
@@ -407,7 +409,7 @@ func (s *Service) pageSubjects(ctx context.Context, repoID uuid.UUID, visiting b
 	for i := range page.Deliveries {
 		list[i] = &page.Deliveries[i]
 	}
-	return s.hideUnreachedSubjects(ctx, repoID, list)
+	return s.visitorDeliveries(ctx, repoID, list)
 }
 
 // nameEnvironmentCluster is e with its cluster's secret named for v, as nameEnvironmentClusters names a list's: the
@@ -469,7 +471,7 @@ func (s *Service) clusterNames(ctx context.Context, v Viewer, repoID uuid.UUID, 
 
 // Deliveries lists a page of one of the repository's environments' deliveries of kinds, or of every kind when it is
 // empty, newest first, before the delivery numbered before (0 for the newest); it takes repo.read. limit 0 asks for
-// DefaultPageSize. A visitor reads no subject of a commit no live branch or tag reaches (hideUnreachedSubjects).
+// DefaultPageSize. A visitor reads them as visitorDeliveries has them.
 func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentID uuid.UUID, kinds []DeliveryKind, before int64,
 	limit int) (DeliveryPage, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Deliveries")
@@ -488,7 +490,7 @@ func (s *Service) Deliveries(ctx context.Context, v Viewer, repoID, environmentI
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
 	page := deliveryPage(list, limit)
-	if err := s.pageSubjects(ctx, repoID, visiting, page); err != nil {
+	if err := s.visitorPage(ctx, repoID, visiting, page); err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the deliveries", err)
 	}
 	return page, nil
@@ -533,7 +535,7 @@ func (s *Service) Delivery(ctx context.Context, v Viewer, repoID uuid.UUID, numb
 	}
 	d, err := s.store.Delivery(ctx, repoID, number)
 	if err == nil && visiting {
-		err = s.hideUnreachedSubjects(ctx, repoID, []*Delivery{&d})
+		err = s.visitorDeliveries(ctx, repoID, []*Delivery{&d})
 	}
 	if err != nil {
 		return Delivery{}, recordFailure(span, "reading the delivery", err)

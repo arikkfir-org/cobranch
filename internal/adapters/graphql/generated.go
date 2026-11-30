@@ -11021,6 +11021,7 @@ type Annotation {
   "1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit, such as ci/build."
   name: String!
   status: AnnotationStatus!
+  "What it says. A visitor reads a target's, delivery/<target>, empty, as its delivery's reason, and any other without the secrets it names, nor the repository a grant on one may be made on."
   summary: String!
   "Where its details are; empty without one."
   link: String!
@@ -11414,7 +11415,7 @@ type Delivery {
   "The push that queued it; null for any other."
   push: ID
   state: DeliveryState!
-  "Why it waits, failed or was cancelled; empty otherwise."
+  "Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig."
   reason: String!
   "Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited."
   startedBy: PrincipalRef
@@ -11841,7 +11842,7 @@ type Run {
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
   state: RunState!
-  "Why it waits, failed or was cancelled; empty otherwise."
+  "Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on."
   reason: String!
   "Who started it from WAITING, or re-ran it; null for any other run."
   startedBy: PrincipalRef

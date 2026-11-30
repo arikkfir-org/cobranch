@@ -29,7 +29,8 @@ func (s *Service) Blame(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pa
 	ctx, span := tracer.Start(ctx, "code.Service.Blame")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.ref", ref), attribute.String("cobranch.path", path))
-	if err := s.check(ctx, v, repoID, ref, path); err != nil {
+	visiting, err := s.check(ctx, v, repoID, ref, path)
+	if err != nil {
 		return FileBlame{}, recordFailure(span, "reading the file's blame", err)
 	}
 	if path == "" {
@@ -50,7 +51,7 @@ func (s *Service) Blame(ctx context.Context, v Viewer, repoID uuid.UUID, ref, pa
 	}
 	out, err := s.recordedBlame(ctx, repoID, blame)
 	if err == nil {
-		err = s.renderCommits(ctx, repoID, out.Commits)
+		err = s.readCommits(ctx, repoID, visiting, out.Commits)
 	}
 	if err != nil {
 		return FileBlame{}, recordFailure(span, "reading the file's blame", err)

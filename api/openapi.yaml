@@ -11505,6 +11505,7 @@ components:
           $ref: "#/components/schemas/AnnotationStatus"
         summary:
           type: string
+          description: What it says. A visitor reads a target's, delivery/<target>, empty, as its delivery's reason, and any other without the secrets it names, nor the repository a grant on one may be made on.
         link:
           type: string
           description: Where its details are; empty without one.
@@ -11636,7 +11637,7 @@ components:
           $ref: "#/components/schemas/RunState"
         reason:
           type: string
-          description: Why it waits, failed or was cancelled; empty otherwise.
+          description: Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on.
         startedBy:
           description: Who started it from Waiting, or re-ran it; absent for any other run.
           allOf:
@@ -12023,7 +12024,7 @@ components:
           $ref: "#/components/schemas/DeliveryState"
         reason:
           type: string
-          description: Why it waits, failed or was cancelled; empty otherwise.
+          description: Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
         startedBy:
           $ref: "#/components/schemas/Principal"
         queuedAt:

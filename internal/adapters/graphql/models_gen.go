@@ -237,9 +237,10 @@ type AgentSpend struct {
 type Annotation struct {
 	ID string `json:"id"`
 	// 1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit, such as ci/build.
-	Name    string           `json:"name"`
-	Status  AnnotationStatus `json:"status"`
-	Summary string           `json:"summary"`
+	Name   string           `json:"name"`
+	Status AnnotationStatus `json:"status"`
+	// What it says. A visitor reads a target's, delivery/<target>, empty, as its delivery's reason, and any other without the secrets it names, nor the repository a grant on one may be made on.
+	Summary string `json:"summary"`
 	// Where its details are; empty without one.
 	Link string `json:"link"`
 	// Who set it; null once they are gone.
@@ -672,7 +673,7 @@ type Delivery struct {
 	// The push that queued it; null for any other.
 	Push  *string       `json:"push,omitempty"`
 	State DeliveryState `json:"state"`
-	// Why it waits, failed or was cancelled; empty otherwise.
+	// Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
 	// Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited.
 	StartedBy *PrincipalRef `json:"startedBy,omitempty"`

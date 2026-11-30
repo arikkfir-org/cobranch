@@ -155,22 +155,13 @@ func (s *Service) receive(ctx context.Context, run Run, uses map[uuid.UUID]strin
 		return nil, fmt.Sprintf("%s, which job %s %s, isn't there", refused.Label, run.JobName, uses[refused.ID]), nil
 	case errors.As(err, &refused):
 		return nil, fmt.Sprintf("job %s may not read %s, which it %s: grant it Secret reader on %s", run.JobName, refused.Label, uses[refused.ID],
-			grantable(refused.Label)), nil
+			refused.GrantScope()), nil
 	case errors.Is(err, secrets.ErrNoSecretsKey):
 		return nil, "this installation has no secrets key to open its secrets with", nil
 	case err != nil:
 		return nil, "", fmt.Errorf("receiving run %s's secrets: %w", run.ID, err)
 	}
 	return values, "", nil
-}
-
-// grantable says where a grant of Secret reader reaches the secret l labels: a repository's secret through a grant on
-// it or on its repository, an organization's only through one on it.
-func grantable(l secrets.Label) string {
-	if l.Repo == "" {
-		return "the secret"
-	}
-	return "the secret or on repository " + l.Repo
 }
 
 // cobranchEnv is what every container of a run gets from Cobranch: where Cobranch is, the run's token, and what the

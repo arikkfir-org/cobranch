@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -24,7 +25,79 @@ func TestVisitorsReadJobsAndDelivery(t *testing.T) {
 	t.Run("a visitor reads no cluster a target names", s.checkClusters)
 	t.Run("a visitor reads no subject of a commit no live ref reaches", s.checkSubjects)
 	t.Run("a visitor finds no run by a commit no live ref reaches", s.checkRunsByCommit)
+	t.Run("a visitor reads no secret's name, nor what a target's cluster answered", s.checkFailures)
 }
+
+// checkFailures checks that a visitor, and someone signed in who belongs to neither organization, read a failed run's
+// reason and its job's annotation without the secret they name, and a failed delivery's reason and its target's
+// annotation not at all, while a member reads them as Cobranch wrote them (stacktest.FailOnSecrets).
+func (s *leakStack) checkFailures(t *testing.T) {
+	run, delivery := s.FailOnSecrets(t)
+	environment := s.Environment(t, stacktest.Website, "main")
+	for caller, want := range map[string]failures{"anyone": visitorFailures, "nia": visitorFailures, "max": memberFailures} {
+		var r Run
+		decodeInto(t, s.call(caller, http.MethodGet, fmt.Sprintf("%s/runs/%d", websitePath, run)), &r)
+		var runs struct{ Runs []Run }
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/runs?sha="+stacktest.SHA("a")), &runs)
+		var d Delivery
+		decodeInto(t, s.call(caller, http.MethodGet, fmt.Sprintf("%s/deliveries/%d", websitePath, delivery)), &d)
+		var deliveries struct{ Deliveries []Delivery }
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()+"/deliveries"), &deliveries)
+		var env Environment
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/environments/"+environment.String()), &env)
+		var annotations struct{ Annotations []Annotation }
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/commits/"+stacktest.SHA("a")+"/annotations"), &annotations)
+		var commit Commit
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/commits/"+stacktest.SHA("a")), &commit)
+		var branch Branch
+		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/branches/main"), &branch)
+		if len(runs.Runs) != 1 || len(deliveries.Deliveries) == 0 || env.LatestDelivery == nil || branch.Commit == nil {
+			t.Fatalf("%s: runs %+v, deliveries %+v, environment %+v, branch %+v; want main's", caller, runs.Runs, deliveries.Deliveries, env, branch)
+		}
+		for _, reason := range []string{r.Reason, runs.Runs[0].Reason} {
+			if reason != want.run {
+				t.Errorf("%s: a run's reason %q, want %q", caller, reason, want.run)
+			}
+		}
+		for _, reason := range []string{d.Reason, deliveries.Deliveries[0].Reason, env.LatestDelivery.Reason} {
+			if reason != want.delivery {
+				t.Errorf("%s: a delivery's reason %q, want %q", caller, reason, want.delivery)
+			}
+		}
+		for _, list := range [][]Annotation{annotations.Annotations, commit.Annotations, branch.Commit.Annotations} {
+			checkSummaries(t, caller, list, want)
+		}
+	}
+}
+
+// checkSummaries checks the summaries of the annotations of list, the build job's and a target's, against want.
+func checkSummaries(t *testing.T, caller string, list []Annotation, want failures) {
+	t.Helper()
+	jobs := 0
+	for _, a := range list {
+		switch {
+		case a.Name == "build":
+			jobs++
+			if a.Summary != stacktest.Capitalized(want.run) {
+				t.Errorf("%s: annotation build's summary %q, want %q", caller, a.Summary, stacktest.Capitalized(want.run))
+			}
+		case strings.HasPrefix(a.Name, "delivery/") && a.Summary != want.target:
+			t.Errorf("%s: annotation %s's summary %q, want %q", caller, a.Name, a.Summary, want.target)
+		}
+	}
+	if jobs != 1 || len(list) < 2 {
+		t.Errorf("%s: annotations %+v; want build's and a target's", caller, list)
+	}
+}
+
+// failures is what a caller reads of a failed run, a failed delivery and its target's annotation; the job's annotation
+// says the run's reason, capitalized.
+type failures struct{ run, delivery, target string }
+
+var (
+	visitorFailures = failures{run: stacktest.UnnamedRunReason}
+	memberFailures  = failures{run: stacktest.RunReason, delivery: stacktest.DeliveryReason, target: stacktest.Capitalized(stacktest.DeliveryReason)}
+)
 
 // checkClusters checks that a visitor, and someone signed in who belongs to neither organization, read no cluster that
 // a target of website names, of the target or its environments, and a member reads it.

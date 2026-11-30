@@ -53,6 +53,48 @@ func TestVisitorsReadJobsAndDelivery(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a visitor reads no secret's name, nor what a target's cluster answered", s.checkFailures)
+}
+
+// checkFailures checks that a visitor, and someone signed in who belongs to neither organization, read a failed run's
+// reason and its job's annotation without the secret they name, and a failed delivery's reason and its target's
+// annotation not at all, while a member reads them as Cobranch wrote them (stacktest.FailOnSecrets).
+func (s *leakStack) checkFailures(t *testing.T) {
+	run, delivery := s.FailOnSecrets(t)
+	environment := s.Environment(t, stacktest.Website, "main")
+	document := website(fmt.Sprintf(`run(number: %d) { reason } runs(sha: "%s") { runs { reason } } delivery(number: %d) { reason }
+		environment(id: "%s") { latestDelivery { reason } deliveries { deliveries { reason } } }
+		commit(sha: "%[2]s") { annotations { name summary } } branch(name: "main") { commit { annotations { name summary } } }`,
+		run, stacktest.SHA("a"), delivery, environment))
+	for _, tt := range []struct {
+		caller                            string
+		runReason, deliveryReason, target string
+	}{
+		{"anyone", stacktest.UnnamedRunReason, "", ""},
+		{"nia", stacktest.UnnamedRunReason, "", ""},
+		{"max", stacktest.RunReason, stacktest.DeliveryReason, stacktest.Capitalized(stacktest.DeliveryReason)},
+	} {
+		got := s.query(t, tt.caller, document)
+		repo := lookup(got.Data, "organization", "repository")
+		if len(got.Errors) > 0 || lookup(repo, "run", "reason") != tt.runReason || lookup(repo, "runs", "runs", "0", "reason") != tt.runReason ||
+			lookup(repo, "delivery", "reason") != tt.deliveryReason || lookup(repo, "environment", "latestDelivery", "reason") != tt.deliveryReason ||
+			lookup(repo, "environment", "deliveries", "deliveries", "0", "reason") != tt.deliveryReason {
+			t.Errorf("%s: %+v; want the run's reason %q and the delivery's %q", tt.caller, got, tt.runReason, tt.deliveryReason)
+		}
+		for _, at := range [][]string{{"commit", "annotations"}, {"branch", "commit", "annotations"}} {
+			list, _ := lookup(repo, at...).([]any)
+			want := map[string]any{"build": stacktest.Capitalized(tt.runReason), "delivery/production": tt.target}
+			got := map[string]any{}
+			for _, a := range list {
+				got[fmt.Sprint(lookup(a, "name"))] = lookup(a, "summary")
+			}
+			for name, summary := range want {
+				if got[name] != summary {
+					t.Errorf("%s: %v's annotations %v; want %s's summary %q", tt.caller, at, got, name, summary)
+				}
+			}
+		}
+	}
 }
 
 // jobsAndDeliveryReads are the reads of jobs and delivery: every field of website's runs and environments marked for

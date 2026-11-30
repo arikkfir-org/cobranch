@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -97,6 +98,42 @@ func (l Label) String() string {
 		return fmt.Sprintf("the organization's secret %q", l.Name)
 	}
 	return fmt.Sprintf("repository %s's secret %q", l.Repo, l.Name)
+}
+
+// GrantScope says where a grant of Secret reader reaches the secret l labels: a repository's secret through a grant on
+// it or on its repository, an organization's only through one on it.
+func (l Label) GrantScope() string {
+	if l.Repo == "" {
+		return "the secret"
+	}
+	return "the secret or on repository " + l.Repo
+}
+
+// labelled matches what a Label writes into a failure: a secret's name and the repository that holds it (String),
+// whether or not it starts a sentence and whether or not a summary cut the name short, and the repository a grant on
+// it may be made on (GrantScope).
+var labelled = regexp.MustCompile(`([Tt]he organization's|[Rr]epository [a-z0-9][a-z0-9._-]*'s) secret "(?:[^"\\]|\\.)*"?|` +
+	`the secret or on repository [a-z0-9](?:[a-z0-9._-]*[a-z0-9_-])?`)
+
+// Unnamed is text without the secrets a Label names in it: each label reads "one of the organization's secrets" or
+// "one of a repository's secrets", and the repository a grant may be made on "its repository". A visitor reads the
+// failures Cobranch writes so, since secrets, even their names, and private repositories stay closed to visitors
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/public-access.md); a secret named by its
+// ID alone, as /cobranch.yaml names it, stays as it is.
+func Unnamed(text string) string {
+	return labelled.ReplaceAllStringFunc(text, func(label string) string {
+		switch {
+		case strings.HasPrefix(label, "the secret or on"):
+			return "the secret or on its repository"
+		case strings.HasPrefix(label, "the organization's"):
+			return "one of the organization's secrets"
+		case strings.HasPrefix(label, "The organization's"):
+			return "One of the organization's secrets"
+		case strings.HasPrefix(label, "repository"):
+			return "one of a repository's secrets"
+		}
+		return "One of a repository's secrets"
+	})
 }
 
 // Received is a secret as Receive hands it over: its label and its value. The store's Sealed answers the value sealed.

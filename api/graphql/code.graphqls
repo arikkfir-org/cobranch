@@ -685,6 +685,7 @@ type Annotation {
   "1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit, such as ci/build."
   name: String!
   status: AnnotationStatus!
+  "What it says. A visitor reads a target's, delivery/<target>, empty, as its delivery's reason, and any other without the secrets it names, nor the repository a grant on one may be made on."
   summary: String!
   "Where its details are; empty without one."
   link: String!

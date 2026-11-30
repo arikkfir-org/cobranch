@@ -96,7 +96,7 @@ func (s *Service) ArchivedBranchDeliveries(ctx context.Context, v Viewer, repoID
 		return DeliveryPage{}, recordFailure(span, "reading the archived branch's deliveries", err)
 	}
 	page := deliveryPage(list, limit)
-	if err := s.pageSubjects(ctx, repoID, visiting, page); err != nil {
+	if err := s.visitorPage(ctx, repoID, visiting, page); err != nil {
 		return DeliveryPage{}, recordFailure(span, "reading the archived branch's deliveries", err)
 	}
 	return page, nil
