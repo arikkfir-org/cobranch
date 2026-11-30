@@ -119,8 +119,8 @@ colour changes each issue that carries the label, so a client holding one reads 
 - **An issue carries up to 20.** `issues.write` sets an issue's labels as one of its fields, from the version shown,
   like any other; the issue's activity records the change by the labels' names. Lists show each issue's labels, and
   filter by labels: an issue must carry every label named.
-- **`issues.manage` manages them.** It creates, renames, recolours and deletes labels; `issues.read` sees them, and how
-  many issues carry each. A rename or a new colour changes each issue that carries the label, bumping its version, so a
+- **`issues.manage` manages them.** It creates, renames, recolours and deletes labels; `issues.read` at the organization
+  sees them, and how many issues carry each. A rename or a new colour changes each issue that carries the label, bumping its version, so a
   client holding the issue's ETag reads the new name; a new description shows on no issue, so it changes none. Deleting
   a label takes it off its issues the same way.
 - **A version, its ETag.** Each change bumps a label's version. Its ETag is the version and how many issues carry the
@@ -273,9 +273,9 @@ change, merge patches, and lists paged by an opaque cursor with `Link: rel="next
 | Edit or delete a message, resolve or reopen a thread | `PATCH` or `DELETE …/messages/{message}`, `PATCH …/threads/{thread}`, `If-Match` | `editIssueChatMessage`, `deleteIssueChatMessage`, `resolveIssueChatThread` | `issues.write` for the viewer's own, `issues.manage` for anyone's |
 | Follow them live | `GET /issues/{number}/chat/updates?updatesCursor=&waitSeconds=` | `issueChatUpdates` | `issues.read` |
 | The key | the organization's `issueKey` | `Organization.issueKey`, `updateOrganization` | `org.manage` to change |
-| List labels, by name, with their issues' count | `GET /labels` | `Organization.labels` | `issues.read` |
+| List labels, by name, with their issues' count | `GET /labels` | `Organization.labels` | `issues.read` at the organization |
 | Create a label | `POST /labels`, 201 with `Location`, 409 for a name taken | `createLabel` | `issues.manage` |
-| Read one | `GET /labels/{id}`, 304 on its ETag | | `issues.read` |
+| Read one | `GET /labels/{id}`, 304 on its ETag | | `issues.read` at the organization |
 | Change or delete one | `PATCH` (merge patch) or `DELETE /labels/{id}`, `If-Match` | `updateLabel`, `deleteLabel` | `issues.manage` |
 
 ## The Console

@@ -101,8 +101,6 @@ SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.
        c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('number', t.number, 'state', t.state, 'repo', t.repo_id) FROM agent_tasks t
-        WHERE t.issue_id = i.id AND t.agent_id = i.assignee_id ORDER BY t.created_at DESC, t.id DESC LIMIT 1)::jsonb AS task,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
@@ -124,13 +122,12 @@ type IssueByNumberRow struct {
 	RepoSlug     *string
 	RepoName     *string
 	Labels       []byte
-	Task         []byte
 	Branch       []byte
 }
 
 // IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
-// is assigned to, who created it and the repository it is about, and its labels by name, its assignee's newest task on
-// it when its assignee is an agent, and the live branch linked to it last.
+// is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
+// it last.
 func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int32) (IssueByNumberRow, error) {
 	row := q.db.QueryRow(ctx, issueByNumber, orgID, number)
 	var i IssueByNumberRow
@@ -157,7 +154,6 @@ func (q *Queries) IssueByNumber(ctx context.Context, orgID uuid.UUID, number int
 		&i.RepoSlug,
 		&i.RepoName,
 		&i.Labels,
-		&i.Task,
 		&i.Branch,
 	)
 	return i, err
@@ -304,13 +300,52 @@ func (q *Queries) IssueTaskStarts(ctx context.Context, issueID *uuid.UUID) ([]Is
 	return items, nil
 }
 
+const issueTasks = `-- name: IssueTasks :many
+SELECT DISTINCT ON (i.id) i.id AS issue_id, t.number, t.state, t.repo_id
+FROM issues i JOIN agent_tasks t ON t.issue_id = i.id AND t.agent_id = i.assignee_id
+WHERE i.id = ANY ($1::uuid[])
+ORDER BY i.id, t.created_at DESC, t.id DESC
+`
+
+type IssueTasksRow struct {
+	IssueID uuid.UUID
+	Number  int64
+	State   string
+	RepoID  *uuid.UUID
+}
+
+// IssueTasks finds the newest task each issue of issue_ids gave its assignee, an agent, on it, with its number, its
+// state and the repository it works in: issues without one have none.
+func (q *Queries) IssueTasks(ctx context.Context, issueIds []uuid.UUID) ([]IssueTasksRow, error) {
+	rows, err := q.db.Query(ctx, issueTasks, issueIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IssueTasksRow
+	for rows.Next() {
+		var i IssueTasksRow
+		if err := rows.Scan(
+			&i.IssueID,
+			&i.Number,
+			&i.State,
+			&i.RepoID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIssues = `-- name: ListIssues :many
 SELECT i.id, i.org_id, i.number, i.title, i.description, i.state, i.priority, i.assignee_id, i.repo_id, i.created_by, i.created_at, i.updated_at, i.closed_at, i.version, o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
        c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('number', t.number, 'state', t.state, 'repo', t.repo_id) FROM agent_tasks t
-        WHERE t.issue_id = i.id AND t.agent_id = i.assignee_id ORDER BY t.created_at DESC, t.id DESC LIMIT 1)::jsonb AS task,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
@@ -356,7 +391,6 @@ type ListIssuesRow struct {
 	RepoSlug     *string
 	RepoName     *string
 	Labels       []byte
-	Task         []byte
 	Branch       []byte
 }
 
@@ -408,7 +442,6 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 			&i.RepoSlug,
 			&i.RepoName,
 			&i.Labels,
-			&i.Task,
 			&i.Branch,
 		); err != nil {
 			return nil, err

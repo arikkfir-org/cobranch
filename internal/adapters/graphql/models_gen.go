@@ -927,7 +927,7 @@ type Issue struct {
 	Priority        IssuePriority `json:"priority"`
 	// Who works on it; null for nobody, or once they are gone.
 	Assignee *IssuePrincipal `json:"assignee,omitempty"`
-	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, and for a viewer who doesn't read the repository the task works in.
+	// The task its agent assignee works on it in, the newest its assignment gave the agent; null when no agent is assigned, for a viewer who doesn't read the repository the task works in, and for a visitor, who reads no agent's work.
 	Task *IssueTask `json:"task,omitempty"`
 	// The repository it is about; null for none, and for a viewer who doesn't read it.
 	Repository *IssueRepository `json:"repository,omitempty"`
@@ -991,7 +991,7 @@ type IssueEvent struct {
 	Changes []*IssueChange `json:"changes"`
 	// The branch an issue.branch_linked or issue.branch_unlinked names; null for the other kinds.
 	Branch *IssueEventBranch `json:"branch,omitempty"`
-	// The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository.
+	// The task an issue.task_started names; null for the other kinds. The event is left out for a viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
 	Task *IssueEventTask `json:"task,omitempty"`
 }
 
@@ -1558,7 +1558,7 @@ type Organization struct {
 	Issues *IssuePage `json:"issues"`
 	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
-	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
+	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
 	Labels []*Label `json:"labels"`
 	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`

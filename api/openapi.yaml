@@ -4058,6 +4058,7 @@ paths:
   /orgs/{org}/issues:
     get:
       operationId: listIssues
+      x-visitor: true
       summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4183,6 +4184,7 @@ paths:
   /orgs/{org}/issues/{number}:
     get:
       operationId: getIssue
+      x-visitor: true
       summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4274,6 +4276,7 @@ paths:
   /orgs/{org}/issues/{number}/branches:
     get:
       operationId: listIssueBranches
+      x-visitor: true
       summary: >-
         The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by
         repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the
@@ -4317,6 +4320,7 @@ paths:
   /orgs/{org}/issues/{number}/activity:
     get:
       operationId: listIssueActivity
+      x-visitor: true
       summary: What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4716,7 +4720,7 @@ paths:
   /orgs/{org}/labels:
     get:
       operationId: listLabels
-      summary: The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
+      summary: The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
       responses:
@@ -4781,7 +4785,7 @@ paths:
   /orgs/{org}/labels/{label}:
     get:
       operationId: getLabel
-      summary: One of the organization's labels; takes issues.read.
+      summary: One of the organization's labels; takes issues.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/label"
@@ -10594,8 +10598,7 @@ components:
       type: object
       description: >-
         The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, for a viewer who doesn't read that issue, and for a
-        visitor.
+        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
       required: [number, identifier, title, state, priority, linkedBy]
       properties:
         number:
@@ -11019,7 +11022,7 @@ components:
           description: Counts its changes from 1; its ETag.
     IssueTask:
       type: object
-      description: The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, and for a viewer who doesn't read the repository the task works in.
+      description: The task an issue's agent assignee works on it in, the newest its assignment gave the agent, by its number among the organization's tasks; absent when no agent is assigned, for a viewer who doesn't read the repository the task works in, and to a visitor, who reads no agent's work.
       required: [number, state]
       properties:
         number:
@@ -11214,7 +11217,7 @@ components:
       type: object
       description: >-
         The task an issue.task_started names, which its agent assignee started on it; the event is left out for a
-        viewer who doesn't read the task's repository.
+        viewer who doesn't read the task's repository, and for a visitor, who reads no agent's work.
       required: [number]
       properties:
         number:

@@ -228,6 +228,7 @@ func (s *leakStack) checkClosed(t *testing.T) {
 		{"Environment", (*EnvironmentResolver)(nil), func(selection string) string {
 			return website(`environment(id: "` + s.Environment(t, stacktest.Website, "main").String() + `") { ` + selection + ` }`)
 		}},
+		{"Issue", (*IssueResolver)(nil), func(selection string) string { return acme(`issue(number: 1) { ` + selection + ` }`) }},
 	} {
 		for _, field := range closedFields(schema, at.object, reflect.TypeOf(at.resolver).Elem()) {
 			t.Run(at.object+"."+field.Name, func(t *testing.T) {

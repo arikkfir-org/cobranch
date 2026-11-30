@@ -11,15 +11,13 @@ VALUES (@id, @org_id, @number, @title, @description, @state, @priority, sqlc.nar
         @created_at, @created_at, sqlc.narg(closed_at));
 
 -- IssueByNumber finds one of an organization's issues, with its organization's slug and issue key, the names of who it
--- is assigned to, who created it and the repository it is about, and its labels by name, its assignee's newest task on
--- it when its assignee is an agent, and the live branch linked to it last.
+-- is assigned to, who created it and the repository it is about, and its labels by name and the live branch linked to
+-- it last.
 -- name: IssueByNumber :one
 SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assignee_name, a.kind AS assignee_kind,
        c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('number', t.number, 'state', t.state, 'repo', t.repo_id) FROM agent_tasks t
-        WHERE t.issue_id = i.id AND t.agent_id = i.assignee_id ORDER BY t.created_at DESC, t.id DESC LIMIT 1)::jsonb AS task,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
@@ -40,8 +38,6 @@ SELECT sqlc.embed(i), o.slug AS org_slug, o.issue_key, a.display_name AS assigne
        c.display_name AS creator_name, r.slug AS repo_slug, r.name AS repo_name,
        (SELECT coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'name', l.name, 'color', l.color) ORDER BY lower(l.name), l.id), '[]')
         FROM issue_labels il JOIN labels l ON l.id = il.label_id WHERE il.issue_id = i.id)::jsonb AS labels,
-       (SELECT jsonb_build_object('number', t.number, 'state', t.state, 'repo', t.repo_id) FROM agent_tasks t
-        WHERE t.issue_id = i.id AND t.agent_id = i.assignee_id ORDER BY t.created_at DESC, t.id DESC LIMIT 1)::jsonb AS task,
        (SELECT jsonb_build_object('repo', b.repo_id, 'slug', br.slug, 'name', b.name) FROM branch_issues bl
         JOIN branches b ON b.id = bl.branch_id JOIN repositories br ON br.id = b.repo_id
         WHERE bl.issue_id = i.id AND b.archived_at IS NULL ORDER BY bl.linked_at DESC, b.name LIMIT 1)::jsonb AS branch
@@ -92,6 +88,14 @@ DELETE FROM issues WHERE id = @id AND version = @version;
 -- DeleteIssueEvents deletes an issue's activity and its chat's events, which go with it.
 -- name: DeleteIssueEvents :exec
 DELETE FROM events WHERE subject_id = @issue_id AND (kind LIKE 'issue.%' OR kind LIKE 'chat.%');
+
+-- IssueTasks finds the newest task each issue of issue_ids gave its assignee, an agent, on it, with its number, its
+-- state and the repository it works in: issues without one have none.
+-- name: IssueTasks :many
+SELECT DISTINCT ON (i.id) i.id AS issue_id, t.number, t.state, t.repo_id
+FROM issues i JOIN agent_tasks t ON t.issue_id = i.id AND t.agent_id = i.assignee_id
+WHERE i.id = ANY (@issue_ids::uuid[])
+ORDER BY i.id, t.created_at DESC, t.id DESC;
 
 -- IssueEvents lists an issue's activity, oldest first, with the display names of those who acted.
 -- name: IssueEvents :many

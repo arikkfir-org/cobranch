@@ -95,7 +95,7 @@ func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	s.check(t, []leak{read(websitePath + "/archived-branches"), read(old), read(old + "/diff"), read(old + "/diff-counts"), read(gone),
 		hidden(gone + "/diff"), hidden(gone + "/diff-counts")})
 	t.Run("a visitor reads no commit of an archived head that no live ref reaches", s.checkArchivedCommits)
-	t.Run("a visitor reads a branch without the issue it works on", s.checkBranchIssues)
+	t.Run("a visitor reads a branch with the issue it works on", s.checkBranchIssues)
 	t.Run("a visitor lists the public repositories alone", func(t *testing.T) {
 		var body struct{ Repositories []Repository }
 		decodeInto(t, s.call("anyone", http.MethodGet, "/v1/orgs/acme/repos"), &body)
@@ -137,11 +137,10 @@ func (s *leakStack) checkArchivedCommits(t *testing.T) {
 	}
 }
 
-// checkBranchIssues checks that a visitor reads feature and old, archived, without the issue they work on, which
-// visitors don't read yet, and someone signed in who belongs to neither organization, who reads as herself, and a
-// member read them with it.
+// checkBranchIssues checks that a visitor, someone signed in who belongs to neither organization and a member read
+// feature and old, archived, with the issue they work on, ACME-2, website's.
 func (s *leakStack) checkBranchIssues(t *testing.T) {
-	for caller, wantIssue := range map[string]bool{"anyone": false, "nia": true, "max": true} {
+	for caller, wantIssue := range map[string]bool{"anyone": true, "nia": true, "max": true} {
 		var b Branch
 		decodeInto(t, s.call(caller, http.MethodGet, websitePath+"/branches/feature"), &b)
 		var a ArchivedBranch
