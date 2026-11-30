@@ -97,8 +97,8 @@ principal reads, in one query too.
   permission of the role ([grants](sign-in-and-organizations.md#roles-and-grants)); members and the organization's API
   keys and agents receive them.
 - **Visibility is a label** the API infers from grants: Private, or Internal once a user besides the creator and the
-  Owners holds a grant that reaches it. Public needs grants to Anonymous, which come later with the settings that refuse
-  them.
+  Owners holds a grant that reaches it. Public once Anonymous holds a grant that reaches it, which an Owner gives where
+  the installation allows it ([public access](public-access.md#api-console-and-git)).
 - **Lists show only what the viewer reaches.** The authorizer answers which of an organization's repositories a
   principal holds `repo.read` on, all of them when an organization role gives it.
 
@@ -148,8 +148,8 @@ it as a bearer token too.
 
 ![A fetch serves a throwaway repository built from one snapshot over the pod’s pack cache](git-hosting/fetch.svg)
 
-The two requests may reach two pods and two snapshots: any SHA may be wanted, and packs outlive their last listing by a
-day, so the second serves what the first advertised.
+The two requests may reach two pods and two snapshots: any SHA may be wanted, but by a visitor, and packs outlive their
+last listing by a day, so the second serves what the first advertised.
 
 - **One snapshot.** The refs and the pack list are read in one statement, so a fetch never sees a ref without the pack
   that holds it ([a fetch](architecture.md#a-fetch)).
@@ -158,7 +158,10 @@ day, so the second serves what the first advertised.
   any file at any time, and a fetch in flight keeps the packs it linked.
 - **Any SHA in a want.** Smart HTTP's ref advertisement and its fetch are two requests, which may reach two pods and two
   snapshots; `uploadpack.allowAnySHA1InWant` lets the second serve what the first advertised, as packs stay a day after
-  nobody lists them.
+  nobody lists them. A visitor's fetch gets `uploadpack.allowReachableSHA1InWant` instead, and the Git server checks its
+  wants itself before `git upload-pack` runs, since Git holds only commits to what a ref reaches, and only in protocol
+  v0: each is a commit a branch or tag reaches, or an object one names, else `401` without a credential and
+  `not our ref` with one ([D14](public-access.md#decisions)).
 
 ### A push
 
