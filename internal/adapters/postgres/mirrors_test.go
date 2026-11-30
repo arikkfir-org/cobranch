@@ -1077,7 +1077,7 @@ func TestMirrorStoreStartPublicationChecksWaitsForAStart(t *testing.T) {
 	if _, err := q.LockCheckedRepository(ctx, f.website.ID, f.acme.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.UnfinishedPublicationCheck(ctx, &f.website.ID); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := q.UnfinishedPublicationCheck(ctx, f.acme.ID, &f.website.ID); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("UnfinishedPublicationCheck() = %v, want none yet", err)
 	}
 	type swept struct {

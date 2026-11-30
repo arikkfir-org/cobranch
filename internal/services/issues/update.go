@@ -197,7 +197,7 @@ func (s *Service) Activity(ctx context.Context, v Viewer, orgID uuid.UUID, numbe
 	ctx, span := tracer.Start(ctx, "issues.Service.Activity")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	issue, err := s.get(ctx, v, orgID, number, PermRead)
+	issue, err := s.get(ctx, v, orgID, number)
 	if err != nil {
 		return nil, recordFailure(span, "reading the issue's activity", err)
 	}

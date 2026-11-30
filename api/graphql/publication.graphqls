@@ -1,6 +1,13 @@
-# A repository's publication checks: what Cobranch found that looks like a secret in what the repository would publish,
-# and what people decided of each finding
+# A repository's publication checks, and an organization's of its own content: what Cobranch found that looks like a
+# secret in what the repository or the organization would publish, and what people decided of each finding
 # (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
+
+extend type Organization {
+  "A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100."
+  publicationChecks(first: Int! = 30, after: String): PublicationCheckPage!
+  "One of the organization's checks of its own content, or null when it has none by this ID; takes org.manage."
+  publicationCheck(id: ID!): PublicationCheck
+}
 
 extend type Repository {
   "A page of the repository's publication checks, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100."
@@ -10,10 +17,10 @@ extend type Repository {
 }
 
 extend type Mutation {
-  "Starts a check of everything a repository would publish, or answers its unfinished one; takes repo.manage."
-  startPublicationCheck(organizationID: ID!, repositoryID: ID!): PublicationCheck!
-  "Records what the viewer decided of one of a check's findings; takes repo.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
-  decidePublicationFinding(organizationID: ID!, repositoryID: ID!, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
+  "Starts a check of everything a repository would publish, or without repositoryID of what the organization would of its own content, or answers its unfinished one; takes repo.manage, or org.manage."
+  startPublicationCheck(organizationID: ID!, repositoryID: ID): PublicationCheck!
+  "Records what the viewer decided of one of a check's findings, a repository's, or without repositoryID the organization's own; takes repo.manage, or org.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
+  decidePublicationFinding(organizationID: ID!, repositoryID: ID, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
 }
 
 "Where a publication check stands."
@@ -26,7 +33,7 @@ enum PublicationCheckState {
   FAILED
 }
 
-"What of a repository's content a check reads."
+"What of a repository's content, or an organization's own, a check reads."
 enum PublicationCheckSource {
   "The repository's whole Git history: every file, commit message and annotated tag its refs reach."
   GIT
@@ -42,6 +49,8 @@ enum PublicationCheckSource {
   REVIEWS
   "Its deliveries and environments."
   DELIVERIES
+  "What the organization says of itself: its slug and name."
+  ORGANIZATION
 }
 
 "What made a finding."
@@ -52,7 +61,7 @@ enum PublicationFindingKind {
   SECRET
 }
 
-"What of a repository holds a finding: an object of its history, or a row."
+"What of a repository, or of an organization's own content, holds a finding: an object of a repository's history, or a row."
 enum PublicationFindingObject {
   "A file's content, at the commit that brought it in."
   FILE
@@ -80,6 +89,8 @@ enum PublicationFindingObject {
   DELIVERY
   "An environment."
   ENVIRONMENT
+  "What the organization says of itself."
+  ORGANIZATION
 }
 
 "What a person decided of a finding."
@@ -90,7 +101,7 @@ enum PublicationFindingDecision {
   DISMISSED
 }
 
-"A page of a repository's publication checks."
+"A page of a repository's publication checks, or of an organization's of its own content."
 type PublicationCheckPage {
   checks: [PublicationCheck!]!
   "Where the next page starts, as publicationChecks' after; null after the last page."
@@ -104,13 +115,14 @@ type PublicationCheckRef {
   sha: String!
 }
 
-"A check of what a repository would publish: its whole history and every row a visitor would read, scanned for what looks like a secret."
+"A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret."
 type PublicationCheck {
   "What it found, in the order it found them; takes repo.manage."
   findings: [PublicationFinding!]!
   id: ID!
   organizationID: ID!
-  repositoryID: ID!
+  "The repository it checks; null for a check of the organization's own content."
+  repositoryID: ID
   state: PublicationCheckState!
   "Why it failed, or why its last attempt did; null otherwise."
   reason: String
@@ -150,6 +162,10 @@ type PublicationCheck {
   truncated: Boolean!
   "Whether it lets the publication go ahead: done, not truncated, and every finding decided."
   clean: Boolean!
+  "Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now."
+  stale: Boolean!
+  "Whether it lets the repository or the organization be made public: clean, and current, having read everything a visitor would read with nothing of it changed since."
+  cleared: Boolean!
   "Counts its changes from 1."
   version: Int!
   "Who started it; null once they are gone, or for one a service started."
@@ -157,7 +173,7 @@ type PublicationCheck {
   createdAt: Time!
   "When its last attempt began; null before the first."
   startedAt: Time
-  "When the scan it is done with began to read: what changed in the repository after isn't in it. Null before, and for a check done before checks read more than the history."
+  "When the scan it is done with began to read: what changed after isn't in it. Null before, and for a check done before checks read more than the history."
   scannedAt: Time
   "When it ended; null until it does."
   finishedAt: Time

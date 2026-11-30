@@ -2,19 +2,21 @@
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md). A check scans what
 // would become public for what looks like a secret, known credential patterns and the exact values of the
 // organization's stored secrets, and records where it found each, never the value; a person fixes or dismisses every
-// finding, and only a clean check lets the publication go ahead. A mirror on a public remote waits for one, and so
-// will making a repository public.
+// finding, and only a clean check lets the publication go ahead. A mirror on a public remote waits for one, and making
+// an organization or a repository public waits for one that is current too: one that read what is there now.
 package publication
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/secrets"
 )
 
@@ -42,9 +44,16 @@ const (
 	SourceDeliveries Source = "deliveries"
 )
 
+// SourceOrganization is what an organization says of itself: its name and slug, all a public organization shows its
+// visitors beside its public repositories, which their own checks read.
+const SourceOrganization Source = "organization"
+
 // RepositorySources are what a check of a repository reads: everything a public repository shows its visitors but the
 // artifacts marked public, which no artifact can be yet.
 var RepositorySources = []Source{SourceGit, SourceRepository, SourceAnnotations, SourceJobs, SourceIssues, SourceReviews, SourceDeliveries}
+
+// OrganizationSources are what a check of an organization's own content reads.
+var OrganizationSources = []Source{SourceOrganization}
 
 // State is where a check stands.
 type State string
@@ -58,10 +67,11 @@ const (
 	StateFailed   State = "failed"
 )
 
-// Check is a check of what a repository would publish.
+// Check is a check of what a repository would publish, or of what an organization would of its own content.
 type Check struct {
-	ID     uuid.UUID
-	OrgID  uuid.UUID
+	ID    uuid.UUID
+	OrgID uuid.UUID
+	// RepoID is the repository checked; the zero ID for a check of the organization's own content.
 	RepoID uuid.UUID
 	State  State
 	// Reason says why the check failed, or why its last attempt did; empty otherwise.
@@ -79,9 +89,12 @@ type Check struct {
 	SearchedSecretCount, UnsearchedSecretCount int
 	// RowCounts counts what it read beyond the history.
 	RowCounts
-	// ScannedAt is when its scan began to read: what changed in the repository after it isn't in the check. Zero before
-	// it was scanned, and for a check from before checks read more than the history.
+	// ScannedAt is when its scan began to read, by the database's clock, which times changes too: what changed in the
+	// repository after it isn't in the check. Zero before it was scanned, and for a check from before checks read more
+	// than the history.
 	ScannedAt time.Time
+	// Stale is whether what it reads changed after ScannedAt, so that it no longer vouches for what is there now.
+	Stale bool
 	// FindingCount counts its findings and OpenFindingCount those nobody decided yet.
 	FindingCount, OpenFindingCount int
 	// Truncated is whether it found more than MaxFindings and recorded only those: such a check is never clean.
@@ -108,6 +121,32 @@ func (c Check) Clean() bool {
 // Finished reports whether the check is done or failed, so that the repository may have another.
 func (c Check) Finished() bool {
 	return c.State == StateDone || c.State == StateFailed
+}
+
+// Current reports whether the check read what is there now: scanned, by a scan that read everything a public
+// repository or organization shows, and nothing it reads changed since.
+func (c Check) Current() bool {
+	return c.State == StateDone && !c.ScannedAt.IsZero() && c.Complete() && !c.Stale
+}
+
+// Complete reports whether the check names every source a check of its repository, or of its organization's own
+// content, reads: one from before a source was added, or that a server from before it started, read only part.
+func (c Check) Complete() bool {
+	sources := RepositorySources
+	if c.RepoID == uuid.Nil {
+		sources = OrganizationSources
+	}
+	for _, source := range sources {
+		if !slices.Contains(c.Sources, source) {
+			return false
+		}
+	}
+	return true
+}
+
+// Cleared reports whether the check lets the organization or the repository be made public: clean and current.
+func (c Check) Cleared() bool {
+	return c.Clean() && c.Current()
 }
 
 // FindingKind is what made a finding: a credential pattern, or a stored secret's value.
@@ -152,6 +191,8 @@ const (
 	ObjectDelivery ObjectKind = "delivery"
 	// ObjectEnvironment is an environment: its branch, namespace and revision, or its objects' names and messages.
 	ObjectEnvironment ObjectKind = "environment"
+	// ObjectOrganization is the organization itself: its name or slug.
+	ObjectOrganization ObjectKind = "organization"
 )
 
 // InHistory reports whether k is an object of a repository's Git history, which a SHA names, rather than a row.
@@ -262,16 +303,21 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrChanged is a decision that names a version of the finding it no longer is.
 	ErrChanged = errors.New("the finding changed since it was read")
+	// ErrNotCleared is making an organization or a repository public while its newest check doesn't let it be: there is
+	// none, or it is unfinished, failed, holds findings nobody decided or more than it records, or is stale. The error
+	// that wraps it says which. It is orgs.ErrNotCleared, which the visibility switches answer.
+	ErrNotCleared = orgs.ErrNotCleared
 )
 
 // Store is what the database keeps for checks. Each write is one transaction, which acts for actor, so the audit log
 // records who changed each row.
 type Store interface {
-	// Create writes c, pending and due at once, and records the event, unless its repository has an unfinished check,
-	// which it answers instead with created false: ErrNotFound when the repository isn't the organization's.
+	// Create writes c, pending and due at once, and records the event, unless its repository, or its organization for
+	// a check of the organization's own content, has an unfinished check, which it answers instead with created false:
+	// ErrNotFound when the repository isn't the organization's.
 	Create(ctx context.Context, actor uuid.UUID, c Check) (_ Check, created bool, _ error)
-	// List lists the repository's checks, the newest first, from before (the zero cursor for the newest), at most
-	// limit.
+	// List lists the repository's checks, or the organization's own with the zero repoID, the newest first, from before
+	// (the zero cursor for the newest), at most limit.
 	List(ctx context.Context, orgID, repoID uuid.UUID, before Cursor, limit int) ([]Check, error)
 	// Get finds a check, or ErrNotFound.
 	Get(ctx context.Context, id uuid.UUID) (Check, error)
@@ -321,7 +367,8 @@ type History interface {
 	Walk(ctx context.Context, repoID uuid.UUID, snapshot git.Snapshot, maxFileSize int64, visit func(Object) error) error
 }
 
-// Row is one of a repository's rows that a check reads beyond its history, with what of it would be published.
+// Row is one of a repository's rows that a check reads beyond its history, or the organization's own, with what of it
+// would be published.
 type Row struct {
 	Kind ObjectKind
 	// ID, Number, Commit and Path are the row as Finding has them: what holds a finding found in it.
@@ -342,10 +389,10 @@ type Field struct {
 	Content []byte
 }
 
-// Records reads a repository's rows beyond its history: the database.
+// Records reads a repository's rows beyond its history, and an organization's own: the database.
 type Records interface {
-	// Walk calls visit with each of the repository's rows that sources name, a page of them at a time, and stops at the
-	// first error visit returns.
+	// Walk calls visit with each of the repository's rows that sources name, or the organization's own with the zero
+	// repoID, a page of them at a time, and stops at the first error visit returns.
 	Walk(ctx context.Context, orgID, repoID uuid.UUID, sources []Source, visit func(Row) error) error
 	// Runs lists the repository's runs, by their IDs, which name the logs kept of them.
 	Runs(ctx context.Context, orgID, repoID uuid.UUID) (map[uuid.UUID]Run, error)

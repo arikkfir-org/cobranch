@@ -3,15 +3,25 @@ package graphql
 import (
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/publication"
 )
 
-// allowPublicAccess has the installation allow public access.
-func allowPublicAccess(f *orgFixture) { f.store.AllowPublicAccess(true) }
+// allowPublicAccess has the installation allow public access, and gives Acme's own content and the website a clean
+// and current publication check, which clears making them public.
+func allowPublicAccess(f *orgFixture) {
+	f.store.AllowPublicAccess(true)
+	for _, repoID := range []uuid.UUID{uuid.Nil, f.website.ID} {
+		f.publicationStore.Add(publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: repoID, State: publication.StateDone,
+			ScannedAt: now})
+	}
+}
 
 // publicAcme has the installation allow public access and turns Acme public.
 func publicAcme(f *orgFixture) {
-	f.store.AllowPublicAccess(true)
+	allowPublicAccess(f)
 	f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 }
 
@@ -19,6 +29,14 @@ func publicAcme(f *orgFixture) {
 func turnWebsitePublic(f *orgFixture) {
 	publicAcme(f)
 	f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+}
+
+// checkedAgain gives Acme's own content and the website a newer publication check, still running, which clears
+// making neither public.
+func checkedAgain(f *orgFixture) {
+	for _, repoID := range []uuid.UUID{uuid.Nil, f.website.ID} {
+		f.publicationStore.Add(publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: f.acme.ID, RepoID: repoID, State: publication.StatePending})
+	}
 }
 
 // setOrganization is the mutation that turns Acme to visibility, with the arguments args adds.
@@ -57,6 +75,12 @@ func TestOrganizationVisibility(t *testing.T) {
 			wantCode: conflict, wantReason: "precondition.failed"},
 		{name: "the installation forbids public access", viewer: olivia, document: setOrganization("PUBLIC", ""),
 			wantCode: forbidden, wantReason: "public_access.forbidden"},
+		{name: "nothing checked what it would publish", viewer: olivia, before: func(f *orgFixture) { f.store.AllowPublicAccess(true) },
+			document: setOrganization("PUBLIC", ""), wantCode: conflict, wantReason: "visibility.check_required"},
+		{name: "its newest check is still running", viewer: olivia, before: func(f *orgFixture) {
+			allowPublicAccess(f)
+			checkedAgain(f)
+		}, document: setOrganization("PUBLIC", ""), wantCode: conflict, wantReason: "visibility.check_required"},
 		{name: "a Member", viewer: maxim, before: allowPublicAccess, document: setOrganization("PUBLIC", ""), wantCode: forbidden},
 		{name: "an outsider", viewer: nia, before: allowPublicAccess, document: setOrganization("PUBLIC", ""), wantCode: notFound},
 	})
@@ -74,6 +98,10 @@ func TestRepositoryVisibility(t *testing.T) {
 				f.store.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
 			},
 			document: setRepository("PUBLIC"), wantCode: forbidden, wantReason: "public_access.forbidden"},
+		{name: "its newest check is still running", viewer: olivia, before: func(f *orgFixture) {
+			publicAcme(f)
+			checkedAgain(f)
+		}, document: setRepository("PUBLIC"), wantCode: conflict, wantReason: "visibility.check_required"},
 		{name: "internal, which nobody sets", viewer: olivia, before: publicAcme, document: setRepository("INTERNAL"),
 			wantCode: badUserInput, wantReason: "visibility.invalid"},
 		{name: "an outsider", viewer: nia, before: publicAcme, document: setRepository("PUBLIC"), wantCode: notFound},

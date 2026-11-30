@@ -6,7 +6,8 @@
 
 **Status**: Proposed 2026-11-02, questions taken · [ENG-217](https://linear.app/arikkfir/issue/ENG-217) · Builds the
 [product’s issues](product.md#issues-and-integrations) on [branch status](branch-status.md) · Adds no workload and no
-chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests
+chart value · Built by [ENG-217](https://linear.app/arikkfir/issue/ENG-217), in four pull requests · `issues.read` on a
+repository by [public access](public-access.md) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339))
 
 An organization tracks its work in Linear-like issues, `ACME-42`, with a state, a priority, an assignee and a Markdown
 description. A branch whose name holds an issue’s identifier links to it, as can anyone by hand; a link starts the issue
@@ -140,14 +141,18 @@ The migration adds them to the built-in roles; custom roles take them when someo
 
 | Permission | Allows |
 | --- | --- |
-| `issues.read` | See the organization's issues, their activity and links |
+| `issues.read` | See the organization's issues, their activity and links; held on a repository, those attached to it |
 | `issues.write` | Create issues, change any field of them, their labels included, link and unlink branches |
 | `issues.manage` | Delete issues; create, change and delete the organization's labels |
 
 - **Members track work, Guests don't see it.** Owners hold all three, Members `issues.read` and `issues.write`, Guests
   none, since a Guest is there for the repositories granted to them. A custom role takes any of them.
+- **`issues.read` on a repository reads its issues.** Held on a repository, through a repository role or the Public
+  reader of a [public repository](public-access.md), it reads the issues attached to that repository, their activity
+  and their links, and nothing else of the organization's issues: one attached to another repository or to none answers
+  as one that isn't there, and the labels' list stays for `issues.read` at the organization.
 - **Links respect repositories.** An issue lists only the branches of repositories its viewer reads, and a branch shows
-  its issue only to a viewer who holds `issues.read`. Linking by hand takes `issues.write` and `repo.read` on the
+  its issue only to a viewer who reads that issue. Linking by hand takes `issues.write` and `repo.read` on the
   branch's repository.
 - **An agent takes more.** Assigning an issue to an agent takes `agents.assign` too, and the task then does no more than
   its assigner can ([principals](principals-and-permissions.md#permissions)).
@@ -253,15 +258,15 @@ change, merge patches, and lists paged by an opaque cursor with `Link: rel="next
 
 | Operation | REST | GraphQL | Takes |
 | --- | --- | --- | --- |
-| List issues, filtered by state, assignee, repository, labels and text, newest first | `GET /issues` | `Organization.issues` | `issues.read` |
+| List issues, filtered by state, assignee, repository, labels and text, newest first | `GET /issues` | `Organization.issues` | `issues.read`; on a repository, lists those attached to it |
 | Create an issue | `POST /issues`, 201 with `Location` | `createIssue` | `issues.write` |
-| Read one, with its rendered description | `GET /issues/{number}`, 304 on its ETag | `Organization.issue(number)` | `issues.read` |
+| Read one, with its rendered description | `GET /issues/{number}`, 304 on its ETag | `Organization.issue(number)` | `issues.read`, or `issues.read` on its repository |
 | Change fields | `PATCH /issues/{number}`, merge patch, `If-Match` | `updateIssue` | `issues.write`, and `agents.assign` for an agent |
 | Its agent's task, number and state | the issue's `task` | `Issue.task` | `issues.read`, and `repo.read` on the task's repository |
 | Delete | `DELETE /issues/{number}`, `If-Match` | `deleteIssue` | `issues.manage` |
-| Its activity, oldest first, its tasks' starts among it | `GET /issues/{number}/activity` | `Issue.activity` | `issues.read` |
-| Its branches | `GET /issues/{number}/branches` | `Issue.branches` | `issues.read`, and `repo.read` per branch |
-| A branch's issue | the branch's `issue` | `Branch.issue` | `issues.read` |
+| Its activity, oldest first, its tasks' starts among it | `GET /issues/{number}/activity` | `Issue.activity` | `issues.read`, or `issues.read` on its repository |
+| Its branches | `GET /issues/{number}/branches` | `Issue.branches` | `issues.read`, or `issues.read` on its repository, and `repo.read` per branch |
+| A branch's issue | the branch's `issue` | `Branch.issue` | `issues.read`, or `issues.read` on the issue's repository |
 | Link or unlink by hand | `PUT` or `DELETE /repos/{repo}/branches/{branch}/issue` | `linkBranch`, `unlinkBranch` | `issues.write`, `repo.read` |
 | Its comments, newest thread first, with their messages | `GET /issues/{number}/chat` | `Issue.chat` | `issues.read` |
 | Comment: start a thread, or answer one | `POST /issues/{number}/chat/threads`, `POST …/threads/{thread}/messages` | `startIssueChatThread`, `postIssueChatMessage` | `issues.write` |
@@ -338,6 +343,7 @@ do.
 | A link moves Backlog or Todo to In progress; a linked branch's merge moves the issue to Done | Linear's default automation; branches are Cobranch's pull requests | Proposed |
 | One assignee, any principal: a member or an agent | Everything is a principal; the task records the human who assigned the agent | Proposed |
 | `issues.read`, `issues.write` and `issues.manage`; Guests hold none | Least privilege: a Guest is there for granted repositories, not the organization's plans | Proposed |
+| `issues.read` held on a repository reads the issues attached to it, and no others | A public repository shows its issues to everyone, and a repository role can let someone follow one repository's work, without either reaching the organization's other plans | Agreed |
 | A branch has at most one issue; the first identifier in its name wins; a hand link or unlink is never undone by the name | "A branch shows its issue", in the product design's words; the person decides over the pattern | Proposed |
 | Names link when the push worker processes the branch's push, and when the issue they name is created | Keeps pushes as fast as before; a branch pushed before its issue still links | Proposed |
 | Comments are a chat whose subject is the issue; tasks are agents' tasks naming the issue | One message model and one task model, agreed with [ENG-215](https://linear.app/arikkfir/issue/ENG-215) | Agreed |

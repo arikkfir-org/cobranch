@@ -6,13 +6,14 @@
 
 **Status**: Agreed 2026-11-05 · [ENG-259](https://linear.app/arikkfir/issue/ENG-259) · Extends [principals and
 permissions](principals-and-permissions.md#scopes-and-grants) with artifact and person scopes · Agents write them
-through [their tasks](agents.md) · Built by [ENG-259](https://linear.app/arikkfir/issue/ENG-259), in four pull requests
+through [their tasks](agents.md) · Built by [ENG-259](https://linear.app/arikkfir/issue/ENG-259), in four pull requests ·
+Given a public audience by [public access](public-access.md) ([ENG-339](https://linear.app/arikkfir/issue/ENG-339))
 
 An artifact is a document, a diagram, a report or a page that an agent writes when someone asks for one. It belongs to
 the person who asked and is attached to the repository it was asked about, if any; every edit keeps the versions before
 it, and grants decide who lists, views or edits it: its owner, the agent, people and agents it is shared with, those
 whose grants reach its repository or organization, and the repository’s or the organization’s members as a whole once
-shared. It shows in the organization’s Artifacts page, its repository’s Artifacts tab and the conversation it was
+shared, or everyone, in a public repository, once its owner opens it to them. It shows in the organization’s Artifacts page, its repository’s Artifacts tab and the conversation it was
 generated in.
 
 ## Scope
@@ -79,7 +80,7 @@ artifact again.
   runs it again gets the same artifact back, created by the same principal, and creates nothing more.
 - **Whose it is.** It belongs to the person who asked: the task's assigner, or whoever created it through the API. Its
   owner holds Artifact owner on it, and the agent Artifact editor, so it can revise it in a later task.
-- **Private until shared.** Every artifact starts with both audiences at none, wherever it was asked for (21.3.2, 22.3):
+- **Private until shared.** Every artifact starts with every audience at none, wherever it was asked for (21.3.2, 22.3):
   its owner reads it, and so do those whose grants reach its repository or organization, its Maintainers and Owners
   among them. The owner shares it from its page.
 - **The card.** The harness posts a message into the task's thread that names the artifact; the pane draws it as a card
@@ -91,9 +92,9 @@ artifact again.
 
 ## Access
 
-**What a principal may do with an artifact: grants at four scopes, the audience, then its credential**
+**What a principal may do with an artifact: grants at four scopes and two audiences, narrowed by its credential, then its public audience**
 
-![What a principal may do with an artifact: grants at four scopes, the audience, then its credential](artifacts/access.svg)
+![What a principal may do with an artifact: grants at four scopes and two audiences, narrowed by its credential, then its public audience](artifacts/access.svg)
 
 Nothing reaches an artifact by default but its owner, the agent that wrote it, and, for an attached one, the
 repository’s and organization’s managers, whose roles give every artifact permission. Without `artifacts.read` an
@@ -130,6 +131,13 @@ artifact answers 404, as if it weren’t there; with `artifacts.list` alone it s
   repository, or `org.read` at its organization; edit adds `artifacts.write`. An artifact attached to no repository has
   an organization audience alone. They are the Access card's "cobranch · members" and "Kfirs · everyone" rows, drawn as
   grants, and kept as two columns because no principal stands for a repository's readers.
+- **The public audience is everyone** ([public access](public-access.md), D7). An artifact attached to a repository has
+  a public audience too, none or view, which its owner sets with `artifacts.manage` once it exists: view gives
+  `artifacts.list` and `artifacts.read` to everyone, signed in or not, while the repository is public and the
+  installation allows public access. It is added after the credential narrows the rest, as everything public is, and an
+  artifact attached to no repository has none, which the database holds.
+- **Who reaches it takes `org.read` too.** Its Access card, the grants and the audiences, answers 404 to a reader from
+  outside the organization, who reads the artifact through its public audience without learning who else does.
 - **People and agents, one at a time.** Share grants Artifact viewer, editor or owner on the artifact to one of the
   organization's members or agents, replacing any artifact role they held there; it takes `artifacts.manage` on the
   artifact and every permission of the role, since nobody grants more than they hold. A member who leaves the
@@ -138,12 +146,12 @@ artifact answers 404, as if it weren’t there; with `artifacts.list` alone it s
   agent, from their account: the grantee then lists, or reads, every artifact they own, in each organization both belong
   to, since every check starts from `org.read`. Nobody else grants on a person.
 - **Narrowed by the credential.** A personal token uses only the artifact permissions it lists; a task token only those
-  the task's assigner holds on the artifact too; a job's run token and a delivery's token reach no artifact, and make
-  none.
+  the task's assigner holds on the artifact too; a job's run token and a delivery's token reach no artifact but a
+  public one, and make none.
 - **Invisible without `artifacts.read`.** An artifact the viewer can't read answers 404, as one that isn't there does,
   and a list leaves it out unless the viewer may list it.
-- **The list's badge** names the widest audience: Organization, Repository, or Only you when neither is set, whatever
-  people it is shared with one by one.
+- **The list's badge** names the widest audience in the organization: Organization, Repository, or Only you when neither is set, whatever
+  people it is shared with one by one. The public audience stays apart, in `publicAccess`.
 
 ## Versions
 
@@ -197,6 +205,7 @@ their versions and the grants on them.
 | Table | Change | Why |
 | --- | --- | --- |
 | `artifacts` | New: `id`, `org_id`, `repo_id` (cascade; none when attached to no repository), `owner_id` (set null), `title`, `summary`, `kind`, `repository_access`, `organization_access`, `agent_id`, `task_id` (set null), `branch`, `head_version`, `version`, `created_by`, `created_at`, `updated_by`, `updated_at`; triggers `bump_version`, `audit()` and one that deletes the grants on it | The artifact, whose it is, where it is attached and its audience; `head_version` is its newest version's number |
+| `artifacts` | `public_access` (`none`, `view`; migration 00094) and check `artifacts_public_access` (00095), which keeps it none on an artifact attached to no repository | Its public audience |
 | `artifact_versions` | New: `artifact_id` and `number` (key), `id` (unique, the call's key), `media_type`, `body` (text, up to 1 MiB), `author_id`, `task_id`, `note`, `created_at`; trigger `audit('body')` | Every version, never rewritten |
 | `grants` | Scopes `artifact` and `user` (constraint `grants_scope_check` keeps `secret`) | Grants on one artifact, and on one person's artifacts |
 | `roles` | 306 Artifact viewer, 307 Artifact editor, 308 Artifact owner, 309 Artifact lister; 201 and 303 append the five artifact permissions, 302 `artifacts.create` | The built-in roles, appended to, never set whole |
@@ -220,12 +229,12 @@ their versions and the grants on them.
 | `GET /orgs/{org}/repos/{repo}/artifacts` | The artifacts attached to the repository that the viewer may list or read, newest change first; `kind` filters | `repo.read`; `artifacts.list` or `artifacts.read` on each |
 | `POST /orgs/{org}/repos/{repo}/artifacts` | Creates one attached to the repository: the same fields, `repositoryAccess` and `branch` too | `artifacts.create` on the repository |
 | `GET /orgs/{org}/artifacts/{id}` | The artifact, with the viewer's permissions on it | `artifacts.read` |
-| `PATCH /orgs/{org}/artifacts/{id}` | Its title and summary, and its audience | `artifacts.write`; `artifacts.manage` for the audience; `If-Match` |
+| `PATCH /orgs/{org}/artifacts/{id}` | Its title and summary, and its audiences, `publicAccess` among them | `artifacts.write`; `artifacts.manage` for an audience; `If-Match` |
 | `DELETE /orgs/{org}/artifacts/{id}` | Deletes it, its versions and the grants on it | `artifacts.manage`; `If-Match` |
 | `GET`, `POST /orgs/{org}/artifacts/{id}/versions` | Its versions, newest first; adds one | `artifacts.read`; `artifacts.write` and `If-Match` |
 | `GET /orgs/{org}/artifacts/{id}/versions/{n}` | A version with its body, and its HTML for Markdown | `artifacts.read` |
 | `GET /orgs/{org}/artifacts/{id}/versions/{n}/raw` | Its bytes, sandboxed; `download=true` for an attachment | `artifacts.read` |
-| `GET`, `POST /orgs/{org}/artifacts/{id}/access`, `DELETE …/access/{principal}` | Who holds a role on it, and the audience; shares and unshares | `artifacts.read`; `artifacts.manage` and the role's permissions |
+| `GET`, `POST /orgs/{org}/artifacts/{id}/access`, `DELETE …/access/{principal}` | Who holds a role on it, and its audiences; shares and unshares | `artifacts.read` and `org.read`; `artifacts.manage` and the role's permissions |
 | `GET`, `POST /me/artifact-access`, `DELETE …/{principal}` | Who lists or reads all of the viewer's artifacts; grants Artifact lister or viewer on oneself, and takes it back | Signed in as a user |
 
 - **Cards.** A chat message, in REST and GraphQL, carries `artifact`, the ID, title and kind of the artifact it names,
@@ -241,7 +250,8 @@ their versions and the grants on them.
   `shareMyArtifacts` and `unshareMyArtifacts`.
 - **Refusals:** 404 `artifact.not_found`; 409 `artifact.exists` for an ID another principal or repository took; 412
   `precondition.failed`; 400 for a title, a body, a kind, an audience or a format out of bounds, its code naming which
-  (`artifact.title_invalid`, `artifact.body_invalid`, …).
+  (`artifact.title_invalid`, `artifact.body_invalid`, …); a public audience of edit, or on an artifact attached to no
+  repository, is 400 `artifact.access_invalid`.
 
 ## The Console
 
@@ -277,6 +287,7 @@ Repository or Organization.
 | Access is grants: roles on the artifact, its owner, its repository and its organization, plus two audience columns | The owner's answer 22: `artifacts.read` and `artifacts.list` on an artifact, a person, a repository or the organization; the audience covers "the repository's members" and "everyone", which no principal stands for | One scope per artifact: no sharing with one person |
 | An owner column beside the Artifact owner grant | A grant on a person needs to know whose an artifact is; the grant still lets ownership be shared | Ownership by grant alone: "a person's artifacts" would change whenever one is shared as owner |
 | `artifacts.list` apart from `artifacts.read` | The owner's answer 22.2: someone may know what exists without opening it | Lists of readable artifacts only |
+| A public audience of view alone, set once the artifact exists, on an artifact attached to a repository | Public access's D7: "shared with the repository" was said to a team, not the world, and only a repository is ever public | Publishing every repository-audience artifact with its repository; an audience set at creation, which an agent would set |
 | Starts private, wherever it was asked for | The owner's answer 21.3.2: nothing goes past the person who asked until they share it | Readable by a shared conversation's readers at once |
 | Three places: the organization's page, the repository's tab and the conversation | The owner's answer 21 | The repository's tab alone, which an artifact attached to none never reaches |
 | Bodies in PostgreSQL, up to 1 MiB | One transaction with the row and its grants; small text | The object store: a second write to keep in step, for no gain at this size |
@@ -285,8 +296,8 @@ Repository or Organization.
 ## Failure modes and security
 
 - **A prompt-injected agent** could write a body that phishes, or share an artifact wide: the body runs nothing, its
-  creator can set only the audience the task's assigner may give, and every share is an event in the organization's
-  audit trail.
+  creator can set only the audience the task's assigner may give, the public audience only once the artifact exists, and
+  every share is an event in the organization's audit trail.
 - **A leaked artifact link** opens nothing without a grant; the raw endpoint takes the same session or token as the rest
   of the API.
 - **A restarted pod** creates nothing twice: the call's key is the artifact's and the version's ID.

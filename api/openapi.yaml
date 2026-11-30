@@ -790,9 +790,11 @@ paths:
       summary: >-
         Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those
         of its repositories that are public themselves, and none of them turns public with it; it takes an installation
-        that allows public access (403 public_access.forbidden). Private takes every one of its repositories private
-        with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the
-        ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+        that allows public access (403 public_access.forbidden) and a newest publication check of the organization's
+        own content that is clean and current (409 visibility.check_required). Private takes every one of its
+        repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing.
+        The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the
+        organization changed.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifMatchOrganization"
@@ -1839,7 +1841,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: updateArtifact
-      summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/id"
@@ -2079,7 +2081,7 @@ paths:
   /orgs/{org}/artifacts/{id}/access:
     get:
       operationId: getArtifactAccess
-      summary: Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it.
+      summary: Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/id"
@@ -4051,7 +4053,7 @@ paths:
   /orgs/{org}/issues:
     get:
       operationId: listIssues
-      summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+      summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - name: state
@@ -4176,7 +4178,7 @@ paths:
   /orgs/{org}/issues/{number}:
     get:
       operationId: getIssue
-      summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+      summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4269,7 +4271,8 @@ paths:
       operationId: listIssueBranches
       summary: >-
         The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by
-        repository and name; takes issues.read, and lists only the branches of repositories the viewer reads.
+        repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the
+        branches of repositories the viewer reads.
         With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
         follows them by asking again with the answer's ETag.
       parameters:
@@ -4309,7 +4312,7 @@ paths:
   /orgs/{org}/issues/{number}/activity:
     get:
       operationId: listIssueActivity
-      summary: What happened to one of the organization's issues, oldest first; takes issues.read. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+      summary: What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4999,7 +5002,8 @@ paths:
       operationId: setRepositoryVisibility
       summary: >-
         Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation
-        that allows public access (403 public_access.forbidden) and a public organization (409
+        that allows public access (403 public_access.forbidden), a newest publication check of the repository that is
+        clean and current (409 visibility.check_required) and a public organization (409
         visibility.organization_private). Private is always allowed, and leaves it internal while others than its
         creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change
         names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the
@@ -5594,6 +5598,7 @@ paths:
             maximum: 100
             default: 30
         - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
       responses:
         "200":
           description: The page's checks, newest first.
@@ -5700,6 +5705,163 @@ paths:
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/finding"
+        - $ref: "#/components/parameters/ifMatchFinding"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/PublicationFindingPatch"
+      responses:
+        "200":
+          description: The finding as it now is.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationFinding"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "412":
+          $ref: "#/components/responses/Problem"
+        "428":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/publication-checks:
+    get:
+      operationId: listOrganizationPublicationChecks
+      summary: A page of the organization's publication checks of its own content, newest first, without their findings; takes org.manage. A check of an organization's own content scans what it says of itself, its slug and name, all a public organization shows a visitor beside its public repositories, whose own checks read theirs.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - name: cursor
+          in: query
+          description: Where the page starts, as the previous page's Link names it; the newest check when left out. Opaque.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: How many checks the page holds at most.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The page's checks, newest first.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Link:
+              description: The next page, as rel="next" (RFC 8288), relative to this page's URL; absent after the last page.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [checks]
+                properties:
+                  checks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PublicationCheck"
+        "304":
+          description: The page is still the one If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: startOrganizationPublicationCheck
+      summary: Starts a publication check of what publishing the organization would make public of its own content, its slug and name (its sources), for credential patterns and the values of its stored secrets; takes org.manage. An organization with a check of its own pending or being scanned answers that one instead. The check reports where it found each, never the value, and is clean once a person has fixed or dismissed every finding.
+      parameters:
+        - $ref: "#/components/parameters/org"
+      responses:
+        "202":
+          description: The check, due its scan; Location names it, where it reports how the scan goes.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+            Location:
+              description: The check's URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationCheck"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/publication-checks/{id}:
+    get:
+      operationId: getOrganizationPublicationCheck
+      summary: One of the organization's publication checks of its own content with its findings, in the order it found them; takes org.manage. With If-None-Match and wait, it waits up to wait seconds for the check to change, its scan ending or a decision on a finding, before it answers 304, so a client follows it by asking again with the answer's ETag.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/id"
+        - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
+      responses:
+        "200":
+          description: The check and its findings.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationReport"
+        "304":
+          description: The check is still the one If-None-Match names, after waiting waitSeconds for a change.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /orgs/{org}/publication-checks/{id}/findings/{finding}:
+    patch:
+      operationId: decideOrganizationPublicationFinding
+      summary: Records what a person decided of one of the check's findings, fixed (the secret is gone, or rotated, so publishing it harms nobody) or dismissed (it is no secret), or takes the decision back with null; takes org.manage. The decision names the finding's ETag in If-Match; without it, the answer is 428.
+      parameters:
+        - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/id"
         - $ref: "#/components/parameters/finding"
         - $ref: "#/components/parameters/ifMatchFinding"
@@ -9681,7 +9843,7 @@ components:
           enum: [sign-in, welcome, settings, help, help.components, connect, organization, organization.members,
             organization.roles, organization.api-keys, organization.settings, organization.new-repository, organization.issues,
             organization.agents, organization.agents-activity, organization.agents-quotas, organization.agent, organization.agent-task, organization.tasks,
-            organization.secrets, organization.usage, organization.artifacts, repository.code, repository.file,
+            organization.secrets, organization.publication, organization.usage, organization.artifacts, repository.code, repository.file,
             repository.commits, repository.commit, repository.branches, repository.branch, repository.changes,
             repository.runs, repository.environments, repository.issues, repository.secrets, repository.mirrors, repository.publication, repository.access, repository.settings, repository.artifacts,
             repository.agents]
@@ -10414,7 +10576,7 @@ components:
       type: object
       description: >-
         The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
       required: [number, identifier, title, state, priority, linkedBy]
       properties:
         number:
@@ -12486,9 +12648,11 @@ components:
         A check of what publishing a repository would make public: its whole Git history, and everything else of its a
         visitor would read, what it says of itself, its annotations, its runs and the logs kept of them, its issues with
         their labels and comments, its reviews and branch chats, and its deliveries and environments, scanned for
-        credential patterns and for the values of the organization's stored secrets. It is clean, and lets the
-        publication go ahead, once it is done, recorded every finding, and a person has fixed or dismissed each.
-      required: [id, orgID, repositoryID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, annotationCount, runCount, logCount, skippedLogCount, issueCount, labelCount, commentCount, reviewCount, deliveryCount, environmentCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, version, createdAt]
+        credential patterns and for the values of the organization's stored secrets; or of what publishing an
+        organization would of its own content, what it says of itself. It is clean, and lets the publication go ahead,
+        once it is done, recorded every finding, and a person has fixed or dismissed each; and it lets the repository or
+        the organization be made public once it is current too, nothing it read having changed since.
+      required: [id, orgID, state, sources, fileCount, skippedFileCount, commitCount, tagCount, annotationCount, runCount, logCount, skippedLogCount, issueCount, labelCount, commentCount, reviewCount, deliveryCount, environmentCount, searchedSecretCount, unsearchedSecretCount, findingCount, openFindingCount, truncated, clean, stale, cleared, version, createdAt]
       properties:
         id:
           type: string
@@ -12499,6 +12663,7 @@ components:
         repositoryID:
           type: string
           format: uuid
+          description: The repository it checks; absent for a check of the organization's own content.
         state:
           type: string
           enum: [pending, scanning, done, failed]
@@ -12513,11 +12678,12 @@ components:
             tag its refs reach; repository its slug, name and description; annotations the annotations on its commits;
             jobs its runs, what triggered each, its job's definition, why it and its steps ended, and the logs kept of
             them; issues the issues attached to it, their labels and the messages of their chats; reviews its reviews
-            and the messages of its branches' chats, their threads included; deliveries its deliveries and environments.
+            and the messages of its branches' chats, their threads included; deliveries its deliveries and environments;
+            organization what the organization says of itself, its slug and name, all a check of its own content reads.
           items:
             type: string
-            enum: [git, repository, annotations, jobs, issues, reviews, deliveries]
-            x-enum-varnames: [PublicationCheckSourcesGit, PublicationCheckSourcesRepository, PublicationCheckSourcesAnnotations, PublicationCheckSourcesJobs, PublicationCheckSourcesIssues, PublicationCheckSourcesReviews, PublicationCheckSourcesDeliveries]
+            enum: [git, repository, annotations, jobs, issues, reviews, deliveries, organization]
+            x-enum-varnames: [PublicationCheckSourcesGit, PublicationCheckSourcesRepository, PublicationCheckSourcesAnnotations, PublicationCheckSourcesJobs, PublicationCheckSourcesIssues, PublicationCheckSourcesReviews, PublicationCheckSourcesDeliveries, PublicationCheckSourcesOrganization]
         refs:
           type: object
           description: The commit or tag each of the repository's refs named when it was scanned, by the ref's full name; absent before.
@@ -12583,6 +12749,12 @@ components:
         clean:
           type: boolean
           description: Whether the check lets the publication go ahead, done, not truncated, with every finding decided.
+        stale:
+          type: boolean
+          description: Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now.
+        cleared:
+          type: boolean
+          description: Whether it lets the repository or the organization be made public, clean and current, having read everything a visitor would read with nothing of it changed since.
         version:
           type: integer
           format: int64
@@ -12645,11 +12817,12 @@ components:
           description: The stored secret's name, as it is now or as the check found it once the secret is gone, for a finding of kind secret.
         object:
           type: string
-          enum: [file, commit, tag, repository, annotation, run, log, issue, label, comment, review, delivery, environment]
+          enum: [file, commit, tag, repository, annotation, run, log, issue, label, comment, review, delivery, environment, organization]
           description: >-
             What holds it: of the Git history, a file's content, a commit's message, or an annotated tag's; or a row,
             what the repository says of itself, an annotation, a run, the log kept of a run's container, an issue, a
-            label, a comment of an issue's or a branch's chat, a review, a delivery or an environment.
+            label, a comment of an issue's or a branch's chat, a review, a delivery or an environment; or what the
+            organization says of itself.
         objectSHA:
           type: string
           description: The blob, commit or tag that holds it; absent for a row.
@@ -12793,6 +12966,11 @@ components:
       type: string
       description: How far an audience reaches an artifact.
       enum: [none, view, edit]
+    ArtifactPublicAccess:
+      type: string
+      description: How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+      enum: [none, view]
+      x-enum-varnames: [ArtifactPublicAccessNone, ArtifactPublicAccessView]
     ArtifactMediaType:
       type: string
       description: The format a version is written in.
@@ -12829,9 +13007,11 @@ components:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
           $ref: "#/components/schemas/ArtifactReach"
+        publicAccess:
+          $ref: "#/components/schemas/ArtifactPublicAccess"
         audience:
           type: string
-          description: Its widest audience, as the list's badge names it.
+          description: Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
           enum: [organization, repository, private]
         agent:
           $ref: "#/components/schemas/Principal"
@@ -12931,6 +13111,10 @@ components:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
           $ref: "#/components/schemas/ArtifactReach"
+        publicAccess:
+          description: Takes an artifact attached to a repository.
+          allOf:
+            - $ref: "#/components/schemas/ArtifactPublicAccess"
     ArtifactVersion:
       type: object
       description: A version of an artifact, which never changes.
@@ -12996,12 +13180,14 @@ components:
     ArtifactAccess:
       type: object
       description: Who reaches an artifact; grants on its repository and at its organization reach it too.
-      required: [repositoryAccess, organizationAccess, grants]
+      required: [repositoryAccess, organizationAccess, publicAccess, grants]
       properties:
         repositoryAccess:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
           $ref: "#/components/schemas/ArtifactReach"
+        publicAccess:
+          $ref: "#/components/schemas/ArtifactPublicAccess"
         grants:
           type: array
           items:

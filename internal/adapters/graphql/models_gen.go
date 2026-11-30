@@ -297,7 +297,9 @@ type Artifact struct {
 	RepositoryAccess *ArtifactReach `json:"repositoryAccess,omitempty"`
 	// How far the principals reading its organization reach it.
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
-	// Its widest audience, as the list's badge names it.
+	// How far everyone reaches it, signed in or not, while its repository is public.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
+	// Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in publicAccess.
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 	// The agent that wrote it; null when a person or a script wrote it, or once the agent is gone.
 	Agent *ArtifactPrincipal `json:"agent,omitempty"`
@@ -323,15 +325,16 @@ type Artifact struct {
 	Versions []*ArtifactVersion `json:"versions,omitempty"`
 	// One of its versions with its body, 0 for its newest; null unless it is there.
 	VersionByNumber *ArtifactVersion `json:"versionByNumber,omitempty"`
-	// Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it.
+	// Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization.
 	Access *ArtifactAccess `json:"access,omitempty"`
 }
 
 // Who reaches an artifact; grants on its repository and at its organization reach it too.
 type ArtifactAccess struct {
-	RepositoryAccess   ArtifactReach    `json:"repositoryAccess"`
-	OrganizationAccess ArtifactReach    `json:"organizationAccess"`
-	Grants             []*ArtifactGrant `json:"grants"`
+	RepositoryAccess   ArtifactReach        `json:"repositoryAccess"`
+	OrganizationAccess ArtifactReach        `json:"organizationAccess"`
+	PublicAccess       ArtifactPublicAccess `json:"publicAccess"`
+	Grants             []*ArtifactGrant     `json:"grants"`
 }
 
 // A role a principal holds on an artifact itself, or on a person.
@@ -349,6 +352,8 @@ type ArtifactPatch struct {
 	Summary            *string        `json:"summary,omitempty"`
 	RepositoryAccess   *ArtifactReach `json:"repositoryAccess,omitempty"`
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
+	// Takes an artifact attached to a repository.
+	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
 }
 
 // Who wrote an artifact or a version of it, by name.
@@ -1548,12 +1553,16 @@ type Organization struct {
 	Conversation *ChatPage `json:"conversation"`
 	// The key its issues' identifiers start with, such as ACME in ACME-42; null for a viewer without org.read.
 	IssueKey *string `json:"issueKey,omitempty"`
-	// A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
+	// A page of the organization's issues that filter matches, newest first, open ones unless filter names states: from the start, or from after, where the previous page's nextCursor says the next one starts; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. first is 1 to 100.
 	Issues *IssuePage `json:"issues"`
-	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read.
+	// One of the organization's issues by number, with its description rendered: null unless it is there; takes issues.read, at the organization or on the issue's repository.
 	Issue *Issue `json:"issue,omitempty"`
 	// The organization's labels by name, whatever its case, with how many issues carry each; takes issues.read.
 	Labels []*Label `json:"labels"`
+	// A page of the organization's checks of its own content, what it says of itself, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes org.manage. Its repositories' checks are theirs. first is 1 to 100.
+	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
+	// One of the organization's checks of its own content, or null when it has none by this ID; takes org.manage.
+	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
 	// The repositories the viewer reads, by slug; takes org.view.
 	Repositories []*Repository `json:"repositories"`
 	// A repository by its slug, current or former: null unless the viewer reads it.
@@ -1742,14 +1751,15 @@ type PrincipalRef struct {
 	DisplayName string `json:"displayName"`
 }
 
-// A check of what a repository would publish: its whole history and every row a visitor would read, scanned for what looks like a secret.
+// A check of what a repository would publish, its whole history and every row a visitor would read, or of what an organization would of its own content, scanned for what looks like a secret.
 type PublicationCheck struct {
 	// What it found, in the order it found them; takes repo.manage.
 	Findings       []*PublicationFinding `json:"findings"`
 	ID             string                `json:"id"`
 	OrganizationID string                `json:"organizationID"`
-	RepositoryID   string                `json:"repositoryID"`
-	State          PublicationCheckState `json:"state"`
+	// The repository it checks; null for a check of the organization's own content.
+	RepositoryID *string               `json:"repositoryID,omitempty"`
+	State        PublicationCheckState `json:"state"`
 	// Why it failed, or why its last attempt did; null otherwise.
 	Reason  *string                  `json:"reason,omitempty"`
 	Sources []PublicationCheckSource `json:"sources"`
@@ -1788,6 +1798,10 @@ type PublicationCheck struct {
 	Truncated bool `json:"truncated"`
 	// Whether it lets the publication go ahead: done, not truncated, and every finding decided.
 	Clean bool `json:"clean"`
+	// Whether what it reads changed after its scan began to read, so that it no longer vouches for what is there now.
+	Stale bool `json:"stale"`
+	// Whether it lets the repository or the organization be made public: clean, and current, having read everything a visitor would read with nothing of it changed since.
+	Cleared bool `json:"cleared"`
 	// Counts its changes from 1.
 	Version int `json:"version"`
 	// Who started it; null once they are gone, or for one a service started.
@@ -1795,13 +1809,13 @@ type PublicationCheck struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	// When its last attempt began; null before the first.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
-	// When the scan it is done with began to read: what changed in the repository after isn't in it. Null before, and for a check done before checks read more than the history.
+	// When the scan it is done with began to read: what changed after isn't in it. Null before, and for a check done before checks read more than the history.
 	ScannedAt *time.Time `json:"scannedAt,omitempty"`
 	// When it ended; null until it does.
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
 }
 
-// A page of a repository's publication checks.
+// A page of a repository's publication checks, or of an organization's of its own content.
 type PublicationCheckPage struct {
 	Checks []*PublicationCheck `json:"checks"`
 	// Where the next page starts, as publicationChecks' after; null after the last page.
@@ -2822,7 +2836,7 @@ func (e ArchiveCause) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// An artifact's widest audience: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization.
+// An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess.
 type ArtifactAudience string
 
 const (
@@ -2935,6 +2949,62 @@ func (e *ArtifactKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e ArtifactKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How far an artifact's public audience reaches it: everyone, signed in or not, while its repository is public.
+type ArtifactPublicAccess string
+
+const (
+	ArtifactPublicAccessNone ArtifactPublicAccess = "NONE"
+	ArtifactPublicAccessView ArtifactPublicAccess = "VIEW"
+)
+
+var AllArtifactPublicAccess = []ArtifactPublicAccess{
+	ArtifactPublicAccessNone,
+	ArtifactPublicAccessView,
+}
+
+func (e ArtifactPublicAccess) IsValid() bool {
+	switch e {
+	case ArtifactPublicAccessNone, ArtifactPublicAccessView:
+		return true
+	}
+	return false
+}
+
+func (e ArtifactPublicAccess) String() string {
+	return string(e)
+}
+
+func (e *ArtifactPublicAccess) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ArtifactPublicAccess(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ArtifactPublicAccess", str)
+	}
+	return nil
+}
+
+func (e ArtifactPublicAccess) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ArtifactPublicAccess) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ArtifactPublicAccess) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -4907,7 +4977,7 @@ func (e PublicAccess) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What of a repository's content a check reads.
+// What of a repository's content, or an organization's own, a check reads.
 type PublicationCheckSource string
 
 const (
@@ -4925,6 +4995,8 @@ const (
 	PublicationCheckSourceReviews PublicationCheckSource = "REVIEWS"
 	// Its deliveries and environments.
 	PublicationCheckSourceDeliveries PublicationCheckSource = "DELIVERIES"
+	// What the organization says of itself: its slug and name.
+	PublicationCheckSourceOrganization PublicationCheckSource = "ORGANIZATION"
 )
 
 var AllPublicationCheckSource = []PublicationCheckSource{
@@ -4935,11 +5007,12 @@ var AllPublicationCheckSource = []PublicationCheckSource{
 	PublicationCheckSourceIssues,
 	PublicationCheckSourceReviews,
 	PublicationCheckSourceDeliveries,
+	PublicationCheckSourceOrganization,
 }
 
 func (e PublicationCheckSource) IsValid() bool {
 	switch e {
-	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries:
+	case PublicationCheckSourceGit, PublicationCheckSourceRepository, PublicationCheckSourceAnnotations, PublicationCheckSourceJobs, PublicationCheckSourceIssues, PublicationCheckSourceReviews, PublicationCheckSourceDeliveries, PublicationCheckSourceOrganization:
 		return true
 	}
 	return false
@@ -5158,7 +5231,7 @@ func (e PublicationFindingKind) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What of a repository holds a finding: an object of its history, or a row.
+// What of a repository, or of an organization's own content, holds a finding: an object of a repository's history, or a row.
 type PublicationFindingObject string
 
 const (
@@ -5188,6 +5261,8 @@ const (
 	PublicationFindingObjectDelivery PublicationFindingObject = "DELIVERY"
 	// An environment.
 	PublicationFindingObjectEnvironment PublicationFindingObject = "ENVIRONMENT"
+	// What the organization says of itself.
+	PublicationFindingObjectOrganization PublicationFindingObject = "ORGANIZATION"
 )
 
 var AllPublicationFindingObject = []PublicationFindingObject{
@@ -5204,11 +5279,12 @@ var AllPublicationFindingObject = []PublicationFindingObject{
 	PublicationFindingObjectReview,
 	PublicationFindingObjectDelivery,
 	PublicationFindingObjectEnvironment,
+	PublicationFindingObjectOrganization,
 }
 
 func (e PublicationFindingObject) IsValid() bool {
 	switch e {
-	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRepository, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment:
+	case PublicationFindingObjectFile, PublicationFindingObjectCommit, PublicationFindingObjectTag, PublicationFindingObjectRepository, PublicationFindingObjectAnnotation, PublicationFindingObjectRun, PublicationFindingObjectLog, PublicationFindingObjectIssue, PublicationFindingObjectLabel, PublicationFindingObjectComment, PublicationFindingObjectReview, PublicationFindingObjectDelivery, PublicationFindingObjectEnvironment, PublicationFindingObjectOrganization:
 		return true
 	}
 	return false

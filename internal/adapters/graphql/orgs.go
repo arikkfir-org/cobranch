@@ -143,6 +143,9 @@ func fail(ctx context.Context, err error, kind, what string) error {
 		return refuse(ctx, forbidden, "", "you lack the permission this takes")
 	case errors.Is(err, orgs.ErrPublicAccessForbidden):
 		return refuse(ctx, forbidden, "public_access.forbidden", "this installation forbids public access: its administrator allows it in the Back-office")
+	case errors.Is(err, orgs.ErrNotCleared):
+		return refuse(ctx, conflict, "visibility.check_required",
+			"making it public waits for a clean and current check of what it would publish: start one, and fix or dismiss what it finds")
 	case errors.Is(err, orgs.ErrNotFound), errors.Is(err, repos.ErrNotFound):
 		return refuse(ctx, notFound, kind+".not_found", "there is no such "+kind+", or you may not see it")
 	case errors.Is(err, orgs.ErrNotMember):

@@ -23,7 +23,7 @@ extend type User {
 extend type Mutation {
   "Makes an artifact of the organization with its first version, attached to one of its repositories, or to none without repositoryID; attaching it takes artifacts.create on the repository, and one attached to none takes org.read and has no repository audience. Its maker owns it; an agent's task makes its assigner the owner and the agent an editor. An input whose id the viewer made attached to the same repository, or to none, answers that artifact as it is; one another principal or another repository took is refused (CONFLICT, artifact.exists)."
   createArtifact(organizationID: ID!, repositoryID: ID, input: NewArtifact!): Artifact!
-  "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
+  "Changes the fields the input gives of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   updateArtifact(organizationID: ID!, id: ID!, input: ArtifactPatch!, expectedVersion: Int): Artifact!
   "Adds an artifact's next version, which becomes the one it shows, and answers it without its body; takes artifacts.write on it. Earlier versions stay as they are. An input whose id the viewer added to the artifact answers that version; one another principal or artifact took is refused (CONFLICT, artifact.exists). With expectedVersion, an artifact at another version is refused (CONFLICT, precondition.failed)."
   addArtifactVersion(organizationID: ID!, id: ID!, input: NewArtifactVersion!, expectedVersion: Int): ArtifactVersion!
@@ -47,7 +47,7 @@ enum ArtifactKind {
   PAGE
 }
 
-"An artifact's widest audience: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization."
+"An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess."
 enum ArtifactAudience {
   ORGANIZATION
   REPOSITORY
@@ -59,6 +59,12 @@ enum ArtifactReach {
   NONE
   VIEW
   EDIT
+}
+
+"How far an artifact's public audience reaches it: everyone, signed in or not, while its repository is public."
+enum ArtifactPublicAccess {
+  NONE
+  VIEW
 }
 
 "A role an artifact grants: viewer reads it, editor adds its versions and changes its title and summary, owner also changes its audiences, shares it and deletes it. A person grants lister or viewer on themselves, which lists or reads every artifact they own."
@@ -86,7 +92,9 @@ type Artifact {
   repositoryAccess: ArtifactReach
   "How far the principals reading its organization reach it."
   organizationAccess: ArtifactReach
-  "Its widest audience, as the list's badge names it."
+  "How far everyone reaches it, signed in or not, while its repository is public."
+  publicAccess: ArtifactPublicAccess
+  "Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in publicAccess."
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
   agent: ArtifactPrincipal
@@ -112,7 +120,7 @@ type Artifact {
   versions: [ArtifactVersion!]
   "One of its versions with its body, 0 for its newest; null unless it is there."
   versionByNumber(number: Int!): ArtifactVersion
-  "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it."
+  "Who reaches it: its audiences and the roles principals hold on it itself, by name. Grants on its repository and at its organization reach it too. Null for a viewer who may only list it, or who doesn't read its organization."
   access: ArtifactAccess
 }
 
@@ -155,6 +163,7 @@ type ArtifactVersion {
 type ArtifactAccess {
   repositoryAccess: ArtifactReach!
   organizationAccess: ArtifactReach!
+  publicAccess: ArtifactPublicAccess!
   grants: [ArtifactGrant!]!
 }
 
@@ -196,6 +205,8 @@ input ArtifactPatch {
   summary: String
   repositoryAccess: ArtifactReach
   organizationAccess: ArtifactReach
+  "Takes an artifact attached to a repository."
+  publicAccess: ArtifactPublicAccess
 }
 
 "What adds a version."

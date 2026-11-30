@@ -165,6 +165,9 @@ func fail(err error, kind string) error {
 		return refuse(http.StatusForbidden, "auth.forbidden", "You lack the permission this takes.")
 	case errors.Is(err, orgs.ErrPublicAccessForbidden):
 		return refuse(http.StatusForbidden, "public_access.forbidden", "This installation forbids public access: its administrator allows it in the Back-office.")
+	case errors.Is(err, orgs.ErrNotCleared):
+		return refuse(http.StatusConflict, "visibility.check_required",
+			"Making it public waits for a clean and current check of what it would publish: start one, and fix or dismiss what it finds.")
 	case errors.Is(err, orgs.ErrNotFound), errors.Is(err, repos.ErrNotFound):
 		return notFound(kind)
 	case errors.Is(err, orgs.ErrNotMember):

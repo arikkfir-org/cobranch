@@ -38,6 +38,8 @@ models:
   Organization:
     fields:
       viewerPermissions: { resolver: true }
+      publicationChecks: { resolver: true }
+      publicationCheck: { resolver: true }
       members: { resolver: true }
       invitations: { resolver: true }
       joinRequests: { resolver: true }

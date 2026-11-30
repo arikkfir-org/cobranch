@@ -3,15 +3,21 @@
 -- name: LockCheckedRepository :one
 SELECT id FROM repositories WHERE id = @repo_id AND org_id = @org_id FOR NO KEY UPDATE;
 
--- UnfinishedPublicationCheck finds the repository's check that is pending or being scanned, which a repository has
--- one of at most.
+-- LockCheckedOrganization locks the organization to the end of the transaction, so two checks of its own content
+-- started at once are made one after the other.
+-- name: LockCheckedOrganization :one
+SELECT id FROM organizations WHERE id = @org_id FOR NO KEY UPDATE;
+
+-- UnfinishedPublicationCheck finds the repository's check that is pending or being scanned, or the organization's
+-- own when repo_id is NULL, which each has one of at most.
 -- name: UnfinishedPublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
     c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
-    0::bigint AS finding_count, 0::bigint AS open_finding_count
-FROM publication_checks c WHERE c.repo_id = @repo_id AND c.state IN ('pending', 'scanning');
+    0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale
+FROM publication_checks c
+WHERE c.org_id = @org_id AND (c.repo_id = sqlc.narg(repo_id)::uuid OR (sqlc.narg(repo_id)::uuid IS NULL AND c.repo_id IS NULL)) AND c.state IN ('pending', 'scanning');
 
 -- InsertPublicationCheck writes a check, pending and due at once.
 -- name: InsertPublicationCheck :one
@@ -20,29 +26,35 @@ VALUES (@id, @org_id, @repo_id, @sources, @actor_id::uuid)
 RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped_file_count, commit_count, tag_count,
     searched_secret_count, unsearched_secret_count, annotation_count, run_count, log_count, skipped_log_count, issue_count, label_count,
     comment_count, review_count, delivery_count, environment_count, scanned_at, truncated, created_by, created_at, started_at, finished_at, version,
-    0::bigint AS finding_count, 0::bigint AS open_finding_count;
+    0::bigint AS finding_count, 0::bigint AS open_finding_count, false AS stale;
 
--- PublicationCheck reads a check with how many findings it has, and how many of them nobody decided.
+-- PublicationCheck reads a check with how many findings it has, how many of them nobody decided, and whether what it
+-- read changed after it began to read (publication_changes).
 -- name: PublicationCheck :one
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
     c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
-    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
+    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
+    EXISTS (SELECT 1 FROM publication_changes ch WHERE ch.org_id = c.org_id AND ch.repo_id IS NOT DISTINCT FROM c.repo_id
+        AND ch.changed_at > c.scanned_at) AS stale
 FROM publication_checks c WHERE c.id = $1;
 
--- PublicationChecks lists a repository's checks, the newest first, from before the check that before_at and before_id
--- name, or from the newest without one, each with how many findings it has and how many nobody decided.
+-- PublicationChecks lists a repository's checks, or the organization's own when repo_id is NULL, the newest first,
+-- from before the check that before_at and before_id name, or from the newest without one, each with how many findings
+-- it has, how many nobody decided, and whether it is stale.
 -- name: PublicationChecks :many
 SELECT c.id, c.org_id, c.repo_id, c.state, c.reason, c.sources, c.refs, c.file_count, c.skipped_file_count, c.commit_count, c.tag_count,
     c.searched_secret_count, c.unsearched_secret_count, c.annotation_count, c.run_count, c.log_count, c.skipped_log_count, c.issue_count,
     c.label_count, c.comment_count, c.review_count, c.delivery_count, c.environment_count, c.scanned_at, c.truncated, c.created_by, c.created_at,
     c.started_at, c.finished_at, c.version,
     (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id) AS finding_count,
-    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count
+    (SELECT count(*) FROM publication_findings f WHERE f.check_id = c.id AND f.decision IS NULL) AS open_finding_count,
+    EXISTS (SELECT 1 FROM publication_changes ch WHERE ch.org_id = c.org_id AND ch.repo_id IS NOT DISTINCT FROM c.repo_id
+        AND ch.changed_at > c.scanned_at) AS stale
 FROM publication_checks c
-WHERE c.org_id = @org_id AND c.repo_id = @repo_id
+WHERE c.org_id = @org_id AND (c.repo_id = sqlc.narg(repo_id)::uuid OR (sqlc.narg(repo_id)::uuid IS NULL AND c.repo_id IS NULL))
   AND (sqlc.narg(before_at)::timestamptz IS NULL OR (c.created_at, c.id) < (sqlc.narg(before_at)::timestamptz, @before_id::uuid))
 ORDER BY c.created_at DESC, c.id DESC LIMIT @row_limit;
 
@@ -116,6 +128,10 @@ SELECT unnest(@ids::uuid[]), @org_id::uuid, @check_id::uuid, unnest(@kinds::text
     nullif(unnest(@object_shas::text[]), ''), nullif(unnest(@object_ids::text[]), '')::uuid, nullif(unnest(@object_numbers::bigint[]), 0),
     nullif(unnest(@commit_shas::text[]), ''), nullif(unnest(@paths::text[]), ''), nullif(unnest(@fields::text[]), ''),
     nullif(unnest(@lines::int[]), 0), unnest(@occurrence_counts::int[]);
+
+-- PublishedOrganization reads what the organization says of itself, all a check of its own content reads.
+-- name: PublishedOrganization :one
+SELECT slug, name FROM organizations WHERE id = @org_id;
 
 -- PublishedRepository reads what the repository says of itself. It and the queries after it read the rows of a
 -- repository's that a check reads beyond its history, what making the repository public publishes, each a page of

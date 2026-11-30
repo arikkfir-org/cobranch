@@ -130,8 +130,8 @@ func (s *Service) ListOrganization(ctx context.Context, v Viewer, orgID uuid.UUI
 	return s.listed(ctx, v, orgID, f)
 }
 
-// listed lists the organization's artifacts that f keeps and v may list or read, each with which of artifacts.list and
-// artifacts.read v holds on it; one v may only list holds only what Listed keeps.
+// listed lists the organization's artifacts that f keeps and v may list or read, its own or everyone's, each with which
+// of artifacts.list and artifacts.read v holds on it; one v may only list holds only what Listed keeps.
 func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) ([]Artifact, error) {
 	permissionsByArtifact := map[uuid.UUID][]string{}
 	for _, permission := range []string{PermList, PermRead} {
@@ -141,8 +141,14 @@ func (s *Service) listed(ctx context.Context, v Viewer, orgID uuid.UUID, f Filte
 		if err != nil {
 			return nil, fmt.Errorf("listing the artifacts where the viewer holds %s: %w", permission, err)
 		}
-		for _, id := range ids {
-			permissionsByArtifact[id] = append(permissionsByArtifact[id], permission)
+		publicIDs, err := s.authz.PublicArtifacts(ctx, orgID, f.RepoID, permission)
+		if err != nil {
+			return nil, fmt.Errorf("listing the artifacts where everyone holds %s: %w", permission, err)
+		}
+		for _, id := range slices.Concat(ids, publicIDs) {
+			if !slices.Contains(permissionsByArtifact[id], permission) {
+				permissionsByArtifact[id] = append(permissionsByArtifact[id], permission)
+			}
 		}
 	}
 	if len(permissionsByArtifact) == 0 {
@@ -267,7 +273,8 @@ func (s *Service) replay(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 }
 
 // Update changes the title, the summary and the audiences p names of an artifact still at version (any with
-// AnyVersion); its title and summary take artifacts.write on it, its audiences artifacts.manage.
+// AnyVersion); its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact
+// attached to a repository has a repository or a public audience.
 func (s *Service) Update(ctx context.Context, v Viewer, orgID, id uuid.UUID, version int64, p Patch) (_ Artifact, err error) {
 	ctx, span := tracer.Start(ctx, "artifacts.Service.Update", trace.WithAttributes(orgAttr(orgID), artifactAttr(id)))
 	defer span.End()
@@ -276,20 +283,22 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID, id uuid.UUID, ver
 	if p.Title != nil || p.Summary != nil {
 		needs = append(needs, PermWrite)
 	}
-	if p.RepositoryAccess != nil || p.OrganizationAccess != nil {
+	if p.RepositoryAccess != nil || p.OrganizationAccess != nil || p.PublicAccess != nil {
 		needs = append(needs, PermManage)
 	}
 	a, _, err := s.holding(ctx, v, orgID, id, needs...)
 	if err != nil {
 		return Artifact{}, err
 	}
-	c := Changes{Title: a.Title, Summary: a.Summary, RepositoryAccess: a.RepositoryAccess, OrganizationAccess: a.OrganizationAccess}
+	c := Changes{Title: a.Title, Summary: a.Summary, RepositoryAccess: a.RepositoryAccess, OrganizationAccess: a.OrganizationAccess,
+		PublicAccess: a.PublicAccess}
 	for to, from := range map[*string]*string{&c.Title: p.Title, &c.Summary: p.Summary} {
 		if from != nil {
 			*to = strings.TrimSpace(*from)
 		}
 	}
-	for to, from := range map[*Reach]*Reach{&c.RepositoryAccess: p.RepositoryAccess, &c.OrganizationAccess: p.OrganizationAccess} {
+	for to, from := range map[*Reach]*Reach{&c.RepositoryAccess: p.RepositoryAccess, &c.OrganizationAccess: p.OrganizationAccess,
+		&c.PublicAccess: p.PublicAccess} {
 		if from != nil {
 			*to = *from
 		}
@@ -297,8 +306,11 @@ func (s *Service) Update(ctx context.Context, v Viewer, orgID, id uuid.UUID, ver
 	if err := validateRow(c); err != nil {
 		return Artifact{}, err
 	}
-	if a.RepoID == uuid.Nil && c.RepositoryAccess != ReachNone {
+	switch {
+	case a.RepoID == uuid.Nil && c.RepositoryAccess != ReachNone:
 		return Artifact{}, unattachedAudience()
+	case a.RepoID == uuid.Nil && c.PublicAccess != ReachNone:
+		return Artifact{}, invalid("publicAccess", "artifact.access_invalid", "an artifact attached to no repository has no public audience")
 	}
 	artifact, err := s.store.Update(ctx, v.ID, id, version, c)
 	return artifact, wrap("changing the artifact", err)
@@ -404,7 +416,8 @@ func (s *Service) Version(ctx context.Context, v Viewer, orgID, id uuid.UUID, nu
 }
 
 // Access answers who reaches an artifact: its audiences and the roles principals hold on it itself. It takes
-// artifacts.read on it.
+// artifacts.read on it and org.read at its organization, since who holds a role there is the organization's own
+// business: a visitor reading a public artifact learns nothing of who else reaches it.
 func (s *Service) Access(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ Access, err error) {
 	ctx, span := tracer.Start(ctx, "artifacts.Service.Access", trace.WithAttributes(orgAttr(orgID), artifactAttr(id)))
 	defer span.End()
@@ -413,11 +426,14 @@ func (s *Service) Access(ctx context.Context, v Viewer, orgID, id uuid.UUID) (_ 
 	if err != nil {
 		return Access{}, err
 	}
+	if err := s.reads(ctx, v, orgID, uuid.Nil); err != nil {
+		return Access{}, err
+	}
 	grants, err := s.store.Grants(ctx, id)
 	if err != nil {
 		return Access{}, fmt.Errorf("listing who holds a role on the artifact: %w", err)
 	}
-	return Access{RepositoryAccess: a.RepositoryAccess, OrganizationAccess: a.OrganizationAccess, Grants: grants}, nil
+	return Access{RepositoryAccess: a.RepositoryAccess, OrganizationAccess: a.OrganizationAccess, PublicAccess: a.PublicAccess, Grants: grants}, nil
 }
 
 // Share gives one of the organization's members, API keys or agents role on an artifact, in place of any role it held

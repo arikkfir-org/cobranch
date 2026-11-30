@@ -652,8 +652,8 @@ type OpenBranchesInRow struct {
 // OpenBranchesIn lists, latest moved first, at most lim of the live branches of the repositories of ids that stand
 // Blocked, Ready or Processing as requests to merge into main, each as LiveBranches reads it, with its repository's
 // slug: what may need someone across an organization.
-func (q *Queries) OpenBranchesIn(ctx context.Context, repoIds []uuid.UUID, lim int32) ([]OpenBranchesInRow, error) {
-	rows, err := q.db.Query(ctx, openBranchesIn, repoIds, lim)
+func (q *Queries) OpenBranchesIn(ctx context.Context, repoIDs []uuid.UUID, lim int32) ([]OpenBranchesInRow, error) {
+	rows, err := q.db.Query(ctx, openBranchesIn, repoIDs, lim)
 	if err != nil {
 		return nil, err
 	}

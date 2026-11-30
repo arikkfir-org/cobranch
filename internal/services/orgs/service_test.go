@@ -24,6 +24,7 @@ var now = time.Date(2026, 10, 31, 12, 0, 0, 0, time.UTC)
 type fixture struct {
 	store                       *orgstest.Store
 	service                     *orgs.Service
+	checks                      orgstest.Checks // the scopes whose publication check doesn't clear them
 	acme, globex                orgs.Organization
 	olivia, max, gwen, mia, nia orgs.Viewer
 	invitation                  orgs.Invitation  // Acme's pending invitation to Nia, as Member
@@ -40,7 +41,8 @@ func user(name, email string) orgs.Viewer {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	s := orgstest.NewStore()
-	f := &fixture{store: s, service: orgs.NewService(s, auth.NewAuthorizer(s))}
+	f := &fixture{store: s, checks: orgstest.Checks{}}
+	f.service = orgs.NewService(s, auth.NewAuthorizer(s)).WithChecks(f.checks)
 	f.service.SetClock(func() time.Time { return now })
 	f.olivia, f.max, f.gwen, f.mia, f.nia = user("Olivia", "olivia@example.com"), user("Max", "max@example.com"),
 		user("Gwen", "gwen@example.com"), user("Mia", "mia@example.com"), user("Nia", "nia@example.com")

@@ -70,7 +70,7 @@ func (s *Store) named(id uuid.UUID) artifacts.Principal {
 // sync tells Orgs where a lives, whose it is and how far its audiences reach it, which the authorizer reads.
 func (s *Store) sync(a artifacts.Artifact) {
 	s.Orgs.Artifacts[a.ID] = orgstest.ArtifactScope{OrgID: a.OrgID, RepoID: a.RepoID, OwnerID: a.Owner.ID,
-		RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess)}
+		RepositoryAccess: string(a.RepositoryAccess), OrganizationAccess: string(a.OrganizationAccess), PublicAccess: string(a.PublicAccess)}
 }
 
 // IDsWith lists the IDs of the organization's artifacts, or the repository's for a repoID, where the principal holds
@@ -139,6 +139,7 @@ func (s *Store) Create(_ context.Context, actor uuid.UUID, n artifacts.NewArtifa
 	if _, ok := s.Artifacts[a.ID]; ok || s.versionTaken(n.First.ID) {
 		return artifacts.Artifact{}, artifacts.ErrExists
 	}
+	a.PublicAccess = artifacts.ReachNone // as the database's default: an artifact is made private to the world
 	task := s.Tasks[a.TaskID]
 	if a.Branch == "" {
 		a.Branch = task.Branch
@@ -184,7 +185,7 @@ func (s *Store) Update(_ context.Context, actor uuid.UUID, id uuid.UUID, version
 	if err != nil {
 		return artifacts.Artifact{}, err
 	}
-	a.Title, a.Summary, a.RepositoryAccess, a.OrganizationAccess = c.Title, c.Summary, c.RepositoryAccess, c.OrganizationAccess
+	a.Title, a.Summary, a.RepositoryAccess, a.OrganizationAccess, a.PublicAccess = c.Title, c.Summary, c.RepositoryAccess, c.OrganizationAccess, c.PublicAccess
 	a.Version, a.UpdatedBy, a.UpdatedAt = a.Version+1, s.named(actor), s.Now
 	s.Artifacts[id] = a
 	s.sync(a)

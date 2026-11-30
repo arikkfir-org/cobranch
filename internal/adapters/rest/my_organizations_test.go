@@ -97,6 +97,16 @@ func (s *lockedStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, p
 	return ids, nil
 }
 
+func (s *lockedStore) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ids, err := s.Store.PublicArtifacts(ctx, orgID, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public artifacts: %w", err)
+	}
+	return ids, nil
+}
+
 // change changes the store under its lock.
 func (s *lockedStore) change(fn func(*orgstest.Store)) {
 	s.mu.Lock()
