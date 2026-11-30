@@ -221,6 +221,23 @@ func (s *Service) Follow(ctx context.Context, v Viewer, orgID, repoID, id uuid.U
 	return reports, wrap("following the check", err)
 }
 
+// FollowList follows a page of the scope's checks as List reads it, sending it at once and again each time it changes
+// while ctx lasts: a check started, its scan's end, a decision, or what it read changing since. A viewer who may no
+// longer read the checks ends it. The Console follows the newest check this way, in a report and a Make public dialog.
+func (s *Service) FollowList(ctx context.Context, v Viewer, orgID, repoID uuid.UUID, before Cursor, limit int) (_ <-chan Page, err error) {
+	ctx, span := tracer.Start(ctx, "publication.Service.FollowList", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID)))
+	defer span.End()
+	defer func() { record(span, err) }()
+	pages, err := live.Follow(ctx, s.notifier, live.Poll, func(ctx context.Context) (Page, error) {
+		page, err := s.List(ctx, v, orgID, repoID, before, limit)
+		if errors.Is(err, ErrNotFound) || errors.Is(err, auth.ErrForbidden) {
+			return Page{}, fmt.Errorf("%w: %w", live.ErrGone, err)
+		}
+		return page, err
+	}, orgID)
+	return pages, wrap("following the checks", err)
+}
+
 // Decide records what v decided of one of the check's findings, fixed or dismissed, or takes the decision back with
 // DecisionOpen, if the finding is still at version (any with AnyVersion); it takes repo.manage, or org.manage.
 func (s *Service) Decide(ctx context.Context, v Viewer, orgID, repoID, checkID, id uuid.UUID, version int64, d Decision) (_ Finding, err error) {

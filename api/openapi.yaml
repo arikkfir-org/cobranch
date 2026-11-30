@@ -5469,6 +5469,7 @@ paths:
             maximum: 100
             default: 30
         - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
       responses:
         "200":
           description: The page's checks, newest first.
@@ -5628,6 +5629,7 @@ paths:
             maximum: 100
             default: 30
         - $ref: "#/components/parameters/ifNoneMatch"
+        - $ref: "#/components/parameters/waitForChange"
       responses:
         "200":
           description: The page's checks, newest first.

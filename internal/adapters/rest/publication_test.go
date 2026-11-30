@@ -152,6 +152,15 @@ func TestPublicationAPIRead(t *testing.T) {
 		{name: "read one that isn't there", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "/" + uuid.NewString()), wantStatus: 404,
 			wantCode: "publication_check.not_found"},
 		{name: "wait too long", viewer: olivia, before: withCheck, method: "GET", path: fixed(scannedPath + "?waitSeconds=60"), wantStatus: 400},
+		{name: "list them already held, waiting for a change", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "?limit=1"),
+			wantStatus: 200, checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
+				started := time.Now()
+				again := f.callWith(&f.olivia, "GET", checksPath+"?limit=1&waitSeconds=1", "", http.Header{"If-None-Match": []string{rec.Header().Get("Etag")}})
+				if again.Code != http.StatusNotModified || time.Since(started) < time.Second {
+					t.Errorf("listed again with its ETag = %d after %s, want 304 once the wait passed", again.Code, time.Since(started))
+				}
+			}},
+		{name: "wait too long for the list", viewer: olivia, before: withCheck, method: "GET", path: fixed(checksPath + "?waitSeconds=60"), wantStatus: 400},
 	})
 }
 

@@ -375,6 +375,48 @@ func TestFollow(t *testing.T) {
 	}
 }
 
+// TestFollowList checks that a follower of the checks reads them at once and again once one is started, newest first,
+// and that one who may not read them follows none.
+func TestFollowList(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f := newFixture(t)
+	notifier := &livetest.Notifier{}
+	f.service.WithNotifier(notifier)
+	if _, err := f.service.FollowList(ctx, f.nia, f.acme, f.website, publication.Cursor{}, 1); !errors.Is(err, publication.ErrNotFound) {
+		t.Errorf("an outsider follows them: %v, want %v", err, publication.ErrNotFound)
+	}
+	pages, err := f.service.FollowList(ctx, f.olivia, f.acme, f.website, publication.Cursor{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := func() publication.Page {
+		t.Helper()
+		select {
+		case page, ok := <-pages:
+			if !ok {
+				t.Fatal("the follower stopped")
+			}
+			return page
+		case <-time.After(5 * time.Second):
+			t.Fatal("the follower sent nothing")
+			return publication.Page{}
+		}
+	}
+	if first := next(); len(first.Checks) != 1 || first.Checks[0].ID != f.scanned.ID {
+		t.Errorf("first = %+v, want the scanned check", first)
+	}
+	started, _, err := f.service.Start(ctx, f.olivia, f.acme, f.website)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notifier.Wake(f.acme)
+	if after := next(); len(after.Checks) != 1 || after.Checks[0].ID != started.ID || after.Next == (publication.Cursor{}) {
+		t.Errorf("after a check started = %+v, want it first, and a page after", after)
+	}
+}
+
 // TestOrganizationChecks checks that a check of an organization's own content takes org.manage, reads what the
 // organization says of itself, and lists apart from its repositories' checks.
 func TestOrganizationChecks(t *testing.T) {

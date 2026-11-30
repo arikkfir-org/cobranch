@@ -18,6 +18,7 @@ import (
 type Publication interface {
 	Start(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID) (publication.Check, bool, error)
 	List(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, before publication.Cursor, limit int) (publication.Page, error)
+	FollowList(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, before publication.Cursor, limit int) (<-chan publication.Page, error)
 	Get(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID) (publication.Report, error)
 	Follow(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID) (<-chan publication.Report, error)
 	Decide(ctx context.Context, v publication.Viewer, orgID, repoID, checkID, id uuid.UUID, version int64, d publication.Decision) (publication.Finding, error)
@@ -178,35 +179,59 @@ func (a api) StartOrganizationPublicationCheck(ctx context.Context, req StartOrg
 		Location: location}}, nil
 }
 
-// listChecks lists a page of the scope's checks, as params ask, and the link to the next, if there is one.
-func (a api) listChecks(ctx context.Context, v publication.Viewer, scope publicationScope, params ListPublicationChecksParams) ([]PublicationCheck, *string, error) {
+// checkPage is a page of checks as the API shows it, and the link to the next page, if there is one.
+type checkPage struct {
+	Checks []PublicationCheck `json:"checks"`
+	link   *string
+}
+
+// listChecks answers a page of the scope's checks, as params ask, as ok makes it with the link to the next page, or as
+// notModified does while the caller holds it, after waiting for it to change as params ask.
+func listChecks[R any](ctx context.Context, a api, v publication.Viewer, scope publicationScope, params ListPublicationChecksParams,
+	ok func(checkPage, string) R, notModified func(string) R) (R, error) {
+	var none R
 	var before publication.Cursor
 	if params.Cursor != nil {
 		var err error
 		if before.CreatedAt, before.ID, err = pageCursor(*params.Cursor); err != nil {
-			return nil, nil, err
+			return none, err
 		}
 	}
 	limit := 0
 	if params.Limit != nil {
 		limit = *params.Limit
 	}
-	page, err := a.publication.List(ctx, v, scope.orgID, scope.repoID, before, limit)
+	waits, err := listWait(params.WaitSeconds, params.IfNoneMatch)
 	if err != nil {
-		return nil, nil, publicationFail(err, scope.kind)
+		return none, err
 	}
-	if page.Next == (publication.Cursor{}) {
-		return nonNil(mapAll(page.Checks, publicationCheck)), nil, nil
-	}
-	next := url.Values{"cursor": {strconv.FormatInt(page.Next.CreatedAt.UnixMicro(), 10) + "." + page.Next.ID.String()}}
-	if params.Limit != nil {
-		next.Set("limit", strconv.Itoa(*params.Limit))
-	}
-	link := `<?` + next.Encode() + `>; rel="next"`
-	return nonNil(mapAll(page.Checks, publicationCheck)), &link, nil
+	return readList(ctx, waits, func(ctx context.Context) (publication.Page, error) {
+		page, err := a.publication.List(ctx, v, scope.orgID, scope.repoID, before, limit)
+		return page, publicationFail(err, scope.kind)
+	}, func(ctx context.Context) (<-chan publication.Page, error) {
+		pages, err := a.publication.FollowList(ctx, v, scope.orgID, scope.repoID, before, limit)
+		return pages, publicationFail(err, scope.kind)
+	}, func(page publication.Page) (R, bool, error) {
+		body := checkPage{Checks: nonNil(mapAll(page.Checks, publicationCheck)), link: nextChecks(page.Next, params.Limit)}
+		return listAnswer("publication-checks", body, params.IfNoneMatch, func(etag string) R { return ok(body, etag) }, notModified)
+	})
 }
 
-// ListPublicationChecks lists a page of the repository's checks, and links the next; 304 while the caller holds it.
+// nextChecks is the link to the page of checks after next, none when there is none, at the same limit.
+func nextChecks(next publication.Cursor, limit *int) *string {
+	if next == (publication.Cursor{}) {
+		return nil
+	}
+	query := url.Values{"cursor": {strconv.FormatInt(next.CreatedAt.UnixMicro(), 10) + "." + next.ID.String()}}
+	if limit != nil {
+		query.Set("limit", strconv.Itoa(*limit))
+	}
+	link := `<?` + query.Encode() + `>; rel="next"`
+	return &link
+}
+
+// ListPublicationChecks lists a page of the repository's checks, and links the next; 304 while the caller holds it,
+// after waiting for it to change as wait asks.
 func (a api) ListPublicationChecks(ctx context.Context, req ListPublicationChecksRequestObject) (ListPublicationChecksResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -216,20 +241,17 @@ func (a api) ListPublicationChecks(ctx context.Context, req ListPublicationCheck
 	if err != nil {
 		return nil, err
 	}
-	out := ListPublicationChecks200JSONResponse{}
-	if out.Body.Checks, out.Headers.Link, err = a.listChecks(ctx, v, scope, req.Params); err != nil {
-		return nil, err
-	}
-	answer, _, err := listAnswer("publication-checks", out.Body, req.Params.IfNoneMatch,
-		func(etag string) ListPublicationChecksResponseObject { out.Headers.ETag = etag; return out },
-		func(etag string) ListPublicationChecksResponseObject {
-			return ListPublicationChecks304Response{Headers: ListPublicationChecks304ResponseHeaders{ETag: etag}}
-		})
-	return answer, err
+	return listChecks(ctx, a, v, scope, req.Params, func(page checkPage, etag string) ListPublicationChecksResponseObject {
+		out := ListPublicationChecks200JSONResponse{Headers: ListPublicationChecks200ResponseHeaders{ETag: etag, Link: page.link}}
+		out.Body.Checks = page.Checks
+		return out
+	}, func(etag string) ListPublicationChecksResponseObject {
+		return ListPublicationChecks304Response{Headers: ListPublicationChecks304ResponseHeaders{ETag: etag}}
+	})
 }
 
 // ListOrganizationPublicationChecks lists a page of the organization's checks of its own content, and links the next;
-// 304 while the caller holds it.
+// 304 while the caller holds it, after waiting for it to change as wait asks.
 func (a api) ListOrganizationPublicationChecks(ctx context.Context, req ListOrganizationPublicationChecksRequestObject) (ListOrganizationPublicationChecksResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -239,16 +261,13 @@ func (a api) ListOrganizationPublicationChecks(ctx context.Context, req ListOrga
 	if err != nil {
 		return nil, err
 	}
-	out := ListOrganizationPublicationChecks200JSONResponse{}
-	if out.Body.Checks, out.Headers.Link, err = a.listChecks(ctx, v, scope, ListPublicationChecksParams(req.Params)); err != nil {
-		return nil, err
-	}
-	answer, _, err := listAnswer("publication-checks", out.Body, req.Params.IfNoneMatch,
-		func(etag string) ListOrganizationPublicationChecksResponseObject { out.Headers.ETag = etag; return out },
-		func(etag string) ListOrganizationPublicationChecksResponseObject {
-			return ListOrganizationPublicationChecks304Response{Headers: ListOrganizationPublicationChecks304ResponseHeaders{ETag: etag}}
-		})
-	return answer, err
+	return listChecks(ctx, a, v, scope, ListPublicationChecksParams(req.Params), func(page checkPage, etag string) ListOrganizationPublicationChecksResponseObject {
+		out := ListOrganizationPublicationChecks200JSONResponse{Headers: ListOrganizationPublicationChecks200ResponseHeaders{ETag: etag, Link: page.link}}
+		out.Body.Checks = page.Checks
+		return out
+	}, func(etag string) ListOrganizationPublicationChecksResponseObject {
+		return ListOrganizationPublicationChecks304Response{Headers: ListOrganizationPublicationChecks304ResponseHeaders{ETag: etag}}
+	})
 }
 
 // getCheck answers one of the scope's checks with its findings as ok makes it, or as notModified does while the
