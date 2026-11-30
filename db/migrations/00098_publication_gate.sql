@@ -134,6 +134,7 @@ CREATE CONSTRAINT TRIGGER publication_changed AFTER INSERT OR UPDATE ON environm
     FOR EACH ROW EXECUTE FUNCTION publication_row_changed('environment', 'kind', 'namespace', 'name', 'message');
 
 SELECT isolate_organization('publication_changes');
+SELECT close_to_visitors('publication_changes');
 
 -- A finding in an organization's own content names the organization.
 ALTER TABLE publication_findings
