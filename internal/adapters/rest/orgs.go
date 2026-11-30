@@ -26,6 +26,7 @@ type Organizations interface {
 	FollowMemberships(ctx context.Context, v orgs.Viewer) (<-chan []orgs.Membership, error)
 	CreationQuota(ctx context.Context, v orgs.Viewer) (limits.Quota, error)
 	Get(ctx context.Context, v orgs.Viewer, slug string) (orgs.Organization, error)
+	Visitor(ctx context.Context, v orgs.Viewer, slug string) (bool, error)
 	ViewerPermissions(ctx context.Context, v orgs.Viewer, orgID uuid.UUID) ([]string, error)
 	Update(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, settings orgs.Settings) (orgs.Organization, error)
 	SetVisibility(ctx context.Context, v orgs.Viewer, orgID uuid.UUID, version int64, visibility orgs.Visibility) (orgs.Organization, error)
@@ -85,13 +86,18 @@ func refuse(status int, code, detail string) error {
 // errUnauthenticated refuses an operation that needs a signed-in viewer and has Anonymous.
 var errUnauthenticated = refuse(http.StatusUnauthorized, "auth.unauthenticated", "Sign in first.")
 
-// viewer returns who the request signs in, or errUnauthenticated.
+// viewer returns who the request reads or acts for: who its credential signs in, or Anonymous when it has none and
+// admit let it through as a visitor's, to an operation marked for visitors; errUnauthenticated for any other request
+// with no credential.
 func viewer(ctx context.Context) (orgs.Viewer, error) {
 	v, ok := auth.Viewer(ctx)
-	if !ok {
-		return orgs.Viewer{}, errUnauthenticated
+	switch {
+	case ok:
+		return v.User, nil
+	case auth.Visiting(ctx):
+		return auth.User{Principal: auth.Anonymous}, nil
 	}
-	return v.User, nil
+	return orgs.Viewer{}, errUnauthenticated
 }
 
 // conflicts maps the domain's conflicts to their codes.
@@ -160,7 +166,7 @@ func fail(err error, kind string) error {
 	case errors.Is(err, orgs.ErrPublicAccessForbidden):
 		return refuse(http.StatusForbidden, "public_access.forbidden", "This installation forbids public access: its administrator allows it in the Back-office.")
 	case errors.Is(err, orgs.ErrNotFound), errors.Is(err, repos.ErrNotFound):
-		return refuse(http.StatusNotFound, kind+".not_found", "There is no such "+kind+", or you may not see it.")
+		return notFound(kind)
 	case errors.Is(err, orgs.ErrNotMember):
 		return refuse(http.StatusNotFound, "member.not_found", "You don't belong to this organization.")
 	}
@@ -170,6 +176,12 @@ func fail(err error, kind string) error {
 		}
 	}
 	return err
+}
+
+// notFound refuses a request for what kind names as if it weren't there, as the authorizer answers whoever may not see
+// it.
+func notFound(kind string) error {
+	return refuse(http.StatusNotFound, kind+".not_found", "There is no such "+kind+", or you may not see it.")
 }
 
 // organization is o as the API shows it, with what the viewer holds there, and without the settings the service

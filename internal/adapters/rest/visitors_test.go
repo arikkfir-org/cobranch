@@ -1,0 +1,161 @@
+package rest
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
+)
+
+// anyoneReaches are the operations that take no credential and read nothing of an organization's: one more must be
+// named here, so that taking none is a choice someone made.
+var anyoneReaches = []string{"getVersion", "reportPageViews"}
+
+// TestOperationAdmissions holds every operation of api/openapi.yaml to what it admits. One marked for visitors is a GET
+// of an organization's path, and a caller with no credential reaches it as a visitor; one that takes no credential is
+// named in anyoneReaches; one for whoever doesn't belong yet is an organization's, named in outsidersReach; any other
+// answers 401 to a caller with no credential before its handler runs.
+func TestOperationAdmissions(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := api{}.admit(t.Context())
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			t.Run(op.OperationID, func(t *testing.T) {
+				visitors := op.Extensions["x-visitor"] == true
+				anyone := op.Security != nil && len(*op.Security) == 0
+				checkMarks(t, method, path, op.OperationID, visitors, anyone)
+				got := answered(gate, httptest.NewRequest(method, BaseURL+path, nil), method+" "+BaseURL+path)
+				want := "401"
+				switch {
+				case visitors:
+					want = servedAsVisitor
+				case anyone:
+					want = ""
+				}
+				if got != want {
+					t.Errorf("with no credential: %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
+// checkMarks fails the test of the operation operationID, at method and path, unless what marks it admit is one of
+// the admissions: visitors on a GET of an organization's path, anyone named in anyoneReaches, or whoever doesn't belong
+// yet on an organization's path named in outsidersReach.
+func checkMarks(t *testing.T, method, path, operationID string, visitors, anyone bool) {
+	t.Helper()
+	named := func(list []string) bool {
+		return slices.ContainsFunc(list, func(id string) bool { return handlerName(id) == handlerName(operationID) })
+	}
+	organizations := strings.HasPrefix(path, "/orgs/{org}")
+	switch {
+	case visitors && anyone:
+		t.Fatalf("%s %s is marked for visitors and takes no credential: one or the other", method, path)
+	case visitors && (method != http.MethodGet || !organizations):
+		t.Fatalf("%s %s is marked for visitors: only a GET of an organization's path may be", method, path)
+	case anyone && !named(anyoneReaches):
+		t.Fatalf("%s %s takes no credential: name it in anyoneReaches, or mark it for visitors", method, path)
+	case named(outsidersReach) && (visitors || anyone || !organizations):
+		t.Fatalf("%s %s is for whoever doesn't belong yet: an organization's, which takes a credential", method, path)
+	}
+}
+
+// servedAsVisitor is what answered says of a request its handler served as a visitor's.
+const servedAsVisitor = "as a visitor"
+
+// answered serves r, routed to pattern, through gate, and says how: "" when its handler served it as its caller's own,
+// servedAsVisitor when as a visitor's, and otherwise the status it was refused with.
+func answered(gate MiddlewareFunc, r *http.Request, pattern string) string {
+	r.Pattern = pattern
+	rec := httptest.NewRecorder()
+	how := ""
+	gate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		how = "served"
+		if auth.Visiting(r.Context()) {
+			how = servedAsVisitor
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(rec, r)
+	switch how {
+	case "":
+		return strconv.Itoa(rec.Code)
+	case "served":
+		return ""
+	}
+	return how
+}
+
+// TestVisitors checks who reads as a visitor where an operation reads or acts, and what each operation answers them:
+// whoever holds nothing of their own at the public organization the path names, nor on the public repository when it
+// names one, reads what is marked for visitors as a visitor, asks to join as themselves, and finds every other
+// operation there missing. A private organization or repository, or one that isn't there, has no visitors: its
+// services answer whoever holds nothing there.
+func TestVisitors(t *testing.T) {
+	t.Parallel()
+	keyID := uuid.New()
+	tests := []struct {
+		name      string
+		viewer    func(f *orgFixture) *auth.Authentication
+		private   bool
+		org, repo string
+		// want is what a read marked for visitors, asking to join, and an operation marked for neither answer, as
+		// answered says.
+		want [3]string
+	}{
+		{name: "no one signed in", org: "acme", repo: "website", want: [3]string{servedAsVisitor, "401", "401"}},
+		{name: "an Owner", viewer: olivia, org: "acme", repo: "website"},
+		{name: "a Member, at the organization", viewer: maxim, org: "acme"},
+		{name: "someone who isn't a member", viewer: nia, org: "acme", repo: "website", want: [3]string{servedAsVisitor, "", "404"}},
+		{name: "someone who isn't a member, at the organization", viewer: nia, org: "acme", want: [3]string{servedAsVisitor, "", "404"}},
+		{name: "someone who isn't a member, of a private organization", viewer: nia, private: true, org: "acme", repo: "website"},
+		{name: "a key with a role on the repository alone, on it", viewer: key(keyID), org: "acme", repo: "website"},
+		{name: "a key with a role on the repository alone, at the organization", viewer: key(keyID), org: "acme"},
+		{name: "an organization that isn't there", viewer: nia, org: "initech"},
+		{name: "a repository that isn't there", viewer: nia, org: "acme", repo: "nothing"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newOrgFixture(t)
+			f.store.AddUser(keyID, "Deploy script", "")
+			f.store.Grant(keyID, auth.RoleReader, auth.ScopeRepository, f.website.ID)
+			if !tt.private {
+				publicAcme(f)
+				f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+			}
+			gate := api{orgs: f.service, repos: f.repos}.admit(t.Context())
+			patterns := [3]string{"GET /v1/orgs/{org}", "POST /v1/orgs/{org}/join-requests", "GET /v1/orgs/{org}/members"}
+			if tt.repo != "" {
+				patterns[0], patterns[2] = "GET /v1/orgs/{org}/repos/{repo}", "GET /v1/orgs/{org}/repos/{repo}/access"
+			}
+			for i, pattern := range patterns {
+				r := httptest.NewRequest(http.MethodGet, BaseURL+"/orgs/"+tt.org, nil)
+				r.SetPathValue("org", tt.org)
+				r.SetPathValue("repo", tt.repo)
+				if tt.viewer != nil {
+					r = r.WithContext(auth.WithViewer(r.Context(), *tt.viewer(f)))
+				}
+				if got := answered(gate, r, pattern); got != tt.want[i] {
+					t.Errorf("%s: %q, want %q", pattern, got, tt.want[i])
+				}
+			}
+		})
+	}
+}
+
+// key is the API key keyID names, signed in.
+func key(keyID uuid.UUID) func(*orgFixture) *auth.Authentication {
+	return func(*orgFixture) *auth.Authentication {
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: keyID, Kind: auth.KindAPIKey, DisplayName: "Deploy script"}}}
+	}
+}

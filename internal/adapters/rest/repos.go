@@ -17,6 +17,7 @@ type Repositories interface {
 	Usage(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (repos.Usage, error)
 	FollowUsage(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (<-chan repos.Usage, error)
 	Get(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (repos.Repository, []string, error)
+	Visitor(ctx context.Context, v repos.Viewer, orgSlug, slug string) (bool, error)
 	FollowRepository(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (<-chan repos.View, error)
 	Locate(ctx context.Context, v repos.Viewer, orgSlug, slug string) (repos.Repository, []string, error)
 	ByID(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (repos.Repository, []string, error)

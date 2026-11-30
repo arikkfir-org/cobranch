@@ -4,7 +4,12 @@ openapi: 3.1.0
 info:
   title: Cobranch API
   version: v1
-  description: The REST surface of Cobranch, the surface of its SDKs.
+  description: >-
+    The REST surface of Cobranch, the surface of its SDKs. Every operation takes a credential, a bearer token or the
+    session cookie, but those that say otherwise: an operation with an empty `security` takes none and reads nothing of
+    an organization's, and one marked `x-visitor` also answers a visitor, a caller with no credential or one who holds
+    nothing of their own in the organization, with what the organization and its repositories make public. Without a
+    credential, any other operation answers 401.
   license:
     name: MIT
     identifier: MIT
@@ -14,6 +19,7 @@ paths:
   /version:
     get:
       operationId: getVersion
+      security: []
       summary: The version of Cobranch that serves this installation.
       responses:
         "200":
@@ -52,6 +58,7 @@ paths:
   /page-views:
     post:
       operationId: reportPageViews
+      security: []
       summary: >-
         Reports how long Console pages took to show and how many Git reads each took, for the installation's metrics
         (cobranch.console.page.duration and cobranch.console.page.git.reads). Takes no credential: the sign-in page
@@ -689,6 +696,7 @@ paths:
   /orgs/{org}:
     get:
       operationId: getOrganization
+      x-visitor: true
       summary: An organization by its slug, or an old slug of its; takes org.view, and otherwise answers 404. One being deleted answers 404.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4857,6 +4865,7 @@ paths:
   /orgs/{org}/repos:
     get:
       operationId: listRepositories
+      x-visitor: true
       summary: The organization's repositories the viewer reads, by slug, each with its summary; takes org.view. With If-None-Match and wait, it waits up to wait seconds for the list to change before it answers 304, so a client follows the list by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -4924,6 +4933,7 @@ paths:
   /orgs/{org}/repos/{repo}:
     get:
       operationId: getRepository
+      x-visitor: true
       summary: A repository by its slug, or an old slug of its; takes repo.read, and otherwise answers 404. With If-None-Match and wait, it waits up to wait seconds for the repository to change before it answers 304, so a client follows the repository by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5841,6 +5851,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches:
     get:
       operationId: listBranches
+      x-visitor: true
       summary: The repository's live branches, main first and then the latest pushed first, by name among equals, each with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5879,6 +5890,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}:
     get:
       operationId: getBranch
+      x-visitor: true
       summary: One of the repository's live branches, with the commit it is at, its status as a request to merge into its base and what a merge into it needs; takes repo.read. Its ETag starts with its head, so a deletion may name it in If-Match. With If-None-Match and wait, it waits up to wait seconds for the branch to change before it answers 304, so a client follows the branch by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -5963,6 +5975,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/diff:
     get:
       operationId: getBranchDiff
+      x-visitor: true
       summary: >-
         The branch's change as a request to merge into its base: from the merge base of its base's tip and its head
         to its head, so what its base gained since doesn't show, or, for a Merged branch, from its base's tip before
@@ -6001,6 +6014,7 @@ paths:
   /orgs/{org}/repos/{repo}/branches/{branch}/diff-counts:
     get:
       operationId: getBranchDiffCounts
+      x-visitor: true
       summary: >-
         How much the branch's diff changes, without its files: the files and lines it adds and removes, counted in
         full, which the Console shows on the branch's Files changed tab; takes repo.read. Main merges into nothing and
@@ -7726,6 +7740,7 @@ paths:
   /orgs/{org}/repos/{repo}/commits:
     get:
       operationId: listCommits
+      x-visitor: true
       summary: >-
         A page of history, nearest first; takes repo.read. Along first parents, as git log --first-parent lists it, it
         walks the commits pushes recorded, and a branch at no commit a push recorded has none. Along every parent, as
@@ -7841,6 +7856,7 @@ paths:
   /orgs/{org}/repos/{repo}/commits/{sha}:
     get:
       operationId: getCommit
+      x-visitor: true
       summary: One of the repository's commits by its full name, with the push that first brought it; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7864,6 +7880,7 @@ paths:
   /orgs/{org}/repos/{repo}/commits/{sha}/annotations:
     get:
       operationId: listAnnotations
+      x-visitor: true
       summary: The annotations principals set on one of the repository's commits, by name; takes repo.read. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -7972,6 +7989,7 @@ paths:
   /orgs/{org}/repos/{repo}/commits/{sha}/diff:
     get:
       operationId: getCommitDiff
+      x-visitor: true
       summary: >-
         The commit's change against its first parent, or against the empty tree when it has none; takes repo.read.
         It reads the Git server: an installation without one answers 503.
@@ -8008,6 +8026,7 @@ paths:
   /orgs/{org}/repos/{repo}/commits/{sha}/reviews:
     get:
       operationId: listReviews
+      x-visitor: true
       summary: A page of the reviews submitted of one of the repository's commits, in the order they were; takes repo.read. Each reviewer's latest is the one that counts. With If-None-Match and wait, it waits up to wait seconds for the page to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8101,6 +8120,7 @@ paths:
   /orgs/{org}/repos/{repo}/reviews/{review}:
     get:
       operationId: getReview
+      x-visitor: true
       summary: One of the repository's reviews; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8923,6 +8943,7 @@ paths:
   /orgs/{org}/repos/{repo}/tags:
     get:
       operationId: listTags
+      x-visitor: true
       summary: The repository's tags, by name, each with the object it names; takes repo.read.
       parameters:
         - $ref: "#/components/parameters/org"
@@ -8949,6 +8970,7 @@ paths:
   /orgs/{org}/repos/{repo}/tree:
     get:
       operationId: getTree
+      x-visitor: true
       summary: >-
         The directory at a path of the commit a ref names, its directories first and then its files, each by name, with
         its README; takes repo.read. It reads the Git server: an installation without one answers 503.
@@ -8986,6 +9008,7 @@ paths:
   /orgs/{org}/repos/{repo}/tree/commits:
     get:
       operationId: getTreeCommits
+      x-visitor: true
       summary: >-
         What last changed the directory at a path of the commit a ref names, for a listing of its entries to show beside
         each: how many commits changed it, the latest of them, and the latest that changed each of its entries, as git
@@ -9030,6 +9053,7 @@ paths:
   /orgs/{org}/repos/{repo}/paths:
     get:
       operationId: getPaths
+      x-visitor: true
       summary: >-
         The path of every file and symlink in the commit a ref names, for a viewer to find a file by its path, in the
         order Git keeps them, up to 50,000 of them; takes repo.read. It reads the Git server: an installation without
@@ -9067,6 +9091,7 @@ paths:
   /orgs/{org}/repos/{repo}/blob:
     get:
       operationId: getBlob
+      x-visitor: true
       summary: >-
         The file or symlink at a path of the commit a ref names: whether it is binary and, when it isn't, its text up to
         1 MiB; takes repo.read. Its bytes are at raw. It reads the Git server: an installation without one answers 503.
@@ -9109,6 +9134,7 @@ paths:
   /orgs/{org}/repos/{repo}/blame:
     get:
       operationId: getBlame
+      x-visitor: true
       summary: >-
         Which commit last changed each line of the file at a path of the commit a ref names, as git blame tells it, for
         the file's page to show beside its lines; takes repo.read. Only a file whose text blob shows has one: a symlink,
@@ -9159,6 +9185,7 @@ paths:
   /orgs/{org}/repos/{repo}/raw:
     get:
       operationId: getRaw
+      x-visitor: true
       summary: >-
         The bytes of the file or symlink at a path of the commit a ref names, served as nothing that runs: an image as
         its type, text as text/plain, anything else as an attachment; takes repo.read. It reads the Git server: an
