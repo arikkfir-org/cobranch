@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
@@ -129,12 +130,36 @@ func (s *CodeStore) Runs(ctx context.Context, repoID uuid.UUID, q code.RunsQuery
 			return nil, err
 		}
 		run.CausedBy = actorOf(r.CausedByID, r.CausedByName, r.CausedByKind)
-		if r.TaskNumber != nil {
-			run.TaskNumber = *r.TaskNumber
-		}
 		out = append(out, run)
 	}
+	if err := withTasks(ctx, s.db.Of(Repositories, repoID), out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// withTasks sets the number of its agent's task on each of runs that has one, for a member: a visitor reads no agent's
+// work, which their role may not read at all, so their runs show none.
+func withTasks(ctx context.Context, scope Scope, runs []code.Run) error {
+	if auth.Visiting(ctx) || len(runs) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(runs))
+	for i, r := range runs {
+		ids[i] = r.ID
+	}
+	rows, err := scope.RunTasks(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("reading the runs' tasks: %w", err)
+	}
+	numbers := make(map[uuid.UUID]int64, len(rows))
+	for _, r := range rows {
+		numbers[r.RunID] = r.Number
+	}
+	for i := range runs {
+		runs[i].TaskNumber = numbers[runs[i].ID]
+	}
+	return nil
 }
 
 // CountRuns counts the repository's runs that q's filters keep, whatever its page (code.Store).
@@ -178,10 +203,11 @@ func (s *CodeStore) Run(ctx context.Context, repoID uuid.UUID, number int64) (co
 		return code.Run{}, err
 	}
 	run.CausedBy = actorOf(row.CausedByID, row.CausedByName, row.CausedByKind)
-	if row.TaskNumber != nil {
-		run.TaskNumber = *row.TaskNumber
+	runs := []code.Run{run}
+	if err := withTasks(ctx, s.db.Of(Repositories, repoID), runs); err != nil {
+		return code.Run{}, err
 	}
-	return run, nil
+	return runs[0], nil
 }
 
 // RunSteps lists the steps the controller kept of an ended run, in the order they ran; none when it kept none
