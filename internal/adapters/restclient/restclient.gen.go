@@ -682,7 +682,7 @@ type ArchivedBranch struct {
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// Merge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -830,7 +830,7 @@ type Branch struct {
 	// Id Names the branch for good, archived too; a branch pushed again under its name is another.
 	Id openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// ManualJobs The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
@@ -883,7 +883,7 @@ type BranchCheck struct {
 // BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
 type BranchCheckKind string
 
-// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 type BranchIssue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42.
 	Identifier string `json:"identifier"`
@@ -2304,7 +2304,7 @@ type ClientInterface interface {
 	// Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 	ListOrganizationConversationUpdates(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	//
 	// Corresponds with GET /orgs/{org}/issues/{number}/branches (the `ListIssueBranches` operationId).
 	ListIssueBranches(ctx context.Context, org Org, number Number, params *ListIssueBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2957,7 +2957,7 @@ func (c *Client) ListOrganizationConversationUpdates(ctx context.Context, org Or
 	return c.Client.Do(req)
 }
 
-// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 //
 // Corresponds with GET /orgs/{org}/issues/{number}/branches (the `ListIssueBranches` operationId).
 func (c *Client) ListIssueBranches(ctx context.Context, org Org, number Number, params *ListIssueBranchesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7661,7 +7661,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /orgs/{org}/conversation/updates (the `ListOrganizationConversationUpdates` operationId).
 	ListOrganizationConversationUpdatesWithResponse(ctx context.Context, org Org, params *ListOrganizationConversationUpdatesParams, reqEditors ...RequestEditorFn) (*ListOrganizationConversationUpdatesResponse, error)
 
-	// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12850,7 +12850,7 @@ func (c *ClientWithResponses) ListOrganizationConversationUpdatesWithResponse(ct
 	return ParseListOrganizationConversationUpdatesResponse(rsp)
 }
 
-// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+// ListIssueBranchesWithResponse The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 //
 // Returns a wrapper object for the known response body format(s).
 //

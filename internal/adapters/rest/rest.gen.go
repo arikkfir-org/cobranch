@@ -2298,7 +2298,7 @@ type ArchivedBranch struct {
 	Head string             `json:"head"`
 	Id   openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// Merge The last merge recorded of a branch into its base, which a push made; left out when none was. The branch is merged while its head is the merge's.
@@ -2550,7 +2550,7 @@ type Branch struct {
 	// Id Names the branch for good, archived too; a branch pushed again under its name is another.
 	Id openapi_types.UUID `json:"id"`
 
-	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+	// Issue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 	Issue *BranchIssue `json:"issue,omitempty"`
 
 	// ManualJobs The jobs the /cobranch.yaml at its head declares with a manual trigger, which a member with jobs.run starts on it, by name.
@@ -2603,7 +2603,7 @@ type BranchCheck struct {
 // BranchCheckKind annotation, an annotation its head must carry, Successful; linear_history, no merge among its commits to merge; approvals, people's approvals of its head, besides its author's and its pusher's; changes_requested, a reviewer whose latest review of its head requests changes, never met; ai, the AI reviewer's approval of its head; up_to_date, its base's tip in it.
 type BranchCheckKind string
 
-// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+// BranchIssue The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
 type BranchIssue struct {
 	// Identifier Its organization's issue key and its number, such as ACME-42.
 	Identifier string `json:"identifier"`
@@ -7292,7 +7292,7 @@ type ServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(w http.ResponseWriter, r *http.Request, org Org, id Id)
-	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(w http.ResponseWriter, r *http.Request, org Org, params ListIssuesParams)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
@@ -7301,16 +7301,16 @@ type ServerInterface interface {
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params DeleteIssueParams)
-	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params GetIssueParams)
 	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(w http.ResponseWriter, r *http.Request, org Org, number Number, params UpdateIssueParams)
-	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueActivityParams)
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(w http.ResponseWriter, r *http.Request, org Org, number Number, params ListIssueBranchesParams)
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.
@@ -50391,7 +50391,7 @@ type StrictServerInterface interface {
 	// CancelInvitation Cancels an invitation that waits; takes org.members.manage.
 	// (DELETE /orgs/{org}/invitations/{id})
 	CancelInvitation(ctx context.Context, request CancelInvitationRequestObject) (CancelInvitationResponseObject, error)
-	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+	// ListIssues A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues)
 	ListIssues(ctx context.Context, request ListIssuesRequestObject) (ListIssuesResponseObject, error)
 	// CreateIssue Creates an issue in the organization, numbered after its last, with the viewer its creator; takes issues.write, and repo.read on the repository it is about.
@@ -50400,16 +50400,16 @@ type StrictServerInterface interface {
 	// DeleteIssue Deletes one of the organization's issues, with its activity, for a mistake; work that won't be done is canceled instead. Takes issues.manage. The deletion names the ETag it was decided on in If-Match; without it, the answer is 428.
 	// (DELETE /orgs/{org}/issues/{number})
 	DeleteIssue(ctx context.Context, request DeleteIssueRequestObject) (DeleteIssueResponseObject, error)
-	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+	// GetIssue One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number})
 	GetIssue(ctx context.Context, request GetIssueRequestObject) (GetIssueResponseObject, error)
 	// UpdateIssue Changes the fields the merge patch (RFC 7396) names of one of the organization's issues, null unassigning it or making it about no repository; takes issues.write, and repo.read on a repository it makes it about. The change names the ETag it was made from in If-Match; without it, the answer is 428.
 	// (PATCH /orgs/{org}/issues/{number})
 	UpdateIssue(ctx context.Context, request UpdateIssueRequestObject) (UpdateIssueResponseObject, error)
-	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+	// ListIssueActivity What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/activity)
 	ListIssueActivity(ctx context.Context, request ListIssueActivityRequestObject) (ListIssueActivityResponseObject, error)
-	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
+	// ListIssueBranches The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the branches of repositories the viewer reads. With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client follows them by asking again with the answer's ETag.
 	// (GET /orgs/{org}/issues/{number}/branches)
 	ListIssueBranches(ctx context.Context, request ListIssueBranchesRequestObject) (ListIssueBranchesResponseObject, error)
 	// ListIssueChatThreads A page of the issue's chat, its comments: its threads newest first, each with its messages in the order they were posted; takes issues.read. Its updatesCursor is where the chat's updates stood when the page was read: listIssueChatUpdates after it answers every change the page may lack.

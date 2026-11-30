@@ -172,8 +172,9 @@ WHERE i.org_id = $2
        OR i.assignee_id IS NOT DISTINCT FROM nullif($3::uuid, '00000000-0000-0000-0000-000000000000'))
   AND ($4::uuid IS NULL
        OR i.repo_id IS NOT DISTINCT FROM nullif($4::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY ($5::uuid[])) = cardinality($5::uuid[])
-  AND ($6::text = '' OR i.title ILIKE $6 OR i.description ILIKE $6 OR i.number = $7::integer)
+  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
+  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY ($6::uuid[])) = cardinality($6::uuid[])
+  AND ($7::text = '' OR i.title ILIKE $7 OR i.description ILIKE $7 OR i.number = $8::integer)
 `
 
 type IssueCountsParams struct {
@@ -181,6 +182,7 @@ type IssueCountsParams struct {
 	OrgID      uuid.UUID
 	AssigneeID *uuid.UUID
 	RepoID     *uuid.UUID
+	RepoIDs    []uuid.UUID
 	LabelIDs   []uuid.UUID
 	Pattern    string
 	Number     int32
@@ -199,6 +201,7 @@ func (q *Queries) IssueCounts(ctx context.Context, arg IssueCountsParams) (Issue
 		arg.OrgID,
 		arg.AssigneeID,
 		arg.RepoID,
+		arg.RepoIDs,
 		arg.LabelIDs,
 		arg.Pattern,
 		arg.Number,
@@ -322,11 +325,12 @@ WHERE i.org_id = $1
        OR i.assignee_id IS NOT DISTINCT FROM nullif($3::uuid, '00000000-0000-0000-0000-000000000000'))
   AND ($4::uuid IS NULL
        OR i.repo_id IS NOT DISTINCT FROM nullif($4::uuid, '00000000-0000-0000-0000-000000000000'))
-  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY ($5::uuid[])) = cardinality($5::uuid[])
-  AND ($6::text = '' OR i.title ILIKE $6 OR i.description ILIKE $6 OR i.number = $7::integer)
-  AND ($8::integer = 0 OR i.number < $8::integer)
+  AND ($5::uuid[] IS NULL OR i.repo_id = ANY ($5::uuid[]))
+  AND (SELECT count(*) FROM issue_labels il WHERE il.issue_id = i.id AND il.label_id = ANY ($6::uuid[])) = cardinality($6::uuid[])
+  AND ($7::text = '' OR i.title ILIKE $7 OR i.description ILIKE $7 OR i.number = $8::integer)
+  AND ($9::integer = 0 OR i.number < $9::integer)
 ORDER BY i.number DESC
-LIMIT $9::integer
+LIMIT $10::integer
 `
 
 type ListIssuesParams struct {
@@ -334,6 +338,7 @@ type ListIssuesParams struct {
 	States     []string
 	AssigneeID *uuid.UUID
 	RepoID     *uuid.UUID
+	RepoIDs    []uuid.UUID
 	LabelIDs   []uuid.UUID
 	Pattern    string
 	Number     int32
@@ -357,14 +362,16 @@ type ListIssuesRow struct {
 
 // ListIssues lists a page of an organization's issues, newest first, as IssueByNumber answers each: those in the
 // states, assigned to the assignee (nobody for the nil UUID, anyone for none), about the repository (none for the nil
-// UUID, any for none), carrying every one of the labels, whose title or description matches the pattern or whose
-// number the text names (any for an empty pattern), and numbered below below (any for 0).
+// UUID, any for none) and attached to one of the repositories (any, or none, for none), carrying every one of the
+// labels, whose title or description matches the pattern or whose number the text names (any for an empty pattern),
+// and numbered below below (any for 0).
 func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListIssuesRow, error) {
 	rows, err := q.db.Query(ctx, listIssues,
 		arg.OrgID,
 		arg.States,
 		arg.AssigneeID,
 		arg.RepoID,
+		arg.RepoIDs,
 		arg.LabelIDs,
 		arg.Pattern,
 		arg.Number,

@@ -107,7 +107,7 @@ func (s *Service) SetClock(now func() time.Time) {
 // Viewer is who an operation runs for: a signed-in user, or an API key.
 type Viewer = auth.User
 
-// require checks that v holds permission at the organization: orgs.ErrNotFound without org.read, so nobody learns
+// require checks that v holds permission at the organization: orgs.ErrNotFound without org.view, so nobody learns
 // that an organization they can't see exists, and auth.ErrForbidden without the permission.
 func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permission string) error {
 	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
@@ -115,12 +115,48 @@ func (s *Service) require(ctx context.Context, v Viewer, orgID uuid.UUID, permis
 		return fmt.Errorf("reading the viewer's permissions: %w", err)
 	}
 	switch {
-	case !slices.Contains(permissions, orgs.PermRead):
+	case !slices.Contains(permissions, orgs.PermView):
 		return orgs.ErrNotFound
 	case !slices.Contains(permissions, permission):
 		return fmt.Errorf("%w: %s at the organization", auth.ErrForbidden, permission)
 	}
 	return nil
+}
+
+// reach is which of an organization's issues a viewer reads: every one, attached to a repository or not, when it
+// holds issues.read at the organization, and otherwise those attached to the repositories where it holds it, such as
+// a public repository's.
+type reach struct {
+	everyIssue bool
+	repoIDs    []uuid.UUID
+}
+
+// covers reports whether r reaches issue, as the store keeps it.
+func (r reach) covers(issue Issue) bool {
+	return r.everyIssue || (issue.Repository != nil && slices.Contains(r.repoIDs, issue.Repository.ID))
+}
+
+// reaches is which of the organization's issues v reads: orgs.ErrNotFound without org.view, as require answers, and
+// auth.ErrForbidden when v holds issues.read neither at the organization nor on any of its repositories.
+func (s *Service) reaches(ctx context.Context, v Viewer, orgID uuid.UUID) (reach, error) {
+	permissions, err := s.authz.Holds(ctx, v.ID, auth.ScopeOrganization, orgID)
+	if err != nil {
+		return reach{}, fmt.Errorf("reading the viewer's permissions: %w", err)
+	}
+	switch {
+	case !slices.Contains(permissions, orgs.PermView):
+		return reach{}, orgs.ErrNotFound
+	case slices.Contains(permissions, PermRead):
+		return reach{everyIssue: true}, nil
+	}
+	ids, err := s.authz.Repositories(ctx, v.ID, orgID, PermRead)
+	if err != nil {
+		return reach{}, fmt.Errorf("listing the repositories whose issues the viewer reads: %w", err)
+	}
+	if len(ids) == 0 {
+		return reach{}, fmt.Errorf("%w: %s at the organization or on one of its repositories", auth.ErrForbidden, PermRead)
+	}
+	return reach{repoIDs: ids}, nil
 }
 
 // readable lists the organization's repositories v reads.
@@ -148,12 +184,14 @@ func shown(issue Issue, readable []uuid.UUID) Issue {
 }
 
 // List lists a page of the organization's issues that f matches, newest first, with how many it matches open and
-// closed; it takes issues.read. Filtering by a repository v doesn't read finds none.
+// closed; it takes issues.read, and with it held on some of the organization's repositories alone, lists only the
+// issues attached to those. Filtering by a repository v doesn't read finds none.
 func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter) (Page, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.List")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()))
-	if err := s.require(ctx, v, orgID, PermRead); err != nil {
+	r, err := s.reaches(ctx, v, orgID)
+	if err != nil {
 		return Page{}, recordFailure(span, "listing the issues", err)
 	}
 	q, err := query(f)
@@ -166,6 +204,12 @@ func (s *Service) List(ctx context.Context, v Viewer, orgID uuid.UUID, f Filter)
 	}
 	if q.RepositoryID != nil && *q.RepositoryID != uuid.Nil && !slices.Contains(readable, *q.RepositoryID) {
 		return Page{}, nil
+	}
+	if !r.everyIssue {
+		if q.RepositoryID != nil && !slices.Contains(r.repoIDs, *q.RepositoryID) {
+			return Page{}, nil
+		}
+		q.RepositoryIDs = r.repoIDs
 	}
 	list, more, err := s.store.List(ctx, orgID, q)
 	if err != nil {
@@ -219,24 +263,38 @@ func query(f Filter) (Query, error) {
 	return q, nil
 }
 
-// Get finds one of the organization's issues by number, with its description rendered; it takes issues.read.
+// Get finds one of the organization's issues by number, with its description rendered; it takes issues.read, at the
+// organization or on the repository the issue is attached to.
 func (s *Service) Get(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (Issue, error) {
 	ctx, span := tracer.Start(ctx, "issues.Service.Get")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.organization.id", orgID.String()), attribute.Int("cobranch.issue.number", number))
-	issue, err := s.get(ctx, v, orgID, number, PermRead)
+	issue, err := s.get(ctx, v, orgID, number)
 	if err != nil {
 		return Issue{}, recordFailure(span, "reading the issue", err)
 	}
 	return s.rendered(ctx, issue)
 }
 
-// get finds the issue for v, who holds permission at its organization, as v sees it.
-func (s *Service) get(ctx context.Context, v Viewer, orgID uuid.UUID, number int, permission string) (Issue, error) {
-	if err := s.require(ctx, v, orgID, permission); err != nil {
+// get finds the issue for v, who reads it, as v sees it: ErrNotFound when v reads the issues of other repositories
+// alone, as for an issue that isn't there.
+func (s *Service) get(ctx context.Context, v Viewer, orgID uuid.UUID, number int) (Issue, error) {
+	r, err := s.reaches(ctx, v, orgID)
+	if err != nil {
 		return Issue{}, err
 	}
-	return s.find(ctx, v, orgID, number)
+	issue, err := s.store.Get(ctx, orgID, number)
+	if err != nil {
+		return Issue{}, wrap("finding the issue", err)
+	}
+	if !r.covers(issue) {
+		return Issue{}, ErrNotFound
+	}
+	readable, err := s.readable(ctx, v, orgID)
+	if err != nil {
+		return Issue{}, err
+	}
+	return shown(issue, readable), nil
 }
 
 // find finds one of the organization's issues by number, its repository hidden unless v reads it, whatever v holds of

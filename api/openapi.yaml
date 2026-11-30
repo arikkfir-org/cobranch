@@ -4043,7 +4043,7 @@ paths:
   /orgs/{org}/issues:
     get:
       operationId: listIssues
-      summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
+      summary: A page of the organization's issues, newest first, open ones unless states are named, with how many the other filters match open and closed; takes issues.read, and with it held on some of the organization's repositories alone, lists only the issues attached to them. An issue about a repository the viewer doesn't read shows no repository, and filtering by one finds none. With If-None-Match and wait, it waits up to wait seconds for the page or its counts to change before it answers 304, so a client follows the page by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - name: state
@@ -4168,7 +4168,7 @@ paths:
   /orgs/{org}/issues/{number}:
     get:
       operationId: getIssue
-      summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
+      summary: One of the organization's issues, by number, with its description rendered as the Console shows it; takes issues.read, at the organization or on the issue's repository. With If-None-Match and wait, it waits up to wait seconds for the issue to change before it answers 304, so a client follows the issue by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -4261,7 +4261,8 @@ paths:
       operationId: listIssueBranches
       summary: >-
         The branches linked to one of the organization's issues, by their names or by hand, the live ones first, by
-        repository and name; takes issues.read, and lists only the branches of repositories the viewer reads.
+        repository and name; takes issues.read, at the organization or on the issue's repository, and lists only the
+        branches of repositories the viewer reads.
         With If-None-Match and wait, it waits up to wait seconds for them to change before it answers 304, so a client
         follows them by asking again with the answer's ETag.
       parameters:
@@ -4301,7 +4302,7 @@ paths:
   /orgs/{org}/issues/{number}/activity:
     get:
       operationId: listIssueActivity
-      summary: What happened to one of the organization's issues, oldest first; takes issues.read. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
+      summary: What happened to one of the organization's issues, oldest first; takes issues.read, at the organization or on the issue's repository. A move between repositories names only those the viewer reads. With If-None-Match and wait, it waits up to wait seconds for more to happen before it answers 304, so a client follows the activity by asking again with the answer's ETag.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/number"
@@ -10383,7 +10384,7 @@ components:
       type: object
       description: >-
         The issue a branch works on, and how the branch was linked to it; getBranch and getArchivedBranch answer it, a
-        list doesn't, and leave it out for a branch that works on none, and for a viewer who holds no issues.read.
+        list doesn't, and leave it out for a branch that works on none, and for a viewer who doesn't read that issue.
       required: [number, identifier, title, state, priority, linkedBy]
       properties:
         number:

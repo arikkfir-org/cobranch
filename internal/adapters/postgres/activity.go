@@ -27,7 +27,7 @@ var activityKinds = map[string]code.ActivityKind{
 // Activity lists, newest first, at most limit of what happened in the organization's repositories of repoIDs from
 // before (the zero cursor for the newest), read from the organization's events and its deliveries' ends (code.Store).
 func (s *CodeStore) Activity(ctx context.Context, orgID uuid.UUID, repoIDs []uuid.UUID, before code.ActivityCursor, limit int) ([]code.Activity, error) {
-	params := queries.OrganizationActivityParams{OrgID: &orgID, RepoIds: repoIDs, BeforeID: before.ID, Lim: int32(min(limit, 1000))} //nolint:gosec // at most 1000
+	params := queries.OrganizationActivityParams{OrgID: &orgID, RepoIDs: repoIDs, BeforeID: before.ID, Lim: int32(min(limit, 1000))} //nolint:gosec // at most 1000
 	if before != (code.ActivityCursor{}) {
 		params.BeforeAt = &before.At
 	}
