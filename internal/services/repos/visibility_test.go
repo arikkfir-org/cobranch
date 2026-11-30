@@ -124,3 +124,44 @@ func TestSetVisibilityChecks(t *testing.T) {
 		}, wantErr: orgs.ErrNotCleared},
 	})
 }
+
+// TestPreview checks that whoever may turn a repository public previews it as a visitor, in a public organization,
+// whatever its publication checks say, and that nobody else does.
+func TestPreview(t *testing.T) {
+	public := func(f *fixture) {
+		f.orgs.AllowPublicAccess(true)
+		f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+	}
+	preview := func(ctx context.Context, f *fixture, v repos.Viewer) error {
+		p, err := f.service.Preview(ctx, v, f.website.ID)
+		if err != nil {
+			return got(err)
+		}
+		if want := (auth.Preview{OrgID: f.acme.ID, RepoID: f.website.ID}); p != want {
+			return fmt.Errorf("previews %v, want %v", p, want)
+		}
+		return nil
+	}
+	runCases(t, []testCase{
+		{name: "a Maintainer, in a public organization, without a check", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			return preview(ctx, f, f.olivia)
+		}},
+		{name: "a private organization", run: func(ctx context.Context, f *fixture) error {
+			f.orgs.AllowPublicAccess(true)
+			return preview(ctx, f, f.olivia)
+		}, wantErr: auth.ErrForbidden},
+		{name: "the installation forbids public access", run: func(ctx context.Context, f *fixture) error {
+			f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+			return preview(ctx, f, f.olivia)
+		}, wantErr: auth.ErrForbidden},
+		{name: "a Developer, without repo.manage", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			return preview(ctx, f, f.max)
+		}, wantErr: auth.ErrForbidden},
+		{name: "someone who doesn't read it", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			return preview(ctx, f, f.nia)
+		}, wantErr: repos.ErrNotFound},
+	})
+}

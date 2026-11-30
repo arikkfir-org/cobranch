@@ -60,12 +60,13 @@ ORDER BY rp.slug;
 -- PublicRepositoryPermissions lists what Anonymous's grants on the repository give, which everyone holds there: none
 -- while the installation forbids public access or the repository's organization is private, since a repository is
 -- public only inside a public organization. Anonymous's grant at the organization never reaches the repository.
+-- Anonymous's grants are anonymous_grants(), with a preview's, as PublicOrganizationPermissions reads them.
 -- name: PublicRepositoryPermissions :many
-SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
 JOIN repositories rp ON rp.id = g.scope_id
-WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'repository' AND g.scope_id = @repo_id::uuid
+WHERE g.scope = 'repository' AND g.scope_id = @repo_id::uuid
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
-  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = @anonymous_id::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
+  AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
 ORDER BY 1;
 
 -- PublicRepositoriesWith lists the IDs of the organization's repositories where Anonymous's grants give the permission
@@ -73,9 +74,9 @@ ORDER BY 1;
 -- name: PublicRepositoriesWith :many
 SELECT rp.id FROM repositories rp
 WHERE rp.org_id = @org_id::uuid AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
-  AND EXISTS (SELECT 1 FROM grants o WHERE o.principal_id = @anonymous_id::uuid AND o.scope = 'organization' AND o.scope_id = rp.org_id)
-  AND EXISTS (SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id
-              WHERE g.principal_id = @anonymous_id::uuid AND g.scope = 'repository' AND g.scope_id = rp.id
+  AND EXISTS (SELECT 1 FROM anonymous_grants() o WHERE o.scope = 'organization' AND o.scope_id = rp.org_id)
+  AND EXISTS (SELECT 1 FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+              WHERE g.scope = 'repository' AND g.scope_id = rp.id
                 AND @permission::text = ANY (r.permissions))
 ORDER BY rp.slug;
 
@@ -87,8 +88,8 @@ ORDER BY rp.slug;
 -- name: RepositoryVisibilities :many
 SELECT v.id, v.public FROM (
     SELECT rp.id,
-           (EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = @anonymous_id::uuid AND a.scope = 'repository' AND a.scope_id = rp.id)
-            AND EXISTS (SELECT 1 FROM grants a WHERE a.principal_id = @anonymous_id::uuid AND a.scope = 'organization' AND a.scope_id = rp.org_id))::boolean AS public,
+           (EXISTS (SELECT 1 FROM anonymous_grants() a WHERE a.scope = 'repository' AND a.scope_id = rp.id)
+            AND EXISTS (SELECT 1 FROM anonymous_grants() a WHERE a.scope = 'organization' AND a.scope_id = rp.org_id))::boolean AS public,
            EXISTS (
                SELECT 1 FROM grants g JOIN roles r ON r.id = g.role_id JOIN principals p ON p.id = g.principal_id AND p.kind = 'user'
                WHERE 'repo.read' = ANY (r.permissions) AND g.principal_id IS DISTINCT FROM rp.created_by

@@ -6,6 +6,8 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
+
+	"cobranch.dev/internal/services/auth"
 )
 
 // Visibility is who sees an organization, as Anonymous's grants say: public while Anonymous holds Visitor there. A
@@ -112,6 +114,20 @@ func (s *Service) SetVisibility(ctx context.Context, v Viewer, orgID uuid.UUID, 
 	}
 	org.Visibility, org.Version = visibility, newVersion
 	return org, nil
+}
+
+// Preview answers what a preview as a visitor of the organization reads as public, for v, who may turn it public:
+// org.manage, on an installation that allows public access. ErrNotFound where v may not see it, and auth.ErrForbidden
+// for anyone else or while the installation forbids public access. A preview doesn't ask for a publication check, which
+// turning it public still does.
+func (s *Service) Preview(ctx context.Context, v Viewer, orgID uuid.UUID) (auth.Preview, error) {
+	if _, _, err := s.require(ctx, v, orgID, PermManage); err != nil {
+		return auth.Preview{}, err
+	}
+	if err := s.allowsPublicAccess(ctx); err != nil {
+		return auth.Preview{}, fmt.Errorf("%w: %w", auth.ErrForbidden, err)
+	}
+	return auth.Preview{OrgID: orgID}, nil
 }
 
 // allowsPublicAccess answers ErrPublicAccessForbidden unless the installation allows public access.

@@ -72,7 +72,7 @@ func repository(r queries.Repository, visibilities map[uuid.UUID]bool) repos.Rep
 
 // visibilities says which of the organization's repositories aren't Private, each true when it is Public.
 func (s *RepoStore) visibilities(ctx context.Context, orgID uuid.UUID) (map[uuid.UUID]bool, error) {
-	rows, err := s.db.In(orgID).RepositoryVisibilities(ctx, auth.AnonymousID, auth.RoleOwner, orgID)
+	rows, err := s.db.In(orgID).RepositoryVisibilities(ctx, auth.RoleOwner, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("listing the repositories' visibilities: %w", err)
 	}

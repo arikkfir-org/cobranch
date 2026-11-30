@@ -439,8 +439,8 @@ func (q *Queries) Membership(ctx context.Context, orgID uuid.UUID, userID uuid.U
 }
 
 const organizationByID = `-- name: OrganizationByID :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
-FROM organizations o WHERE o.id = $2 AND o.deleting_at IS NULL
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o WHERE o.id = $1 AND o.deleting_at IS NULL
 `
 
 type OrganizationByIDRow struct {
@@ -450,8 +450,8 @@ type OrganizationByIDRow struct {
 
 // OrganizationByID finds a live organization, and whether it is public, as OrganizationBySlug does: one being deleted
 // is gone for everyone.
-func (q *Queries) OrganizationByID(ctx context.Context, anonymousID uuid.UUID, iD uuid.UUID) (OrganizationByIDRow, error) {
-	row := q.db.QueryRow(ctx, organizationByID, anonymousID, iD)
+func (q *Queries) OrganizationByID(ctx context.Context, id uuid.UUID) (OrganizationByIDRow, error) {
+	row := q.db.QueryRow(ctx, organizationByID, id)
 	var i OrganizationByIDRow
 	err := row.Scan(
 		&i.Organization.ID,
@@ -473,8 +473,8 @@ func (q *Queries) OrganizationByID(ctx context.Context, anonymousID uuid.UUID, i
 }
 
 const organizationBySlug = `-- name: OrganizationBySlug :one
-SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM grants g WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
-FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $2 AND o.deleting_at IS NULL
+SELECT o.id, o.slug, o.name, o.membership_role_id, o.accepts_join_requests, o.providers, o.created_at, o.issue_key, o.created_by, o.version, o.deleting_at, o.deleted_by, o.public, EXISTS (SELECT 1 FROM anonymous_grants() g WHERE g.scope = 'organization' AND g.scope_id = o.id)::boolean AS public
+FROM organizations o JOIN organization_slugs s ON s.org_id = o.id WHERE s.slug = $1 AND o.deleting_at IS NULL
 `
 
 type OrganizationBySlugRow struct {
@@ -484,8 +484,8 @@ type OrganizationBySlugRow struct {
 
 // OrganizationBySlug finds a live organization by any slug it has had, and whether it is public: Anonymous holds a role
 // there, whatever the installation allows.
-func (q *Queries) OrganizationBySlug(ctx context.Context, anonymousID uuid.UUID, slug string) (OrganizationBySlugRow, error) {
-	row := q.db.QueryRow(ctx, organizationBySlug, anonymousID, slug)
+func (q *Queries) OrganizationBySlug(ctx context.Context, slug string) (OrganizationBySlugRow, error) {
+	row := q.db.QueryRow(ctx, organizationBySlug, slug)
 	var i OrganizationBySlugRow
 	err := row.Scan(
 		&i.Organization.ID,
@@ -667,16 +667,17 @@ func (q *Queries) Permissions(ctx context.Context, principalID uuid.UUID, scope 
 }
 
 const publicOrganizationPermissions = `-- name: PublicOrganizationPermissions :many
-SELECT DISTINCT unnest(r.permissions)::text AS permission FROM grants g JOIN roles r ON r.id = g.role_id
-WHERE g.principal_id = $1::uuid AND g.scope = 'organization' AND g.scope_id = $2::uuid
+SELECT DISTINCT unnest(r.permissions)::text AS permission FROM anonymous_grants() g JOIN roles r ON r.id = g.role_id
+WHERE g.scope = 'organization' AND g.scope_id = $1::uuid
   AND (SELECT s.public_access FROM installation_settings s) = 'allowed'
 ORDER BY 1
 `
 
 // PublicOrganizationPermissions lists what Anonymous's grants give at the organization, which everyone holds there:
-// none while the installation forbids public access.
-func (q *Queries) PublicOrganizationPermissions(ctx context.Context, anonymousID uuid.UUID, orgID uuid.UUID) ([]string, error) {
-	rows, err := q.db.Query(ctx, publicOrganizationPermissions, anonymousID, orgID)
+// none while the installation forbids public access. Anonymous's grants are anonymous_grants(): in a preview, the one
+// that turning the organization or a repository public would write counts too.
+func (q *Queries) PublicOrganizationPermissions(ctx context.Context, orgID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, publicOrganizationPermissions, orgID)
 	if err != nil {
 		return nil, err
 	}

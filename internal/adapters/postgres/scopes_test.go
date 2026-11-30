@@ -16,7 +16,6 @@ import (
 	"cobranch.dev/db/seeds"
 	"cobranch.dev/internal/adapters/postgres/postgrestest"
 	"cobranch.dev/internal/adapters/postgres/queries"
-	"cobranch.dev/internal/services/auth"
 )
 
 // tenantRole is the role a pinned query runs as.
@@ -191,14 +190,14 @@ func BenchmarkScopedRead(b *testing.B) {
 	}
 	ctx := context.Background()
 	db := newDB(pool)
-	acme, err := db.Everywhere("a benchmark").OrganizationBySlug(ctx, auth.AnonymousID, "acme")
+	acme, err := db.Everywhere("a benchmark").OrganizationBySlug(ctx, "acme")
 	if err != nil {
 		b.Fatal(err)
 	}
 	for name, scope := range map[string]Scope{"pinned": db.In(acme.Organization.ID), "everywhere": db.Everywhere("a benchmark")} {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
-				if _, err := scope.OrganizationByID(ctx, auth.AnonymousID, acme.Organization.ID); err != nil {
+				if _, err := scope.OrganizationByID(ctx, acme.Organization.ID); err != nil {
 					b.Fatal(err)
 				}
 			}
