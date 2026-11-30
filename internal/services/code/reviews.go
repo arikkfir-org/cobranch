@@ -3,6 +3,7 @@ package code
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/repos"
 )
 
 // ReviewState is a review's verdict on a commit
@@ -182,15 +184,21 @@ func invalidReviewCursor() error {
 }
 
 // Review finds one of the repository's reviews by its ID; it takes repo.read. A review the repository doesn't hold is
-// repos.ErrNotFound.
+// repos.ErrNotFound, and so, to a visitor, is one of a commit no live branch or tag reaches.
 func (s *Service) Review(ctx context.Context, v Viewer, repoID, id uuid.UUID) (Review, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Review")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.review.id", id.String()))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return Review{}, recordFailure(span, "reading the review", err)
 	}
 	r, err := s.store.Review(ctx, repoID, id)
+	if err == nil && visiting {
+		if err = s.reached(ctx, repoID, r.SHA); errors.Is(err, ErrRefNotFound) {
+			err = repos.ErrNotFound
+		}
+	}
 	if err == nil {
 		r, err = s.renderReview(ctx, repoID, r)
 	}
