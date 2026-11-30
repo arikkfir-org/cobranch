@@ -147,17 +147,28 @@ type RunStore interface {
 }
 
 // Runs lists a page of the repository's runs that q keeps, newest first, and on the first page counts them all; it takes
-// repo.read.
+// repo.read. A visitor who asks for those at a commit no live branch or tag reaches finds none, as for a commit the
+// repository doesn't hold, as readCommit has it.
 func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQuery) (RunPage, error) {
 	ctx, span := tracer.Start(ctx, "code.Service.Runs")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.String("cobranch.commit.sha", q.SHA),
 		attribute.String("cobranch.job", q.Job), attribute.String("cobranch.branch", q.Branch))
-	if err := s.requireRead(ctx, v, repoID); err != nil {
+	visiting, err := s.reads(ctx, v, repoID)
+	if err != nil {
 		return RunPage{}, recordFailure(span, "reading the runs", err)
 	}
 	if err := validateRunsQuery(q); err != nil {
 		return RunPage{}, err
+	}
+	if visiting && q.SHA != "" {
+		err := s.reached(ctx, repoID, q.SHA)
+		if errors.Is(err, ErrRefNotFound) {
+			return noRuns(q), nil
+		}
+		if err != nil {
+			return RunPage{}, recordFailure(span, "reading the runs", err)
+		}
 	}
 	if q.Limit == 0 {
 		q.Limit = DefaultPageSize
@@ -181,6 +192,15 @@ func (s *Service) Runs(ctx context.Context, v Viewer, repoID uuid.UUID, q RunsQu
 		page.Total = &n
 	}
 	return page, nil
+}
+
+// noRuns is the page that q finds when it keeps no run: on the first page, counted.
+func noRuns(q RunsQuery) RunPage {
+	page := RunPage{Runs: []Run{}}
+	if q.Before == 0 {
+		page.Total = new(int)
+	}
+	return page
 }
 
 // validateRunsQuery answers what is wrong with q: a commit that isn't one's full name, a job's or a branch's name past

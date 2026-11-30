@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/repos"
@@ -126,6 +128,141 @@ func TestVisitorsWalkFromReachedCommits(t *testing.T) {
 			}
 			if !slices.Equal(shas(got.Commits), tt.want) {
 				t.Errorf("got %v, want %v", shas(got.Commits), tt.want)
+			}
+		})
+	}
+}
+
+// deliveryFixture is publicFixture with an environment of main, on a cluster of its own, that delivered commit 3, a
+// live ref's, then commit 7, which no live ref reaches, and with runs at both: a visitor reads neither the cluster nor
+// commit 7's subject, nor finds runs at commit 7.
+func deliveryFixture() (*fixture, code.Environment) {
+	f := publicFixture()
+	cluster := uuid.New()
+	f.store.Targets[f.repo] = []code.Target{{Name: "production", Branches: []string{"main"}, ClusterSecretID: &cluster, Namespace: "shop"}}
+	f.store.Clusters = []code.ClusterSecret{{ID: cluster, OrgID: f.orgs.Repos[f.repo], RepoID: &f.repo, Name: "kubeconfig"}}
+	e := f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "production"}, Branch: "main",
+		ClusterSecretID: &cluster, Namespace: "shop"})
+	for _, n := range []int{3, 7} {
+		f.store.AddDelivery(f.repo, code.Delivery{EnvironmentID: e.ID, Kind: code.DeliverCommit, SHA: sha(n), Subject: fmt.Sprintf("Commit %d", n),
+			State: code.DeliverySucceeded, QueuedAt: now})
+		f.store.AddRun(f.repo, code.Run{SHA: sha(n), Ref: "refs/heads/main", QueuedAt: now})
+	}
+	return f, e
+}
+
+func TestVisitorsReadDelivery(t *testing.T) {
+	tests := []struct {
+		name string
+		// viewer is who reads, by name: max, who reads the repository, nia, who holds nothing in it, or anyone.
+		viewer string
+		down   bool // the Git server fails every read
+		// wantCluster is whether the viewer reads the environment's and the target's cluster, and wantSubjects the
+		// subjects the viewer reads of commits 3 and 7, newest first.
+		wantCluster  bool
+		wantSubjects []string
+		wantErr      error
+	}{
+		{name: "a reader reads both, without asking the Git server", viewer: "max", down: true, wantCluster: true,
+			wantSubjects: []string{"Commit 7", "Commit 3"}},
+		{name: "a visitor reads no cluster, nor the subject no live ref reaches", viewer: "nia", wantSubjects: []string{"", "Commit 3"}},
+		{name: "nor does anyone", viewer: "anyone", wantSubjects: []string{"", "Commit 3"}},
+		{name: "a visitor while the Git server is down", viewer: "nia", down: true, wantErr: errors.New("down")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, e := deliveryFixture()
+			v := map[string]code.Viewer{"max": f.max, "nia": f.nia, "anyone": anonymous}[tt.viewer]
+			if tt.down {
+				f.objects.Fail = errors.New("down")
+			}
+			clusters, subjects, err := readDelivery(t.Context(), f, v, e.ID)
+			if !sameError(err, tt.wantErr) {
+				t.Fatalf("got error %v, want %v", err, tt.wantErr)
+			}
+			if err != nil {
+				return
+			}
+			if !slices.Equal(clusters, []bool{tt.wantCluster, tt.wantCluster, tt.wantCluster}) {
+				t.Errorf("clusters read (listed, by ID, the target's) = %v, want %t", clusters, tt.wantCluster)
+			}
+			newest := tt.wantSubjects[0]
+			if want := append(slices.Clone(tt.wantSubjects), newest, newest, newest); !slices.Equal(subjects, want) {
+				t.Errorf("subjects (listed, then the newest listed, by ID and by number) = %q, want %q", subjects, want)
+			}
+		})
+	}
+}
+
+// readDelivery reads the environment of ID id and its deliveries as v, and answers whether v reads its cluster, listed
+// and by ID, and its target's, and the subjects v reads: its deliveries', newest first, then its newest's, listed, by
+// its ID and by the newest's number.
+func readDelivery(ctx context.Context, f *fixture, v code.Viewer, id uuid.UUID) ([]bool, []string, error) {
+	envs, err := f.service.Environments(ctx, v, f.repo, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing the environments: %w", err)
+	}
+	one, err := f.service.Environment(ctx, v, f.repo, id)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the environment: %w", err)
+	}
+	targets, err := f.service.DeliveryTargets(ctx, v, f.repo)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing the targets: %w", err)
+	}
+	page, err := f.service.Deliveries(ctx, v, f.repo, id, nil, 0, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("listing the deliveries: %w", err)
+	}
+	newest, err := f.service.Delivery(ctx, v, f.repo, page.Deliveries[0].Number)
+	if err != nil {
+		return nil, nil, fmt.Errorf("reading the newest delivery: %w", err)
+	}
+	var subjects []string
+	for _, d := range page.Deliveries {
+		subjects = append(subjects, d.Subject)
+	}
+	clusters := []bool{envs[0].ClusterSecretID != nil, one.ClusterSecretID != nil, targets[0].ClusterSecretID != nil}
+	return clusters, append(subjects, envs[0].Latest.Subject, one.Latest.Subject, newest.Subject), nil
+}
+
+func TestVisitorsFindRunsAtReachedCommits(t *testing.T) {
+	tests := []struct {
+		name      string
+		viewer    string
+		sha       string
+		before    int64
+		down      bool // the Git server fails every read
+		wantRuns  []int64
+		wantTotal *int
+		wantErr   error
+	}{
+		{name: "a reader finds those at a commit no live ref reaches, without asking the Git server", viewer: "max", sha: sha(7), down: true,
+			wantRuns: []int64{2}, wantTotal: new(1)},
+		{name: "a visitor finds those at a commit a live ref reaches", viewer: "nia", sha: sha(3), wantRuns: []int64{1}, wantTotal: new(1)},
+		{name: "and none at one no live ref reaches", viewer: "nia", sha: sha(7), wantTotal: new(0)},
+		{name: "nor does anyone", viewer: "anyone", sha: sha(7), wantTotal: new(0)},
+		{name: "nor on a later page, which counts none", viewer: "anyone", sha: sha(7), before: 2},
+		{name: "a visitor finds every run at any commit", viewer: "anyone", wantRuns: []int64{2, 1}, wantTotal: new(2)},
+		{name: "a visitor while the Git server is down", viewer: "nia", sha: sha(3), down: true, wantErr: errors.New("down")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, _ := deliveryFixture()
+			if tt.down {
+				f.objects.Fail = errors.New("down")
+			}
+			v := map[string]code.Viewer{"max": f.max, "nia": f.nia, "anyone": anonymous}[tt.viewer]
+			page, err := f.service.Runs(t.Context(), v, f.repo, code.RunsQuery{SHA: tt.sha, Before: tt.before})
+			if !sameError(err, tt.wantErr) {
+				t.Fatalf("got error %v, want %v", err, tt.wantErr)
+			}
+			var numbers []int64
+			for _, r := range page.Runs {
+				numbers = append(numbers, r.Number)
+			}
+			if !slices.Equal(numbers, tt.wantRuns) || (page.Total == nil) != (tt.wantTotal == nil) || (page.Total != nil && *page.Total != *tt.wantTotal) {
+				t.Errorf("runs = %v, total %v; want %v, total %v", numbers, page.Total, tt.wantRuns, tt.wantTotal)
 			}
 		})
 	}
