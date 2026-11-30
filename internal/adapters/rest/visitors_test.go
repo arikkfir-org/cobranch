@@ -250,3 +250,67 @@ func key(keyID uuid.UUID) func(*orgFixture) *auth.Authentication {
 		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: keyID, Kind: auth.KindAPIKey, DisplayName: "Deploy script"}}}
 	}
 }
+
+// TestVisitorRateLimits checks that a visitor's requests draw on their address's allowances, of two requests and one
+// costly read a minute here: past them an operation answers 429 (rate.limited) with when to ask again, whether its
+// caller has a credential or none; a member, and another address, draw nothing of theirs.
+func TestVisitorRateLimits(t *testing.T) {
+	f := newOrgFixture(t)
+	publicAcme(f)
+	f.store.Grant(auth.AnonymousID, auth.RolePublicReader, auth.ScopeRepository, f.website.ID)
+	gate := server.LimitVisitors(server.NewVisitorLimits(2, 1, 0), api{orgs: f.service, repos: f.repos}.admit(t.Context(), api{}.preview)(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })))
+	const repository, blame, diff = "GET /v1/orgs/{org}/repos/{repo}", "GET /v1/orgs/{org}/repos/{repo}/blame",
+		"GET /v1/orgs/{org}/repos/{repo}/branches/{branch}/diff"
+	for _, ask := range []struct {
+		name       string
+		viewer     func(f *orgFixture) *auth.Authentication
+		remoteAddr string
+		pattern    string
+		wantStatus int
+	}{
+		{name: "a costly read", pattern: blame, wantStatus: http.StatusNoContent},
+		{name: "a second costly read", pattern: diff, wantStatus: http.StatusTooManyRequests},
+		{name: "a third request", pattern: repository, wantStatus: http.StatusTooManyRequests},
+		{name: "a signed-in visitor from the same address", viewer: nia, pattern: repository, wantStatus: http.StatusTooManyRequests},
+		{name: "a member from the same address", viewer: olivia, pattern: diff, wantStatus: http.StatusNoContent},
+		{name: "a visitor from another address", remoteAddr: "198.51.100.1:4711", pattern: diff, wantStatus: http.StatusNoContent},
+	} {
+		r := httptest.NewRequest(http.MethodGet, BaseURL+"/orgs/acme/repos/website", nil)
+		if ask.remoteAddr != "" {
+			r.RemoteAddr = ask.remoteAddr
+		}
+		r.SetPathValue("org", "acme")
+		r.SetPathValue("repo", "website")
+		r.Pattern = ask.pattern
+		if ask.viewer != nil {
+			r = r.WithContext(auth.WithViewer(r.Context(), *ask.viewer(f)))
+		}
+		rec := httptest.NewRecorder()
+		gate.ServeHTTP(rec, r)
+		limited := rec.Code == http.StatusTooManyRequests
+		if rec.Code != ask.wantStatus || limited != (rec.Header().Get("Retry-After") != "") ||
+			limited != strings.Contains(rec.Body.String(), `"code":"rate.limited"`) {
+			t.Errorf("%s: %d, Retry-After %q: %s; want %d", ask.name, rec.Code, rec.Header().Get("Retry-After"), rec.Body, ask.wantStatus)
+		}
+	}
+}
+
+// TestCostlyReads checks that every operation costlyReads names is one of api/openapi.yaml's, marked for visitors.
+func TestCostlyReads(t *testing.T) {
+	spec, err := GetSwagger()
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := map[string]bool{}
+	for _, item := range spec.Paths.Map() {
+		for _, op := range item.Operations() {
+			marked[handlerName(op.OperationID)] = op.Extensions["x-visitor"] == true
+		}
+	}
+	for _, id := range costlyReads {
+		if !marked[handlerName(id)] {
+			t.Errorf("costlyReads names %s, which is no operation marked for visitors", id)
+		}
+	}
+}

@@ -13,7 +13,9 @@ info:
     may make an organization or one of its repositories public previews it as a visitor with header
     `Cobranch-Preview`, `{org}` or `{org}/{repo}`: the operations marked `x-visitor` answer as they will to a visitor
     once it is public, any other answers 403 (`preview.read_only`), one who may not preview it gets 403
-    (`preview.forbidden`), and every answer varies by the header.
+    (`preview.forbidden`), and every answer varies by the header. A visitor's address makes so many requests of a server
+    a minute, and fewer costly reads (a diff, blame, a tree's last commits, a run's logs); past either, an operation
+    answers 429 (`rate.limited`) with `Retry-After`, the seconds until it may ask again.
   license:
     name: MIT
     identifier: MIT

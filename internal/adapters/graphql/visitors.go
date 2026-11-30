@@ -2,13 +2,16 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
 
 	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
+	"github.com/vektah/gqlparser/v2/gqlerror"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -20,6 +23,15 @@ var anyoneReaches = []string{"Query.version", "Query.viewer"}
 
 // visitorDirective is the directive that marks a field visitors read (api/graphql/schema.graphqls).
 const visitorDirective = "visitor"
+
+// costlyReads are the fields visitors read that take the most of a server and of what it calls, by their object and
+// name, each of which draws on its address's costly reads (server.CostlyReads): diffs, blame, a tree's last commits and
+// runs' logs.
+var costlyReads = []string{"Repository.branchDiff", "Repository.branchDiffCounts", "Repository.archivedBranchDiff",
+	"Repository.archivedBranchDiffCounts", "Repository.commitDiff", "Repository.blame", "Repository.treeCommits", "Run.logs"}
+
+// rateLimited is the code of the error that refuses a visitor's field past their address's allowances.
+const rateLimited = "RATE_LIMITED"
 
 // admit is the field middleware that holds every field that runs a resolver to whom it admits, before the resolver
 // runs: a caller with no credential reaches only the fields marked for visitors (@visitor), as a visitor
@@ -33,10 +45,33 @@ func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error
 		return next(ctx)
 	}
 	ctx, err := r.admitted(ctx, fc)
+	if err == nil {
+		err = drawVisitor(ctx, fc)
+	}
 	if err != nil {
 		return nil, err
 	}
 	return next(ctx)
+}
+
+// drawVisitor takes a visitor's read of the field fc names from their address's allowances: the operation from its
+// requests once (decisions.drawn), and a costly read (costlyReads) from its costly reads too; past them, it refuses the
+// field RATE_LIMITED, with when to ask again. A preview, and anyone else's read, draws nothing.
+func drawVisitor(ctx context.Context, fc *graphql.FieldContext) error {
+	if _, previewing := auth.PreviewOf(ctx); !auth.Visiting(ctx) || previewing {
+		return nil
+	}
+	decided, _ := ctx.Value(visitsKey{}).(*decisions)
+	err := decided.drawn(ctx)
+	if err == nil && slices.Contains(costlyReads, fc.Object+"."+fc.Field.Name) {
+		err = server.Draw(ctx, server.CostlyReads)
+	}
+	var limited *server.RateLimitedError
+	if errors.As(err, &limited) {
+		return &gqlerror.Error{Path: graphql.GetPath(ctx), Message: limited.Error(),
+			Extensions: map[string]any{"code": rateLimited, "reason": "rate.limited", "retryAfterSeconds": limited.RetryAfterSeconds()}}
+	}
+	return err //nolint:wrapcheck // server.Draw refuses with RateLimitedError alone
 }
 
 // admitted returns the context the field fc names runs in, which admits whom admit says, or the error that refuses it;
@@ -202,15 +237,33 @@ func (r *Resolver) repositoryVisits(ctx context.Context, v auth.User, repo *Repo
 // visitsKey is the context key of an operation's decisions.
 type visitsKey struct{}
 
-// decisions are an operation's answers of whether its viewer visits, by where.
+// decisions are an operation's answers of whether its viewer visits, by where, and, once a visitor's field drew the
+// operation from their address's requests, what that answered.
 type decisions struct {
-	mu   sync.Mutex
-	byAt map[string]bool
+	mu      sync.Mutex
+	byAt    map[string]bool
+	drew    bool
+	drawErr error
 }
 
 // withDecisions runs an operation with decisions of its own, which its fields share.
 func withDecisions(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
 	return next(context.WithValue(ctx, visitsKey{}, &decisions{byAt: map[string]bool{}}))
+}
+
+// drawn takes the operation from the requests of the address the request ctx belongs to came from (server.Draw) the
+// first time, and answers what that did every time after: an operation is one request, however many fields a visitor
+// reads with it. Without decisions, it draws every time.
+func (d *decisions) drawn(ctx context.Context) error {
+	if d == nil {
+		return server.Draw(ctx, server.Requests) //nolint:wrapcheck // the gate answers the refusal as it is
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.drew {
+		d.drew, d.drawErr = true, server.Draw(ctx, server.Requests)
+	}
+	return d.drawErr
 }
 
 // of answers the decision key names, deciding it with decide the first time; without decisions, every time.

@@ -99,7 +99,8 @@ var (
 
 // runServer serves a and the health endpoints until ctx ends. The server answers its probes from the start and turns
 // ready once its stores answer and the migrate Job has brought the schema to the version this build needs. Every
-// request's session cookie is resolved first, so the API knows its viewer.
+// request's session cookie is resolved first, so the API knows its viewer, and carries the address it came from, which
+// a visitor's requests draw on (visitorLimits).
 func runServer(ctx context.Context, logs io.Writer, a api) error {
 	version := buildinfo.Version()
 	flush, err := telemetry.Setup(ctx, logs, a.workload, version)
@@ -137,13 +138,18 @@ func runServer(ctx context.Context, logs io.Writer, a api) error {
 	}
 	pagesOrigin := a.pages(cfg.URLs).Origin()
 	handler := server.AllowOrigin([]string{pagesOrigin}, server.Handler(a.pattern,
-		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, a.handler(version, pagesOrigin, domain)),
+		server.Authenticate(cookie.Name, domain.sessions, pagesOrigin, server.LimitVisitors(visitorLimits(cfg.Visitors), a.handler(version, pagesOrigin, domain))),
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 	slog.InfoContext(ctx, "Starting the server", "schemaVersion", schema.Version(), "sessionCookie", cookie.Name)
 	if err := server.Serve(ctx, ln, handler, cfg.ShutdownTimeout); err != nil {
 		return fmt.Errorf("serving: %w", err)
 	}
 	return nil
+}
+
+// visitorLimits are the limits v sets on what a visitor asks of the server, by their address.
+func visitorLimits(v config.Visitors) *server.VisitorLimits {
+	return server.NewVisitorLimits(v.RequestsPerMinute, v.CostlyReadsPerMinute, v.TrustedProxyCount)
 }
 
 // newServices builds the domain's services a serves over pool, as cfg configures them, and answers what closes what

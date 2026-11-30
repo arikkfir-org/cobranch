@@ -1430,6 +1430,32 @@
           "description": "The Git data an organization stores, such as 5Gi; 0 caps nothing; null, the Back-office's setting (the built-in default until an administrator changes it)."
         }
       }
+    },
+    "visitors": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "requestsPerMinute": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The requests a visitor makes of each REST and GraphQL server replica a minute from one address; 0 limits none."
+        },
+        "costlyReadsPerMinute": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The costly reads (diffs, blame, a tree's last commits, runs' logs) among them; 0 limits none."
+        },
+        "trustedProxyCount": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many proxies in front of the servers append the address they saw to X-Forwarded-For; 0 reads the connection's."
+        }
+      },
+      "required": [
+        "requestsPerMinute",
+        "costlyReadsPerMinute",
+        "trustedProxyCount"
+      ]
     }
   },
   "required": [

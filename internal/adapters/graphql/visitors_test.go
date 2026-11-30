@@ -3,6 +3,8 @@ package graphql
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +14,7 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
+	"cobranch.dev/internal/adapters/server"
 	"cobranch.dev/internal/services/auth"
 )
 
@@ -34,6 +37,18 @@ func TestFieldAdmissions(t *testing.T) {
 			if !strings.HasPrefix(field.Name, "__") {
 				t.Run(def.Name+"."+field.Name, func(t *testing.T) { checkAdmission(t, def.Name, field) })
 			}
+		}
+	}
+}
+
+// TestCostlyReads checks that every field costlyReads names is one of api/graphql/'s, marked for visitors.
+func TestCostlyReads(t *testing.T) {
+	schema := NewExecutableSchema(Config{}).Schema()
+	for _, name := range costlyReads {
+		object, field, _ := strings.Cut(name, ".")
+		def := schema.Types[object]
+		if def == nil || def.Fields.ForName(field) == nil || def.Fields.ForName(field).Directives.ForName(visitorDirective) == nil {
+			t.Errorf("costlyReads names %s, which is no field marked for visitors", name)
 		}
 	}
 }
@@ -386,5 +401,48 @@ func TestDecisions(t *testing.T) {
 				t.Errorf("decided %d times, want %d", count, tt.wantCount)
 			}
 		})
+	}
+}
+
+// TestVisitorRateLimits checks that a visitor's operations draw on their address's allowances, of two requests and one
+// costly read a minute here: an operation draws one request however many fields it reads, and each costly field one
+// costly read; past them a field answers RATE_LIMITED. A member draws nothing.
+func TestVisitorRateLimits(t *testing.T) {
+	f := visitedFixture(uuid.New(), true, true)
+	r := &Resolver{Orgs: f.service, Repos: f.repos}
+	var limited context.Context
+	server.LimitVisitors(server.NewVisitorLimits(2, 1, 0), http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		limited = req.Context()
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	schema := NewExecutableSchema(Config{}).Schema()
+	website := &graphql.FieldContext{Object: "Organization", Result: &Repository{ID: f.website.ID.String(), OrganizationID: f.acme.ID.String(),
+		Slug: "website", Visibility: RepositoryVisibilityPublic}}
+	for _, operation := range []struct {
+		name   string
+		viewer func(f *orgFixture) *auth.Authentication
+		fields []string
+		want   []string
+	}{
+		{name: "a visitor's costly reads", fields: []string{"branches", "blame", "commitDiff"}, want: []string{"", "", rateLimited}},
+		{name: "a visitor's second operation", fields: []string{"branches", "tags"}, want: []string{"", ""}},
+		{name: "a visitor's third operation", fields: []string{"branches"}, want: []string{rateLimited}},
+		{name: "a member's", viewer: olivia, fields: []string{"blame", "commitDiff"}, want: []string{"", ""}},
+	} {
+		ctx := context.WithValue(limited, visitsKey{}, &decisions{byAt: map[string]bool{}})
+		if operation.viewer != nil {
+			ctx = auth.WithViewer(ctx, *operation.viewer(f))
+		}
+		for i, name := range operation.fields {
+			fc := fieldOf("Repository", schema.Types["Repository"].Fields.ForName(name), website, nil)
+			_, err := r.admit(within(ctx, fc), func(context.Context) (any, error) { return true, nil })
+			var refusal *gqlerror.Error
+			code := ""
+			if errors.As(err, &refusal) {
+				code, _ = refusal.Extensions["code"].(string)
+			}
+			if code != operation.want[i] {
+				t.Errorf("%s: %s: %v, want %q", operation.name, name, err, operation.want[i])
+			}
+		}
 	}
 }

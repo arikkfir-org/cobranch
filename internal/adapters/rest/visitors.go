@@ -2,10 +2,12 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -34,9 +36,35 @@ const (
 // as themselves rather than as a visitor: what someone does before they belong.
 var outsidersReach = []string{"requestToJoin"}
 
+// costlyReads are the operations visitors reach that take the most of a server and of what it calls, which draw on
+// their address's costly reads besides its requests (server.CostlyReads): diffs, blame, a tree's last commits and runs'
+// logs.
+var costlyReads = []string{"getBranchDiff", "getBranchDiffCounts", "getArchivedBranchDiff", "getArchivedBranchDiffCounts", "getCommitDiff",
+	"getBlame", "getTreeCommits", "getRunLogs", "getRunLog"}
+
 // operationAdmissions is what each operation of api/openapi.yaml admits (readAdmissions), read once: every handler
 // the server builds holds its operations to the same document, which takes a tenth of a second to decode.
 var operationAdmissions = sync.OnceValues(readAdmissions)
+
+// costlyPatterns are the patterns the operations in costlyReads are served at, read once, as operationAdmissions.
+var costlyPatterns = sync.OnceValues(readCostlyPatterns)
+
+// readCostlyPatterns reads the patterns of the operations in costlyReads from api/openapi.yaml.
+func readCostlyPatterns() (map[string]bool, error) {
+	spec, err := GetSwagger()
+	if err != nil {
+		return nil, fmt.Errorf("reading the OpenAPI document: %w", err)
+	}
+	patterns := map[string]bool{}
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			if slices.ContainsFunc(costlyReads, func(id string) bool { return handlerName(id) == handlerName(op.OperationID) }) {
+				patterns[method+" "+BaseURL+path] = true
+			}
+		}
+	}
+	return patterns, nil
+}
 
 // readAdmissions reads what each operation of api/openapi.yaml admits, by the pattern its route is served at
 // ("GET /v1/orgs/{org}", as http.Request.Pattern names it): those it leaves out admit a caller with a credential
@@ -75,12 +103,17 @@ func handlerName(operationID string) string {
 // (auth.AsVisitor) when its caller visits the organization or the repository its path names (visitor), which viewer
 // reads as Anonymous for a caller with no credential and the database holds to public rows. Such a caller with a
 // credential gets 404 from every other operation there, but asking to join, as if it weren't there: a visitor reads
-// what is public and changes nothing. A caller who asks for a preview (server.PreviewHeader) reads as preview lets
-// them or refuses them (previewed). Without the OpenAPI document every operation takes a credential.
+// what is public and changes nothing. A visitor's request draws on its address's allowances (drawVisitor), and answers
+// 429 past them. A caller who asks for a preview (server.PreviewHeader) reads as preview lets them or refuses them
+// (previewed). Without the OpenAPI document every operation takes a credential.
 func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
 		slog.ErrorContext(ctx, "Reading which operations visitors reach failed: every operation takes a credential", "error", err)
+	}
+	costly, err := costlyPatterns()
+	if err != nil {
+		slog.ErrorContext(ctx, "Reading which operations are costly reads failed: visitors draw on their requests alone", "error", err)
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,16 +121,31 @@ func (a api) admit(ctx context.Context, preview previewer) MiddlewareFunc {
 			var err error
 			if scope := r.Header.Get(server.PreviewHeader); scope != "" {
 				ctx, err = previewed(r.Context(), admissions[r.Pattern], scope, preview)
-			} else {
-				ctx, err = a.admitted(r.Context(), r, admissions[r.Pattern])
+			} else if ctx, err = a.admitted(r.Context(), r, admissions[r.Pattern]); err == nil && auth.Visiting(ctx) {
+				err = drawVisitor(ctx, costly[r.Pattern])
 			}
-			if err != nil {
+			var limited *server.RateLimitedError
+			switch {
+			case errors.As(err, &limited):
+				w.Header().Set("Retry-After", strconv.Itoa(limited.RetryAfterSeconds()))
+				writeProblem(w, r, http.StatusTooManyRequests, "rate.limited", "Too many "+limited.Allowance.String()+
+					" from this address: try again in "+strconv.Itoa(limited.RetryAfterSeconds())+" seconds.")
+			case err != nil:
 				internalError(w, r, err)
-				return
+			default:
+				next.ServeHTTP(w, r.WithContext(ctx))
 			}
-			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// drawVisitor takes a visitor's request from its address's requests, and a costly read from its costly reads too, or
+// returns the *server.RateLimitedError that refuses it.
+func drawVisitor(ctx context.Context, costly bool) error {
+	if err := server.Draw(ctx, server.Requests); err != nil || !costly {
+		return err //nolint:wrapcheck // the gate answers the refusal as it is
+	}
+	return server.Draw(ctx, server.CostlyReads) //nolint:wrapcheck // the gate answers the refusal as it is
 }
 
 // admitted returns the context r's operation runs in, which admits whom admission says, or the error that refuses r.

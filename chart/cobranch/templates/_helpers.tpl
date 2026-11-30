@@ -339,6 +339,18 @@ leave unset are the Back-office's (the built-in defaults until an administrator 
 {{- end }}
 {{- end -}}
 
+{{/* What the REST and GraphQL servers hold a visitor to, per replica and address, and how they read the address. */}}
+{{- define "cobranch.visitorsEnv" -}}
+{{- with .Values.visitors }}
+- name: COBRANCH_VISITORS_REQUESTS_PER_MINUTE
+  value: {{ .requestsPerMinute | int64 | toString | quote }}
+- name: COBRANCH_VISITORS_COSTLY_READS_PER_MINUTE
+  value: {{ .costlyReadsPerMinute | int64 | toString | quote }}
+- name: COBRANCH_VISITORS_TRUSTED_PROXY_COUNT
+  value: {{ .trustedProxyCount | int64 | toString | quote }}
+{{- end }}
+{{- end -}}
+
 {{/* What names the release's cluster-wide objects, and labels its job namespaces as its own: its namespace and its
 name, as two releases of one name in two namespaces share a cluster. */}}
 {{- define "cobranch.installation" -}}
