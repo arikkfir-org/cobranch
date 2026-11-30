@@ -1831,7 +1831,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: updateArtifact
-      summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. The change names the ETag it was made from in If-Match; without it, the answer is 428.
+      summary: Changes the fields the merge patch (RFC 7396) names of one of the organization's artifacts; its title and summary take artifacts.write on it, its audiences artifacts.manage. Only an artifact attached to a repository has a repository or a public audience. The change names the ETag it was made from in If-Match; without it, the answer is 428.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/id"
@@ -2071,7 +2071,7 @@ paths:
   /orgs/{org}/artifacts/{id}/access:
     get:
       operationId: getArtifactAccess
-      summary: Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it.
+      summary: Who reaches an artifact, its audiences and the roles principals hold on the artifact itself, by name; grants on its repository and at its organization reach it too. Takes artifacts.read on it and org.read at the organization.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/id"
@@ -12762,6 +12762,11 @@ components:
       type: string
       description: How far an audience reaches an artifact.
       enum: [none, view, edit]
+    ArtifactPublicAccess:
+      type: string
+      description: How far an artifact's public audience reaches it, everyone signed in or not, while its repository is public.
+      enum: [none, view]
+      x-enum-varnames: [ArtifactPublicAccessNone, ArtifactPublicAccessView]
     ArtifactMediaType:
       type: string
       description: The format a version is written in.
@@ -12798,6 +12803,8 @@ components:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
           $ref: "#/components/schemas/ArtifactReach"
+        publicAccess:
+          $ref: "#/components/schemas/ArtifactPublicAccess"
         audience:
           type: string
           description: Its widest audience, as the list's badge names it.
@@ -12900,6 +12907,10 @@ components:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
           $ref: "#/components/schemas/ArtifactReach"
+        publicAccess:
+          description: Takes an artifact attached to a repository.
+          allOf:
+            - $ref: "#/components/schemas/ArtifactPublicAccess"
     ArtifactVersion:
       type: object
       description: A version of an artifact, which never changes.
@@ -12965,12 +12976,14 @@ components:
     ArtifactAccess:
       type: object
       description: Who reaches an artifact; grants on its repository and at its organization reach it too.
-      required: [repositoryAccess, organizationAccess, grants]
+      required: [repositoryAccess, organizationAccess, publicAccess, grants]
       properties:
         repositoryAccess:
           $ref: "#/components/schemas/ArtifactReach"
         organizationAccess:
           $ref: "#/components/schemas/ArtifactReach"
+        publicAccess:
+          $ref: "#/components/schemas/ArtifactPublicAccess"
         grants:
           type: array
           items:

@@ -140,7 +140,8 @@ func (s *OrgStore) Repositories(ctx context.Context, principalID, orgID uuid.UUI
 
 // Public lists what Anonymous's grants give everyone at an organization or a repository, while the installation allows
 // public access: at a repository, those of its grants on the repository while the repository's organization is public
-// too. Anonymous holds grants nowhere else.
+// too. Anonymous holds grants nowhere else. At an artifact, what its public audience gives while its repository is
+// public.
 func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	var (
 		permissions []string
@@ -151,6 +152,8 @@ func (s *OrgStore) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UU
 		permissions, err = s.db.In(scopeID).Checking().PublicOrganizationPermissions(ctx, auth.AnonymousID, scopeID)
 	case auth.ScopeRepository:
 		permissions, err = s.db.Of(Repositories, scopeID).Checking().PublicRepositoryPermissions(ctx, auth.AnonymousID, scopeID)
+	case auth.ScopeArtifact:
+		permissions, err = s.db.Of(Artifacts, scopeID).Checking().PublicArtifactPermissions(ctx, scopeID, auth.AnonymousID)
 	default:
 		return nil, nil
 	}
@@ -166,6 +169,16 @@ func (s *OrgStore) PublicRepositories(ctx context.Context, orgID uuid.UUID, perm
 	ids, err := s.db.In(orgID).Checking().PublicRepositoriesWith(ctx, orgID, auth.AnonymousID, permission)
 	if err != nil {
 		return nil, fmt.Errorf("listing the public repositories with %s: %w", permission, err)
+	}
+	return ids, nil
+}
+
+// PublicArtifacts lists the IDs of the organization's artifacts, those attached to the repository for a repoID, that
+// everyone lists and reads, as Public answers at each.
+func (s *OrgStore) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := s.db.In(orgID).Checking().PublicArtifactsWith(ctx, orgID, nullable(repoID), auth.AnonymousID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public artifacts: %w", err)
 	}
 	return ids, nil
 }

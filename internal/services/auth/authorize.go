@@ -40,11 +40,15 @@ type Grants interface {
 	// Public lists the permissions Anonymous's grants give at an organization or a repository, which every principal
 	// holds there besides its own: none while the installation forbids public access, and at a repository only those
 	// of the grants on it while its organization is public too, since a grant at an organization never reaches its
-	// repositories for Anonymous.
+	// repositories for Anonymous. At an artifact, artifacts.list and artifacts.read while its public audience views it
+	// and Public gives repo.read on its repository.
 	Public(ctx context.Context, scope Scope, scopeID uuid.UUID) ([]string, error)
 	// PublicRepositories lists the IDs of the organization's repositories where Anonymous's grants give permission, as
 	// Public answers at each.
 	PublicRepositories(ctx context.Context, orgID uuid.UUID, permission string) ([]uuid.UUID, error)
+	// PublicArtifacts lists the IDs of the organization's artifacts, those attached to the repository for a repoID,
+	// that everyone lists and reads, as Public answers at each.
+	PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error)
 }
 
 // Authorizer is the service layer's one authorizer: every check of a permission goes through it, and nothing is
@@ -102,9 +106,10 @@ func (a *Authorizer) own(ctx context.Context, principalID uuid.UUID, scope Scope
 
 // public lists what Anonymous's grants give everyone at the scope, clamped: of whatever Anonymous holds, only the
 // VisitorPermissions count, so no grant to it, however it was made, lets anyone change anything. Anonymous holds
-// grants at organizations and on repositories alone.
+// grants at organizations and on repositories alone, and an artifact's public audience gives everyone the artifact's
+// two visitor permissions.
 func (a *Authorizer) public(ctx context.Context, scope Scope, scopeID uuid.UUID) ([]string, error) {
-	if scope != ScopeOrganization && scope != ScopeRepository {
+	if scope != ScopeOrganization && scope != ScopeRepository && scope != ScopeArtifact {
 		return nil, nil
 	}
 	permissions, err := a.grants.Public(ctx, scope, scopeID)
@@ -241,6 +246,24 @@ func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.U
 	}
 	return ids, nil
 }
+
+// PublicArtifacts lists the IDs of the organization's artifacts, those attached to repoID for a repoID, where everyone
+// holds permission, as Holds adds it to anyone's own at each: those whose public audience views them while their
+// repository is public. None for a permission no visitor holds, or that the public audience doesn't give.
+func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID, permission string) ([]uuid.UUID, error) {
+	if !slices.Contains(publicArtifactPermissions, permission) {
+		return nil, nil
+	}
+	ids, err := a.grants.PublicArtifacts(ctx, orgID, repoID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public artifacts: %w", err)
+	}
+	return ids, nil
+}
+
+// publicArtifactPermissions are the permissions an artifact's public audience gives everyone: of the
+// VisitorPermissions, those at an artifact.
+var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 
 // ownRepositories lists the IDs of the organization's repositories where principalID's own grants give it permission,
 // as its credential lets it use them: none for Anonymous, whose grants count for everyone.

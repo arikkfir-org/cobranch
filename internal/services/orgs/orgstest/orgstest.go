@@ -110,10 +110,10 @@ type Deleting struct {
 }
 
 // ArtifactScope is where an artifact lives, the repository it is attached to (uuid.Nil for none), whose it is, and how
-// far its audiences reach it: "none", "view" or "edit".
+// far its audiences reach it: "none", "view" or "edit", and its public one "none" or "view".
 type ArtifactScope struct {
-	OrgID, RepoID, OwnerID               uuid.UUID
-	RepositoryAccess, OrganizationAccess string
+	OrgID, RepoID, OwnerID                             uuid.UUID
+	RepositoryAccess, OrganizationAccess, PublicAccess string
 }
 
 // Entry is an administrator's entry into an organization, with its reason.
@@ -275,7 +275,8 @@ func (s *Store) PublicAccess(context.Context) (orgs.PublicAccess, error) {
 
 // Public lists what Anonymous's grants give everyone at an organization or a repository, while the installation allows
 // public access: at a repository, its grants on the repository while Anonymous holds a grant at the repository's
-// organization too.
+// organization too; at an artifact, artifacts.list and artifacts.read while its public audience views it and its
+// repository gives everyone repo.read.
 func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID) ([]string, error) {
 	if access, _ := s.PublicAccess(ctx); access != orgs.PublicAccessAllowed { // the fake's PublicAccess never fails
 		return nil, nil
@@ -288,8 +289,32 @@ func (s *Store) Public(ctx context.Context, scope auth.Scope, scopeID uuid.UUID)
 			return nil, nil
 		}
 		return s.heldPermissions(auth.AnonymousID, scope, scopeID), nil
+	case auth.ScopeArtifact:
+		at := s.Artifacts[scopeID]
+		if at.PublicAccess != "view" || at.RepoID == uuid.Nil {
+			return nil, nil
+		}
+		if permissions, _ := s.Public(ctx, auth.ScopeRepository, at.RepoID); !slices.Contains(permissions, "repo.read") {
+			return nil, nil
+		}
+		return []string{"artifacts.list", "artifacts.read"}, nil
 	}
 	return nil, nil
+}
+
+// PublicArtifacts lists the organization's artifacts, the repository's for a repoID, that everyone lists and reads, as
+// Public answers, in no particular order.
+func (s *Store) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	for id, at := range s.Artifacts {
+		if at.OrgID != orgID || (repoID != uuid.Nil && at.RepoID != repoID) {
+			continue
+		}
+		if permissions, _ := s.Public(ctx, auth.ScopeArtifact, id); len(permissions) > 0 {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // PublicRepositories lists the organization's repositories where Anonymous's grants give permission to everyone, as

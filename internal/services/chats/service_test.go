@@ -55,6 +55,12 @@ func (g *grants) PublicRepositories(ctx context.Context, orgID uuid.UUID, permis
 	return g.o.PublicRepositories(ctx, orgID, permission) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
 }
 
+func (g *grants) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUID) ([]uuid.UUID, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.o.PublicArtifacts(ctx, orgID, repoID) //nolint:wrapcheck // the fake's own error, as the authorizer reads it
+}
+
 // revoke takes every grant of principal's away.
 func (g *grants) revoke(principal uuid.UUID) {
 	g.mu.Lock()
