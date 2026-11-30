@@ -16,10 +16,10 @@ publication go ahead.
 
 How Cobranch checks what something private would publish before it is published: a repository's whole Git history and
 every row of it a visitor would read, its runs and their logs, its issues, chats and reviews, its deliveries and
-environments, or what an organization says of itself; through a mirror on a public remote, and, with the [public access
-plan](public-access.md#making-something-public), when the repository or the organization itself turns public. The check
-is a product feature of its own, in a package of its own, which the mirrors service calls and making something public
-calls unchanged.
+environments, its artifacts marked public, or what an organization says of itself; through a mirror on a public remote,
+and, with the [public access plan](public-access.md#making-something-public), when the repository or the organization
+itself turns public. The check is a product feature of its own, in a package of its own, which the mirrors service calls
+and making something public calls unchanged.
 
 **Before something private is published, a check scans it, people decide each finding, and only a clean check lets it
 through**
@@ -42,8 +42,7 @@ also needs it current: nothing it read changed since.
   making something public waits, too, for a check that is current: one that read every source and read it as it is now
   ([current, and the switch](#current-and-the-switch)).
 - **Out of scope:** scanning each push before it lands, and rules a person writes; each is an [open
-  question](#open-questions). Artifacts marked public come with [ENG-344](https://linear.app/arikkfir/issue/ENG-344)'s
-  next pull request, once the public access plan marks them.
+  question](#open-questions).
 
 ## What a check reads
 
@@ -53,15 +52,15 @@ content names `organization` alone.
 
 | Source | What it reads | Status |
 | --- | --- | --- |
-| `git` | Every file version the repository's refs reach, each blob once, with the oldest commit that brought it in and its path there, or, for a tree or a blob a tag names that no commit holds, the name Git gives it (`refs/tags/v1:config.yml`); every commit's message; every annotated tag's message, by its ref, and the message of each tag one names in turn | Built |
-| `repository` | What the repository says of itself: its slug, name and description | Built |
+| `git` | Every file version the repository's refs reach, each blob once, with the oldest commit that brought it in and its path there, or, for a tree or a blob a tag names that no commit holds, the name Git gives it (`refs/tags/v1:config.yml`); every commit's message; every annotated tag's message, by its ref, and the message of each tag one names in turn; every ref's name, a branch's or a tag's, by the object it points at | Built |
+| `repository` | What the repository says of itself: its slug, name and description; and its archived branches' names, which no ref holds but a visitor reads as a live branch's | Built |
 | `annotations` | The annotations on its commits: their names, summaries and links | Built |
 | `jobs` | Its runs, each with what triggered it, its job's definition then, why it ended and its steps' reasons; and the log kept of each of a run's containers, from the object store | Built |
 | `issues` | The issues attached to it, their titles, descriptions and activity (what their events kept, their titles before among it); the labels they bear; the messages of their chats | Built |
 | `reviews` | Its reviews' bodies, and the messages of its branches' chats, their threads included | Built |
 | `deliveries` | Its deliveries' triggers and reasons; its environments' branches, namespaces, revisions and objects, what a visitor's environment URL is made of | Built |
 | `organization` | What an organization says of itself: its URL name (slug) and name, all a public organization shows of itself beside its repositories; the only source of an organization's own check | Built |
-| Artifacts marked public | What the public access plan marks public of an organization's or a repository's artifacts | Next, with public access |
+| `artifacts` | The artifacts its owners marked public, which a visitor of the public repository reads: their titles and summaries, and every version's body and note | Built |
 
 - **One snapshot.** The scan reads the refs and packs as they were when it was claimed, as a mirror's sync does: a push
   during the scan changes nothing it reads, and the report records every ref and its commit.
@@ -74,6 +73,12 @@ content names `organization` alone.
 - **Rows are of their moment too.** They are read a page at a time, at no one snapshot: what changed after the scan
   began may or may not be in it, so the check records `scanned_at`, when it began to read, and what changed after is a
   newer check's.
+- **Names, without the value.** A finding in a ref's name names the object the ref points at, and the commit when a
+  branch names it, and one in an archived branch's name the branch by its ID: a finding never holds the name. The
+  check's `refs`, the snapshot it scanned at, still lists every ref by its name, one that holds a secret included: it
+  shows only to those who may publish, as the findings do, and never to a visitor.
+- **Each artifact once.** What many versions of an artifact hold is one finding, which the oldest version holding it
+  stands for, counting the versions, as a job's runs are; the report counts the artifacts read.
 - **Skipped, and counted.** A binary file (a NUL byte in its first 8,000) and a file or a log over 16 MiB are skipped;
   the report says how many. A submodule pins another repository's commit and holds no file to read. A commit or an
   annotated tag over 16 MiB isn't skipped: no message is that large but one that hides something, so the check fails,
@@ -172,6 +177,15 @@ the scan changes nothing it reads.
   way on.
 - **Results in one transaction.** The check's counts, its findings and its state are written together, so a report is
   never half there.
+- **Every source of its scope, whichever server started it.** The worker reads all a check of the repository, or of the
+  organization's own content, reads, and the check names the sources it read: one that a server from before a source was
+  added started, which a rolling upgrade keeps running beside new workers, names fewer, and that server would clear it
+  having read only those.
+- **Its version, which the database knows.** A check records the version of what its worker reads, and
+  `publication_reader_version()` holds the version the installation's migrations reached, counted up with every change
+  to what a worker reads. A finish below it, by a worker from before that an upgrade keeps running, fails the check
+  instead, saying so: no server, of either version, takes it for complete, nor does a public mirror. The migration that
+  counts it up makes every check from before stale, so no server from before clears one during the upgrade either.
 - **Followed live.** Every change to a check or a finding notifies its organization's followers, as every Console page
   is: a person reading a check sees it finish, and sees others' decisions.
 
@@ -205,15 +219,17 @@ Making something public publishes at once all it holds, so it waits for more tha
 | A check clears the switch when it is | Because |
 | --- | --- |
 | Clean | Done, not truncated, every finding fixed or dismissed |
-| Complete | It names every source of its scope: one that a server from before a source was added started, or a maintenance run from before checks read every source, read only part |
+| Complete | It names every source of its scope, and the worker that scanned it read all of them: one that a server from before a source was added started, a maintenance run from before checks read every source, or a worker from before checks read what they read now, read only part |
 | Timed | It records `scanned_at`; one from before checks recorded it can't say what it read as of when |
 | Not stale | Nothing it read changed after its scan began |
 
 - **Staleness is kept as changes commit.** A constraint trigger on each table a check reads, deferred to the end of the
   transaction and fired only by the columns a check reads, records in `publication_changes` when the scope's content
   last changed: one row per repository and per organization's own content, and only once something of it was checked, so
-  content nobody checks costs nothing. A check is stale when that time is after its `scanned_at`; reading it costs one
-  row.
+  content nobody checks costs nothing. An artifact counts only while it is marked public, or as it is marked public or
+  no longer: its owners' drafts change nothing a visitor reads. An archived branch counts by its name, as it is
+  archived, restored or deleted for good; a live branch's name is its ref's. A check is stale when that time is after
+  its `scanned_at`; reading it costs one row.
 - **A deletion counts, and so does a stored secret.** A row deleted is a change to what a check read, as an update is;
   one deleted with what it belongs to (a run's steps, an environment's objects, an issue's activity, a chat's messages)
   is counted by that, and a deleted repository's checks go with it. A stored secret added, deleted or given another
@@ -258,13 +274,14 @@ GraphQL has the same: `repository.publicationChecks` and `organization.publicati
 
 | Table | What it holds |
 | --- | --- |
-| `publication_checks` | `id`, `org_id`, `repo_id`, `state` (`pending`, `scanning`, `done`, `failed`) and its `reason`, `sources`, the `refs` it scanned at, `scanned_at`, the counts of files read and skipped, commits, tags, of each kind of row read and of logs skipped, and secrets searched and too short to, `truncated`, `due_at`, `lease_until`, `attempts`, `created_by`, `created_at`, `started_at`, `finished_at`, `version`; `repo_id` empty for an organization's own check; at most one unfinished per repository, and per organization's own content; policy `organization`, trigger `audit()` on creation and deletion |
-| `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`, or a row's: `organization`, `repository`, `annotation`, `run`, `log`, `issue`, `label`, `comment`, `review`, `delivery`, `environment`), `object_sha` for an object of the history or `object_id` for a row, never both, `object_number` (a run's, an issue's or a delivery's), `field`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
+| `publication_checks` | `id`, `org_id`, `repo_id`, `state` (`pending`, `scanning`, `done`, `failed`) and its `reason`, `sources`, the `refs` it scanned at, `scanned_at`, the counts of files read and skipped, commits, tags, of each kind of row read and of logs skipped, and secrets searched and too short to, `truncated`, `reader_version` (the version of what its worker reads, counted up with every change to it, as `publication_reader_version()` is; a finish below that fails), `due_at`, `lease_until`, `attempts`, `created_by`, `created_at`, `started_at`, `finished_at`, `version`; `repo_id` empty for an organization's own check; at most one unfinished per repository, and per organization's own content; policy `organization`, trigger `audit()` on creation and deletion |
+| `publication_findings` | `id`, `org_id`, `check_id`, `kind` (`pattern`, `secret`), its `rule` or its `secret_id` and `secret_name`, `object_kind` (`file`, `commit`, `tag`, `ref`, or a row's: `organization`, `repository`, `branch`, `annotation`, `run`, `log`, `issue`, `label`, `comment`, `review`, `delivery`, `environment`, `artifact`), `object_sha` for an object of the history or what a ref points at, or `object_id` for a row, never both, `object_number` (a run's, an issue's, a delivery's or an artifact's version's), `field`, `commit_sha`, `path`, `line`, `occurrence_count`, `decision` (`fixed`, `dismissed`), `decided_by`, `decided_at`, `version`; policy `organization`, trigger `audit()` on each decision |
 | `publication_changes` | `org_id`, `repo_id` (empty for the organization's own content), `changed_at`: when what a check of that scope reads last changed, kept by constraint triggers and notifying as it changes; one row per scope; policy `organization`, closed to visitors; Cobranch's bookkeeping, not audited |
 
-Migrations `00088_publication_checks.sql`, `00097_publication_rows.sql` and `00098_publication_gate.sql`. A check goes
-with its repository, and its findings with the check. A deleted secret leaves its findings, without the link, and a
-deleted row its: `object_id` is no reference, so a finding outlives the comment someone deleted to fix it.
+Migrations `00088_publication_checks.sql`, `00097_publication_rows.sql`, `00098_publication_gate.sql` and
+`00099_publication_artifacts_and_names.sql`. A check goes with its repository, and its findings with the check. A
+deleted secret leaves its findings, without the link, and a deleted row its: `object_id` is no reference, so a finding
+outlives the comment someone deleted to fix it.
 
 ## Security and failure modes
 
@@ -293,6 +310,9 @@ deleted row its: `object_id` is no reference, so a finding outlives the comment 
 | A run's log lands while a scan reads | A run's logs are kept before its steps, and keeping its steps marks the change: a check that began before goes stale, and one that begins after finds the log |
 | A server from before the gate made a check, or maintenance one of the history alone | The check names fewer sources than its scope's: it isn't complete, so it doesn't clear making anything public, and the dialog asks for a newer one |
 | A public mirror's repository changes after a clean check | The mirror keeps syncing, publishing each push as it lands as a public repository would: it waits for a clean check, not a current one (D11) |
+| A worker from before a change to what checks read finishes a check, as an upgrade rolls out | The database fails the check as it finishes, below the version it knows: no server of either version clears it and no public mirror publishes on it; Check again once the upgrade is done |
+| A server from before a change to what checks read starts a check, or reads one, as an upgrade rolls out | A current worker reads every source of the scope, whatever the check names, so the check vouches for all of it; every check from before went stale as the upgrade migrated, so the old server clears none of them |
+| A source is added to what a check reads | Every check from before names fewer sources: it no longer clears making something public (D13), though a public mirror's clean check still holds; Check again reads them all |
 | Two people decide one finding at once | The second gets `412` and reads it again |
 | A finding is dismissed by mistake | It can be opened again; the audit trail says who dismissed it |
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/db/migrations"
 	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/secrets"
 )
@@ -51,11 +52,13 @@ func (f *publicationFixture) claim(t *testing.T, want uuid.UUID) publication.Cla
 	return c
 }
 
-// finish records the scan of claimed as done with findings, and fails t unless the claim held.
+// finish records the scan of claimed as done with findings, by a worker of the current ReaderVersion, and fails t
+// unless the claim held.
 func (f *publicationFixture) finish(t *testing.T, claimed publication.Claimed, findings ...publication.Finding) {
 	t.Helper()
 	held, err := f.checks.Finish(context.Background(), claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{"refs/heads/main": "c3"},
-		FileCount: 4, SkippedFileCount: 1, CommitCount: 3, TagCount: 1, SearchedSecretCount: 1, UnsearchedSecretCount: 2, Findings: findings})
+		FileCount: 4, SkippedFileCount: 1, CommitCount: 3, TagCount: 1, SearchedSecretCount: 1, UnsearchedSecretCount: 2, ReaderVersion: publication.ReaderVersion,
+		Findings: findings})
 	if err != nil || !held {
 		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
 	}
@@ -107,11 +110,15 @@ func TestPublicationStoreScan(t *testing.T) {
 	if _, found, err := f.checks.Claim(ctx, time.Minute); found || err != nil {
 		t.Errorf("Claim() of a check another worker holds = %t, %v", found, err)
 	}
-	held, err := f.checks.Finish(ctx, first, publication.Result{State: publication.StatePending, Reason: "try again", DueAt: time.Now().Add(-time.Second)})
+	held, err := f.checks.Finish(ctx, first, publication.Result{State: publication.StatePending, Reason: "try again", DueAt: time.Now().Add(-time.Second),
+		ReaderVersion: publication.ReaderVersion})
 	if err != nil || !held {
 		t.Fatalf("Finish() of a failed attempt = %t, %v", held, err)
 	}
-	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.State != publication.StatePending || got.Reason != "try again" || !got.FinishedAt.IsZero() {
+	// A failed attempt records no version, so a worker from before it was recorded, which writes none, can't finish the
+	// check with the version a newer one's attempt left.
+	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.State != publication.StatePending || got.Reason != "try again" || !got.FinishedAt.IsZero() ||
+		got.ReaderVersion != 0 {
 		t.Errorf("after a failed attempt, the check is %+v, %v", got, err)
 	}
 	second := f.claim(t, c.ID)
@@ -126,7 +133,7 @@ func TestPublicationStoreScan(t *testing.T) {
 	got, err := f.checks.Get(ctx, c.ID)
 	if err != nil || got.State != publication.StateDone || got.Reason != "" || got.FinishedAt.IsZero() || got.FileCount != 4 || got.SkippedFileCount != 1 ||
 		got.CommitCount != 3 || got.TagCount != 1 || got.SearchedSecretCount != 1 || got.UnsearchedSecretCount != 2 || got.FindingCount != 2 ||
-		got.OpenFindingCount != 2 || !maps.Equal(got.Refs, map[string]string{"refs/heads/main": "c3"}) || got.Clean() {
+		got.OpenFindingCount != 2 || !maps.Equal(got.Refs, map[string]string{"refs/heads/main": "c3"}) || got.Clean() || got.ReaderVersion != publication.ReaderVersion {
 		t.Fatalf("after its scan, the check is %+v, %v", got, err)
 	}
 	found, err := f.checks.Findings(ctx, c.ID)
@@ -326,7 +333,7 @@ func TestPublicationStoreRowFindings(t *testing.T) {
 		ReviewCount: 8, DeliveryCount: 9, EnvironmentCount: 10}
 	scannedAt := time.Now().Add(-time.Minute).Truncate(time.Microsecond)
 	held, err := f.checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{}, RowCounts: counts, ScannedAt: scannedAt,
-		Findings: want})
+		ReaderVersion: publication.ReaderVersion, Findings: want})
 	if err != nil || !held {
 		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
 	}
@@ -364,6 +371,11 @@ func TestPublicationFindingsNameTheirObject(t *testing.T) {
 		{name: "an issue by its ID", object: "issue", objectID: uuid.New(), valid: true},
 		{name: "a file by an ID", object: "file", sha: "b1", objectID: uuid.New()},
 		{name: "an issue by a SHA", object: "issue", sha: "b1"},
+		{name: "a ref by the SHA it points at", object: "ref", sha: "c3", valid: true},
+		{name: "a ref by an ID", object: "ref", objectID: uuid.New()},
+		{name: "an archived branch by its ID", object: "branch", objectID: uuid.New(), valid: true},
+		{name: "an artifact by its ID", object: "artifact", objectID: uuid.New(), valid: true},
+		{name: "an artifact by a SHA", object: "artifact", sha: "b1"},
 		{name: "a log by neither", object: "log"},
 		{name: "a kind of object there is none of", object: "wiki", objectID: uuid.New()},
 	} {
@@ -375,4 +387,102 @@ func TestPublicationFindingsNameTheirObject(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPublicationArtifactsMigrationDown checks that rolling migration 00099 back forgets the findings in the objects
+// it added, refs, archived branches and artifacts, and keeps the rest, and that migrating up again works.
+func TestPublicationArtifactsMigrationDown(t *testing.T) {
+	t.Parallel()
+	f := newPublicationFixture(t)
+	ctx := context.Background()
+	c := f.start(t)
+	f.finish(t, f.claim(t, c.ID),
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectFile, ObjectSHA: "b1", CommitSHA: "c1", Path: "config.yaml", Line: 3, OccurrenceCount: 1},
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectRef, ObjectSHA: "c3", Line: 1, OccurrenceCount: 2},
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectBranch, ObjectID: uuid.New(), Field: "name", Line: 1, OccurrenceCount: 1},
+		publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: c.ID, Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token",
+			Object: publication.ObjectArtifact, ObjectID: uuid.New(), ObjectNumber: 2, Field: "body", Line: 4, OccurrenceCount: 1})
+	schema := newSchema(t, f.pool, migrations.FS, migrations.Go...)
+	if _, err := schema.provider.DownTo(ctx, 98); err != nil {
+		t.Fatalf("rolling 00099 back = %v", err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM publication_findings WHERE check_id = $1 AND object_kind = 'file'", c.ID); n != 1 {
+		t.Errorf("%d findings in files kept, want 1", n)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM publication_findings WHERE check_id = $1 AND object_kind <> 'file'", c.ID); n != 0 {
+		t.Errorf("%d findings in refs, archived branches and artifacts kept, want none", n)
+	}
+	if err := schema.Migrate(ctx); err != nil {
+		t.Fatalf("migrating up again = %v", err)
+	}
+	if got, err := f.checks.Findings(ctx, c.ID); err != nil || len(got) != 1 || got[0].Object != publication.ObjectFile {
+		t.Errorf("after migrating up again, Findings() = %+v, %v; want the file's", got, err)
+	}
+	// A check from before read less than a check reads now: migrating up records its scope as changed after it, so that
+	// servers of either version find it stale.
+	if n := count(t, f.pool, `SELECT count(*) FROM publication_changes ch JOIN publication_checks c ON ch.org_id = c.org_id
+		AND ch.repo_id IS NOT DISTINCT FROM c.repo_id WHERE c.id = $1 AND ch.changed_at > c.finished_at`, c.ID); n != 1 {
+		t.Errorf("after migrating up again, %d changes to the check's repository after it, want 1", n)
+	}
+	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.ReaderVersion != 0 || got.Complete() {
+		t.Errorf("after migrating up again, Get() = %+v, %v; want it read by no current worker", got, err)
+	}
+}
+
+// TestPublicationWorkerVersions holds the database to Cobranch's ReaderVersion: a check a current worker scans names the
+// sources it read, whatever the server that started it named, and one that a worker from before finishes fails, so
+// that neither a server of either version nor a mirror takes it for complete.
+func TestPublicationWorkerVersions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		finish     func(t *testing.T, f *publicationFixture, claimed publication.Claimed)
+		wantState  publication.State
+		wantSource []publication.Source
+		wantRead   int
+	}{
+		{name: "a current worker names every source it read", wantState: publication.StateDone,
+			wantSource: publication.RepositorySources, wantRead: publication.ReaderVersion,
+			finish: func(t *testing.T, f *publicationFixture, claimed publication.Claimed) {
+				t.Helper()
+				held, err := f.checks.Finish(context.Background(), claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{},
+					Sources: publication.RepositorySources, ReaderVersion: publication.ReaderVersion})
+				if err != nil || !held {
+					t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
+				}
+			}},
+		{name: "a worker from before, which records no version, fails the check", wantState: publication.StateFailed,
+			wantSource: []publication.Source{publication.SourceGit},
+			finish: func(t *testing.T, f *publicationFixture, claimed publication.Claimed) {
+				t.Helper()
+				// As the worker of the build before this migration finishes a check: it knows no reader_version.
+				if _, err := f.pool.Exec(context.Background(), `UPDATE publication_checks SET state = 'done', lease_until = NULL, finished_at = now()
+					WHERE id = $1`, claimed.ID); err != nil {
+					t.Fatal(err)
+				}
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPublicationFixture(t)
+			c := f.start(t)
+			tc.finish(t, f, f.claim(t, c.ID))
+			got, err := f.checks.Get(context.Background(), c.ID)
+			if err != nil || got.State != tc.wantState || !slices.Equal(got.Sources, tc.wantSource) || got.ReaderVersion != tc.wantRead ||
+				(got.State == publication.StateFailed) == (got.Reason == "") {
+				t.Errorf("Get() = %+v, %v; want %s, naming %v, read at version %d, with a reason only if failed", got, err, tc.wantState,
+					tc.wantSource, tc.wantRead)
+			}
+		})
+	}
+	t.Run("the database knows the version Cobranch does", func(t *testing.T) {
+		t.Parallel()
+		f := newPublicationFixture(t)
+		if got := count(t, f.pool, "SELECT publication_reader_version()"); got != publication.ReaderVersion {
+			t.Errorf("publication_reader_version() = %d, want publication.ReaderVersion, %d: bump both together", got, publication.ReaderVersion)
+		}
+	})
 }

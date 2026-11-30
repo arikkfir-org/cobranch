@@ -36,22 +36,27 @@ func (f *orgFixture) withCheck() {
 }
 
 // The fixture's check of everything website publishes, and the rows its findings name: a run whose log holds Acme's
-// token, and an issue whose description holds a private key.
+// token, an issue whose description holds a private key, and an artifact marked public whose third version's body
+// holds the token.
 var (
-	rowsCheck = uuid.MustParse("00000000-0000-7000-8000-00000000cc05")
-	rowsRun   = uuid.MustParse("00000000-0000-7000-8000-00000000cc06")
-	rowsIssue = uuid.MustParse("00000000-0000-7000-8000-00000000cc07")
+	rowsCheck    = uuid.MustParse("00000000-0000-7000-8000-00000000cc05")
+	rowsRun      = uuid.MustParse("00000000-0000-7000-8000-00000000cc06")
+	rowsIssue    = uuid.MustParse("00000000-0000-7000-8000-00000000cc07")
+	rowsArtifact = uuid.MustParse("00000000-0000-7000-8000-00000000cc08")
 )
 
-// withRowsCheck adds website's check of every source, done an hour ago, with a finding in a log and one in an issue.
+// withRowsCheck adds website's check of every source, done an hour ago, with a finding in a log, one in an issue and
+// one in an artifact.
 func (f *orgFixture) withRowsCheck() {
 	f.publicationStore.Add(publication.Check{ID: rowsCheck, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone,
 		Sources: publication.RepositorySources, Refs: map[string]string{}, ScannedAt: now.Add(-time.Hour), CreatedAt: now.Add(-time.Hour),
-		RowCounts: publication.RowCounts{RunCount: 4, LogCount: 6, SkippedLogCount: 1, IssueCount: 2, CommentCount: 5}},
+		RowCounts: publication.RowCounts{RunCount: 4, LogCount: 6, SkippedLogCount: 1, IssueCount: 2, CommentCount: 5, ArtifactCount: 1}},
 		publication.Finding{ID: uuid.New(), Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectLog,
 			ObjectID: rowsRun, ObjectNumber: 12, Path: "build", Line: 40, OccurrenceCount: 3},
 		publication.Finding{ID: uuid.New(), Kind: publication.KindPattern, Rule: "private-key", Object: publication.ObjectIssue, ObjectID: rowsIssue,
-			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1})
+			ObjectNumber: 7, Field: "description", Line: 2, OccurrenceCount: 1},
+		publication.Finding{ID: uuid.New(), Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectArtifact,
+			ObjectID: rowsArtifact, ObjectNumber: 3, Field: "body", Line: 1, OccurrenceCount: 2})
 }
 
 // checking is a mutation of field on the publication checks of the fixture's repository website, with args after its
@@ -75,7 +80,7 @@ func websiteChecks(field, selection string) func(f *orgFixture) string {
 func TestPublicationStart(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "start one", viewer: olivia, document: checking("startPublicationCheck", "", ` { state sources clean refs { name } findings { id } createdByID }`),
-			want: []string{`"state":"PENDING","sources":["GIT","REPOSITORY","ANNOTATIONS","JOBS","ISSUES","REVIEWS","DELIVERIES"],"clean":false,"refs":null,` +
+			want: []string{`"state":"PENDING","sources":["GIT","REPOSITORY","ANNOTATIONS","JOBS","ISSUES","REVIEWS","DELIVERIES","ARTIFACTS"],"clean":false,"refs":null,` +
 				`"findings":[],"createdByID":"`}},
 		{name: "start one while another is unfinished", viewer: olivia, document: func(f *orgFixture) string {
 			document := checking("startPublicationCheck", "", ` { id state }`)(f)
@@ -123,14 +128,17 @@ func TestPublicationRead(t *testing.T) {
 				`{"id":"` + tokenFinding.String() + `","kind":"SECRET","rule":null,"secretID":"` + tokenSecret.String() + `","secretName":"token","object":"COMMIT",` +
 					`"path":null,"commitSHA":"` + shaOf("b") + `","line":3,"occurrenceCount":1,"decision":null,"version":1}`}},
 		{name: "read one of every source", viewer: olivia, document: func(f *orgFixture) string {
-			document := websiteChecks(`publicationCheck(id: "`+rowsCheck.String()+`")`, ` { scannedAt runCount logCount skippedLogCount issueCount commentCount `+
+			document := websiteChecks(`publicationCheck(id: "`+rowsCheck.String()+`")`, ` { scannedAt runCount logCount skippedLogCount issueCount commentCount artifactCount `+
 				`findings { object objectSHA objectID objectNumber field path commitSHA occurrenceCount } }`)(f)
 			f.withRowsCheck()
 			return document
-		}, want: []string{`"scannedAt":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","runCount":4,"logCount":6,"skippedLogCount":1,"issueCount":2,"commentCount":5`,
+		}, want: []string{`"scannedAt":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","runCount":4,"logCount":6,"skippedLogCount":1,"issueCount":2,"commentCount":5,` +
+			`"artifactCount":1`,
 			`{"object":"LOG","objectSHA":null,"objectID":"` + rowsRun.String() + `","objectNumber":12,"field":null,"path":"build","commitSHA":null,"occurrenceCount":3}`,
 			`{"object":"ISSUE","objectSHA":null,"objectID":"` + rowsIssue.String() + `","objectNumber":7,"field":"description","path":null,"commitSHA":null,` +
-				`"occurrenceCount":1}`}},
+				`"occurrenceCount":1}`,
+			`{"object":"ARTIFACT","objectSHA":null,"objectID":"` + rowsArtifact.String() + `","objectNumber":3,"field":"body","path":null,"commitSHA":null,` +
+				`"occurrenceCount":2}`}},
 		{name: "read one that isn't there", viewer: olivia,
 			document: websiteChecks(`none: publicationCheck(id: "`+uuid.NewString()+`")`, ` { id } noID: publicationCheck(id: "latest") { id }`),
 			want:     []string{`"none":null,"noID":null`}},
@@ -227,7 +235,8 @@ func TestPublicationCleared(t *testing.T) {
 	runOrgCases(t, []orgCase{
 		{name: "a clean, current check", viewer: olivia, document: func(f *orgFixture) string {
 			document := websiteChecks(`publicationCheck(id: "`+current.String()+`")`, ` { clean stale cleared }`)(f)
-			f.publicationStore.Add(publication.Check{ID: current, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone, ScannedAt: now, CreatedAt: now})
+			f.publicationStore.Add(publication.Check{ID: current, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone, ScannedAt: now,
+				ReaderVersion: publication.ReaderVersion, CreatedAt: now})
 			return document
 		}, want: []string{`{"clean":true,"stale":false,"cleared":true}`}},
 		{name: "a check of the history alone, with findings nobody decided", viewer: olivia,

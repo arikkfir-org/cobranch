@@ -15,7 +15,8 @@ import (
 
 // seedPublished gives f's website, beside the runs, deliveries and environments of its pushes, a description, a run's
 // step that ended with a reason, an environment's object, a deleted environment, a review, an issue with a label and an
-// old title, its chat with a deleted message, and a thread of a branch's chat; and secret an issue of its own.
+// old title, its chat with a deleted message, a thread of a branch's chat, an archived branch, an artifact marked public
+// with two versions, and one nobody marked public; and secret an issue of its own.
 func seedPublished(t *testing.T, f *jobsFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -51,6 +52,40 @@ func seedPublished(t *testing.T, f *jobsFixture) {
 		SELECT $1, $2, $3, id, $4, 'README.md', 1, 1 FROM branches WHERE repo_id = $3 AND name = 'feature/login'`, branchThread, f.acme.ID, repo, shaB)
 	exec(ctx, t, f.pool, "INSERT INTO chat_messages (id, thread_id, org_id, author_id, body) VALUES ($1, $2, $3, $4, 'thread-secret')",
 		uuid.Must(uuid.NewV7()), branchThread, f.acme.ID, f.max)
+	exec(ctx, t, f.pool, `INSERT INTO branches (id, org_id, repo_id, name, head, created_at, updated_at, archived_at, archive_cause)
+		VALUES ($1, $2, $3, 'archived-branch-secret', $4, now(), now(), now(), 'request')`, uuid.New(), f.acme.ID, repo, shaA)
+	public, private := uuid.New(), uuid.New()
+	exec(ctx, t, f.pool, `INSERT INTO artifacts (id, org_id, repo_id, title, summary, kind, public_access) VALUES
+		($1, $3, $4, 'Release notes', 'artifact-summary-secret', 'document', 'view'), ($2, $3, $4, 'Draft', 'private-artifact-secret', 'document', 'none')`,
+		public, private, f.acme.ID, repo)
+	exec(ctx, t, f.pool, `INSERT INTO artifact_versions (artifact_id, number, id, media_type, body, note) VALUES
+		($1, 1, $3, 'text/markdown', 'version-1-secret', ''), ($1, 2, $4, 'text/markdown', 'version 2', 'note-secret'),
+		($2, 1, $5, 'text/markdown', 'private-version-secret', '')`,
+		public, private, uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()))
+}
+
+// publishedFields are fields a walk of seedPublished's website reads, each by its row's kind, number, path and field
+// name, and what it holds.
+var publishedFields = []struct{ at, holds string }{
+	{"repository #0  description", "The website"},
+	{"annotation #0 delivery/production summary", "Queued"},
+	{"run #1  steps", "build: step-secret"},
+	{"run #1  definition", "make"},
+	{"run #1  trigger", "push"},
+	{"issue #7  description", "issue-secret"},
+	{"issue #7  activity", `old "title-secret"`},
+	{"label #0 leak description", "label-secret"},
+	{"comment #7  body", "comment-secret"},
+	{"comment #0 feature/login body", "thread-secret"},
+	{"review #0  body", "review-secret"},
+	{"delivery #1  trigger", "push"},
+	{"environment #0 main objects", "Deployment shop/web object-secret"},
+	{"environment #0 feature/login namespace", "shop-feature-login"},
+	{"branch #0  name", "archived-branch-secret"},
+	{"artifact #0  title", "Release notes"},
+	{"artifact #0  summary", "artifact-summary-secret"},
+	{"artifact #1  body", "version-1-secret"},
+	{"artifact #2  note", "note-secret"},
 }
 
 // TestPublicationStoreWalk checks that a walk reads every source the repository publishes, the fields of each kind of
@@ -80,35 +115,23 @@ func TestPublicationStoreWalk(t *testing.T) {
 			read[fmt.Sprintf("%s #%d %s %s", r.Kind, r.Number, r.Path, field.Name)] += string(field.Content) + "\n"
 		}
 	}
-	for _, tc := range []struct{ at, holds string }{
-		{"repository #0  description", "The website"},
-		{"annotation #0 delivery/production summary", "Queued"},
-		{"run #1  steps", "build: step-secret"},
-		{"run #1  definition", "make"},
-		{"run #1  trigger", "push"},
-		{"issue #7  description", "issue-secret"},
-		{"issue #7  activity", `old "title-secret"`},
-		{"label #0 leak description", "label-secret"},
-		{"comment #7  body", "comment-secret"},
-		{"comment #0 feature/login body", "thread-secret"},
-		{"review #0  body", "review-secret"},
-		{"delivery #1  trigger", "push"},
-		{"environment #0 main objects", "Deployment shop/web object-secret"},
-		{"environment #0 feature/login namespace", "shop-feature-login"},
-	} {
+	for _, tc := range publishedFields {
 		if !strings.Contains(read[tc.at], tc.holds) {
 			t.Errorf("%s = %q, want it to hold %q", tc.at, read[tc.at], tc.holds)
 		}
 	}
 	all := fmt.Sprint(read)
-	for _, unread := range []string{"other-repository-secret", "unused-label-secret", "deleted-environment-secret"} {
+	for _, unread := range []string{"other-repository-secret", "unused-label-secret", "deleted-environment-secret", "private-artifact-secret",
+		"private-version-secret"} {
 		if strings.Contains(all, unread) {
 			t.Errorf("the walk read %q", unread)
 		}
 	}
 	if counts[publication.ObjectComment] != 2 || counts[publication.ObjectIssue] != 1 || counts[publication.ObjectLabel] != 1 ||
-		counts[publication.ObjectEnvironment] != 2 || counts[publication.ObjectRepository] != 1 || counts[publication.ObjectReview] != 1 {
-		t.Errorf("rows by kind = %v, want two comments, one issue, label and review, and two environments", counts)
+		counts[publication.ObjectEnvironment] != 2 || counts[publication.ObjectRepository] != 1 || counts[publication.ObjectReview] != 1 ||
+		counts[publication.ObjectArtifact] != 3 || counts[publication.ObjectBranch] != 1 {
+		t.Errorf("rows by kind = %v, want two comments, one issue, label, review and archived branch, two environments, and an artifact "+
+			"and its two versions", counts)
 	}
 }
 
@@ -128,6 +151,7 @@ func TestPublicationStoreWalkSources(t *testing.T) {
 			want: []publication.ObjectKind{publication.ObjectIssue, publication.ObjectLabel, publication.ObjectComment}},
 		{name: "jobs and deliveries", sources: []publication.Source{publication.SourceJobs, publication.SourceDeliveries},
 			want: []publication.ObjectKind{publication.ObjectRun, publication.ObjectDelivery, publication.ObjectEnvironment}},
+		{name: "artifacts", sources: []publication.Source{publication.SourceArtifacts}, want: []publication.ObjectKind{publication.ObjectArtifact}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var kinds []publication.ObjectKind

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,15 +34,18 @@ type Result struct {
 	DueAt  time.Time
 	// StartedAt is when the attempt began.
 	StartedAt time.Time
-	// The rest is what a scan that ended read and found, as Check has it.
+	// The rest is what a scan that ended read and found, as Check has it. Sources are those it read: none keeps those
+	// the check named.
+	Sources                                    []Source
 	Refs                                       map[string]string
 	FileCount, SkippedFileCount                int
 	CommitCount, TagCount                      int
 	SearchedSecretCount, UnsearchedSecretCount int
 	RowCounts
-	ScannedAt time.Time
-	Truncated bool
-	Findings  []Finding
+	ScannedAt     time.Time
+	ReaderVersion int
+	Truncated     bool
+	Findings      []Finding
 }
 
 // ScanStore is what the database keeps for the worker that scans.
@@ -162,8 +166,10 @@ func (c *Checker) failed(claimed Claimed) Result {
 		DueAt: c.now().Add(c.settings.Retry << min(claimed.Attempts, 16))}
 }
 
-// scan reads everything of the repository's that the check's sources name, and records what looks like a secret: its
-// history, its other rows, and the logs kept of its runs.
+// scan reads everything a check of the repository, or of the organization's own content, reads, and records what looks
+// like a secret: its history, its other rows, and the logs kept of its runs. It reads every source of the scope, not
+// only those the check names: a server from before a source was added, which a rolling upgrade keeps running beside
+// the workers, names fewer, and would clear a check that read only those.
 func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.settings.Timeout)
 	defer cancel()
@@ -175,19 +181,20 @@ func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 		return Result{}, fmt.Errorf("opening the organization's secrets: %w", err)
 	}
 	scanner, unsearched := NewScanner(stored)
-	p := &pass{scanner: scanner, found: newFindings(claimed.ID), result: Result{State: StateDone, ScannedAt: scannedAt,
-		SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}}
-	if slices.Contains(claimed.Sources, SourceGit) {
+	sources := SourcesOf(claimed.RepoID)
+	p := &pass{scanner: scanner, found: newFindings(claimed.ID), result: Result{State: StateDone, Sources: sources, ScannedAt: scannedAt,
+		ReaderVersion: ReaderVersion, SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}}
+	if slices.Contains(sources, SourceGit) {
 		if err := c.scanHistory(ctx, claimed, p); err != nil {
 			return Result{}, err
 		}
 	}
-	if slices.ContainsFunc(claimed.Sources, func(s Source) bool { return s != SourceGit }) {
-		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, claimed.Sources, p.row); err != nil {
+	if slices.ContainsFunc(sources, func(s Source) bool { return s != SourceGit }) {
+		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, sources, p.row); err != nil {
 			return Result{}, fmt.Errorf("reading the repository's rows: %w", err)
 		}
 	}
-	if slices.Contains(claimed.Sources, SourceJobs) {
+	if slices.Contains(sources, SourceJobs) {
 		if err := c.scanLogs(ctx, claimed, p); err != nil {
 			return Result{}, err
 		}
@@ -205,6 +212,14 @@ func (c *Checker) scanHistory(ctx context.Context, claimed Claimed, p *pass) err
 	p.result.Refs = map[string]string{}
 	for _, ref := range snapshot.Refs {
 		p.result.Refs[ref.Name] = ref.SHA
+		o := Object{Kind: ObjectRef, SHA: ref.SHA, Content: []byte(ref.Name)}
+		// A branch names a commit, whose page a finding can link; a tag may name an annotated tag, which has none.
+		if strings.HasPrefix(ref.Name, "refs/heads/") {
+			o.Commit = ref.SHA
+		}
+		if err := p.object(o); err != nil {
+			return err
+		}
 	}
 	if err := c.readers.History.Walk(ctx, claimed.RepoID, snapshot, MaxFileSize, p.object); err != nil {
 		return fmt.Errorf("reading the repository's history: %w", err)
@@ -250,6 +265,8 @@ func (p *pass) object(o Object) error {
 		p.result.CommitCount++
 	case o.Kind == ObjectTag:
 		p.result.TagCount++
+	case o.Kind == ObjectRef:
+		// The refs are the report's own list, and counted by it.
 	case o.Content == nil || Binary(o.Content):
 		p.result.SkippedFileCount++
 		return nil
@@ -264,7 +281,7 @@ func (p *pass) object(o Object) error {
 
 // row scans each of a row's fields.
 func (p *pass) row(r Row) error {
-	p.result.count(r.Kind)
+	p.result.count(r)
 	for _, field := range r.Fields {
 		for _, m := range p.scanner.Scan(field.Content) {
 			p.found.addRow(r, field.Name, m)
@@ -273,12 +290,12 @@ func (p *pass) row(r Row) error {
 	return nil
 }
 
-// count counts a row of kind among those it read.
-func (c *RowCounts) count(kind ObjectKind) {
+// count counts r among the rows it read: an artifact once, by its own row and not by its versions'.
+func (c *RowCounts) count(r Row) {
 	counts := map[ObjectKind]*int{ObjectAnnotation: &c.AnnotationCount, ObjectRun: &c.RunCount, ObjectLog: &c.LogCount, ObjectIssue: &c.IssueCount,
 		ObjectLabel: &c.LabelCount, ObjectComment: &c.CommentCount, ObjectReview: &c.ReviewCount, ObjectDelivery: &c.DeliveryCount,
-		ObjectEnvironment: &c.EnvironmentCount}
-	if n, counted := counts[kind]; counted {
+		ObjectEnvironment: &c.EnvironmentCount, ObjectArtifact: &c.ArtifactCount}
+	if n, counted := counts[r.Kind]; counted && (r.Kind != ObjectArtifact || r.Number == 0) {
 		(*n)++
 	}
 }
@@ -310,8 +327,12 @@ func newFindings(checkID uuid.UUID) *findings {
 // add records that o holds m: a finding of its own, or one more occurrence of the one at its place.
 func (f *findings) add(o Object, m Match) {
 	at := place{kind: m.Kind, rule: m.Rule, secretID: m.SecretID, object: o.Kind, where: o.Path}
-	if o.Kind == ObjectCommit {
+	if o.Kind == ObjectCommit || o.Kind == ObjectRef {
 		at.where = o.SHA
+	}
+	// The names of the refs that name one object are one finding, at the commit if any of them is a branch's.
+	if i, seen := f.byPlace[at]; seen && o.Kind == ObjectRef && f.found[i].CommitSHA == "" {
+		f.found[i].CommitSHA = o.Commit
 	}
 	f.record(at, Finding{Kind: m.Kind, Rule: m.Rule, SecretID: m.SecretID, SecretName: m.SecretName, Object: o.Kind, ObjectSHA: o.SHA,
 		CommitSHA: o.Commit, Path: o.Path, Line: m.Line})
