@@ -782,9 +782,11 @@ paths:
       summary: >-
         Turns an organization public or private; takes org.manage. Public, everyone sees its name, its slug and those
         of its repositories that are public themselves, and none of them turns public with it; it takes an installation
-        that allows public access (403 public_access.forbidden). Private takes every one of its repositories private
-        with it, at once, and is always allowed. Asking for the visibility it has changes nothing. The change names the
-        ETag it was made from in If-Match; without it, the answer is 428, and 412 once the organization changed.
+        that allows public access (403 public_access.forbidden) and a newest publication check of the organization's
+        own content that is clean and current (409 visibility.check_required). Private takes every one of its
+        repositories private with it, at once, and is always allowed. Asking for the visibility it has changes nothing.
+        The change names the ETag it was made from in If-Match; without it, the answer is 428, and 412 once the
+        organization changed.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/ifMatchOrganization"
@@ -4989,7 +4991,8 @@ paths:
       operationId: setRepositoryVisibility
       summary: >-
         Turns a repository public or private; takes repo.manage. Public, everyone reads it: it takes an installation
-        that allows public access (403 public_access.forbidden) and a public organization (409
+        that allows public access (403 public_access.forbidden), a newest publication check of the repository that is
+        clean and current (409 visibility.check_required) and a public organization (409
         visibility.organization_private). Private is always allowed, and leaves it internal while others than its
         creator and the organization's Owners read it. Asking for the visibility it has changes nothing. The change
         names the ETag of the repository it was made from in If-Match; without it, the answer is 428, and 412 once the

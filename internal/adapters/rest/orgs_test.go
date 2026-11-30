@@ -210,7 +210,7 @@ func (f *orgFixture) addChats() {
 }
 
 // setUpSecrets gives the fixture the secrets' service, on a store that sees the organizations', sealing in plain sight,
-// and the mirrors' and the publication checks' on others.
+// and the mirrors' and the publication checks' on others, which the visibility switches ask too.
 func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.secretStore = secretstest.NewStore(store)
 	f.secrets = secrets.NewService(f.secretStore, auth.NewAuthorizer(store), authtest.Sealer{})
@@ -218,6 +218,8 @@ func (f *orgFixture) setUpSecrets(store *orgstest.Store) {
 	f.publicationStore = publicationtest.NewStore(store)
 	f.publication = publication.NewService(f.publicationStore, auth.NewAuthorizer(store))
 	f.mirrors = mirrors.NewService(f.mirrorStore, auth.NewAuthorizer(store)).WithChecks(f.publication)
+	f.service.WithChecks(f.publication)
+	f.repos.WithChecks(f.publication)
 }
 
 // shaOf is the object name of 40 letter's.

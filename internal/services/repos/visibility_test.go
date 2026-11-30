@@ -79,3 +79,48 @@ func TestSetVisibility(t *testing.T) {
 		}, wantCode: "visibility.invalid"},
 	})
 }
+
+// TestSetVisibilityChecks checks that a repository turns public only while its newest publication check clears it,
+// and that one already public, or turning private, doesn't ask.
+func TestSetVisibilityChecks(t *testing.T) {
+	// public allows public access and makes Acme public.
+	public := func(f *fixture) {
+		f.orgs.AllowPublicAccess(true)
+		f.orgs.Grant(auth.AnonymousID, auth.RoleVisitor, auth.ScopeOrganization, f.acme.ID)
+	}
+	runCases(t, []testCase{
+		{name: "its publication check doesn't clear it", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			f.checks[f.website.ID] = "2 of the newest check's findings are neither fixed nor dismissed"
+			_, err := f.service.SetVisibility(ctx, f.olivia, f.website.ID, repos.VisibilityPublic)
+			return got(err)
+		}, wantErr: orgs.ErrNotCleared},
+		{name: "another repository's check doesn't hold it back", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			f.checks[f.secret.ID] = "the newest check failed"
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPublic, repos.VisibilityPublic)
+		}, wantEvents: []string{"repo.visibility_changed"}},
+		{name: "public again once its check went stale changes nothing", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			if err := setVisibility(ctx, f, f.olivia, repos.VisibilityPublic, repos.VisibilityPublic); err != nil {
+				return err
+			}
+			f.checks[f.website.ID] = "what the newest check read changed after it read it"
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPublic, repos.VisibilityPublic)
+		}, wantEvents: []string{"repo.visibility_changed"}},
+		{name: "private whatever its check", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			if err := setVisibility(ctx, f, f.olivia, repos.VisibilityPublic, repos.VisibilityPublic); err != nil {
+				return err
+			}
+			f.checks[f.website.ID] = "what the newest check read changed after it read it"
+			return setVisibility(ctx, f, f.olivia, repos.VisibilityPrivate, repos.VisibilityInternal)
+		}, wantEvents: []string{"repo.visibility_changed", "repo.visibility_changed"}},
+		{name: "nothing checks what it would publish", run: func(ctx context.Context, f *fixture) error {
+			public(f)
+			s := repos.NewService(f.store, auth.NewAuthorizer(f.orgs))
+			_, err := s.SetVisibility(ctx, f.olivia, f.website.ID, repos.VisibilityPublic)
+			return got(err)
+		}, wantErr: orgs.ErrNotCleared},
+	})
+}

@@ -153,7 +153,9 @@ type Service struct {
 	// changes says when something of an organization changed, for the followers of its lists; nil, which never says,
 	// leaves them to read again once a minute.
 	changes live.Notifier
-	now     func() time.Time
+	// checks says whether a publication check clears turning the organization public; nil lets nothing turn public.
+	checks Checks
+	now    func() time.Time
 }
 
 // NewService returns a Service over store, checking permissions with authz.

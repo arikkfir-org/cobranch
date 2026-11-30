@@ -30,6 +30,7 @@ type fixture struct {
 	orgs                         *orgstest.Store
 	store                        *repostest.Store
 	service                      *repos.Service
+	checks                       orgstest.Checks // the scopes whose publication check doesn't clear them
 	acme                         orgs.Organization
 	olivia, max, gwen, rita, nia repos.Viewer
 	website, secret              repos.Repository
@@ -46,7 +47,8 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	o := orgstest.NewStore()
 	s := repostest.NewStore(o)
-	f := &fixture{orgs: o, store: s, service: repos.NewService(s, auth.NewAuthorizer(o))}
+	f := &fixture{orgs: o, store: s, checks: orgstest.Checks{}}
+	f.service = repos.NewService(s, auth.NewAuthorizer(o)).WithChecks(f.checks)
 	f.service.SetClock(func() time.Time { return now })
 	f.olivia, f.max, f.gwen, f.rita, f.nia = user("Olivia"), user("Max"), user("Gwen"), user("Rita"), user("Nia")
 	for _, v := range []repos.Viewer{f.olivia, f.max, f.gwen, f.rita, f.nia} {

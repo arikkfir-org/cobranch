@@ -91,6 +91,8 @@ type Service struct {
 	// notifier says when an organization's repositories may have changed, for those who follow them; nil, which never
 	// does, leaves them to read again once a minute.
 	notifier live.Notifier
+	// checks says whether a publication check clears turning a repository public; nil lets nothing turn public.
+	checks orgs.Checks
 }
 
 // NewService returns a Service over store, checking permissions with authz.

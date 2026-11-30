@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/secrets"
 )
 
@@ -304,8 +305,8 @@ var (
 	ErrChanged = errors.New("the finding changed since it was read")
 	// ErrNotCleared is making an organization or a repository public while its newest check doesn't let it be: there is
 	// none, or it is unfinished, failed, holds findings nobody decided or more than it records, or is stale. The error
-	// that wraps it says which.
-	ErrNotCleared = errors.New("no clean and current publication check")
+	// that wraps it says which. It is orgs.ErrNotCleared, which the visibility switches answer.
+	ErrNotCleared = orgs.ErrNotCleared
 )
 
 // Store is what the database keeps for checks. Each write is one transaction, which acts for actor, so the audit log

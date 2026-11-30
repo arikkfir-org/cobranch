@@ -32,8 +32,41 @@ const (
 	PublicAccessAllowed PublicAccess = "allowed"
 )
 
-// ErrPublicAccessForbidden is an organization or a repository turned public on an installation that forbids it.
-var ErrPublicAccessForbidden = errors.New("the installation forbids public access")
+// The errors of turning something public.
+var (
+	// ErrPublicAccessForbidden is an organization or a repository turned public on an installation that forbids it.
+	ErrPublicAccessForbidden = errors.New("the installation forbids public access")
+	// ErrNotCleared is an organization or a repository turned public while the newest publication check of what it
+	// would publish doesn't let it be: there is none, or it is unfinished, failed, holds findings nobody decided or more
+	// than it records, read only part, or is stale. The error that wraps it says which.
+	ErrNotCleared = errors.New("no clean and current publication check")
+)
+
+// Checks answers whether the newest publication check of an organization's own content, or of one of its
+// repositories with a non-zero repoID, clears making it public: nil when it does, and ErrNotCleared, wrapped with why,
+// when it doesn't. publication.Service.
+type Checks interface {
+	Cleared(ctx context.Context, orgID, repoID uuid.UUID) error
+}
+
+// WithChecks has the service turn an organization public only once c says its newest publication check clears it;
+// without it, nothing turns public.
+func (s *Service) WithChecks(c Checks) *Service {
+	s.checks = c
+	return s
+}
+
+// Cleared answers whether c clears making the organization's own content, or its repository with a non-zero repoID,
+// public: ErrNotCleared when c is nil, since nothing then checked what it would publish.
+func Cleared(ctx context.Context, c Checks, orgID, repoID uuid.UUID) error {
+	if c == nil {
+		return fmt.Errorf("%w: nothing checks what it would publish", ErrNotCleared)
+	}
+	if err := c.Cleared(ctx, orgID, repoID); err != nil {
+		return fmt.Errorf("asking whether its publication check clears it: %w", err)
+	}
+	return nil
+}
 
 // Installation is what an installation tells everyone about itself.
 type Installation struct {
@@ -50,9 +83,10 @@ func (s *Service) Installation(ctx context.Context) (Installation, error) {
 }
 
 // SetVisibility turns the organization public or private, if it is at version (any with AnyVersion); it takes
-// org.manage. Turning it public takes an installation that allows public access, or ErrPublicAccessForbidden, and makes
-// none of its repositories public; turning it private takes every one of its repositories private with it, in the same
-// transaction, and is always allowed. ErrChanged when it changed since version.
+// org.manage. Turning it public takes an installation that allows public access, or ErrPublicAccessForbidden, and a
+// newest publication check of its own content that clears it, or ErrNotCleared, and makes none of its repositories
+// public; turning it private takes every one of its repositories private with it, in the same transaction, and is
+// always allowed. ErrChanged when it changed since version.
 func (s *Service) SetVisibility(ctx context.Context, v Viewer, orgID uuid.UUID, version int64, visibility Visibility) (Organization, error) {
 	org, _, err := s.require(ctx, v, orgID, PermManage)
 	if err != nil {
@@ -64,6 +98,12 @@ func (s *Service) SetVisibility(ctx context.Context, v Viewer, orgID uuid.UUID, 
 	if visibility == VisibilityPublic {
 		if err := s.allowsPublicAccess(ctx); err != nil {
 			return Organization{}, err
+		}
+		// One already public has published what it holds: its check gates the turn, not each write after it.
+		if org.Visibility != VisibilityPublic {
+			if err := Cleared(ctx, s.checks, orgID, uuid.Nil); err != nil {
+				return Organization{}, err
+			}
 		}
 	}
 	newVersion, err := s.store.SetVisibility(ctx, v.ID, orgID, visibility, version)
