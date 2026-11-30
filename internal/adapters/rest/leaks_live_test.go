@@ -65,25 +65,10 @@ func (s *leakStack) checkWaits(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	for _, w := range waits {
-		updates := strings.HasSuffix(w.path, "/updates")
-		path := w.path
-		if updates {
-			path += "?updatesCursor=0"
-		}
-		first := s.call(w.caller, http.MethodGet, path)
-		var page struct{ UpdatesCursor string }
-		if updates {
-			decodeInto(t, first, &page)
-		} else if first.Code != http.StatusOK {
-			t.Fatalf("%s %s: %d, want 200: %s", w.caller, w.path, first.Code, first.Body)
-		}
+		wait := s.waiting(t, w.caller, w.path)
 		wg.Go(func() {
 			start := time.Now()
-			if updates {
-				w.rec = s.call(w.caller, http.MethodGet, w.path+"?waitSeconds=1&updatesCursor="+page.UpdatesCursor)
-			} else {
-				w.rec = s.follow(w.caller, w.path, first.Header().Get("ETag"), 1)
-			}
+			w.rec = wait()
 			w.took = time.Since(start)
 		})
 	}
@@ -97,6 +82,24 @@ func (s *leakStack) checkWaits(t *testing.T) {
 			t.Errorf("%s %s: %d after %s, want %d after a second: %s", w.caller, w.path, w.rec.Code, w.took, want, w.rec.Body)
 		}
 	}
+}
+
+// waiting reads the list, or the chat's updates, at path as caller, and returns the request that waits a second for
+// what it read to change: the list's, holding its ETag, or the updates after the cursor it read.
+func (s *leakStack) waiting(t *testing.T, caller, path string) func() *httptest.ResponseRecorder {
+	t.Helper()
+	if strings.HasSuffix(path, "/updates") {
+		var page struct{ UpdatesCursor string }
+		decodeInto(t, s.call(caller, http.MethodGet, path+"?updatesCursor=0"), &page)
+		return func() *httptest.ResponseRecorder {
+			return s.call(caller, http.MethodGet, path+"?waitSeconds=1&updatesCursor="+page.UpdatesCursor)
+		}
+	}
+	first := s.call(caller, http.MethodGet, path)
+	if first.Code != http.StatusOK {
+		t.Fatalf("%s %s: %d, want 200: %s", caller, path, first.Code, first.Body)
+	}
+	return func() *httptest.ResponseRecorder { return s.follow(caller, path, first.Header().Get("ETag"), 1) }
 }
 
 // checkChange checks that a visitor following Acme's issues reads an issue a member retitled meanwhile.
