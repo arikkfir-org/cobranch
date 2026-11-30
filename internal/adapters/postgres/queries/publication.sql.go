@@ -135,8 +135,9 @@ UPDATE publication_checks SET state = $1, reason = $2, lease_until = NULL,
     delivery_count = $19, environment_count = $20, artifact_count = $21,
     scanned_at = $22::timestamptz,
     reader_version = CASE WHEN $1::text = 'done' THEN $23::integer ELSE 0 END,
-    truncated = $24
-WHERE id = $25 AND lease_until = $26
+    sources = CASE WHEN $1::text = 'done' THEN coalesce($24::text[], sources) ELSE sources END,
+    truncated = $25
+WHERE id = $26 AND lease_until = $27
 `
 
 type FinishPublicationCheckParams struct {
@@ -163,13 +164,15 @@ type FinishPublicationCheckParams struct {
 	ArtifactCount         int32
 	ScannedAt             *time.Time
 	ReaderVersion         int32
+	Sources               []string
 	Truncated             bool
 	ID                    uuid.UUID
 	LeaseUntil            *time.Time
 }
 
 // FinishPublicationCheck records how a scan ended, if the worker still holds the check under the lease it claimed: a
-// check done or failed is due nothing more, and one whose attempt failed is pending again until due_at.
+// check done or failed is due nothing more, and one whose attempt failed is pending again until due_at. A check done
+// names the sources its scan read, and the version of what its worker reads.
 func (q *Queries) FinishPublicationCheck(ctx context.Context, arg FinishPublicationCheckParams) (int64, error) {
 	result, err := q.db.Exec(ctx, finishPublicationCheck,
 		arg.State,
@@ -195,6 +198,7 @@ func (q *Queries) FinishPublicationCheck(ctx context.Context, arg FinishPublicat
 		arg.ArtifactCount,
 		arg.ScannedAt,
 		arg.ReaderVersion,
+		arg.Sources,
 		arg.Truncated,
 		arg.ID,
 		arg.LeaseUntil,

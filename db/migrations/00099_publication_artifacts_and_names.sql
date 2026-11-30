@@ -5,7 +5,9 @@
 -- It reads names too: each ref's, whose findings name the object the ref points at, and each archived branch's, which
 -- no ref names any more, and whose changes make the check stale as its rows' do. A check records the version of what
 -- the worker that scanned it reads, so that one a worker from before scanned, which a rolling upgrade keeps running
--- beside the servers that start checks, reads as having read only part: it records none.
+-- beside the servers that start checks, reads as having read only part: it records none. The database knows the
+-- version too, and fails a check that such a worker finishes, so that no server, an old one in the same rollout
+-- included, takes it for complete; and since every check from before read less than checks read now, each is stale.
 -- +goose Up
 
 ALTER TABLE publication_checks
@@ -69,9 +71,40 @@ CREATE CONSTRAINT TRIGGER publication_changed AFTER UPDATE ON branches DEFERRABL
 CREATE CONSTRAINT TRIGGER publication_deleted AFTER DELETE ON branches DEFERRABLE INITIALLY DEFERRED
     FOR EACH ROW WHEN (OLD.archived_at IS NOT NULL) EXECUTE FUNCTION publication_row_changed('repo');
 
+-- +goose StatementBegin
+-- publication_reader_version is the version of what a worker reads of a check's sources, as Cobranch's own
+-- publication.ReaderVersion is: a migration that changes what workers read replaces it with the new one.
+CREATE FUNCTION publication_reader_version() RETURNS integer LANGUAGE sql IMMUTABLE AS $$
+SELECT 1
+$$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+-- publication_check_read_part fails a check that a worker from before what checks read now finishes: it read only part
+-- of what would be published, so no server may clear it, nor a mirror publish on it, whichever version each runs.
+CREATE FUNCTION publication_check_read_part() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.state := 'failed';
+    NEW.reason := 'A worker from before Cobranch''s upgrade scanned this check, which read only part of what would be published: '
+        || 'start another once the upgrade is done.';
+    RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER publication_read_part BEFORE UPDATE OF state ON publication_checks
+    FOR EACH ROW WHEN (NEW.state = 'done' AND OLD.state <> 'done' AND NEW.reader_version < publication_reader_version())
+    EXECUTE FUNCTION publication_check_read_part();
+
+-- Every check made so far read less than a check reads now: each scope that has one changed.
+SELECT publication_changed(scope.org_id, scope.repo_id) FROM (SELECT DISTINCT org_id, repo_id FROM publication_checks) scope;
+
 -- +goose Down
 -- Rolling back forgets the findings in artifacts, refs' names and archived branches' names, how many artifacts each
--- check read, and the version of what its worker read.
+-- check read, and the version of what its worker read. Checks stay stale.
+DROP TRIGGER publication_read_part ON publication_checks;
+DROP FUNCTION publication_check_read_part();
+DROP FUNCTION publication_reader_version();
 DROP TRIGGER publication_deleted ON branches;
 DROP TRIGGER publication_changed ON branches;
 DROP TRIGGER publication_changed ON artifact_versions;

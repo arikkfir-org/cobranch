@@ -265,6 +265,9 @@ func (s *PublicationStore) Finish(ctx context.Context, c publication.Claimed, r 
 		if !r.ScannedAt.IsZero() {
 			params.ScannedAt = &r.ScannedAt
 		}
+		if len(r.Sources) > 0 {
+			params.Sources = sourceNames(r.Sources)
+		}
 		if r.State == publication.StateDone {
 			var err error
 			if params.Refs, err = json.Marshal(r.Refs); err != nil {

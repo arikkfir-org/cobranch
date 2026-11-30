@@ -307,10 +307,12 @@ func rowCases(token secrets.Received, runs jobRuns) []rowCase {
 			wantCounts: publication.RowCounts{SkippedLogCount: 1},
 		},
 		{
-			name:    "a check of the history alone reads no rows or logs",
-			sources: []publication.Source{publication.SourceGit},
-			rows:    []publication.Row{{Kind: publication.ObjectIssue, ID: uuid.New(), Number: 1, Fields: field("title", string(token.Value))}},
-			logs:    []publication.Log{{RunID: run1, Container: "build", Content: token.Value}},
+			name:         "a check a server from before started, of the history alone, reads every source too",
+			sources:      []publication.Source{publication.SourceGit},
+			rows:         []publication.Row{{Kind: publication.ObjectIssue, ID: uuid.New(), Number: 1, Fields: field("title", string(token.Value))}},
+			logs:         []publication.Log{{RunID: run1, Container: "build", Content: token.Value}},
+			wantCounts:   publication.RowCounts{IssueCount: 1, LogCount: 1},
+			wantFindings: []string{"secret token issue #1 title x1", "secret token log #1 build x1"},
 		},
 	}
 }
@@ -345,8 +347,9 @@ func TestProcessScansRows(t *testing.T) {
 			got := process(t, 0, fakes{vals: values{stored: []secrets.Received{token}}, walk: history{objects: tc.objects},
 				rows: records{rows: tc.rows, runs: runs.listed()}, logs: logs{kept: tc.logs}}, tc.sources...)
 			if got.check.State != publication.StateDone || got.check.RowCounts != tc.wantCounts || got.check.ScannedAt.IsZero() ||
-				got.check.ReaderVersion != publication.ReaderVersion {
-				t.Errorf("check = %+v, want it done, scanned by this version's readers, with counts %+v", got.check, tc.wantCounts)
+				got.check.ReaderVersion != publication.ReaderVersion || !got.check.Complete() {
+				t.Errorf("check = %+v, want it done, naming every source, scanned by this version's readers, with counts %+v", got.check,
+					tc.wantCounts)
 			}
 			findings := make([]string, 0, len(got.findings))
 			for _, f := range got.findings {

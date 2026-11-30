@@ -59,6 +59,14 @@ var RepositorySources = []Source{SourceGit, SourceRepository, SourceAnnotations,
 // OrganizationSources are what a check of an organization's own content reads.
 var OrganizationSources = []Source{SourceOrganization}
 
+// SourcesOf answers what a check of the repository reads, or of its organization's own content for uuid.Nil.
+func SourcesOf(repoID uuid.UUID) []Source {
+	if repoID == uuid.Nil {
+		return OrganizationSources
+	}
+	return RepositorySources
+}
+
 // ReaderVersion counts the changes to what a worker reads of a check's sources, a new source included. A check names
 // its sources as it is started, and a worker from before a change, which a rolling upgrade keeps running beside the
 // servers that start checks, reads less of them than they name: such a check records the older version, and reads only
@@ -150,11 +158,7 @@ func (c Check) Complete() bool {
 	if c.ReaderVersion < ReaderVersion {
 		return false
 	}
-	sources := RepositorySources
-	if c.RepoID == uuid.Nil {
-		sources = OrganizationSources
-	}
-	for _, source := range sources {
+	for _, source := range SourcesOf(c.RepoID) {
 		if !slices.Contains(c.Sources, source) {
 			return false
 		}

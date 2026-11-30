@@ -105,7 +105,8 @@ RETURNING id, org_id, repo_id, state, reason, sources, refs, file_count, skipped
     attempts, lease_until;
 
 -- FinishPublicationCheck records how a scan ended, if the worker still holds the check under the lease it claimed: a
--- check done or failed is due nothing more, and one whose attempt failed is pending again until due_at.
+-- check done or failed is due nothing more, and one whose attempt failed is pending again until due_at. A check done
+-- names the sources its scan read, and the version of what its worker reads.
 -- name: FinishPublicationCheck :execrows
 UPDATE publication_checks SET state = @state, reason = sqlc.narg(reason), lease_until = NULL,
     due_at = sqlc.narg(due_at)::timestamptz,
@@ -119,6 +120,7 @@ UPDATE publication_checks SET state = @state, reason = sqlc.narg(reason), lease_
     delivery_count = @delivery_count, environment_count = @environment_count, artifact_count = @artifact_count,
     scanned_at = sqlc.narg(scanned_at)::timestamptz,
     reader_version = CASE WHEN @state::text = 'done' THEN @reader_version::integer ELSE 0 END,
+    sources = CASE WHEN @state::text = 'done' THEN coalesce(sqlc.narg(sources)::text[], sources) ELSE sources END,
     truncated = @truncated
 WHERE id = @id AND lease_until = @lease_until;
 

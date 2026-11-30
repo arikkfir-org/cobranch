@@ -333,7 +333,7 @@ func TestPublicationStoreRowFindings(t *testing.T) {
 		ReviewCount: 8, DeliveryCount: 9, EnvironmentCount: 10}
 	scannedAt := time.Now().Add(-time.Minute).Truncate(time.Microsecond)
 	held, err := f.checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{}, RowCounts: counts, ScannedAt: scannedAt,
-		Findings: want})
+		ReaderVersion: publication.ReaderVersion, Findings: want})
 	if err != nil || !held {
 		t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
 	}
@@ -421,4 +421,68 @@ func TestPublicationArtifactsMigrationDown(t *testing.T) {
 	if got, err := f.checks.Findings(ctx, c.ID); err != nil || len(got) != 1 || got[0].Object != publication.ObjectFile {
 		t.Errorf("after migrating up again, Findings() = %+v, %v; want the file's", got, err)
 	}
+	// A check from before read less than a check reads now: migrating up records its scope as changed after it, so that
+	// servers of either version find it stale.
+	if n := count(t, f.pool, `SELECT count(*) FROM publication_changes ch JOIN publication_checks c ON ch.org_id = c.org_id
+		AND ch.repo_id IS NOT DISTINCT FROM c.repo_id WHERE c.id = $1 AND ch.changed_at > c.finished_at`, c.ID); n != 1 {
+		t.Errorf("after migrating up again, %d changes to the check's repository after it, want 1", n)
+	}
+	if got, err := f.checks.Get(ctx, c.ID); err != nil || got.ReaderVersion != 0 || got.Complete() {
+		t.Errorf("after migrating up again, Get() = %+v, %v; want it read by no current worker", got, err)
+	}
+}
+
+// TestPublicationWorkerVersions holds the database to Cobranch's ReaderVersion: a check a current worker scans names the
+// sources it read, whatever the server that started it named, and one that a worker from before finishes fails, so
+// that neither a server of either version nor a mirror takes it for complete.
+func TestPublicationWorkerVersions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		finish     func(t *testing.T, f *publicationFixture, claimed publication.Claimed)
+		wantState  publication.State
+		wantSource []publication.Source
+		wantRead   int
+	}{
+		{name: "a current worker names every source it read", wantState: publication.StateDone,
+			wantSource: publication.RepositorySources, wantRead: publication.ReaderVersion,
+			finish: func(t *testing.T, f *publicationFixture, claimed publication.Claimed) {
+				t.Helper()
+				held, err := f.checks.Finish(context.Background(), claimed, publication.Result{State: publication.StateDone, Refs: map[string]string{},
+					Sources: publication.RepositorySources, ReaderVersion: publication.ReaderVersion})
+				if err != nil || !held {
+					t.Fatalf("Finish() = %t, %v; want the claim held", held, err)
+				}
+			}},
+		{name: "a worker from before, which records no version, fails the check", wantState: publication.StateFailed,
+			wantSource: []publication.Source{publication.SourceGit},
+			finish: func(t *testing.T, f *publicationFixture, claimed publication.Claimed) {
+				t.Helper()
+				// As the worker of the build before this migration finishes a check: it knows no reader_version.
+				if _, err := f.pool.Exec(context.Background(), `UPDATE publication_checks SET state = 'done', lease_until = NULL, finished_at = now()
+					WHERE id = $1`, claimed.ID); err != nil {
+					t.Fatal(err)
+				}
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPublicationFixture(t)
+			c := f.start(t)
+			tc.finish(t, f, f.claim(t, c.ID))
+			got, err := f.checks.Get(context.Background(), c.ID)
+			if err != nil || got.State != tc.wantState || !slices.Equal(got.Sources, tc.wantSource) || got.ReaderVersion != tc.wantRead ||
+				(got.State == publication.StateFailed) == (got.Reason == "") {
+				t.Errorf("Get() = %+v, %v; want %s, naming %v, read at version %d, with a reason only if failed", got, err, tc.wantState,
+					tc.wantSource, tc.wantRead)
+			}
+		})
+	}
+	t.Run("the database knows the version Cobranch does", func(t *testing.T) {
+		t.Parallel()
+		f := newPublicationFixture(t)
+		if got := count(t, f.pool, "SELECT publication_reader_version()"); got != publication.ReaderVersion {
+			t.Errorf("publication_reader_version() = %d, want publication.ReaderVersion, %d: bump both together", got, publication.ReaderVersion)
+		}
+	})
 }

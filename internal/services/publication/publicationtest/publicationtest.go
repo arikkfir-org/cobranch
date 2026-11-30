@@ -55,11 +55,8 @@ func (s *Store) Add(c publication.Check, findings ...publication.Finding) public
 	if c.Version == 0 {
 		c.Version = 1
 	}
-	if c.Sources == nil && c.RepoID == uuid.Nil {
-		c.Sources = slices.Clone(publication.OrganizationSources)
-	}
 	if c.Sources == nil {
-		c.Sources = slices.Clone(publication.RepositorySources)
+		c.Sources = slices.Clone(publication.SourcesOf(c.RepoID))
 	}
 	if c.CreatedAt.IsZero() {
 		c.CreatedAt = s.Now
@@ -260,6 +257,9 @@ func (s *Store) Finish(_ context.Context, claimed publication.Claimed, r publica
 	}
 	if r.Refs != nil {
 		c.Refs = r.Refs
+	}
+	if r.State == publication.StateDone && r.Sources != nil {
+		c.Sources = slices.Clone(r.Sources)
 	}
 	c.FileCount, c.SkippedFileCount, c.CommitCount, c.TagCount = r.FileCount, r.SkippedFileCount, r.CommitCount, r.TagCount
 	c.SearchedSecretCount, c.UnsearchedSecretCount, c.Truncated = r.SearchedSecretCount, r.UnsearchedSecretCount, r.Truncated

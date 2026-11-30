@@ -886,7 +886,8 @@ func TestMirrorStorePublic(t *testing.T) {
 	}
 	finding := publication.Finding{ID: uuid.Must(uuid.NewV7()), CheckID: check.ID, Kind: publication.KindPattern, Rule: "private-key",
 		Object: publication.ObjectFile, ObjectSHA: "b1", CommitSHA: "c1", Path: "id_rsa", Line: 1, OccurrenceCount: 1}
-	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, Findings: []publication.Finding{finding}}); err != nil {
+	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ReaderVersion: publication.ReaderVersion,
+		Findings: []publication.Finding{finding}}); err != nil {
 		t.Fatal(err)
 	}
 	f.assertWaits(t, m.ID, "with a finding open")
@@ -1133,7 +1134,7 @@ func (f *mirrorFixture) finishCheck(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("Claim() of the check = %v, %v", found, err)
 	}
-	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone}); err != nil {
+	if _, err := checks.Finish(ctx, claimed, publication.Result{State: publication.StateDone, ReaderVersion: publication.ReaderVersion}); err != nil {
 		t.Fatal(err)
 	}
 }

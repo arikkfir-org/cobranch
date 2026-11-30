@@ -34,7 +34,9 @@ type Result struct {
 	DueAt  time.Time
 	// StartedAt is when the attempt began.
 	StartedAt time.Time
-	// The rest is what a scan that ended read and found, as Check has it.
+	// The rest is what a scan that ended read and found, as Check has it. Sources are those it read: none keeps those
+	// the check named.
+	Sources                                    []Source
 	Refs                                       map[string]string
 	FileCount, SkippedFileCount                int
 	CommitCount, TagCount                      int
@@ -164,8 +166,10 @@ func (c *Checker) failed(claimed Claimed) Result {
 		DueAt: c.now().Add(c.settings.Retry << min(claimed.Attempts, 16))}
 }
 
-// scan reads everything of the repository's that the check's sources name, and records what looks like a secret: its
-// history, its other rows, and the logs kept of its runs.
+// scan reads everything a check of the repository, or of the organization's own content, reads, and records what looks
+// like a secret: its history, its other rows, and the logs kept of its runs. It reads every source of the scope, not
+// only those the check names: a server from before a source was added, which a rolling upgrade keeps running beside
+// the workers, names fewer, and would clear a check that read only those.
 func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.settings.Timeout)
 	defer cancel()
@@ -177,19 +181,20 @@ func (c *Checker) scan(ctx context.Context, claimed Claimed) (Result, error) {
 		return Result{}, fmt.Errorf("opening the organization's secrets: %w", err)
 	}
 	scanner, unsearched := NewScanner(stored)
-	p := &pass{scanner: scanner, found: newFindings(claimed.ID), result: Result{State: StateDone, ScannedAt: scannedAt,
+	sources := SourcesOf(claimed.RepoID)
+	p := &pass{scanner: scanner, found: newFindings(claimed.ID), result: Result{State: StateDone, Sources: sources, ScannedAt: scannedAt,
 		ReaderVersion: ReaderVersion, SearchedSecretCount: scanner.SearchedCount(), UnsearchedSecretCount: unsearched}}
-	if slices.Contains(claimed.Sources, SourceGit) {
+	if slices.Contains(sources, SourceGit) {
 		if err := c.scanHistory(ctx, claimed, p); err != nil {
 			return Result{}, err
 		}
 	}
-	if slices.ContainsFunc(claimed.Sources, func(s Source) bool { return s != SourceGit }) {
-		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, claimed.Sources, p.row); err != nil {
+	if slices.ContainsFunc(sources, func(s Source) bool { return s != SourceGit }) {
+		if err := c.readers.Records.Walk(ctx, claimed.OrgID, claimed.RepoID, sources, p.row); err != nil {
 			return Result{}, fmt.Errorf("reading the repository's rows: %w", err)
 		}
 	}
-	if slices.Contains(claimed.Sources, SourceJobs) {
+	if slices.Contains(sources, SourceJobs) {
 		if err := c.scanLogs(ctx, claimed, p); err != nil {
 			return Result{}, err
 		}
