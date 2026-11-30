@@ -191,7 +191,8 @@ func (a Artifact) Withheld() bool {
 	return a.Permissions != nil && !slices.Contains(a.Permissions, PermRead)
 }
 
-// Audience is the widest audience it has, as the list's badge names it: "organization", "repository" or "private".
+// Audience is the widest audience it has in its organization, as the list's badge names it: "organization",
+// "repository" or "private". Its public audience stays apart, in PublicAccess.
 func (a Artifact) Audience() string {
 	switch {
 	case a.OrganizationAccess != ReachNone:

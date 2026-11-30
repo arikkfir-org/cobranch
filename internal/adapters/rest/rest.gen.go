@@ -2316,7 +2316,7 @@ type Artifact struct {
 	// Agent Who is behind a commit's author or committer, a push, an annotation, a review, a merge or a deletion, and who an issue is assigned to, created it or changed it; absent from a person until the push worker maps their email, and from the rest once its principal is gone.
 	Agent *Principal `json:"agent,omitempty"`
 
-	// Audience Its widest audience, as the list's badge names it.
+	// Audience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 
 	// Branch The branch it came from; empty for none.
@@ -2368,7 +2368,7 @@ type Artifact struct {
 	Version *int64 `json:"version,omitempty"`
 }
 
-// ArtifactAudience Its widest audience, as the list's badge names it.
+// ArtifactAudience Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
 type ArtifactAudience string
 
 // ArtifactAccess Who reaches an artifact; grants on its repository and at its organization reach it too.

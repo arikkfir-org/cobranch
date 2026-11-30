@@ -12808,7 +12808,7 @@ components:
           $ref: "#/components/schemas/ArtifactPublicAccess"
         audience:
           type: string
-          description: Its widest audience, as the list's badge names it.
+          description: Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in `publicAccess`.
           enum: [organization, repository, private]
         agent:
           $ref: "#/components/schemas/Principal"

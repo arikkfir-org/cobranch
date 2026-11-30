@@ -146,12 +146,12 @@ artifact answers 404, as if it weren’t there; with `artifacts.list` alone it s
   agent, from their account: the grantee then lists, or reads, every artifact they own, in each organization both belong
   to, since every check starts from `org.read`. Nobody else grants on a person.
 - **Narrowed by the credential.** A personal token uses only the artifact permissions it lists; a task token only those
-  the task's assigner holds on the artifact too; a job's run token and a delivery's token reach no artifact, and make
-  none.
+  the task's assigner holds on the artifact too; a job's run token and a delivery's token reach no artifact but a
+  public one, and make none.
 - **Invisible without `artifacts.read`.** An artifact the viewer can't read answers 404, as one that isn't there does,
   and a list leaves it out unless the viewer may list it.
-- **The list's badge** names the widest audience: Organization, Repository, or Only you when neither is set, whatever
-  people it is shared with one by one.
+- **The list's badge** names the widest audience in the organization: Organization, Repository, or Only you when neither is set, whatever
+  people it is shared with one by one. The public audience stays apart, in `publicAccess`.
 
 ## Versions
 

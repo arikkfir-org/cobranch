@@ -299,7 +299,7 @@ type Artifact struct {
 	OrganizationAccess *ArtifactReach `json:"organizationAccess,omitempty"`
 	// How far everyone reaches it, signed in or not, while its repository is public.
 	PublicAccess *ArtifactPublicAccess `json:"publicAccess,omitempty"`
-	// Its widest audience, as the list's badge names it.
+	// Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in publicAccess.
 	Audience *ArtifactAudience `json:"audience,omitempty"`
 	// The agent that wrote it; null when a person or a script wrote it, or once the agent is gone.
 	Agent *ArtifactPrincipal `json:"agent,omitempty"`
@@ -2827,7 +2827,7 @@ func (e ArchiveCause) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// An artifact's widest audience: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization.
+// An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess.
 type ArtifactAudience string
 
 const (

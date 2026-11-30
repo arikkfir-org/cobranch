@@ -47,7 +47,7 @@ enum ArtifactKind {
   PAGE
 }
 
-"An artifact's widest audience: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization."
+"An artifact's widest audience in its organization: the principals reading its organization, those reading its repository, or only those holding a role on it, its repository or its organization. Its public audience stays apart, in publicAccess."
 enum ArtifactAudience {
   ORGANIZATION
   REPOSITORY
@@ -94,7 +94,7 @@ type Artifact {
   organizationAccess: ArtifactReach
   "How far everyone reaches it, signed in or not, while its repository is public."
   publicAccess: ArtifactPublicAccess
-  "Its widest audience, as the list's badge names it."
+  "Its widest audience in its organization, as the list's badge names it. Its public audience stays apart, in publicAccess."
   audience: ArtifactAudience
   "The agent that wrote it; null when a person or a script wrote it, or once the agent is gone."
   agent: ArtifactPrincipal
