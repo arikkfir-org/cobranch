@@ -14,8 +14,8 @@ import (
 )
 
 // seedPublished gives f's website, beside the runs, deliveries and environments of its pushes, a description, a run's
-// step that ended with a reason, an environment's object, a review, an issue with a label and an old title, its chat
-// with a deleted message, and a thread of a branch's chat; and secret an issue of its own.
+// step that ended with a reason, an environment's object, a deleted environment, a review, an issue with a label and an
+// old title, its chat with a deleted message, and a thread of a branch's chat; and secret an issue of its own.
 func seedPublished(t *testing.T, f *jobsFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -31,6 +31,9 @@ func seedPublished(t *testing.T, f *jobsFixture) {
 	exec(ctx, t, f.pool, "INSERT INTO job_run_steps (run_id, position, name, state, reason) SELECT id, 0, 'build', 'failed', 'step-secret' FROM job_runs WHERE repo_id = $1", repo)
 	exec(ctx, t, f.pool, `INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, message)
 		SELECT id, 0, 'apps', 'v1', 'Deployment', namespace, 'web', 'u1', 'object-secret' FROM environments WHERE repo_id = $1 AND branch = 'main'`, repo)
+	exec(ctx, t, f.pool, `INSERT INTO environments (id, org_id, repo_id, target_id, branch, namespace, deleted_at)
+		SELECT $2, org_id, repo_id, target_id, branch, 'deleted-environment-secret', now() FROM environments WHERE repo_id = $1 AND branch = 'main'`,
+		repo, uuid.New())
 	exec(ctx, t, f.pool, "INSERT INTO issues (id, org_id, repo_id, number, title, description) VALUES ($1, $2, $3, 7, 'Rotate the key', 'issue-secret')",
 		issue, f.acme.ID, repo)
 	exec(ctx, t, f.pool, "INSERT INTO issues (id, org_id, repo_id, number, title) VALUES ($1, $2, $3, 8, 'other-repository-secret')", uuid.New(), f.acme.ID, f.secret.ID)
@@ -51,8 +54,8 @@ func seedPublished(t *testing.T, f *jobsFixture) {
 }
 
 // TestPublicationStoreWalk checks that a walk reads every source the repository publishes, the fields of each kind of
-// row with where in the row they are, and nothing of another repository's, a deleted message or a label no issue
-// bears.
+// row with where in the row they are, and nothing of another repository's, a deleted message or environment, or a
+// label no issue bears.
 func TestPublicationStoreWalk(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
@@ -98,7 +101,7 @@ func TestPublicationStoreWalk(t *testing.T) {
 		}
 	}
 	all := fmt.Sprint(read)
-	for _, unread := range []string{"other-repository-secret", "unused-label-secret"} {
+	for _, unread := range []string{"other-repository-secret", "unused-label-secret", "deleted-environment-secret"} {
 		if strings.Contains(all, unread) {
 			t.Errorf("the walk read %q", unread)
 		}

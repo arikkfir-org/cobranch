@@ -177,10 +177,10 @@ SELECT id, sha, body FROM reviews WHERE repo_id = @repo_id AND id > @after_id OR
 -- name: PublishedDeliveries :many
 SELECT id, number, trigger, reason FROM deliveries WHERE repo_id = @repo_id AND number > @after_number ORDER BY number LIMIT @row_limit;
 
--- PublishedEnvironments lists a page of the repository's environments, by ID, each with its objects, one line each:
--- the object's kind, namespace and name, and what the cluster says of it.
+-- PublishedEnvironments lists a page of the repository's environments, by ID, but those deleted, which nobody reads,
+-- each with its objects, one line each: the object's kind, namespace and name, and what the cluster says of it.
 -- name: PublishedEnvironments :many
 SELECT e.id, e.branch, e.namespace, coalesce(e.revision, '')::text AS revision,
     coalesce((SELECT string_agg(concat_ws(' ', o.kind, concat_ws('/', nullif(o.namespace, ''), o.name), nullif(o.message, '')), E'\n' ORDER BY o.position)
         FROM environment_objects o WHERE o.environment_id = e.id), '')::text AS objects
-FROM environments e WHERE e.repo_id = @repo_id AND e.id > @after_id ORDER BY e.id LIMIT @row_limit;
+FROM environments e WHERE e.repo_id = @repo_id AND e.deleted_at IS NULL AND e.id > @after_id ORDER BY e.id LIMIT @row_limit;

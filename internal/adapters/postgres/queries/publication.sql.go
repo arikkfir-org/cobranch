@@ -838,7 +838,7 @@ const publishedEnvironments = `-- name: PublishedEnvironments :many
 SELECT e.id, e.branch, e.namespace, coalesce(e.revision, '')::text AS revision,
     coalesce((SELECT string_agg(concat_ws(' ', o.kind, concat_ws('/', nullif(o.namespace, ''), o.name), nullif(o.message, '')), E'\n' ORDER BY o.position)
         FROM environment_objects o WHERE o.environment_id = e.id), '')::text AS objects
-FROM environments e WHERE e.repo_id = $1 AND e.id > $2 ORDER BY e.id LIMIT $3
+FROM environments e WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND e.id > $2 ORDER BY e.id LIMIT $3
 `
 
 type PublishedEnvironmentsRow struct {
@@ -849,8 +849,8 @@ type PublishedEnvironmentsRow struct {
 	Objects   string
 }
 
-// PublishedEnvironments lists a page of the repository's environments, by ID, each with its objects, one line each:
-// the object's kind, namespace and name, and what the cluster says of it.
+// PublishedEnvironments lists a page of the repository's environments, by ID, but those deleted, which nobody reads,
+// each with its objects, one line each: the object's kind, namespace and name, and what the cluster says of it.
 func (q *Queries) PublishedEnvironments(ctx context.Context, repoID uuid.UUID, afterID uuid.UUID, rowLimit int32) ([]PublishedEnvironmentsRow, error) {
 	rows, err := q.db.Query(ctx, publishedEnvironments, repoID, afterID, rowLimit)
 	if err != nil {

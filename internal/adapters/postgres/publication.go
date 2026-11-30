@@ -66,6 +66,15 @@ func checkOf(r queries.PublicationCheckRow) (publication.Check, error) {
 	return c, nil
 }
 
+// sourceNames are sources as a publication_checks row names them.
+func sourceNames(sources []publication.Source) []string {
+	names := make([]string, 0, len(sources))
+	for _, source := range sources {
+		names = append(names, string(source))
+	}
+	return names
+}
+
 // findingOf is the domain's view of a publication_findings row.
 func findingOf(r queries.PublicationFindingRow) publication.Finding {
 	f := publication.Finding{ID: r.ID, CheckID: r.CheckID, Kind: publication.FindingKind(r.Kind), Rule: derefString(r.Rule), SecretName: r.SecretName,
@@ -103,10 +112,7 @@ func (s *PublicationStore) Create(ctx context.Context, actor uuid.UUID, c public
 		case !errors.Is(err, pgx.ErrNoRows):
 			return fmt.Errorf("finding the repository's unfinished check: %w", err)
 		}
-		sources := make([]string, 0, len(c.Sources))
-		for _, source := range c.Sources {
-			sources = append(sources, string(source))
-		}
+		sources := sourceNames(c.Sources)
 		r, err := q.InsertPublicationCheck(ctx, queries.InsertPublicationCheckParams{ID: c.ID, OrgID: c.OrgID, RepoID: &c.RepoID, Sources: sources,
 			ActorID: actor})
 		if err != nil {
