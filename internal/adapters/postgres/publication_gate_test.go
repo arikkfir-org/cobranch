@@ -111,15 +111,48 @@ func publicationChanges() []publicationChange {
 	}
 }
 
+// publicationDeletions are the deletions, and the stored secrets' changes, that make a check stale or don't, in order:
+// each deletes what the next ones no longer read.
+func publicationDeletions() []publicationChange {
+	return []publicationChange{
+		{name: "a branch deleted", statement: "DELETE FROM refs WHERE repo_id = $1 AND name = 'refs/heads/ci'", wantStale: true},
+		{name: "an annotation deleted", statement: "DELETE FROM annotations WHERE repo_id = $1", wantStale: true},
+		{name: "a step deleted", statement: "DELETE FROM job_run_steps WHERE run_id IN (SELECT id FROM job_runs WHERE repo_id = $1)", wantStale: true},
+		{name: "a label taken off an issue", statement: "DELETE FROM issue_labels WHERE label_id IN (SELECT id FROM labels WHERE org_id = $2 AND name = 'unused')",
+			wantStale: true},
+		{name: "a label no issue bears, deleted", statement: "DELETE FROM labels WHERE org_id = $2 AND name = 'unused'"},
+		{name: "a label an issue bears, deleted", statement: "DELETE FROM labels WHERE org_id = $2 AND name = 'leak'", wantStale: true},
+		{name: "an issue's comment deleted, as its store deletes one", statement: `UPDATE chat_messages SET deleted_at = now(), body = ''
+			WHERE deleted_at IS NULL AND thread_id IN (SELECT t.id FROM chat_threads t JOIN issues i ON i.id = t.issue_id WHERE i.repo_id = $1)`, wantStale: true},
+		{name: "a branch chat deleted with its messages", statement: "DELETE FROM chat_threads WHERE repo_id = $1", wantStale: true},
+		{name: "a review deleted", statement: "DELETE FROM reviews WHERE repo_id = $1", wantStale: true},
+		{name: "an object deleted", statement: "DELETE FROM environment_objects WHERE environment_id IN (SELECT id FROM environments WHERE repo_id = $1)",
+			wantStale: true},
+		{name: "an environment deleted, as its store deletes one", statement: "UPDATE environments SET deleted_at = now() WHERE repo_id = $1 AND deleted_at IS NULL",
+			wantStale: true},
+		{name: "an issue deleted", statement: "DELETE FROM issues WHERE repo_id = $1", wantStale: true},
+		{name: "an issue moved in", statement: "UPDATE issues SET repo_id = $1 WHERE org_id = $2 AND repo_id <> $1", wantStale: true},
+		{name: "an issue moved out", statement: "UPDATE issues SET repo_id = (SELECT id FROM repositories WHERE org_id = $2 AND id <> $1 ORDER BY id LIMIT 1) WHERE repo_id = $1",
+			wantStale: true},
+		{name: "a secret stored", statement: `INSERT INTO secrets (id, org_id, name, sealed_value) VALUES (uuidv7(), $2, 'publication-token', '\x01')`, wantStale: true},
+		{name: "a secret renamed", statement: "UPDATE secrets SET name = 'publication-key' WHERE org_id = $2 AND name = 'publication-token'"},
+		{name: "a secret given another value", statement: `UPDATE secrets SET sealed_value = '\x02' WHERE org_id = $2 AND name = 'publication-key'`, wantStale: true},
+		{name: "a secret given another value, for the organization's check", org: true,
+			statement: `UPDATE secrets SET sealed_value = '\x03' WHERE org_id = $2 AND name = 'publication-key'`, wantStale: true},
+		{name: "a secret deleted", statement: "DELETE FROM secrets WHERE org_id = $2 AND name = 'publication-key'", wantStale: true},
+	}
+}
+
 // TestPublicationChecksGoStale checks that each change to what a scanned check read makes it stale once the change
-// commits, and that a change to nothing it read doesn't: a run's lease, an object's health, another repository's rows.
+// commits, a deletion or a stored secret's change included, and that a change to nothing it read doesn't: a run's
+// lease, an object's health, another repository's rows, a secret's name.
 func TestPublicationChecksGoStale(t *testing.T) {
 	t.Parallel()
 	f := newJobsFixture(t)
 	seedPublished(t, f)
 	checks := NewPublicationStore(f.pool)
 	ctx := context.Background()
-	for _, tc := range publicationChanges() {
+	for _, tc := range append(publicationChanges(), publicationDeletions()...) {
 		// The changes share the fixture, each after a check of its own, and so run in order.
 		t.Run(tc.name, func(t *testing.T) {
 			repoID := f.website.ID

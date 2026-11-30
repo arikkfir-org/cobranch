@@ -214,6 +214,11 @@ Making something public publishes at once all it holds, so it waits for more tha
   last changed: one row per repository and per organization's own content, and only once something of it was checked, so
   content nobody checks costs nothing. A check is stale when that time is after its `scanned_at`; reading it costs one
   row.
+- **A deletion counts, and so does a stored secret.** A row deleted is a change to what a check read, as an update is;
+  one deleted with what it belongs to (a run's steps, an environment's objects, an issue's activity, a chat's messages)
+  is counted by that, and a deleted repository's checks go with it. A stored secret added, deleted or given another
+  value marks every check of its organization: a check searches for every stored secret's value, so one stored after a
+  scan may already sit in what the scan read.
 - **Followed live.** A row of `publication_changes` notifies its organization's followers, as a check's own rows do: a
   report and a Make public dialog that show a check learn at once that it went stale, though nothing of the check itself
   changed. Both follow the list of checks too, so a check started elsewhere shows at once.
@@ -280,6 +285,7 @@ deleted row its: `object_id` is no reference, so a finding outlives the comment 
 | A comment changes while the scan reads | It may or may not be in the check: the check is of `scanned_at`, and a newer check reads the change |
 | A run's log is larger than 16 MiB | It is skipped and counted, as a large file is: the report says how many |
 | What a check read changes after its scan began | The check goes stale as the change commits: making something public waits for a newer check, and the dialog says so at once |
+| A secret is stored after a scan, or given another value | Every check of the organization goes stale: the scan never searched for that value |
 | A change commits in the instant between its trigger and its commit, as a scan begins | The trigger times the change a moment before it is seen: a scan that began in between may miss it and stay current. The window is the trigger's own run at commit, far shorter than any scan's first read; a newer check reads the change |
 | A run's log lands while a scan reads | A run's logs are kept before its steps, and keeping its steps marks the change: a check that began before goes stale, and one that begins after finds the log |
 | A server from before the gate made a check, or maintenance one of the history alone | The check names fewer sources than its scope's: it isn't complete, so it doesn't clear making anything public, and the dialog asks for a newer one |
