@@ -132,10 +132,13 @@ it as a bearer token too.
 - **Basic or bearer.** A token as the password, with any user name, or as `Authorization: Bearer`. A personal token acts
   as its user, an API key's secret as the key. The Git server never reads the session cookie, so no page can push for
   its visitor.
-- **401, 404, 403.** A request without a credential gets `401` and a Basic challenge for every repository, so Git asks
-  for one and nobody learns what exists; a credential that can't see the repository gets `404`; one that reads it but
-  may not push gets `403`.
-- **Protocol v2 and v0.** `Git-Protocol` passes through to `git upload-pack`; smart HTTP only, no dumb protocol.
+- **401, 404, 403.** A request without a credential gets `401` and a Basic challenge, so Git asks for one and nobody
+  learns what exists, but for a fetch of a public repository, which needs none ([public
+  access](public-access.md#api-console-and-git)); a credential that can't see the repository gets `404`; one that reads
+  it but may not push gets `403`.
+- **Protocol v2 and v0.** `Git-Protocol` passes through to `git upload-pack`, but for a visitor, whose fetch speaks v0
+  and gets only what a live branch or tag reaches ([D14](public-access.md#decisions)); smart HTTP only, no dumb
+  protocol.
 - **Limits.** A push's pack is capped by `gitServer.maxPushSize` (2 GiB by default), and `git` checks every object it
   receives.
 
@@ -303,7 +306,8 @@ A user adds SSH keys in the Console; a key acts as its user, as a session would.
 
 - **The same pipeline.** The Git server also listens for SSH, with any user name as over HTTPS (its URLs say `git`), and
   runs `git-upload-pack` and `git-receive-pack` for `<org>/<repo>.git` through the same snapshot, throwaway repository,
-  hook and transaction; `GIT_PROTOCOL` passes through, so fetches speak protocol v2. A shell gets a greeting and ends.
+  hook and transaction; `GIT_PROTOCOL` passes through, so fetches speak protocol v2, and a visitor's v0, as over HTTPS.
+  A shell gets a greeting and ends.
 - **Keys are a user's.** Users add and delete SSH public keys in the Console, from a session only, so no token narrowed
   to reading takes its user's SSH access away: Ed25519, ECDSA, or RSA of 2048 bits or more, named by their comment
   unless given a name. A key is a credential of kind `ssh_key`, found by the SHA-256 of its wire form, so a key belongs
@@ -391,7 +395,7 @@ Nothing of an installation is in the product: an operator routes the Git server 
 | A repository's permissions are its grants' and the repository permissions of the viewer's organization roles, read in one query | A grant reaches everything inside its scope; Owners reach every repository | Agreed |
 | Repository slugs keep old ones as redirects, in Git's URLs too, and avoid the Console's organization pages | Renames break no clone; one URL space for the Console | Agreed |
 | Personal tokens `cbp_` list permissions, expire within a year, and are made only from a session | HTTPS needs a password; a token holds no more than it must | Agreed |
-| Git over HTTPS takes a token as a Basic password or a bearer, never the cookie; `401` without a credential, `404` without read | Git asks for credentials; no page pushes for its visitor; nobody learns what exists | Agreed |
+| Git over HTTPS takes a token as a Basic password or a bearer, never the cookie; `401` without a credential, but for a public repository's fetch, `404` without read | Git asks for credentials; no page pushes for its visitor; nobody learns what exists | Changed |
 | The pre-receive hook posts to its own Git server process on loopback, which builds the manifest and records the push | One process holds the credentials, the configuration and the trace | Agreed |
 | Throwaway repositories hard-link the snapshot's packs from the cache instead of using alternates | The cache evicts any time without counting readers | Changed |
 | Pushes may write `refs/heads/*` and `refs/tags/*` only, none under `cobranch/`, all or nothing | Branches and tags are what Cobranch models | Agreed |
