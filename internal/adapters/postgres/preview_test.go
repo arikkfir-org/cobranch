@@ -208,6 +208,12 @@ func TestPreviewsReadTheirScopesVisibility(t *testing.T) {
 	if org, err := orgs.ByID(ctx, f.acme); err != nil || org.Visibility != "public" {
 		t.Errorf("a preview of Acme reads it as %q (%v), want public", org.Visibility, err)
 	}
+	if org, err := orgs.BySlug(ctx, "acme"); err != nil || org.Visibility != "public" {
+		t.Errorf("a preview of Acme reads it by its slug as %q (%v), want public", org.Visibility, err)
+	}
+	if org, err := orgs.BySlug(previewing(auth.Preview{OrgID: f.globex}), "acme"); err != nil || org.Visibility != "private" {
+		t.Errorf("a preview of Globex reads Acme by its slug as %q (%v), want private", org.Visibility, err)
+	}
 	if org, err := orgs.ByID(context.Background(), f.acme); err != nil || org.Visibility != "private" {
 		t.Errorf("a member reads Acme as %q (%v), want private", org.Visibility, err)
 	}

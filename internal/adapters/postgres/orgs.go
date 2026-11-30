@@ -274,11 +274,15 @@ func dropPending(ctx context.Context, q *queries.Queries, orgID, userID uuid.UUI
 	return nil
 }
 
-// BySlug finds an organization by any slug it has had.
+// BySlug finds an organization by any slug it has had. A preview of it reads it again in its own scope, which alone
+// pins the preview (pin_preview), so that it reads as public there as it does by its ID.
 func (s *OrgStore) BySlug(ctx context.Context, slug string) (orgs.Organization, error) {
 	row, err := s.db.Everywhere("finding an organization by its slug, before it is known").OrganizationBySlug(ctx, slug)
 	if err != nil {
 		return orgs.Organization{}, wrapOrg("reading the organization", err)
+	}
+	if p, previewing := auth.PreviewOf(ctx); previewing && p.OrgID == row.Organization.ID {
+		return s.ByID(ctx, p.OrgID)
 	}
 	return organization(row.Organization, row.Public), nil
 }
