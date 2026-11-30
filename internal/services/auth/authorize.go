@@ -65,7 +65,7 @@ func NewAuthorizer(grants Grants) *Authorizer {
 // token of theirs, only those the task's assigner holds there too, and none that a task at a commit withholds. What
 // is public it holds whatever its credential.
 func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
-	permissions, err := a.own(ctx, principalID, scope, scopeID)
+	permissions, err := a.Own(ctx, principalID, scope, scopeID)
 	if err != nil {
 		return nil, err
 	}
@@ -78,9 +78,10 @@ func (a *Authorizer) Holds(ctx context.Context, principalID uuid.UUID, scope Sco
 	return slices.Compact(permissions), nil
 }
 
-// own lists what principalID's own grants give it at the scope, as its credential lets it use them: nothing for
-// Anonymous, whose grants count for everyone, and only through public.
-func (a *Authorizer) own(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
+// Own lists what principalID's own grants give it at the scope, as its credential lets it use them: what Holds answers
+// without what is public, and nothing for Anonymous, whose grants count for everyone, and only through public. It tells
+// a visitor, who reads only what anyone may, from a reader of its own.
+func (a *Authorizer) Own(ctx context.Context, principalID uuid.UUID, scope Scope, scopeID uuid.UUID) ([]string, error) {
 	if principalID == AnonymousID {
 		return nil, nil
 	}
