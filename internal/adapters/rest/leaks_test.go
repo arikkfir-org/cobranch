@@ -54,7 +54,8 @@ func (s *leakStack) call(caller, method, path string) *httptest.ResponseRecorder
 	return rec
 }
 
-// leak is a request and what each caller gets: anyone with no credential, and Nia, signed in and a member of nothing.
+// leak is a request and what each caller gets: anyone with no credential, and Nia, signed in and a member of nothing,
+// who reads as herself, as the services answer her; 0 for what isn't checked.
 type leak struct {
 	method, path string
 	anyone, nia  int
@@ -70,9 +71,10 @@ func hidden(path string) leak {
 	return leak{method: http.MethodGet, path: path, anyone: http.StatusNotFound, nia: http.StatusNotFound}
 }
 
-// closed is a request to an operation not marked for visitors: sign in first, and for Nia, not found or forbidden.
-func closed(method, path string, nia int) leak {
-	return leak{method: method, path: path, anyone: http.StatusUnauthorized, nia: nia}
+// closed is a request to an operation not marked for visitors: sign in first. Nia reaches it as herself, and its
+// service answers her.
+func closed(method, path string) leak {
+	return leak{method: method, path: path, anyone: http.StatusUnauthorized}
 }
 
 // The paths of the seeded repositories.
@@ -82,9 +84,9 @@ const (
 	ledgerPath   = "/v1/orgs/globex/repos/ledger"
 )
 
-// TestVisitorsReadOrganizationsAndCode checks what a visitor reads of organizations and code through the API: Acme and
-// its public repository website, but no commit of it that no live ref reaches, and nothing of handbook, of Globex, or
-// of what no visitor reads anywhere.
+// TestVisitorsReadOrganizationsAndCode checks what a visitor, and someone signed in who belongs to neither organization,
+// reads of organizations and code through the API: Acme and its public repository website, but no commit of it that
+// no live ref reaches, and nothing of handbook, of Globex, or of what no visitor reads anywhere.
 func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
@@ -123,7 +125,7 @@ func (s *leakStack) check(t *testing.T, cases []leak) {
 	for _, tt := range cases {
 		t.Run(tt.method+" "+tt.path, func(t *testing.T) {
 			for caller, want := range map[string]int{"anyone": tt.anyone, "nia": tt.nia} {
-				if rec := s.call(caller, tt.method, tt.path); rec.Code != want {
+				if rec := s.call(caller, tt.method, tt.path); want != 0 && rec.Code != want {
 					t.Errorf("%s: status = %d, want %d: %s", caller, rec.Code, want, rec.Body)
 				}
 			}
@@ -163,18 +165,15 @@ func closedToVisitors() []leak {
 	var cases []leak
 	for _, path := range []string{"/members", "/roles", "/api-keys", "/secrets", "/agents", "/tasks", "/spend", "/usage", "/overview",
 		"/attention", "/activity", "/conversation", "/model-providers", "/models", "/invitations", "/join-requests"} {
-		cases = append(cases, closed(http.MethodGet, acme+path, http.StatusNotFound))
+		cases = append(cases, closed(http.MethodGet, acme+path))
 	}
 	for _, path := range []string{"/access", "/roles", "/secrets", "/mirrors", "/publication-checks", "/conversation", "/branches/main/viewed",
 		"/deleted-branches/gone"} {
-		cases = append(cases, closed(http.MethodGet, website+path, http.StatusNotFound))
+		cases = append(cases, closed(http.MethodGet, website+path))
 	}
-	return append(cases, closed(http.MethodPatch, acme, http.StatusNotFound), closed(http.MethodDelete, acme, http.StatusNotFound),
-		closed(http.MethodPost, acme+"/repos", http.StatusNotFound), closed(http.MethodPatch, website, http.StatusNotFound),
-		closed(http.MethodPost, website+"/branches/feature/merge", http.StatusNotFound),
-		closed(http.MethodDelete, website+"/branches/feature", http.StatusNotFound),
-		closed(http.MethodPut, website+"/commits/"+stacktest.SHA("a")+"/annotations/ci", http.StatusNotFound),
-		closed(http.MethodPost, website+"/commits/"+stacktest.SHA("a")+"/reviews", http.StatusNotFound))
+	return append(cases, closed(http.MethodPatch, acme), closed(http.MethodDelete, acme), closed(http.MethodPost, acme+"/repos"),
+		closed(http.MethodPatch, website), closed(http.MethodPost, website+"/branches/feature/merge"), closed(http.MethodDelete, website+"/branches/feature"),
+		closed(http.MethodPut, website+"/commits/"+stacktest.SHA("a")+"/annotations/ci"), closed(http.MethodPost, website+"/commits/"+stacktest.SHA("a")+"/reviews"))
 }
 
 // decodeInto decodes rec's JSON body into v, failing the test unless rec answered 200.

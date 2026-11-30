@@ -2,16 +2,11 @@ package graphql
 
 import (
 	"context"
-	"fmt"
 	"slices"
-	"sync"
 
 	"github.com/99designs/gqlgen/graphql"
-	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/auth"
-	"cobranch.dev/internal/services/orgs"
-	"cobranch.dev/internal/services/repos"
 )
 
 // anyoneReaches are the fields that take no credential and read nothing of an organization's, by their object and name:
@@ -23,16 +18,15 @@ const visitorDirective = "visitor"
 
 // admit is the field middleware that holds every field that runs a resolver to whom it admits, before the resolver
 // runs: a caller with no credential reaches only the fields marked for visitors (@visitor), as a visitor
-// (auth.AsVisitor), and those named in anyoneReaches; a signed-in caller who visits where the field reads (visits) reads
-// the marked fields as a visitor and finds every other there missing; anyone else reaches every field as themselves,
-// and its services answer them. A field's children run in the context its middleware passes on, so that a visitor's
-// read stays a visitor's below it. A field that runs no resolver shows what its parent read.
-func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error) {
+// (auth.AsVisitor), and those named in anyoneReaches; a caller with a credential reaches every field as themselves, and
+// its services answer them. A field's children run in the context its middleware passes on, so that a visitor's read
+// stays a visitor's below it. A field that runs no resolver shows what its parent read.
+func admit(ctx context.Context, next graphql.Resolver) (any, error) {
 	fc := graphql.GetFieldContext(ctx)
 	if fc == nil || !fc.IsResolver {
 		return next(ctx)
 	}
-	ctx, err := r.admitted(ctx, fc)
+	ctx, err := admitted(ctx, fc)
 	if err != nil {
 		return nil, err
 	}
@@ -40,161 +34,13 @@ func (r *Resolver) admit(ctx context.Context, next graphql.Resolver) (any, error
 }
 
 // admitted returns the context the field fc names runs in, which admits whom admit says, or the error that refuses it.
-func (r *Resolver) admitted(ctx context.Context, fc *graphql.FieldContext) (context.Context, error) {
-	marked := fc.Field.Definition != nil && fc.Field.Definition.Directives.ForName(visitorDirective) != nil
-	v, signedIn := auth.Viewer(ctx)
+func admitted(ctx context.Context, fc *graphql.FieldContext) (context.Context, error) {
+	_, signedIn := auth.Viewer(ctx)
 	switch {
-	case slices.Contains(anyoneReaches, fc.Object+"."+fc.Field.Name):
+	case signedIn, slices.Contains(anyoneReaches, fc.Object+"."+fc.Field.Name):
 		return ctx, nil
-	case !signedIn && marked:
-		return auth.AsVisitor(ctx), nil
-	case !signedIn:
-		return nil, signInFirst(ctx)
-	case auth.Visiting(ctx) && marked:
-		return ctx, nil
-	}
-	at := scopeOf(fc)
-	visitor := auth.Visiting(ctx)
-	if !visitor {
-		var err error
-		if visitor, err = r.visits(ctx, v.User, at); err != nil {
-			return nil, fail(ctx, err, at.kind, "finding whether the viewer visits the "+at.kind)
-		}
-	}
-	switch {
-	case !visitor:
-		return ctx, nil
-	case marked:
+	case fc.Field.Definition != nil && fc.Field.Definition.Directives.ForName(visitorDirective) != nil:
 		return auth.AsVisitor(ctx), nil
 	}
-	return nil, refuse(ctx, notFound, at.kind+".not_found", "there is no such "+at.kind+", or you may not see it")
-}
-
-// scope is where a field reads: an organization or a repository, by what the API showed of it or, for
-// Query.organization, by the slug it names; kind says which, and is empty for a field that reads nothing of an
-// organization's.
-type scope struct {
-	kind string
-	org  *Organization
-	repo *Repository
-	slug string
-}
-
-// scopeOf is where the field fc names reads: the organization or the repository nearest above it, or the organization
-// Query.organization names.
-func scopeOf(fc *graphql.FieldContext) scope {
-	for parent := fc.Parent; parent != nil; parent = parent.Parent {
-		switch result := parent.Result.(type) {
-		case *Organization:
-			return scope{kind: "organization", org: result}
-		case **Organization:
-			return scope{kind: "organization", org: *result}
-		case *Repository:
-			return scope{kind: "repository", repo: result}
-		case **Repository:
-			return scope{kind: "repository", repo: *result}
-		}
-	}
-	if fc.Object == "Query" && fc.Field.Name == "organization" {
-		slug, _ := fc.Args["slug"].(string)
-		return scope{kind: "organization", slug: slug}
-	}
-	return scope{}
-}
-
-// visits reports whether v visits at (orgs.Service.Visits, repos.Service.Visits), once an operation: every field of a
-// list asks the same of its repository. Where nothing of an organization's is read there are no visitors.
-func (r *Resolver) visits(ctx context.Context, v auth.User, at scope) (bool, error) {
-	var key string
-	var decide func() (bool, error)
-	switch {
-	case at.repo != nil:
-		key, decide = "repository "+at.repo.ID, func() (bool, error) { return r.repositoryVisits(ctx, v, at.repo) }
-	case at.org != nil:
-		key, decide = "organization "+at.org.ID, func() (bool, error) { return r.organizationVisits(ctx, v, at.org) }
-	case at.slug != "":
-		key, decide = "organization slug "+at.slug, func() (bool, error) { return r.organizationVisitor(ctx, v, at.slug) }
-	default:
-		return false, nil
-	}
-	decided, _ := ctx.Value(visitsKey{}).(*decisions)
-	return decided.of(key, decide)
-}
-
-// organizationVisits reports whether v visits org, as the API showed it.
-func (r *Resolver) organizationVisits(ctx context.Context, v auth.User, org *Organization) (bool, error) {
-	orgID, err := uuid.Parse(org.ID)
-	if err != nil {
-		return false, fmt.Errorf("reading organization %s's ID: %w", org.Slug, err)
-	}
-	visibility := orgs.VisibilityPrivate
-	if org.Visibility == OrganizationVisibilityPublic {
-		visibility = orgs.VisibilityPublic
-	}
-	visitor, err := r.Orgs.Visits(ctx, v, orgs.Organization{ID: orgID, Slug: org.Slug, Visibility: visibility})
-	if err != nil {
-		return false, fmt.Errorf("finding whether %s visits organization %s: %w", v.ID, org.Slug, err)
-	}
-	return visitor, nil
-}
-
-// organizationVisitor reports whether v visits the organization slug names.
-func (r *Resolver) organizationVisitor(ctx context.Context, v auth.User, slug string) (bool, error) {
-	visitor, err := r.Orgs.Visitor(ctx, v, slug)
-	if err != nil {
-		return false, fmt.Errorf("finding whether %s visits organization %s: %w", v.ID, slug, err)
-	}
-	return visitor, nil
-}
-
-// repositoryVisits reports whether v visits repo, as the API showed it.
-func (r *Resolver) repositoryVisits(ctx context.Context, v auth.User, repo *Repository) (bool, error) {
-	repoID, err := uuid.Parse(repo.ID)
-	if err != nil {
-		return false, fmt.Errorf("reading repository %s's ID: %w", repo.Slug, err)
-	}
-	orgID, err := uuid.Parse(repo.OrganizationID)
-	if err != nil {
-		return false, fmt.Errorf("reading repository %s's organization ID: %w", repo.Slug, err)
-	}
-	visitor, err := r.Repos.Visits(ctx, v, repos.Repository{ID: repoID, OrgID: orgID, Slug: repo.Slug, Visibility: repos.Visibility(lower(repo.Visibility))})
-	if err != nil {
-		return false, fmt.Errorf("finding whether %s visits repository %s: %w", v.ID, repo.Slug, err)
-	}
-	return visitor, nil
-}
-
-// visitsKey is the context key of an operation's decisions.
-type visitsKey struct{}
-
-// decisions are an operation's answers of whether its viewer visits, by where.
-type decisions struct {
-	mu   sync.Mutex
-	byAt map[string]bool
-}
-
-// withDecisions runs an operation with decisions of its own, which its fields share.
-func withDecisions(ctx context.Context, next graphql.OperationHandler) graphql.ResponseHandler {
-	return next(context.WithValue(ctx, visitsKey{}, &decisions{byAt: map[string]bool{}}))
-}
-
-// of answers the decision key names, deciding it with decide the first time; without decisions, every time.
-func (d *decisions) of(key string, decide func() (bool, error)) (bool, error) {
-	if d == nil {
-		return decide()
-	}
-	d.mu.Lock()
-	decided, ok := d.byAt[key]
-	d.mu.Unlock()
-	if ok {
-		return decided, nil
-	}
-	decided, err := decide()
-	if err != nil {
-		return false, err
-	}
-	d.mu.Lock()
-	d.byAt[key] = decided
-	d.mu.Unlock()
-	return decided, nil
+	return nil, signInFirst(ctx)
 }

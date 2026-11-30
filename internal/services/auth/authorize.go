@@ -229,7 +229,7 @@ func (a *Authorizer) Can(ctx context.Context, principalID uuid.UUID, permission 
 // of one that may, and under a task token of theirs only those where the task's assigner holds it too, and none that
 // a task at a commit withholds.
 func (a *Authorizer) Repositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
-	ids, err := a.OwnRepositories(ctx, principalID, orgID, permission)
+	ids, err := a.ownRepositories(ctx, principalID, orgID, permission)
 	if err != nil {
 		return nil, err
 	}
@@ -266,10 +266,9 @@ func (a *Authorizer) PublicArtifacts(ctx context.Context, orgID, repoID uuid.UUI
 // VisitorPermissions, those at an artifact.
 var publicArtifactPermissions = []string{"artifacts.list", "artifacts.read"}
 
-// OwnRepositories lists the IDs of the organization's repositories where principalID's own grants give it permission,
-// as its credential lets it use them: Repositories without those where Anonymous's grants give it to everyone, and
-// none for Anonymous, whose grants count for everyone.
-func (a *Authorizer) OwnRepositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
+// ownRepositories lists the IDs of the organization's repositories where principalID's own grants give it permission,
+// as its credential lets it use them: none for Anonymous, whose grants count for everyone.
+func (a *Authorizer) ownRepositories(ctx context.Context, principalID, orgID uuid.UUID, permission string) ([]uuid.UUID, error) {
 	if principalID == AnonymousID || len(narrowed(ctx, principalID, []string{permission})) == 0 ||
 		(atCommit(ctx, principalID) && slices.Contains(commitWithholds, permission)) {
 		return nil, nil

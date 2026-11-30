@@ -5,33 +5,22 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"slices"
-	"strings"
 	"sync"
-	"unicode"
-	"unicode/utf8"
 
 	"cobranch.dev/internal/services/auth"
 )
 
-// admission is who an operation admits: a caller with a credential who holds something of their own in the
-// organization its path names, if it names one, the default; a visitor too, for a read of what an organization or a
-// repository makes public (x-visitor in api/openapi.yaml); anyone signed in, member or not, for asking to join
-// (outsidersReach); or anyone, for an operation that reads nothing of an organization's, such as the version (an empty
-// security in api/openapi.yaml).
+// admission is who an operation admits: a caller with a credential, the default; a visitor too, for a read of what an
+// organization or a repository makes public (x-visitor in api/openapi.yaml); or anyone, for an operation that reads
+// nothing of an organization's, such as the version (an empty security in api/openapi.yaml).
 type admission int
 
 // The admissions.
 const (
 	admitsSignedIn admission = iota
 	admitsVisitors
-	admitsOutsiders
 	admitsAnyone
 )
-
-// outsidersReach are the operations of an organization's path that a signed-in caller who holds nothing there reaches
-// as themselves rather than as a visitor: what someone does before they belong.
-var outsidersReach = []string{"requestToJoin"}
 
 // operationAdmissions is what each operation of api/openapi.yaml admits (readAdmissions), read once: every handler
 // the server builds holds its operations to the same document, which takes a tenth of a second to decode.
@@ -54,35 +43,25 @@ func readAdmissions() (map[string]admission, error) {
 				admissions[pattern] = admitsVisitors
 			case op.Security != nil && len(*op.Security) == 0:
 				admissions[pattern] = admitsAnyone
-			case slices.ContainsFunc(outsidersReach, func(id string) bool { return handlerName(id) == handlerName(op.OperationID) }):
-				admissions[pattern] = admitsOutsiders
 			}
 		}
 	}
 	return admissions, nil
 }
 
-// handlerName is the name the strict handler gives operation operationID: its first letter upper-cased.
-func handlerName(operationID string) string {
-	first, size := utf8.DecodeRuneInString(operationID)
-	return string(unicode.ToUpper(first)) + operationID[size:]
-}
-
 // admit returns the middleware that holds every operation to what it admits (operationAdmissions), once its route
 // and parameters are known and before its body is read. A caller with no credential reaches only those marked for
-// visitors or for anyone, and gets 401 from any other. A request to one marked for visitors runs as a visitor's
-// (auth.AsVisitor) when its caller visits the organization or the repository its path names (visitor), which viewer
-// reads as Anonymous for a caller with no credential and the database holds to public rows. Such a caller with a
-// credential gets 404 from every other operation there, but asking to join, as if it weren't there: a visitor reads
-// what is public and changes nothing. Without the OpenAPI document every operation takes a credential.
-func (a api) admit(ctx context.Context) MiddlewareFunc {
+// visitors or for anyone, the former as a visitor (auth.AsVisitor), which viewer reads as Anonymous and the database
+// holds to public rows, and gets 401 from any other. A caller with a credential reaches every operation as
+// themselves, and its services answer them. Without the OpenAPI document every operation takes a credential.
+func admit(ctx context.Context) MiddlewareFunc {
 	admissions, err := operationAdmissions()
 	if err != nil {
 		slog.ErrorContext(ctx, "Reading which operations visitors reach failed: every operation takes a credential", "error", err)
 	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, err := a.admitted(r.Context(), r, admissions[r.Pattern])
+			ctx, err := admitted(r.Context(), admissions[r.Pattern])
 			if err != nil {
 				internalError(w, r, err)
 				return
@@ -92,49 +71,13 @@ func (a api) admit(ctx context.Context) MiddlewareFunc {
 	}
 }
 
-// admitted returns the context r's operation runs in, which admits whom admission says, or the error that refuses r.
-func (a api) admitted(ctx context.Context, r *http.Request, admission admission) (context.Context, error) {
-	v, signedIn := auth.Viewer(ctx)
-	switch {
-	case admission == admitsAnyone:
-		return ctx, nil
-	case !signedIn && admission == admitsVisitors:
-		return auth.AsVisitor(ctx), nil
-	case !signedIn:
-		return nil, errUnauthenticated
-	case admission == admitsOutsiders:
+// admitted returns the context an operation that admits admission runs in, or the error that refuses its caller.
+func admitted(ctx context.Context, admission admission) (context.Context, error) {
+	if _, signedIn := auth.Viewer(ctx); signedIn || admission == admitsAnyone {
 		return ctx, nil
 	}
-	visitor, kind, err := a.visitor(ctx, v.User, r)
-	switch {
-	case err != nil:
-		return nil, err
-	case !visitor:
-		return ctx, nil
-	case admission == admitsVisitors:
+	if admission == admitsVisitors {
 		return auth.AsVisitor(ctx), nil
 	}
-	return nil, notFound(kind)
-}
-
-// visitor reports whether v visits where r reads or acts: the organization its path names, and the repository when it
-// names one (orgs.Service.Visits, repos.Service.Visits), and the kind of what it names, which a request there that a
-// visitor may not make finds missing. A path that names no organization has no visitors.
-func (a api) visitor(ctx context.Context, v auth.User, r *http.Request) (bool, string, error) {
-	orgSlug, repoSlug := r.PathValue("org"), r.PathValue("repo")
-	var visitor bool
-	var kind string
-	var err error
-	switch {
-	case repoSlug != "":
-		kind = "repository"
-		visitor, err = a.repos.Visitor(ctx, v, orgSlug, repoSlug)
-	case orgSlug != "":
-		kind = "organization"
-		visitor, err = a.orgs.Visitor(ctx, v, orgSlug)
-	}
-	if err != nil {
-		return false, "", fmt.Errorf("reading whether %s visits %s: %w", v.ID, strings.TrimPrefix(r.URL.Path, BaseURL), err)
-	}
-	return visitor, kind, nil
+	return nil, errUnauthenticated
 }

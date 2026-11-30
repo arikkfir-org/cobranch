@@ -92,19 +92,19 @@ func website(selection string) string {
 	return acme(`repository(slug: "website") { ` + selection + ` }`)
 }
 
-// TestVisitorsReadOrganizationsAndCode checks what a visitor reads of organizations and code through the API: Acme and
-// its public repository website, but no commit of it that no live ref reaches, and nothing of handbook, of Globex, or
-// of what no visitor reads anywhere.
+// TestVisitorsReadOrganizationsAndCode checks what a visitor, and someone signed in who belongs to neither organization,
+// reads of organizations and code through the API: Acme and its public repository website, but no commit of it that
+// no live ref reaches, and nothing of handbook, of Globex, or of what no visitor reads anywhere.
 func TestVisitorsReadOrganizationsAndCode(t *testing.T) {
 	t.Parallel()
 	s := newLeakStack(t)
 	for _, caller := range []string{"anyone", "nia"} {
 		t.Run(caller, func(t *testing.T) {
 			s.checkReads(t, caller, organizationAndCodeReads(s.archived))
-			s.checkClosed(t, caller)
 			s.checkChanges(t, caller)
 		})
 	}
+	t.Run("anyone", func(t *testing.T) { s.checkClosed(t) })
 	t.Run("a visitor holds what everyone does", func(t *testing.T) {
 		got := s.query(t, "anyone", acme(`viewerPermissions membershipRoleID repositories { slug viewerPermissions }`))
 		want := map[string]any{"viewerPermissions": []any{"org.view"}, "membershipRoleID": nil,
@@ -180,13 +180,9 @@ func (s *leakStack) checkReads(t *testing.T, caller string, reads []read) {
 }
 
 // checkClosed runs a subtest of each field of Acme, website and its branches that runs a resolver and isn't marked
-// for visitors, which checks caller is refused it: asked to sign in first, or, signed in, as if it weren't there.
-func (s *leakStack) checkClosed(t *testing.T, caller string) {
+// for visitors, which checks a caller with no credential is asked to sign in first.
+func (s *leakStack) checkClosed(t *testing.T) {
 	t.Helper()
-	want := notFound
-	if caller == "anyone" {
-		want = unauthenticated
-	}
 	schema := NewExecutableSchema(Config{}).Schema()
 	for _, at := range []struct {
 		object   string
@@ -202,9 +198,9 @@ func (s *leakStack) checkClosed(t *testing.T, caller string) {
 	} {
 		for _, field := range closedFields(schema, at.object, reflect.TypeOf(at.resolver).Elem()) {
 			t.Run(at.object+"."+field.Name, func(t *testing.T) {
-				got := s.query(t, caller, at.document(selection(schema, field)))
-				if codes := got.codes(); len(codes) == 0 || slices.ContainsFunc(codes, func(code string) bool { return code != want }) {
-					t.Errorf("%+v, want %s alone", got, want)
+				got := s.query(t, "anyone", at.document(selection(schema, field)))
+				if codes := got.codes(); len(codes) == 0 || slices.ContainsFunc(codes, func(code string) bool { return code != unauthenticated }) {
+					t.Errorf("%+v, want %s alone", got, unauthenticated)
 				}
 			})
 		}
@@ -212,7 +208,7 @@ func (s *leakStack) checkClosed(t *testing.T, caller string) {
 }
 
 // checkChanges runs a subtest of each of a few mutations of Acme and website, which checks caller is refused it: asked
-// to sign in first, or, signed in, refused by its service, which a visitor's permissions, reading alone, never pass.
+// to sign in first, or, signed in, refused by its service, which what Anonymous's grants give everyone never passes.
 func (s *leakStack) checkChanges(t *testing.T, caller string) {
 	t.Helper()
 	schema := NewExecutableSchema(Config{}).Schema()
