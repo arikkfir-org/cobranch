@@ -145,6 +145,7 @@ export async function archivedList({ org, root, path, at, can, fail, follow }, a
   const merged = params.get("merged") || "";
   const groups = [["", "All"], ["true", "Merged"], ["false", "Not merged"]].map(([value, label]) => h("button", { class: "btn btn-sm" + (value === merged ? "" : " btn-ghost"),
     type: "button", "aria-pressed": String(value === merged), onclick: () => go(listPath({ merged: value }), true) }, label));
+  // A visitor's organization comes without its issue key, so their hint names the number alone.
   const issue = h("input", { class: "input branch-filter-issue", type: "text", inputmode: "numeric", placeholder: "Issue number", "aria-label": "Issue number",
     title: "The number of the issue they worked on, such as 42" + (org.issueKey ? " or " + org.issueKey + "-42" : ""), value: params.get("issue") || "" });
   issue.oninput = typed("issue", issue);

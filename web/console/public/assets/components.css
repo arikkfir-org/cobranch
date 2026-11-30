@@ -348,6 +348,8 @@ a.tag:hover { text-decoration: underline; }
 .card-row-actions { display: flex; align-items: center; gap: var(--space-8); flex: none; }
 .card-row-label { flex: none; align-self: flex-start; width: 200px; color: var(--color-fg-muted); font: var(--text-label-small); }
 .card-row-picks { display: grid; gap: var(--space-8); flex: 1; min-width: 0; }
+/* Meta=Wrapped: the meta wraps over as many lines as it takes instead of truncating, for a row that explains a setting. */
+.card-row-wrapped .card-row-meta { white-space: normal; }
 /* Card/Footer: a form's or an editor's actions under its card, on the sunken background, on the right with the primary
    last. */
 .card-footer {

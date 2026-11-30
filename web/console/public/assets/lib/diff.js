@@ -29,14 +29,16 @@ const longFile = 500;
 // why it couldn't be read. With drafting, a reviewer drafts comments on its lines. With chat, a branch's conversation
 // ({ chat, post, moderate } as its subject has them), a card lists its files first, and the conversation's open
 // threads show under the lines they are on. With viewed, the URL of a signed-in viewer's Viewed marks on the branch,
-// each file's card has Viewed, which marks it and folds it.
-export async function diffView(url, at, drafting, chat, viewed) {
+// each file's card has Viewed, which marks it and folds it. With missing, a diff the API answers 404 for shows what
+// missing answers in place of the failure.
+export async function diffView(url, at, drafting, chat, viewed, missing) {
   let d, threads, marks;
   try {
     // Threads or marks that can't be read leave the diff without them, and say so.
     [d, threads, marks] = await Promise.all([api("GET", url), chat ? lineThreads(chat).catch((err) => ({ failed: err })) : null,
       viewed ? viewedMarks(viewed).catch((err) => ({ failed: err })) : null]);
   } catch (err) {
+    if (missing && err.status === 404) return missing();
     return [banner("warning", null, err.code === "git.unavailable" ? "This installation runs no Git server, so its changes can't be shown."
       : "The changes couldn't be read: " + err.message)];
   }

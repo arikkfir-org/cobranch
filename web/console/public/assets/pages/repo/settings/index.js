@@ -2,15 +2,22 @@ import { api } from "../../../lib/api.js";
 import { h } from "../../../lib/dom.js";
 import { banner, failure, field, input, textarea } from "../../../lib/forms.js";
 import { drawAgain, followLists, readTagged } from "../../../lib/live.js";
+import { visibilityTag } from "../../../lib/organization.js";
 import { go, render } from "../../../lib/router.js";
+import { changeVisibility, copiedText, makePrivate, makePublic, pausedTag, publicAccessAllowed, switchButton, visibilityRow } from "../../../lib/visibility.js";
 
 export const tab = { label: "General", order: 0 };
 
 // The repository as it reads now, rather than as the route read it, which it follows: once it changes elsewhere
 // (renamed, described anew) the whole route draws again, its heading with it, unless the viewer is changing it here.
+// Public access draws once the API can make something public, which it says by sending the organization's visibility:
+// a repository's visibility (private or internal) came long before.
 export default async ({ org, path, can }) => {
-  const { data: repo, tag } = await readTagged(path);
-  const sections = showGeneral(org, repo, path, can("repo.manage"));
+  const publishable = !!org.visibility;
+  const [{ data: repo, tag }, allowed] = await Promise.all([readTagged(path), publishable ? publicAccessAllowed() : true]);
+  const paused = repo.visibility === "public" && !allowed;
+  const sections = [...showGeneral(org, repo, path, can("repo.manage"), paused, publishable),
+    ...(publishable ? publicAccess(org, repo, path, tag, can("repo.manage"), allowed) : [])];
   const still = () => sections[0].isConnected;
   followLists([[path, tag]], still, () => drawAgain(render, still), { gone: true });
   return sections;
@@ -20,13 +27,17 @@ export default async ({ org, path, can }) => {
 const sectionHeader = (title, description) => h("header", { class: "section-header" },
   h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, title), h("p", { class: "section-header-description" }, description)));
 
-// visibilityOf is who reads the repository, as its Visibility field says it.
-const visibilityOf = (org, repo) => repo.visibility === "internal" ? "Internal · others of " + org.name + " too"
-  : "Private · those granted a role on it, and " + org.name + "'s Owners";
+// visibilityOf is who reads the repository, as its Visibility field says it; paused, it is public while the
+// installation doesn't allow public access.
+const visibilityOf = (org, repo, paused) => paused ? "Public, paused · nobody outside reads it for now"
+  : repo.visibility === "public" ? "Public · anyone, signed in or not"
+    : repo.visibility === "internal" ? "Internal · others of " + org.name + " too"
+      : "Private · those granted a role on it, and " + org.name + "’s Owners";
 
 // showGeneral is how the repository is named and described, in a card with Save for a viewer with repo.manage, and
-// who reads it, which its grants decide (the Access tab); anyone else sees them as they are, with nothing to change.
-function showGeneral(org, repo, path, manage) {
+// who reads it, which its grants decide (the Access tab) and Public access below; anyone else sees them as they are,
+// with nothing to change.
+function showGeneral(org, repo, path, manage, paused, publishable) {
   const error = failure();
   const savedBanner = banner("success", null, "Saved.");
   savedBanner.hidden = true;
@@ -57,7 +68,34 @@ function showGeneral(org, repo, path, manage) {
         field("Name", name, "How the repository is named in lists and titles."),
         field("URL name", slug, org.slug + "/" + repo.slug + " · the URL and clone path. The old one keeps redirecting here until another repository takes it."),
         field("Description", description),
-        field("Visibility", input({ value: visibilityOf(org, repo), disabled: true, "aria-readonly": "true" }),
-          "Decided by grants: it is Internal once others of " + org.name + " read it, by a grant or a role there. Change it under Access.")),
+        field("Visibility", input({ value: visibilityOf(org, repo, paused), disabled: true, "aria-readonly": "true" }),
+          "Decided by grants: Internal once others of " + org.name + " read it, under Access" + (publishable ? "; Public once made public below." : "."))),
       manage ? h("footer", { class: "card-footer" }, save) : null)];
+}
+
+// publicAccess is whether anyone, signed in or not, reads the repository: Not public, Public, or Public and paused
+// while the installation doesn't allow public access, with the switch that turns it the other way for a viewer with
+// repo.manage. Making it public waits for a public organization and an installation that allows it.
+function publicAccess(org, repo, path, tag, manage, allowed) {
+  const orgPublic = org.visibility === "public";
+  const header = sectionHeader("Public access", "Whether anyone, signed in or not, reads " + repo.slug + "." +
+    (orgPublic ? " " + org.name + " is public; its other repositories stay as they are." : ""));
+  const toPrivate = () => makePrivate({ title: "Make " + repo.slug + " private?", unpublish: () => changeVisibility(path, "private", tag).then(render),
+    texts: [repo.slug + " goes private at once: from the next request, visitors find nothing of it. " + org.name + " and its other public repositories stay public.", copiedText] });
+  const toPublic = () => makePublic({ title: "Make " + repo.slug + " public?", scope: { org, repo }, slug: repo.slug,
+    publish: () => changeVisibility(path, "public", tag).then(render),
+    texts: ["Anyone, signed in or not, will read " + repo.slug + ": its code and its whole history on every branch and tag, jobs and their logs, deliveries and environments, " +
+      "issues and their comments, branch chats, reviews, and the artifacts marked public.",
+    "Its Settings, secrets, agents’ tasks and spend stay private, and only those its grants name change it."] });
+  const row = repo.visibility !== "public"
+    ? visibilityRow({ glyph: "lock", title: "Not public", action: manage ? switchButton(true, toPublic, !orgPublic || !allowed) : null,
+      meta: !orgPublic ? org.name + " is private. Once an Owner makes it public, in its Settings, " + repo.slug + " can be too."
+        : allowed ? "Only those its grants name read " + repo.slug + "."
+          : "Only those its grants name read " + repo.slug + ". This installation doesn’t allow public access now; its administrator decides." })
+    : allowed ? visibilityRow({ glyph: "globe", title: "Public", tag: visibilityTag("public"), action: manage ? switchButton(false, toPrivate) : null,
+      meta: "Anyone reads its code and history, jobs and their logs, deliveries, issues, chats, reviews and the artifacts marked public." })
+      : visibilityRow({ glyph: "globe", title: "Public, paused", tag: pausedTag(), action: manage ? switchButton(false, toPrivate) : null,
+        meta: "This installation doesn’t allow public access now, so visitors find nothing of " + repo.slug + "; its administrator decides. It opens again once it does." });
+  row.classList.add("repo-public-access");
+  return [header, row];
 }
