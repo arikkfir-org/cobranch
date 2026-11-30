@@ -163,3 +163,75 @@ func TestPublicationDecide(t *testing.T) {
 			wantCode: notFound, wantReason: "publication_check.not_found"},
 	})
 }
+
+// The fixture's check of Acme's own content, scanned an hour ago and stale since, and its finding in Acme's name.
+var (
+	ownCheck   = uuid.MustParse("00000000-0000-7000-8000-00000000cc0a")
+	ownFinding = uuid.MustParse("00000000-0000-7000-8000-00000000cc0b")
+)
+
+// withOwnCheck adds website's check and Acme's own, stale, with a finding nobody decided.
+func (f *orgFixture) withOwnCheck() {
+	f.withCheck()
+	f.publicationStore.Add(publication.Check{ID: ownCheck, OrgID: f.acme.ID, State: publication.StateDone, ScannedAt: now.Add(-time.Hour), Stale: true,
+		CreatedAt: now.Add(-time.Hour)},
+		publication.Finding{ID: ownFinding, Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectOrganization,
+			ObjectID: f.acme.ID, Field: "name", Line: 1, OccurrenceCount: 1})
+}
+
+// owning is a mutation of field on the organization's own checks, with args after its ID and selection after them.
+func owning(field, args, selection string) func(f *orgFixture) string {
+	return func(f *orgFixture) string {
+		f.withOwnCheck()
+		return `mutation { ` + field + `(organizationID: "` + f.acme.ID.String() + `"` + args + `)` + selection + ` }`
+	}
+}
+
+// acmeChecks is a query of Acme's field, with selection after it.
+func acmeChecks(field, selection string) func(f *orgFixture) string {
+	return func(f *orgFixture) string {
+		f.withOwnCheck()
+		return `{ organization(slug: "acme") { ` + field + selection + ` } }`
+	}
+}
+
+// TestPublicationOrganization starts, reads and decides an organization's checks of its own content, which take
+// org.manage and stand apart from its repositories'.
+func TestPublicationOrganization(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "start one", viewer: olivia, document: func(f *orgFixture) string {
+			f.withCheck()
+			return `mutation { startPublicationCheck(organizationID: "` + f.acme.ID.String() + `") { state repositoryID sources stale cleared } }`
+		}, want: []string{`{"state":"PENDING","repositoryID":null,"sources":["ORGANIZATION"],"stale":false,"cleared":false}`}},
+		{name: "start one as a Member", viewer: maxim, document: owning("startPublicationCheck", "", ` { id }`), wantCode: forbidden},
+		{name: "start one from outside", viewer: nia, document: owning("startPublicationCheck", "", ` { id }`), wantCode: notFound,
+			wantReason: "organization.not_found"},
+		{name: "list them, none of website's", viewer: olivia, document: acmeChecks(`publicationChecks`, ` { checks { id repositoryID stale clean cleared } }`),
+			want: []string{`{"checks":[{"id":"` + ownCheck.String() + `","repositoryID":null,"stale":true,"clean":false,"cleared":false}]}`}},
+		{name: "read one", viewer: olivia, document: acmeChecks(`publicationCheck(id: "`+ownCheck.String()+`")`, ` { findings { object objectID field } }`),
+			want: []string{`{"object":"ORGANIZATION","objectID":"`, `","field":"name"}`}},
+		{name: "read website's as the organization's", viewer: olivia, document: acmeChecks(`publicationCheck(id: "`+scannedID.String()+`")`, ` { id }`),
+			want: []string{`"publicationCheck":null`}},
+		{name: "list them as a Member", viewer: maxim, document: acmeChecks(`publicationChecks`, ` { nextCursor }`), wantCode: forbidden},
+		{name: "decide one", viewer: olivia, document: owning("decidePublicationFinding", `, checkID: "`+ownCheck.String()+`", id: "`+ownFinding.String()+
+			`", input: {decision: DISMISSED}`, ` { decision }`), want: []string{`{"decision":"DISMISSED"}`}},
+		{name: "decide one of website's as the organization's", viewer: olivia, document: owning("decidePublicationFinding",
+			`, checkID: "`+scannedID.String()+`", id: "`+keyFinding.String()+`", input: {decision: FIXED}`, ` { id }`), wantCode: notFound,
+			wantReason: "publication_finding.not_found"},
+	})
+}
+
+// TestPublicationCleared reads whether a repository's check is clean and current.
+func TestPublicationCleared(t *testing.T) {
+	current := uuid.MustParse("00000000-0000-7000-8000-00000000cc0c")
+	runOrgCases(t, []orgCase{
+		{name: "a clean, current check", viewer: olivia, document: func(f *orgFixture) string {
+			document := websiteChecks(`publicationCheck(id: "`+current.String()+`")`, ` { clean stale cleared }`)(f)
+			f.publicationStore.Add(publication.Check{ID: current, OrgID: f.acme.ID, RepoID: f.website.ID, State: publication.StateDone, ScannedAt: now, CreatedAt: now})
+			return document
+		}, want: []string{`{"clean":true,"stale":false,"cleared":true}`}},
+		{name: "a check of the history alone, with findings nobody decided", viewer: olivia,
+			document: websiteChecks(`publicationCheck(id: "`+scannedID.String()+`")`, ` { stale cleared }`),
+			want:     []string{`{"stale":false,"cleared":false}`}},
+	})
+}

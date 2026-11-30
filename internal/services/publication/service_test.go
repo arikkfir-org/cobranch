@@ -403,24 +403,32 @@ func TestOrganizationChecks(t *testing.T) {
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("Start = %v, want %v", err, tc.wantErr)
 			}
-			if err != nil {
-				return
-			}
-			if !started || c.RepoID != uuid.Nil || !slices.Equal(c.Sources, publication.OrganizationSources) {
-				t.Errorf("Start = %+v, %t; want a new check of the organization's own content", c, started)
-			}
-			own, err := f.service.List(ctx, f.olivia, f.acme, uuid.Nil, publication.Cursor{}, 0)
-			if err != nil || len(own.Checks) != 1 || own.Checks[0].ID != c.ID {
-				t.Errorf("List of the organization's = %+v, %v; want %s alone", own, err, c.ID)
-			}
-			website, err := f.service.List(ctx, f.olivia, f.acme, f.website, publication.Cursor{}, 0)
-			if err != nil || slices.ContainsFunc(website.Checks, func(w publication.Check) bool { return w.ID == c.ID }) {
-				t.Errorf("List of website's = %+v, %v; want none of the organization's", website, err)
-			}
-			if _, err := f.service.Get(ctx, f.olivia, f.acme, f.website, c.ID); !errors.Is(err, publication.ErrNotFound) {
-				t.Errorf("Get as website's = %v, want %v", err, publication.ErrNotFound)
+			if err == nil {
+				if !started {
+					t.Errorf("Start = %+v, want a new check", c)
+				}
+				wantOrganizationCheck(ctx, t, f, c)
 			}
 		})
+	}
+}
+
+// wantOrganizationCheck fails t unless c is a check of Acme's own content, listed as Acme's and not as website's.
+func wantOrganizationCheck(ctx context.Context, t *testing.T, f *fixture, c publication.Check) {
+	t.Helper()
+	if c.RepoID != uuid.Nil || !slices.Equal(c.Sources, publication.OrganizationSources) {
+		t.Errorf("Start = %+v; want a check of the organization's own content", c)
+	}
+	own, err := f.service.List(ctx, f.olivia, f.acme, uuid.Nil, publication.Cursor{}, 0)
+	if err != nil || len(own.Checks) != 1 || own.Checks[0].ID != c.ID {
+		t.Errorf("List of the organization's = %+v, %v; want %s alone", own, err, c.ID)
+	}
+	website, err := f.service.List(ctx, f.olivia, f.acme, f.website, publication.Cursor{}, 0)
+	if err != nil || slices.ContainsFunc(website.Checks, func(w publication.Check) bool { return w.ID == c.ID }) {
+		t.Errorf("List of website's = %+v, %v; want none of the organization's", website, err)
+	}
+	if _, err := f.service.Get(ctx, f.olivia, f.acme, f.website, c.ID); !errors.Is(err, publication.ErrNotFound) {
+		t.Errorf("Get as website's = %v, want %v", err, publication.ErrNotFound)
 	}
 }
 

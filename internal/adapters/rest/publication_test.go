@@ -69,7 +69,7 @@ func TestPublicationAPIStart(t *testing.T) {
 		{name: "start one", viewer: olivia, method: "POST", path: fixed(checksPath), wantStatus: 202,
 			checkAnswer: func(t *testing.T, f *orgFixture, rec *httptest.ResponseRecorder) {
 				got := decode[PublicationCheck](t, rec.Body.Bytes())
-				if got.State != PublicationCheckStatePending || got.RepositoryID != f.website.ID || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID ||
+				if got.State != PublicationCheckStatePending || got.RepositoryID == nil || *got.RepositoryID != f.website.ID || got.CreatedByID == nil || *got.CreatedByID != f.olivia.User.ID ||
 					len(got.Sources) != 7 || got.Sources[0] != PublicationCheckSourcesGit || got.Sources[6] != PublicationCheckSourcesDeliveries || got.Clean ||
 					got.Refs != nil || got.ScannedAt != nil {
 					t.Errorf("started %s", rec.Body)
@@ -213,5 +213,66 @@ func TestPublicationAPIDecide(t *testing.T) {
 			header: mergePatchAt(`*`), wantStatus: 403, wantCode: "auth.forbidden"},
 		{name: "decide one that isn't there", viewer: olivia, before: withCheck, method: "PATCH", path: fixed(scannedPath + "/findings/" + uuid.NewString()),
 			body: `{"decision":"fixed"}`, header: mergePatchAt(`*`), wantStatus: 404, wantCode: "publication_finding.not_found"},
+	})
+}
+
+// The fixture's check of Acme's own content, scanned an hour ago and stale since, and its finding in Acme's name.
+var (
+	ownCheck   = uuid.MustParse("00000000-0000-7000-8000-00000000cc0a")
+	ownFinding = uuid.MustParse("00000000-0000-7000-8000-00000000cc0b")
+)
+
+const (
+	ownChecksPath = "/v1/orgs/acme/publication-checks"
+	ownCheckPath  = ownChecksPath + "/00000000-0000-7000-8000-00000000cc0a"
+)
+
+// withOwnCheck adds website's check and Acme's own, stale, with a finding nobody decided.
+func withOwnCheck(f *orgFixture) {
+	withCheck(f)
+	f.publicationStore.Add(publication.Check{ID: ownCheck, OrgID: f.acme.ID, State: publication.StateDone, ScannedAt: now.Add(-time.Hour), Stale: true,
+		CreatedAt: now.Add(-time.Hour)},
+		publication.Finding{ID: ownFinding, Kind: publication.KindSecret, SecretID: tokenSecret, SecretName: "token", Object: publication.ObjectOrganization,
+			ObjectID: f.acme.ID, Field: "name", Line: 1, OccurrenceCount: 1})
+}
+
+// TestPublicationAPIOrganization starts, reads and decides an organization's checks of its own content, which take
+// org.manage and stand apart from its repositories'.
+func TestPublicationAPIOrganization(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "start one", viewer: olivia, before: withCheck, method: "POST", path: fixed(ownChecksPath), wantStatus: 202,
+			checkAnswer: func(t *testing.T, _ *orgFixture, rec *httptest.ResponseRecorder) {
+				got := decode[PublicationCheck](t, rec.Body.Bytes())
+				if got.State != PublicationCheckStatePending || got.RepositoryID != nil || len(got.Sources) != 1 ||
+					got.Sources[0] != PublicationCheckSourcesOrganization || got.Stale || got.Cleared {
+					t.Errorf("started %s", rec.Body)
+				}
+				if location := rec.Header().Get("Location"); location != ownChecksPath+"/"+got.Id.String() {
+					t.Errorf("Location = %q", location)
+				}
+			}},
+		{name: "start one as a Member", viewer: maxim, before: withOwnCheck, method: "POST", path: fixed(ownChecksPath), wantStatus: 403, wantCode: "auth.forbidden"},
+		{name: "start one from outside", viewer: nia, method: "POST", path: fixed(ownChecksPath), wantStatus: 404, wantCode: "organization.not_found"},
+		{name: "list them, none of website's", viewer: olivia, before: withOwnCheck, method: "GET", path: fixed(ownChecksPath), wantStatus: 200,
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[struct{ Checks []PublicationCheck }](t, body).Checks
+				if len(got) != 1 || got[0].Id != ownCheck || got[0].RepositoryID != nil || !got[0].Stale || got[0].Clean || got[0].Cleared {
+					t.Errorf("the page is %s", body)
+				}
+			}},
+		{name: "read one", viewer: olivia, before: withOwnCheck, method: "GET", path: fixed(ownCheckPath), wantStatus: 200,
+			check: func(t *testing.T, f *orgFixture, body []byte) {
+				got := decode[PublicationReport](t, body)
+				if len(got.Findings) != 1 || got.Findings[0].Object != PublicationFindingObjectOrganization || got.Findings[0].ObjectID == nil ||
+					*got.Findings[0].ObjectID != f.acme.ID || orEmpty(got.Findings[0].Field) != "name" {
+					t.Errorf("read %s", body)
+				}
+			}},
+		{name: "read website's as the organization's", viewer: olivia, before: withOwnCheck, method: "GET", path: fixed(ownChecksPath + "/" + scannedID.String()),
+			wantStatus: 404, wantCode: "publication_check.not_found"},
+		{name: "decide one", viewer: olivia, before: withOwnCheck, method: "PATCH", path: fixed(ownCheckPath + "/findings/" + ownFinding.String()),
+			body: `{"decision":"dismissed"}`, header: mergePatchAt(`"1"`), wantStatus: 200, wantHeader: http.Header{"Etag": []string{`"2"`}}},
+		{name: "decide one as a Member", viewer: maxim, before: withOwnCheck, method: "PATCH", path: fixed(ownCheckPath + "/findings/" + ownFinding.String()),
+			body: `{"decision":"dismissed"}`, header: mergePatchAt(`*`), wantStatus: 403, wantCode: "auth.forbidden"},
 	})
 }

@@ -126,7 +126,7 @@ func TestPublicationChecksGoStale(t *testing.T) {
 			if tc.org {
 				repoID = uuid.Nil
 			}
-			c := scanned(t, checks, f.olivia, f.acme.ID, repoID)
+			c := scanned(ctx, t, checks, f.olivia, f.acme.ID, repoID)
 			if tc.change != nil {
 				tc.change(t, f)
 			} else {
@@ -148,7 +148,7 @@ func TestPublicationChangesTimedAtCommit(t *testing.T) {
 	f := newJobsFixture(t)
 	checks := NewPublicationStore(f.pool)
 	ctx := context.Background()
-	scanned(t, checks, f.olivia, f.acme.ID, f.website.ID)
+	scanned(ctx, t, checks, f.olivia, f.acme.ID, f.website.ID)
 	tx, err := f.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -158,7 +158,7 @@ func TestPublicationChangesTimedAtCommit(t *testing.T) {
 	if _, err := tx.Exec(ctx, "INSERT INTO refs (repo_id, name, org_id, sha) VALUES ($1, 'refs/heads/late', $2, $3)", f.website.ID, f.acme.ID, shaA); err != nil {
 		t.Fatal(err)
 	}
-	c := scanned(t, checks, f.olivia, f.acme.ID, f.website.ID)
+	c := scanned(ctx, t, checks, f.olivia, f.acme.ID, f.website.ID)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -169,9 +169,8 @@ func TestPublicationChangesTimedAtCommit(t *testing.T) {
 
 // scanned starts a check of the repository, or of the organization's own content with the zero repoID, claims it and
 // finishes it clean, scanned from its claim on as the worker scans, and fails t unless it is current.
-func scanned(t *testing.T, checks *PublicationStore, actor, orgID, repoID uuid.UUID) publication.Check {
+func scanned(ctx context.Context, t *testing.T, checks *PublicationStore, actor, orgID, repoID uuid.UUID) publication.Check {
 	t.Helper()
-	ctx := context.Background()
 	c, created, err := checks.Create(ctx, actor, publication.Check{ID: uuid.Must(uuid.NewV7()), OrgID: orgID, RepoID: repoID,
 		Sources: publication.RepositorySources})
 	if err != nil || !created {
