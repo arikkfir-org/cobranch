@@ -101,7 +101,7 @@ type Sealer interface {
 	Open(sealed []byte, about string) ([]byte, error)
 }
 
-// Service publishes the installation's keys and rotates them.
+// Service publishes the installation's keys, rotates them and signs the runs' tokens with them.
 type Service struct {
 	store   Store
 	sealer  Sealer
@@ -111,6 +111,10 @@ type Service struct {
 	keySetLock sync.Mutex
 	keySet     KeySet
 	keySetAt   time.Time
+
+	signingLock sync.Mutex
+	signingKey  signingKey
+	signingAt   time.Time
 }
 
 // NewService returns the ID tokens' domain over store, sealing with sealer: nil for an installation without a
