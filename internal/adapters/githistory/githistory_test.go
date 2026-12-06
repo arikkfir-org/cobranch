@@ -289,3 +289,132 @@ func TestWalkFailsWithoutGit(t *testing.T) {
 		t.Fatal("Walk with no git CLI succeeded")
 	}
 }
+
+// added is newRepository's history with, on top of main, two commits no ref names, which change a.txt, add b.txt with
+// a content main holds already and add d.txt; an annotated tag of the second, and an annotated tag of a tree that holds
+// a file no commit brings in beside one main holds.
+func added(t *testing.T) *repository {
+	t.Helper()
+	r := newRepository(t)
+	r.git("checkout", "-q", "--detach", "main")
+	r.write("a.txt", "alpha four\n")
+	r.write("b.txt", "alpha\n")
+	r.commit("fourth")
+	r.write("d.txt", "delta\n")
+	r.commit("fifth")
+	r.git("tag", "-a", "-m", "release two", "v2")
+	r.shas["v2"] = r.git("rev-parse", "refs/tags/v2")
+	r.shas["leak"] = r.gitIn("leaked key\n", "hash-object", "-w", "--stdin")
+	tree := r.gitIn("100644 blob "+r.shas["leak"]+"\tleak.txt\n100644 blob "+r.shas["a.txt"]+"\ta.txt\n", "mktree")
+	r.git("tag", "-a", "-m", "a tree", "tree", tree)
+	r.shas["tree"] = r.git("rev-parse", "refs/tags/tree")
+	r.git("update-ref", "-d", "refs/tags/v2")
+	r.git("update-ref", "-d", "refs/tags/tree")
+	r.git("checkout", "-q", "main")
+	for name, spec := range map[string]string{"a4.txt": r.shas["fourth"] + ":a.txt", "d.txt": r.shas["fifth"] + ":d.txt"} {
+		r.shas[name] = r.git("rev-parse", spec)
+	}
+	return r
+}
+
+// TestWalkAdded visits what updates bring that the repository's refs don't reach yet, as added writes them. It reads
+// the repository through GIT_DIR in the environment alone, as a push's hook reads its quarantine.
+func TestWalkAdded(t *testing.T) {
+	t.Parallel()
+	r := added(t)
+	tagObject := func(name, ref string) publication.Object {
+		text := r.git("cat-file", "tag", r.shas[name]) + "\n"
+		return publication.Object{Kind: publication.ObjectTag, SHA: r.shas[name], Path: ref, Size: int64(len(text)), Content: []byte(text)}
+	}
+	commitObject := func(name string) publication.Object {
+		return publication.Object{Kind: publication.ObjectCommit, SHA: r.shas[name], Commit: r.shas[name], Size: int64(len(name) + 1), Content: []byte(name + "\n")}
+	}
+	updates := []git.RefUpdate{
+		{Name: "refs/heads/feature", Old: git.ZeroSHA, New: r.shas["fifth"]},
+		{Name: "refs/tags/v2", Old: git.ZeroSHA, New: r.shas["v2"]},
+		{Name: "refs/tags/tree", Old: git.ZeroSHA, New: r.shas["tree"]},
+		{Name: "refs/heads/side", Old: r.shas["second"], New: git.ZeroSHA},
+	}
+	for _, tc := range []struct {
+		name    string
+		updates []git.RefUpdate
+		want    []publication.Object
+	}{
+		{name: "new commits and tags", updates: updates, want: []publication.Object{
+			r.file("a4.txt", "fourth", "a.txt", "alpha four\n", publication.MaxFileSize),
+			r.file("d.txt", "fifth", "d.txt", "delta\n", publication.MaxFileSize),
+			{Kind: publication.ObjectFile, SHA: r.shas["leak"], Path: "leak.txt", Size: 11, Content: []byte("leaked key\n")},
+			commitObject("fifth"),
+			commitObject("fourth"),
+			tagObject("v2", "refs/tags/v2"),
+			tagObject("tree", "refs/tags/tree"),
+		}},
+		{name: "a branch moved to a commit main holds", updates: []git.RefUpdate{{Name: "refs/heads/side", Old: r.shas["second"], New: r.shas["third"]}}},
+		{name: "deletions alone", updates: updates[3:]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var got []publication.Object
+			err := New("", nil).WalkAdded(t.Context(), t.TempDir(), []string{"GIT_DIR=" + filepath.Join(r.dir, ".git")}, tc.updates, publication.MaxFileSize,
+				func(o publication.Object) error {
+					got = append(got, o)
+					return nil
+				})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("visited %d objects, want %d: %+v", len(got), len(tc.want), got)
+			}
+			for i := range tc.want {
+				if got[i].Kind != tc.want[i].Kind || got[i].SHA != tc.want[i].SHA || got[i].Commit != tc.want[i].Commit || got[i].Path != tc.want[i].Path ||
+					got[i].Size != tc.want[i].Size || string(got[i].Content) != string(tc.want[i].Content) {
+					t.Errorf("object %d = %+v, want %+v", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+// TestWalkAddedStops stops at the first visit that fails, at a commit larger than the history reads, and when git
+// can't read the repository.
+func TestWalkAddedStops(t *testing.T) {
+	t.Parallel()
+	r := newRepository(t)
+	r.git("checkout", "-q", "--detach", "main")
+	r.write("e.txt", "epsilon\n")
+	r.commit("sixth")
+	r.git("checkout", "-q", "main")
+	updates := []git.RefUpdate{{Name: "refs/heads/feature", Old: git.ZeroSHA, New: r.shas["sixth"]}}
+	errStop := errors.New("stop")
+	for _, tc := range []struct {
+		name           string
+		dir            string
+		maxMessageSize int64
+		stop           bool
+		wantErr        func(error) bool
+	}{
+		{name: "a visit fails", dir: r.dir, maxMessageSize: publication.MaxMessageSize, stop: true, wantErr: func(err error) bool { return errors.Is(err, errStop) }},
+		{name: "a commit too large", dir: r.dir, maxMessageSize: 150, wantErr: func(err error) bool {
+			var tooLarge *publication.TooLargeError
+			return errors.As(err, &tooLarge) && tooLarge.Object == "commit "+r.shas["sixth"]
+		}},
+		{name: "no repository", dir: t.TempDir(), maxMessageSize: publication.MaxMessageSize, wantErr: func(err error) bool { return err != nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := New("", nil)
+			h.maxMessageSize = tc.maxMessageSize
+			err := h.WalkAdded(t.Context(), tc.dir, []string{"GIT_CEILING_DIRECTORIES=" + filepath.Dir(tc.dir)}, updates, publication.MaxFileSize,
+				func(publication.Object) error {
+					if tc.stop {
+						return errStop
+					}
+					return nil
+				})
+			if !tc.wantErr(err) {
+				t.Fatalf("WalkAdded = %v", err)
+			}
+		})
+	}
+}
