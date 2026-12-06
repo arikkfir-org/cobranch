@@ -1,5 +1,6 @@
-# Task test of .tekton/ci.yaml: check out the commit, restore main's Go caches and test it, with the race detector,
-# against a PostgreSQL sidecar. Octomaton inlines it, and the steps it references, into the PipelineRun.
+# Task test of .tekton/ci.yaml: check out the commit, restore main's Go caches and test one group of its packages
+# (scripts/test.sh), with the race detector, against a PostgreSQL sidecar. Octomaton inlines it, and the steps it
+# references, into the PipelineRun.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -10,6 +11,9 @@ spec:
       type: string
     - name: revision
       type: string
+    - name: group
+      type: string
+      description: The packages to test, as scripts/test.sh names them.
   workspaces:
     - name: source
   volumes:
@@ -83,4 +87,4 @@ spec:
         # A test that needs the database fails without it, rather than skip.
         - name: CI
           value: "true"
-      command: [go, test, -race, -count=1, ./...]
+      command: [sh, .tekton/scripts/test.sh, $(params.group)]

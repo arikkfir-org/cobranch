@@ -1,7 +1,7 @@
-# Cobranch's CI, four tasks side by side, each in a pod of its own: build checks the generated code and builds the Go
-# module (build.task.yaml), lint lints and vets it (lint.task.yaml), test tests it with the race detector
-# (test.task.yaml), and chart builds the images and installs, tests and upgrades the chart on a throwaway kind cluster
-# (chart.task.yaml). Each restores the Go caches that main saves (warm.task.yaml), as ServiceAccount ci-cobranch-ci,
+# Cobranch's CI, six tasks side by side, each in a pod of its own: build checks the generated code and builds the Go
+# module (build.task.yaml), lint lints and vets it (lint.task.yaml), test-database, test-servers and test-others each
+# test a group of its packages with the race detector (test.task.yaml, scripts/test.sh), and chart builds the images
+# and installs, tests and upgrades the chart on a throwaway kind cluster (chart.task.yaml). Each restores the Go caches that main saves (warm.task.yaml), as ServiceAccount ci-cobranch-ci,
 # which any branch may use and which may only read them. A plain Tekton PipelineRun; Octomaton sets the params.
 apiVersion: tekton.dev/v1
 kind: PipelineRun
@@ -32,7 +32,21 @@ spec:
           memory: 2Gi
         limits:
           memory: 6Gi
-    - pipelineTaskName: test
+    - pipelineTaskName: test-database
+      computeResources:
+        requests:
+          cpu: "2"
+          memory: 2560Mi
+        limits:
+          memory: 3Gi
+    - pipelineTaskName: test-servers
+      computeResources:
+        requests:
+          cpu: "2"
+          memory: 2560Mi
+        limits:
+          memory: 3Gi
+    - pipelineTaskName: test-others
       computeResources:
         requests:
           cpu: "2"
@@ -84,12 +98,40 @@ spec:
             workspace: source
         taskRef:
           name: lint # .tekton/lint.task.yaml
-      - name: test
+      - name: test-database
         params:
           - name: repo-url
             value: $(params.repo-url)
           - name: revision
             value: $(params.revision)
+          - name: group
+            value: database
+        workspaces:
+          - name: source
+            workspace: source
+        taskRef:
+          name: test # .tekton/test.task.yaml
+      - name: test-servers
+        params:
+          - name: repo-url
+            value: $(params.repo-url)
+          - name: revision
+            value: $(params.revision)
+          - name: group
+            value: servers
+        workspaces:
+          - name: source
+            workspace: source
+        taskRef:
+          name: test # .tekton/test.task.yaml
+      - name: test-others
+        params:
+          - name: repo-url
+            value: $(params.repo-url)
+          - name: revision
+            value: $(params.revision)
+          - name: group
+            value: others
         workspaces:
           - name: source
             workspace: source
