@@ -41,8 +41,8 @@ also needs it current: nothing it read changed since.
 - **Only a clean check lets it through.** Done, complete, and with no open finding. A public mirror waits for that;
   making something public waits, too, for a check that is current: one that read every source and read it as it is now
   ([current, and the switch](#current-and-the-switch)).
-- **Out of scope:** scanning each push before it lands, and rules a person writes; each is an [open
-  question](#open-questions).
+- **Out of scope:** rules a person writes. Each push to a public repository is scanned before it lands by [push
+  scanning](push-scanning.md), a design of its own; rules are an [open question](#open-questions).
 
 ## What a check reads
 

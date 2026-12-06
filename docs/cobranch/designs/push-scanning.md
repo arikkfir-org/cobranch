@@ -187,6 +187,6 @@ Slices 2 and 3 include their Figma frames. The snapshots of this page, the [publ
 | 1 | How is a refused push let through? | In the Console, by a person with `repo.manage`, per finding (D5). The alternative is a push option, `git push -o cobranch.allow=<finding>`, honoured when the pusher holds the permission: no screen to build, but the pusher approves their own push |
 | 2 | Is a private repository with a public mirror scanned too? | Yes: its pushes are published by the mirror's next sync, and the predicate is one more condition |
 | 3 | Does a visitor read a log while its finding is open? | No: hide that log from visitors until the finding is decided. [ENG-338](https://linear.app/arikkfir/issue/ENG-338) asks only for the report, so this is an addition to say yes or no to |
-| 4 | Are stored secrets' values searched in pushes, or patterns alone? | Values too (D4). It means the Git server holds the secrets' key, which it doesn't today |
+| 4 | Are stored secrets' values searched in pushes, or patterns alone? | Values too (D4), as slice 1 built: the Git server holds the secrets' key for it |
 
 Cobranch is a Kfirs project, created by Arik Kfir.
