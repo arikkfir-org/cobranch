@@ -79,15 +79,7 @@ func TestRunIDToken(t *testing.T) {
 			if !tt.noSigner {
 				f.service.WithIDTokens(s)
 			}
-			ctx := asRun(t.Context(), r.Job.ID, r.ID, f.repo)
-			switch tt.caller {
-			case "another run":
-				ctx = asRun(t.Context(), r.Job.ID, uuid.New(), f.repo)
-			case "a member":
-				ctx = auth.WithViewer(t.Context(), auth.Authentication{User: f.max})
-			case "nobody":
-				ctx = t.Context()
-			}
+			ctx := callerContext(t, f, r, tt.caller)
 			token, err := f.service.RunIDToken(ctx, f.repo, r.Number, "sts.example")
 			if err != nil || tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
@@ -98,16 +90,38 @@ func TestRunIDToken(t *testing.T) {
 				}
 				return
 			}
-			want := idtokens.Run{ID: r.ID, OrgID: r.OrgID, RepoID: f.repo, JobID: r.Job.ID, OrgSlug: "acme", RepoSlug: "website", JobName: "deploy",
-				Ref: "refs/heads/main", SHA: sha(5), DefinitionRef: "refs/heads/main", Event: "push", Number: r.Number, Attempt: 1}
-			if token.Signed != "signed for sts.example" || len(s.runs) != 1 || s.runs[0] != want {
-				t.Errorf("RunIDToken() = %q, signed for %+v, want run %+v", token.Signed, s.runs, want)
-			}
-			issued := f.store.IDTokens[r.ID]
-			if len(issued) != tt.issuedSoFar+1 || issued[len(issued)-1].ID != token.ID || issued[len(issued)-1].Audience != "sts.example" {
-				t.Errorf("recorded %+v, want the token for sts.example after %d", issued, tt.issuedSoFar)
-			}
+			checkIssued(t, f, s, r, token, tt.issuedSoFar)
 		})
+	}
+}
+
+// callerContext is a request for run r's ID token from caller: the run itself unless it is "another run", "a member"
+// or "nobody".
+func callerContext(t *testing.T, f *fixture, r code.Run, caller string) context.Context {
+	t.Helper()
+	switch caller {
+	case "another run":
+		return asRun(t.Context(), r.Job.ID, uuid.New(), f.repo)
+	case "a member":
+		return auth.WithViewer(t.Context(), auth.Authentication{User: f.max})
+	case "nobody":
+		return t.Context()
+	}
+	return asRun(t.Context(), r.Job.ID, r.ID, f.repo)
+}
+
+// checkIssued checks that token is what s signed for run r, said as its row has it, and that the store recorded it
+// after the issuedSoFar before it.
+func checkIssued(t *testing.T, f *fixture, s *signer, r code.Run, token idtokens.Token, issuedSoFar int) {
+	t.Helper()
+	want := idtokens.Run{ID: r.ID, OrgID: r.OrgID, RepoID: f.repo, JobID: r.Job.ID, OrgSlug: "acme", RepoSlug: "website", JobName: "deploy",
+		Ref: "refs/heads/main", SHA: sha(5), DefinitionRef: "refs/heads/main", Event: "push", Number: r.Number, Attempt: 1}
+	if token.Signed != "signed for sts.example" || len(s.runs) != 1 || s.runs[0] != want {
+		t.Errorf("RunIDToken() = %q, signed for %+v, want run %+v", token.Signed, s.runs, want)
+	}
+	issued := f.store.IDTokens[r.ID]
+	if len(issued) != issuedSoFar+1 || issued[len(issued)-1].ID != token.ID || issued[len(issued)-1].Audience != "sts.example" {
+		t.Errorf("recorded %+v, want the token for sts.example after %d", issued, issuedSoFar)
 	}
 }
 
@@ -160,5 +174,17 @@ func TestDefinitionRef(t *testing.T) {
 		if got := code.DefinitionRef(tt.event); got != tt.want {
 			t.Errorf("DefinitionRef(%s on %s) = %s, want %s", tt.event.Kind, tt.event.Ref, got, tt.want)
 		}
+	}
+}
+
+// TestVisitorsReadNoIDTokenAudiences checks that a visitor reads how many ID tokens a run was issued and not for
+// whom: an audience names a system outside Cobranch.
+func TestVisitorsReadNoIDTokenAudiences(t *testing.T) {
+	f := publicFixture()
+	r := f.store.AddRun(f.repo, code.Run{SHA: sha(3), Ref: "refs/heads/main", QueuedAt: now, IDTokensIssued: 1})
+	f.store.IDTokens = map[uuid.UUID][]codetest.IssuedIDToken{r.ID: {{Audience: "sts.example"}}}
+	got, err := f.service.Run(t.Context(), anonymous, f.repo, r.Number)
+	if err != nil || got.IDTokensIssued != 1 || got.IDTokenAudiences != nil {
+		t.Errorf("a visitor reads %d tokens for %q, %v, want 1 and no audiences", got.IDTokensIssued, got.IDTokenAudiences, err)
 	}
 }

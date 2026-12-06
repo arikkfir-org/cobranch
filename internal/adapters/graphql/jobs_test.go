@@ -11,6 +11,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/code/codetest"
 	"cobranch.dev/internal/services/jobs"
 )
 
@@ -34,6 +35,16 @@ func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *au
 			r.CausedBy = &code.Actor{ID: actor, DisplayName: "Max", Kind: "user"}
 			f.codeStore.AddRun(f.website.ID, r)
 		}
+		return next(f)
+	}
+}
+
+// withIDTokens has run #3 issued two ID tokens, for sts.example and iam.example, before next's setup.
+func withIDTokens(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		r := &f.codeStore.RunList[f.website.ID][2]
+		r.IDTokensIssued = 2
+		f.codeStore.IDTokens = map[uuid.UUID][]codetest.IssuedIDToken{r.ID: {{Audience: "sts.example"}, {Audience: "iam.example"}}}
 		return next(f)
 	}
 }
@@ -97,6 +108,12 @@ func TestRunQueries(t *testing.T) {
 				`"definition":{"name":"ci/build","kind":"script","on":{"push":{"branches":["main"]}},"script":"make test","pod":null,"timeout":"30m0s","permissions":["annotations.write","repo.read"],"checkout":false}`}},
 		{name: "a pod's", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 3) { definition { kind pod secrets script } }`),
 			want: []string{`"definition":{"kind":"pod","pod":{"containers":[{"image":"alpine","name":"main"}]},"secrets":{"TOKEN":"6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10"},"script":null}`}},
+		{name: "the ID tokens one was issued, and for whom", viewer: withRuns(withIDTokens(maxHolding(auth.RoleReader))),
+			document: repo(`run(number: 3) { idTokensIssued idTokenAudiences } runs(first: 1) { runs { idTokensIssued idTokenAudiences } }`),
+			want: []string{`"run":{"idTokensIssued":2,"idTokenAudiences":["iam.example","sts.example"]}`,
+				`"runs":{"runs":[{"idTokensIssued":2,"idTokenAudiences":null}]}`}},
+		{name: "one issued none", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 1) { idTokensIssued idTokenAudiences }`),
+			want: []string{`"run":{"idTokensIssued":0,"idTokenAudiences":null}`}},
 		{name: "one that isn't there", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 9) { number }`), want: []string{`"run":null`}},
 		{name: "a cursor of nothing", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`runs(after: "next") { nextCursor }`),
 			wantCode: badUserInput, wantReason: "cursor.invalid"},

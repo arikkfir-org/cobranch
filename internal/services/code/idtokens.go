@@ -73,8 +73,10 @@ func (s *Service) RunIDToken(ctx context.Context, repoID uuid.UUID, number int64
 				return uuid.Nil, repos.ErrNotFound
 			}
 			var err error
-			token, err = s.idTokens.Sign(ctx, run.Run, audience)
-			return token.ID, err
+			if token, err = s.idTokens.Sign(ctx, run.Run, audience); err != nil {
+				return uuid.Nil, fmt.Errorf("signing run #%d's token: %w", number, err)
+			}
+			return token.ID, nil
 		})
 	if err != nil {
 		return idtokens.Token{}, recordIDTokenFailure(span, err)
