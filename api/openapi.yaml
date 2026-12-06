@@ -74,12 +74,12 @@ paths:
       parameters:
         - name: yoursAfter
           in: query
-          description: The cursor yours answered as next, for the page after it; a cursor it never answered is refused (400 cursor.invalid).
+          description: The cursor yours answered as next, for the page after it; a value that isn't a cursor of yours is refused (400 cursor.invalid).
           schema:
             type: string
         - name: publicAfter
           in: query
-          description: The cursor public answered as next, for the page after it; a cursor it never answered is refused (400 cursor.invalid).
+          description: The cursor public answered as next, for the page after it; a value that isn't a cursor of public's is refused (400 cursor.invalid).
           schema:
             type: string
         - $ref: "#/components/parameters/ifNoneMatch"

@@ -42,7 +42,7 @@ store.
 | --- | --- |
 | Yours before public | What you work on is what you most likely came for |
 | Newest push first, within each group | Active projects are the ones worth opening; it is a fact Cobranch already stores |
-| Then by organization and repository name | A stable order for repositories never pushed to |
+| Then by organization slug and repository slug | A stable order for repositories pushed to at one moment, and for your own never pushed to |
 
 ## The screen
 
@@ -96,6 +96,21 @@ off.
 | H4 | One endpoint for the page | Having the Console call every organization: a visitor has no list of organizations to start from |
 | H5 | Paging, 12 per group | An endless list: the page must stay cheap for an anonymous request |
 | H6 | The public group leaves out repositories never pushed to, and archived ones | Showing them last: an empty project is no recommendation. Your own still show under yours, empty or not |
+
+## Security and failure modes
+
+| What could go wrong | What holds it |
+| --- | --- |
+| The public read returns a private repository | Its one query keeps to rows whose `repositories.public` and `organizations.public` are both true, of organizations not being deleted, and selects only the row's columns; tests on PostgreSQL and through both APIs fail a row or a field more |
+| A `public` column is stale | The triggers of [public access](public-access.md#three-layers) keep both columns with the grants and the installation's setting, in the transaction that changes them |
+| Public access is turned off | Both columns turn false, so the public group is empty on the next request; a signed-out request gets 401, and a member still gets their own |
+| A member sees another's private repository | Yours asks the authorizer per organization for what the viewer's own grants read; a visitor has no grants of their own |
+| An anonymous caller reads the list in a loop | The visitor's per-address limit, as for every visitor's read |
+| A hand-written cursor | It only names where a page starts among rows the viewer reads anyway, so it isn't signed; a value that isn't a cursor of its group is refused |
+
+## Rollout
+
+No migration and no setting. The endpoint ships first and nothing calls it until the Console's page does; each slice is reverted by reverting its pull request. No manual step.
 
 ## Slices
 

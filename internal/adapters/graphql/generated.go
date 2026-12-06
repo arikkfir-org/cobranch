@@ -12837,7 +12837,7 @@ enum RoleScope {
 extend type Query {
   "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
   installation: Installation!
-  "The installation's home as the viewer sees it, a page of 12 of each group, after the cursors when given; open to visitors, who have none of their own. With no credential while the installation forbids public access, it is refused (UNAUTHENTICATED), and so is a cursor it never answered (BAD_USER_INPUT, cursor.invalid)."
+  "The installation's home as the viewer sees it, a page of 12 of each group, after the cursors when given; open to visitors, who have none of their own. With no credential while the installation forbids public access, it is refused (UNAUTHENTICATED), and so is a value that isn't a cursor of its group (BAD_USER_INPUT, cursor.invalid)."
   home(yoursAfter: String, publicAfter: String): Home! @visitor
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization @visitor
