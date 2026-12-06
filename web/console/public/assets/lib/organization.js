@@ -111,7 +111,7 @@ export async function showOrganization(slug, page, sub, rest) {
   }
   if (org.slug !== slug) return go("/" + [org.slug, page, sub].filter(Boolean).join("/"), true);
   const visitor = visiting(org);
-  // The Console's home opens the organization the viewer opened last: one of theirs, never one they visit.
+  // The Console's own pages draw in the sidebar of the organization the viewer opened last: one of theirs, never one they visit.
   if (!visitor) try { localStorage.setItem("cobranch.org", org.slug); } catch { /* a convenience */ }
   setRoles(visitor ? [] : (await api("GET", "/orgs/" + org.slug + "/roles")).roles);
   const can = (p) => org.viewerPermissions.includes(p);
@@ -133,15 +133,21 @@ export async function showOrganization(slug, page, sub, rest) {
 const previewRefused = (err) => showCard(h("h2", {}, "No preview"), h("p", {}, err.message),
   h("button", { class: "button", type: "button", onclick: leavePreview }, "Exit preview"));
 
+// lastOrganization reads the organization this browser opened last, or the viewer's first: null for a viewer in none,
+// and for one the API no longer answers.
+export function lastOrganization() {
+  const last = (() => { try { return localStorage.getItem("cobranch.org"); } catch { return null; } })();
+  const lastOrg = orgs.find((o) => o.slug === last) || orgs[0];
+  return lastOrg ? api("GET", "/orgs/" + encodeURIComponent(lastOrg.slug)).catch(() => null) : null;
+}
+
 // showConsolePage draws one of the Console's own pages (consolePages, pages/<part>.js) in the app shell, with the
 // sidebar of the organization this browser opened last, or its first, or of none. Its module draws it into main from its
 // default export, given main, the route's parts after its own (rest) and that organization, and names it in the
 // breadcrumbs with its crumbs; the pane shows its subject, or says there is no conversation here.
 export async function showConsolePage(part, rest) {
   const m = consolePages.get(part);
-  const last = (() => { try { return localStorage.getItem("cobranch.org"); } catch { return null; } })();
-  const lastOrg = orgs.find((o) => o.slug === last) || orgs[0];
-  const org = lastOrg ? await api("GET", "/orgs/" + encodeURIComponent(lastOrg.slug)).catch(() => null) : null;
+  const org = await lastOrganization();
   const can = (p) => !!org && org.viewerPermissions.includes(p);
   const ctx = { org, rest, root: base + part };
   const none = { key: "console:" + part, title: "", scope: "Nothing to follow on this page", chat: null };

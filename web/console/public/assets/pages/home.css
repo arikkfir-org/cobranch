@@ -1,0 +1,6 @@
+/* The home's layout (Home · Visitor, Home · Member): each group's Section header 12px over its Table or its card, and
+   Show more 12px under it. Layout only; the components draw everything else. */
+.home-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-12); }
+/* Both tables keep the same columns, whatever their rows hold: Visibility 100px and Last push 140px, with their cells' padding. */
+.home-group th:nth-child(2) { width: 132px; }
+.home-group th:nth-child(3) { width: 172px; }
