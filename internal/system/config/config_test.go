@@ -425,6 +425,9 @@ func TestLoadGitServer(t *testing.T) {
 		{name: "a Git data limit", env: with(map[string]string{"COBRANCH_LIMITS_GIT_DATA_PER_ORGANIZATION": "512Mi"}),
 			want: GitServer{HTTPAddr: ":8080", DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081",
 				ShutdownTimeout: 20 * time.Second, Limits: Limits{GitDataPerOrganization: Quota{Bytes: ptr[int64](512 << 20)}}}},
+		{name: "a secrets key", env: with(map[string]string{"COBRANCH_SECRETS_KEY": "a secrets key of at least 32 characters"}),
+			want: GitServer{HTTPAddr: ":8080", DataDir: "/var/lib/cobranch/git", CacheSize: 10 << 30, MaxPushSize: 2 << 30, InternalAddr: ":8081",
+				ShutdownTimeout: 20 * time.Second, SecretsKey: "a secrets key of at least 32 characters"}},
 		{name: "a limit below 0", env: with(map[string]string{"COBRANCH_LIMITS_ORGANIZATIONS_PER_USER": "-1"}), wantErr: true},
 	}
 	for _, tt := range tests {

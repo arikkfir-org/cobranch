@@ -357,6 +357,9 @@ type GitServer struct {
 	// port no route names.
 	InternalAddr    string        `envconfig:"GIT_INTERNAL_ADDR" default:":8081"`
 	ShutdownTimeout time.Duration `envconfig:"SHUTDOWN_TIMEOUT" default:"20s"`
+	// SecretsKey opens the organizations' stored secrets, whose values a push to a public repository must not hold;
+	// without one, pushes to the public repositories of an organization that stores any are refused.
+	SecretsKey string `envconfig:"SECRETS_KEY"`
 	// Limits are the API servers', of which the Git server holds pushes to the Git data's.
 	Limits
 }
