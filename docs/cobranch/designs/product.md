@@ -59,6 +59,7 @@ Each domain has a design of its own, drafted here as a page and linked from this
 | [Console](console.md) | The Console as static ES modules: a shell, shared modules and a module per page, with no build step. | Proposed |
 | [Conversations](https://claude.ai/artifact/2zef9Urapj7JwH7tXkUjBn) | A conversation on every page: private ones about an organization, a repository or an agent, shared ones on branches and issues. | Proposed |
 | [Artifacts](https://claude.ai/artifact/GadW2fC9NMBLA86DqcHCBk) | Documents, diagrams, reports and pages agents generate for a repository: versions, grants, and where they render. | Proposed |
+| [Push scanning](push-scanning.md) | Pushes to public repositories scanned for secrets before they land, and run logs as they are archived. | Proposed |
 | [Helm chart](https://claude.ai/artifact/LyMHXgSoNQNgHtHNfEjvA8) | How one chart installs and upgrades Cobranch on any cluster. | Decided |
 | [Repository](repository.md) | The monorepo, its continuous integration and its docs. | Decided |
 | [Design system](design-system.md) | Tokens, type, components and the core screens. | Approved |
