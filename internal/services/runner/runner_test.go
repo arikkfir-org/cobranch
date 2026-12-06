@@ -285,7 +285,7 @@ func (a archive) Put(_ context.Context, _, runID uuid.UUID, container string, lo
 }
 
 var settings = runner.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, DefaultTimeout: time.Hour,
-	MaxTimeout: 6 * time.Hour, ScriptImage: "bash:5", RESTURL: "https://api.example.com/v1", GitURL: "https://git.example.com",
+	MaxTimeout: 6 * time.Hour, ScriptImage: "bash:5", RESTURL: "https://api.example.com", GitURL: "https://git.example.com",
 	LogLimit: 1024, VanishGrace: time.Minute}
 
 // id is a UUID that starts with prefix, a 4-character hex string, so the events name it.
@@ -417,9 +417,10 @@ func checkLaunch(t *testing.T, c *cluster, s *store, image string) {
 	}
 	l := c.started[0]
 	token := l.Env["COBRANCH_TOKEN"]
-	want := map[string]string{"COBRANCH_URL": "https://api.example.com/v1", "COBRANCH_GIT_URL": "https://git.example.com/acme/api.git",
+	want := map[string]string{"COBRANCH_URL": "https://api.example.com", "COBRANCH_GIT_URL": "https://git.example.com/acme/api.git",
 		"COBRANCH_ORG": "acme", "COBRANCH_REPO": "api", "COBRANCH_SHA": "abc123", "COBRANCH_REF": "refs/heads/main", "COBRANCH_JOB": "ci/build",
-		"COBRANCH_RUN": "7", "COBRANCH_EVENT": "push", "COBRANCH_TOKEN": token, "API_TOKEN": "s3cret"}
+		"COBRANCH_RUN": "7", "COBRANCH_EVENT": "push", "COBRANCH_TOKEN": token, "API_TOKEN": "s3cret",
+		"COBRANCH_ID_TOKEN_URL": "https://api.example.com/v1/orgs/acme/repos/api/runs/7/id-token"}
 	if l.Image != image || !strings.HasPrefix(token, auth.PrefixRunToken) || !mapsEqual(l.Env, want) {
 		t.Errorf("launch = %+v, want image %s and env %v", l, image, want)
 	}

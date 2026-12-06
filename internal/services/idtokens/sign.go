@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -78,6 +79,23 @@ type claims struct {
 	OutsidePush   bool      `json:"outside_push"`
 }
 
+// header is a token's header, its fields in the order Mask finds a token by.
+type header struct {
+	Algorithm string `json:"alg"`
+	KeyID     string `json:"kid"`
+	Type      string `json:"typ"`
+}
+
+// tokenPattern matches a token Sign made: every one starts with its header's algorithm and the name of its key's ID.
+var tokenPattern = regexp.MustCompile(regexp.QuoteMeta(base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"`+Algorithm+`","kid":`))) +
+	`[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+`)
+
+// Mask replaces each token in text with ***, as a run's logs show its secrets: a step that prints its token leaks
+// nothing to whoever reads the log.
+func Mask(text []byte) []byte {
+	return tokenPattern.ReplaceAll(text, []byte("***"))
+}
+
 // Subject is what a token names its run by, for systems that match on the subject alone: the repository's ID, the
 // ref and the job.
 func Subject(run Run) string {
@@ -129,7 +147,7 @@ func (s *Service) Sign(ctx context.Context, run Run, audience string) (Token, er
 	if err != nil {
 		return Token{}, fmt.Errorf("encoding run %s's token: %w", run.ID, err)
 	}
-	header, err := json.Marshal(map[string]string{"alg": Algorithm, "typ": "JWT", "kid": key.id.String()})
+	header, err := json.Marshal(header{Algorithm: Algorithm, KeyID: key.id.String(), Type: "JWT"})
 	if err != nil {
 		return Token{}, fmt.Errorf("encoding run %s's token: %w", run.ID, err)
 	}

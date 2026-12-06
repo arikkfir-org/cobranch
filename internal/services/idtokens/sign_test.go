@@ -193,3 +193,29 @@ func TestSignRefuses(t *testing.T) {
 		})
 	}
 }
+
+// TestMask checks that a log shows no token, whatever stands around it, and keeps everything else.
+func TestMask(t *testing.T) {
+	t.Parallel()
+	s := NewService(&memoryStore{}, plainSealer{}).WithIssuers("https://api.example.com")
+	if err := s.Rotate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	token, err := s.Sign(context.Background(), tokenRun, "sts.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, log, want string
+	}{
+		{name: "a token in a line", log: "Authorization: Bearer " + token.Signed + "\nnext", want: "Authorization: Bearer ***\nnext"},
+		{name: "two tokens", log: token.Signed + " " + token.Signed, want: "*** ***"},
+		{name: "another JSON Web Token stays", log: "eyJhbGciOiJIUzI1NiJ9.e30.c2ln", want: "eyJhbGciOiJIUzI1NiJ9.e30.c2ln"},
+		{name: "a log with none", log: "built in 4s\n", want: "built in 4s\n"},
+	}
+	for _, tt := range tests {
+		if got := string(Mask([]byte(tt.log))); got != tt.want {
+			t.Errorf("%s: Mask() = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}

@@ -420,6 +420,7 @@ func TestMask(t *testing.T) {
 	}{
 		{name: "a token", log: "token cbr_abcd used", values: []string{"cbr_abcd"}, want: "token *** used"},
 		{name: "a short value", log: "abc and abc", values: []string{"abc"}, want: "abc and abc"},
+		{name: "an ID token, which no value lists", log: "got eyJhbGciOiJSUzI1NiIsImtpZCI6IjAxOTNhOGMyIiwidHlwIjoiSldUIn0.e30.c2ln ok", want: "got *** ok"},
 		{name: "a value inside another", log: "key=s3cret-s3cret", values: []string{"s3cret", "s3cret-s3cret"}, want: "key=***"},
 		{name: "a value of several lines", log: "line one\nother\nline two", values: []string{"line one\nline two"}, want: "***\nother\n***"},
 	}
