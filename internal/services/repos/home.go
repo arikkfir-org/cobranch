@@ -52,8 +52,16 @@ type Home struct {
 	Public HomeGroup
 }
 
+// The home's groups, as their cursors name them.
+const (
+	homeYours  = "yours"
+	homePublic = "public"
+)
+
 // HomeCursor is where a page of a home group starts: after the entry it names, in the groups' order.
 type HomeCursor struct {
+	// Group is the group whose page it starts, once a page answers it: the other group refuses it.
+	Group string `json:"g"`
 	// PushedAt is the entry's last push; nil for one never pushed to.
 	PushedAt         *time.Time `json:"p"`
 	OrganizationSlug string     `json:"o"`
@@ -75,9 +83,10 @@ func (c HomeCursor) String() string {
 	return base64.RawURLEncoding.EncodeToString(text)
 }
 
-// parseHomeCursor reads the cursor the parameter field holds: nil for none, and cursor.invalid for one String never
-// wrote.
-func parseHomeCursor(field, cursor string) (*HomeCursor, error) {
+// parseHomeCursor reads the cursor the parameter field holds for group: nil for none, and cursor.invalid for one no
+// page of group answered: one that doesn't read as a cursor, another group's, or one of public's that names no push,
+// which public never lists.
+func parseHomeCursor(field, group, cursor string) (*HomeCursor, error) {
 	if cursor == "" {
 		return nil, nil
 	}
@@ -87,7 +96,8 @@ func parseHomeCursor(field, cursor string) (*HomeCursor, error) {
 		return nil, invalid
 	}
 	var c HomeCursor
-	if err := json.Unmarshal(text, &c); err != nil || c.OrganizationSlug == "" || c.Slug == "" {
+	if err := json.Unmarshal(text, &c); err != nil || c.Group != group || c.OrganizationSlug == "" || c.Slug == "" ||
+		(group == homePublic && c.PushedAt == nil) {
 		return nil, invalid
 	}
 	return &c, nil
@@ -107,8 +117,9 @@ func CompareHome(a, b HomeCursor) int {
 	return cmp.Or(cmp.Compare(a.OrganizationSlug, b.OrganizationSlug), cmp.Compare(a.Slug, b.Slug))
 }
 
-// homePage is the page of sorted entries that starts after the cursor after, with the cursor of the page after it.
-func homePage(entries []HomeEntry, after *HomeCursor) HomeGroup {
+// homePage is the page of group's sorted entries that starts after the cursor after, with the cursor of the page
+// after it.
+func homePage(group string, entries []HomeEntry, after *HomeCursor) HomeGroup {
 	if after != nil {
 		i := slices.IndexFunc(entries, func(e HomeEntry) bool { return CompareHome(e.Cursor(), *after) > 0 })
 		if i < 0 {
@@ -119,7 +130,9 @@ func homePage(entries []HomeEntry, after *HomeCursor) HomeGroup {
 	if len(entries) <= HomePageSize {
 		return HomeGroup{Entries: entries}
 	}
-	return HomeGroup{Entries: entries[:HomePageSize], Next: entries[HomePageSize-1].Cursor().String()}
+	next := entries[HomePageSize-1].Cursor()
+	next.Group = group
+	return HomeGroup{Entries: entries[:HomePageSize], Next: next.String()}
 }
 
 // Home answers the installation's home for v, a page of each group: yours after the cursor yoursAfter and public after
@@ -145,11 +158,11 @@ func (s *Service) Home(ctx context.Context, v Viewer, yoursAfter, publicAfter st
 			return Home{}, auth.ErrUnauthenticated
 		}
 	}
-	yoursCursor, err := parseHomeCursor("yoursAfter", yoursAfter)
+	yoursCursor, err := parseHomeCursor("yoursAfter", homeYours, yoursAfter)
 	if err != nil {
 		return Home{}, err
 	}
-	publicCursor, err := parseHomeCursor("publicAfter", publicAfter)
+	publicCursor, err := parseHomeCursor("publicAfter", homePublic, publicAfter)
 	if err != nil {
 		return Home{}, err
 	}
@@ -165,7 +178,7 @@ func (s *Service) Home(ctx context.Context, v Viewer, yoursAfter, publicAfter st
 	if err != nil {
 		return Home{}, fmt.Errorf("listing the public repositories: %w", err)
 	}
-	return Home{Yours: homePage(yours, yoursCursor), Public: homePage(public, nil)}, nil
+	return Home{Yours: homePage(homeYours, yours, yoursCursor), Public: homePage(homePublic, public, nil)}, nil
 }
 
 // homeYours lists every repository v's own grants let it read, in the home's order: over v's organizations, those the

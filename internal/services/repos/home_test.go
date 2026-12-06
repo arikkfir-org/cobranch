@@ -1,6 +1,7 @@
 package repos_test
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -183,19 +184,49 @@ func TestHomePages(t *testing.T) {
 	}
 }
 
-// TestHomeCursors checks that either group refuses a cursor nobody answered.
+// TestHomeCursors checks that either group refuses a cursor none of its pages answered: one that doesn't read as a
+// cursor, the other group's, and for public one that names a repository never pushed to.
 func TestHomeCursors(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
+	f.orgs.AllowPublicAccess(true)
+	f.addPublic(t, "beta", 13)
 	ctx := t.Context()
-	for _, field := range []string{"yoursAfter", "publicAfter"} {
-		yoursAfter, publicAfter := "", "nobody answered this"
-		if field == "yoursAfter" {
-			yoursAfter, publicAfter = publicAfter, ""
-		}
-		var verr *orgs.ValidationError
-		if _, err := f.service.Home(ctx, f.nia, yoursAfter, publicAfter); !errors.As(err, &verr) || verr.Code != "cursor.invalid" || verr.Field != field {
-			t.Errorf("%s: error = %v, want cursor.invalid", field, err)
-		}
+	nia, err := f.service.Home(ctx, f.nia, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	olivia, err := f.service.Home(ctx, f.olivia, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nia.Public.Next == "" || olivia.Yours.Next == "" {
+		t.Fatalf("next = %q and %q, want a cursor of each group", nia.Public.Next, olivia.Yours.Next)
+	}
+	neverPushed := base64.RawURLEncoding.EncodeToString([]byte(`{"g":"public","p":null,"o":"acme","r":"secret"}`))
+	cases := []struct {
+		name                    string
+		yoursAfter, publicAfter string
+		wantField               string
+	}{
+		{name: "yours, not a cursor", yoursAfter: "nobody answered this", wantField: "yoursAfter"},
+		{name: "public, not a cursor", publicAfter: "nobody answered this", wantField: "publicAfter"},
+		{name: "yours, with public's", yoursAfter: nia.Public.Next, wantField: "yoursAfter"},
+		{name: "public, with yours'", publicAfter: olivia.Yours.Next, wantField: "publicAfter"},
+		{name: "public, after a repository never pushed to", publicAfter: neverPushed, wantField: "publicAfter"},
+		{name: "each group's own", yoursAfter: olivia.Yours.Next, publicAfter: nia.Public.Next},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := f.service.Home(ctx, f.olivia, tt.yoursAfter, tt.publicAfter)
+			var verr *orgs.ValidationError
+			switch {
+			case tt.wantField == "" && err != nil:
+				t.Errorf("error = %v, want none", err)
+			case tt.wantField != "" && (!errors.As(err, &verr) || verr.Code != "cursor.invalid" || verr.Field != tt.wantField):
+				t.Errorf("error = %v, want cursor.invalid of %s", err, tt.wantField)
+			}
+		})
 	}
 }

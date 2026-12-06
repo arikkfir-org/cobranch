@@ -89,6 +89,13 @@ paths:
           headers:
             ETag:
               $ref: "#/components/headers/ETag"
+            Link:
+              description: >-
+                Each group's next page, as rel="next" (RFC 8288) with the group, yours or public, as its title,
+                relative to this page's URL; a group on its last page has none, and the header is absent when neither
+                has.
+              schema:
+                type: string
           content:
             application/json:
               schema:

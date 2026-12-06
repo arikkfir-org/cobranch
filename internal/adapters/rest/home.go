@@ -3,6 +3,8 @@ package rest
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/oapi-codegen/nullable"
@@ -32,6 +34,9 @@ func (a api) GetHome(ctx context.Context, req GetHomeRequestObject) (GetHomeResp
 		return nil, fail(err, "home")
 	}
 	out := GetHome200JSONResponse{Body: Home{Yours: homeGroup(home.Yours), Public: homeGroup(home.Public)}}
+	if link := homeLinks(req.Params, home); link != "" {
+		out.Headers.Link = &link
+	}
 	answer, _, err := listAnswer("home", out.Body, req.Params.IfNoneMatch,
 		func(etag string) GetHomeResponseObject { out.Headers.ETag = etag; return out },
 		func(etag string) GetHomeResponseObject {
@@ -57,4 +62,28 @@ func homeGroup(g repos.HomeGroup) HomeGroup {
 		out.Repositories = append(out.Repositories, row)
 	}
 	return out
+}
+
+// homeLinks is the Link header of a page of the home: each group's next page, titled with the group, on the other
+// group's page as params asked for it; empty when both groups are on their last.
+func homeLinks(params GetHomeParams, home repos.Home) string {
+	var links []string
+	for _, group := range []struct {
+		title, parameter, next string
+		other                  string
+		otherAfter             *string
+	}{
+		{title: "yours", parameter: "yoursAfter", next: home.Yours.Next, other: "publicAfter", otherAfter: params.PublicAfter},
+		{title: "public", parameter: "publicAfter", next: home.Public.Next, other: "yoursAfter", otherAfter: params.YoursAfter},
+	} {
+		if group.next == "" {
+			continue
+		}
+		query := url.Values{group.parameter: {group.next}}
+		if group.otherAfter != nil {
+			query.Set(group.other, *group.otherAfter)
+		}
+		links = append(links, `<?`+query.Encode()+`>; rel="next"; title="`+group.title+`"`)
+	}
+	return strings.Join(links, ", ")
 }
