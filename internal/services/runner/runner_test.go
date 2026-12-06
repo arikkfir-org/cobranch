@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -616,6 +617,45 @@ func TestKeepsLogsBeforeSteps(t *testing.T) {
 			}
 			if !slices.Equal(tt.store.events, tt.want) {
 				t.Errorf("events = %q, want %q", tt.store.events, tt.want)
+			}
+		})
+	}
+}
+
+// loggedScanner is a runner.LogScanner that records each run whose logs it searches among the store's events, and
+// fails with err.
+type loggedScanner struct {
+	s   *store
+	err error
+}
+
+func (l loggedScanner) Scan(_ context.Context, _, _, runID uuid.UUID, logs map[string][]byte) error {
+	l.s.events = append(l.s.events, "searched "+runID.String()[:4]+"'s "+strings.Join(slices.Sorted(maps.Keys(logs)), ", "))
+	return l.err
+}
+
+// TestSearchesKeptLogs checks that the logs a run's pod leaves are searched once they are kept, before its steps, and
+// that a search that fails neither keeps them from the archive nor changes how the run ends.
+func TestSearchesKeptLogs(t *testing.T) {
+	org := id("0001")
+	for _, tt := range []struct {
+		name string
+		err  error
+	}{
+		{name: "a search"},
+		{name: "a search that fails", err: errors.New("the database is down")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &store{running: []runner.Running{{ID: id("aaaa"), OrgID: org, RepoID: id("0002"), StartedAt: now.Add(-time.Minute)}}}
+			c := &cluster{pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{org: {id("aaaa"): {Outcome: runner.Succeeded}}}}
+			svc := runner.NewService(s, c, vault{}, loggedArchive{s}, &poster{}, authz{}, settings).WithLogScanner(loggedScanner{s: s, err: tt.err})
+			svc.SetClock(func() time.Time { return now })
+			if err := svc.Follow(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{"archived aaaa/main", "searched aaaa's main", "succeeded: succeeded"}
+			if !slices.Equal(s.events, want) {
+				t.Errorf("events = %q, want %q", s.events, want)
 			}
 		})
 	}

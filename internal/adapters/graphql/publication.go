@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/99designs/gqlgen/graphql"
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/publication"
@@ -18,6 +19,9 @@ type Publication interface {
 	List(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, before publication.Cursor, limit int) (publication.Page, error)
 	Get(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID) (publication.Report, error)
 	Decide(ctx context.Context, v publication.Viewer, orgID, repoID, checkID, id uuid.UUID, version int64, d publication.Decision) (publication.Finding, error)
+	LogFindings(ctx context.Context, v publication.Viewer, orgID, repoID uuid.UUID, runNumber int64, before publication.Cursor, limit int) (publication.LogPage, error)
+	DecideLogFinding(ctx context.Context, v publication.Viewer, orgID, repoID, id uuid.UUID, version int64, d publication.Decision, reason string) (
+		publication.LogFinding, error)
 }
 
 // publicationCheck is c as the API shows it, without its findings, which its own resolver reads.
@@ -72,12 +76,12 @@ func publicationReport(r publication.Report) *PublicationCheck {
 }
 
 // publicationDecision is the decision a patch names: DecisionOpen for a null, and a refusal for none.
-func publicationDecision(ctx context.Context, input PublicationFindingPatch) (publication.Decision, error) {
-	if !input.Decision.IsSet() {
+func publicationDecision(ctx context.Context, named graphql.Omittable[*PublicationFindingDecision]) (publication.Decision, error) {
+	if !named.IsSet() {
 		return "", refuse(ctx, badUserInput, "finding.decision_invalid", "name the decision: FIXED, DISMISSED, or null to take it back")
 	}
 	decision := publication.DecisionOpen
-	if named := lowered[PublicationFindingDecision, publication.Decision](input.Decision.Value()); named != nil {
+	if named := lowered[PublicationFindingDecision, publication.Decision](named.Value()); named != nil {
 		decision = *named
 	}
 	return decision, nil

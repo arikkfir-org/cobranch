@@ -768,6 +768,29 @@ type ComplexityRoot struct {
 		Version     func(childComplexity int) int
 	}
 
+	LogFinding struct {
+		Container   func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		DecidedAt   func(childComplexity int) int
+		DecidedByID func(childComplexity int) int
+		Decision    func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Kind        func(childComplexity int) int
+		Line        func(childComplexity int) int
+		Reason      func(childComplexity int) int
+		Rule        func(childComplexity int) int
+		RunID       func(childComplexity int) int
+		RunNumber   func(childComplexity int) int
+		SecretID    func(childComplexity int) int
+		SecretName  func(childComplexity int) int
+		Version     func(childComplexity int) int
+	}
+
+	LogFindingPage struct {
+		Findings   func(childComplexity int) int
+		NextCursor func(childComplexity int) int
+	}
+
 	Member struct {
 		DisplayName func(childComplexity int) int
 		JoinedAt    func(childComplexity int) int
@@ -922,6 +945,7 @@ type ComplexityRoot struct {
 		CreateRepository          func(childComplexity int, organizationID string, input RepositoryInput) int
 		CreateRole                func(childComplexity int, organizationID string, input RoleInput) int
 		CreateSecret              func(childComplexity int, organizationID string, repositoryID *string, input NewSecret) int
+		DecideLogFinding          func(childComplexity int, organizationID string, repositoryID string, id string, input LogFindingPatch, expectedVersion *int) int
 		DecidePublicationFinding  func(childComplexity int, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) int
 		DeclineInvitation         func(childComplexity int, id string) int
 		DeclineJoinRequest        func(childComplexity int, organizationID string, id string) int
@@ -1302,6 +1326,7 @@ type ComplexityRoot struct {
 		History                  func(childComplexity int, branch string, ref *string, path *string, query *string, parents *HistoryParents, first int, after *string) int
 		ID                       func(childComplexity int) int
 		JobPrincipals            func(childComplexity int) int
+		LogFindings              func(childComplexity int, runNumber *int, first int, after *string) int
 		Mirror                   func(childComplexity int, id string) int
 		MirrorConnection         func(childComplexity int, url string, state *string) int
 		Mirrors                  func(childComplexity int) int
@@ -1709,6 +1734,7 @@ type MutationResolver interface {
 	SyncMirror(ctx context.Context, organizationID string, repositoryID string, id string, planID *string) (*Mirror, error)
 	StartPublicationCheck(ctx context.Context, organizationID string, repositoryID *string) (*PublicationCheck, error)
 	DecidePublicationFinding(ctx context.Context, organizationID string, repositoryID *string, checkID string, id string, input PublicationFindingPatch, expectedVersion *int) (*PublicationFinding, error)
+	DecideLogFinding(ctx context.Context, organizationID string, repositoryID string, id string, input LogFindingPatch, expectedVersion *int) (*LogFinding, error)
 	CreateRepository(ctx context.Context, organizationID string, input RepositoryInput) (*Repository, error)
 	UpdateRepository(ctx context.Context, id string, input RepositoryInput) (*Repository, error)
 	SetRepositoryVisibility(ctx context.Context, id string, visibility RepositoryVisibility) (*Repository, error)
@@ -1829,6 +1855,7 @@ type RepositoryResolver interface {
 	MirrorConnection(ctx context.Context, obj *Repository, url string, state *string) (*MirrorConnection, error)
 	PublicationChecks(ctx context.Context, obj *Repository, first int, after *string) (*PublicationCheckPage, error)
 	PublicationCheck(ctx context.Context, obj *Repository, id string) (*PublicationCheck, error)
+	LogFindings(ctx context.Context, obj *Repository, runNumber *int, first int, after *string) (*LogFindingPage, error)
 	Secrets(ctx context.Context, obj *Repository) ([]*Secret, error)
 	JobPrincipals(ctx context.Context, obj *Repository) ([]*Grantee, error)
 }
@@ -4892,6 +4919,110 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Label.Version(childComplexity), true
 
+	case "LogFinding.container":
+		if e.ComplexityRoot.LogFinding.Container == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Container(childComplexity), true
+	case "LogFinding.createdAt":
+		if e.ComplexityRoot.LogFinding.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.CreatedAt(childComplexity), true
+	case "LogFinding.decidedAt":
+		if e.ComplexityRoot.LogFinding.DecidedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.DecidedAt(childComplexity), true
+	case "LogFinding.decidedByID":
+		if e.ComplexityRoot.LogFinding.DecidedByID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.DecidedByID(childComplexity), true
+	case "LogFinding.decision":
+		if e.ComplexityRoot.LogFinding.Decision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Decision(childComplexity), true
+	case "LogFinding.id":
+		if e.ComplexityRoot.LogFinding.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.ID(childComplexity), true
+	case "LogFinding.kind":
+		if e.ComplexityRoot.LogFinding.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Kind(childComplexity), true
+	case "LogFinding.line":
+		if e.ComplexityRoot.LogFinding.Line == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Line(childComplexity), true
+	case "LogFinding.reason":
+		if e.ComplexityRoot.LogFinding.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Reason(childComplexity), true
+	case "LogFinding.rule":
+		if e.ComplexityRoot.LogFinding.Rule == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Rule(childComplexity), true
+	case "LogFinding.runID":
+		if e.ComplexityRoot.LogFinding.RunID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.RunID(childComplexity), true
+	case "LogFinding.runNumber":
+		if e.ComplexityRoot.LogFinding.RunNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.RunNumber(childComplexity), true
+	case "LogFinding.secretID":
+		if e.ComplexityRoot.LogFinding.SecretID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.SecretID(childComplexity), true
+	case "LogFinding.secretName":
+		if e.ComplexityRoot.LogFinding.SecretName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.SecretName(childComplexity), true
+	case "LogFinding.version":
+		if e.ComplexityRoot.LogFinding.Version == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFinding.Version(childComplexity), true
+
+	case "LogFindingPage.findings":
+		if e.ComplexityRoot.LogFindingPage.Findings == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFindingPage.Findings(childComplexity), true
+	case "LogFindingPage.nextCursor":
+		if e.ComplexityRoot.LogFindingPage.NextCursor == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LogFindingPage.NextCursor(childComplexity), true
+
 	case "Member.displayName":
 		if e.ComplexityRoot.Member.DisplayName == nil {
 			break
@@ -5682,6 +5813,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateSecret(childComplexity, args["organizationID"].(string), args["repositoryID"].(*string), args["input"].(NewSecret)), true
+	case "Mutation.decideLogFinding":
+		if e.ComplexityRoot.Mutation.DecideLogFinding == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_decideLogFinding_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DecideLogFinding(childComplexity, args["organizationID"].(string), args["repositoryID"].(string), args["id"].(string), args["input"].(LogFindingPatch), args["expectedVersion"].(*int)), true
 	case "Mutation.decidePublicationFinding":
 		if e.ComplexityRoot.Mutation.DecidePublicationFinding == nil {
 			break
@@ -8168,6 +8310,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Repository.JobPrincipals(childComplexity), true
+	case "Repository.logFindings":
+		if e.ComplexityRoot.Repository.LogFindings == nil {
+			break
+		}
+
+		args, err := ec.field_Repository_logFindings_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Repository.LogFindings(childComplexity, args["runNumber"].(*int), args["first"].(int), args["after"].(*string)), true
 	case "Repository.mirror":
 		if e.ComplexityRoot.Repository.Mirror == nil {
 			break
@@ -9523,6 +9676,7 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 			graphql.NewInputUnmarshaler("IssuePatch", ec.unmarshalInputIssuePatch),
 			graphql.NewInputUnmarshaler("LabelInput", ec.unmarshalInputLabelInput),
 			graphql.NewInputUnmarshaler("LabelPatch", ec.unmarshalInputLabelPatch),
+			graphql.NewInputUnmarshaler("LogFindingPatch", ec.unmarshalInputLogFindingPatch),
 			graphql.NewInputUnmarshaler("MergeInput", ec.unmarshalInputMergeInput),
 			graphql.NewInputUnmarshaler("MirrorChange", ec.unmarshalInputMirrorChange),
 			graphql.NewInputUnmarshaler("ModelInput", ec.unmarshalInputModelInput),
@@ -12366,6 +12520,8 @@ extend type Repository {
   publicationChecks(first: Int! = 30, after: String): PublicationCheckPage!
   "One of the repository's publication checks, or null when it has none by this ID; takes repo.manage."
   publicationCheck(id: ID!): PublicationCheck
+  "A page of what Cobranch found that looks like a secret in the logs kept of the repository's runs while it is public, or with runNumber of that run's, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100."
+  logFindings(runNumber: Int, first: Int! = 30, after: String): LogFindingPage!
 }
 
 extend type Mutation {
@@ -12373,6 +12529,8 @@ extend type Mutation {
   startPublicationCheck(organizationID: ID!, repositoryID: ID): PublicationCheck!
   "Records what the viewer decided of one of a check's findings, a repository's, or without repositoryID the organization's own; takes repo.manage, or org.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
   decidePublicationFinding(organizationID: ID!, repositoryID: ID, checkID: ID!, id: ID!, input: PublicationFindingPatch!, expectedVersion: Int): PublicationFinding!
+  "Records what the viewer decided of a finding in a repository's run log, and why, or takes the decision back; takes repo.manage. A patch that names no decision is refused (BAD_USER_INPUT, finding.decision_invalid), as is FIXED or DISMISSED without a reason (finding.reason_required) or null with one (finding.reason_invalid). With expectedVersion, a finding at another version is refused (CONFLICT, precondition.failed)."
+  decideLogFinding(organizationID: ID!, repositoryID: ID!, id: ID!, input: LogFindingPatch!, expectedVersion: Int): LogFinding!
 }
 
 "Where a publication check stands."
@@ -12582,6 +12740,51 @@ type PublicationFinding {
 input PublicationFindingPatch {
   "FIXED or DISMISSED, or null to take a decision back."
   decision: PublicationFindingDecision
+}
+
+"A page of the findings in a repository's run logs."
+type LogFindingPage {
+  findings: [LogFinding!]!
+  "Where the next page starts, as logFindings' after; null after the last page."
+  nextCursor: String
+}
+
+"What looks like a secret in the log kept of a run of a public repository, and where: never the value. Cobranch searches each run's logs as it keeps them, once the run ended."
+type LogFinding {
+  id: ID!
+  runID: ID!
+  "The run's number in its repository."
+  runNumber: Int!
+  "The container of the run's pod whose log holds it, such as main or cobranch-checkout."
+  container: String!
+  kind: PublicationFindingKind!
+  "The rule whose pattern matched, such as private-key, for a PATTERN."
+  rule: String
+  "The stored secret whose value it is, for a SECRET; null once that secret is deleted."
+  secretID: ID
+  "The stored secret's name, as it is now or as it was found once the secret is gone, for a SECRET."
+  secretName: String
+  "The line of the log that holds its first match, from 1."
+  line: Int!
+  "What a person decided of it: FIXED, the secret was rotated, or DISMISSED, it is no secret; null while nobody has."
+  decision: PublicationFindingDecision
+  "Why they decided it, in their words; null while nobody has."
+  reason: String
+  "Who decided it; null while nobody has, or once they are gone."
+  decidedByID: ID
+  decidedAt: Time
+  "When it was found, as the run's logs were kept."
+  createdAt: Time!
+  "Counts its changes from 1: a decision names it as expectedVersion to refuse one made meanwhile."
+  version: Int!
+}
+
+"What a person decides of a finding in a run's log, and why."
+input LogFindingPatch {
+  "FIXED or DISMISSED, or null to take a decision back."
+  decision: PublicationFindingDecision
+  "Why, which FIXED and DISMISSED need and null takes back with the decision; at most 1000 characters."
+  reason: String
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/repositories.graphqls", Input: `# Repositories: an organization's Git repositories, their settings and the grants that reach them
@@ -14747,6 +14950,52 @@ func (ec *executionContext) childFields_Label(ctx context.Context, field graphql
 	return nil, fmt.Errorf("no field named %q was found under type Label", field.Name)
 }
 
+func (ec *executionContext) childFields_LogFinding(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_LogFinding_id(ctx, field)
+	case "runID":
+		return ec.fieldContext_LogFinding_runID(ctx, field)
+	case "runNumber":
+		return ec.fieldContext_LogFinding_runNumber(ctx, field)
+	case "container":
+		return ec.fieldContext_LogFinding_container(ctx, field)
+	case "kind":
+		return ec.fieldContext_LogFinding_kind(ctx, field)
+	case "rule":
+		return ec.fieldContext_LogFinding_rule(ctx, field)
+	case "secretID":
+		return ec.fieldContext_LogFinding_secretID(ctx, field)
+	case "secretName":
+		return ec.fieldContext_LogFinding_secretName(ctx, field)
+	case "line":
+		return ec.fieldContext_LogFinding_line(ctx, field)
+	case "decision":
+		return ec.fieldContext_LogFinding_decision(ctx, field)
+	case "reason":
+		return ec.fieldContext_LogFinding_reason(ctx, field)
+	case "decidedByID":
+		return ec.fieldContext_LogFinding_decidedByID(ctx, field)
+	case "decidedAt":
+		return ec.fieldContext_LogFinding_decidedAt(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_LogFinding_createdAt(ctx, field)
+	case "version":
+		return ec.fieldContext_LogFinding_version(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type LogFinding", field.Name)
+}
+
+func (ec *executionContext) childFields_LogFindingPage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "findings":
+		return ec.fieldContext_LogFindingPage_findings(ctx, field)
+	case "nextCursor":
+		return ec.fieldContext_LogFindingPage_nextCursor(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type LogFindingPage", field.Name)
+}
+
 func (ec *executionContext) childFields_Member(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "userID":
@@ -15607,6 +15856,8 @@ func (ec *executionContext) childFields_Repository(ctx context.Context, field gr
 		return ec.fieldContext_Repository_publicationChecks(ctx, field)
 	case "publicationCheck":
 		return ec.fieldContext_Repository_publicationCheck(ctx, field)
+	case "logFindings":
+		return ec.fieldContext_Repository_logFindings(ctx, field)
 	case "secrets":
 		return ec.fieldContext_Repository_secrets(ctx, field)
 	case "jobPrincipals":
@@ -16886,6 +17137,52 @@ func (ec *executionContext) field_Mutation_createSecret_args(ctx context.Context
 		return nil, err
 	}
 	args["input"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_decideLogFinding_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "organizationID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["organizationID"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "repositoryID",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["repositoryID"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNID2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (LogFindingPatch, error) {
+			return ec.unmarshalNLogFindingPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFindingPatch(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg3
+	arg4, err := graphql.ProcessArgField(ctx, rawArgs, "expectedVersion",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["expectedVersion"] = arg4
 	return args, nil
 }
 
@@ -20552,6 +20849,36 @@ func (ec *executionContext) field_Repository_history_args(ctx context.Context, r
 		return nil, err
 	}
 	args["after"] = arg6
+	return args, nil
+}
+
+func (ec *executionContext) field_Repository_logFindings_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "runNumber",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["runNumber"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "first",
+		func(ctx context.Context, v any) (int, error) {
+			return ec.unmarshalNInt2int(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["first"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "after",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["after"] = arg2
 	return args, nil
 }
 
@@ -33082,6 +33409,406 @@ func (ec *executionContext) fieldContext_Label_version(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Label", field, false, false, "Int")
 }
 
+func (ec *executionContext) _LogFinding_id(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _LogFinding_runID(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_runID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_runID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _LogFinding_runNumber(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_runNumber(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunNumber, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_runNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "Int")
+}
+
+func (ec *executionContext) _LogFinding_container(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_container(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Container, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_container(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _LogFinding_kind(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PublicationFindingKind) graphql.Marshaler {
+			return ec.marshalNPublicationFindingKind2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "PublicationFindingKind")
+}
+
+func (ec *executionContext) _LogFinding_rule(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_rule(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Rule, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_rule(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _LogFinding_secretID(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_secretID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SecretID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_secretID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _LogFinding_secretName(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_secretName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SecretName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_secretName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _LogFinding_line(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_line(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Line, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_line(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "Int")
+}
+
+func (ec *executionContext) _LogFinding_decision(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_decision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Decision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PublicationFindingDecision) graphql.Marshaler {
+			return ec.marshalOPublicationFindingDecision2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingDecision(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_decision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "PublicationFindingDecision")
+}
+
+func (ec *executionContext) _LogFinding_reason(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "String")
+}
+
+func (ec *executionContext) _LogFinding_decidedByID(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_decidedByID(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DecidedByID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_decidedByID(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "ID")
+}
+
+func (ec *executionContext) _LogFinding_decidedAt(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_decidedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DecidedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_decidedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "Time")
+}
+
+func (ec *executionContext) _LogFinding_createdAt(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "Time")
+}
+
+func (ec *executionContext) _LogFinding_version(ctx context.Context, field graphql.CollectedField, obj *LogFinding) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFinding_version(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Version, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFinding_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFinding", field, false, false, "Int")
+}
+
+func (ec *executionContext) _LogFindingPage_findings(ctx context.Context, field graphql.CollectedField, obj *LogFindingPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFindingPage_findings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Findings, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*LogFinding) graphql.Marshaler {
+			return ec.marshalNLogFinding2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFindingᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LogFindingPage_findings(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "LogFindingPage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LogFinding(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _LogFindingPage_nextCursor(ctx context.Context, field graphql.CollectedField, obj *LogFindingPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LogFindingPage_nextCursor(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NextCursor, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_LogFindingPage_nextCursor(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LogFindingPage", field, false, false, "String")
+}
+
 func (ec *executionContext) _Member_userID(ctx context.Context, field graphql.CollectedField, obj *Member) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -38598,6 +39325,50 @@ func (ec *executionContext) fieldContext_Mutation_decidePublicationFinding(ctx c
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_decidePublicationFinding_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_decideLogFinding(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_decideLogFinding(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DecideLogFinding(ctx, fc.Args["organizationID"].(string), fc.Args["repositoryID"].(string), fc.Args["id"].(string), fc.Args["input"].(LogFindingPatch), fc.Args["expectedVersion"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *LogFinding) graphql.Marshaler {
+			return ec.marshalNLogFinding2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFinding(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_decideLogFinding(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LogFinding(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_decideLogFinding_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -46981,6 +47752,50 @@ func (ec *executionContext) fieldContext_Repository_publicationCheck(ctx context
 	return fc, nil
 }
 
+func (ec *executionContext) _Repository_logFindings(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Repository_logFindings(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().LogFindings(ctx, obj, fc.Args["runNumber"].(*int), fc.Args["first"].(int), fc.Args["after"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *LogFindingPage) graphql.Marshaler {
+			return ec.marshalNLogFindingPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFindingPage(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Repository_logFindings(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Repository",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LogFindingPage(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Repository_logFindings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Repository_secrets(ctx context.Context, field graphql.CollectedField, obj *Repository) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -53725,6 +54540,55 @@ func UnmarshalLabelPatch(ctx context.Context, raw any) (LabelPatch, error) {
 	return out, err
 }
 
+func (ec *executionContext) unmarshalInputLogFindingPatch(ctx context.Context, obj any) (LogFindingPatch, error) {
+	var it LogFindingPatch
+	if obj == nil {
+		return it, nil
+	}
+
+	asMap := map[string]any{}
+	for k, v := range obj.(map[string]any) {
+		asMap[k] = v
+	}
+
+	fieldsInOrder := [...]string{"decision", "reason"}
+	for _, k := range fieldsInOrder {
+		v, ok := asMap[k]
+		if !ok {
+			continue
+		}
+		switch k {
+		case "decision":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("decision"))
+			data, err := ec.unmarshalOPublicationFindingDecision2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐPublicationFindingDecision(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Decision = graphql.OmittableOf(data)
+		case "reason":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("reason"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Reason = data
+		}
+	}
+	return it, nil
+}
+
+// UnmarshalLogFindingPatch unmarshals raw into the LogFindingPatch input type, using the
+// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
+// object that was not passed as a field argument.
+//
+// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
+// and the returned error says so.
+func UnmarshalLogFindingPatch(ctx context.Context, raw any) (LogFindingPatch, error) {
+	var out LogFindingPatch
+	err := graphql.UnmarshalNamedInputFromContext(ctx, "LogFindingPatch", raw, &out)
+	return out, err
+}
+
 func (ec *executionContext) unmarshalInputMergeInput(ctx context.Context, obj any) (MergeInput, error) {
 	var it MergeInput
 	if obj == nil {
@@ -59700,6 +60564,147 @@ func (ec *executionContext) _Label(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
+var logFindingImplementors = []string{"LogFinding"}
+
+func (ec *executionContext) _LogFinding(ctx context.Context, sel ast.SelectionSet, obj *LogFinding) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, logFindingImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("LogFinding")
+		case "id":
+			out.Values[i] = ec._LogFinding_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runID":
+			out.Values[i] = ec._LogFinding_runID(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runNumber":
+			out.Values[i] = ec._LogFinding_runNumber(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "container":
+			out.Values[i] = ec._LogFinding_container(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._LogFinding_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rule":
+			out.Values[i] = ec._LogFinding_rule(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "secretID":
+			out.Values[i] = ec._LogFinding_secretID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "secretName":
+			out.Values[i] = ec._LogFinding_secretName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "line":
+			out.Values[i] = ec._LogFinding_line(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "decision":
+			out.Values[i] = ec._LogFinding_decision(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._LogFinding_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "decidedByID":
+			out.Values[i] = ec._LogFinding_decidedByID(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "decidedAt":
+			out.Values[i] = ec._LogFinding_decidedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._LogFinding_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "version":
+			out.Values[i] = ec._LogFinding_version(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var logFindingPageImplementors = []string{"LogFindingPage"}
+
+func (ec *executionContext) _LogFindingPage(ctx context.Context, sel ast.SelectionSet, obj *LogFindingPage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, logFindingPageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("LogFindingPage")
+		case "findings":
+			out.Values[i] = ec._LogFindingPage_findings(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nextCursor":
+			out.Values[i] = ec._LogFindingPage_nextCursor(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var memberImplementors = []string{"Member"}
 
 func (ec *executionContext) _Member(ctx context.Context, sel ast.SelectionSet, obj *Member) graphql.Marshaler {
@@ -61091,6 +62096,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "decidePublicationFinding":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_decidePublicationFinding(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "decideLogFinding":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_decideLogFinding(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -63310,6 +64322,12 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Repository_publicationCheck(ctx, field, obj)
+				})
+		case "logFindings":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_logFindings(ctx, field, obj)
 				})
 		case "secrets":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -66908,6 +67926,43 @@ func (ec *executionContext) unmarshalNLinkedBy2cobranchᚗdevᚋinternalᚋadapt
 
 func (ec *executionContext) marshalNLinkedBy2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLinkedBy(ctx context.Context, sel ast.SelectionSet, v LinkedBy) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) marshalNLogFinding2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFindingᚄ(ctx context.Context, sel ast.SelectionSet, v []*LogFinding) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNLogFinding2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFinding(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNLogFinding2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFinding(ctx context.Context, sel ast.SelectionSet, v *LogFinding) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "LogFinding!")
+		return graphql.Null
+	}
+	return ec._LogFinding(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNLogFindingPage2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFindingPage(ctx context.Context, sel ast.SelectionSet, v *LogFindingPage) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "LogFindingPage!")
+		return graphql.Null
+	}
+	return ec._LogFindingPage(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNLogFindingPatch2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐLogFindingPatch(ctx context.Context, v any) (LogFindingPatch, error) {
+	res, err := ec.unmarshalInputLogFindingPatch(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
 }
 
 func (ec *executionContext) unmarshalNMainStatus2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐMainStatus(ctx context.Context, v any) (MainStatus, error) {
