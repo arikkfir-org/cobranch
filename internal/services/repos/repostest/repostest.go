@@ -310,6 +310,31 @@ func (s *Store) SetVisibility(_ context.Context, _ uuid.UUID, repo repos.Reposit
 	return nil
 }
 
+// OrganizationsOf lists the user's organizations, as Orgs holds them.
+func (s *Store) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]orgs.Organization, error) {
+	return s.Orgs.OrganizationsOf(ctx, userID) //nolint:wrapcheck // the fake's OrganizationsOf never fails
+}
+
+// PublicEntries lists at most limit of the repositories Anonymous reads while the installation allows public access, those pushed to,
+// without those of withoutIDs, after the cursor after, in the home's order.
+func (s *Store) PublicEntries(ctx context.Context, withoutIDs []uuid.UUID, after *repos.HomeCursor, limit int) ([]repos.HomeEntry, error) {
+	var out []repos.HomeEntry
+	for id, r := range s.Repos {
+		permissions, _ := s.Orgs.Public(ctx, auth.ScopeRepository, id) // the fake's Public never fails
+		if !slices.Contains(permissions, repos.PermRead) || slices.Contains(withoutIDs, id) || s.RepoSummaries[id].LastPushAt.IsZero() {
+			continue
+		}
+		org := s.Orgs.Orgs[r.OrgID]
+		e := repos.HomeEntry{RepoID: id, OrganizationSlug: org.Slug, OrganizationName: org.Name, Slug: r.Slug, Name: r.Name,
+			Description: r.Description, Visibility: repos.VisibilityPublic, PushedAt: s.RepoSummaries[id].LastPushAt}
+		if after == nil || repos.CompareHome(e.Cursor(), *after) > 0 {
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b repos.HomeEntry) int { return repos.CompareHome(a.Cursor(), b.Cursor()) })
+	return out[:min(limit, len(out))], nil
+}
+
 // PublicAccess reads the installation's setting from Orgs.
 func (s *Store) PublicAccess(ctx context.Context) (orgs.PublicAccess, error) {
 	publicAccess, err := s.Orgs.PublicAccess(ctx)

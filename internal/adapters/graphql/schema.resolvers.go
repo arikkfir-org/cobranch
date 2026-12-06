@@ -492,6 +492,11 @@ func (r *queryResolver) Installation(ctx context.Context) (*Installation, error)
 	return &Installation{PublicAccess: PublicAccess(upper(installation.PublicAccess))}, nil
 }
 
+// Home is the resolver for the home field.
+func (r *queryResolver) Home(ctx context.Context, yoursAfter *string, publicAfter *string) (*Home, error) {
+	return r.home(ctx, yoursAfter, publicAfter)
+}
+
 // Organization is the resolver for the organization field.
 func (r *queryResolver) Organization(ctx context.Context, slug string) (*Organization, error) {
 	v, err := viewer(ctx)

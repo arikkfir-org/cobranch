@@ -100,7 +100,7 @@ A mistake in one layer is held by the next: an operation opened by accident stil
   is marked, `x-visitor` in the OpenAPI document and `@visitor` in the GraphQL schema, one by one; the few that read
   nothing of an organization's, such as the version, take no credential and are named in a list of their own. A test
   lists every operation and field, and fails one that admits a caller with no credential unmarked and unlisted, a marked
-  operation that isn't a `GET` of an organization's path, or a marked mutation.
+  operation that isn't a `GET` of an organization's path or [the home](homepage.md#the-read), or a marked mutation.
 - **A signed-in visitor finds the rest missing.** Whoever holds nothing of their own at the public organization a
   request reads, nor on the public repository when it reads one, reads its marked operations and fields as a visitor,
   and every other one there answers `404` (`NOT_FOUND`) as if it weren't there; asking to join is the one exception. A

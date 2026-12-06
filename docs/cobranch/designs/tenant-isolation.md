@@ -81,6 +81,9 @@ asked for.
   for.
 - **A person's own things span organizations.** Listing my organizations, my invitations, my tokens and my artifacts
   reads several organizations' rows for one person, so it runs `Everywhere`, filtered by the person.
+- **The home's public group spans organizations.** It lists the public repositories of every public organization, so
+  it runs `Everywhere`, in one query that keeps to rows whose repository and organization are both public and to the
+  columns a visitor reads ([homepage](homepage.md#the-read)).
 - **Finding an organization comes before pinning it.** A slug, a repository's path or a token's hash is looked up
   `Everywhere`; what follows is pinned.
 - **A visitor's request pins as `cobranch_public`.** The same scopes, `In` and `Of`, pin a request marked a visitor's to

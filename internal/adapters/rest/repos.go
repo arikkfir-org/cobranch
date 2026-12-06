@@ -14,6 +14,7 @@ import (
 type Repositories interface {
 	Create(ctx context.Context, v repos.Viewer, orgID uuid.UUID, in repos.Input) (repos.Repository, error)
 	List(ctx context.Context, v repos.Viewer, orgID uuid.UUID) ([]repos.ListEntry, error)
+	Home(ctx context.Context, v repos.Viewer, yoursAfter, publicAfter string) (repos.Home, error)
 	FollowList(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (<-chan []repos.ListEntry, error)
 	Usage(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (repos.Usage, error)
 	FollowUsage(ctx context.Context, v repos.Viewer, orgID uuid.UUID) (<-chan repos.Usage, error)
