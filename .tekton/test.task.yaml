@@ -38,6 +38,9 @@ spec:
     # once it accepts connections.
     - name: postgres
       image: docker.io/library/postgres:18.6-alpine
+      # A throwaway server: it never writes to the disk before it must, so the tests' many commits and database copies
+      # wait on no disk flush.
+      args: [-c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
       env:
         - name: POSTGRES_HOST_AUTH_METHOD
           value: trust
