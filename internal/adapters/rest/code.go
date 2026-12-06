@@ -17,6 +17,7 @@ import (
 
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/repos"
@@ -72,6 +73,7 @@ type Code interface {
 	RunSteps(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]jobs.Step, error)
 	RunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, container string) (code.RunLog, error)
 	CancelRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
+	RunIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)
 	StartRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	Environments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.Environment, error)
 	FollowEnvironments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (<-chan []code.Environment, error)

@@ -7,10 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/auth"
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/code/codetest"
 	"cobranch.dev/internal/services/idtokens"
+	"cobranch.dev/internal/services/jobs"
+	"cobranch.dev/internal/services/repos"
 )
 
 // fakeIDTokens answers one key under issuers at restURL, or err.
@@ -98,5 +104,88 @@ func checkKeySet(t *testing.T, body []byte) {
 	want := JSONWebKey{Kty: "RSA", Use: "sig", Alg: "RS256", Kid: "key-1", N: "bW9k", E: "AQAB"}
 	if len(set.Keys) != 1 || set.Keys[0] != want {
 		t.Errorf("keys = %+v, want %+v", set.Keys, want)
+	}
+}
+
+// stubSigner is code.IDTokenSigner, which signs nothing: its tokens say only whom they are for.
+type stubSigner struct{}
+
+func (stubSigner) Sign(_ context.Context, _ idtokens.Run, audience string) (idtokens.Token, error) {
+	if audience == "" || len(audience) > idtokens.MaxAudience {
+		return idtokens.Token{}, idtokens.ErrAudience
+	}
+	return idtokens.Token{ID: uuid.New(), Signed: "token for " + audience, ExpiresAt: time.Date(2026, 12, 7, 9, 10, 0, 0, time.FixedZone("IST", 2*3600))}, nil
+}
+
+// asRunningRun adds, after withRuns' runs, #4 of deploy, a script's run that runs, has the code service sign ID tokens
+// and answers the run's own token: its job, acting in acme and on website as the job declared.
+func asRunningRun(f *orgFixture) *auth.Authentication {
+	return withRuns(func(f *orgFixture) *auth.Authentication {
+		def := jobs.Job{Name: "deploy", Script: "make deploy", Permissions: jobs.DefaultPermissions}
+		r := f.codeStore.AddRun(f.website.ID, code.Run{SHA: shaOf("c"), Ref: "refs/heads/main", Definition: def, State: jobs.StateRunning, OrgID: f.acme.ID,
+			Job: code.Principal{ID: uuid.New(), DisplayName: def.Name}, Trigger: jobs.Event{Kind: jobs.EventPush, SHA: shaOf("c"), Ref: "refs/heads/main"},
+			QueuedAt: time.Now()})
+		f.codeStore.Now = time.Now()
+		f.code.WithIDTokens(stubSigner{})
+		return &auth.Authentication{User: auth.User{Principal: auth.Principal{ID: r.Job.ID, Kind: auth.KindJob, DisplayName: def.Name}},
+			Credential: auth.Credential{ID: r.ID, Kind: auth.CredentialRunToken, OrgID: f.acme.ID, RepoID: f.website.ID, Permissions: def.Permissions}}
+	})(f)
+}
+
+// asLimitedRun is asRunningRun once the run was issued every token its hour allows.
+func asLimitedRun(f *orgFixture) *auth.Authentication {
+	a := asRunningRun(f)
+	f.codeStore.IDTokens = map[uuid.UUID][]codetest.IssuedIDToken{}
+	for range code.IDTokenLimit {
+		f.codeStore.IDTokens[a.Credential.ID] = append(f.codeStore.IDTokens[a.Credential.ID], codetest.IssuedIDToken{ID: uuid.New(), At: f.codeStore.Now})
+	}
+	return a
+}
+
+// maxBesideARun is Max, who develops website, beside asRunningRun's run.
+func maxBesideARun(f *orgFixture) *auth.Authentication {
+	asRunningRun(f)
+	return maxDeveloping(f)
+}
+
+func TestRunIDTokenAPI(t *testing.T) {
+	runOrgCases(t, []orgCase{
+		{name: "a run gets its token, never cached", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience=sts.example"),
+			wantStatus: 200, wantHeader: http.Header{"Cache-Control": {"no-store"}}, check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[RunIDToken](t, body)
+				if got.Token != "token for sts.example" || !got.ExpiresAt.Equal(time.Date(2026, 12, 7, 7, 10, 0, 0, time.UTC)) || got.ExpiresAt.Location() != time.UTC {
+					t.Errorf("token = %s", body)
+				}
+			}},
+		{name: "no audience", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token"), wantStatus: 400},
+		{name: "an empty audience", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience="), wantStatus: 400},
+		{name: "another run's number", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/3/id-token?audience=sts.example"), wantStatus: 404},
+		{name: "a member who reads the run", viewer: maxBesideARun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience=sts.example"), wantStatus: 404},
+		{name: "past the hour's limit", viewer: asLimitedRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience=sts.example"),
+			wantStatus: 429, wantCode: "id_token.limited"},
+		{name: "a caller with no credential", method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience=sts.example"), wantStatus: 401},
+	})
+}
+
+// TestIDTokenProblems checks what each refusal of an ID token answers.
+func TestIDTokenProblems(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{err: idtokens.ErrAudience, wantStatus: http.StatusBadRequest, wantCode: "request.invalid"},
+		{err: idtokens.ErrNoIssuers, wantStatus: http.StatusNotFound, wantCode: "issuer.not_found"},
+		{err: idtokens.ErrNoSecretsKey, wantStatus: http.StatusConflict, wantCode: "secrets_key.missing"},
+		{err: idtokens.ErrNoSigningKey, wantStatus: http.StatusConflict, wantCode: "id_token.no_key"},
+		{err: code.ErrIDTokenLimit, wantStatus: http.StatusTooManyRequests, wantCode: "id_token.limited"},
+		{err: repos.ErrNotFound, wantStatus: http.StatusNotFound, wantCode: "run.not_found"},
+	}
+	for _, tt := range tests {
+		var refused *apiError
+		if err := idTokenFail(tt.err); !errors.As(err, &refused) || refused.status != tt.wantStatus || refused.code != tt.wantCode {
+			t.Errorf("idTokenFail(%v) = %v, want %d %s", tt.err, err, tt.wantStatus, tt.wantCode)
+		}
 	}
 }

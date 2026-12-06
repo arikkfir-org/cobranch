@@ -172,7 +172,8 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	}
 	quotas := limitsService(pool, cfg.Limits)
 	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL)
-	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer)
+	idTokens := idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST))
+	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer).WithIDTokens(idTokens)
 	closeLogs := func() {}
 	if a.servesLogs {
 		if closeLogs, err = withRunLogs(ctx, codeService, cfg.RunLogs, pool); err != nil {
@@ -196,7 +197,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		publication: publicationService,
 		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
 		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub),
-		idTokens:    idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST)), administration: administration}, closeLogs, nil
+		idTokens:    idTokens, administration: administration}, closeLogs, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the
