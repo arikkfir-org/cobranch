@@ -77,7 +77,7 @@ A sketch of the layout; the Figma screens are the source for how it looks.
 A signed-out request counts against the visitor limits like any other; the page answers nothing where public access is
 off.
 
-- **`GET /api/v1/home`**, open to visitors, answers `yours` and `public`: lists of
+- **`GET /v1/home`**, open to visitors, answers `yours` and `public`: lists of
   `{organization: {slug, name}, repository: {slug, name, description, visibility}, pushedAt}`, each with an opaque
   cursor (`?yoursAfter=`, `?publicAfter=`). GraphQL gets the same as `home`.
 - **Yours** goes through the authorizer, organization by organization, as the repositories list does today: no new way
@@ -85,6 +85,10 @@ off.
 - **Public** is the one read that spans organizations. It selects only rows whose organization and repository are both
   public, and only the columns above, so it reads nothing a visitor could not read by opening each organization in turn.
 - **Limits:** a signed-out request draws from the visitor's per-address limit like any other request.
+- **As the other reads:** it answers an `ETag` and takes `If-None-Match`; a value that isn't a cursor of that group is
+  400 `cursor.invalid`; a cursor isn't signed, since it only names where a page starts among rows the viewer reads
+  anyway. REST also answers `Link`: each group's next page, `rel="next"`, titled `yours` or `public`.
+- **API keys:** a key gets an empty `yours`, which follows a person's memberships, and the public group.
 
 ## Decisions
 
@@ -95,7 +99,7 @@ off.
 | H3 | Repositories only | Organizations, people, activity feeds, search (search is its own discussion) |
 | H4 | One endpoint for the page | Having the Console call every organization: a visitor has no list of organizations to start from |
 | H5 | Paging, 12 per group | An endless list: the page must stay cheap for an anonymous request |
-| H6 | The public group leaves out repositories never pushed to, and archived ones | Showing them last: an empty project is no recommendation. Your own still show under yours, empty or not |
+| H6 | The public group leaves out repositories never pushed to (a repository can't be archived, only its branches) | Showing them last: an empty project is no recommendation. Your own still show under yours, empty or not |
 
 ## Security and failure modes
 
@@ -110,13 +114,18 @@ off.
 
 ## Rollout
 
-No migration and no setting. The endpoint ships first and nothing calls it until the Console's page does; each slice is reverted by reverting its pull request. No manual step.
+No migration and no setting. The endpoint ships first and nothing calls it until the Console's page does; each slice is
+reverted by reverting its pull request. No manual step.
 
 ## Slices
 
 | Slice | What it delivers |
 | --- | --- |
-| 1 · The home list | `GET /api/v1/home` and GraphQL `home`, with the cross-organization public read, tests that a visitor and a non-member get only public rows, and that a member's private repositories show only to them |
+| 1 · The home list | `GET /v1/home` and GraphQL `home`, with the cross-organization public read, tests that a visitor and a non-member get only public rows, and that a member's private repositories show only to them |
 | 2 · The home page | The Figma screens (visitor, member, member of nothing, empty; light and dark), then the Console page at the root, the top bar's link to it, and the router no longer sending a member to an organization |
+
+## Open questions
+
+None: the owner decided the one there was, as H6.
 
 Cobranch is a Kfirs project, created by Arik Kfir.
