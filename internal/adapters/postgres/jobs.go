@@ -289,6 +289,16 @@ func waits(ctx context.Context, q *queries.Queries, e jobs.Event) (bool, error) 
 // headWaits reports whether work on ref's head, sha, waits for a member: when whoever pushed it there is outside the
 // organization, as waitsForMember tells. A head no push brought, such as a merge Cobranch made, is inside.
 func headWaits(ctx context.Context, q *queries.Queries, repoID uuid.UUID, ref, sha string) (bool, error) {
+	main, err := mainSettings(ctx, q, repoID)
+	if err != nil || main.Repository.OutsidePushes == jobs.OutsideRun {
+		return false, err
+	}
+	return headPushedFromOutside(ctx, q, repoID, ref, sha)
+}
+
+// headPushedFromOutside reports whether whoever pushed ref to sha is outside the repository's organization, as
+// pushedFromOutside tells. A tip no push brought, such as a merge Cobranch made, is inside.
+func headPushedFromOutside(ctx context.Context, q *queries.Queries, repoID uuid.UUID, ref, sha string) (bool, error) {
 	pusher, err := q.HeadPusher(ctx, repoID, ref, sha)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
@@ -300,19 +310,25 @@ func headWaits(ctx context.Context, q *queries.Queries, repoID uuid.UUID, ref, s
 	if pusher != nil {
 		id = *pusher
 	}
-	return waitsForMember(ctx, q, repoID, id)
+	return pushedFromOutside(ctx, q, repoID, id)
 }
 
 // waitsForMember reports whether work that follows a push by pusherID into the repository waits for a member to
 // start it: when the default branch's /cobranch.yaml leaves repository.outsidePushes at wait, and the pusher is
-// Anonymous, a user who isn't a member of the repository's organization, or gone. Members, API keys, agents and jobs
-// push from inside (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The
-// outside-push gate").
+// outside the organization, as pushedFromOutside tells
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/jobs.md, "The outside-push gate").
 func waitsForMember(ctx context.Context, q *queries.Queries, repoID, pusherID uuid.UUID) (bool, error) {
 	main, err := mainSettings(ctx, q, repoID)
 	if err != nil || main.Repository.OutsidePushes == jobs.OutsideRun {
 		return false, err
 	}
+	return pushedFromOutside(ctx, q, repoID, pusherID)
+}
+
+// pushedFromOutside reports whether a push by pusherID into the repository came from outside its organization: when
+// the pusher is Anonymous, a user who isn't a member of the organization, or gone. Members, API keys, agents and jobs
+// push from inside.
+func pushedFromOutside(ctx context.Context, q *queries.Queries, repoID, pusherID uuid.UUID) (bool, error) {
 	repo, err := q.RepositoryByID(ctx, repoID)
 	if err != nil {
 		return false, fmt.Errorf("reading the repository: %w", err)
