@@ -73,10 +73,6 @@ spec:
       params:
         - name: caches
           value: mod race
-    # The cluster adapter's tests start a throwaway API server from these binaries.
-    - name: kube-assets
-      image: docker.io/library/golang:1.27.1
-      command: [sh, .tekton/scripts/kube-assets.sh]
     - name: test
       image: docker.io/library/golang:1.27.1
       env:

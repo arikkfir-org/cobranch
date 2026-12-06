@@ -35,18 +35,25 @@ the full table as the layout grows.
 
 ## Continuous integration
 
-Pipeline `ci` runs four tasks side by side, each in a pod of its own, and reports check `Continuous Integration`, which
+Pipeline `ci` runs six tasks side by side, each in a pod of its own, and reports check `Continuous Integration`, which
 fails when any does: the check takes as long as its longest task, `chart`, which took about seven and a half minutes on
 a busy pool before the tasks restored `main`'s Go caches. Task `build` checks and builds the Go module. `generated`
 fails when `go generate` changes the checkout, so the REST and GraphQL stubs match `api/` and the queries match `db/`;
 `build` builds the binaries and `version` runs one. Task `lint` runs golangci-lint's standard linters, the house rules'
 (errcheck, wrapcheck, contextcheck, sloglint, spancheck, depguard, funlen, gocognit, revive with `use-any`) and gofmt,
-then `go vet`. Task `test` fetches kube-apiserver and etcd, checked against the sums of their releases, and runs the
-tests with the race detector against the PostgreSQL sidecar, the cluster adapter's against a throwaway API server of
-those binaries, and with `CI` set a test fails rather than skip when it can't reach them. A test that sets up a database
+then `go vet`. Task `test` runs three times, as `test-database`, `test-servers` and `test-others`, each testing one
+group of the packages (`.tekton/scripts/test.sh`) with the race detector against a PostgreSQL sidecar of its own: the
+stores' package, whose tests are the longest; the packages that start whole servers (`cmd/cobranch`, the Git server, the
+REST API); and every other package. In one task the tests took five minutes, waiting for each other's cores; in three,
+on the run of 2026-12-06, the slowest group took two. The sidecar is thrown away with its pod, so it never flushes to
+disk (`fsync`, `synchronous_commit` and `full_page_writes` off). The last group fetches kube-apiserver and etcd, checked
+against the sums of their releases, for the cluster adapters' tests, which run against a throwaway API server of those
+binaries, and with `CI` set a test fails rather than skip when it can't reach its database or that server. A test that
+sets up a database
 or a Git server of its own runs in parallel with the others: one at a time, the Git server's took four minutes. Go
 Cloud's drivers bring the AWS, Azure and Google Cloud SDKs, which each task compiled on a cold cache: its steps kept
-about two cores busy and peaked near 2.1Gi (`generated`), 4.3Gi (`lint`) or 2.6Gi (`test`), hence the tasks' sizes.
+about two cores busy and peaked near 2.1Gi (`generated`), 4.3Gi (`lint`) or 2.6Gi (the tests), hence the tasks' limits;
+on `main`'s caches the tests' groups peak near 0.6Gi, 1.5Gi and 1.4Gi, hence their requests.
 
 Every task starts from `main`'s Go caches, so a run downloads and compiles only what its commit changed. They are six
 archives of bucket `arikkfir-cobranch-ci-cache`, `main/go/<cache>.tar.gz`: `mod`, the modules; Go's build caches of the
@@ -72,9 +79,9 @@ entries Debian's Go compiled, since both build the static binary with `-trimpath
 of them: on a seeded daemon, image `cobranch`'s Go build compiles only what the commit changed, where it took about four
 minutes cold.
 
-**Pipeline ci runs four tasks side by side, each in a pod of its own**
+**Pipeline ci runs six tasks side by side, each in a pod of its own**
 
-![Pipeline ci runs four tasks side by side, each in a pod of its own](repository/ci.svg)
+![Pipeline ci runs six tasks side by side, each in a pod of its own](repository/ci.svg)
 
 Every image is pinned to a version, and the steps set `GOMAXPROCS=4`, so their memory doesn’t grow with the node’s CPUs;
 each task requests the cores and memory its steps were measured to use. The clone is anonymous: the repository is
@@ -107,7 +114,8 @@ to Cobranch's public repository on Artifact Registry, tagged with the commit's f
 reports as its version too. Only then does task `publish-chart` push the commit's chart beside them, as
 `charts/cobranch` at version `0.0.0-main.<n>.g<short SHA>`, where `n` counts `main`'s commits up to it, with the short
 SHA as its app version, so that its images default to those just pushed. An installation that follows `main` installs
-`main`'s newest chart (`>=0.0.0-main.0, <0.0.0`, which only `main`'s charts match), so it never rolls out a commit before its
+`main`'s newest chart (`>=0.0.0-main.0, <0.0.0`, which only `main`'s charts match), so it never rolls out a commit
+before its
 images are there, and only the newest waiting push is built: one that a newer push overtakes while it waits publishes
 nothing, and `main`'s newest commit always gets its images and its chart.
 
@@ -195,8 +203,9 @@ A missing check blocks the merge queue and never merges unchecked; the admin byp
 | Public, under the MIT License | Cobranch is a product anyone may install, and its source is open with it | Internal until a license was chosen |
 | An anonymous clone | A public repository needs no token, so the run holds none | Octomaton's installation token |
 | golangci-lint from the first commit | The house rules' linters hold from the first line, instead of a cleanup later | Adding them later |
-| Four tasks side by side, each sized as measured | The check takes as long as its longest task, about seven and a half minutes on cold caches, instead of the sum of seven steps (10 to 17 minutes); requests below what the steps used let runs pack onto one node, where the same step ran two to three times slower | One pod for every Go step, sharing one cold cache but adding up their times |
-| The Git server's and the stores' tests in parallel | Each sets up a database, and the Git server's a server and clones, which in order took four and two minutes; each test's state is its own, and subtests that share their parent's still run in order | Sharding the packages over pods |
+| Six tasks side by side, each sized as measured | The check takes as long as its longest task, about seven and a half minutes on cold caches, instead of the sum of seven steps (10 to 17 minutes); requests below what the steps used let runs pack onto one node, where the same step ran two to three times slower | One pod for every Go step, sharing one cold cache but adding up their times |
+| The Git server's and the stores' tests in parallel | Each sets up a database, and the Git server's a server and clones, which in order took four and two minutes; each test's state is its own, and subtests that share their parent's still run in order | Running them in order |
+| The tests in three groups, each in a pod of its own | In one pod the packages' tests waited for each other's four cores and took five minutes, the stores' package alone three; side by side, the slowest group takes two. The groups are named in one script, and a new package joins `others` by itself | One pod with more cores, which would take a whole node; a group per package, whose pods would each restore the caches |
 | kind's release binary, checked against its pinned checksum | The same assurance as its module's checksum, without compiling kind in every run | `go install` from its module |
 | A disrupted run runs again; no task retries | Octomaton reruns a run the cluster disrupted, keeping a merge queue entry's place; a Tekton retry leaves the failed attempt's sidecars running | Tekton's `retries` |
 | The chart installed on kind in every run | Each pull request proves the install and the upgrade end to end, on a cluster nobody else uses, and a failure shows the pods' events and logs | A namespace on a shared cluster, which would need its credentials and outlive a failed run |

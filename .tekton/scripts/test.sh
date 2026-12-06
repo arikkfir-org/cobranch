@@ -10,6 +10,8 @@ case "$1" in
   database) packages="${database}" ;;
   servers) packages="${servers}" ;;
   others)
+    # The cluster adapters' tests, all in this group, start a throwaway API server from these binaries.
+    sh .tekton/scripts/kube-assets.sh
     packages="$(go list ./...)"
     for grouped in ${database} ${servers}; do
       packages="$(echo "${packages}" | grep -v -x -F -e "${grouped}")"
