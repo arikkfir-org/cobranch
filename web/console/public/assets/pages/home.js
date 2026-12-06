@@ -6,21 +6,21 @@ import { icon } from "../lib/icons.js";
 import { frame, pageHeader } from "../lib/layout.js";
 import { lastOrganization, visibilityTag } from "../lib/organization.js";
 import { publicAccessAllowed } from "../lib/publication.js";
+import { go } from "../lib/router.js";
 import { base, me, orgs } from "../lib/state.js";
-import { showSignIn } from "./sign-in.js";
 
 // The Console's home, at its root, for everyone (the homepage design,
 // https://claude.ai/artifact/11fgTCHwdwRzHZi1zungTm): the repositories the viewer reads through a grant of their own,
 // then the public ones, each group with the latest push on top, as the API orders and pages them. Signed out, a line
 // on what Cobranch is stands over the public ones; signed in and in no organization, the way to create or join one
-// does. Where the installation doesn't allow public access, a signed-out browser signs in and a member sees their own
-// alone.
+// does. Where the installation doesn't allow public access, a signed-out browser moves to the sign-in page and a
+// member sees their own alone.
 export async function showHome() {
   let home, publicAccess;
   try {
     [home, publicAccess] = await Promise.all([api("GET", "/home"), me ? publicAccessAllowed() : true]);
   } catch (err) {
-    if (!me && err.status === 401) return showSignIn();
+    if (!me && err.status === 401) return go("/sign-in", true);
     throw err;
   }
   const org = await lastOrganization();

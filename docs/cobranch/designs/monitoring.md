@@ -90,7 +90,7 @@ counts as the page it lands on, from the first wait’s start.
 
 - **From the wait's start to the page drawn.** A first load counts from the browser's navigation start, so it includes
   the Console's page, the files it names and the viewer's first calls; a move inside the Console counts from the click
-  or Back. A page that redirects, as the home page does to the viewer's organization, counts as the page it lands on,
+  or Back. A page that redirects, as the home does to the sign-in page for a signed-out browser where public access is off, counts as the page it lands on,
   from the first wait's start. A page that fails to draw reports nothing.
 - **Reads come back on each answer.** Every server answers a `Server-Timing` header with one `git` entry per internal
   call its request made, and the call's time: `Server-Timing: git;dur=12.4, git;dur=8.1`. The Console counts them on its
