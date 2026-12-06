@@ -353,6 +353,48 @@ func (s *RepoStore) PublicAccess(ctx context.Context) (orgs.PublicAccess, error)
 	return readPublicAccess(ctx, s.db.Everywhere(installation).Queries)
 }
 
+// homeReads is why the home's public group spans organizations.
+const homeReads = "the home lists the public repositories of every public organization, and reads only what a visitor reads of each"
+
+// OrganizationsOf lists the live organizations the user belongs to.
+func (s *RepoStore) OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]orgs.Organization, error) {
+	rows, err := s.db.Everywhere(personal).OrganizationsOf(ctx, auth.AnonymousID, userID)
+	if err != nil {
+		return nil, fmt.Errorf("listing the organizations of user %s: %w", userID, err)
+	}
+	out := make([]orgs.Organization, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, organization(r.Organization, r.Public))
+	}
+	return out, nil
+}
+
+// PublicEntries lists at most limit of the public repositories of public organizations that were pushed to, without those of withoutIDs,
+// after the cursor after when there is one, in the home's order. It is the one read of repositories that spans
+// organizations: its query keeps to rows whose repository and organization are both public, and to the home's columns.
+func (s *RepoStore) PublicEntries(ctx context.Context, withoutIDs []uuid.UUID, after *repos.HomeCursor, limit int) ([]repos.HomeEntry, error) {
+	arg := queries.HomePublicRepositoriesParams{WithoutIds: withoutIDs, RowLimit: int32(limit)} //nolint:gosec // a page's size
+	if arg.WithoutIds == nil {
+		arg.WithoutIds = []uuid.UUID{}
+	}
+	if after != nil && after.PushedAt != nil {
+		arg.Paged, arg.AfterPushedAt, arg.AfterOrgSlug, arg.AfterSlug = true, *after.PushedAt, after.OrganizationSlug, after.Slug
+	} else if after != nil {
+		return nil, nil // the page after a repository never pushed to, which the public group never lists
+	}
+	rows, err := s.db.Everywhere(homeReads).HomePublicRepositories(ctx, arg)
+	if err != nil {
+		return nil, fmt.Errorf("listing the public repositories: %w", err)
+	}
+	out := make([]repos.HomeEntry, 0, len(rows))
+	for _, r := range rows {
+		e := repos.HomeEntry{RepoID: r.ID, OrganizationSlug: r.OrgSlug, OrganizationName: r.OrgName, Slug: r.Slug, Name: r.Name,
+			Description: r.Description, Visibility: repos.VisibilityPublic, PushedAt: r.PushedAt}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
 // Revoke takes the role from the principal on the repository.
 func (s *RepoStore) Revoke(ctx context.Context, actor uuid.UUID, repo repos.Repository, principalID, roleID uuid.UUID) error {
 	return s.transact(ctx, s.db.In(repo.OrgID), "revoking the role", actor, func(ctx context.Context, q *queries.Queries) error {

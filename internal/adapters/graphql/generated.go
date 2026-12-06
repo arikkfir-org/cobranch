@@ -575,6 +575,34 @@ type ComplexityRoot struct {
 		PrincipalID func(childComplexity int) int
 	}
 
+	Home struct {
+		Public func(childComplexity int) int
+		Yours  func(childComplexity int) int
+	}
+
+	HomeGroup struct {
+		Next         func(childComplexity int) int
+		Repositories func(childComplexity int) int
+	}
+
+	HomeOrganization struct {
+		Name func(childComplexity int) int
+		Slug func(childComplexity int) int
+	}
+
+	HomeRepository struct {
+		Description func(childComplexity int) int
+		Name        func(childComplexity int) int
+		Slug        func(childComplexity int) int
+		Visibility  func(childComplexity int) int
+	}
+
+	HomeRow struct {
+		Organization func(childComplexity int) int
+		PushedAt     func(childComplexity int) int
+		Repository   func(childComplexity int) int
+	}
+
 	Hunk struct {
 		Lines    func(childComplexity int) int
 		NewLines func(childComplexity int) int
@@ -1224,6 +1252,7 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
+		Home         func(childComplexity int, yoursAfter *string, publicAfter *string) int
 		Installation func(childComplexity int) int
 		MyTask       func(childComplexity int) int
 		Organization func(childComplexity int, slug string) int
@@ -1755,6 +1784,7 @@ type QueryResolver interface {
 	Viewer(ctx context.Context) (*User, error)
 	MyTask(ctx context.Context) (*MyTask, error)
 	Installation(ctx context.Context) (*Installation, error)
+	Home(ctx context.Context, yoursAfter *string, publicAfter *string) (*Home, error)
 	Organization(ctx context.Context, slug string) (*Organization, error)
 	Permissions(ctx context.Context, scope RoleScope) ([]string, error)
 	Roles(ctx context.Context, scope RoleScope) ([]*Role, error)
@@ -4106,6 +4136,89 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Grantee.PrincipalID(childComplexity), true
+
+	case "Home.public":
+		if e.ComplexityRoot.Home.Public == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Home.Public(childComplexity), true
+	case "Home.yours":
+		if e.ComplexityRoot.Home.Yours == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Home.Yours(childComplexity), true
+
+	case "HomeGroup.next":
+		if e.ComplexityRoot.HomeGroup.Next == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeGroup.Next(childComplexity), true
+	case "HomeGroup.repositories":
+		if e.ComplexityRoot.HomeGroup.Repositories == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeGroup.Repositories(childComplexity), true
+
+	case "HomeOrganization.name":
+		if e.ComplexityRoot.HomeOrganization.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeOrganization.Name(childComplexity), true
+	case "HomeOrganization.slug":
+		if e.ComplexityRoot.HomeOrganization.Slug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeOrganization.Slug(childComplexity), true
+
+	case "HomeRepository.description":
+		if e.ComplexityRoot.HomeRepository.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRepository.Description(childComplexity), true
+	case "HomeRepository.name":
+		if e.ComplexityRoot.HomeRepository.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRepository.Name(childComplexity), true
+	case "HomeRepository.slug":
+		if e.ComplexityRoot.HomeRepository.Slug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRepository.Slug(childComplexity), true
+	case "HomeRepository.visibility":
+		if e.ComplexityRoot.HomeRepository.Visibility == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRepository.Visibility(childComplexity), true
+
+	case "HomeRow.organization":
+		if e.ComplexityRoot.HomeRow.Organization == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRow.Organization(childComplexity), true
+	case "HomeRow.pushedAt":
+		if e.ComplexityRoot.HomeRow.PushedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRow.PushedAt(childComplexity), true
+	case "HomeRow.repository":
+		if e.ComplexityRoot.HomeRow.Repository == nil {
+			break
+		}
+
+		return e.ComplexityRoot.HomeRow.Repository(childComplexity), true
 
 	case "Hunk.lines":
 		if e.ComplexityRoot.Hunk.Lines == nil {
@@ -7690,6 +7803,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Push.Transport(childComplexity), true
 
+	case "Query.home":
+		if e.ComplexityRoot.Query.Home == nil {
+			break
+		}
+
+		args, err := ec.field_Query_home_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.Home(childComplexity, args["yoursAfter"].(*string), args["publicAfter"].(*string)), true
 	case "Query.installation":
 		if e.ComplexityRoot.Query.Installation == nil {
 			break
@@ -12713,6 +12837,8 @@ enum RoleScope {
 extend type Query {
   "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
   installation: Installation!
+  "The installation's home as the viewer sees it, a page of 12 of each group, after the cursors when given; open to visitors, who have none of their own. With no credential while the installation forbids public access, it is refused (UNAUTHENTICATED), and so is a value that isn't a cursor of its group (BAD_USER_INPUT, cursor.invalid)."
+  home(yoursAfter: String, publicAfter: String): Home! @visitor
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization @visitor
   "The permissions a role granted at a scope may hold, from the catalog."
@@ -12948,6 +13074,43 @@ type JoinRequest {
   note: String!
   createdAt: Time!
   expiresAt: Time!
+}
+
+"The installation's home as a viewer sees it. Each group is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug."
+type Home {
+  "The repositories the viewer reads through a grant of their own."
+  yours: HomeGroup! @visitor
+  "The public repositories of public organizations, without the viewer's own."
+  public: HomeGroup! @visitor
+}
+
+"A page of one of the home's groups."
+type HomeGroup {
+  repositories: [HomeRow!]! @visitor
+  "The cursor of the page after this one; null on the last."
+  next: String @visitor
+}
+
+"A repository as the home lists it, with what a visitor reads of it and no more."
+type HomeRow {
+  organization: HomeOrganization! @visitor
+  repository: HomeRepository! @visitor
+  "When its last push was recorded; null before its first."
+  pushedAt: Time @visitor
+}
+
+"A repository's organization as the home shows it."
+type HomeOrganization {
+  slug: String! @visitor
+  name: String! @visitor
+}
+
+"A repository as the home shows it."
+type HomeRepository {
+  slug: String! @visitor
+  name: String! @visitor
+  description: String! @visitor
+  visibility: RepositoryVisibility! @visitor
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/secrets.graphqls", Input: `# The secrets of an organization and of its repositories, sealed with the installation's secrets key, and who receives
@@ -14196,6 +14359,62 @@ func (ec *executionContext) childFields_Grantee(ctx context.Context, field graph
 		return ec.fieldContext_Grantee_displayName(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Grantee", field.Name)
+}
+
+func (ec *executionContext) childFields_Home(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "yours":
+		return ec.fieldContext_Home_yours(ctx, field)
+	case "public":
+		return ec.fieldContext_Home_public(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Home", field.Name)
+}
+
+func (ec *executionContext) childFields_HomeGroup(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "repositories":
+		return ec.fieldContext_HomeGroup_repositories(ctx, field)
+	case "next":
+		return ec.fieldContext_HomeGroup_next(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HomeGroup", field.Name)
+}
+
+func (ec *executionContext) childFields_HomeOrganization(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "slug":
+		return ec.fieldContext_HomeOrganization_slug(ctx, field)
+	case "name":
+		return ec.fieldContext_HomeOrganization_name(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HomeOrganization", field.Name)
+}
+
+func (ec *executionContext) childFields_HomeRepository(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "slug":
+		return ec.fieldContext_HomeRepository_slug(ctx, field)
+	case "name":
+		return ec.fieldContext_HomeRepository_name(ctx, field)
+	case "description":
+		return ec.fieldContext_HomeRepository_description(ctx, field)
+	case "visibility":
+		return ec.fieldContext_HomeRepository_visibility(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HomeRepository", field.Name)
+}
+
+func (ec *executionContext) childFields_HomeRow(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "organization":
+		return ec.fieldContext_HomeRow_organization(ctx, field)
+	case "repository":
+		return ec.fieldContext_HomeRow_repository(ctx, field)
+	case "pushedAt":
+		return ec.fieldContext_HomeRow_pushedAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type HomeRow", field.Name)
 }
 
 func (ec *executionContext) childFields_Hunk(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -19827,6 +20046,28 @@ func (ec *executionContext) field_Query___type_args(ctx context.Context, rawArgs
 		return nil, err
 	}
 	args["name"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_home_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "yoursAfter",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["yoursAfter"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "publicAfter",
+		func(ctx context.Context, v any) (*string, error) {
+			return ec.unmarshalOString2ᚖstring(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["publicAfter"] = arg1
 	return args, nil
 }
 
@@ -29846,6 +30087,350 @@ func (ec *executionContext) _Grantee_displayName(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_Grantee_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Grantee", field, false, false, "String")
+}
+
+func (ec *executionContext) _Home_yours(ctx context.Context, field graphql.CollectedField, obj *Home) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Home_yours(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Yours, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *HomeGroup) graphql.Marshaler {
+			return ec.marshalNHomeGroup2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeGroup(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Home_yours(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Home",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HomeGroup(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Home_public(ctx context.Context, field graphql.CollectedField, obj *Home) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Home_public(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Public, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *HomeGroup) graphql.Marshaler {
+			return ec.marshalNHomeGroup2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeGroup(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Home_public(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Home",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HomeGroup(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _HomeGroup_repositories(ctx context.Context, field graphql.CollectedField, obj *HomeGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeGroup_repositories(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Repositories, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*HomeRow) graphql.Marshaler {
+			return ec.marshalNHomeRow2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeRowᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeGroup_repositories(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "HomeGroup",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HomeRow(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _HomeGroup_next(ctx context.Context, field graphql.CollectedField, obj *HomeGroup) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeGroup_next(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Next, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HomeGroup_next(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeGroup", field, false, false, "String")
+}
+
+func (ec *executionContext) _HomeOrganization_slug(ctx context.Context, field graphql.CollectedField, obj *HomeOrganization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeOrganization_slug(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Slug, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeOrganization_slug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeOrganization", field, false, false, "String")
+}
+
+func (ec *executionContext) _HomeOrganization_name(ctx context.Context, field graphql.CollectedField, obj *HomeOrganization) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeOrganization_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeOrganization_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeOrganization", field, false, false, "String")
+}
+
+func (ec *executionContext) _HomeRepository_slug(ctx context.Context, field graphql.CollectedField, obj *HomeRepository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRepository_slug(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Slug, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRepository_slug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeRepository", field, false, false, "String")
+}
+
+func (ec *executionContext) _HomeRepository_name(ctx context.Context, field graphql.CollectedField, obj *HomeRepository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRepository_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRepository_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeRepository", field, false, false, "String")
+}
+
+func (ec *executionContext) _HomeRepository_description(ctx context.Context, field graphql.CollectedField, obj *HomeRepository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRepository_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRepository_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeRepository", field, false, false, "String")
+}
+
+func (ec *executionContext) _HomeRepository_visibility(ctx context.Context, field graphql.CollectedField, obj *HomeRepository) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRepository_visibility(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Visibility, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v RepositoryVisibility) graphql.Marshaler {
+			return ec.marshalNRepositoryVisibility2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐRepositoryVisibility(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRepository_visibility(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeRepository", field, false, false, "RepositoryVisibility")
+}
+
+func (ec *executionContext) _HomeRow_organization(ctx context.Context, field graphql.CollectedField, obj *HomeRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRow_organization(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Organization, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *HomeOrganization) graphql.Marshaler {
+			return ec.marshalNHomeOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeOrganization(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRow_organization(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "HomeRow",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HomeOrganization(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _HomeRow_repository(ctx context.Context, field graphql.CollectedField, obj *HomeRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRow_repository(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Repository, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *HomeRepository) graphql.Marshaler {
+			return ec.marshalNHomeRepository2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeRepository(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRow_repository(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "HomeRow",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_HomeRepository(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _HomeRow_pushedAt(ctx context.Context, field graphql.CollectedField, obj *HomeRow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_HomeRow_pushedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PushedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_HomeRow_pushedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("HomeRow", field, false, false, "Time")
 }
 
 func (ec *executionContext) _Hunk_oldStart(ctx context.Context, field graphql.CollectedField, obj *Hunk) (ret graphql.Marshaler) {
@@ -44223,6 +44808,50 @@ func (ec *executionContext) fieldContext_Query_installation(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_home(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_home(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().Home(ctx, fc.Args["yoursAfter"].(*string), fc.Args["publicAfter"].(*string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Home) graphql.Marshaler {
+			return ec.marshalNHome2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHome(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_home(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Home(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_home_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_organization(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -57791,6 +58420,211 @@ func (ec *executionContext) _Grantee(ctx context.Context, sel ast.SelectionSet, 
 	return out
 }
 
+var homeImplementors = []string{"Home"}
+
+func (ec *executionContext) _Home(ctx context.Context, sel ast.SelectionSet, obj *Home) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, homeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Home")
+		case "yours":
+			out.Values[i] = ec._Home_yours(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "public":
+			out.Values[i] = ec._Home_public(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var homeGroupImplementors = []string{"HomeGroup"}
+
+func (ec *executionContext) _HomeGroup(ctx context.Context, sel ast.SelectionSet, obj *HomeGroup) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, homeGroupImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HomeGroup")
+		case "repositories":
+			out.Values[i] = ec._HomeGroup_repositories(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "next":
+			out.Values[i] = ec._HomeGroup_next(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var homeOrganizationImplementors = []string{"HomeOrganization"}
+
+func (ec *executionContext) _HomeOrganization(ctx context.Context, sel ast.SelectionSet, obj *HomeOrganization) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, homeOrganizationImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HomeOrganization")
+		case "slug":
+			out.Values[i] = ec._HomeOrganization_slug(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._HomeOrganization_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var homeRepositoryImplementors = []string{"HomeRepository"}
+
+func (ec *executionContext) _HomeRepository(ctx context.Context, sel ast.SelectionSet, obj *HomeRepository) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, homeRepositoryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HomeRepository")
+		case "slug":
+			out.Values[i] = ec._HomeRepository_slug(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "name":
+			out.Values[i] = ec._HomeRepository_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._HomeRepository_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "visibility":
+			out.Values[i] = ec._HomeRepository_visibility(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var homeRowImplementors = []string{"HomeRow"}
+
+func (ec *executionContext) _HomeRow(ctx context.Context, sel ast.SelectionSet, obj *HomeRow) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, homeRowImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("HomeRow")
+		case "organization":
+			out.Values[i] = ec._HomeRow_organization(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "repository":
+			out.Values[i] = ec._HomeRow_repository(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pushedAt":
+			out.Values[i] = ec._HomeRow_pushedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var hunkImplementors = []string{"Hunk"}
 
 func (ec *executionContext) _Hunk(ctx context.Context, sel ast.SelectionSet, obj *Hunk) graphql.Marshaler {
@@ -62052,6 +62886,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_installation(ctx, field)
 				})
+		case "home":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_home(ctx, field)
+				})
 		case "organization":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, false,
@@ -65615,6 +66455,62 @@ func (ec *executionContext) marshalNGrantee2ᚖcobranchᚗdevᚋinternalᚋadapt
 		return graphql.Null
 	}
 	return ec._Grantee(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHome2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHome(ctx context.Context, sel ast.SelectionSet, v *Home) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Home!")
+		return graphql.Null
+	}
+	return ec._Home(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHomeGroup2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeGroup(ctx context.Context, sel ast.SelectionSet, v *HomeGroup) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "HomeGroup!")
+		return graphql.Null
+	}
+	return ec._HomeGroup(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHomeOrganization2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeOrganization(ctx context.Context, sel ast.SelectionSet, v *HomeOrganization) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "HomeOrganization!")
+		return graphql.Null
+	}
+	return ec._HomeOrganization(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHomeRepository2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeRepository(ctx context.Context, sel ast.SelectionSet, v *HomeRepository) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "HomeRepository!")
+		return graphql.Null
+	}
+	return ec._HomeRepository(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNHomeRow2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeRowᚄ(ctx context.Context, sel ast.SelectionSet, v []*HomeRow) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNHomeRow2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeRow(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNHomeRow2ᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHomeRow(ctx context.Context, sel ast.SelectionSet, v *HomeRow) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "HomeRow!")
+		return graphql.Null
+	}
+	return ec._HomeRow(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNHunk2ᚕᚖcobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐHunkᚄ(ctx context.Context, sel ast.SelectionSet, v []*Hunk) graphql.Marshaler {

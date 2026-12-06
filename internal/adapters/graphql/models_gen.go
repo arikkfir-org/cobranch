@@ -877,6 +877,43 @@ type Grantee struct {
 	DisplayName string `json:"displayName"`
 }
 
+// The installation's home as a viewer sees it. Each group is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug.
+type Home struct {
+	// The repositories the viewer reads through a grant of their own.
+	Yours *HomeGroup `json:"yours"`
+	// The public repositories of public organizations, without the viewer's own.
+	Public *HomeGroup `json:"public"`
+}
+
+// A page of one of the home's groups.
+type HomeGroup struct {
+	Repositories []*HomeRow `json:"repositories"`
+	// The cursor of the page after this one; null on the last.
+	Next *string `json:"next,omitempty"`
+}
+
+// A repository's organization as the home shows it.
+type HomeOrganization struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+// A repository as the home shows it.
+type HomeRepository struct {
+	Slug        string               `json:"slug"`
+	Name        string               `json:"name"`
+	Description string               `json:"description"`
+	Visibility  RepositoryVisibility `json:"visibility"`
+}
+
+// A repository as the home lists it, with what a visitor reads of it and no more.
+type HomeRow struct {
+	Organization *HomeOrganization `json:"organization"`
+	Repository   *HomeRepository   `json:"repository"`
+	// When its last push was recorded; null before its first.
+	PushedAt *time.Time `json:"pushedAt,omitempty"`
+}
+
 // One run of a file's changes, with up to three lines around them.
 type Hunk struct {
 	// Its first line in the old file, or the line before it when it spans none.

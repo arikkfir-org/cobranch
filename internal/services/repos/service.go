@@ -53,6 +53,12 @@ type Store interface {
 	// and records it. Under its organization's lock, it refuses with ErrOrganizationPrivate a repository turned public
 	// while Anonymous holds no Visitor at its organization.
 	SetVisibility(ctx context.Context, actor uuid.UUID, repo Repository, visibility Visibility) error
+	// OrganizationsOf lists the live organizations the user belongs to.
+	OrganizationsOf(ctx context.Context, userID uuid.UUID) ([]orgs.Organization, error)
+	// PublicEntries lists at most limit of the public repositories of public organizations that were pushed to,
+	// without those of withoutIDs, after the cursor after when there is one: newest push first, then by organization
+	// slug and repository slug. It reads across organizations, and only what a HomeEntry holds.
+	PublicEntries(ctx context.Context, withoutIDs []uuid.UUID, after *HomeCursor, limit int) ([]HomeEntry, error)
 	// PublicAccess reads what the installation allows of public access.
 	PublicAccess(ctx context.Context) (orgs.PublicAccess, error)
 }
