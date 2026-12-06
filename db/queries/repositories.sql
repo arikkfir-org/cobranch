@@ -160,3 +160,20 @@ LEFT JOIN branches b ON b.repo_id = r.id AND b.archived_at IS NULL
 LEFT JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC LIMIT 1)
 WHERE r.org_id = @org_id AND r.id = ANY (@ids::uuid[])
 GROUP BY r.id, lp.committed_at;
+
+-- HomePublicRepositories lists at most row_limit of the public repositories of public organizations that were pushed
+-- to, without those of without_ids, each with its organization's slug and name and when its last push was recorded:
+-- newest push first, then by organization slug and repository slug. With paged, only those after the one
+-- after_pushed_at, after_org_slug and after_slug name. It reads across organizations, for the home, and only these
+-- columns: nothing a visitor couldn't read by opening each organization in turn.
+-- name: HomePublicRepositories :many
+SELECT r.id, o.slug AS org_slug, o.name AS org_name, r.slug, r.name, r.description, lp.committed_at AS pushed_at
+FROM repositories r
+JOIN organizations o ON o.id = r.org_id
+JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC, p.id DESC LIMIT 1)
+WHERE r.public AND o.public AND o.deleting_at IS NULL AND r.id <> ALL (@without_ids::uuid[])
+  AND (NOT @paged::boolean
+    OR lp.committed_at < @after_pushed_at::timestamptz
+    OR (lp.committed_at = @after_pushed_at::timestamptz AND (o.slug, r.slug) > (@after_org_slug::text, @after_slug::text)))
+ORDER BY lp.committed_at DESC, o.slug, r.slug
+LIMIT @row_limit;

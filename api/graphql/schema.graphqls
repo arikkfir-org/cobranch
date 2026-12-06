@@ -141,6 +141,8 @@ enum RoleScope {
 extend type Query {
   "What the installation allows, which its administrator sets in the Back-office; takes a signed-in caller."
   installation: Installation!
+  "The installation's home as the viewer sees it, a page of 12 of each group, after the cursors when given; open to visitors, who have none of their own. With no credential while the installation forbids public access, it is refused (UNAUTHENTICATED), and so is a cursor it never answered (BAD_USER_INPUT, cursor.invalid)."
+  home(yoursAfter: String, publicAfter: String): Home! @visitor
   "An organization by its slug, current or former: null unless the viewer may see it, with org.view."
   organization(slug: String!): Organization @visitor
   "The permissions a role granted at a scope may hold, from the catalog."
@@ -376,4 +378,41 @@ type JoinRequest {
   note: String!
   createdAt: Time!
   expiresAt: Time!
+}
+
+"The installation's home as a viewer sees it. Each group is ordered by latest push, newest first, those never pushed to last, then by organization slug and repository slug."
+type Home {
+  "The repositories the viewer reads through a grant of their own."
+  yours: HomeGroup! @visitor
+  "The public repositories of public organizations, without the viewer's own."
+  public: HomeGroup! @visitor
+}
+
+"A page of one of the home's groups."
+type HomeGroup {
+  repositories: [HomeRow!]! @visitor
+  "The cursor of the page after this one; null on the last."
+  next: String @visitor
+}
+
+"A repository as the home lists it, with what a visitor reads of it and no more."
+type HomeRow {
+  organization: HomeOrganization! @visitor
+  repository: HomeRepository! @visitor
+  "When its last push was recorded; null before its first."
+  pushedAt: Time @visitor
+}
+
+"A repository's organization as the home shows it."
+type HomeOrganization {
+  slug: String! @visitor
+  name: String! @visitor
+}
+
+"A repository as the home shows it."
+type HomeRepository {
+  slug: String! @visitor
+  name: String! @visitor
+  description: String! @visitor
+  visibility: RepositoryVisibility! @visitor
 }

@@ -20,8 +20,14 @@ import (
 // named here, so that taking none is a choice someone made.
 var anyoneReaches = []string{"getVersion", "reportPageViews"}
 
+// visitorsReachEverywhere are the operations marked for visitors that name no organization, which read what is public
+// across them: a caller with no credential reaches one as a visitor, and one with a credential as themselves, since
+// there is no organization for them to visit. One more must be named here, as in anyoneReaches.
+var visitorsReachEverywhere = []string{"getHome"}
+
 // TestOperationAdmissions holds every operation of api/openapi.yaml to what it admits. One marked for visitors is a GET
-// of an organization's path, and a caller with no credential reaches it as a visitor; one that takes no credential is
+// of an organization's path, or one named in visitorsReachEverywhere, and a caller with no credential reaches it as a
+// visitor; one that takes no credential is
 // named in anyoneReaches; one for whoever doesn't belong yet is an organization's, named in outsidersReach; any other
 // answers 401 to a caller with no credential before its handler runs. A caller with a credential at no organization's
 // path reaches every operation as themselves, and with a preview only those marked for visitors, previewing, and those
@@ -99,6 +105,8 @@ func visitedRequest(t *testing.T, f *orgFixture, method, path string, op *openap
 		r.SetPathValue("repo", "website")
 	}
 	switch {
+	case op.Extensions["x-visitor"] == true && want == "":
+		return r, "" // the home names no organization: she reads it as herself
 	case op.Extensions["x-visitor"] == true:
 		return r, servedAsVisitor
 	case op.Security != nil && len(*op.Security) == 0,
@@ -109,7 +117,7 @@ func visitedRequest(t *testing.T, f *orgFixture, method, path string, op *openap
 }
 
 // checkMarks fails the test of the operation operationID, at method and path, unless what marks it admit is one of
-// the admissions: visitors on a GET of an organization's path, anyone named in anyoneReaches, or whoever doesn't belong
+// the admissions: visitors on a GET of an organization's path or one named in visitorsReachEverywhere, anyone named in anyoneReaches, or whoever doesn't belong
 // yet on an organization's path named in outsidersReach.
 func checkMarks(t *testing.T, method, path, operationID string, visitors, anyone bool) {
 	t.Helper()
@@ -120,8 +128,8 @@ func checkMarks(t *testing.T, method, path, operationID string, visitors, anyone
 	switch {
 	case visitors && anyone:
 		t.Fatalf("%s %s is marked for visitors and takes no credential: one or the other", method, path)
-	case visitors && (method != http.MethodGet || !organizations):
-		t.Fatalf("%s %s is marked for visitors: only a GET of an organization's path may be", method, path)
+	case visitors && (method != http.MethodGet || (!organizations && !named(visitorsReachEverywhere))):
+		t.Fatalf("%s %s is marked for visitors: only a GET of an organization's path, or one named in visitorsReachEverywhere, may be", method, path)
 	case anyone && !named(anyoneReaches):
 		t.Fatalf("%s %s takes no credential: name it in anyoneReaches, or mark it for visitors", method, path)
 	case named(outsidersReach) && (visitors || anyone || !organizations):

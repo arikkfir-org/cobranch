@@ -61,6 +61,49 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /home:
+    get:
+      operationId: getHome
+      x-visitor: true
+      summary: >-
+        The installation's home as the viewer sees it, in two groups, a page of 12 each: yours, the repositories the
+        viewer reads through a grant of their own, and public, the public repositories of public organizations without
+        those. Each is ordered by latest push, newest first, those never pushed to last, then by organization slug and
+        repository slug. Open to visitors, who have none of their own; with no credential while the installation
+        forbids public access, 401.
+      parameters:
+        - name: yoursAfter
+          in: query
+          description: The cursor yours answered as next, for the page after it; a cursor it never answered is refused (400 cursor.invalid).
+          schema:
+            type: string
+        - name: publicAfter
+          in: query
+          description: The cursor public answered as next, for the page after it; a cursor it never answered is refused (400 cursor.invalid).
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The home.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Home"
+        "304":
+          description: It is still what If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /page-views:
     post:
       operationId: reportPageViews
@@ -10085,6 +10128,58 @@ components:
         visibility:
           type: string
           enum: [private, public]
+    Home:
+      type: object
+      description: The installation's home as a viewer sees it.
+      required: [yours, public]
+      properties:
+        yours:
+          $ref: "#/components/schemas/HomeGroup"
+        public:
+          $ref: "#/components/schemas/HomeGroup"
+    HomeGroup:
+      type: object
+      description: A page of one of the home's groups.
+      required: [repositories, next]
+      properties:
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/HomeRow"
+        next:
+          type: [string, "null"]
+          description: The cursor of the page after this one; null on the last.
+    HomeRow:
+      type: object
+      description: A repository as the home lists it, with what a visitor reads of it and no more.
+      required: [organization, repository, pushedAt]
+      properties:
+        organization:
+          type: object
+          required: [slug, name]
+          properties:
+            slug:
+              type: string
+            name:
+              type: string
+        repository:
+          type: object
+          required: [slug, name, description, visibility]
+          properties:
+            slug:
+              type: string
+            name:
+              type: string
+            description:
+              type: string
+            visibility:
+              type: string
+              enum: [private, internal, public]
+              x-enum-varnames: [HomeRowVisibilityPrivate, HomeRowVisibilityInternal, HomeRowVisibilityPublic]
+        pushedAt:
+          type: [string, "null"]
+          format: date-time
+          description: When its last push was recorded; null before its first.
     Installation:
       type: object
       description: What the installation allows.

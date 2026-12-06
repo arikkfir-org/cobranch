@@ -82,6 +82,78 @@ func (q *Queries) Grantee(ctx context.Context, principalID uuid.UUID, orgID uuid
 	return i, err
 }
 
+const homePublicRepositories = `-- name: HomePublicRepositories :many
+SELECT r.id, o.slug AS org_slug, o.name AS org_name, r.slug, r.name, r.description, lp.committed_at AS pushed_at
+FROM repositories r
+JOIN organizations o ON o.id = r.org_id
+JOIN pushes lp ON lp.id = (SELECT p.id FROM pushes p WHERE p.repo_id = r.id ORDER BY p.committed_at DESC, p.id DESC LIMIT 1)
+WHERE r.public AND o.public AND o.deleting_at IS NULL AND r.id <> ALL ($1::uuid[])
+  AND (NOT $2::boolean
+    OR lp.committed_at < $3::timestamptz
+    OR (lp.committed_at = $3::timestamptz AND (o.slug, r.slug) > ($4::text, $5::text)))
+ORDER BY lp.committed_at DESC, o.slug, r.slug
+LIMIT $6
+`
+
+type HomePublicRepositoriesParams struct {
+	WithoutIds    []uuid.UUID
+	Paged         bool
+	AfterPushedAt time.Time
+	AfterOrgSlug  string
+	AfterSlug     string
+	RowLimit      int32
+}
+
+type HomePublicRepositoriesRow struct {
+	ID          uuid.UUID
+	OrgSlug     string
+	OrgName     string
+	Slug        string
+	Name        string
+	Description string
+	PushedAt    time.Time
+}
+
+// HomePublicRepositories lists at most row_limit of the public repositories of public organizations that were pushed
+// to, without those of without_ids, each with its organization's slug and name and when its last push was recorded:
+// newest push first, then by organization slug and repository slug. With paged, only those after the one
+// after_pushed_at, after_org_slug and after_slug name. It reads across organizations, for the home, and only these
+// columns: nothing a visitor couldn't read by opening each organization in turn.
+func (q *Queries) HomePublicRepositories(ctx context.Context, arg HomePublicRepositoriesParams) ([]HomePublicRepositoriesRow, error) {
+	rows, err := q.db.Query(ctx, homePublicRepositories,
+		arg.WithoutIds,
+		arg.Paged,
+		arg.AfterPushedAt,
+		arg.AfterOrgSlug,
+		arg.AfterSlug,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HomePublicRepositoriesRow
+	for rows.Next() {
+		var i HomePublicRepositoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgSlug,
+			&i.OrgName,
+			&i.Slug,
+			&i.Name,
+			&i.Description,
+			&i.PushedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertRepository = `-- name: InsertRepository :exec
 INSERT INTO repositories (id, org_id, slug, name, description, object_format, created_by, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
