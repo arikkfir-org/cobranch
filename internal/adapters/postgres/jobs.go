@@ -344,7 +344,8 @@ type newRun struct {
 // queueRun queues one run of a job and answers its number, unless one of its runs that hasn't ended is at the same
 // commit already, whose file, and so whose job, is the same: one waiting for a member gives way to one that doesn't.
 // Nor does it queue a run of a job that ran in the chain of runs that caused it. It supersedes the job's runs that
-// haven't ended on the same ref, and records the run (recordRun).
+// haven't ended on the same ref, but for those queued or running in a queue, which wait their turn, and records the run
+// (recordRun).
 func queueRun(ctx context.Context, q *queries.Queries, r newRun) (int64, error) {
 	jobID, err := jobPrincipal(ctx, q, r.orgID, r.event.RepoID, r.job.Name)
 	if err != nil {
@@ -388,14 +389,18 @@ func inChain(ctx context.Context, q *queries.Queries, cause, jobID uuid.UUID) (b
 }
 
 // recordRun records the run of the job its principal names, numbered number, with the job's annotation set on its
-// commit: Waiting, Queued, or Failed when the job lists more than its ceiling or another principal holds its
-// annotation there.
+// commit: Waiting, Queued, waiting its turn in its queue, or Failed when the job lists more than its ceiling or another
+// principal holds its annotation there.
 func recordRun(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUID, number int64) error {
 	state, reason, err := initialState(ctx, q, r)
 	if err != nil {
 		return err
 	}
-	takenBy, err := setJobAnnotation(ctx, q, r.orgID, jobID, r.event.RepoID, r.event.SHA, r.job.Name, annotationOfState(state, reason))
+	annotation, err := runAnnotation(ctx, q, r.event.RepoID, r.job.Queue, state, reason)
+	if err != nil {
+		return err
+	}
+	takenBy, err := setJobAnnotation(ctx, q, r.orgID, jobID, r.event.RepoID, r.event.SHA, r.job.Name, annotation)
 	switch {
 	case err != nil:
 		return err
@@ -428,6 +433,22 @@ func initialState(ctx context.Context, q *queries.Queries, r newRun) (jobs.State
 
 // reasonWaiting is why a run of a tip pushed from outside the organization waits.
 const reasonWaiting = "waits for a member to start it"
+
+// runAnnotation is what a run's job's annotation says of a run that is about to reach state, for reason, before it
+// does: annotationOfState's, unless it joins queue, which holds runs already, so it waits its turn there.
+func runAnnotation(ctx context.Context, q *queries.Queries, repoID uuid.UUID, queue string, state jobs.State, reason string) (code.AnnotationInput, error) {
+	if state != jobs.StateQueued || queue == "" {
+		return annotationOfState(state, reason), nil
+	}
+	held, err := q.QueueHoldsRuns(ctx, repoID, queue)
+	if err != nil {
+		return code.AnnotationInput{}, fmt.Errorf("reading queue %s: %w", queue, err)
+	}
+	if !held {
+		return annotationOfState(state, reason), nil
+	}
+	return code.AnnotationInput{Status: code.AnnotationPending, Summary: "Waits its turn in queue " + queue}, nil
+}
 
 // annotationOfState is what a run's job's annotation says of a run that just reached state, for reason.
 func annotationOfState(state jobs.State, reason string) code.AnnotationInput {

@@ -739,6 +739,7 @@ type ComplexityRoot struct {
 		On                func(childComplexity int) int
 		Permissions       func(childComplexity int) int
 		Pod               func(childComplexity int) int
+		Queue             func(childComplexity int) int
 		Script            func(childComplexity int) int
 		Secrets           func(childComplexity int) int
 		Timeout           func(childComplexity int) int
@@ -4763,6 +4764,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Job.Pod(childComplexity), true
+	case "Job.queue":
+		if e.ComplexityRoot.Job.Queue == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Job.Queue(childComplexity), true
 	case "Job.script":
 		if e.ComplexityRoot.Job.Script == nil {
 			break
@@ -12089,6 +12096,8 @@ type Job {
   timeout: String
   "Whether a run's pod fetches its commit into /workspace first."
   checkout: Boolean!
+  "The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older."
+  queue: String
 }
 `, BuiltIn: false},
 	{Name: "../../../api/graphql/mirrors.graphqls", Input: `# A repository's remote mirrors: the exact, read-only copies it keeps of itself on other Git hosts, which Cobranch alone
@@ -14697,6 +14706,8 @@ func (ec *executionContext) childFields_Job(ctx context.Context, field graphql.C
 		return ec.fieldContext_Job_timeout(ctx, field)
 	case "checkout":
 		return ec.fieldContext_Job_checkout(ctx, field)
+	case "queue":
+		return ec.fieldContext_Job_queue(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Job", field.Name)
 }
@@ -32689,6 +32700,29 @@ func (ec *executionContext) _Job_checkout(ctx context.Context, field graphql.Col
 }
 func (ec *executionContext) fieldContext_Job_checkout(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Job", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Job_queue(ctx context.Context, field graphql.CollectedField, obj *Job) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Job_queue(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Queue, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Job_queue(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Job", field, false, false, "String")
 }
 
 func (ec *executionContext) _JoinRequest_id(ctx context.Context, field graphql.CollectedField, obj *JoinRequest) (ret graphql.Marshaler) {
@@ -59540,6 +59574,11 @@ func (ec *executionContext) _Job(ctx context.Context, sel ast.SelectionSet, obj 
 		case "checkout":
 			out.Values[i] = ec._Job_checkout(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "queue":
+			out.Values[i] = ec._Job_queue(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:

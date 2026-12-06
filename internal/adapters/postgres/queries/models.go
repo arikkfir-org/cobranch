@@ -327,6 +327,7 @@ type JobRun struct {
 	Version    int64
 	Attempt    int32
 	RerunOf    *uuid.UUID
+	Queue      *string
 }
 
 type JobRunStep struct {

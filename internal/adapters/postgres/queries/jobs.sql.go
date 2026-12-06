@@ -161,9 +161,10 @@ func (q *Queries) InsertJob(ctx context.Context, arg InsertJobParams) error {
 
 const insertRun = `-- name: InsertRun :exec
 INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, cause_run_id, definition, state, reason, ended_at,
-                      attempt, rerun_of, started_by)
+                      attempt, rerun_of, started_by, queue, queued_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-        CASE WHEN $11::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, $13, $14, $15)
+        CASE WHEN $11::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, $13, $14, $15,
+        $16::text, clock_timestamp())
 `
 
 type InsertRunParams struct {
@@ -182,8 +183,12 @@ type InsertRunParams struct {
 	Attempt    int32
 	RerunOf    *uuid.UUID
 	StartedBy  *uuid.UUID
+	Queue      *string
 }
 
+// InsertRun records a run, in the queue its definition names, if any. It is queued at the time it is recorded rather
+// than when its transaction began: every transaction that queues runs holds the repository's run lock, so a queue's
+// runs join it in the order of their queued_at.
 func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 	_, err := q.db.Exec(ctx, insertRun,
 		arg.ID,
@@ -201,6 +206,7 @@ func (q *Queries) InsertRun(ctx context.Context, arg InsertRunParams) error {
 		arg.Attempt,
 		arg.RerunOf,
 		arg.StartedBy,
+		arg.Queue,
 	)
 	return err
 }
@@ -362,6 +368,19 @@ func (q *Queries) PrincipalStanding(ctx context.Context, orgID uuid.UUID, iD uui
 	return i, err
 }
 
+const queueHoldsRuns = `-- name: QueueHoldsRuns :one
+SELECT EXISTS (SELECT 1 FROM job_runs WHERE repo_id = $1 AND queue = $2::text AND state IN ('queued', 'running'))::boolean
+`
+
+// QueueHoldsRuns reports whether a queue of a repository has a run that is queued or running: one a run joining it now
+// waits for.
+func (q *Queries) QueueHoldsRuns(ctx context.Context, repoID uuid.UUID, queue string) (bool, error) {
+	row := q.db.QueryRow(ctx, queueHoldsRuns, repoID, queue)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const repositoryRolePermissions = `-- name: RepositoryRolePermissions :one
 SELECT permissions FROM roles WHERE scope = 'repository' AND name = $1 AND built_in
 `
@@ -374,8 +393,39 @@ func (q *Queries) RepositoryRolePermissions(ctx context.Context, name string) ([
 	return permissions, err
 }
 
+const runAhead = `-- name: RunAhead :one
+SELECT a.number FROM job_runs a
+WHERE a.repo_id = $1 AND a.queue = $2::text AND a.id <> $3
+  AND (a.state = 'running' OR (a.state = 'queued' AND (a.queued_at, a.number) < ($4::timestamptz, $5::bigint)))
+ORDER BY a.state = 'queued' DESC, a.queued_at DESC, a.number DESC
+LIMIT 1
+`
+
+type RunAheadParams struct {
+	RepoID   uuid.UUID
+	Queue    string
+	ID       uuid.UUID
+	QueuedAt time.Time
+	Number   int64
+}
+
+// RunAhead finds the number of the run a queued run of a queue waits for: the queued run of its queue that joined it
+// just before, or else the one running. No row when none is ahead of it.
+func (q *Queries) RunAhead(ctx context.Context, arg RunAheadParams) (int64, error) {
+	row := q.db.QueryRow(ctx, runAhead,
+		arg.RepoID,
+		arg.Queue,
+		arg.ID,
+		arg.QueuedAt,
+		arg.Number,
+	)
+	var number int64
+	err := row.Scan(&number)
+	return number, err
+}
+
 const runByNumber = `-- name: RunByNumber :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.queue, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = $1 AND r.number = $2
@@ -415,6 +465,7 @@ func (q *Queries) RunByNumber(ctx context.Context, repoID uuid.UUID, number int6
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
+		&i.JobRun.Queue,
 		&i.JobName,
 		&i.StartedByName,
 		&i.CausedByID,
@@ -443,7 +494,7 @@ func (q *Queries) RunChainHasJob(ctx context.Context, job uuid.UUID, causeRunID 
 }
 
 const runForUpdate = `-- name: RunForUpdate :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.queue, j.name AS job_name
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = $1 AND r.number = $2
 FOR UPDATE OF r
@@ -479,6 +530,7 @@ func (q *Queries) RunForUpdate(ctx context.Context, repoID uuid.UUID, number int
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
+		&i.JobRun.Queue,
 		&i.JobName,
 	)
 	return i, err
@@ -561,7 +613,7 @@ func (q *Queries) RunTasks(ctx context.Context, runIds []uuid.UUID) ([]RunTasksR
 }
 
 const runsOf = `-- name: RunsOf :many
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.queue, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = $1 AND ($2::bigint = 0 OR r.number < $2::bigint)
@@ -646,6 +698,7 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 			&i.JobRun.Version,
 			&i.JobRun.Attempt,
 			&i.JobRun.RerunOf,
+			&i.JobRun.Queue,
 			&i.JobName,
 			&i.StartedByName,
 			&i.CausedByID,
@@ -704,10 +757,10 @@ func (q *Queries) ScheduledSettings(ctx context.Context, branch string) ([]Sched
 }
 
 const startWaitingRun = `-- name: StartWaitingRun :exec
-UPDATE job_runs SET state = 'queued', reason = '', started_by = $1, queued_at = now() WHERE id = $2 AND state = 'waiting'
+UPDATE job_runs SET state = 'queued', reason = '', started_by = $1, queued_at = clock_timestamp() WHERE id = $2 AND state = 'waiting'
 `
 
-// StartWaitingRun queues a waiting run for whoever started it.
+// StartWaitingRun queues a waiting run for whoever started it, at the back of its queue if it is in one.
 func (q *Queries) StartWaitingRun(ctx context.Context, startedBy *uuid.UUID, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, startWaitingRun, startedBy, iD)
 	return err
@@ -716,6 +769,7 @@ func (q *Queries) StartWaitingRun(ctx context.Context, startedBy *uuid.UUID, iD 
 const supersedeRuns = `-- name: SupersedeRuns :many
 UPDATE job_runs SET state = 'cancelled', reason = $1, ended_at = now(), lease_until = NULL
 WHERE job_id = $2 AND state IN ('waiting', 'queued', 'running') AND ref = $3 AND sha <> $4
+  AND (queue IS NULL OR state = 'waiting')
 RETURNING id, sha
 `
 
@@ -732,7 +786,8 @@ type SupersedeRunsRow struct {
 }
 
 // SupersedeRuns cancels a job's runs that haven't ended on a ref at other commits than one, and answers the commit of
-// each.
+// each: those in no queue, and those waiting for a member, which aren't in their queue yet. A run in a queue waits its
+// turn, and is never superseded.
 func (q *Queries) SupersedeRuns(ctx context.Context, arg SupersedeRunsParams) ([]SupersedeRunsRow, error) {
 	rows, err := q.db.Query(ctx, supersedeRuns,
 		arg.Reason,

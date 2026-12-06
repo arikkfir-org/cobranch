@@ -15,13 +15,13 @@ import (
 )
 
 // withRuns adds three runs to website before next's setup: #1 of ci/build at b, succeeded; #2 of ci/build at c,
-// waiting for a member; #3 of deploy, a pod, at c, queued.
+// waiting for a member; #3 of deploy, a pod in queue deploy, at c, queued.
 func withRuns(next func(*orgFixture) *auth.Authentication) func(*orgFixture) *auth.Authentication {
 	return func(f *orgFixture) *auth.Authentication {
 		build := jobs.Job{Name: "ci/build", Script: "make test", Permissions: jobs.DefaultPermissions,
 			On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Timeout: jobs.Duration(30 * time.Minute)}
 		deploy := jobs.Job{Name: "deploy", Pod: json.RawMessage(`{"containers":[{"name":"main","image":"alpine"}]}`),
-			Permissions: jobs.DefaultPermissions, Secrets: map[string]uuid.UUID{"TOKEN": uuid.MustParse("6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10")}}
+			Permissions: jobs.DefaultPermissions, Secrets: map[string]uuid.UUID{"TOKEN": uuid.MustParse("6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10")}, Queue: "deploy"}
 		actor := f.max.User.ID
 		for _, r := range []code.Run{
 			{SHA: shaOf("b"), Definition: build, State: jobs.StateSucceeded},
@@ -91,12 +91,12 @@ func TestRunQueries(t *testing.T) {
 		{name: "a branch over two lines", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`runs(branch: "a\\nb") { total }`),
 			wantCode: badUserInput, wantReason: "branch.invalid"},
 		{name: "a script's definition and trigger", viewer: withRuns(maxHolding(auth.RoleReader)),
-			document: repo(`run(number: 2) { reason queuedAt trigger { kind ref name state } definition { name kind on script pod timeout permissions checkout } }`),
+			document: repo(`run(number: 2) { reason queuedAt trigger { kind ref name state } definition { name kind on script pod timeout permissions checkout queue } }`),
 			want: []string{`"reason":"waits for a member to start it","queuedAt":"2026-11-01T07:00:00Z"`,
 				`"trigger":{"kind":"push","ref":"refs/heads/main","name":"","state":""}`,
-				`"definition":{"name":"ci/build","kind":"script","on":{"push":{"branches":["main"]}},"script":"make test","pod":null,"timeout":"30m0s","permissions":["annotations.write","repo.read"],"checkout":false}`}},
-		{name: "a pod's", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 3) { definition { kind pod secrets script } }`),
-			want: []string{`"definition":{"kind":"pod","pod":{"containers":[{"image":"alpine","name":"main"}]},"secrets":{"TOKEN":"6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10"},"script":null}`}},
+				`"definition":{"name":"ci/build","kind":"script","on":{"push":{"branches":["main"]}},"script":"make test","pod":null,"timeout":"30m0s","permissions":["annotations.write","repo.read"],"checkout":false,"queue":null}`}},
+		{name: "a pod's", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 3) { definition { kind pod secrets script queue } }`),
+			want: []string{`"definition":{"kind":"pod","pod":{"containers":[{"image":"alpine","name":"main"}]},"secrets":{"TOKEN":"6f1d5c1e-8a8b-4f6e-9a57-1d6e0b9c2f10"},"script":null,"queue":"deploy"}`}},
 		{name: "one that isn't there", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`run(number: 9) { number }`), want: []string{`"run":null`}},
 		{name: "a cursor of nothing", viewer: withRuns(maxHolding(auth.RoleReader)), document: repo(`runs(after: "next") { nextCursor }`),
 			wantCode: badUserInput, wantReason: "cursor.invalid"},

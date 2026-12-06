@@ -90,6 +90,17 @@ func TestParseSettingsJobs(t *testing.T) {
 				"    permissions: [repo.read, annotations.write]\n    timeout: 30m\n",
 			jobs: []jobs.Job{{Name: "ai/site", On: jobs.Triggers{Push: &jobs.PushTrigger{}}, Permissions: []string{"annotations.write", "repo.read"},
 				Timeout: jobs.Duration(30 * time.Minute), Agent: &jobs.Agent{Name: "site-checker", Instructions: "Check the links."}}}},
+		{name: "jobs sharing a queue", repository: defaults,
+			settings: "jobs:\n  apply/b:\n    on: {push: {branches: [main]}}\n    queue: terraform\n    script: b\n" +
+				"  apply/a:\n    on: {push: {branches: [main]}}\n    queue: terraform\n    webhook: {url: \"https://x.example\", signingSecretID: " + secretID + "}\n",
+			jobs: []jobs.Job{
+				{Name: "apply/a", On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Permissions: jobs.DefaultPermissions, Checkout: true,
+					Webhook: &jobs.Webhook{URL: "https://x.example", SigningSecretID: uuid.MustParse(secretID)}, Queue: "terraform"},
+				{Name: "apply/b", On: jobs.Triggers{Push: &jobs.PushTrigger{Branches: []string{"main"}}}, Permissions: jobs.DefaultPermissions, Checkout: true,
+					Script: "b", Queue: "terraform"},
+			}},
+		{name: "an empty queue is none", repository: defaults, settings: "jobs:\n  ci/build:\n    on:\n      push: {}\n    script: make build\n    queue:\n",
+			jobs: []jobs.Job{buildJob(nil)}},
 		{name: "an organization's agent by its name alone", repository: defaults,
 			settings: "jobs:\n  ai/review:\n    on: {manual: }\n    agent: {name: AI reviewer}\n",
 			jobs: []jobs.Job{{Name: "ai/review", On: jobs.Triggers{Manual: &jobs.ManualTrigger{}}, Permissions: jobs.DefaultPermissions,
@@ -179,9 +190,19 @@ func TestParseSettingsRefused(t *testing.T) {
 	})
 }
 
+func TestParseSettingsRefusedQueues(t *testing.T) {
+	const wantErr = "/cobranch.yaml: line 5: a queue's name must be 1 to 100 lowercase letters, digits, '-', '_', '.' and '/', starting with a letter or digit"
+	runParseCases(t, []parseCase{
+		{name: "a queue's bad name", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    queue: Terraform\n", wantErr: wantErr},
+		{name: "a queue as a list", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    queue: [a, b]\n", wantErr: wantErr},
+		{name: "a queue as a number", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    queue: 1\n", wantErr: wantErr},
+		{name: "a queue's empty name", settings: "jobs:\n  a:\n    on: {push: }\n    script: x\n    queue: ''\n", wantErr: wantErr},
+	})
+}
+
 func TestSettingsRoundTrip(t *testing.T) {
 	settings, err := code.ParseSettings([]byte("repository:\n  outsidePushes: run\njobs:\n  a:\n    on: {push: , schedule: [{cron: '*/5 * * * *'}]}\n" +
-		"    script: x\n    timeout: 90m\n"))
+		"    script: x\n    timeout: 90m\n    queue: deploy\n"))
 	if err != nil {
 		t.Fatal(err)
 	}

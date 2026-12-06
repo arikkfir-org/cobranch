@@ -140,6 +140,9 @@ const claimRun = `-- name: ClaimRun :one
 WITH claimed AS (
     SELECT r.id FROM job_runs r
     WHERE r.state = 'queued' AND coalesce(r.lease_until, r.queued_at) <= now()
+      AND (r.queue IS NULL OR NOT EXISTS (SELECT 1 FROM job_runs a
+        WHERE a.repo_id = r.repo_id AND a.queue = r.queue AND a.id <> r.id
+          AND (a.state = 'running' OR (a.state = 'queued' AND (a.queued_at, a.number) < (r.queued_at, r.number)))))
     ORDER BY coalesce(r.lease_until, r.queued_at)
     LIMIT 1
     FOR UPDATE SKIP LOCKED
@@ -168,7 +171,9 @@ type ClaimRunRow struct {
 }
 
 // ClaimRun claims the queued run of a pod or a script that has waited longest and that no controller holds, until
-// lease_until, with its job's name and its repository's and organization's slugs.
+// lease_until, with its job's name and its repository's and organization's slugs. A run in a queue waits its turn: it
+// is claimed only while no run of its queue runs, and none that joined the queue before it is still queued, claimed or
+// not.
 func (q *Queries) ClaimRun(ctx context.Context, leaseUntil time.Time) (ClaimRunRow, error) {
 	row := q.db.QueryRow(ctx, claimRun, leaseUntil)
 	var i ClaimRunRow

@@ -140,7 +140,8 @@ in the controller’s.
 - **A newer run supersedes.** A run queued for a job and a ref cancels that job's waiting, queued and running runs on
   the same ref at other commits, each with reason `superseded by #n`. At the same commit, a run of the job that hasn't
   ended stands and nothing new is queued, so a second push of a commit, or its tag, runs nothing twice; a Waiting one
-  alone gives way, to a run that needn't wait. Supersession is the only concurrency rule of this slice.
+  alone gives way, to a run that needn't wait. Supersession is the only concurrency rule of this slice; a job that names
+  a [queue](job-queues.md) instead waits its turn, and is never superseded.
 - **Chains, never loops.** A run triggered by an annotation that another run set names that run as its cause. A job
   never runs twice in one chain, so `deploy` may follow `ci/build`, but a cycle stops where it would repeat. A job's own
   name in its `annotation.names` is refused.

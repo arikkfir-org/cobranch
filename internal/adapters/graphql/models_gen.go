@@ -1166,6 +1166,8 @@ type Job struct {
 	Timeout *string `json:"timeout,omitempty"`
 	// Whether a run's pod fetches its commit into /workspace first.
 	Checkout bool `json:"checkout"`
+	// The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older.
+	Queue *string `json:"queue,omitempty"`
 }
 
 // A user's request to join an organization, waiting for one of its member managers.
