@@ -230,6 +230,14 @@ type EnvironmentObject struct {
 	CreatedAt     *time.Time
 }
 
+type IDTokenKey struct {
+	ID         uuid.UUID
+	PublicJwk  []byte
+	PrivateKey []byte
+	SignsFrom  time.Time
+	CreatedAt  time.Time
+}
+
 type Identity struct {
 	Issuer        string
 	Subject       string

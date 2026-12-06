@@ -34,7 +34,8 @@ var (
 type Option func(*options)
 
 type options struct {
-	meter metric.MeterProvider
+	meter    metric.MeterProvider
+	idTokens IDTokens
 }
 
 // WithMeterProvider records the handler's metrics with mp instead of the process's meter provider.

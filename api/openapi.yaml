@@ -134,6 +134,47 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /oidc/orgs/{orgID}/.well-known/openid-configuration:
+    get:
+      operationId: getIssuerDiscovery
+      security: []
+      summary: >-
+        The OpenID Provider metadata of an organization's issuer, which signs the ID tokens of its jobs' runs: what a
+        cloud told to trust the issuer fetches to find its keys. Takes no credential, reads nothing and answers for
+        any ID, so it tells nobody which organizations exist.
+      parameters:
+        - $ref: "#/components/parameters/issuerOrgID"
+      responses:
+        "200":
+          description: The issuer's metadata.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerDiscovery"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  /oidc/orgs/{orgID}/jwks:
+    get:
+      operationId: getIssuerKeys
+      security: []
+      summary: >-
+        The keys an organization's issuer signs ID tokens with, as a JSON Web Key Set: the installation's, the same
+        under every issuer. Takes no credential and answers for any ID.
+      parameters:
+        - $ref: "#/components/parameters/issuerOrgID"
+      responses:
+        "200":
+          description: The keys that sign, will sign, or signed tokens that may still be valid.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JSONWebKeySet"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /me:
     get:
       operationId: getMe
@@ -9515,6 +9556,14 @@ paths:
           $ref: "#/components/responses/Problem"
 components:
   parameters:
+    issuerOrgID:
+      name: orgID
+      in: path
+      required: true
+      description: The organization's ID, which never changes; never its slug.
+      schema:
+        type: string
+        format: uuid
     environmentID:
       name: environment
       in: path
@@ -9960,6 +10009,66 @@ components:
           type: string
           description: The version the server was built as, a release version or a commit's short SHA.
           examples: [v0.1.0, 1e76e84]
+    IssuerDiscovery:
+      type: object
+      description: An issuer's OpenID Provider metadata (OpenID Connect Discovery 1.0), as far as verifying a token needs it.
+      required: [issuer, jwks_uri, response_types_supported, subject_types_supported, id_token_signing_alg_values_supported, claims_supported]
+      properties:
+        issuer:
+          type: string
+          description: The issuer, which every token it signs names (iss) and whose URL this document is under.
+          examples: ["https://api.cobranch.example.com/v1/oidc/orgs/0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90"]
+        jwks_uri:
+          type: string
+          description: Where its keys are.
+        response_types_supported:
+          type: array
+          items:
+            type: string
+        subject_types_supported:
+          type: array
+          items:
+            type: string
+        id_token_signing_alg_values_supported:
+          type: array
+          items:
+            type: string
+        claims_supported:
+          type: array
+          items:
+            type: string
+    JSONWebKeySet:
+      type: object
+      description: A JSON Web Key Set (RFC 7517).
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/JSONWebKey"
+    JSONWebKey:
+      type: object
+      description: The public half of an RSA signing key, as a JSON Web Key (RFC 7517).
+      required: [kty, use, alg, kid, n, e]
+      properties:
+        kty:
+          type: string
+          examples: [RSA]
+        use:
+          type: string
+          examples: [sig]
+        alg:
+          type: string
+          examples: [RS256]
+        kid:
+          type: string
+          description: The key's ID, which a token it signed names.
+        "n":
+          type: string
+          description: The modulus, base64url.
+        e:
+          type: string
+          description: The exponent, base64url.
     User:
       type: object
       description: A person, a principal of kind user.

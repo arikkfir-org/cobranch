@@ -23,6 +23,7 @@ import (
 	"cobranch.dev/internal/adapters/webhook"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/runner"
 	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/services/taskrunner"
@@ -70,7 +71,7 @@ func runController(ctx context.Context, logs io.Writer) error {
 		map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool)}))
 }
 
-// controllerLoops are the runs' domain, the agents' tasks' and the deliveries' over pool's database, the cluster the
+// controllerLoops are the runs' domain, the agents' tasks', the deliveries' and the ID token keys' rotation over pool's database, the cluster the
 // controller runs in and the others targets' kubeconfigs reach, the secrets the key opens, the object store, which the
 // returned func closes, and the webhooks' receivers, by what each works through.
 func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.Pool) (map[string]controller.Runner, func(), error) {
@@ -110,7 +111,9 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 		Timeout: d.RenderTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
 		HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, ResyncInterval: d.ResyncInterval, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
-	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService}, func() { _ = bucket.Close() }, nil
+	idTokenKeys := controller.Sweeper(idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).Rotate)
+	return map[string]controller.Runner{"runs": runService, "tasks": taskService, "deliveries": deliveryService, "ID token keys": idTokenKeys},
+		func() { _ = bucket.Close() }, nil
 }
 
 // kube is what the controller reaches the cluster it runs in through: the job namespaces, where runs, agents' tasks
