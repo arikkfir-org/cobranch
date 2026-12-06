@@ -1,5 +1,6 @@
-# Task test of .tekton/ci.yaml: check out the commit, restore main's Go caches and test it, with the race detector,
-# against a PostgreSQL sidecar. Octomaton inlines it, and the steps it references, into the PipelineRun.
+# Task test of .tekton/ci.yaml: check out the commit, restore main's Go caches and test one group of its packages
+# (scripts/test.sh), with the race detector, against a PostgreSQL sidecar. Octomaton inlines it, and the steps it
+# references, into the PipelineRun.
 apiVersion: tekton.dev/v1
 kind: Task
 metadata:
@@ -10,6 +11,9 @@ spec:
       type: string
     - name: revision
       type: string
+    - name: group
+      type: string
+      description: The packages to test, as scripts/test.sh names them.
   workspaces:
     - name: source
   volumes:
@@ -38,6 +42,9 @@ spec:
     # once it accepts connections.
     - name: postgres
       image: docker.io/library/postgres:18.6-alpine
+      # A throwaway server: it never writes to the disk before it must, so the tests' many commits and database copies
+      # wait on no disk flush.
+      args: [-c, fsync=off, -c, synchronous_commit=off, -c, full_page_writes=off]
       env:
         - name: POSTGRES_HOST_AUTH_METHOD
           value: trust
@@ -66,10 +73,6 @@ spec:
       params:
         - name: caches
           value: mod race
-    # The cluster adapter's tests start a throwaway API server from these binaries.
-    - name: kube-assets
-      image: docker.io/library/golang:1.27.1
-      command: [sh, .tekton/scripts/kube-assets.sh]
     - name: test
       image: docker.io/library/golang:1.27.1
       env:
@@ -80,4 +83,4 @@ spec:
         # A test that needs the database fails without it, rather than skip.
         - name: CI
           value: "true"
-      command: [go, test, -race, -count=1, ./...]
+      command: [sh, .tekton/scripts/test.sh, $(params.group)]

@@ -1,7 +1,7 @@
-# Cobranch's CI, four tasks side by side, each in a pod of its own: build checks the generated code and builds the Go
-# module (build.task.yaml), lint lints and vets it (lint.task.yaml), test tests it with the race detector
-# (test.task.yaml), and chart builds the images and installs, tests and upgrades the chart on a throwaway kind cluster
-# (chart.task.yaml). Each restores the Go caches that main saves (warm.task.yaml), as ServiceAccount ci-cobranch-ci,
+# Cobranch's CI, six tasks side by side, each in a pod of its own: build checks the generated code and builds the Go
+# module (build.task.yaml), lint lints and vets it (lint.task.yaml), test-database, test-servers and test-others each
+# test a group of its packages with the race detector (test.task.yaml, scripts/test.sh), and chart builds the images
+# and installs, tests and upgrades the chart on a throwaway kind cluster (chart.task.yaml). Each restores the Go caches that main saves (warm.task.yaml), as ServiceAccount ci-cobranch-ci,
 # which any branch may use and which may only read them. A plain Tekton PipelineRun; Octomaton sets the params.
 apiVersion: tekton.dev/v1
 kind: PipelineRun
@@ -13,8 +13,11 @@ spec:
   # Reserved once for all of a task's steps (step-level requests would add up as if the steps ran at once), measured
   # on the runs of 2026-11-01 at GOMAXPROCS=4 on a cold cache, with Go Cloud's drivers (the AWS, Azure and Google Cloud
   # SDKs): the compiles, lint and tests each keep about two cores busy and burst to four, and peak near 2.1Gi
-  # (generated), 1.5Gi (lint) and 1.4Gi (build), on the runs of 2026-11-02, 2.6Gi (test), and on those of 2026-11-05,
-  # 4.3Gi (lint, cold) and 3.4Gi (lint on main's caches of a change to the storage layer, which most packages import).
+  # (generated) and 1.4Gi (build), on the runs of 2026-11-02, 2.6Gi (every test in one task), and on those of
+  # 2026-11-05, 4.3Gi (lint, cold) and 3.4Gi (lint on main's caches of a change to the storage layer, which most
+  # packages import). On main's caches, on the run of 2026-12-06, the tests' groups peaked near 0.6Gi (database, under
+  # a core, waiting on its server), 1.5Gi (servers) and 1.4Gi (others), about two and a half cores busy each; cold,
+  # each still compiles what all the tests did, hence their limit.
   # A limit holds a cold run: one restores nothing after a cache's rename or expiry. Size them again from real runs as
   # the code grows.
   taskRunSpecs:
@@ -32,11 +35,25 @@ spec:
           memory: 2Gi
         limits:
           memory: 6Gi
-    - pipelineTaskName: test
+    - pipelineTaskName: test-database
+      computeResources:
+        requests:
+          cpu: "1"
+          memory: 1Gi
+        limits:
+          memory: 3Gi
+    - pipelineTaskName: test-servers
       computeResources:
         requests:
           cpu: "2"
-          memory: 2560Mi
+          memory: 1536Mi
+        limits:
+          memory: 3Gi
+    - pipelineTaskName: test-others
+      computeResources:
+        requests:
+          cpu: "2"
+          memory: 1536Mi
         limits:
           memory: 3Gi
     # The steps only drive the Docker daemon and the cluster, which its sidecar holds, with resources of its own; helm
@@ -84,12 +101,40 @@ spec:
             workspace: source
         taskRef:
           name: lint # .tekton/lint.task.yaml
-      - name: test
+      - name: test-database
         params:
           - name: repo-url
             value: $(params.repo-url)
           - name: revision
             value: $(params.revision)
+          - name: group
+            value: database
+        workspaces:
+          - name: source
+            workspace: source
+        taskRef:
+          name: test # .tekton/test.task.yaml
+      - name: test-servers
+        params:
+          - name: repo-url
+            value: $(params.repo-url)
+          - name: revision
+            value: $(params.revision)
+          - name: group
+            value: servers
+        workspaces:
+          - name: source
+            workspace: source
+        taskRef:
+          name: test # .tekton/test.task.yaml
+      - name: test-others
+        params:
+          - name: repo-url
+            value: $(params.repo-url)
+          - name: revision
+            value: $(params.revision)
+          - name: group
+            value: others
         workspaces:
           - name: source
             workspace: source
