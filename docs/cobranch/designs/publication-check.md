@@ -41,8 +41,8 @@ also needs it current: nothing it read changed since.
 - **Only a clean check lets it through.** Done, complete, and with no open finding. A public mirror waits for that;
   making something public waits, too, for a check that is current: one that read every source and read it as it is now
   ([current, and the switch](#current-and-the-switch)).
-- **Out of scope:** scanning each push before it lands, and rules a person writes; each is an [open
-  question](#open-questions).
+- **Out of scope:** rules a person writes. Each push to a public repository is scanned before it lands by [push
+  scanning](push-scanning.md), a design of its own; rules are an [open question](#open-questions).
 
 ## What a check reads
 
@@ -436,7 +436,7 @@ something public needs.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| Q1 | Scan each push to a public repository or mirror before it lands? | A follow-up, as the public access plan says: the Git server's push path would scan what the push adds |
+| Q1 | Scan each push to a public repository or mirror before it lands? | A push to a public repository is, before it lands: [push scanning](push-scanning.md). A private repository with a public mirror is that design's question 2 |
 | Q2 | Let an organization add rules of its own, or allow paths? | Not yet: dismissing a finding covers a false one, and its trail says why |
 | Q3 | Scan incrementally from the last clean check? | Only if whole scans grow long; D5 |
 | Q4 | Preview a repository before its organization is public, both read as public? | No: a repository can't turn public before its organization, so its preview is offered where its Make public is |

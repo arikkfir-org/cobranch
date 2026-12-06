@@ -20,6 +20,7 @@ import (
 	"gocloud.dev/blob"
 
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -125,6 +126,9 @@ func (s *Server) receive(p *pendingPush, hr hookRequest) git.Answer {
 	if refusal != "" {
 		return git.Answer{Message: refusal}
 	}
+	if refusal := s.scanPush(ctx, p, objects.env, updates); refusal != "" {
+		return git.Answer{Message: refusal}
+	}
 	pack, refusal, err := s.storePack(ctx, p, objects.quarantine)
 	if err != nil {
 		slog.ErrorContext(ctx, "Storing a push's pack failed", "push", p.id, "repository", p.repo.ID, "error", err)
@@ -142,6 +146,22 @@ func (s *Server) receive(p *pendingPush, hr hookRequest) git.Answer {
 		return git.Answer{Message: git.MessageNotRecorded}
 	}
 	return answer
+}
+
+// scanPush scans what p's updates bring, reading its objects with env, and answers why Cobranch refuses it, if it does:
+// what it would publish to a public repository that looks like a secret, or that it couldn't be scanned.
+func (s *Server) scanPush(ctx context.Context, p *pendingPush, env []string, updates []git.RefUpdate) string {
+	refusal, err := s.scan(ctx, p.repo, p.dir, env, updates)
+	if err != nil {
+		slog.ErrorContext(ctx, "Scanning a push for secrets failed", "push", p.id, "repository", p.repo.ID, "error", err)
+		return publication.MessageNotScanned
+	}
+	if !refusal.Refused() {
+		return ""
+	}
+	slog.InfoContext(ctx, "Refused a push that would publish what looks like a secret", "push", p.id, "repository", p.repo.ID,
+		"findings", len(refusal.Findings), "reason", refusal.Reason)
+	return refusal.Message()
 }
 
 // parseUpdates reads the lines Git gives a pre-receive hook, "<old> <new> <ref>" each.

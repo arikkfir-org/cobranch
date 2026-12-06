@@ -100,7 +100,7 @@ spec:
             {{- end }}
             {{- include "cobranch.providersEnv" $root | nindent 12 }}
             {{- include "cobranch.secretsKeyEnv" $root | nindent 12 }}
-            {{- else if has .component (list "rest-server" "graphql-server" "controller" "mirror-worker") }}
+            {{- else if has .component (list "rest-server" "graphql-server" "git-server" "controller" "mirror-worker") }}
             {{- include "cobranch.secretsKeyEnv" $root | nindent 12 }}
             {{- end }}
             {{- if has .component (list "rest-server" "graphql-server") }}

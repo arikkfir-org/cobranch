@@ -25,6 +25,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"gocloud.dev/blob"
 
+	"cobranch.dev/internal/adapters/githistory"
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/repos"
@@ -102,6 +103,8 @@ type Server struct {
 	repos    Repositories
 	snaps    Snapshots
 	recorder Recorder
+	guard    Guard
+	history  *githistory.History
 	bucket   *blob.Bucket
 	cache    *cache
 	metrics  *metrics
@@ -113,16 +116,22 @@ type Server struct {
 }
 
 // New prepares a Git server: it empties cfg.DataDir, writes the hook there, and listens for hooks on a loopback
-// port, until Close. ctx carries what its log lines name.
-func New(ctx context.Context, cfg Config, a Authenticator, o Organizations, r Repositories, s Snapshots, recorder Recorder, bucket *blob.Bucket) (*Server, error) {
+// port, until Close. guard scans every push to a public repository before recorder records it. ctx carries what its
+// log lines name.
+func New(ctx context.Context, cfg Config, a Authenticator, o Organizations, r Repositories, s Snapshots, recorder Recorder, guard Guard,
+	bucket *blob.Bucket,
+) (*Server, error) {
 	if cfg.Git == "" {
 		cfg.Git = "git"
 	}
 	if len(cfg.Hook) == 0 {
 		return nil, errors.New("the Git server needs a hook command")
 	}
-	srv := &Server{cfg: cfg, auth: a, orgs: o, repos: r, snaps: s, recorder: recorder, bucket: bucket, pushes: map[string]*pendingPush{},
-		cache: newCache(filepath.Join(cfg.DataDir, cacheDir), cfg.CacheSize, bucket)}
+	if guard == nil {
+		return nil, errors.New("the Git server needs a guard to scan pushes to public repositories")
+	}
+	srv := &Server{cfg: cfg, auth: a, orgs: o, repos: r, snaps: s, recorder: recorder, guard: guard, history: githistory.New(cfg.Git, nil), bucket: bucket,
+		pushes: map[string]*pendingPush{}, cache: newCache(filepath.Join(cfg.DataDir, cacheDir), cfg.CacheSize, bucket)}
 	m, err := newMetrics(cfg.Meter, srv.cache)
 	if err != nil {
 		return nil, err

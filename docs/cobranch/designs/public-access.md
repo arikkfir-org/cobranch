@@ -178,8 +178,8 @@ check.
   Settings · General, behind a dialog that names what becomes public and takes the slug typed out.
 - **Going private again** is immediate and needs no check. What was public may have been copied; the dialog says so.
 - **Once public, new content is public as it is written.** Masking keeps a run's secrets out of its logs, as today.
-  Scanning each push to a public repository before it lands is a later feature,
-  [ENG-338](https://linear.app/arikkfir/issue/ENG-338).
+  Each push to a public repository is scanned before it lands, and refused while it would publish what looks like a
+  secret ([push scanning](push-scanning.md), [ENG-338](https://linear.app/arikkfir/issue/ENG-338)).
 
 ## API, Console and Git
 
@@ -279,6 +279,6 @@ None: the owner answered them on 2026-11-29.
 | --- | --- | --- |
 | 1 | Do visitors see reviews and branch chats? | Show them, read-only, with issue comments |
 | 2 | May a signed-in person who isn't a member open an issue or comment? | No. Signed in but not a member of the organization or repository is a visitor, with a visitor's permissions and nothing more |
-| 3 | Scanning pushes to public repositories before they land, and new logs as they are archived | A follow-up, once this is live: [ENG-338](https://linear.app/arikkfir/issue/ENG-338) |
+| 3 | Scanning pushes to public repositories before they land, and new logs as they are archived | A follow-up, once this is live: [push scanning](push-scanning.md), [ENG-338](https://linear.app/arikkfir/issue/ENG-338) |
 
 Cobranch is a Kfirs project, created by Arik Kfir.

@@ -139,6 +139,13 @@ func (s *Server) recordRestore(ctx context.Context, repo repos.Repository, req c
 	if refusal != "" {
 		return git.Answer{}, &code.RestoreError{Code: code.RestoreRefused, Message: refusal}
 	}
+	scanned, err := s.scan(ctx, repo, dir, nil, updates)
+	if err != nil {
+		return git.Answer{}, err
+	}
+	if scanned.Refused() {
+		return git.Answer{}, &code.RestoreError{Code: code.RestoreRefused, Message: scanned.Restoring()}
+	}
 	push := git.Push{ID: uuid.Must(uuid.NewV7()), RepoID: repo.ID, OrgID: repo.OrgID, PusherID: req.By, Transport: git.TransportAPI, Updates: updates,
 		ReceivedAt: time.Now(), Requirements: branches.requirements, Facts: branches.facts, Tips: branches.tips, Brought: branches.brought,
 		Bypass: req.Bypass, Settings: branches.settings, Peeled: branches.peeled, RestoredBranchID: req.ID}

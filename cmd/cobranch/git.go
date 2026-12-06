@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	gocloudblob "gocloud.dev/blob"
 	"golang.org/x/crypto/ssh"
 
 	"cobranch.dev/db/migrations"
@@ -24,7 +25,9 @@ import (
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/limits"
 	"cobranch.dev/internal/services/orgs"
+	"cobranch.dev/internal/services/publication"
 	"cobranch.dev/internal/services/repos"
+	"cobranch.dev/internal/services/secrets"
 	"cobranch.dev/internal/system/buildinfo"
 	"cobranch.dev/internal/system/config"
 	"cobranch.dev/internal/system/telemetry"
@@ -62,13 +65,9 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 		return fmt.Errorf("reading the schema's version: %w", err)
 	}
 	defer func() { _ = schema.Close() }() // holds nothing the server wrote
-	orgStore := postgres.NewOrgStore(pool)
-	gitServer, err := gitserver.New(ctx, gitserver.Config{DataDir: cfg.DataDir, CacheSize: int64(cfg.CacheSize), MaxPushSize: int64(cfg.MaxPushSize), Hook: []string{self, "git-hook"}},
-		auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{}), orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)),
-		repos.NewService(postgres.NewRepoStore(pool), auth.NewAuthorizer(orgStore)),
-		gitservice(pool), gitservice(pool).WithQuotas(limitsService(pool, cfg.Limits)), stores.Bucket)
+	gitServer, err := newGitServer(ctx, cfg, self, pool, stores.Bucket)
 	if err != nil {
-		return fmt.Errorf("preparing the Git server: %w", err)
+		return err
 	}
 	defer func() { _ = gitServer.Close() }() // no push runs once the server stopped
 	handler := server.Handler("/", gitServer.Handler(), map[string]server.Check{"schema": schema.Check, "database": postgres.Ping(pool), "objects": stores.Check})
@@ -87,6 +86,25 @@ func runGitServer(ctx context.Context, logs io.Writer) error {
 		servers = append(servers, ssh)
 	}
 	return serveTogether(ctx, servers...)
+}
+
+// newGitServer prepares the Git server over pool and bucket, whose pushes' hook runs self, and whose guard searches
+// pushes to public repositories for the organization's stored secrets with the secrets key.
+func newGitServer(ctx context.Context, cfg config.GitServer, self string, pool *pgxpool.Pool, bucket *gocloudblob.Bucket) (*gitserver.Server, error) {
+	box, err := sealer(cfg.SecretsKey)
+	if err != nil {
+		return nil, err
+	}
+	orgStore := postgres.NewOrgStore(pool)
+	guard := publication.NewGuard(secrets.NewService(postgres.NewSecretStore(pool), auth.NewAuthorizer(orgStore), box))
+	gitServer, err := gitserver.New(ctx, gitserver.Config{DataDir: cfg.DataDir, CacheSize: int64(cfg.CacheSize), MaxPushSize: int64(cfg.MaxPushSize), Hook: []string{self, "git-hook"}},
+		auth.NewService(postgres.NewAuthStore(pool), nil, auth.Settings{}), orgs.NewService(orgStore, auth.NewAuthorizer(orgStore)),
+		repos.NewService(postgres.NewRepoStore(pool), auth.NewAuthorizer(orgStore)),
+		gitservice(pool), gitservice(pool).WithQuotas(limitsService(pool, cfg.Limits)), guard, bucket)
+	if err != nil {
+		return nil, fmt.Errorf("preparing the Git server: %w", err)
+	}
+	return gitServer, nil
 }
 
 // sshServer listens for Git over SSH at cfg.SSHAddr, and returns what serves it until its context ends.

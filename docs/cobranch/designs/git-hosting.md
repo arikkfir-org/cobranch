@@ -213,6 +213,8 @@ status](branch-status.md#by-a-push)); path rules join with settings.
 - **Merge requirements** of a branch that `main`'s `/cobranch.yaml` names let a push into it bring only Ready branches'
   commits, unless the pusher holds `repo.bypass` ([branch status](branch-status.md#by-a-push)). Path rules come with
   settings.
+- **No secrets into a public repository.** A push to a public repository is scanned for what looks like a secret before
+  its pack is stored, and refused whole when it would publish one ([push scanning](push-scanning.md)).
 
 | The client sees | When |
 | --- | --- |
@@ -222,6 +224,8 @@ status](branch-status.md#by-a-push)); path rules join with settings.
 | `main is the branch every other merges into: it is never deleted` | A push that deletes `main` ([archived branches](branch-archiving.md#live-archived-gone)) |
 | `refs/heads/main moved while Cobranch took your push; nothing changed, so push again` | Another push moved a branch while this one was recorded |
 | `main requires feature/login to be Ready: ci/test failed on 9f3c2e1` | A push into a branch with merge requirements brings a branch that isn't Ready, or commits no branch brings ([branch status](branch-status.md#by-a-push)) |
+| `Cobranch refused this push: the repository is public, and the push would publish what looks like a secret:`, then where each is | A push to a public repository adds what looks like a secret, or names a branch or tag with one ([push scanning](push-scanning.md)) |
+| `Cobranch could not scan the push for secrets; nothing changed, so try again` | The scan of a push to a public repository failed |
 | `Cobranch could not record the push; nothing changed, so try again` | The object store or the database failed |
 
 ## Principals behind a push
