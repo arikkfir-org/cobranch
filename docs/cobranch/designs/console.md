@@ -49,7 +49,7 @@ new page is a new file in `pages/org/` or `pages/repo/`, with its stylesheet bes
 | `assets/console.css` | What every page shares: its elements and layout, on the design system's tokens (`tokens.css`, generated from its Figma file), in its typefaces (`fonts.css`, the files in `fonts/`) |
 | `assets/components.css` | The design system's components, one class for each, which pages compose |
 | `assets/lib/` | The router, the app shell (`layout.js`, `sidebar.js`, `pane.js`, `menu.js`, `shell.css`), the frames of an organization and a repository, the shared state, the API client, and the parts several pages draw (code, diffs, chats, reviews, runs, issues' badges, dialogs), each with its stylesheet when it has one |
-| `assets/pages/` | The Console's own pages: `sign-in.js` and `welcome.js`, which the router names, and every other module with a default export, which draws in the app shell at `/<part>` (`settings.js`: Account and Preferences; `help.js`; `connect.js`: `/connect/github`, where GitHub sends whoever added a mirror on GitHub back) |
+| `assets/pages/` | The Console's own pages: `sign-in.js`, `welcome.js` and `home.js` (the root, for everyone: the [homepage](homepage.md)), which the router names, and every other module with a default export, which draws in the app shell at `/<part>` (`settings.js`: Account and Preferences; `help.js`; `connect.js`: `/connect/github`, where GitHub sends whoever added a mirror on GitHub back) |
 | `assets/pages/org/` | An organization's pages, `<part>.js` for `/acme/<part>/…`; `index.js` its home |
 | `assets/pages/repo/` | A repository's pages, `<part>.js` for `/acme/website/<part>/…`; `index.js` its branches |
 
@@ -120,7 +120,7 @@ own paths are the organization slugs no organization may take. A visitor, signed
   in a row before the first page drew.
 - **The Console's own pages are files too.** A module of `pages/` with a default export draws in the app shell at
   `/<part>`, as an organization's page does at `/acme/<part>`: Settings and Help so far. Only sign-in and welcome stay
-  named in the router, since they draw outside the shell. Their paths are among the slugs no organization may take,
+  named in the router, since they draw outside the shell, and the home, since it has the root and no part of its own. Their paths are among the slugs no organization may take,
   which a test holds.
 - **Visitors reach an organization’s pages** ([ENG-342](https://linear.app/arikkfir/issue/ENG-342)). A viewer without `org.read` at an organization visits it, signed out or not: its Repositories are their home and the only place in the sidebar, nothing that writes draws, and signed out, Sign in replaces the avatar, returning to the page, and a static row the organization switcher. Signed out, every path that names an organization goes on to it, and the organization’s answer decides: a public one draws, and 401 or 404 shows sign-in. A visitor reads code only while a live branch reaches it, so an archived branch whose head none reaches shows its Files changed empty, saying its changes aren’t public, where the API answers its diff 404; a commit the visitor can't read shows as its SHA alone, unlinked, in that branch's Environment tab and on a run's page, and a link that reaches its page anyway, as the Jobs table's may, finds No public commit there rather than No commit.
 - **A page's tabs are files too.** A page whose views are tabs keeps them in a directory of its own name:

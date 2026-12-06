@@ -1,7 +1,8 @@
 import { consolePages, orgPages, repoPages } from "./assets.js";
 import { showConsolePage, showOrganization } from "./organization.js";
 import { inPreview, leavePreview, previewing } from "./preview.js";
-import { base, config, follows, me, orgs } from "./state.js";
+import { base, config, follows, me } from "./state.js";
+import { showHome } from "../pages/home.js";
 import { showSignIn } from "../pages/sign-in.js";
 import { showWelcome } from "../pages/welcome.js";
 
@@ -56,7 +57,8 @@ function pageOf(parts) {
   const [org, page = "", sub = "", ...rest] = parts;
   const viewNameOf = (m, name, after = rest) => typeof m.view === "function" ? m.view(after) : m.view || name;
   if (consolePages.has(org)) return viewNameOf(consolePages.get(org), org, parts.slice(1));
-  if (!org || reserved.includes(org)) return "welcome";
+  if (!org) return "home";
+  if (reserved.includes(org)) return "welcome";
   if (orgPages.has(page)) return viewNameOf(orgPages.get(page), "organization." + page, parts.slice(2));
   return repoPages.has(sub) ? viewNameOf(repoPages.get(sub), "repository." + sub) : "repository.code";
 }
@@ -87,21 +89,17 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// visitable is whether the route is an organization's page, which a signed-out browser may visit: its own pages (the
-// Console's and its home) ask it to sign in, and so does an organization that answers it nothing (lib/organization.js).
-const visitable = (parts) => parts.length > 0 && parts[0] !== "new" && !consolePages.has(parts[0]) && !reserved.includes(parts[0]);
+// visitable is whether the route is the Console's home or an organization's page, which a signed-out browser may
+// visit: the Console's other pages ask it to sign in, and so do a home (pages/home.js) and an organization
+// (lib/organization.js) that answer it nothing.
+const visitable = (parts) => parts.length === 0 || (parts[0] !== "new" && !consolePages.has(parts[0]) && !reserved.includes(parts[0]));
 
 export function render() {
   follows(null);
   const parts = route();
   if (previewing() && !inPreview(parts)) return leavePreview();
   if (!me && !visitable(parts)) return showSignIn();
-  if (parts.length === 0) {
-    const remembered = (() => { try { return localStorage.getItem("cobranch.org"); } catch { return null; } })();
-    const first = orgs.find((o) => o.slug === remembered) || orgs[0];
-    if (first) return go("/" + first.slug, true);
-    return showWelcome();
-  }
+  if (parts.length === 0) return showHome();
   if (parts[0] === "new") return showWelcome();
   if (consolePages.has(parts[0])) return showConsolePage(parts[0], parts.slice(1));
   if (reserved.includes(parts[0])) return showWelcome();

@@ -126,7 +126,7 @@ const dangerZone = (org) => h("section", { class: "card card-danger" },
     h("div", { class: "card-row-actions" }, h("button", { class: "btn btn-danger", type: "button", onclick: () => remove(org) }, "Delete organization"))));
 
 // remove asks the viewer to type the organization's name before it deletes the organization at the version they
-// read, then opens the Console's home, which finds them another organization of theirs, or none.
+// read, then opens the Console's home.
 function remove(org) {
   const name = input({ name: "confirm", required: true, autocomplete: "off", spellcheck: false, placeholder: org.name });
   const dialog = openDialog({ title: "Delete " + org.name + "?", action: "Delete organization", danger: true,

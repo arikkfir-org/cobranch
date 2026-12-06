@@ -1,4 +1,4 @@
-// The app shell's sidebar (App/Sidebar): the logo, which opens the organization's Overview, the organization's
+// The app shell's sidebar (App/Sidebar): the logo, which opens the Console's home, the organization's
 // places, the switcher between the viewer's organizations, and Settings at its foot. No list here names a page: each
 // place is an organization page whose module's nav puts it there (lib/assets.js), and a section's five sub items are
 // those the viewer opened last in this browser, topped up from the section's own items. The sidebar follows the lists
@@ -179,18 +179,19 @@ export function sidebar(org, can, part) {
   }
   const foot = places.filter(([, m]) => m.nav.place === "foot").map(([p, m]) => navItem(org, p, m, p === part));
   return h("aside", { class: "app-sidebar" },
-    h("a", { class: "app-sidebar-logo", href: base + org.slug, "data-nav": "", "aria-label": "Cobranch: " + org.name + "'s overview" }, logo()),
+    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo()),
     h("hr", { class: "app-sidebar-divider" }), nav, h("div", { class: "app-sidebar-flex" }),
     h("hr", { class: "app-sidebar-divider" }), switcher(org), h("hr", { class: "app-sidebar-divider" }), ...foot,
     h("p", { class: "app-sidebar-credit" }, "Cobranch is a Kfirs project"));
 }
 
-// bareSidebar is the sidebar of a viewer in no organization yet: the logo, and the page that creates or joins one.
+// bareSidebar is the sidebar of a viewer in no organization yet: the logo, and the page that creates or joins one, for
+// a viewer who signed in.
 export function bareSidebar() {
   drawn = "";
   stopWatching("");
   return h("aside", { class: "app-sidebar" },
-    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch" }, logo()), h("hr", { class: "app-sidebar-divider" }),
-    h("nav", { class: "app-sidebar-nav", "aria-label": "Cobranch" }, h("a", { class: "nav-item", href: base + "new", "data-nav": "" }, icon("plus"), h("span", { class: "nav-item-label" }, "Create or join an organization"))),
+    h("a", { class: "app-sidebar-logo", href: base, "data-nav": "", "aria-label": "Cobranch: home" }, logo()), h("hr", { class: "app-sidebar-divider" }),
+    me ? h("nav", { class: "app-sidebar-nav", "aria-label": "Cobranch" }, h("a", { class: "nav-item", href: base + "new", "data-nav": "" }, icon("plus"), h("span", { class: "nav-item-label" }, "Create or join an organization"))) : null,
     h("div", { class: "app-sidebar-flex" }), h("p", { class: "app-sidebar-credit" }, "Cobranch is a Kfirs project"));
 }
