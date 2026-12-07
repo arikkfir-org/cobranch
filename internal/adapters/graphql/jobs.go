@@ -101,7 +101,7 @@ func eventInput(name string, branch *string, data any) (code.EventInput, error) 
 // job is j as the API shows it: its triggers, pod spec and secrets as JSON objects.
 func job(j jobs.Job) (*Job, error) {
 	out := &Job{Name: j.Name, Kind: string(j.Kind()), Permissions: j.Permissions, Checkout: j.Checkout,
-		Script: nonEmpty(j.Script), Image: nonEmpty(j.Image)}
+		Script: nonEmpty(j.Script), Image: nonEmpty(j.Image), Queue: nonEmpty(j.Queue)}
 	if err := object(j.On, &out.On); err != nil {
 		return nil, fmt.Errorf("showing job %s's triggers: %w", j.Name, err)
 	}

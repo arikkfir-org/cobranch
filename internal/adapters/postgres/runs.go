@@ -48,8 +48,9 @@ func wrapIf(err error, what string) error {
 	return fmt.Errorf("%s: %w", what, err)
 }
 
-// supersede cancels the job's runs that haven't ended on the new run's ref at other commits, as superseded by the run
-// numbered number, failing their annotations there, whose branches' status it works out again.
+// supersede cancels the job's runs that haven't ended on the new run's ref at other commits, but for those queued or
+// running in a queue, as superseded by the run numbered number, failing their annotations there, whose branches' status
+// it works out again.
 func supersede(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUID, number int64) error {
 	reason := fmt.Sprintf("superseded by #%d", number)
 	rows, err := q.SupersedeRuns(ctx, queries.SupersedeRunsParams{Reason: reason, JobID: jobID, Ref: r.event.Ref, Sha: r.event.SHA})
@@ -107,9 +108,13 @@ func insertRun(ctx context.Context, q *queries.Queries, r newRun, jobID uuid.UUI
 	if r.event.CauseRunID != uuid.Nil {
 		cause = &r.event.CauseRunID
 	}
+	var queue *string
+	if r.job.Queue != "" {
+		queue = &r.job.Queue
+	}
 	if err := q.InsertRun(ctx, queries.InsertRunParams{ID: id, OrgID: r.orgID, RepoID: r.event.RepoID, Number: number, JobID: jobID,
 		Sha: r.event.SHA, Ref: r.event.Ref, Trigger: trigger, CauseRunID: cause, Definition: definition, State: string(state),
-		Reason: reason, Attempt: max(r.attempt, 1), RerunOf: r.rerunOf, StartedBy: r.by}); err != nil {
+		Reason: reason, Attempt: max(r.attempt, 1), RerunOf: r.rerunOf, StartedBy: r.by, Queue: queue}); err != nil {
 		return fmt.Errorf("queueing run #%d of job %s: %w", number, r.job.Name, err)
 	}
 	return nil
@@ -262,8 +267,8 @@ func (s *CodeStore) CancelRun(ctx context.Context, actor uuid.UUID, repoID uuid.
 	return s.Run(ctx, repoID, number)
 }
 
-// StartRun queues a waiting run for actor, in one transaction that acts for actor and appends event run.started; its
-// job's annotation stays Pending, now Queued (code.Store).
+// StartRun queues a waiting run for actor, at the back of its queue if it is in one, in one transaction that acts for
+// actor and appends event run.started; its job's annotation stays Pending, now Queued or waiting its turn (code.Store).
 func (s *CodeStore) StartRun(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, number int64) (code.Run, error) {
 	err := s.db.Of(Repositories, repoID).Transact(ctx, "starting the run", actor, func(ctx context.Context, q *queries.Queries) error {
 		if err := q.LockRunQueue(ctx, repoID); err != nil { // first, before the run, as every transaction that locks one
@@ -277,10 +282,14 @@ func (s *CodeStore) StartRun(ctx context.Context, actor uuid.UUID, repoID uuid.U
 		if jobs.State(r.State) != jobs.StateWaiting {
 			return code.ErrRunNotWaiting
 		}
+		annotation, err := runAnnotation(ctx, q, repoID, derefString(r.Queue), jobs.StateQueued, "")
+		if err != nil {
+			return err
+		}
 		if err := q.StartWaitingRun(ctx, &actor, r.ID); err != nil {
 			return fmt.Errorf("starting run #%d: %w", number, err)
 		}
-		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, repoID, r.Sha, row.JobName, annotationOfState(jobs.StateQueued, "")); err != nil {
+		if _, err := setJobAnnotation(ctx, q, r.OrgID, r.JobID, repoID, r.Sha, row.JobName, annotation); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &r.OrgID, actor, "run.started", r.ID, map[string]any{"repo": repoID, "number": number})
@@ -490,5 +499,23 @@ func runOf(ctx context.Context, q *queries.Queries, r queries.JobRun, job string
 		}
 		out.RerunOf = first
 	}
-	return out, nil
+	return out, waitingTurn(ctx, q, r, &out)
+}
+
+// waitingTurn has a queued run of a queue that waits for another say for which: its reason names the run ahead of it
+// and the queue, worked out as it is read, so it holds however the runs ahead end. A run with none ahead keeps its own
+// reason, such as waiting for room in the organization's quota.
+func waitingTurn(ctx context.Context, q *queries.Queries, r queries.JobRun, run *code.Run) error {
+	if r.Queue == nil || jobs.State(r.State) != jobs.StateQueued {
+		return nil
+	}
+	ahead, err := q.RunAhead(ctx, queries.RunAheadParams{RepoID: r.RepoID, Queue: *r.Queue, ID: r.ID, QueuedAt: r.QueuedAt, Number: r.Number})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return nil
+	case err != nil:
+		return fmt.Errorf("finding the run ahead of run #%d in queue %s: %w", r.Number, *r.Queue, err)
+	}
+	run.Reason = fmt.Sprintf("waits for #%d in queue %s", ahead, *r.Queue)
+	return nil
 }

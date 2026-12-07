@@ -40,7 +40,7 @@
   <h2>Start up to 50, then follow everything that works</h2>
   <div class="fig"><svg class="dg" id="d2"></svg></div>
   <ul class="know">
-    <li><b>Claim is the queue.</b> A <code>queued</code> row whose lease is due is taken with <code>FOR UPDATE SKIP LOCKED</code> and given a new <code>lease_until</code>. A replica that dies only delays its rows until the lease expires.</li>
+    <li><b>Claim is the queue.</b> A <code>queued</code> row whose lease is due is taken with <code>FOR UPDATE SKIP LOCKED</code> and given a new <code>lease_until</code>. A replica that dies only delays its rows until the lease expires. A run of a job queue is taken only when no run of its queue runs or waits ahead of it.</li>
     <li><b>No room is not a failure.</b> When the namespace's quota is full, <code>Defer</code> puts the row off with the reason, which the Console shows.</li>
     <li><b>Every pod gets a token of its own,</b> minted at dispatch: <code>cbr_</code> for a run, <code>cba_</code> for a task, <code>cbd_</code> for a render. The pod calls the <a href="rest-server.html">REST API</a> with it, as its own principal (<a href="auth-server.html">tokens</a>).</li>
     <li><b>Ending twice ends once.</b> <code>Finish</code> and <code>MarkRunning</code> report whether they changed anything, so two replicas following one pod do no harm.</li>

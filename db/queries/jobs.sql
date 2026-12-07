@@ -58,11 +58,18 @@ ON CONFLICT (repo_id) DO UPDATE SET last = run_numbers.last + 1
 RETURNING last;
 
 -- SupersedeRuns cancels a job's runs that haven't ended on a ref at other commits than one, and answers the commit of
--- each.
+-- each: those in no queue, and those waiting for a member, which aren't in their queue yet. A run in a queue waits its
+-- turn, and is never superseded.
 -- name: SupersedeRuns :many
 UPDATE job_runs SET state = 'cancelled', reason = @reason, ended_at = now(), lease_until = NULL
 WHERE job_id = @job_id AND state IN ('waiting', 'queued', 'running') AND ref = @ref AND sha <> @sha
+  AND (queue IS NULL OR state = 'waiting')
 RETURNING id, sha;
+
+-- QueueHoldsRuns reports whether a queue of a repository has a run that is queued or running: one a run joining it now
+-- waits for.
+-- name: QueueHoldsRuns :one
+SELECT EXISTS (SELECT 1 FROM job_runs WHERE repo_id = @repo_id AND queue = @queue::text AND state IN ('queued', 'running'))::boolean;
 
 -- ActiveRunAt finds a job's newest run at a commit that hasn't ended, locked until the transaction ends.
 -- name: ActiveRunAt :one
@@ -75,11 +82,15 @@ FOR UPDATE;
 SELECT id FROM job_runs WHERE job_id = @job_id AND sha = @sha AND state IN ('queued', 'running')
 ORDER BY number DESC LIMIT 1;
 
+-- InsertRun records a run, in the queue its definition names, if any. It is queued at the time it is recorded rather
+-- than when its transaction began: every transaction that queues runs holds the repository's run lock, so a queue's
+-- runs join it in the order of their queued_at.
 -- name: InsertRun :exec
 INSERT INTO job_runs (id, org_id, repo_id, number, job_id, sha, ref, trigger, cause_run_id, definition, state, reason, ended_at,
-                      attempt, rerun_of, started_by)
+                      attempt, rerun_of, started_by, queue, queued_at)
 VALUES (@id, @org_id, @repo_id, @number, @job_id, @sha, @ref, @trigger, @cause_run_id, @definition, @state, @reason,
-        CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, @attempt, @rerun_of, @started_by);
+        CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, @attempt, @rerun_of, @started_by,
+        sqlc.narg(queue)::text, clock_timestamp());
 
 -- RunChainHasJob reports whether a job ran in a chain of runs: the run named, the run whose annotation triggered it,
 -- and so on back.
@@ -183,6 +194,15 @@ SELECT run_id::uuid AS run_id, number FROM agent_tasks WHERE run_id = ANY (@run_
 -- name: RunSteps :many
 SELECT * FROM job_run_steps WHERE run_id = $1 ORDER BY position;
 
+-- RunAhead finds the number of the run a queued run of a queue waits for: the queued run of its queue that joined it
+-- just before, or else the one running. No row when none is ahead of it.
+-- name: RunAhead :one
+SELECT a.number FROM job_runs a
+WHERE a.repo_id = @repo_id AND a.queue = @queue::text AND a.id <> @id
+  AND (a.state = 'running' OR (a.state = 'queued' AND (a.queued_at, a.number) < (@queued_at::timestamptz, @number::bigint)))
+ORDER BY a.state = 'queued' DESC, a.queued_at DESC, a.number DESC
+LIMIT 1;
+
 -- RunForUpdate finds a run by number with its job's name, and locks it until the transaction ends.
 -- name: RunForUpdate :one
 SELECT sqlc.embed(r), j.name AS job_name
@@ -194,9 +214,9 @@ FOR UPDATE OF r;
 -- name: EndRun :exec
 UPDATE job_runs SET state = @state::text, reason = @reason, ended_at = now(), lease_until = NULL WHERE id = @id;
 
--- StartWaitingRun queues a waiting run for whoever started it.
+-- StartWaitingRun queues a waiting run for whoever started it, at the back of its queue if it is in one.
 -- name: StartWaitingRun :exec
-UPDATE job_runs SET state = 'queued', reason = '', started_by = @started_by, queued_at = now() WHERE id = @id AND state = 'waiting';
+UPDATE job_runs SET state = 'queued', reason = '', started_by = @started_by, queued_at = clock_timestamp() WHERE id = @id AND state = 'waiting';
 
 -- name: PrincipalName :one
 SELECT display_name FROM principals WHERE id = $1;

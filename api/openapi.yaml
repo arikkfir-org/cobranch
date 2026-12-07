@@ -11890,6 +11890,11 @@ components:
           description: How long a run may take, such as 30m0s; the installation's default when absent.
         checkout:
           type: boolean
+        queue:
+          type: string
+          description: >-
+            The queue of the repository the job's runs wait their turn in, one run of the queue at a time, in the order
+            they joined it; absent for a job whose newer run supersedes its older.
     JobAgent:
       type: object
       description: >-

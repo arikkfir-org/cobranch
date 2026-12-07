@@ -183,4 +183,6 @@ type Job {
   timeout: String
   "Whether a run's pod fetches its commit into /workspace first."
   checkout: Boolean!
+  "The queue of the repository its runs wait their turn in, one run of the queue at a time; null for a job whose newer run supersedes its older."
+  queue: String
 }
