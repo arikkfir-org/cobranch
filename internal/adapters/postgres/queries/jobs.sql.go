@@ -120,13 +120,16 @@ func (q *Queries) EndRun(ctx context.Context, state string, reason string, iD uu
 
 const headPusher = `-- name: HeadPusher :one
 SELECT pusher_id FROM pushes
-WHERE repo_id = $1 AND ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text, 'new', $3::text))
+WHERE repo_id = $1
+  AND (ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text, 'new', $3::text))
+       OR (ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text)) AND peeled ->> $2::text = $3::text))
 ORDER BY committed_at DESC
 LIMIT 1
 `
 
-// HeadPusher finds who pushed a branch to its head: the newest push of the repository that moved the ref there. No row
-// when none did; a null pusher when they are gone.
+// HeadPusher finds who pushed a ref to its head: the newest push of the repository that moved the ref there, or, for
+// an annotated tag, whose update is to the tag's own object, to a tag that names that commit. No row when none did; a
+// null pusher when they are gone.
 func (q *Queries) HeadPusher(ctx context.Context, repoID uuid.UUID, ref string, head string) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, headPusher, repoID, ref, head)
 	var pusher_id *uuid.UUID

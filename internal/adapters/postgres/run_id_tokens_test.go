@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,5 +84,30 @@ func TestCodeStoreIDTokenSaysOutsidePush(t *testing.T) {
 	}
 	if !got.OutsidePush || got.Ref != "refs/heads/fix" || got.DefinitionRef != "refs/heads/fix" || got.SHA != shaB {
 		t.Errorf("run #2's token says %+v, want an outside push of refs/heads/fix at %s, defined there", got, shaB)
+	}
+}
+
+// TestCodeStoreIDTokenSaysOutsideTagPush checks that a token of a run on an annotated tag says who pushed the tag,
+// whose push names the tag's own object and not the commit the run is at, and that main defined its job.
+func TestCodeStoreIDTokenSaysOutsideTagPush(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	ctx, repo := context.Background(), f.website.ID
+	f.push(t, pushOf(repo, f.olivia, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}}, commit(shaA, person("Olivia", "olivia@example.com"))),
+		tip(t, "main", "blob-1", jobsFile))
+	tagObject := strings.Repeat("1", 40)
+	if err := f.g.Record(ctx, withPeeled(pushOf(repo, f.nia, "", []git.RefUpdate{{Name: "refs/tags/v2", Old: git.ZeroSHA, New: tagObject}}), "refs/tags/v2", shaA)); err != nil {
+		t.Fatal(err)
+	}
+	f.process(t)
+	var got idtokens.Run
+	if err := f.c.IssueIDToken(ctx, repo, 2, "sts.example", 9, time.Now().Add(-time.Hour), func(r code.IDTokenRun) (uuid.UUID, error) {
+		got = r.Run
+		return uuid.New(), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !got.OutsidePush || got.Ref != "refs/tags/v2" || got.DefinitionRef != "refs/heads/main" || got.SHA != shaA || got.JobName != "release" {
+		t.Errorf("run #2's token says %+v, want release on an outside push of refs/tags/v2 at %s, defined on main", got, shaA)
 	}
 }

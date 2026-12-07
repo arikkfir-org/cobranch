@@ -132,6 +132,13 @@ func asRunningRun(f *orgFixture) *auth.Authentication {
 	})(f)
 }
 
+// asRunThatReadsNothing is asRunningRun whose job declared no repo.read: its run still gets its token.
+func asRunThatReadsNothing(f *orgFixture) *auth.Authentication {
+	a := asRunningRun(f)
+	a.Credential.Permissions = []string{"annotations.write"}
+	return a
+}
+
 // asLimitedRun is asRunningRun once the run was issued every token its hour allows.
 func asLimitedRun(f *orgFixture) *auth.Authentication {
 	a := asRunningRun(f)
@@ -157,6 +164,10 @@ func TestRunIDTokenAPI(t *testing.T) {
 					t.Errorf("token = %s", body)
 				}
 			}},
+		{name: "a run whose job reads nothing of its repository", viewer: asRunThatReadsNothing, method: http.MethodGet,
+			path: fixed(runsPath + "/4/id-token?audience=sts.example"), wantStatus: 200},
+		{name: "another repository's path", viewer: asRunningRun, method: http.MethodGet,
+			path: fixed("/v1/orgs/acme/repos/nope/runs/4/id-token?audience=sts.example"), wantStatus: 404, wantCode: "run.not_found"},
 		{name: "no audience", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token"), wantStatus: 400},
 		{name: "an empty audience", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/4/id-token?audience="), wantStatus: 400},
 		{name: "another run's number", viewer: asRunningRun, method: http.MethodGet, path: fixed(runsPath + "/3/id-token?audience=sts.example"), wantStatus: 404},

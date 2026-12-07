@@ -293,6 +293,24 @@ func (s *Service) Locate(ctx context.Context, v Viewer, orgSlug, slug string) (R
 	return repo, permissions, nil
 }
 
+// OfRun finds the repository a path names for the run whose token the request carries: the run's own repository, by
+// its organization's slug and its own (current or old). Any other caller, and any other repository, gets ErrNotFound.
+// Unlike Locate it asks no permission: a job that reads nothing of its repository still runs in it.
+func (s *Service) OfRun(ctx context.Context, orgSlug, slug string) (Repository, error) {
+	viewer, ok := auth.Viewer(ctx)
+	if !ok || viewer.Credential.Kind != auth.CredentialRunToken {
+		return Repository{}, ErrNotFound
+	}
+	repo, err := s.store.ByPath(ctx, orgSlug, slug)
+	if err != nil {
+		return Repository{}, wrap("finding the repository", err)
+	}
+	if repo.ID != viewer.Credential.RepoID {
+		return Repository{}, ErrNotFound
+	}
+	return repo, nil
+}
+
 // Visiting reports whether v reads the repository as a visitor, only through what is public, since its own grants
 // give it no repo.read there, which the Git server holds to what the repository's refs reach; and whether v is an
 // outsider too, holding nothing of its own in the repository or its organization, whose requests then read as a

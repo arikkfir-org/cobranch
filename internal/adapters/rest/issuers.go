@@ -65,13 +65,13 @@ func (a api) GetIssuerKeys(ctx context.Context, request GetIssuerKeysRequestObje
 
 // GetRunIDToken issues the run the request comes from an ID token for the audience it names, never to be cached.
 func (a api) GetRunIDToken(ctx context.Context, req GetRunIDTokenRequestObject) (GetRunIDTokenResponseObject, error) {
-	v, err := viewer(ctx)
-	if err != nil {
+	if _, err := viewer(ctx); err != nil {
 		return nil, err
 	}
-	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	// Not codeRepo: a job that declares no repo.read still gets its run's token.
+	repo, err := a.repos.OfRun(ctx, req.Org, req.Repo)
 	if err != nil {
-		return nil, err
+		return nil, fail(err, "run")
 	}
 	token, err := a.code.RunIDToken(ctx, repo.ID, req.Number, req.Params.Audience)
 	if err != nil {

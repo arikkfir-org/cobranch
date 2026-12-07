@@ -95,11 +95,14 @@ SELECT EXISTS (SELECT 1 FROM chain WHERE chain.job_id = sqlc.arg(job)::uuid)::bo
 -- name: LiveBranchesAt :many
 SELECT name FROM branches WHERE repo_id = @repo_id AND head = @sha AND archived_at IS NULL ORDER BY name;
 
--- HeadPusher finds who pushed a branch to its head: the newest push of the repository that moved the ref there. No row
--- when none did; a null pusher when they are gone.
+-- HeadPusher finds who pushed a ref to its head: the newest push of the repository that moved the ref there, or, for
+-- an annotated tag, whose update is to the tag's own object, to a tag that names that commit. No row when none did; a
+-- null pusher when they are gone.
 -- name: HeadPusher :one
 SELECT pusher_id FROM pushes
-WHERE repo_id = @repo_id AND ref_updates @> jsonb_build_array(jsonb_build_object('name', @ref::text, 'new', @head::text))
+WHERE repo_id = @repo_id
+  AND (ref_updates @> jsonb_build_array(jsonb_build_object('name', @ref::text, 'new', @head::text))
+       OR (ref_updates @> jsonb_build_array(jsonb_build_object('name', @ref::text)) AND peeled ->> @ref::text = @head::text))
 ORDER BY committed_at DESC
 LIMIT 1;
 
