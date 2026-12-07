@@ -26,6 +26,7 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/chats"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/issues"
 	"cobranch.dev/internal/services/live"
 	"cobranch.dev/internal/services/mirrors"
@@ -74,6 +75,7 @@ type services struct {
 	publication    *publication.Service
 	artifacts      *artifacts.Service
 	overview       *overview.Service
+	idTokens       *idtokens.Service
 	administration *admin.Service
 }
 
@@ -84,7 +86,7 @@ var (
 	// restServer serves the REST API, at every path but the health endpoints: an unknown one answers a problem.
 	restServer = api{workload: "rest-server", pattern: "/", pages: console, follows: true, servesLogs: true, handler: func(version, _ string, s services) http.Handler {
 		return rest.NewHandler(version, s.sessions, s.organizations, s.repositories, s.code, s.issues, s.chats, s.agents, s.secrets, s.mirrors, s.publication,
-			s.artifacts, s.overview)
+			s.artifacts, s.overview, rest.WithIDTokens(s.idTokens))
 	}}
 	// graphqlServer serves GraphQL at the root path alone. Like every workload, it serves as if it were alone: the
 	// operator mounts it at a host or at a path prefix that the route strips.
@@ -193,7 +195,8 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 		mirrors:     mirrors.NewService(mirrorStore, authorizer).WithChecks(publicationService).WithNotifier(changeHub).WithGitHub(mirrorStore, box, gitHubClient(gitHubServerWait)),
 		publication: publicationService,
 		artifacts:   artifacts.NewService(postgres.NewArtifactStore(pool), authorizer, renderer).WithNotifier(changeHub),
-		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub), administration: administration}, closeLogs, nil
+		overview:    overview.NewService(postgres.NewOverviewStore(pool), authorizer).WithNotifier(changeHub),
+		idTokens:    idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST)), administration: administration}, closeLogs, nil
 }
 
 // hubs are the hubs of the chats' followers, of the followers of people's organizations and of the followers of the

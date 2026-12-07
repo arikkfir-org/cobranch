@@ -27,7 +27,9 @@ imagePullSecrets: []
 urls:
   # Such as https://cobranch.example.com.
   console: ""
-  # Such as https://api.cobranch.example.com, or https://cobranch.example.com/api.
+  # Such as https://api.cobranch.example.com, or https://cobranch.example.com/api. Each organization's ID token issuer
+  # is under it (<rest>/v1/oidc/orgs/<organization ID>): changing it changes them all, and every cloud that trusts one
+  # must be told.
   rest: ""
   # Such as https://graphql.cobranch.example.com, or https://cobranch.example.com/graphql.
   graphql: ""

@@ -10,7 +10,7 @@ import (
 	"cobranch.dev/internal/services/publication"
 )
 
-// The log findings' half of PublicationStore (db/migrations/00101_log_findings.sql): what the controller finds in the
+// The log findings' half of PublicationStore (db/migrations/00102_log_findings.sql): what the controller finds in the
 // logs of public repositories' runs, and what people decide of it.
 
 var _ publication.LogFindingKeeper = (*PublicationStore)(nil)
