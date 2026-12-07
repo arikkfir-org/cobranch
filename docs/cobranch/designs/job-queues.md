@@ -1,7 +1,7 @@
 # Cobranch job queues
 
 > **Snapshot.** This design lives in its [job queues page](https://claude.ai/artifact/FMUx7WkFBPWTMGFpHJnxTt), linked
-> with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-06, and synced again
+> with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-07, and synced again
 > once Cobranch's shape settles.
 
 **Status**: Proposed 2026-12-06 · Changes how [jobs](jobs.md#triggers) supersede runs ·
@@ -88,12 +88,16 @@ supersession of other commits’ runs changes.
 ![Jobs that share a queue run one at a time, in the order their runs joined it](job-queues/order.svg)
 
 The order is the order the runs joined the queue, taken under the repository’s run lock, so runs that merges queue run
-in merge order.
+in merge order. A push the worker reaches after a later one moved its branch queues nothing.
 
 - **One run of a queue executes at a time,** across every job and ref that names it.
 - **In the order the runs joined it.** A run joins as it is queued, or as a member starts it when it waited for a
   member. Every change that queues runs in a repository already takes the repository's run lock first, so the order is
-  the order those changes happened in: merges to `main` queue their runs in merge order.
+  the order those changes happened in: the push worker queues merges' runs in merge order.
+- **A push the worker reaches late queues nothing, queue or not.** The Git server moves a branch as it records a push,
+  and the push worker queues the push's runs after it. When a later push moved the branch first, the earlier push queues
+  nothing, as today: the later commit's runs carry its commits, and a queue never runs an older commit of a branch after
+  a newer one.
 - **Other runs are untouched.** Runs in no queue, and runs of other queues, are claimed beside a queue's as today,
   within the organization's quota.
 - **Chains still follow a branch's head.** An annotation trigger fires only on the head of a live branch
@@ -154,17 +158,19 @@ Nothing new to draw: the Console already shows a queued run’s reason in these 
 | Q1 | One key, `queue: <name>`, on the job | A `concurrency` block with a group and a cancel switch: two settings for one idea, and a cancel-in-progress default that keeps only the newest waiting run would drop a merge's apply |
 | Q2 | A queue spans the repository: every job, branch and tag that names it | Per branch: what must not overlap is usually one shared thing, not one per branch. Across an organization: not asked, and a job's other settings are its repository's |
 | Q3 | Runs go in the order they joined the queue | By run number: a run a member starts after it waited would jump ahead of runs queued while it waited |
-| Q4 | Nothing supersedes a run queued or running in a queue; a newer run still supersedes one Waiting for a member, which holds no place | Keeping only the newest run of a queue: every merge's work must run, in merge order |
+| Q4 | Nothing supersedes a run queued or running in a queue; a newer run still supersedes one Waiting for a member, which holds no place | Keeping only the newest run of a queue: every run that joins a queue must run, in order |
 | Q5 | A failed or cancelled run frees the queue | Holding the queue after a failure until a member acts: not asked, and a member can cancel what should not run |
 | Q6 | The run ahead is worked out as the run is read, into its reason | Storing it as the run is queued: it goes stale when a run ahead is cancelled. A new API field and a link in the Console: more to build for the same words |
 | Q7 | The annotation says the run waits its turn, without naming the run ahead | Naming it: every run's end would rewrite the annotations behind it |
 | Q8 | A branch's file may add, change or drop a job's queue, as any other key of its jobs | Reading `queue` from `main` only: a branch couldn't try a job with its queue, and phase 1 already lets a branch override its jobs |
+| Q9 | A push the push worker reaches after a later push moved its branch queues nothing, as today, queue or not | Queueing its runs late, from the push's own file: they would join behind the later push's runs and apply an older commit after a newer one |
 
 ## Security and failure modes
 
 | What could go wrong | What holds it |
 | --- | --- |
 | Two runs of a queue execute at once | Only the claim starts a run, and it starts none while its queue has a run running or ahead; every change that queues a run holds the repository's run lock; tests run the claim from two connections at once |
+| A merge's runs are never queued | Only when the push worker reaches its push after a later push moved the branch (two merges within moments, or a push retried); the later commit's runs carry its commits, and the queue's order holds |
 | A queue stalls behind a run that never ends | A run ends at its timeout, 24 hours at most; the controller's sweep ends a run whose pod is gone; a member cancels it, and the next starts |
 | A branch holds `main`'s queue with runs of its own | It needs a member's push, or a member's start for a push from outside: the same trust phase 1 gives every override. A member cancels them |
 | A long queue | Nothing limits it, as nothing limits runs today; each run still counts against the organization's quota only while it runs |

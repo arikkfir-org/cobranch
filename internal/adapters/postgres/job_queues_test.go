@@ -225,3 +225,28 @@ func TestJobQueuesSupersedeWaitingRuns(t *testing.T) {
 		t.Errorf("runs = %q, want %q", got, want)
 	}
 }
+
+// TestJobQueuesQueueNothingForAPushThatMovedOn records two merges to main before the push worker reaches the first:
+// the first, whose branch moved on, queues nothing, so the queue never runs main's older commit after its newer one,
+// and the second's runs carry both merges' commits.
+func TestJobQueuesQueueNothingForAPushThatMovedOn(t *testing.T) {
+	t.Parallel()
+	f := &queueStepsFixture{runFixture: newRunFixture(t), claimed: map[int64]uuid.UUID{}}
+	ctx, repo := context.Background(), f.website.ID
+	for _, p := range []git.Push{
+		pushOf(repo, f.olivia, "pack-a", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+			commit(shaA, person("Olivia", "olivia@example.com"))),
+		pushOf(repo, f.olivia, "pack-b", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+			commit(shaB, person("Olivia", "olivia@example.com"), shaA)),
+	} {
+		p.Settings = []git.TipSettings{tip(t, "main", "blob-1", queueFile)}
+		if err := f.g.Record(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.process(t)
+	want := []string{"#1 apply/identity main@b queued", "#2 apply/network main@b queued: waits for #1 in queue terraform", "#3 ci/build main@b queued"}
+	if got := f.runs(t, repo); !slices.Equal(got, want) {
+		t.Errorf("runs = %q, want %q", got, want)
+	}
+}
