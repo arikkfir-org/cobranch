@@ -159,7 +159,7 @@ An installation’s first key signs at once, since no cloud has cached anything 
 | --- | --- | --- |
 | `GET /v1/orgs/{org}/repos/{repo}/runs/{number}/id-token?audience=` | Issues the run an ID token | That run's token |
 | `GET /v1/oidc/orgs/{orgID}/.well-known/openid-configuration`, `GET /v1/oidc/orgs/{orgID}/jwks` | The issuer's discovery document and keys | Nothing |
-| `GET /v1/id-token-keys`, `POST /v1/id-token-keys/rotate` (Admin API) | The published keys, with when each signs; replace the signing key now | `installation.manage` |
+| `GET /v1/id-token-keys`, `POST /v1/id-token-keys` (Admin API) | The published keys, with when each signs; replace them all with a new key that signs now | `installation.manage` |
 
 - **REST only.** A run calls it from a script or an SDK; GraphQL gains `Run.idTokensIssued` and nothing that issues.
 - **An installation whose REST API has no public URL** (`urls.rest` unset) has no issuers: both routes answer 404
