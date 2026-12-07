@@ -3,15 +3,17 @@
 // lets the dialog publish (the publication check design,
 // https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/publication-check.md).
 
-import { api } from "./api.js";
+import { api, apiPage } from "./api.js";
 import { artifactHref } from "./artifacts.js";
+import { openDialog } from "./dialog.js";
 import { h } from "./dom.js";
 import { fromNow, capitalized, plural, shortSHA, whenExactly } from "./format.js";
+import { banner, field, textarea } from "./forms.js";
 import { icon } from "./icons.js";
 import { pause, readTagged, watchLists } from "./live.js";
 import { previewButton } from "./preview.js";
 import { render } from "./router.js";
-import { base, me } from "./state.js";
+import { base, follows, me } from "./state.js";
 
 // checksPath is where the API keeps the checks of scope: a repository's ({ org, repo }), or an organization's own
 // content ({ org }).
@@ -74,25 +76,33 @@ const previewable = async (scope) => (!scope.repo || scope.org.visibility === "p
 // publicationReport is scope's Settings · Publication: the newest check, where it stands and what it read, or why it
 // failed, and its findings, which whoever may publish scope marks fixed, dismisses or reopens. For a repository, a
 // banner names the public mirrors that wait for a clean check; for either, one says when what the check read changed
-// since. Start check starts one, unless one is unfinished, which it would answer instead. It answers the page's
-// elements and the lists it read, each a path and its ETag, for the page to follow; at links a repository's commits,
-// files, runs and branches.
+// since. Start check starts one, unless one is unfinished, which it would answer instead. A public repository's page
+// then lists what its runs' logs held since it turned public (logFindingsSection). It answers the page's elements and
+// the lists it read, each a path and its ETag, for the page to follow; at links a repository's commits, files, runs
+// and branches.
 export async function publicationReport(scope, { at, fail }) {
   const checks = checksPath(scope);
   const { org, repo } = scope;
   const mirrorList = repo ? "/orgs/" + org.slug + "/repos/" + repo.slug + "/mirrors" : null;
-  const [page, mirrorsAnswer, members, previews] = await Promise.all([readTagged(checks + "?limit=1"), mirrorList ? readTagged(mirrorList) : null,
-    api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members, () => []), previewable(scope)]);
+  const logList = repo && repo.visibility === "public" ? logFindingsPath(org, repo) : null;
+  const [page, mirrorsAnswer, members, previews, logs] = await Promise.all([readTagged(checks + "?limit=1"), mirrorList ? readTagged(mirrorList) : null,
+    api("GET", "/orgs/" + org.slug + "/members").then((d) => d.members, () => []), previewable(scope), logList ? apiPage(logList) : null]);
   const lists = [[checks + "?limit=1", page.tag]];
   if (mirrorsAnswer) lists.push([mirrorList, mirrorsAnswer.tag]);
+  if (logs) lists.push([logList, logs.tag]);
   const mirrors = mirrorsAnswer ? mirrorsAnswer.data.mirrors : [];
+  const names = new Map([...members.map((m) => [m.userID, m.displayName]), ...mirrors.map((m) => [m.principalID, "the mirror of " + remoteName(m)]), [me.id, "you"]]);
+  // whoIs names a principal a check or a finding names: the viewer, a mirror by its remote, or a member, and nobody it
+  // can't tell.
+  const whoIs = (id) => names.get(id);
+  const since = logs ? logFindingsSection(logList, logs, at, whoIs, fail) : null;
   const start = (primary) => h("button", { class: "btn" + (primary ? " btn-primary" : ""), type: "button",
     onclick: () => api("POST", checks, {}).then(render).catch(fail) }, "Start check");
   if (!page.data.checks.length) {
     return { lists, elements: [h("div", { class: "publication-report" }, sectionHeader(scope, previews, start(true)),
       h("div", { class: "card empty-centred" }, h("div", { class: "empty" }, h("div", { class: "empty-icon" }, icon("shield-check")), h("h2", { class: "empty-title" }, "No check yet"),
         h("p", { class: "empty-description" }, repo ? "Start one to see what publishing this repository would make public. Adding a public mirror starts one too."
-          : "Start one to see what making " + org.name + " public would show of it."))))] };
+          : "Start one to see what making " + org.name + " public would show of it."))), since)] };
   }
   const item = checks + "/" + page.data.checks[0].id;
   const answer = await readTagged(item);
@@ -100,9 +110,6 @@ export async function publicationReport(scope, { at, fail }) {
   const { check, findings } = answer.data;
   const running = unfinished(check);
   const failed = check.state === "failed" || check.truncated;
-  // whoIs names a principal a check names: the viewer, a mirror by its remote, or a member, and nobody it can't tell.
-  const names = new Map([...members.map((m) => [m.userID, m.displayName]), ...mirrors.map((m) => [m.principalID, "the mirror of " + remoteName(m)]), [me.id, "you"]]);
-  const whoIs = (id) => names.get(id);
   const decide = (f, decision) => api("PATCH", item + "/findings/" + f.id, { decision },
     { "If-Match": '"' + f.version + '"', "Content-Type": "application/merge-patch+json" }).then(render).catch(fail);
   return { lists, elements: [h("div", { class: "publication-report" },
@@ -110,7 +117,7 @@ export async function publicationReport(scope, { at, fail }) {
     waitingBanner(mirrors.filter((m) => m.state === "active" && m.visibility === "public" && !m.publicationCleared), running, failed),
     check.stale && !failed && !check.openFindingCount ? staleBanner(scope) : null,
     checkCard(check, whoIs),
-    !running && findings.length ? findingsCard(findings, (f) => where(f, at, org), whoIs, decide) : null)] };
+    !running && findings.length ? findingsCard(findings, (f) => where(f, at, org), whoIs, decide) : null, since)] };
 }
 
 // waitingBanner names the active public mirrors that wait for a clean check, and what they wait for: this check to end and its
@@ -182,21 +189,103 @@ const fact = (label, value) => h("div", { class: "fact-row" }, h("span", { class
 // findingsCard lists the check's findings, in the order it found them: what found each, where it sits, and what
 // someone decided of it, with the decisions it takes.
 function findingsCard(findings, whereOf, whoIs, decide) {
-  const ghost = (label, title, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", title, onclick }, label);
-  const row = (f) => {
-    const decidedBy = f.decidedByID && whoIs(f.decidedByID);
-    return h("tr", {},
-      h("td", { class: "cell-two-lines" }, h("span", {}, f.kind === "secret" ? f.secretName : rules[f.rule] || f.rule),
-        h("span", {}, f.kind === "secret" ? "A stored secret's value" : "Pattern " + f.rule)),
-      h("td", { class: "cell-two-lines" }, ...whereOf(f)),
-      h("td", {}, quiet(decisions[f.decision || "open"], f.decision ? capitalized(f.decision) + (decidedBy ? " by " + decidedBy : "") + ", " + fromNow(f.decidedAt) : null)),
-      h("td", { class: "cell-actions" }, f.decision ? ghost("Reopen", "Take the decision back", () => decide(f, null))
-        : [ghost("Mark fixed", "It's gone from what would be published, or rotated, so publishing it harms nobody", () => decide(f, "fixed")),
-          ghost("Dismiss", "It's no secret", () => decide(f, "dismissed"))]));
-  };
-  return h("div", { class: "card" }, h("table", { class: "table publication-findings" },
-    h("thead", {}, h("tr", {}, h("th", {}, "Found"), h("th", {}, "Where"), h("th", {}, "Decision"), h("th", { "aria-label": "Actions" }))),
-    h("tbody", {}, findings.map(row))));
+  const row = (f) => h("tr", {},
+    h("td", { class: "cell-two-lines" }, ...found(f)),
+    h("td", { class: "cell-two-lines" }, ...whereOf(f)),
+    h("td", {}, decisionBadge(f, whoIs)),
+    h("td", { class: "cell-actions" }, f.decision ? ghost("Reopen", "Take the decision back", () => decide(f, null))
+      : [ghost("Mark fixed", "It's gone from what would be published, or rotated, so publishing it harms nobody", () => decide(f, "fixed")),
+        ghost("Dismiss", "It's no secret", () => decide(f, "dismissed"))]));
+  return h("div", { class: "card" }, findingsTable(h("tbody", {}, findings.map(row))));
+}
+
+// findingsTable is the table of findings, a check's or a repository's logs', over body, their rows.
+const findingsTable = (body) => h("table", { class: "table publication-findings" },
+  h("thead", {}, h("tr", {}, h("th", {}, "Found"), h("th", {}, "Where"), h("th", {}, "Decision"), h("th", { "aria-label": "Actions" }))), body);
+
+// ghost is a small ghost button, labelled label with title for its tooltip, that runs onclick.
+const ghost = (label, title, onclick) => h("button", { class: "btn btn-ghost btn-sm", type: "button", title, onclick }, label);
+
+// foundName names what f found: a stored secret by its name, or what people call what a pattern finds.
+const foundName = (f) => f.kind === "secret" ? f.secretName : rules[f.rule] || f.rule;
+
+// found is what found f, over what kind of finding it is.
+const found = (f) => [h("span", {}, foundName(f)), h("span", {}, f.kind === "secret" ? "A stored secret's value" : "Pattern " + f.rule)];
+
+// decisionBadge is f's Decision, with who decided it and when in its tooltip.
+function decisionBadge(f, whoIs) {
+  const decidedBy = f.decidedByID && whoIs(f.decidedByID);
+  return quiet(decisions[f.decision || "open"], f.decision ? capitalized(f.decision) + (decidedBy ? " by " + decidedBy : "") + ", " + fromNow(f.decidedAt) : null);
+}
+
+// logFindingsPath is where the API keeps what a repository's runs' logs held that looks like a secret.
+export const logFindingsPath = (org, repo) => "/orgs/" + org.slug + "/repos/" + repo.slug + "/log-findings";
+
+// logFindingsSection is Settings · Publication's section of a public repository's log findings, from first, the newest
+// page: what its runs' logs held that looks like a secret since it turned public, newest first, each with the log that
+// holds it, why it was decided, and Mark fixed and Dismiss, which ask why, or Reopen; Older findings lists the next
+// page, and stops the page following what it shows, which a draw would drop.
+function logFindingsSection(list, first, at, whoIs, fail) {
+  const row = (f) => h("tr", {},
+    h("td", { class: "cell-two-lines" }, ...found(f)),
+    h("td", { class: "cell-two-lines" }, h("a", { href: at.run(f.runNumber) + "?step=" + encodeURIComponent(f.container), "data-nav": "" }, "Run #" + f.runNumber),
+      h("span", { title: whenExactly(f.createdAt) }, "The log of " + f.container + ", line " + f.line + " · " + fromNow(f.createdAt)),
+      f.reason ? h("span", {}, "Why: " + f.reason) : null),
+    h("td", {}, decisionBadge(f, whoIs)),
+    h("td", { class: "cell-actions" }, f.decision ? ghost("Reopen", "Take the decision back", () => decideLogFinding(list, f, null, null).then(render).catch(fail))
+      : [ghost("Mark fixed", "It's rotated, so it works no more", () => askWhy(list, f, "fixed")), ghost("Dismiss", "It's no secret", () => askWhy(list, f, "dismissed"))]));
+  const rows = h("tbody", {}, first.data.findings.map(row));
+  let next = first.next;
+  const older = h("button", { class: "btn btn-ghost btn-sm publication-older", type: "button", hidden: !next, onclick: async () => {
+    follows(null);
+    older.disabled = true;
+    try {
+      const page = await apiPage(next);
+      rows.append(...page.data.findings.map(row));
+      next = page.next;
+      older.hidden = !next;
+    } catch (err) {
+      fail(err);
+    } finally {
+      older.disabled = false;
+    }
+  } }, "Older findings");
+  return h("section", { class: "publication-since" },
+    h("header", { class: "section-header" }, h("div", { class: "section-header-text" }, h("h2", { class: "section-header-title" }, "Since it turned public"),
+      h("p", { class: "section-header-description" }, "Cobranch searches each run's logs for what looks like a secret as it keeps them, once the run ends. A visitor may have read a log by then: rotate a secret it holds before you mark it fixed, or dismiss what is no secret, saying why."))),
+    first.data.findings.length ? h("div", { class: "card" }, findingsTable(rows))
+      : h("div", { class: "card" }, h("p", { class: "card-body card-note" }, "Nothing in its runs' logs has looked like a secret since it turned public.")),
+    older);
+}
+
+// logFindingsBanner is the banner of a run of a public repository whose logs hold findings nobody decided yet, for
+// someone who may decide them: the first and how many more, what to do of them, and a link to report, Settings ·
+// Publication, where they are decided.
+export function logFindingsBanner(findings, report) {
+  if (!findings.length) return null;
+  const [f] = findings;
+  const many = findings.length > 1;
+  return banner("warning", "Its logs hold what looks like " + (many ? findings.length + " secrets" : "a secret"),
+    foundName(f) + " in the log of " + f.container + ", line " + f.line + (many ? ", and " + (findings.length - 1) + " more" : "") +
+      ". The repository is public, so a visitor may have read " + (many ? "them: rotate each" : "it: rotate it") + ", then mark it fixed, or dismiss it if it is no secret.",
+    h("a", { class: "btn btn-ghost btn-sm", href: report, "data-nav": "" }, "Open Publication"));
+}
+
+// decideLogFinding records decision (fixed, dismissed, or null to reopen) of f, one of the log findings at list, and
+// why, at the version shown.
+const decideLogFinding = (list, f, decision, reason) => api("PATCH", list + "/" + f.id, { decision, reason },
+  { "If-Match": '"' + f.version + '"', "Content-Type": "application/merge-patch+json" });
+
+// askWhy asks why f, one of the log findings at list, is fixed or dismissed (decision), and records it with the reason
+// given.
+function askWhy(list, f, decision) {
+  const why = textarea({ name: "reason", required: true, maxlength: 1000, rows: 3 });
+  const place = foundName(f) + " in the log of " + f.container + ", line " + f.line + ", of run #" + f.runNumber + ". ";
+  openDialog({ title: decision === "fixed" ? "Mark the finding fixed" : "Dismiss the finding", action: decision === "fixed" ? "Mark fixed" : "Dismiss",
+    body: [h("p", {}, place + (decision === "fixed" ? "A visitor may have read it: mark it fixed once it is rotated and works no more." : "Dismiss it when it is no secret, such as a test fixture's value.")),
+      field("Why", why, "Kept with the decision, for whoever reads it next.")],
+    submit: () => decideLogFinding(list, f, decision, why.value).then(render) });
+  why.focus();
 }
 
 // where is where a finding sits: the file at the commit that brought it in, the commit whose message holds it, the

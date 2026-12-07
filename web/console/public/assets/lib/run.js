@@ -5,6 +5,7 @@ import { capitalized, fromNow, shortSHA, subject, whenExactly } from "./format.j
 import { banner } from "./forms.js";
 import { icon } from "./icons.js";
 import { recrumb } from "./layout.js";
+import { logFindingsBanner, logFindingsPath } from "./publication.js";
 import { render } from "./router.js";
 import { duration, noRuns, runActions, runStates, runStatuses } from "./runs.js";
 import { base, config, follows } from "./state.js";
@@ -24,7 +25,9 @@ const active = ["waiting", "queued", "running"];
 
 // repositoryRun is a run's page (Repository · Jobs · Run): its job, number and status, with Start, Cancel or Re-run
 // and Download logs; a line of its ref, commit, cause, when it started, how long it ran and which attempt it is; a
-// banner when it failed or was cancelled; and its steps beside the log of the one selected, or its job's definition.
+// banner when it failed or was cancelled, and, for someone who may decide them, one when its logs hold what looks like
+// a secret nobody decided yet, its repository being public; and its steps beside the log of the one selected, or its
+// job's definition.
 // A webhook's run shows where it posted; an agent's run, its task in place of steps and its transcript in place of a
 // log; and a run that hasn't started an Empty state. While it waits, is queued or runs, the page reads it again every
 // five seconds, its steps and logs, or its task and transcript, too while it runs, and draws again once its state
@@ -44,17 +47,20 @@ export async function repositoryRun({ org, repo, path, at, rest, can, root, fail
   // A commit or a first attempt that can't be read leaves the line without its subject or its pusher's name; steps
   // that can't be read, as from a rest-server of the release before while a rollout replaces it, leave those its logs
   // name; logs that can't be read leave the log card saying why.
-  const [commit, first, steps, logs] = await Promise.all([
+  // Findings that can't be read leave the banner out.
+  const searched = ran && !active.includes(r.state) && repo.visibility === "public" && can("repo.manage");
+  const [commit, first, steps, logs, found] = await Promise.all([
     api("GET", path + "/commits/" + r.sha).catch(() => null),
     r.rerunOf ? api("GET", path + "/runs/" + r.rerunOf).catch(() => null) : r,
     ran ? api("GET", runPath + "/steps").then((d) => d.steps, () => []) : [],
     ran ? api("GET", runPath + "/logs").then((d) => d.logs, (err) => err) : [],
+    searched ? api("GET", logFindingsPath(org, repo) + "?run=" + r.number).then((d) => d.findings.filter((f) => !f.decision), () => []) : [],
   ]);
   const view = { r, commit, first, steps, logs, task: await runTask(org, r) };
   const meta = h("div", { class: "run-meta-slot" });
   const body = h("div", { class: "run-body" });
   const draw = () => {
-    meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can)].filter(Boolean));
+    meta.replaceChildren(...[metaLine(at, view.r, commit, first), failure(view.r, can), logFindingsBanner(found, root + "/settings/publication")].filter(Boolean));
     body.replaceChildren(...runBody(org, path, view, select));
   };
   // select shows a step's log, or the definition (step null), and names it in the address, so a reload or a link keeps it.
