@@ -357,6 +357,39 @@ func TestLocate(t *testing.T) {
 	})
 }
 
+func TestOfRun(t *testing.T) {
+	// asRun is the token of a run in repo, of a job that declared no permission.
+	asRun := func(ctx context.Context, repoID uuid.UUID) context.Context {
+		return auth.WithViewer(ctx, auth.Authentication{User: auth.User{Principal: auth.Principal{ID: uuid.New(), Kind: auth.KindJob}},
+			Credential: auth.Credential{ID: uuid.New(), Kind: auth.CredentialRunToken, RepoID: repoID}})
+	}
+	runCases(t, []testCase{
+		{name: "the run's repository, by an old slug, whatever its job may read", run: func(ctx context.Context, f *fixture) error {
+			repo, err := f.service.OfRun(asRun(ctx, f.website.ID), "acme", "site")
+			if err == nil && repo.ID != f.website.ID {
+				return fmt.Errorf("got %s", repo.Slug)
+			}
+			return got(err)
+		}},
+		{name: "another repository looks absent", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(asRun(ctx, f.website.ID), "acme", "secret")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "no such repository", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(asRun(ctx, f.website.ID), "acme", "nope")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "a member's session", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(auth.WithViewer(ctx, auth.Authentication{User: f.max}), "acme", "website")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+		{name: "nobody", run: func(ctx context.Context, f *fixture) error {
+			_, err := f.service.OfRun(ctx, "acme", "website")
+			return got(err)
+		}, wantErr: repos.ErrNotFound},
+	})
+}
+
 // TestVisiting tells a visitor of website, made public, from a reader of its own: Anonymous, Nia, who belongs nowhere,
 // Gwen, a Guest with no grant on it, and Max under a token that lists no repo.read all read it as anyone may; Max and
 // Olivia, whose grants give repo.read there, don't. Anonymous and Nia, who hold nothing of their own there, are

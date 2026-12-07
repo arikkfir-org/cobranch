@@ -27,9 +27,9 @@ import (
 var tracer = otel.Tracer("cobranch.dev/internal/services/idtokens")
 
 // record records on span the failure err of the operation it follows, unless err is an answer the installation
-// earns: it has no secrets key, or no public URL.
+// earns: it has no secrets key, no public URL or no signing key yet, or a token was asked for no audience.
 func record(span trace.Span, err error) {
-	if err == nil || errors.Is(err, ErrNoSecretsKey) || errors.Is(err, ErrNoIssuers) {
+	if err == nil || errors.Is(err, ErrNoSecretsKey) || errors.Is(err, ErrNoIssuers) || errors.Is(err, ErrAudience) || errors.Is(err, ErrNoSigningKey) {
 		return
 	}
 	span.RecordError(err)
@@ -101,7 +101,7 @@ type Sealer interface {
 	Open(sealed []byte, about string) ([]byte, error)
 }
 
-// Service publishes the installation's keys and rotates them.
+// Service publishes the installation's keys, rotates them and signs the runs' tokens with them.
 type Service struct {
 	store   Store
 	sealer  Sealer
@@ -111,6 +111,10 @@ type Service struct {
 	keySetLock sync.Mutex
 	keySet     KeySet
 	keySetAt   time.Time
+
+	signingLock sync.Mutex
+	signingKey  signingKey
+	signingAt   time.Time
 }
 
 // NewService returns the ID tokens' domain over store, sealing with sealer: nil for an installation without a

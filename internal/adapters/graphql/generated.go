@@ -1403,27 +1403,29 @@ type ComplexityRoot struct {
 	}
 
 	Run struct {
-		Attempt    func(childComplexity int) int
-		CauseRun   func(childComplexity int) int
-		CausedBy   func(childComplexity int) int
-		Definition func(childComplexity int) int
-		EndedAt    func(childComplexity int) int
-		ID         func(childComplexity int) int
-		Job        func(childComplexity int) int
-		Logs       func(childComplexity int) int
-		Number     func(childComplexity int) int
-		QueuedAt   func(childComplexity int) int
-		Reason     func(childComplexity int) int
-		Ref        func(childComplexity int) int
-		RerunOf    func(childComplexity int) int
-		Sha        func(childComplexity int) int
-		StartedAt  func(childComplexity int) int
-		StartedBy  func(childComplexity int) int
-		State      func(childComplexity int) int
-		Steps      func(childComplexity int) int
-		TaskNumber func(childComplexity int) int
-		Trigger    func(childComplexity int) int
-		Version    func(childComplexity int) int
+		Attempt          func(childComplexity int) int
+		CauseRun         func(childComplexity int) int
+		CausedBy         func(childComplexity int) int
+		Definition       func(childComplexity int) int
+		EndedAt          func(childComplexity int) int
+		ID               func(childComplexity int) int
+		IDTokenAudiences func(childComplexity int) int
+		IDTokensIssued   func(childComplexity int) int
+		Job              func(childComplexity int) int
+		Logs             func(childComplexity int) int
+		Number           func(childComplexity int) int
+		QueuedAt         func(childComplexity int) int
+		Reason           func(childComplexity int) int
+		Ref              func(childComplexity int) int
+		RerunOf          func(childComplexity int) int
+		Sha              func(childComplexity int) int
+		StartedAt        func(childComplexity int) int
+		StartedBy        func(childComplexity int) int
+		State            func(childComplexity int) int
+		Steps            func(childComplexity int) int
+		TaskNumber       func(childComplexity int) int
+		Trigger          func(childComplexity int) int
+		Version          func(childComplexity int) int
 	}
 
 	RunLog struct {
@@ -8732,6 +8734,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.ID(childComplexity), true
+	case "Run.idTokenAudiences":
+		if e.ComplexityRoot.Run.IDTokenAudiences == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.IDTokenAudiences(childComplexity), true
+	case "Run.idTokensIssued":
+		if e.ComplexityRoot.Run.IDTokensIssued == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.IDTokensIssued(childComplexity), true
 	case "Run.job":
 		if e.ComplexityRoot.Run.Job == nil {
 			break
@@ -12119,6 +12133,10 @@ type Run {
   definition: Job!
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
+  "How many ID tokens it was issued."
+  idTokensIssued: Int!
+  "The audiences it was issued ID tokens for, in order; null in a list of runs, for a run issued none, and to a visitor."
+  idTokenAudiences: [String!]
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on."
   reason: String!
@@ -15992,6 +16010,10 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_definition(ctx, field)
 	case "taskNumber":
 		return ec.fieldContext_Run_taskNumber(ctx, field)
+	case "idTokensIssued":
+		return ec.fieldContext_Run_idTokensIssued(ctx, field)
+	case "idTokenAudiences":
+		return ec.fieldContext_Run_idTokenAudiences(ctx, field)
 	case "state":
 		return ec.fieldContext_Run_state(ctx, field)
 	case "reason":
@@ -48875,6 +48897,52 @@ func (ec *executionContext) fieldContext_Run_taskNumber(_ context.Context, field
 	return graphql.NewScalarFieldContext("Run", field, false, false, "Int")
 }
 
+func (ec *executionContext) _Run_idTokensIssued(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_idTokensIssued(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IDTokensIssued, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Run_idTokensIssued(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Run", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Run_idTokenAudiences(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_idTokenAudiences(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IDTokenAudiences, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalOString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_idTokenAudiences(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Run", field, false, false, "String")
+}
+
 func (ec *executionContext) _Run_state(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -64767,6 +64835,16 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			}
 		case "taskNumber":
 			out.Values[i] = ec._Run_taskNumber(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "idTokensIssued":
+			out.Values[i] = ec._Run_idTokensIssued(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "idTokenAudiences":
+			out.Values[i] = ec._Run_idTokenAudiences(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

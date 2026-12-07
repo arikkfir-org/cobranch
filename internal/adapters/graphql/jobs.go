@@ -28,15 +28,18 @@ type Run struct {
 	RerunOf    *int          `json:"rerunOf,omitempty"`
 	Definition *Job          `json:"definition"`
 	TaskNumber *int          `json:"taskNumber,omitempty"`
-	State      RunState      `json:"state"`
-	Reason     string        `json:"reason"`
-	StartedBy  *PrincipalRef `json:"startedBy,omitempty"`
-	CausedBy   *Actor        `json:"causedBy,omitempty"`
-	QueuedAt   time.Time     `json:"queuedAt"`
-	StartedAt  *time.Time    `json:"startedAt,omitempty"`
-	EndedAt    *time.Time    `json:"endedAt,omitempty"`
-	Version    int           `json:"version"`
-	repoID     uuid.UUID
+	// IDTokensIssued and IDTokenAudiences are how many ID tokens it was issued, and for whom.
+	IDTokensIssued   int           `json:"idTokensIssued"`
+	IDTokenAudiences []string      `json:"idTokenAudiences,omitempty"`
+	State            RunState      `json:"state"`
+	Reason           string        `json:"reason"`
+	StartedBy        *PrincipalRef `json:"startedBy,omitempty"`
+	CausedBy         *Actor        `json:"causedBy,omitempty"`
+	QueuedAt         time.Time     `json:"queuedAt"`
+	StartedAt        *time.Time    `json:"startedAt,omitempty"`
+	EndedAt          *time.Time    `json:"endedAt,omitempty"`
+	Version          int           `json:"version"`
+	repoID           uuid.UUID
 }
 
 // run is r as the API shows it.
@@ -48,7 +51,7 @@ func run(r code.Run) (*Run, error) {
 	out := &Run{ID: r.ID.String(), Number: int(r.Number), Job: commitPrincipal(&r.Job), Sha: r.SHA, Ref: r.Ref,
 		Trigger: trigger(r.Trigger), Definition: def, State: RunState(strings.ToUpper(string(r.State))), Reason: r.Reason,
 		StartedBy: commitPrincipal(r.StartedBy), CausedBy: actor(r.CausedBy), QueuedAt: r.QueuedAt.UTC(), StartedAt: utc(r.StartedAt),
-		EndedAt: utc(r.EndedAt), Version: int(r.Version), repoID: r.RepoID}
+		EndedAt: utc(r.EndedAt), IDTokensIssued: int(r.IDTokensIssued), IDTokenAudiences: r.IDTokenAudiences, Version: int(r.Version), repoID: r.RepoID}
 	if r.CauseRun != 0 {
 		cause := int(r.CauseRun)
 		out.CauseRun = &cause

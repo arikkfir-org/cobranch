@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/orgs"
 	"cobranch.dev/internal/services/repos"
@@ -233,4 +234,56 @@ func (s *Store) change(ctx context.Context, repoID uuid.UUID, number int64, fn f
 	r.Version++
 	s.RunList[repoID][number-1] = r
 	return r, nil
+}
+
+// IssuedIDToken is an ID token the Store recorded: whom it is for, its ID and when it was issued.
+type IssuedIDToken struct {
+	Audience string
+	ID       uuid.UUID
+	At       time.Time
+}
+
+// IssueIDToken issues a run an ID token as code.Store does: its ref's tip was pushed from outside when Outside names it.
+func (s *Store) IssueIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
+	sign func(run code.IDTokenRun) (uuid.UUID, error)) error {
+	r, err := s.Run(ctx, repoID, number)
+	if err != nil {
+		return err
+	}
+	issuedCount := 0
+	for _, t := range s.IDTokens[r.ID] {
+		if t.At.After(since) {
+			issuedCount++
+		}
+	}
+	if issuedCount >= limit {
+		return code.ErrIDTokenLimit
+	}
+	tokenID, err := sign(code.IDTokenRun{Run: idtokens.Run{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, JobID: r.Job.ID, OrgSlug: s.SlugList[repoID][0],
+		RepoSlug: s.SlugList[repoID][1], JobName: r.Job.DisplayName, Ref: r.Ref, SHA: r.SHA, DefinitionRef: code.DefinitionRef(r.Trigger),
+		Event: string(r.Trigger.Kind), Number: r.Number, Attempt: r.Attempt, OutsidePush: s.Outside[r.ID]}, Definition: r.Definition, State: r.State})
+	if err != nil {
+		return err
+	}
+	if s.IDTokens == nil {
+		s.IDTokens = map[uuid.UUID][]IssuedIDToken{}
+	}
+	s.IDTokens[r.ID] = append(s.IDTokens[r.ID], IssuedIDToken{Audience: audience, ID: tokenID, At: s.Now})
+	s.RunList[repoID][number-1].IDTokensIssued++
+	return nil
+}
+
+// RunIDTokenAudiences lists the audiences a run was issued ID tokens for, in order, as code.Store does.
+func (s *Store) RunIDTokenAudiences(_ context.Context, _, runID uuid.UUID) ([]string, error) {
+	if s.Fail != nil {
+		return nil, s.Fail
+	}
+	var audiences []string
+	for _, t := range s.IDTokens[runID] {
+		if !slices.Contains(audiences, t.Audience) {
+			audiences = append(audiences, t.Audience)
+		}
+	}
+	slices.Sort(audiences)
+	return audiences, nil
 }

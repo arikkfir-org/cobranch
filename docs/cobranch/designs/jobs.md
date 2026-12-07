@@ -201,8 +201,8 @@ A job holds no role but Secret reader; everything else it may do, its definition
   ([Secrets](#secrets)).
 - **The run token** is a credential of its own, `cbr_…`, made when the run starts and kept as the other credentials are,
   hashed, of kind `run_token`, naming the run; valid until the run ends and never longer than its timeout, at most 24
-  hours. The REST server, the GraphQL server and the Git server accept it; its scope is the run's repository. The
-  architecture's ID tokens for other clouds come later ([scope](#scope)).
+  hours. The REST server, the GraphQL server and the Git server accept it; its scope is the run's repository. It
+  reaches other clouds with an [ID token](run-id-tokens.md) it asks for with this token.
 - **Annotations it reports are its own.** The controller sets the job's annotation as the job: Pending when queued, In
   progress when it starts, Successful or Failed when it ends. The run may also set the job's annotation's summary and
   link, and other annotations of its own, with its token.
@@ -314,7 +314,7 @@ While it runs, the REST and GraphQL servers read its pod’s logs from Kubernete
 - **The checkout.** An init container of Cobranch's own image fetches the run's commit into `/workspace`, which every
   container mounts, over Git's HTTPS URL with the run's token; `checkout: false` skips it.
 - **What every container gets:** `/workspace`, `/cobranch/event.json`, and `COBRANCH_URL`, `COBRANCH_GIT_URL`,
-  `COBRANCH_TOKEN`, `COBRANCH_ORG`, `COBRANCH_REPO`, `COBRANCH_SHA`, `COBRANCH_REF`, `COBRANCH_JOB`, `COBRANCH_RUN` and
+  `COBRANCH_TOKEN`, `COBRANCH_ID_TOKEN_URL`, `COBRANCH_ORG`, `COBRANCH_REPO`, `COBRANCH_SHA`, `COBRANCH_REF`, `COBRANCH_JOB`, `COBRANCH_RUN` and
   `COBRANCH_EVENT`, plus each secret the job names, as the environment variable it names. `COBRANCH_URL` and
   `COBRANCH_GIT_URL` are the installation's Services in the cluster unless `jobs.urls` names others. The token and the
   secrets come from the run's Secret, which the controller writes once the pod exists, owned by it, so deleting the pod
@@ -540,7 +540,7 @@ Upgrading to the fourth needs Kubernetes 1.30 for the admission policy, or `jobs
 | Outside pushes leave runs Waiting until a member starts them, unless `main` says `run`, under `repository.outsidePushes` | The principals design's gate; a setting of the repository, since more than jobs will follow a push | Agreed |
 | A job's ceiling is checked as each run is queued, against `main`'s ceiling then | One check for every branch; `main`'s file needn't be refused for a job it can't run | Changed |
 | Run tokens are credentials of kind `run_token`, beside personal tokens and API keys | One way to authenticate a bearer token | Changed |
-| ID tokens for clouds, artifacts, caches, path filters, other concurrency policies and organization-wide jobs come later | Keeps this slice to its issue | Proposed |
+| Artifacts, caches, path filters, other concurrency policies and organization-wide jobs come later | Keeps this slice to its issue | Proposed |
 
 ## Open questions
 

@@ -22,6 +22,7 @@ type Repositories interface {
 	Visitor(ctx context.Context, v repos.Viewer, orgSlug, slug string) (bool, error)
 	FollowRepository(ctx context.Context, v repos.Viewer, orgID uuid.UUID, slug string) (<-chan repos.View, error)
 	Locate(ctx context.Context, v repos.Viewer, orgSlug, slug string) (repos.Repository, []string, error)
+	OfRun(ctx context.Context, orgSlug, slug string) (repos.Repository, error)
 	ByID(ctx context.Context, v repos.Viewer, repoID uuid.UUID) (repos.Repository, []string, error)
 	Update(ctx context.Context, v repos.Viewer, repoID uuid.UUID, in repos.Input) (repos.Repository, error)
 	SetVisibility(ctx context.Context, v repos.Viewer, repoID uuid.UUID, visibility repos.Visibility) (repos.Repository, error)

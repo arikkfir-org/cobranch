@@ -14,6 +14,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
@@ -227,8 +228,9 @@ func maskLines(log []byte, values []string, stamped bool) []byte {
 }
 
 // mask replaces each of values in log, and each line of a value of several, longest first so that none shows through
-// another's mask, with ***.
+// another's mask, with ***, and so each ID token Cobranch issued, which no run's Secret lists.
 func mask(log []byte, values []string) []byte {
+	log = idtokens.Mask(log)
 	var all []string
 	for _, v := range values {
 		all = append(all, v)

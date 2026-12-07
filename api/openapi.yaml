@@ -8678,6 +8678,55 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/runs/{number}/id-token:
+    get:
+      operationId: getRunIDToken
+      summary: Issues a running run a short-lived ID token that says what it is, for an audience; takes that run's own token.
+      description: >-
+        A JSON Web Token signed by the installation, from the issuer of the run's organization, which says the run's
+        organization, repository, job, ref, commit and trigger, and is valid for ten minutes: what the run proves
+        itself with to a system outside Cobranch that was told to trust that issuer. Only the run itself may ask, with
+        its run token, while it runs, and only a pod's or a script's run: any other caller, a member who reads the run
+        included, is answered 404. A run is issued at most 60 an hour, and 429 past them. An installation whose REST
+        API has no public URL answers 404 issuer.not_found, one without a secrets key 409 secrets_key.missing, and one
+        whose first signing key isn't made yet 409 id_token.no_key.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/runNumber"
+        - name: audience
+          in: query
+          required: true
+          description: Whom the token is for, as the system that will verify it expects, such as a cloud's federation provider; the token's aud.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      responses:
+        "200":
+          description: The token, which is never stored.
+          headers:
+            Cache-Control:
+              description: no-store, so that nothing between the run and Cobranch keeps the token.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunIDToken"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/runs/{number}/cancel:
     post:
       operationId: cancelRun
@@ -11931,10 +11980,22 @@ components:
         endedAt:
           type: string
           format: date-time
+    RunIDToken:
+      type: object
+      description: An ID token issued to a run.
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: The token, a JSON Web Token in its compact form.
+        expiresAt:
+          type: string
+          format: date-time
+          description: When it stops being valid.
     Run:
       type: object
       description: One run of a repository's job, at a commit and ref, for the event that queued it, of the job's definition as it was then. Its job's annotation on the commit says how it goes.
-      required: [id, number, job, sha, ref, trigger, attempt, definition, state, reason, queuedAt, version]
+      required: [id, number, job, sha, ref, trigger, attempt, definition, idTokensIssued, state, reason, queuedAt, version]
       properties:
         id:
           type: string
@@ -11973,6 +12034,15 @@ components:
             The number of the agent's task the run of a job that names an agent is, in its organization, whose
             transcript stands in for its logs; absent for any other run, until its task is assigned, and to a visitor, who reads no
             agent's work.
+        idTokensIssued:
+          type: integer
+          format: int32
+          description: How many ID tokens it was issued.
+        idTokenAudiences:
+          type: array
+          description: The audiences it was issued ID tokens for, in order; absent in a list of runs, for a run issued none, and to a visitor.
+          items:
+            type: string
         state:
           $ref: "#/components/schemas/RunState"
         reason:

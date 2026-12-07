@@ -164,13 +164,17 @@ func (s *Service) receive(ctx context.Context, run Run, uses map[uuid.UUID]strin
 	return values, "", nil
 }
 
-// cobranchEnv is what every container of a run gets from Cobranch: where Cobranch is, the run's token, and what the
-// run is.
+// cobranchEnv is what every container of a run gets from Cobranch: where Cobranch is, the run's token, where it asks
+// for an ID token, and what the run is.
 func (s *Service) cobranchEnv(run Run, token string) map[string]string {
 	env := map[string]string{
 		"COBRANCH_URL": s.settings.RESTURL, "COBRANCH_TOKEN": token, "COBRANCH_ORG": run.OrgSlug, "COBRANCH_REPO": run.RepoSlug,
 		"COBRANCH_SHA": run.SHA, "COBRANCH_REF": run.Ref, "COBRANCH_JOB": run.JobName, "COBRANCH_RUN": strconv.FormatInt(run.Number, 10),
 		"COBRANCH_EVENT": eventKind(run.Event),
+	}
+	if s.settings.RESTURL != "" {
+		env["COBRANCH_ID_TOKEN_URL"] = strings.TrimSuffix(s.settings.RESTURL, "/") + "/v1/orgs/" + run.OrgSlug + "/repos/" + run.RepoSlug + "/runs/" +
+			strconv.FormatInt(run.Number, 10) + "/id-token"
 	}
 	if s.settings.GitURL != "" {
 		env["COBRANCH_GIT_URL"] = strings.TrimSuffix(s.settings.GitURL, "/") + "/" + run.OrgSlug + "/" + run.RepoSlug + ".git"

@@ -59,6 +59,10 @@ type Run {
   definition: Job!
   "The number of the agent's task the run of a job that names an agent is, in its organization, whose transcript stands in for its logs; null for any other run, until its task is assigned, and to a visitor, who reads no agent's work."
   taskNumber: Int
+  "How many ID tokens it was issued."
+  idTokensIssued: Int!
+  "The audiences it was issued ID tokens for, in order; null in a list of runs, for a run issued none, and to a visitor."
+  idTokenAudiences: [String!]
   state: RunState!
   "Why it waits, failed or was cancelled; empty otherwise. A visitor reads it without the secrets it names, nor the repository a grant on one may be made on."
   reason: String!

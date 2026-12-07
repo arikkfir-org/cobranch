@@ -120,13 +120,16 @@ func (q *Queries) EndRun(ctx context.Context, state string, reason string, iD uu
 
 const headPusher = `-- name: HeadPusher :one
 SELECT pusher_id FROM pushes
-WHERE repo_id = $1 AND ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text, 'new', $3::text))
+WHERE repo_id = $1
+  AND (ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text, 'new', $3::text))
+       OR (ref_updates @> jsonb_build_array(jsonb_build_object('name', $2::text)) AND peeled ->> $2::text = $3::text))
 ORDER BY committed_at DESC
 LIMIT 1
 `
 
-// HeadPusher finds who pushed a branch to its head: the newest push of the repository that moved the ref there. No row
-// when none did; a null pusher when they are gone.
+// HeadPusher finds who pushed a ref to its head: the newest push of the repository that moved the ref there, or, for
+// an annotated tag, whose update is to the tag's own object, to a tag that names that commit. No row when none did; a
+// null pusher when they are gone.
 func (q *Queries) HeadPusher(ctx context.Context, repoID uuid.UUID, ref string, head string) (*uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, headPusher, repoID, ref, head)
 	var pusher_id *uuid.UUID
@@ -375,7 +378,7 @@ func (q *Queries) RepositoryRolePermissions(ctx context.Context, name string) ([
 }
 
 const runByNumber = `-- name: RunByNumber :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = $1 AND r.number = $2
@@ -415,6 +418,7 @@ func (q *Queries) RunByNumber(ctx context.Context, repoID uuid.UUID, number int6
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
+		&i.JobRun.IDTokensIssued,
 		&i.JobName,
 		&i.StartedByName,
 		&i.CausedByID,
@@ -443,7 +447,7 @@ func (q *Queries) RunChainHasJob(ctx context.Context, job uuid.UUID, causeRunID 
 }
 
 const runForUpdate = `-- name: RunForUpdate :one
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, j.name AS job_name
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id
 WHERE r.repo_id = $1 AND r.number = $2
 FOR UPDATE OF r
@@ -479,6 +483,7 @@ func (q *Queries) RunForUpdate(ctx context.Context, repoID uuid.UUID, number int
 		&i.JobRun.Version,
 		&i.JobRun.Attempt,
 		&i.JobRun.RerunOf,
+		&i.JobRun.IDTokensIssued,
 		&i.JobName,
 	)
 	return i, err
@@ -561,7 +566,7 @@ func (q *Queries) RunTasks(ctx context.Context, runIds []uuid.UUID) ([]RunTasksR
 }
 
 const runsOf = `-- name: RunsOf :many
-SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
+SELECT r.id, r.org_id, r.repo_id, r.number, r.job_id, r.sha, r.ref, r.trigger, r.cause_run_id, r.definition, r.state, r.reason, r.started_by, r.lease_until, r.queued_at, r.started_at, r.ended_at, r.version, r.attempt, r.rerun_of, r.id_tokens_issued, j.name AS job_name, p.display_name AS started_by_name, c.id AS caused_by_id, c.display_name AS caused_by_name, c.kind AS caused_by_kind
 FROM job_runs r JOIN jobs j ON j.principal_id = r.job_id LEFT JOIN principals p ON p.id = r.started_by
   LEFT JOIN principals c ON c.id = coalesce(r.started_by, (r.trigger->>'actor')::uuid)
 WHERE r.repo_id = $1 AND ($2::bigint = 0 OR r.number < $2::bigint)
@@ -646,6 +651,7 @@ func (q *Queries) RunsOf(ctx context.Context, arg RunsOfParams) ([]RunsOfRow, er
 			&i.JobRun.Version,
 			&i.JobRun.Attempt,
 			&i.JobRun.RerunOf,
+			&i.JobRun.IDTokensIssued,
 			&i.JobName,
 			&i.StartedByName,
 			&i.CausedByID,

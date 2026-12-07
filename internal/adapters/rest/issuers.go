@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/idtokens"
 )
 
@@ -60,4 +61,39 @@ func (a api) GetIssuerKeys(ctx context.Context, request GetIssuerKeysRequestObje
 		keys = append(keys, JSONWebKey{Kty: k.KeyType, Use: k.Use, Alg: k.Algorithm, Kid: k.KeyID, N: k.Modulus, E: k.Exponent})
 	}
 	return GetIssuerKeys200JSONResponse{Keys: keys}, nil
+}
+
+// GetRunIDToken issues the run the request comes from an ID token for the audience it names, never to be cached.
+func (a api) GetRunIDToken(ctx context.Context, req GetRunIDTokenRequestObject) (GetRunIDTokenResponseObject, error) {
+	if _, err := viewer(ctx); err != nil {
+		return nil, err
+	}
+	// Not codeRepo: a job that declares no repo.read still gets its run's token.
+	repo, err := a.repos.OfRun(ctx, req.Org, req.Repo)
+	if err != nil {
+		return nil, fail(err, "run")
+	}
+	token, err := a.code.RunIDToken(ctx, repo.ID, req.Number, req.Params.Audience)
+	if err != nil {
+		return nil, idTokenFail(err)
+	}
+	return GetRunIDToken200JSONResponse{Body: RunIDToken{Token: token.Signed, ExpiresAt: token.ExpiresAt.UTC()},
+		Headers: GetRunIDToken200ResponseHeaders{CacheControl: "no-store"}}, nil
+}
+
+// idTokenFail maps what a run asking for an ID token is refused with to problems, and leaves the rest to fail.
+func idTokenFail(err error) error {
+	switch {
+	case errors.Is(err, idtokens.ErrAudience):
+		return refuse(http.StatusBadRequest, "request.invalid", "Name an audience of at most 255 characters.")
+	case errors.Is(err, idtokens.ErrNoIssuers):
+		return errNoIssuers
+	case errors.Is(err, idtokens.ErrNoSecretsKey):
+		return refuse(http.StatusConflict, "secrets_key.missing", "This installation has no secrets key to keep its signing keys with: its operator sets one.")
+	case errors.Is(err, idtokens.ErrNoSigningKey):
+		return refuse(http.StatusConflict, "id_token.no_key", "This installation hasn't made its first signing key yet: try again in a minute.")
+	case errors.Is(err, code.ErrIDTokenLimit):
+		return refuse(http.StatusTooManyRequests, "id_token.limited", "This run was issued 60 ID tokens within the hour: try again later.")
+	}
+	return fail(err, "run")
 }

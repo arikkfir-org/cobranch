@@ -38,6 +38,10 @@ type Store struct {
 	Names         map[uuid.UUID]string
 	NotPeople     map[uuid.UUID]bool
 	RunList       map[uuid.UUID][]code.Run
+	// IDTokens are the ID tokens each run was issued, by its ID, and Outside the runs whose ref's tip was pushed from
+	// outside their organization.
+	IDTokens map[uuid.UUID][]IssuedIDToken
+	Outside  map[uuid.UUID]bool
 	// Steps are the steps the controller kept of each ended run, by its ID.
 	Steps map[uuid.UUID][]jobs.Step
 	// EnvironmentList and DeliveryList hold each repository's environments and deliveries, in the order added.
