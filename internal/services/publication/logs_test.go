@@ -294,7 +294,7 @@ func TestLogScannerScansOnce(t *testing.T) {
 	}
 }
 
-func TestLogScannerKeepsAtMostMaxFindings(t *testing.T) {
+func TestLogScannerKeepsEveryFinding(t *testing.T) {
 	t.Parallel()
 	orgID, repoID, runID := uuid.New(), uuid.New(), uuid.New()
 	store := publicationtest.NewStore(orgstest.NewStore())
@@ -306,7 +306,7 @@ func TestLogScannerKeepsAtMostMaxFindings(t *testing.T) {
 	if err := scanner.Scan(context.Background(), orgID, repoID, runID, logs); err != nil {
 		t.Fatalf("Scan = %v", err)
 	}
-	if got := len(store.LogFound); got != publication.MaxFindings {
-		t.Errorf("Scan kept %d findings, want %d", got, publication.MaxFindings)
+	if got, want := len(store.LogFound), publication.MaxFindings+5; got != want {
+		t.Errorf("Scan kept %d findings, want every one, %d", got, want)
 	}
 }

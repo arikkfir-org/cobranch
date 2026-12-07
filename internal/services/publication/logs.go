@@ -199,8 +199,9 @@ func NewLogScanner(repos Repositories, values Values, keeper LogFindingKeeper) *
 }
 
 // Scan searches the logs of the repository's run, by container, when the repository is public, and keeps each rule and
-// stored secret it finds in a container's log once, at the line of its first match, up to MaxFindings for the run. A
-// private repository's logs are not read.
+// stored secret it finds in a container's log once, at the line of its first match. It keeps every one: a log is
+// searched once, and a list cut short would hide the leaks past its end, while each container's are bounded by the rules
+// and the secrets a scan opens (MaxSecretCount). A private repository's logs are not read.
 func (l *LogScanner) Scan(ctx context.Context, orgID, repoID, runID uuid.UUID, logs map[string][]byte) (err error) {
 	ctx, span := tracer.Start(ctx, "publication.LogScanner.Scan", trace.WithAttributes(orgAttr(orgID), repoAttr(repoID),
 		attribute.String("cobranch.run.id", runID.String())))
@@ -229,7 +230,7 @@ func (l *LogScanner) Scan(ctx context.Context, orgID, repoID, runID uuid.UUID, l
 	if len(findings) == 0 {
 		return nil
 	}
-	if err := l.keeper.KeepLogFindings(ctx, orgID, repoID, runID, findings[:min(len(findings), MaxFindings)]); err != nil {
+	if err := l.keeper.KeepLogFindings(ctx, orgID, repoID, runID, findings); err != nil {
 		return fmt.Errorf("keeping run %s's log findings: %w", runID, err)
 	}
 	return nil
