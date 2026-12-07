@@ -173,6 +173,7 @@ func newServices(ctx context.Context, a api, cfg config.Server, pool *pgxpool.Po
 	quotas := limitsService(pool, cfg.Limits)
 	renderer := markdown.New(cfg.Console.URL, cfg.REST.URL)
 	idTokens := idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).WithIssuers(publicURL(cfg.REST))
+	administration.SetIDTokenKeys(idTokens)
 	codeService := code.NewService(postgres.NewCodeStore(pool), objects(cfg), renderer, authorizer).WithIDTokens(idTokens)
 	closeLogs := func() {}
 	if a.servesLogs {

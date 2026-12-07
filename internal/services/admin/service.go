@@ -71,7 +71,9 @@ type Service struct {
 	limitValues limits.Settings
 	// providers is what the identity providers' administration needs (SetProviders).
 	providers ProviderSetup
-	now       func() time.Time
+	// idTokenKeys are the installation's ID token keys (SetIDTokenKeys).
+	idTokenKeys IDTokenKeys
+	now         func() time.Time
 }
 
 // NewService returns a Service over store, checking permissions with authz, under the chart's values' sign-up settings.

@@ -550,6 +550,54 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /id-token-keys:
+    get:
+      operationId: listIDTokenKeys
+      summary: >-
+        The keys every organization's issuer publishes for verifying job runs' ID tokens, the first to sign first, with
+        which signs now and when the next takes over; takes installation.manage. A key's halves are never shown: the
+        issuers publish the public ones.
+      responses:
+        "200":
+          description: The keys.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IDTokenKeys"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: replaceIDTokenKeys
+      summary: >-
+        Publishes a new key that signs at once and removes every other, for a key that leaked: tokens the removed keys
+        signed stop verifying as clouds refresh the issuers' keys, and running jobs' next tokens are signed with the
+        new one within a minute. Takes installation.manage. 409 secrets_key.missing for an installation without a
+        secrets key, which has no keys.
+      responses:
+        "201":
+          description: The keys as that leaves them.
+          headers:
+            Location:
+              description: The keys' URL.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IDTokenKeys"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     q:
@@ -1015,6 +1063,39 @@ components:
         clientSecret:
           type: string
           description: A new client secret, sealed, never shown again.
+    IDTokenKeys:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          items:
+            $ref: "#/components/schemas/IDTokenKey"
+        nextSignsFrom:
+          description: >-
+            When the next key starts signing: a published one that waits its turn, or one yet to be made. An
+            installation that uploads its keys to a cloud repeats the upload by then. Absent while there is no key.
+          type: string
+          format: date-time
+    IDTokenKey:
+      type: object
+      required: [id, publishedAt, signsFrom, signing]
+      properties:
+        id:
+          description: What a token names the key by (kid).
+          type: string
+          format: uuid
+        publishedAt:
+          description: When the issuers started publishing it.
+          type: string
+          format: date-time
+        signsFrom:
+          description: When it starts, or started, signing.
+          type: string
+          format: date-time
+        signing:
+          description: Whether tokens are signed with it now.
+          type: boolean
     Problem:
       type: object
       description: Problem details (RFC 9457), with Cobranch's stable error code and the request's ID.

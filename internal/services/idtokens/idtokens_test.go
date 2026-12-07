@@ -19,7 +19,9 @@ import (
 type memoryStore struct {
 	keys  []Key
 	reads int
-	err   error
+	// actorID is whom the last change acted for.
+	actorID uuid.UUID
+	err     error
 }
 
 func (m *memoryStore) Keys(context.Context) ([]Key, error) {
@@ -27,7 +29,8 @@ func (m *memoryStore) Keys(context.Context) ([]Key, error) {
 	return slices.Clone(m.keys), m.err
 }
 
-func (m *memoryStore) Change(_ context.Context, decide func([]Key) (Changes, error)) error {
+func (m *memoryStore) Change(_ context.Context, actor uuid.UUID, decide func([]Key) (Changes, error)) error {
+	m.actorID = actor
 	if m.err != nil {
 		return m.err
 	}
