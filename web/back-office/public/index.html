@@ -190,6 +190,7 @@
       return el;
     };
     const when = (at) => new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+    const whenExactly = (at) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     // bytes writes n bytes in binary units, as the chart's values write sizes, rounded down: 1 GiB, 980 MiB, 2.5 KiB.
     const bytes = (n) => {
       const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
@@ -219,8 +220,8 @@
       history[replace ? "replaceState" : "pushState"](null, "", base + path.replace(/^\//, ""));
       render();
     }
-    // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "providers" or
-    // "settings".
+    // route is the page's path under the Back-office's root: "" for its home, the organizations, "users", "providers",
+    // "id-tokens" or "settings".
     const route = () => location.pathname.slice(base.length).replace(/\/$/, "");
     window.addEventListener("popstate", render);
     document.addEventListener("click", (e) => {
@@ -255,9 +256,9 @@
           h("div", { class: "buttons" }, h("a", { class: "button", href: config.consoleURL }, "Open the Console"), h("button", { class: "button", type: "button", onclick: signOut }, "Sign out")));
       }
       const page = route();
-      if (!["", "users", "providers", "settings"].includes(page)) return go("/", true);
+      if (!["", "users", "providers", "id-tokens", "settings"].includes(page)) return go("/", true);
       const pages = [["", "Organizations", "installation.manage"], ["users", "Users", "installation.users.manage"], ["providers", "Identity providers", "installation.manage"],
-        ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
+        ["id-tokens", "ID tokens", "installation.manage"], ["settings", "Settings", "installation.manage"]].filter(([, , p]) => can(p));
       if (!pages.some(([p]) => p === page)) return go("/" + pages[0][0], true);
       const bar = h("header", { class: "bar" }, h("a", { class: "brand", href: base, "data-nav": "" }, logo(), h("span", { class: "tag" }, "Back-office")),
         h("nav", {}, pages.map(([p, label]) => h("a", { href: base + p, "data-nav": "", class: p === page ? "current" : "" }, label))),
@@ -266,7 +267,7 @@
       const main = h("main", { class: "page" });
       document.body.className = "";
       app.replaceChildren(bar, main);
-      return ({ users: showUsers, providers: showProviders, settings: showSettings }[page] || showOrganizations)(main);
+      return ({ users: showUsers, providers: showProviders, "id-tokens": showIDTokenKeys, settings: showSettings }[page] || showOrganizations)(main);
     }
 
     // showSignIn offers the installation's providers and, while seeding is on, its demo users; each returns here.
@@ -500,6 +501,46 @@
 
     // showSettings shows the installation's settings and changes those the chart's values leave to it, from the ones
     // it read: when someone changed them meanwhile, the Admin API refuses the change (412) and the page reads them again.
+    // showIDTokenKeys lists the keys the organizations' issuers publish for verifying job runs' ID tokens, with which
+    // signs and when the next takes over, and replaces them all with one that signs at once, for a key that leaked.
+    function showIDTokenKeys(main) {
+      const notice = h("p", { class: "notice", hidden: true });
+      const error = h("p", { class: "alert", hidden: true });
+      const next = h("p", {});
+      const body = h("tbody");
+      const fail = (alertLine) => (err) => { alertLine.textContent = err.message; alertLine.hidden = false; };
+      const row = (k) => h("tr", {}, h("td", {}, h("code", {}, k.id)), h("td", {}, whenExactly(k.publishedAt)), h("td", {}, whenExactly(k.signsFrom)),
+        h("td", {}, h("span", { class: "chip" }, k.signing ? "signing" : new Date(k.signsFrom) > new Date() ? "waiting its turn" : "published until its tokens expire")));
+      const show = ({ keys, nextSignsFrom }) => {
+        body.replaceChildren(...(keys.length ? keys.map(row) : [h("tr", {}, h("td", { colspan: 4 },
+          h("p", {}, "No key yet. The controller makes the first within minutes on an installation that has a secrets key; one without issues no ID tokens.")))]));
+        next.textContent = nextSignsFrom ? "The next key starts signing on " + whenExactly(nextSignsFrom) + ". If you upload the keys to a cloud that can't reach this installation, upload them again before then." : "";
+        next.hidden = !nextSignsFrom;
+      };
+      const replaceAlert = h("p", { class: "alert", hidden: true });
+      const confirm = h("form", { hidden: true, onsubmit: (e) => {
+        e.preventDefault();
+        replaceAlert.hidden = true;
+        api("POST", "/id-token-keys").then(({ data }) => {
+          show(data);
+          confirm.hidden = true;
+          start.hidden = false;
+          notice.textContent = "Replaced the keys. Job runs' next tokens are signed with the new one within a minute.";
+          notice.hidden = false;
+        }).catch(fail(replaceAlert));
+      } }, h("p", {}, "Replace every key with a new one now? Tokens the old keys signed stop verifying as clouds refresh this installation's keys, so jobs running now may fail to sign in to a cloud until they ask for a new token."),
+        h("div", {}, h("button", { class: "button primary", type: "submit" }, "Rotate now"), " ",
+          h("button", { class: "button", type: "button", onclick: () => { confirm.hidden = true; start.hidden = false; } }, "Cancel")));
+      const start = h("button", { class: "button danger", type: "button", onclick: () => { confirm.hidden = false; start.hidden = true; } }, "Rotate now…");
+      main.append(h("h1", {}, "ID tokens"),
+        h("section", { class: "panel" }, h("p", {}, "Job runs prove who they are to other clouds with ID tokens, which those clouds verify with these keys. Every organization's issuer publishes them, and the controller rotates them every 30 days."),
+          notice, error, next, h("table", {}, h("thead", {}, h("tr", {}, ["Key ID", "Published", "Signs from", ""].map((t) => h("th", {}, t)))), body)),
+        h("section", { class: "panel" }, h("h3", {}, "Replace a leaked key"),
+          h("p", {}, "Keys rotate by themselves. Rotate now only when a key may have leaked: it publishes a new key that signs at once and removes every other."),
+          replaceAlert, start, confirm));
+      api("GET", "/id-token-keys").then(({ data }) => show(data)).catch(fail(error));
+    }
+
     function showSettings(main) {
       const notice = h("p", { class: "notice", hidden: true });
       const error = h("p", { class: "alert", hidden: true });
