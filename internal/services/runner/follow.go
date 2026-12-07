@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -85,11 +86,11 @@ func (s *Service) end(ctx context.Context, r Running, pod Pod, state jobs.State,
 	return nil
 }
 
-// keep keeps what the run's pod leaves once it goes: each of its containers' logs, in the archive, and then its steps
-// as they stand at the run's end, in the store. A step still running then, as in a pod that outlived its run's timeout
-// or whose run a member cancelled, is kept as stopped (stopped). A pod that vanished leaves neither. The steps come
-// last because keeping them tells the repository's publication check that what it read changed: a check that began
-// before then goes stale, and one that begins after finds the logs in the archive.
+// keep keeps what the run's pod leaves once it goes: each of its containers' logs, in the archive, which the scanner
+// then searches, and then its steps as they stand at the run's end, in the store. A step still running then, as in a
+// pod that outlived its run's timeout or whose run a member cancelled, is kept as stopped (stopped). A pod that vanished
+// leaves neither. The steps come last because keeping them tells the repository's publication check that what it read
+// changed: a check that began before then goes stale, and one that begins after finds the logs in the archive.
 func (s *Service) keep(ctx context.Context, orgID, repoID, runID uuid.UUID, pod Pod, end time.Time) error {
 	logs, err := s.cluster.Logs(ctx, orgID, runID, s.settings.LogLimit)
 	if err != nil {
@@ -98,6 +99,12 @@ func (s *Service) keep(ctx context.Context, orgID, repoID, runID uuid.UUID, pod 
 	for _, container := range sortedKeys(logs) {
 		if err := s.archive.Put(ctx, repoID, runID, container, logs[container]); err != nil {
 			return fmt.Errorf("keeping run %s's %s log: %w", runID, container, err)
+		}
+	}
+	if s.scanner != nil {
+		if err := s.scanner.Scan(ctx, orgID, repoID, runID, logs); err != nil {
+			// The logs are kept whether or not they could be searched, and the run ends as its pod did.
+			slog.ErrorContext(ctx, "Searching a run's logs for secrets failed", "run", runID, "error", err)
 		}
 	}
 	if len(pod.Steps) > 0 {

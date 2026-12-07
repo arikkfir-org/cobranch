@@ -1212,6 +1212,51 @@ type LabelPatch struct {
 	Description *string     `json:"description,omitempty"`
 }
 
+// What looks like a secret in the log kept of a run of a public repository, and where: never the value. Cobranch searches each run's logs as it keeps them, once the run ended.
+type LogFinding struct {
+	ID    string `json:"id"`
+	RunID string `json:"runID"`
+	// The run's number in its repository.
+	RunNumber int `json:"runNumber"`
+	// The container of the run's pod whose log holds it, such as main or cobranch-checkout.
+	Container string                 `json:"container"`
+	Kind      PublicationFindingKind `json:"kind"`
+	// The rule whose pattern matched, such as private-key, for a PATTERN.
+	Rule *string `json:"rule,omitempty"`
+	// The stored secret whose value it is, for a SECRET; null once that secret is deleted.
+	SecretID *string `json:"secretID,omitempty"`
+	// The stored secret's name, as it is now or as it was found once the secret is gone, for a SECRET.
+	SecretName *string `json:"secretName,omitempty"`
+	// The line of the log that holds its first match, from 1.
+	Line int `json:"line"`
+	// What a person decided of it: FIXED, the secret was rotated, or DISMISSED, it is no secret; null while nobody has.
+	Decision *PublicationFindingDecision `json:"decision,omitempty"`
+	// Why they decided it, in their words; null while nobody has.
+	Reason *string `json:"reason,omitempty"`
+	// Who decided it; null while nobody has, or once they are gone.
+	DecidedByID *string    `json:"decidedByID,omitempty"`
+	DecidedAt   *time.Time `json:"decidedAt,omitempty"`
+	// When it was found, as the run's logs were kept.
+	CreatedAt time.Time `json:"createdAt"`
+	// Counts its changes from 1: a decision names it as expectedVersion to refuse one made meanwhile.
+	Version int `json:"version"`
+}
+
+// A page of the findings in a repository's run logs.
+type LogFindingPage struct {
+	Findings []*LogFinding `json:"findings"`
+	// Where the next page starts, as logFindings' after; null after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// What a person decides of a finding in a run's log, and why.
+type LogFindingPatch struct {
+	// FIXED or DISMISSED, or null to take a decision back.
+	Decision graphql.Omittable[*PublicationFindingDecision] `json:"decision,omitempty"`
+	// Why, which FIXED and DISMISSED need and null takes back with the decision; at most 1000 characters.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // A user who belongs to an organization, with the roles they hold there.
 type Member struct {
 	UserID      string    `json:"userID"`
@@ -2034,6 +2079,8 @@ type Repository struct {
 	PublicationChecks *PublicationCheckPage `json:"publicationChecks"`
 	// One of the repository's publication checks, or null when it has none by this ID; takes repo.manage.
 	PublicationCheck *PublicationCheck `json:"publicationCheck,omitempty"`
+	// A page of what Cobranch found that looks like a secret in the logs kept of the repository's runs while it is public, or with runNumber of that run's, newest first; from the newest or from after, where the previous page's nextCursor says the next one starts; takes repo.manage. first is 1 to 100.
+	LogFindings *LogFindingPage `json:"logFindings"`
 	// The repository's own secrets, by name and never with their values; takes secrets.manage on the repository.
 	Secrets []*Secret `json:"secrets"`
 	// The repository's jobs, the principals its secrets are granted to, by name; takes repo.read. A job becomes a principal when it first queues a run.

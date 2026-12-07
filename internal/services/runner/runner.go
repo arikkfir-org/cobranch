@@ -184,6 +184,12 @@ type Archive interface {
 	Put(ctx context.Context, repoID, runID uuid.UUID, container string, log []byte) error
 }
 
+// LogScanner searches an ended run's logs, as the archive keeps them, for what looks like a secret when its repository
+// is public, and keeps what it finds for the people who manage the repository: publication.LogScanner.
+type LogScanner interface {
+	Scan(ctx context.Context, orgID, repoID, runID uuid.UUID, logs map[string][]byte) error
+}
+
 // Settings are the installation's for runs.
 type Settings struct {
 	// RunsPods is whether runs execute pods at all: off, a pod's or a script's run fails.
@@ -213,7 +219,9 @@ type Service struct {
 	poster   Poster
 	authz    Authorizer
 	settings Settings
-	now      func() time.Time
+	// scanner searches the logs the Service keeps; nil searches none.
+	scanner LogScanner
+	now     func() time.Time
 }
 
 // NewService returns a Service that runs store's runs on cluster, with the secrets secrets hands over, keeping their
@@ -222,6 +230,13 @@ type Service struct {
 func NewService(store Store, cluster Cluster, secrets Secrets, archive Archive, poster Poster, authz Authorizer, settings Settings) *Service {
 	return &Service{store: store, cluster: cluster, secrets: secrets, archive: archive, poster: poster, authz: authz, settings: settings,
 		now: time.Now}
+}
+
+// WithLogScanner has the Service search each run's logs with scanner as it keeps them, and answers the Service: the
+// controller's searches the logs of public repositories' runs for secrets.
+func (s *Service) WithLogScanner(scanner LogScanner) *Service {
+	s.scanner = scanner
+	return s
 }
 
 // SetClock replaces the Service's clock, for tests.
