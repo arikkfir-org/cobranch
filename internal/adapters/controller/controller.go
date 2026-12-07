@@ -28,6 +28,19 @@ type Runner interface {
 	Sweep(ctx context.Context) error
 }
 
+// Sweeper is a Runner that only sweeps: upkeep the controller does on its sweeps, with nothing to start or follow,
+// such as rotating the ID token keys.
+type Sweeper func(ctx context.Context) error
+
+// Dispatch starts nothing.
+func (Sweeper) Dispatch(context.Context) (bool, error) { return false, nil }
+
+// Follow follows nothing.
+func (Sweeper) Follow(context.Context) error { return nil }
+
+// Sweep runs s.
+func (s Sweeper) Sweep(ctx context.Context) error { return s(ctx) }
+
 // Scheduler is a Runner that also queues the schedules' runs: runner.Service.
 type Scheduler interface {
 	Schedule(ctx context.Context) error

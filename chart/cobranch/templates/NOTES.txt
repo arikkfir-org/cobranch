@@ -70,6 +70,11 @@ every render makes a new one.
 {{- end }}
 {{- end }}
 {{- end }}
+{{- with .Values.urls.rest }}
+
+Each organization's ID token issuer is {{ . }}/v1/oidc/orgs/<organization ID>, which the clouds its jobs prove
+themselves to trust by that URL: changing urls.rest changes every issuer, and each of those clouds must be told.
+{{- end }}
 {{- if .Values.jobs.podsEnabled }}
 
 The controller runs jobs' pods and scripts in a namespace per organization, named {{ include "cobranch.jobsPrefix" . }}<organization ID>.

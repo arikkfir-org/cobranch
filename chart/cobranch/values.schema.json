@@ -95,7 +95,7 @@
         "rest": {
           "type": "string",
           "pattern": "^$|^https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~-]+)*/?$",
-          "description": "The REST API's public URL, under which it answers /v1/: a host, and a path the route strips if any. Such as https://api.cobranch.example.com or https://cobranch.example.com/api."
+          "description": "The REST API's public URL, under which it answers /v1/: a host, and a path the route strips if any. Such as https://api.cobranch.example.com or https://cobranch.example.com/api. Each organization's ID token issuer is under it, so changing it changes every issuer."
         },
         "graphql": {
           "type": "string",

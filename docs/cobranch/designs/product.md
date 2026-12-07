@@ -50,6 +50,7 @@ Each domain has a design of its own, drafted here as a page and linked from this
 | [Code browsing](code-browsing.md) | Files, trees and history in the Console, with Markdown and READMEs rendered. | Proposed |
 | [Git object storage](git-object-storage.md) | Where Git objects live: PostgreSQL by default, a bucket or local files by choice, and moving between them. | Proposed |
 | [Jobs](jobs.md) | Jobs from /cobranch.yaml: triggers, runs in per-organization job namespaces, annotations, secrets. | Proposed |
+| [ID tokens for runs](run-id-tokens.md) | A run proves who it is to a cloud with a short-lived ID token Cobranch signs, and holds no stored secret. | Proposed |
 | [Delivery](delivery.md) | The built-in GitOps controller: delivery roots in /cobranch.yaml, an environment per branch, apply, prune and health. | Proposed |
 | [Monitoring](monitoring.md) | Metrics for page-view times, code reads and the pack cache, exported over OpenTelemetry. | Proposed |
 | [Agents](agents.md) | Agents as principals, tasks, the agent pod and its harness, and branch chats. | Proposed |
