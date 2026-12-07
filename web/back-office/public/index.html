@@ -499,8 +499,6 @@
       load();
     }
 
-    // showSettings shows the installation's settings and changes those the chart's values leave to it, from the ones
-    // it read: when someone changed them meanwhile, the Admin API refuses the change (412) and the page reads them again.
     // showIDTokenKeys lists the keys the organizations' issuers publish for verifying job runs' ID tokens, with which
     // signs and when the next takes over, and replaces them all with one that signs at once, for a key that leaked.
     function showIDTokenKeys(main) {
@@ -541,6 +539,8 @@
       api("GET", "/id-token-keys").then(({ data }) => show(data)).catch(fail(error));
     }
 
+    // showSettings shows the installation's settings and changes those the chart's values leave to it, from the ones
+    // it read: when someone changed them meanwhile, the Admin API refuses the change (412) and the page reads them again.
     function showSettings(main) {
       const notice = h("p", { class: "notice", hidden: true });
       const error = h("p", { class: "alert", hidden: true });
