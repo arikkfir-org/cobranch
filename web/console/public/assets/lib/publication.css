@@ -12,3 +12,8 @@
 .publication-findings th:nth-child(4) { width: 202px; }
 .publication-findings td.cell-two-lines > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .publication-findings td.cell-two-lines > span a { color: var(--color-fg-link); }
+/* A public repository's log findings, under the check: their header, card and Older findings join the page's flow, as
+   the report's do. */
+.publication-since { display: contents; }
+.publication-older { align-self: flex-start; }
+.publication-older[hidden] { display: none; }

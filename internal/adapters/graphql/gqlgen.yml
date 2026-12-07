@@ -138,6 +138,7 @@ models:
       mirrorConnection: { resolver: true }
       publicationChecks: { resolver: true }
       publicationCheck: { resolver: true }
+      logFindings: { resolver: true }
       artifacts: { resolver: true }
   Mirror:
     fields:
@@ -148,6 +149,9 @@ models:
       findings: { resolver: true }
   # A null takes a finding's decision back; a decision left out is refused.
   PublicationFindingPatch:
+    fields:
+      decision: { omittable: true }
+  LogFindingPatch:
     fields:
       decision: { omittable: true }
   Environment:

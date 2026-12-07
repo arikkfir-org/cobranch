@@ -16,13 +16,15 @@ import (
 	"cobranch.dev/internal/services/publication"
 )
 
-// Store is a publication.Store and a publication.ScanStore in memory. Its organizations and repositories are Orgs'.
-// Fail, when set, fails every write.
+// Store is a publication.Store, a publication.ScanStore and a publication.LogFindingKeeper in memory. Its organizations
+// and repositories are Orgs'. Fail, when set, fails every write.
 type Store struct {
 	Orgs *orgstest.Store
 	// Checks holds the checks in the order they were created, and Found each check's findings in the order found.
 	Checks []publication.Check
 	Found  map[uuid.UUID][]publication.Finding
+	// LogFound holds the log findings in the order they were found.
+	LogFound []publication.LogFinding
 	// Due, Leases and Attempts are when each check is due, until when a worker holds it, and how many of its attempts
 	// failed.
 	Due      map[uuid.UUID]time.Time
@@ -36,8 +38,9 @@ type Store struct {
 }
 
 var (
-	_ publication.Store     = (*Store)(nil)
-	_ publication.ScanStore = (*Store)(nil)
+	_ publication.Store            = (*Store)(nil)
+	_ publication.ScanStore        = (*Store)(nil)
+	_ publication.LogFindingKeeper = (*Store)(nil)
 )
 
 // NewStore returns an empty Store over orgs.

@@ -4,7 +4,7 @@
 > with Cobranch's other designs; this file is generated from it, with its diagrams, as of 2026-12-06, and synced again
 > once Cobranch's shape settles.
 
-**Status**: Proposed 2026-12-06 · slice 1 built · Reuses the [publication check](publication-check.md)’s scanner ·
+**Status**: Proposed 2026-12-06 · slices 1 and 3 built · Reuses the [publication check](publication-check.md)’s scanner ·
 Follows [public access](public-access.md) · [ENG-338](https://linear.app/arikkfir/issue/ENG-338) · three slices
 
 Once a repository is public, whatever is written to it is public the moment it lands. The publication check reads only
@@ -98,6 +98,11 @@ meanwhile is question 3.
 - **Reported, not refused.** The finding appears on the repository's Settings · Publication page, and as a banner on the
   run's page for people who hold `repo.manage`. Cobranch sends no email; nothing new is added to notify.
 - **Decided like a check's finding:** fixed or dismissed, with a reason, audited.
+- **Kept in `log_findings`,** closed to visitors: one row for each rule or stored secret in one container's log of a
+  run, with the line of its first match, never the value. A run's logs are searched once, when they are archived.
+- **Read and decided in the API:** `GET /v1/orgs/{org}/repos/{repo}/log-findings`, newest first, or one run's with
+  `?run=`, and `PATCH …/log-findings/{finding}` with `If-Match`; in GraphQL, `Repository.logFindings` and
+  `decideLogFinding`. Fixed and dismissed take a reason of at most 1,000 characters; reopening takes none.
 
 ## Where it shows
 
@@ -109,7 +114,9 @@ meanwhile is question 3.
 | REST and GraphQL | The same list and decisions, beside the publication check's | `repo.manage` |
 
 The section and the banner are drawn in the [design system](design-system.md)'s Figma file first, from the Publication
-page's existing finding rows.
+page's existing finding rows: [Since it turned public](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=392-78601), [Mark a log finding
+fixed](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=392-79068), [Nothing found](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=393-80407) and [Run · Secrets found in its
+logs](https://www.figma.com/design/ZJVoycorwQStSjh89hnSrK/Cobranch?node-id=392-79535), each with its Dark mode beside it. Until slice 2, the section lists log findings only.
 
 ## Decisions
 
@@ -139,7 +146,7 @@ page's existing finding rows.
 | A stored secret shorter than 8 bytes | Not searched, as in the check |
 | A secret is stored after a push that held it | Not found by this design; the next publication check finds it |
 | The Git server restarts mid-scan | The push fails as any interrupted push does; nothing was recorded |
-| The log scan fails | The log is archived as today, and the failure is logged and counted; the run is not failed |
+| The log scan fails | The log is archived as today, and the failure is logged; the run is not failed |
 
 ## Measured before it merges
 

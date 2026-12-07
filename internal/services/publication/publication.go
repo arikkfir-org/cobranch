@@ -337,8 +337,8 @@ var (
 	ErrNotCleared = orgs.ErrNotCleared
 )
 
-// Store is what the database keeps for checks. Each write is one transaction, which acts for actor, so the audit log
-// records who changed each row.
+// Store is what the database keeps for checks, and for the findings in public repositories' run logs. Each write is one
+// transaction, which acts for actor, so the audit log records who changed each row.
 type Store interface {
 	// Create writes c, pending and due at once, and records the event, unless its repository, or its organization for
 	// a check of the organization's own content, has an unfinished check, which it answers instead with created false:
@@ -356,6 +356,7 @@ type Store interface {
 	// Decide records the decision on the finding, if it is still at version (any with AnyVersion), and the event:
 	// ErrChanged otherwise, ErrNotFound when it's gone.
 	Decide(ctx context.Context, actor uuid.UUID, id uuid.UUID, version int64, d Decision) (Finding, error)
+	LogFindingStore
 }
 
 // Snapshots reads a repository's refs and packs at one moment: git.Service.
