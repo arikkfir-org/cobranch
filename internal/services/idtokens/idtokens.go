@@ -27,9 +27,9 @@ import (
 var tracer = otel.Tracer("cobranch.dev/internal/services/idtokens")
 
 // record records on span the failure err of the operation it follows, unless err is an answer the installation
-// earns: it has no secrets key, or no public URL.
+// earns: it has no secrets key, no public URL or no signing key yet, or a token was asked for no audience.
 func record(span trace.Span, err error) {
-	if err == nil || errors.Is(err, ErrNoSecretsKey) || errors.Is(err, ErrNoIssuers) {
+	if err == nil || errors.Is(err, ErrNoSecretsKey) || errors.Is(err, ErrNoIssuers) || errors.Is(err, ErrAudience) || errors.Is(err, ErrNoSigningKey) {
 		return
 	}
 	span.RecordError(err)

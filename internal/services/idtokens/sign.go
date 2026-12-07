@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // MaxAudience is the longest audience a token may be asked for, in characters.
@@ -120,7 +122,11 @@ type signingKey struct {
 // its organization's issuer. Whoever calls it has checked that the caller is the run. ErrAudience for an audience
 // that is empty or too long, ErrNoIssuers without a public URL, ErrNoSecretsKey without a secrets key, and
 // ErrNoSigningKey before the first key.
-func (s *Service) Sign(ctx context.Context, run Run, audience string) (Token, error) {
+func (s *Service) Sign(ctx context.Context, run Run, audience string) (_ Token, err error) {
+	ctx, span := tracer.Start(ctx, "idtokens.Service.Sign", trace.WithAttributes(attribute.String("cobranch.organization.id", run.OrgID.String()),
+		attribute.String("cobranch.repository.id", run.RepoID.String()), attribute.String("cobranch.run.id", run.ID.String())))
+	defer span.End()
+	defer func() { record(span, err) }()
 	switch {
 	case audience == "" || len([]rune(audience)) > MaxAudience:
 		return Token{}, ErrAudience
