@@ -27,9 +27,12 @@ CREATE TABLE log_findings (
     version bigint NOT NULL DEFAULT 1,
     CHECK ((kind = 'pattern') = (rule IS NOT NULL)),
     CHECK ((kind = 'secret') = (secret_name IS NOT NULL)),
-    CHECK ((decision IS NULL) = (reason IS NULL)),
-    UNIQUE NULLS NOT DISTINCT (run_id, container, rule, secret_id)
+    CHECK ((decision IS NULL) = (reason IS NULL))
 );
+-- A rule once for a container's log, and a stored secret once while it is stored: once deleted, its findings keep its
+-- name and no longer its ID, and a log kept again can't find it.
+CREATE UNIQUE INDEX log_findings_run_rule ON log_findings (run_id, container, rule) WHERE kind = 'pattern';
+CREATE UNIQUE INDEX log_findings_run_secret ON log_findings (run_id, container, secret_id) WHERE secret_id IS NOT NULL;
 CREATE INDEX log_findings_repository ON log_findings (repo_id, created_at DESC, id DESC);
 CREATE INDEX log_findings_secret ON log_findings (secret_id);
 CREATE TRIGGER bump_version BEFORE UPDATE ON log_findings FOR EACH ROW EXECUTE FUNCTION bump_version();

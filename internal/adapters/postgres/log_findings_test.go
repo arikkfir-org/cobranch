@@ -106,6 +106,30 @@ func TestPublicationStoreKeepsLogFindings(t *testing.T) {
 	}
 }
 
+func TestPublicationStoreKeepsLogFindingsOfDeletedSecrets(t *testing.T) {
+	t.Parallel()
+	f := newLogFindingFixture(t)
+	ctx := context.Background()
+	key, err := f.secrets.Create(ctx, f.olivia, secrets.Secret{ID: uuid.New(), OrgID: f.acme.ID, Name: "key"}, []byte("sealed-key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One log that printed two stored secrets, both of which are then deleted: each finding keeps its name.
+	f.keep(t, f.run1,
+		publication.LogFinding{Container: "deploy", Kind: publication.KindSecret, SecretID: f.token.ID, SecretName: "token", Line: 1},
+		publication.LogFinding{Container: "deploy", Kind: publication.KindSecret, SecretID: key.ID, SecretName: "key", Line: 2})
+	for _, id := range []uuid.UUID{f.token.ID, key.ID} {
+		if err := f.secrets.Delete(ctx, f.olivia, id, secrets.AnyVersion); err != nil {
+			t.Fatalf("deleting secret %s: %v", id, err)
+		}
+	}
+	all, _ := f.list(t, 0, publication.Cursor{}, 10)
+	slices.Sort(all)
+	if want := []string{"#1 deploy key:2", "#1 deploy token:1"}; !slices.Equal(all, want) {
+		t.Errorf("LogFindings() after their secrets' deletion = %q, want %q", all, want)
+	}
+}
+
 func TestPublicationStoreDecidesLogFindings(t *testing.T) {
 	t.Parallel()
 	f := newLogFindingFixture(t)
