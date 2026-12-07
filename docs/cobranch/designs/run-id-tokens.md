@@ -200,7 +200,7 @@ After the first, an issuer answers discovery and nothing issues tokens yet, so a
   examples match on them.
 - **The discovery endpoints are unauthenticated.** The metadata reads nothing and the keys come from memory, read from
   the database at most once a minute, so a flood of requests costs the database nothing.
-- **Losing the secrets key** loses the signing keys: the controller makes new ones, and tokens verify again once clouds
+- **Losing the secrets key** loses the signing keys: the controller's next sweep makes a new one that signs at once, and tokens verify again once clouds
   refresh their caches, with no trust to redo, since the issuer is unchanged.
 
 ## Decisions

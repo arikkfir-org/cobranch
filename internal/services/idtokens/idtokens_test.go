@@ -55,6 +55,17 @@ func (plainSealer) Open(sealed []byte, about string) ([]byte, error) {
 	return sealed[len(prefix):], nil
 }
 
+// otherSealer is plainSealer under another secrets key: it opens nothing plainSealer sealed.
+type otherSealer struct{}
+
+func (otherSealer) Seal(plain []byte, about string) ([]byte, error) {
+	return plainSealer{}.Seal(plain, "other/"+about)
+}
+
+func (otherSealer) Open(sealed []byte, about string) ([]byte, error) {
+	return plainSealer{}.Open(sealed, "other/"+about)
+}
+
 var start = time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
 
 func TestRotate(t *testing.T) {
@@ -100,6 +111,54 @@ func TestRotate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestRotateAfterALostSecretsKey checks that keys the secrets key no longer opens are replaced at once: the one that
+// signed stays published for its tokens' sake, and one that had yet to sign goes.
+func TestRotateAfterALostSecretsKey(t *testing.T) {
+	t.Parallel()
+	day := 24 * time.Hour
+	tests := []struct {
+		name string
+		// sweptAt are the sweeps before the secrets key changed, and lostAt when it did, since the first key was made.
+		sweptAt []time.Duration
+		lostAt  time.Duration
+	}{
+		{name: "the signing key is followed by one that signs at once", sweptAt: []time.Duration{0}, lostAt: time.Hour},
+		{name: "a key that had yet to sign is replaced too", sweptAt: []time.Duration{0, 29 * day}, lostAt: 29*day + time.Hour},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			store := &memoryStore{}
+			for _, at := range tt.sweptAt {
+				rotateAt(t, store, plainSealer{}, start.Add(at))
+			}
+			firstID := store.keys[0].ID
+			lostAt := start.Add(tt.lostAt)
+			for range 2 { // The second sweep finds a signing key that opens, and changes nothing.
+				rotateAt(t, store, otherSealer{}, lostAt)
+				if len(store.keys) != 2 || store.keys[0].ID != firstID || !store.keys[1].SignsFrom.Equal(lostAt) {
+					t.Fatalf("keys = %+v, want the first, then one signing from %v", store.keys, lostAt)
+				}
+			}
+			if _, err := (otherSealer{}).Open(store.keys[1].SealedPrivateKey, SealedAbout(store.keys[1].ID)); err != nil {
+				t.Errorf("the new key doesn't open: %v", err)
+			}
+			rotateAt(t, store, otherSealer{}, lostAt.Add(publishedAfter))
+			if len(store.keys) != 1 || store.keys[0].ID == firstID {
+				t.Errorf("once its tokens expired: keys %+v, want the new one alone", store.keys)
+			}
+		})
+	}
+}
+
+// rotateAt sweeps store's keys at now, sealing with sealer.
+func rotateAt(t *testing.T, store *memoryStore, sealer Sealer, now time.Time) {
+	t.Helper()
+	if err := NewService(store, sealer).WithClock(func() time.Time { return now }).Rotate(context.Background()); err != nil {
+		t.Fatalf("Rotate() at %v = %v", now, err)
 	}
 }
 

@@ -134,7 +134,8 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 
 // Rotate keeps the installation's keys in step with the clock, which the controller calls every sweep: it makes the
 // first key, which signs at once, publishes the next one PublishAhead before the signing key has signed for
-// RotateEvery, and removes each key the next took over from long enough ago that nothing it signed verifies. An
+// RotateEvery, and removes each key the next took over from long enough ago that nothing it signed verifies. A
+// signing key the secrets key no longer opens, after that key was lost, is followed by one that signs at once. An
 // installation without a secrets key makes none.
 func (s *Service) Rotate(ctx context.Context) (err error) {
 	ctx, span := tracer.Start(ctx, "idtokens.Service.Rotate")
@@ -145,9 +146,13 @@ func (s *Service) Rotate(ctx context.Context) (err error) {
 	}
 	err = s.store.Change(ctx, func(keys []Key) (Changes, error) {
 		now := s.now()
-		changes := Changes{Remove: retired(keys, now)}
+		keys, unopenedIDs, signerOpens := s.opened(keys, now)
+		changes := Changes{Remove: append(unopenedIDs, retired(keys, now)...)}
 		span.SetAttributes(attribute.Int("cobranch.id_token_keys.removed", len(changes.Remove)))
 		signsFrom, due := nextSignsFrom(keys, now)
+		if !signerOpens {
+			signsFrom, due = now, true
+		}
 		if !due {
 			return changes, nil
 		}
@@ -163,6 +168,27 @@ func (s *Service) Rotate(ctx context.Context) (err error) {
 		return fmt.Errorf("rotating the ID token keys: %w", err)
 	}
 	return nil
+}
+
+// opened returns keys, in signing order, without those the secrets key doesn't open that have yet to sign, whose IDs
+// it returns for removal: nothing was signed with them and nothing could be. One that has signed stays published
+// until it retires, for the tokens it signed. It also tells whether the key that signs now opens, which no key
+// does when there is none.
+func (s *Service) opened(keys []Key, now time.Time) (kept []Key, unopenedIDs []uuid.UUID, signerOpens bool) {
+	signerOpens = len(keys) == 0
+	for _, k := range keys {
+		_, err := s.sealer.Open(k.SealedPrivateKey, SealedAbout(k.ID))
+		if k.SignsFrom.After(now) {
+			if err != nil {
+				unopenedIDs = append(unopenedIDs, k.ID)
+				continue
+			}
+		} else {
+			signerOpens = err == nil
+		}
+		kept = append(kept, k)
+	}
+	return kept, unopenedIDs, signerOpens
 }
 
 // nextSignsFrom is when the key to make now starts signing, and whether one is due: at once when there is none, and
