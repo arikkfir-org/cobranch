@@ -30,6 +30,8 @@ type fixture struct {
 	ada, olivia, max auth.Authentication
 	acme, globex     orgs.Organization
 	handler          http.Handler
+	// keys are the installation's ID token keys: none at first.
+	keys *fakeIDTokenKeys
 }
 
 func viewerOf(name, email string) auth.Authentication {
@@ -58,7 +60,9 @@ func newFixtureWith(t *testing.T, values auth.Settings) *fixture {
 			return nil
 		},
 	})
-	f := &fixture{store: s, handler: NewHandler("v1", service)}
+	keys := &fakeIDTokenKeys{}
+	service.SetIDTokenKeys(keys)
+	f := &fixture{store: s, handler: NewHandler("v1", service), keys: keys}
 	f.ada, f.olivia, f.max = viewerOf("Ada Admin", "ada@example.com"), viewerOf("Olivia", "olivia@example.com"), viewerOf("Max", "max@example.com")
 	for _, v := range []auth.Authentication{f.ada, f.olivia, f.max} {
 		s.AddUser(v.User.ID, v.User.DisplayName, v.User.Emails[0].Email)

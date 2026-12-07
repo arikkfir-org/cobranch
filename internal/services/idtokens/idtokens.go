@@ -74,6 +74,8 @@ type Key struct {
 	SealedPrivateKey []byte
 	// SignsFrom is when it starts signing: the newest key whose SignsFrom has passed signs.
 	SignsFrom time.Time
+	// PublishedAt is when the database first kept it, which the database sets.
+	PublishedAt time.Time
 }
 
 // SealedAbout is what the private half of key id is sealed for.
@@ -91,8 +93,9 @@ type Changes struct {
 type Store interface {
 	// Keys lists the keys, the first to sign first.
 	Keys(ctx context.Context) ([]Key, error)
-	// Change runs decide on the keys, alone among every caller's turns, and applies what it returns.
-	Change(ctx context.Context, decide func(keys []Key) (Changes, error)) error
+	// Change runs decide on the keys, alone among every caller's turns, and applies what it returns, acting for
+	// actor: uuid.Nil for Cobranch itself.
+	Change(ctx context.Context, actor uuid.UUID, decide func(keys []Key) (Changes, error)) error
 }
 
 // Sealer seals and opens the keys' private halves with the installation's secrets key: auth.Sealer.
@@ -148,7 +151,7 @@ func (s *Service) Rotate(ctx context.Context) (err error) {
 	if s.sealer == nil {
 		return nil
 	}
-	err = s.store.Change(ctx, func(keys []Key) (Changes, error) {
+	err = s.store.Change(ctx, uuid.Nil, func(keys []Key) (Changes, error) {
 		now := s.now()
 		keys, unopenedIDs, signerOpens := s.opened(keys, now)
 		changes := Changes{Remove: append(unopenedIDs, retired(keys, now)...)}

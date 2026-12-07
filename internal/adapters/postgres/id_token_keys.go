@@ -36,10 +36,10 @@ func (s *IDTokenKeyStore) Keys(ctx context.Context) ([]idtokens.Key, error) {
 	return idTokenKeysOf(rows), nil
 }
 
-// Change runs decide on the keys under their lock, which Cobranch itself holds, and inserts and deletes what it
-// returns in the same transaction.
-func (s *IDTokenKeyStore) Change(ctx context.Context, decide func(keys []idtokens.Key) (idtokens.Changes, error)) error {
-	return s.db.Everywhere(idTokenKeys).Transact(ctx, "changing the ID token keys", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+// Change runs decide on the keys under their lock and inserts and deletes what it returns in the same transaction,
+// which acts for actor, so the audit log names who replaced a key: uuid.Nil for Cobranch itself.
+func (s *IDTokenKeyStore) Change(ctx context.Context, actor uuid.UUID, decide func(keys []idtokens.Key) (idtokens.Changes, error)) error {
+	return s.db.Everywhere(idTokenKeys).Transact(ctx, "changing the ID token keys", actor, func(ctx context.Context, q *queries.Queries) error {
 		if err := q.LockIDTokenKeys(ctx); err != nil {
 			return fmt.Errorf("waiting for a turn at the keys: %w", err)
 		}
@@ -70,7 +70,8 @@ func (s *IDTokenKeyStore) Change(ctx context.Context, decide func(keys []idtoken
 func idTokenKeysOf(rows []queries.IDTokenKey) []idtokens.Key {
 	keys := make([]idtokens.Key, 0, len(rows))
 	for _, r := range rows {
-		keys = append(keys, idtokens.Key{ID: r.ID, PublicJWK: r.PublicJwk, SealedPrivateKey: r.PrivateKey, SignsFrom: r.SignsFrom})
+		keys = append(keys, idtokens.Key{ID: r.ID, PublicJWK: r.PublicJwk, SealedPrivateKey: r.PrivateKey, SignsFrom: r.SignsFrom,
+			PublishedAt: r.CreatedAt})
 	}
 	return keys
 }

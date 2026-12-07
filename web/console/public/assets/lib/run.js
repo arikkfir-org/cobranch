@@ -87,8 +87,8 @@ function statusBadge(r) {
 }
 
 // metaLine is the line under a run's title: its branch or tag and its commit, linked, then the commit's subject, what
-// queued it, when it started or why it hasn't, how long it ran, and, for a re-run, its attempt, the run it re-runs and
-// who re-ran it. It wraps rather than cut what it says.
+// queued it, when it started or why it hasn't, how long it ran, for a re-run, its attempt, the run it re-runs and
+// who re-ran it, and how many ID tokens it was issued, for which audiences. It wraps rather than cut what it says.
 function metaLine(at, r, commit, first) {
   const tag = r.ref.startsWith("refs/tags/");
   const ref = r.ref.replace(/^refs\/(heads|tags)\//, "");
@@ -102,6 +102,12 @@ function metaLine(at, r, commit, first) {
   }
   if (r.rerunOf) {
     parts.push("attempt " + r.attempt, ["re-run of ", h("a", { href: at.run(r.rerunOf), "data-nav": "" }, "#" + r.rerunOf), r.startedBy ? " by " + r.startedBy.displayName : null]);
+  }
+  if (r.idTokensIssued) {
+    // The audiences are the members' to see: a visitor reads the count alone.
+    const audiences = r.idTokenAudiences?.length ? " for " + r.idTokenAudiences.join(", ") : "";
+    parts.push(h("span", { title: "The ID tokens this run asked for, to prove who it is to other systems" },
+      r.idTokensIssued + (r.idTokensIssued === 1 ? " ID token" : " ID tokens") + audiences));
   }
   return h("p", { class: "run-meta" }, icon(tag ? "tag" : "git-branch"),
     h("a", { href: tag ? at.tree(ref) : at.branchPage(ref), "data-nav": "", title: (tag ? "Tag " : "Branch ") + ref }, ref),

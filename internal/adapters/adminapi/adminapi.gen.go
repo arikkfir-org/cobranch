@@ -210,6 +210,29 @@ type GitHubAppChange struct {
 	Slug       string  `json:"slug"`
 }
 
+// IDTokenKey defines model for IDTokenKey.
+type IDTokenKey struct {
+	// Id What a token names the key by (kid).
+	Id openapi_types.UUID `json:"id"`
+
+	// PublishedAt When the issuers started publishing it.
+	PublishedAt time.Time `json:"publishedAt"`
+
+	// Signing Whether tokens are signed with it now.
+	Signing bool `json:"signing"`
+
+	// SignsFrom When it starts, or started, signing.
+	SignsFrom time.Time `json:"signsFrom"`
+}
+
+// IDTokenKeys defines model for IDTokenKeys.
+type IDTokenKeys struct {
+	Keys []IDTokenKey `json:"keys"`
+
+	// NextSignsFrom When the next key starts signing: a published one that waits its turn, or one yet to be made. An installation that uploads its keys to a cloud repeats the upload by then. Absent while there is no key.
+	NextSignsFrom *time.Time `json:"nextSignsFrom,omitempty"`
+}
+
 // Me The signed-in user, with what they hold at the installation.
 type Me struct {
 	DisplayName string             `json:"displayName"`
@@ -609,6 +632,12 @@ type ChangeSettingsApplicationMergePatchPlusJSONRequestBody = SettingsChange
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ListIDTokenKeys The keys every organization's issuer publishes for verifying job runs' ID tokens, the first to sign first, with which signs now and when the next takes over; takes installation.manage. A key's halves are never shown: the issuers publish the public ones.
+	// (GET /id-token-keys)
+	ListIDTokenKeys(w http.ResponseWriter, r *http.Request)
+	// ReplaceIDTokenKeys Publishes a new key that signs at once and removes every other, for a key that leaked: tokens the removed keys signed stop verifying as clouds refresh the issuers' keys, and running jobs' next tokens are signed with the new one within a minute. Takes installation.manage. 409 secrets_key.missing for an installation without a secrets key, which has no keys.
+	// (POST /id-token-keys)
+	ReplaceIDTokenKeys(w http.ResponseWriter, r *http.Request)
 	// GetMe Who the request's credential signs in, with what they hold at the installation.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -667,6 +696,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListIDTokenKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIDTokenKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReplaceIDTokenKeys operation middleware
+func (siw *ServerInterfaceWrapper) ReplaceIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReplaceIDTokenKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -1391,11 +1448,171 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/providers/{provider}", wrapper.RemoveProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/providers/{provider}", wrapper.GetProvider)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/providers/{provider}", wrapper.ChangeProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/id-token-keys", wrapper.ListIDTokenKeys)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/id-token-keys", wrapper.ReplaceIDTokenKeys)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type ListIDTokenKeysRequestObject struct {
+}
+
+type ListIDTokenKeysResponseObject interface {
+	VisitListIDTokenKeysResponse(w http.ResponseWriter) error
+}
+
+type ListIDTokenKeys200JSONResponse IDTokenKeys
+
+func (response ListIDTokenKeys200JSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIDTokenKeys401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListIDTokenKeys401ApplicationProblemPlusJSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIDTokenKeys403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListIDTokenKeys403ApplicationProblemPlusJSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIDTokenKeysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListIDTokenKeysdefaultApplicationProblemPlusJSONResponse) VisitListIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeysRequestObject struct {
+}
+
+type ReplaceIDTokenKeysResponseObject interface {
+	VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error
+}
+
+type ReplaceIDTokenKeys201ResponseHeaders struct {
+	Location string
+}
+
+type ReplaceIDTokenKeys201JSONResponse struct {
+	Body    IDTokenKeys
+	Headers ReplaceIDTokenKeys201ResponseHeaders
+}
+
+func (response ReplaceIDTokenKeys201JSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", fmt.Sprint(response.Headers.Location))
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeys401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ReplaceIDTokenKeys401ApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeys403ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceIDTokenKeys403ApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeys409ApplicationProblemPlusJSONResponse Problem
+
+func (response ReplaceIDTokenKeys409ApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceIDTokenKeysdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReplaceIDTokenKeysdefaultApplicationProblemPlusJSONResponse) VisitReplaceIDTokenKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -2994,6 +3211,12 @@ func (response GetVersiondefaultApplicationProblemPlusJSONResponse) VisitGetVers
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// ListIDTokenKeys The keys every organization's issuer publishes for verifying job runs' ID tokens, the first to sign first, with which signs now and when the next takes over; takes installation.manage. A key's halves are never shown: the issuers publish the public ones.
+	// (GET /id-token-keys)
+	ListIDTokenKeys(ctx context.Context, request ListIDTokenKeysRequestObject) (ListIDTokenKeysResponseObject, error)
+	// ReplaceIDTokenKeys Publishes a new key that signs at once and removes every other, for a key that leaked: tokens the removed keys signed stop verifying as clouds refresh the issuers' keys, and running jobs' next tokens are signed with the new one within a minute. Takes installation.manage. 409 secrets_key.missing for an installation without a secrets key, which has no keys.
+	// (POST /id-token-keys)
+	ReplaceIDTokenKeys(ctx context.Context, request ReplaceIDTokenKeysRequestObject) (ReplaceIDTokenKeysResponseObject, error)
 	// GetMe Who the request's credential signs in, with what they hold at the installation.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -3081,6 +3304,54 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListIDTokenKeys operation middleware
+func (sh *strictHandler) ListIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+	var request ListIDTokenKeysRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIDTokenKeys(ctx, request.(ListIDTokenKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIDTokenKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIDTokenKeysResponseObject); ok {
+		if err := validResponse.VisitListIDTokenKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReplaceIDTokenKeys operation middleware
+func (sh *strictHandler) ReplaceIDTokenKeys(w http.ResponseWriter, r *http.Request) {
+	var request ReplaceIDTokenKeysRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceIDTokenKeys(ctx, request.(ReplaceIDTokenKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceIDTokenKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReplaceIDTokenKeysResponseObject); ok {
+		if err := validResponse.VisitReplaceIDTokenKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetMe operation middleware
