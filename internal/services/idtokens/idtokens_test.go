@@ -207,7 +207,7 @@ func TestDiscovery(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d, err := NewService(&memoryStore{}, nil).WithIssuers(tt.restURL).Discovery(orgID)
+			d, err := NewService(&memoryStore{}, nil).WithIssuers(tt.restURL).Discovery(context.Background(), orgID)
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Discovery() = %v, want %v", err, tt.wantErr)
 			}

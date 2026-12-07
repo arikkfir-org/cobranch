@@ -18,7 +18,23 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
+
+var tracer = otel.Tracer("cobranch.dev/internal/services/idtokens")
+
+// record records on span the failure err of the operation it follows, unless err is an answer the installation
+// earns: it has no secrets key, or no public URL.
+func record(span trace.Span, err error) {
+	if err == nil || errors.Is(err, ErrNoSecretsKey) || errors.Is(err, ErrNoIssuers) {
+		return
+	}
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
+}
 
 const (
 	// Algorithm is the signature every token carries: the one every cloud's federation accepts.
@@ -120,13 +136,17 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 // first key, which signs at once, publishes the next one PublishAhead before the signing key has signed for
 // RotateEvery, and removes each key the next took over from long enough ago that nothing it signed verifies. An
 // installation without a secrets key makes none.
-func (s *Service) Rotate(ctx context.Context) error {
+func (s *Service) Rotate(ctx context.Context) (err error) {
+	ctx, span := tracer.Start(ctx, "idtokens.Service.Rotate")
+	defer span.End()
+	defer func() { record(span, err) }()
 	if s.sealer == nil {
 		return nil
 	}
-	err := s.store.Change(ctx, func(keys []Key) (Changes, error) {
+	err = s.store.Change(ctx, func(keys []Key) (Changes, error) {
 		now := s.now()
 		changes := Changes{Remove: retired(keys, now)}
+		span.SetAttributes(attribute.Int("cobranch.id_token_keys.removed", len(changes.Remove)))
 		signsFrom, due := nextSignsFrom(keys, now)
 		if !due {
 			return changes, nil
@@ -135,6 +155,7 @@ func (s *Service) Rotate(ctx context.Context) error {
 		if err != nil {
 			return Changes{}, err
 		}
+		span.SetAttributes(attribute.String("cobranch.id_token_key.id", key.ID.String()))
 		changes.Add = []Key{key}
 		return changes, nil
 	})
@@ -221,7 +242,10 @@ type KeySet struct {
 
 // KeySet returns the installation's published keys, which every organization's issuer serves, to anyone: read from
 // the database at most once every keySetTTL. ErrNoIssuers without a public URL.
-func (s *Service) KeySet(ctx context.Context) (KeySet, error) {
+func (s *Service) KeySet(ctx context.Context) (_ KeySet, err error) {
+	ctx, span := tracer.Start(ctx, "idtokens.Service.KeySet")
+	defer span.End()
+	defer func() { record(span, err) }()
 	if s.restURL == "" {
 		return KeySet{}, ErrNoIssuers
 	}
@@ -269,7 +293,9 @@ func Issuer(restURL string, orgID uuid.UUID) string {
 
 // Discovery is what the issuer of the organization with ID orgID publishes, to anyone. It reads nothing, and answers
 // for any ID, so it tells nobody which organizations exist. ErrNoIssuers without a public URL.
-func (s *Service) Discovery(orgID uuid.UUID) (Discovery, error) {
+func (s *Service) Discovery(ctx context.Context, orgID uuid.UUID) (Discovery, error) {
+	_, span := tracer.Start(ctx, "idtokens.Service.Discovery", trace.WithAttributes(attribute.String("cobranch.organization.id", orgID.String())))
+	defer span.End()
 	if s.restURL == "" {
 		return Discovery{}, ErrNoIssuers
 	}

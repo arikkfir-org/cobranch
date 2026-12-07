@@ -6,7 +6,7 @@
 
 **Status**: Proposed 2026-12-07 · [ENG-354](https://linear.app/arikkfir/issue/ENG-354) · Builds what [principals and
 permissions](principals-and-permissions.md#jobs) agreed for [jobs](jobs.md#who-a-run-is) · Extends the REST server and
-maintenance; no new workload · Built by [ENG-354](https://linear.app/arikkfir/issue/ENG-354), in three pull requests
+the controller; no new workload · Built by [ENG-354](https://linear.app/arikkfir/issue/ENG-354), in three pull requests
 
 A job’s run asks Cobranch for a short-lived, signed ID token that says which organization, repository, job, ref and
 commit it is. A cloud told to trust the organization’s issuer exchanges it for its own credentials, and can refuse by
@@ -42,9 +42,10 @@ The token lasts ten minutes and is good for one audience. Neither Cobranch nor t
 Steps 5 to 9 are the cloud’s own SDK at work: given a file that names the URL of step 1, it fetches and exchanges tokens
 by itself, and again when its credentials expire.
 
-- **One request, with the run token.** `GET {COBRANCH_URL}/v1/orgs/{org}/repos/{repo}/runs/{run}/id-token?audience=…`,
-  authorized by `COBRANCH_TOKEN`, answers `{"token": "…", "expiresAt": "…"}` with `Cache-Control: no-store`. A run reads
-  only its own: any other run's number answers 404.
+- **One request, with the run token.**
+  `GET {COBRANCH_URL}/v1/orgs/{org}/repos/{repo}/runs/{number}/id-token?audience=…`, authorized by `COBRANCH_TOKEN`,
+  answers `{"token": "…", "expiresAt": "…"}` with `Cache-Control: no-store`. A run reads only its own: any other run's
+  number answers 404.
 - **A `GET`, so cloud SDKs fetch it themselves.** Google's, AWS's and Azure's credential files can name a URL and a
   header to read a token from; a job writes such a file once and Terraform, the cloud's CLI and its libraries refresh
   their credentials through it with no helper of Cobranch's.
@@ -147,7 +148,7 @@ An installation’s first key signs at once, since no cloud has cached anything 
 | Table | Change | Why |
 | --- | --- | --- |
 | `id_token_keys` | New: `id` (the JWT's `kid`), `public_jwk`, `private_key` (sealed), `signs_from`, `created_at` | The installation's keys: the newest whose `signs_from` has passed signs, and a key is deleted a day and a token's life after the next took over. No `org_id`, closed to visitors, audited without its private half |
-| `job_runs` | `id_tokens_issued`: a count | The hourly limit's and the run page's source |
+| `job_runs` | `id_tokens_issued`: a count | What the run's page shows; the hourly limit counts the run's `run.id_token_issued` events |
 
 - **Each token issued is an event,** `run.id_token_issued`, with its audience and `jti`, in the repository's activity:
   who asked a cloud for what, and when. The token itself is never stored.
@@ -156,7 +157,7 @@ An installation’s first key signs at once, since no cloud has cached anything 
 
 | Operation | What it does | Takes |
 | --- | --- | --- |
-| `GET /v1/orgs/{org}/repos/{repo}/runs/{run}/id-token?audience=` | Issues the run an ID token | That run's token |
+| `GET /v1/orgs/{org}/repos/{repo}/runs/{number}/id-token?audience=` | Issues the run an ID token | That run's token |
 | `GET /v1/oidc/orgs/{orgID}/.well-known/openid-configuration`, `GET /v1/oidc/orgs/{orgID}/jwks` | The issuer's discovery document and keys | Nothing |
 | `GET /v1/id-token-keys`, `POST /v1/id-token-keys/rotate` (Admin API) | The published keys, with when each signs; replace the signing key now | `installation.manage` |
 
@@ -179,9 +180,9 @@ Cobranch's guide gives each cloud's steps; the shape is the same everywhere.
 
 ## Rollout
 
-**Three pull requests: keys and issuers, then tokens, then the Back-office**
+**Three pull requests: keys and issuers, then tokens, then the screens**
 
-![Three pull requests: keys and issuers, then tokens, then the Back-office](run-id-tokens/rollout.svg)
+![Three pull requests: keys and issuers, then tokens, then the screens](run-id-tokens/rollout.svg)
 
 After the first, an issuer answers discovery and nothing issues tokens yet, so a cloud’s trust can be set up ahead.
 
@@ -193,13 +194,13 @@ After the first, an issuer answers discovery and nothing issues tokens yet, so a
 
 - **A cloud that trusts `main` trusts its writers.** `repo.bypass`, and merge requirements that anyone can satisfy, are
   part of that trust; the guide says so.
-- **A step that leaks the token** gives ten minutes of the run's identity to whoever reads it, for one audience. Logs
-  mask the tokens a run was issued, as they mask its secrets.
+- **A step that leaks the token** gives ten minutes of the run's identity to whoever reads it, for one audience. A run's
+  logs show `***` in place of any token Cobranch signed, which they tell by its form, as they mask the run's secrets.
 - **A cloud condition on a slug** follows the name to its next holder. The claims carry IDs for this, and the guide's
   examples match on them.
 - **The discovery endpoints are unauthenticated.** The metadata reads nothing and the keys come from memory, read from
   the database at most once a minute, so a flood of requests costs the database nothing.
-- **Losing the secrets key** loses the signing keys: maintenance makes new ones, and tokens verify again once clouds
+- **Losing the secrets key** loses the signing keys: the controller makes new ones, and tokens verify again once clouds
   refresh their caches, with no trust to redo, since the issuer is unchanged.
 
 ## Decisions
@@ -209,7 +210,7 @@ After the first, an issuer answers discovery and nothing issues tokens yet, so a
 | A run fetches a token over REST with its run token, by `GET` | Cloud SDKs read a token from a URL with a header; no helper binary in the job's image | Proposed |
 | The audience is required, with no default | A token is valid only where its job meant it | Proposed |
 | Tokens last ten minutes | Long enough to exchange, short enough that a leak expires | Proposed |
-| An issuer per organization, by its ID | Trusting an issuer can't admit another tenant, whatever the cloud's conditions | Proposed |
+| An issuer per organization, by its ID | Trusting an issuer can't admit another tenant, whatever the cloud's conditions | Agreed 2026-12-07 |
 | Claims carry IDs beside names, the ref and the ref the job was defined on | Conditions that survive renames; an identity held to `main` without pinned job security | Proposed |
 | Keys are the installation's, made and rotated by Cobranch, encrypted under the secrets key | Nothing for an operator to manage; no new secret in the chart | Proposed |
 | RS256 | The one algorithm every cloud's federation accepts | Proposed |
@@ -218,9 +219,7 @@ After the first, an issuer answers discovery and nothing issues tokens yet, so a
 
 ## Open questions
 
-1. **An issuer per organization, or one for the installation?** Proposed: per organization. One issuer is what GitHub
-   does and is one line shorter to explain; per organization costs nothing to build and removes the mistake that matters
-   most on an installation with many tenants.
+1. **An issuer per organization, or one for the installation?** Decided 2026-12-07: per organization.
 2. **Should a job have to ask for the right to get tokens,** as GitHub's `id-token: write` does? Proposed: no, until
    phase 2 pins job security, when `main` could say which jobs may.
 3. **Thirty days between rotations?** Proposed as it is; an administrator can rotate at any time.

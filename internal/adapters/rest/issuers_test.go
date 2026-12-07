@@ -19,7 +19,7 @@ type fakeIDTokens struct {
 	err     error
 }
 
-func (f fakeIDTokens) Discovery(orgID uuid.UUID) (idtokens.Discovery, error) {
+func (f fakeIDTokens) Discovery(_ context.Context, orgID uuid.UUID) (idtokens.Discovery, error) {
 	issuer := idtokens.Issuer(f.restURL, orgID)
 	return idtokens.Discovery{Issuer: issuer, JWKSURI: issuer + "/jwks", IDTokenSigningAlgValuesSupported: []string{idtokens.Algorithm}}, f.err
 }

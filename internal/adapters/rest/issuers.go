@@ -13,7 +13,7 @@ import (
 
 // IDTokens is the domain of the ID tokens job runs prove themselves to other systems with: idtokens.Service.
 type IDTokens interface {
-	Discovery(orgID uuid.UUID) (idtokens.Discovery, error)
+	Discovery(ctx context.Context, orgID uuid.UUID) (idtokens.Discovery, error)
 	KeySet(ctx context.Context) (idtokens.KeySet, error)
 }
 
@@ -27,11 +27,11 @@ var errNoIssuers = refuse(http.StatusNotFound, "issuer.not_found", "This install
 
 // GetIssuerDiscovery answers the OpenID Provider metadata of the issuer of the organization with the path's ID, to
 // anyone, whether or not an organization has it.
-func (a api) GetIssuerDiscovery(_ context.Context, request GetIssuerDiscoveryRequestObject) (GetIssuerDiscoveryResponseObject, error) {
+func (a api) GetIssuerDiscovery(ctx context.Context, request GetIssuerDiscoveryRequestObject) (GetIssuerDiscoveryResponseObject, error) {
 	if a.idTokens == nil {
 		return nil, errNoIssuers
 	}
-	d, err := a.idTokens.Discovery(request.OrgID)
+	d, err := a.idTokens.Discovery(ctx, request.OrgID)
 	if errors.Is(err, idtokens.ErrNoIssuers) {
 		return nil, errNoIssuers
 	}
