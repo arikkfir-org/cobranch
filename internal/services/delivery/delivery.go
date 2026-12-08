@@ -13,6 +13,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"cobranch.dev/internal/services/code"
@@ -134,8 +135,8 @@ var dnsLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 // releaseName is a Helm release's name, at most 53 characters.
 var releaseName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 
-// PlanFor plans what a delivery of c renders for target from roots: the roots that serve target, in order, with their
-// variables expanded. A namespace that isn't a DNS label, a path that leaves the repository, or a release Helm
+// PlanFor plans what a delivery of c renders for target from roots: the roots target delivers (rootsOf), in order, with
+// their variables expanded. A namespace that isn't a DNS label, a path that leaves the repository, or a release Helm
 // wouldn't take is ErrInvalid; with a root it can't plan, the plan still names the namespace, where the environment
 // lives whatever its roots.
 func PlanFor(roots []code.Root, target code.Target, c Context) (Plan, error) {
@@ -149,22 +150,51 @@ func PlanFor(roots []code.Root, target code.Target, c Context) (Plan, error) {
 	}
 	vars["namespace"] = namespace
 	plan := Plan{Namespace: namespace, Variables: vars}
-	for i, r := range roots {
-		if len(r.Targets) > 0 && !slices.Contains(r.Targets, target.Name) {
-			continue
-		}
-		p, err := planRoot(r, vars)
+	served, err := rootsOf(roots, target)
+	if err != nil {
+		return plan, err
+	}
+	for _, r := range served {
+		p, err := planRoot(r.Root, vars)
 		if err != nil {
-			return Plan{Namespace: namespace, Variables: vars}, fmt.Errorf("%w: root %d: %w", ErrInvalid, i+1, err)
+			return Plan{Namespace: namespace, Variables: vars}, fmt.Errorf("%w: root %s: %w", ErrInvalid, r.label, err)
 		}
 		plan.Roots = append(plan.Roots, p)
 	}
 	return plan, nil
 }
 
+// servedRoot is a root a target delivers, and what an error names it by: its name, or its place in the file's list.
+type servedRoot struct {
+	code.Root
+	label string
+}
+
+// rootsOf is the roots target delivers, in order: those it lists by name, each of which roots must declare, or, for a
+// target that lists none, every root that doesn't name other targets, in roots' order.
+func rootsOf(roots []code.Root, target code.Target) ([]servedRoot, error) {
+	var out []servedRoot
+	if target.Roots == nil {
+		for i, r := range roots {
+			if len(r.Targets) == 0 || slices.Contains(r.Targets, target.Name) {
+				out = append(out, servedRoot{Root: r, label: strconv.Itoa(i + 1)})
+			}
+		}
+		return out, nil
+	}
+	for _, name := range target.Roots {
+		i := slices.IndexFunc(roots, func(r code.Root) bool { return r.Name == name })
+		if i < 0 {
+			return nil, fmt.Errorf("%w: environment %s delivers root %s, which this commit's /cobranch.yaml doesn't declare", ErrInvalid, target.Name, name)
+		}
+		out = append(out, servedRoot{Root: roots[i], label: name})
+	}
+	return out, nil
+}
+
 // variables are the values of the Variables a delivery of c to target expands, but ${namespace}.
 func variables(target code.Target, c Context) map[string]string {
-	vars := map[string]string{"target": target.Name, "branch": c.Branch, "branch.slug": Slug(c.Branch)}
+	vars := map[string]string{"environment": target.Name, "target": target.Name, "branch": c.Branch, "branch.slug": Slug(c.Branch)}
 	if c.Commit != "" {
 		vars["commit"], vars["commit.short"] = c.Commit, c.Commit[:min(7, len(c.Commit))]
 	}

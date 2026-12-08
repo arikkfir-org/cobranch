@@ -12261,7 +12261,7 @@ components:
     Environment:
       type: object
       description: A target of the repository and one of its live branches, delivered to the target's cluster in a namespace of its own. Its sync and health are as the controller last read them.
-      required: [id, target, branch, namespace, renders, sync, health, paused, createdAt, version]
+      required: [id, target, branch, namespace, renders, sync, state, health, paused, createdAt, version]
       properties:
         id:
           type: string
@@ -12297,6 +12297,21 @@ components:
           description: When a delivery last succeeded; absent before one.
         sync:
           $ref: "#/components/schemas/EnvironmentSync"
+        state:
+          type: string
+          description: Where its reconciliation stands. sync, its cluster holds its branch's newest commit as rendered; drift, a newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try; error, its deliveries failed until the controller gave up, and only a new commit or a redelivery tries again; paused, it takes no delivery until resumed.
+          enum: [sync, drift, error, paused]
+        failureReason:
+          type: string
+          description: Why its last delivery failed, while it is in drift after a failure or in error; absent otherwise, and to a visitor.
+        retryAt:
+          type: string
+          format: date-time
+          description: When the controller tries its failed delivery again; absent unless one waits for its next try.
+        observedAt:
+          type: string
+          format: date-time
+          description: When the controller last compared its cluster with its render, or delivered to it; absent before either.
         health:
           $ref: "#/components/schemas/EnvironmentHealth"
         paused:
@@ -12382,7 +12397,7 @@ components:
           description: Where its environments answer; absent without one.
     DeliveryKind:
       type: string
-      description: What a delivery does. deliver renders a commit and applies it; resync applies the last render again; teardown deletes what the environment holds.
+      description: What a delivery does. deliver renders a commit and applies it; resync applies the last render again, once the cluster drifted from it; teardown deletes what the environment holds.
       enum: [deliver, resync, teardown]
     EnvironmentSync:
       type: string
@@ -12424,8 +12439,8 @@ components:
           description: The first line of that commit's message; empty for a teardown, and to a visitor while no live branch or tag reaches the commit.
         trigger:
           type: string
-          description: What queued it. schedule is the controller's own, which resyncs each environment every while and tears down one whose branch is gone.
-          enum: [push, redeliver, resume, schedule]
+          description: What queued it. The controller's own are drift, for an environment whose cluster it found differing from its render, retry, the next try of a failed delivery, and schedule, the teardown of an environment whose branch or target is gone.
+          enum: [push, redeliver, resume, schedule, drift, retry]
         push:
           type: string
           format: uuid

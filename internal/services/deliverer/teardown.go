@@ -101,17 +101,3 @@ func (s *Service) endTeardown(ctx context.Context, t Teardown, remaining []Objec
 	}
 	return nil
 }
-
-// Schedule queues each environment's resync, or its teardown once nothing gives it a branch any more, as Store's
-// Schedule decides, every Resync: the controller calls it every minute.
-func (s *Service) Schedule(ctx context.Context) (err error) {
-	ctx, span := tracer.Start(ctx, "deliverer.Service.Schedule")
-	defer span.End()
-	defer func() { record(span, err) }()
-	queuedCount, err := s.store.Schedule(ctx, s.settings.ResyncInterval)
-	if err != nil {
-		return fmt.Errorf("queueing the environments' resyncs: %w", err)
-	}
-	span.SetAttributes(attribute.Int("cobranch.deliveries.scheduled", queuedCount))
-	return nil
-}

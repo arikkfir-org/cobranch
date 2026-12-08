@@ -19,6 +19,8 @@ func environment(e code.Environment) Environment {
 	for _, r := range e.Renders {
 		out.Renders = append(out.Renders, Render{Kind: RenderKind(r.Kind), Path: r.Path})
 	}
+	out.State, out.FailureReason = EnvironmentState(e.State), optional(e.FailureReason)
+	out.RetryAt, out.ObservedAt = utc(e.RetryAt), utc(e.ObservedAt)
 	if e.Revision != "" {
 		out.Revision = &e.Revision
 	}

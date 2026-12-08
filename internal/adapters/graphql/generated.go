@@ -512,14 +512,18 @@ type ComplexityRoot struct {
 		ClusterSecretID func(childComplexity int) int
 		CreatedAt       func(childComplexity int) int
 		Deliveries      func(childComplexity int, first int, after *string, kinds []DeliveryKind) int
+		FailureReason   func(childComplexity int) int
 		Health          func(childComplexity int) int
 		ID              func(childComplexity int) int
 		LatestDelivery  func(childComplexity int) int
 		Namespace       func(childComplexity int) int
 		Objects         func(childComplexity int) int
+		ObservedAt      func(childComplexity int) int
 		Paused          func(childComplexity int) int
 		Renders         func(childComplexity int) int
+		RetryAt         func(childComplexity int) int
 		Revision        func(childComplexity int) int
+		State           func(childComplexity int) int
 		Sync            func(childComplexity int) int
 		SyncedAt        func(childComplexity int) int
 		Target          func(childComplexity int) int
@@ -3867,6 +3871,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.Deliveries(childComplexity, args["first"].(int), args["after"].(*string), args["kinds"].([]DeliveryKind)), true
+	case "Environment.failureReason":
+		if e.ComplexityRoot.Environment.FailureReason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.FailureReason(childComplexity), true
 	case "Environment.health":
 		if e.ComplexityRoot.Environment.Health == nil {
 			break
@@ -3897,6 +3907,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.Objects(childComplexity), true
+	case "Environment.observedAt":
+		if e.ComplexityRoot.Environment.ObservedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.ObservedAt(childComplexity), true
 	case "Environment.paused":
 		if e.ComplexityRoot.Environment.Paused == nil {
 			break
@@ -3909,12 +3925,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Environment.Renders(childComplexity), true
+	case "Environment.retryAt":
+		if e.ComplexityRoot.Environment.RetryAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.RetryAt(childComplexity), true
 	case "Environment.revision":
 		if e.ComplexityRoot.Environment.Revision == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Environment.Revision(childComplexity), true
+	case "Environment.state":
+		if e.ComplexityRoot.Environment.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Environment.State(childComplexity), true
 	case "Environment.sync":
 		if e.ComplexityRoot.Environment.Sync == nil {
 			break
@@ -11599,6 +11627,14 @@ type Environment {
   "When a delivery last succeeded; null before one."
   syncedAt: Time
   sync: EnvironmentSync!
+  "Where its reconciliation stands."
+  state: EnvironmentState!
+  "Why its last delivery failed, while it is in drift after a failure or in error; null otherwise, and to a visitor."
+  failureReason: String
+  "When the controller tries its failed delivery again; null unless one waits for its next try."
+  retryAt: Time
+  "When the controller last compared its cluster with its render, or delivered to it; null before either."
+  observedAt: Time
   health: EnvironmentHealth!
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
@@ -11669,6 +11705,18 @@ enum EnvironmentSync {
   OUT_OF_SYNC
 }
 
+"Where an environment's reconciliation stands."
+enum EnvironmentState {
+  "Its cluster holds its branch's newest commit as rendered."
+  SYNC
+  "A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try."
+  DRIFT
+  "Its deliveries failed until the controller gave up: only a new commit or a redelivery tries again."
+  ERROR
+  "It takes no delivery until resumed."
+  PAUSED
+}
+
 "The worst of an environment's objects' health."
 enum EnvironmentHealth {
   HEALTHY
@@ -11722,7 +11770,7 @@ type Delivery {
 enum DeliveryKind {
   "Render a commit and apply it."
   DELIVER
-  "Apply the last render again."
+  "Apply the last render again, once the cluster drifted from it."
   RESYNC
   "Delete what the environment holds."
   TEARDOWN
@@ -11733,8 +11781,12 @@ enum DeliveryTrigger {
   PUSH
   REDELIVER
   RESUME
-  "The controller's own: it resyncs each environment every while, and tears down one whose branch is gone."
+  "The controller's own: the teardown of an environment whose branch or target is gone."
   SCHEDULE
+  "The controller's own: it found the environment's cluster differing from its render."
+  DRIFT
+  "The controller's own: the next try of a failed delivery."
+  RETRY
 }
 
 "Where a delivery stands."
@@ -14470,6 +14522,14 @@ func (ec *executionContext) childFields_Environment(ctx context.Context, field g
 		return ec.fieldContext_Environment_syncedAt(ctx, field)
 	case "sync":
 		return ec.fieldContext_Environment_sync(ctx, field)
+	case "state":
+		return ec.fieldContext_Environment_state(ctx, field)
+	case "failureReason":
+		return ec.fieldContext_Environment_failureReason(ctx, field)
+	case "retryAt":
+		return ec.fieldContext_Environment_retryAt(ctx, field)
+	case "observedAt":
+		return ec.fieldContext_Environment_observedAt(ctx, field)
 	case "health":
 		return ec.fieldContext_Environment_health(ctx, field)
 	case "paused":
@@ -29431,6 +29491,98 @@ func (ec *executionContext) _Environment_sync(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_Environment_sync(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Environment", field, false, false, "EnvironmentSync")
+}
+
+func (ec *executionContext) _Environment_state(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v EnvironmentState) graphql.Marshaler {
+			return ec.marshalNEnvironmentState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Environment", field, false, false, "EnvironmentState")
+}
+
+func (ec *executionContext) _Environment_failureReason(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_failureReason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FailureReason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_failureReason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Environment", field, false, false, "String")
+}
+
+func (ec *executionContext) _Environment_retryAt(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_retryAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RetryAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_retryAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Environment", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Environment_observedAt(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Environment_observedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ObservedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Environment_observedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Environment", field, false, false, "Time")
 }
 
 func (ec *executionContext) _Environment_health(ctx context.Context, field graphql.CollectedField, obj *Environment) (ret graphql.Marshaler) {
@@ -59012,6 +59164,26 @@ func (ec *executionContext) _Environment(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "state":
+			out.Values[i] = ec._Environment_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "failureReason":
+			out.Values[i] = ec._Environment_failureReason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "retryAt":
+			out.Values[i] = ec._Environment_retryAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "observedAt":
+			out.Values[i] = ec._Environment_observedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "health":
 			out.Values[i] = ec._Environment_health(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -67483,6 +67655,16 @@ func (ec *executionContext) marshalNEnvironmentObject2ᚖcobranchᚗdevᚋintern
 		return graphql.Null
 	}
 	return ec._EnvironmentObject(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNEnvironmentState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentState(ctx context.Context, v any) (EnvironmentState, error) {
+	var res EnvironmentState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNEnvironmentState2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentState(ctx context.Context, sel ast.SelectionSet, v EnvironmentState) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNEnvironmentSync2cobranchᚗdevᚋinternalᚋadaptersᚋgraphqlᚐEnvironmentSync(ctx context.Context, v any) (EnvironmentSync, error) {

@@ -247,12 +247,11 @@ WHERE e.deleted_at IS NULL
       AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting'))
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
-      ELSE coalesce((SELECT max(d.ended_at) FROM deliveries d WHERE d.environment_id = e.id), e.created_at)
-          <= now() - make_interval(secs => $1::double precision)
-        AND ((e.revision IS NOT NULL AND NOT e.paused)
-          OR NOT EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL))
+      ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
+        OR coalesce(e.observed_at, e.created_at)
+          <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, $1::double precision))
       END
-ORDER BY o.deleting_at IS NULL, e.id
+ORDER BY o.deleting_at IS NULL, coalesce(e.observed_at, e.created_at), e.id
 LIMIT $2
 `
 
@@ -263,8 +262,8 @@ type DueEnvironmentsRow struct {
 
 // DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 // deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
-// down at once, and the others whose last delivery ended @interval_seconds ago or longer, that hold a revision to resync and
-// aren't paused, or whose branch is gone, which tears them down.
+// down at once; those whose failed delivery is due its next try, unless paused; and the others last looked at their
+// drift interval ago or longer, the installation's (@interval_seconds) where their target sets none.
 func (q *Queries) DueEnvironments(ctx context.Context, intervalSeconds float64, lim int32) ([]DueEnvironmentsRow, error) {
 	rows, err := q.db.Query(ctx, dueEnvironments, intervalSeconds, lim)
 	if err != nil {
@@ -286,7 +285,9 @@ func (q *Queries) DueEnvironments(ctx context.Context, intervalSeconds float64, 
 }
 
 const emptyEnvironment = `-- name: EmptyEnvironment :exec
-UPDATE environments SET revision = NULL, synced_at = NULL, sync_status = 'out_of_sync', health = 'unknown' WHERE id = $1
+UPDATE environments SET revision = NULL, synced_at = NULL, sync_status = 'out_of_sync', health = 'unknown', failure_count = 0,
+    failure_reason = '', retry_at = NULL
+WHERE id = $1
 `
 
 // EmptyEnvironment records that an environment holds nothing, its teardown done while its branch came back: no revision
@@ -351,7 +352,8 @@ func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUI
 }
 
 const finishDelivery = `-- name: FinishDelivery :one
-UPDATE deliveries d SET state = $1::text, reason = $2, ended_at = now(), lease_until = NULL
+UPDATE deliveries d SET state = $1::text, reason = CASE WHEN $2::text = '' AND d.kind = 'resync' THEN d.reason ELSE $2::text END,
+    ended_at = now(), lease_until = NULL
 FROM environments e, delivery_targets t
 WHERE d.id = $3 AND d.state IN ('queued', 'rendering', 'applying', 'deleting') AND e.id = d.environment_id
   AND t.principal_id = e.target_id
@@ -370,7 +372,8 @@ type FinishDeliveryRow struct {
 }
 
 // FinishDelivery ends a delivery that hasn't ended, as it ended, and answers its environment, its commit and its
-// target; no row when it had ended already.
+// target; no row when it had ended already. A resync that ends without a reason keeps its own, which says what
+// drifted.
 func (q *Queries) FinishDelivery(ctx context.Context, state string, reason string, iD uuid.UUID) (FinishDeliveryRow, error) {
 	row := q.db.QueryRow(ctx, finishDelivery, state, reason, iD)
 	var i FinishDeliveryRow
@@ -590,7 +593,8 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 }
 
 const setEnvironmentDelivered = `-- name: SetEnvironmentDelivered :exec
-UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::text,
+UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::text, observed_at = now(),
+    failure_count = 0, failure_reason = '', retry_at = NULL,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = $1::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $3
@@ -607,7 +611,7 @@ type SetEnvironmentDeliveredParams struct {
 
 // SetEnvironmentDelivered records a delivery of a commit, or a resync, that succeeded: the environment's revision, its
 // health, and Synced when that revision is its branch's head and no newer delivery waits. A resync of a revision older
-// than the head, whose delivery failed, leaves it Out of sync.
+// than the head, whose delivery failed, leaves it Out of sync. Its failures are forgotten, and it was just compared.
 func (q *Queries) SetEnvironmentDelivered(ctx context.Context, arg SetEnvironmentDeliveredParams) error {
 	_, err := q.db.Exec(ctx, setEnvironmentDelivered,
 		arg.Revision,
@@ -679,7 +683,8 @@ func (q *Queries) SetObjectHealths(ctx context.Context, arg SetObjectHealthsPara
 }
 
 const takeDeliveryApply = `-- name: TakeDeliveryApply :one
-UPDATE deliveries d SET state = 'applying', reason = '', started_at = coalesce(d.started_at, now()),
+UPDATE deliveries d SET state = 'applying', reason = CASE WHEN d.kind = 'resync' THEN d.reason ELSE '' END,
+    started_at = coalesce(d.started_at, now()),
     lease_until = $1::timestamptz
 FROM environments e, delivery_targets t
 WHERE d.id = $2 AND e.id = d.environment_id AND t.principal_id = e.target_id
@@ -709,7 +714,8 @@ type TakeDeliveryApplyRow struct {
 
 // TakeDeliveryApply marks a delivery applying for a controller until lease_until: one that rendered, a queued resync,
 // which renders nothing, or one whose apply another controller left. It answers what the apply needs, its
-// environment's namespace labels included; no row when it is none of those.
+// environment's namespace labels included; no row when it is none of those. A resync keeps its reason, which says what
+// drifted.
 func (q *Queries) TakeDeliveryApply(ctx context.Context, leaseUntil time.Time, iD uuid.UUID) (TakeDeliveryApplyRow, error) {
 	row := q.db.QueryRow(ctx, takeDeliveryApply, leaseUntil, iD)
 	var i TakeDeliveryApplyRow

@@ -103,7 +103,7 @@ func TestSlug(t *testing.T) {
 
 // planContext is the delivery the plans are for, and planVars its variables for target previews.
 var planContext = delivery.Context{Branch: "feature/Login", Commit: "3b7d0c4e9f0a1b2c3d4e5f60718293a4b5c6d7e8", Repository: "shop", Organization: "acme"}
-var planVars = map[string]string{"target": "previews", "branch": "feature/Login", "branch.slug": "feature-login",
+var planVars = map[string]string{"environment": "previews", "target": "previews", "branch": "feature/Login", "branch.slug": "feature-login",
 	"commit": planContext.Commit, "commit.short": "3b7d0c4", "repository": "shop", "organization": "acme", "namespace": "shop-feature-login"}
 var previews = code.Target{Name: "previews", Namespace: "${repository}-${branch.slug}"}
 var planForTests = []struct {
@@ -129,13 +129,13 @@ var planForTests = []struct {
 		{Path: "a", Targets: []string{"previews"}},
 		{Path: "b", Targets: []string{"previews", "production"}},
 		{Path: "c"},
-	}, want: delivery.Plan{Namespace: "shop", Variables: map[string]string{"target": "production", "branch": "feature/Login", "branch.slug": "feature-login",
+	}, want: delivery.Plan{Namespace: "shop", Variables: map[string]string{"environment": "production", "target": "production", "branch": "feature/Login", "branch.slug": "feature-login",
 		"commit": planContext.Commit, "commit.short": "3b7d0c4", "repository": "shop", "organization": "acme", "namespace": "shop"},
 		Roots: []delivery.PlannedRoot{{Path: "b", Kind: delivery.Manifests}, {Path: "c", Kind: delivery.Manifests}}}},
 	{name: "a named release", target: previews, planContext: planContext, roots: []code.Root{{Path: "chart", Helm: &code.HelmRoot{Release: "shop-${branch.slug}"}}},
 		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Path: "chart", Kind: delivery.Helm, Release: "shop-feature-login"}}}},
 	{name: "a short commit", target: code.Target{Name: "t", Namespace: "n-${commit.short}"}, planContext: delivery.Context{Branch: "main", Commit: "abc"},
-		want: delivery.Plan{Namespace: "n-abc", Variables: map[string]string{"target": "t", "branch": "main", "branch.slug": "main", "commit": "abc", "commit.short": "abc", "namespace": "n-abc"}}},
+		want: delivery.Plan{Namespace: "n-abc", Variables: map[string]string{"environment": "t", "target": "t", "branch": "main", "branch.slug": "main", "commit": "abc", "commit.short": "abc", "namespace": "n-abc"}}},
 	{name: "a namespace naming what has no value", target: code.Target{Name: "t", Namespace: "${organization}-x"}, planContext: delivery.Context{Branch: "main"},
 		wantErr: "invalid delivery: target t's namespace: unknown variable ${organization}"},
 	{name: "a namespace that isn't a DNS label", target: code.Target{Name: "t", Namespace: "${branch}"}, planContext: planContext,
@@ -159,6 +159,50 @@ var planForTests = []struct {
 	{name: "a value naming the commit it lacks", target: code.Target{Name: "t", Namespace: "n"}, planContext: delivery.Context{Branch: "main"},
 		roots:   []code.Root{{Path: "c", Helm: &code.HelmRoot{Values: map[string]any{"a": []any{"${commit}"}}}}},
 		wantErr: "invalid delivery: root 1: values.a[0]: unknown variable ${commit}"},
+}
+
+// namedRoots are roots as a file that declares environments has them.
+var namedRoots = []code.Root{
+	{Name: "crds", Path: "deploy/crds"},
+	{Name: "app", Path: "deploy/overlays/${environment}", Kustomize: &code.KustomizeRoot{}},
+	{Name: "extra", Path: "deploy/extra", Substitute: true},
+}
+
+func TestPlanForListedRoots(t *testing.T) {
+	tests := []struct {
+		name    string
+		listed  []string
+		want    []delivery.PlannedRoot
+		wantErr string
+	}{
+		{name: "the roots it lists, in its order", listed: []string{"app", "crds"}, want: []delivery.PlannedRoot{
+			{Path: "deploy/overlays/previews", Kind: delivery.Kustomize}, {Path: "deploy/crds", Kind: delivery.Manifests}}},
+		{name: "one root", listed: []string{"extra"}, want: []delivery.PlannedRoot{{Path: "deploy/extra", Kind: delivery.Manifests, Substitute: true}}},
+		{name: "a root the commit doesn't declare", listed: []string{"crds", "chart"},
+			wantErr: "invalid delivery: environment previews delivers root chart, which this commit's /cobranch.yaml doesn't declare"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			target := previews
+			target.Roots = tt.listed
+			got, err := delivery.PlanFor(namedRoots, target, planContext)
+			if tt.wantErr != "" {
+				if !errors.Is(err, delivery.ErrInvalid) || err.Error() != tt.wantErr {
+					t.Fatalf("PlanFor() = %v, want ErrInvalid %q", err, tt.wantErr)
+				}
+				if got.Namespace != "shop-feature-login" {
+					t.Errorf("PlanFor().Namespace = %q, want the environment's whatever its roots", got.Namespace)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Roots, tt.want) {
+				t.Errorf("PlanFor().Roots =\n%+v\nwant\n%+v", got.Roots, tt.want)
+			}
+		})
+	}
 }
 
 func TestPlanFor(t *testing.T) {

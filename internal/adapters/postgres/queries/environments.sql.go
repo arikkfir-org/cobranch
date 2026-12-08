@@ -328,7 +328,7 @@ func (q *Queries) EndDelivery(ctx context.Context, state string, reason string, 
 }
 
 const environmentByID = `-- name: EnvironmentByID :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 `
@@ -358,13 +358,18 @@ func (q *Queries) EnvironmentByID(ctx context.Context, repoID uuid.UUID, iD uuid
 		&i.Environment.DeletedAt,
 		&i.Environment.Version,
 		&i.Environment.NamespaceLabels,
+		&i.Environment.FailureCount,
+		&i.Environment.FailureReason,
+		&i.Environment.RetryAt,
+		&i.Environment.ObservedAt,
+		&i.Environment.DriftIntervalSeconds,
 		&i.TargetName,
 	)
 	return i, err
 }
 
 const environmentForUpdate = `-- name: EnvironmentForUpdate :one
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.id = $2 AND e.deleted_at IS NULL
 FOR UPDATE OF e
@@ -396,13 +401,18 @@ func (q *Queries) EnvironmentForUpdate(ctx context.Context, repoID uuid.UUID, iD
 		&i.Environment.DeletedAt,
 		&i.Environment.Version,
 		&i.Environment.NamespaceLabels,
+		&i.Environment.FailureCount,
+		&i.Environment.FailureReason,
+		&i.Environment.RetryAt,
+		&i.Environment.ObservedAt,
+		&i.Environment.DriftIntervalSeconds,
 		&i.TargetName,
 	)
 	return i, err
 }
 
 const environmentsOf = `-- name: EnvironmentsOf :many
-SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, t.name AS target_name
+SELECT e.id, e.org_id, e.repo_id, e.target_id, e.branch, e.cluster_secret_id, e.namespace, e.revision, e.synced_at, e.sync_status, e.health, e.paused, e.created_at, e.deleted_at, e.version, e.namespace_labels, e.failure_count, e.failure_reason, e.retry_at, e.observed_at, e.drift_interval_seconds, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.repo_id = $1 AND e.deleted_at IS NULL AND ($2::text = '' OR e.branch = $2::text)
 ORDER BY t.name, e.branch
@@ -441,6 +451,11 @@ func (q *Queries) EnvironmentsOf(ctx context.Context, repoID uuid.UUID, branch s
 			&i.Environment.DeletedAt,
 			&i.Environment.Version,
 			&i.Environment.NamespaceLabels,
+			&i.Environment.FailureCount,
+			&i.Environment.FailureReason,
+			&i.Environment.RetryAt,
+			&i.Environment.ObservedAt,
+			&i.Environment.DriftIntervalSeconds,
 			&i.TargetName,
 		); err != nil {
 			return nil, err
@@ -451,6 +466,36 @@ func (q *Queries) EnvironmentsOf(ctx context.Context, repoID uuid.UUID, branch s
 		return nil, err
 	}
 	return items, nil
+}
+
+const failEnvironment = `-- name: FailEnvironment :exec
+UPDATE environments e SET failure_count = e.failure_count + 1, failure_reason = $1,
+    sync_status = CASE WHEN tried.gave_up THEN 'error' ELSE 'out_of_sync' END,
+    retry_at = CASE WHEN tried.gave_up THEN NULL ELSE now() + tried.delay END
+FROM (SELECT f.id, f.failure_count >= $2::int AS gave_up,
+        make_interval(secs => $3::float8 * power(2, f.failure_count)::float8) AS delay
+    FROM environments f WHERE f.id = $4) tried
+WHERE e.id = tried.id
+`
+
+type FailEnvironmentParams struct {
+	Reason         string
+	RetryCount     int32
+	InitialSeconds float64
+	ID             uuid.UUID
+}
+
+// FailEnvironment counts a delivery of an environment that failed, with why: the next try is due after the initial
+// delay, doubled for each failure before it, and once it has been tried again retry_count times the environment is in
+// error, which gives up until a commit or a member queues a delivery.
+func (q *Queries) FailEnvironment(ctx context.Context, arg FailEnvironmentParams) error {
+	_, err := q.db.Exec(ctx, failEnvironment,
+		arg.Reason,
+		arg.RetryCount,
+		arg.InitialSeconds,
+		arg.ID,
+	)
+	return err
 }
 
 const hasActiveDelivery = `-- name: HasActiveDelivery :one
@@ -531,20 +576,21 @@ func (q *Queries) InsertDelivery(ctx context.Context, arg InsertDeliveryParams) 
 }
 
 const insertEnvironment = `-- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, drift_interval_seconds)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds
 `
 
 type InsertEnvironmentParams struct {
-	ID              uuid.UUID
-	OrgID           uuid.UUID
-	RepoID          uuid.UUID
-	TargetID        uuid.UUID
-	Branch          string
-	ClusterSecretID *uuid.UUID
-	Namespace       string
-	NamespaceLabels []byte
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	TargetID             uuid.UUID
+	Branch               string
+	ClusterSecretID      *uuid.UUID
+	Namespace            string
+	NamespaceLabels      []byte
+	DriftIntervalSeconds *int32
 }
 
 func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentParams) (Environment, error) {
@@ -557,6 +603,7 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		arg.ClusterSecretID,
 		arg.Namespace,
 		arg.NamespaceLabels,
+		arg.DriftIntervalSeconds,
 	)
 	var i Environment
 	err := row.Scan(
@@ -576,6 +623,11 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		&i.DeletedAt,
 		&i.Version,
 		&i.NamespaceLabels,
+		&i.FailureCount,
+		&i.FailureReason,
+		&i.RetryAt,
+		&i.ObservedAt,
+		&i.DriftIntervalSeconds,
 	)
 	return i, err
 }
@@ -750,7 +802,7 @@ func (q *Queries) LiveBranchHeads(ctx context.Context, repoID uuid.UUID) ([]Live
 }
 
 const liveEnvironment = `-- name: LiveEnvironment :one
-SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
+SELECT id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, revision, synced_at, sync_status, health, paused, created_at, deleted_at, version, namespace_labels, failure_count, failure_reason, retry_at, observed_at, drift_interval_seconds FROM environments WHERE target_id = $1 AND branch = $2 AND deleted_at IS NULL
 `
 
 // LiveEnvironment finds a target's live environment of a branch.
@@ -774,6 +826,11 @@ func (q *Queries) LiveEnvironment(ctx context.Context, targetID uuid.UUID, branc
 		&i.DeletedAt,
 		&i.Version,
 		&i.NamespaceLabels,
+		&i.FailureCount,
+		&i.FailureReason,
+		&i.RetryAt,
+		&i.ObservedAt,
+		&i.DriftIntervalSeconds,
 	)
 	return i, err
 }
@@ -791,11 +848,32 @@ func (q *Queries) LockDeliveryQueue(ctx context.Context, repoID uuid.UUID) error
 	return err
 }
 
+const markEnvironmentError = `-- name: MarkEnvironmentError :exec
+UPDATE environments SET sync_status = 'error', failure_count = failure_count + 1, failure_reason = $1, retry_at = NULL WHERE id = $2
+`
+
+// MarkEnvironmentError puts an environment in error at once, with why: a delivery of it failed for what no retry
+// changes, as its commit's /cobranch.yaml doesn't parse or plan.
+func (q *Queries) MarkEnvironmentError(ctx context.Context, reason string, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markEnvironmentError, reason, iD)
+	return err
+}
+
+const markObserved = `-- name: MarkObserved :exec
+UPDATE environments SET observed_at = now() WHERE id = $1
+`
+
+// MarkObserved records that an environment was just compared with its cluster, or looked at by the schedule.
+func (q *Queries) MarkObserved(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markObserved, id)
+	return err
+}
+
 const markOutOfSync = `-- name: MarkOutOfSync :exec
 UPDATE environments SET sync_status = 'out_of_sync' WHERE id = $1 AND sync_status <> 'out_of_sync'
 `
 
-// MarkOutOfSync turns an environment Out of sync while a newer commit waits.
+// MarkOutOfSync turns a paused environment Out of sync while a newer commit waits.
 func (q *Queries) MarkOutOfSync(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markOutOfSync, id)
 	return err
@@ -842,6 +920,19 @@ func (q *Queries) NextDeliveryNumber(ctx context.Context, repoID uuid.UUID) (int
 	return last, err
 }
 
+const setDriftIntervals = `-- name: SetDriftIntervals :exec
+UPDATE environments SET drift_interval_seconds = $1
+WHERE target_id = $2 AND deleted_at IS NULL
+  AND drift_interval_seconds IS DISTINCT FROM $1
+`
+
+// SetDriftIntervals keeps how often a target's live environments are compared with their clusters as the default
+// branch now sets it: null leaves it to the installation.
+func (q *Queries) SetDriftIntervals(ctx context.Context, driftIntervalSeconds *int32, targetID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDriftIntervals, driftIntervalSeconds, targetID)
+	return err
+}
+
 const setEnvironmentPaused = `-- name: SetEnvironmentPaused :exec
 UPDATE environments SET paused = $1 WHERE id = $2
 `
@@ -859,6 +950,22 @@ UPDATE environments SET namespace_labels = $1 WHERE id = $2 AND namespace_labels
 // SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
 func (q *Queries) SetNamespaceLabels(ctx context.Context, namespaceLabels []byte, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setNamespaceLabels, namespaceLabels, iD)
+	return err
+}
+
+const startReconciling = `-- name: StartReconciling :exec
+UPDATE environments e SET sync_status = 'out_of_sync', retry_at = NULL, failure_count = kept.failure_count, failure_reason = kept.failure_reason
+FROM (SELECT f.id, CASE WHEN $1::boolean THEN 0 ELSE f.failure_count END AS failure_count,
+        CASE WHEN $1::boolean THEN '' ELSE f.failure_reason END AS failure_reason
+    FROM environments f WHERE f.id = $2) kept
+WHERE e.id = kept.id
+`
+
+// StartReconciling turns an environment Out of sync as a delivery is queued for it, which leaves error too, with no
+// retry due: the delivery is the next try. One a commit or a member queued (fresh) forgets the failures before it;
+// a retry counts on from them.
+func (q *Queries) StartReconciling(ctx context.Context, fresh bool, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, startReconciling, fresh, iD)
 	return err
 }
 

@@ -28,10 +28,13 @@ type deliveryFixture struct {
 	auths *AuthStore
 }
 
+// testBackoff is how the fixture's store has failed deliveries tried again: twice, the first after 30 seconds.
+var testBackoff = deliverer.Backoff{Initial: 30 * time.Second, Retries: 2}
+
 func newDeliveryFixture(t *testing.T) *deliveryFixture {
 	t.Helper()
 	f := &deliveryFixture{jobsFixture: newJobsFixture(t)}
-	f.d, f.auths = NewDeliveryStore(f.pool), NewAuthStore(f.pool)
+	f.d, f.auths = NewDeliveryStore(f.pool, testBackoff), NewAuthStore(f.pool)
 	return f
 }
 

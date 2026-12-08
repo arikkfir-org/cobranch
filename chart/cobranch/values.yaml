@@ -485,12 +485,18 @@ delivery:
         memory: 1Gi
   # How often an environment that is Progressing has its health read again.
   healthInterval: 15s
-  # How often the controller looks again at each environment no delivery works on: it applies the environment's last
-  # render again, a resync, which puts back what someone changed or deleted in its namespace, and tears it down once its
-  # branch is gone, or main's targets no longer give it one. A paused environment isn't resynced.
-  resyncInterval: 10m
+  # How often the controller compares each environment no delivery works on with its cluster, unless its target in
+  # /cobranch.yaml says its own: when applying the environment's last render would change something, the environment is
+  # in drift and the controller applies the render again. It also tears an environment down once its branch is gone, or
+  # main's targets no longer give it one. A paused environment isn't compared.
+  driftInterval: 10m
+  # A delivery that fails is tried again after `initial`, then after twice as long each time; once `retries` tries in a
+  # row failed too, the environment is in error and waits for a new commit or a redelivery.
+  backoff:
+    initial: 30s
+    retries: 5
   # How long a teardown waits for what it deleted to go, finalizers and the namespace Cobranch made included, before it
-  # fails naming what remains; the next resync tears the environment down again.
+  # fails naming what remains; the controller queues its teardown again.
   teardownTimeout: 10m
   clusters:
     # Ranges of jobs.egress.except where other clusters' API servers may be all the same, such as a private cluster's

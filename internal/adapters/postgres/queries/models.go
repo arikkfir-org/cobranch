@@ -196,22 +196,27 @@ type Delivery struct {
 }
 
 type Environment struct {
-	ID              uuid.UUID
-	OrgID           uuid.UUID
-	RepoID          uuid.UUID
-	TargetID        uuid.UUID
-	Branch          string
-	ClusterSecretID *uuid.UUID
-	Namespace       string
-	Revision        *string
-	SyncedAt        *time.Time
-	SyncStatus      string
-	Health          string
-	Paused          bool
-	CreatedAt       time.Time
-	DeletedAt       *time.Time
-	Version         int64
-	NamespaceLabels []byte
+	ID                   uuid.UUID
+	OrgID                uuid.UUID
+	RepoID               uuid.UUID
+	TargetID             uuid.UUID
+	Branch               string
+	ClusterSecretID      *uuid.UUID
+	Namespace            string
+	Revision             *string
+	SyncedAt             *time.Time
+	SyncStatus           string
+	Health               string
+	Paused               bool
+	CreatedAt            time.Time
+	DeletedAt            *time.Time
+	Version              int64
+	NamespaceLabels      []byte
+	FailureCount         int32
+	FailureReason        string
+	RetryAt              *time.Time
+	ObservedAt           *time.Time
+	DriftIntervalSeconds *int32
 }
 
 type EnvironmentObject struct {

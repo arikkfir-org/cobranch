@@ -275,87 +275,6 @@ func TestDeliveryStoreTearsDownAReturningBranch(t *testing.T) {
 	}
 }
 
-func TestDeliveryStoreSchedules(t *testing.T) {
-	t.Parallel()
-	f := newDeliveryFixture(t)
-	ctx := context.Background()
-	repo := f.website.ID
-	production, _ := f.pushTwoDeliveries(t)
-	f.deliverOnce(t, code.DeliverySucceeded)
-	if n, err := f.d.Schedule(ctx, time.Hour); n != 0 || err != nil {
-		t.Errorf("Schedule(1h) = %d, %v, want none: production delivered just now", n, err)
-	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 1 || err != nil {
-		t.Fatalf("Schedule() = %d, %v, want production's resync: the preview's delivery waits", n, err)
-	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
-		t.Errorf("Schedule() again = %d, %v, want none: the resync is queued", n, err)
-	}
-	d := f.claim(t)
-	if d.Kind != code.Resync || d.SHA != shaA || d.EnvironmentID != production.ID {
-		t.Fatalf("Claim() = %+v, want production's resync of a", d)
-	}
-	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
-	if err != nil || !ok || a.Kind != code.Resync || !a.Rendered || string(a.Manifests) != "kind: ConfigMap\n" || a.Revision != shaA ||
-		len(a.Inventory) != 1 {
-		t.Fatalf("TakeApply() of a queued resync = %+v, %t, %v, want #1's render", a, ok, err)
-	}
-	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Inventory: inventory(code.Healthy, "site"), Health: code.Healthy,
-		State: code.DeliverySucceeded}); err != nil {
-		t.Fatalf("Record() = %v", err)
-	}
-	if got := f.note(t, repo, shaA, "delivery/production"); got != "successful: Healthy by production" {
-		t.Errorf("a resynced commit's annotation = %q, want #1's", got)
-	}
-	if got := f.environments(t, repo, "main"); !slices.Equal(got, []string{"production main shop synced"}) {
-		t.Errorf("environments = %q, want production Synced: it holds main's head", got)
-	}
-	want := []string{"#1 production main@a succeeded", "#2 previews feature/login@b waiting: waits for a member to start it",
-		"#3 production main@a resync succeeded"}
-	if got := f.history(t, repo); !slices.Equal(got, want) {
-		t.Errorf("deliveries = %q, want %q", got, want)
-	}
-	resync, err := f.c.Delivery(ctx, repo, 3)
-	if err != nil || resync.Trigger != code.TriggeredBySchedule || resync.StartedBy != nil {
-		t.Errorf("Delivery(#3) = %+v, %v, want the schedule's", resync, err)
-	}
-	f.checkScheduledTeardown(t, production)
-}
-
-// TestDeliveryStoreResyncsAnOlderRevision resyncs production at a after the delivery of main's newer head, c, failed:
-// production stays Out of sync, since its cluster doesn't hold its branch's head.
-func TestDeliveryStoreResyncsAnOlderRevision(t *testing.T) {
-	t.Parallel()
-	f := newDeliveryFixture(t)
-	ctx := context.Background()
-	repo := f.website.ID
-	f.pushTwoDeliveries(t)
-	f.deliverOnce(t, code.DeliverySucceeded)
-	f.push(t, pushOf(repo, f.olivia, "pack-3", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaC}},
-		commit(shaC, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-1", deliveryFile))
-	if d := f.deliverOnce(t, code.DeliveryFailed); d.SHA != shaC {
-		t.Fatalf("deliverOnce() = %+v, want c's delivery", d)
-	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 1 || err != nil {
-		t.Fatalf("Schedule() = %d, %v, want production's resync", n, err)
-	}
-	d := f.claim(t)
-	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
-	if err != nil || !ok || a.Kind != code.Resync || a.SHA != shaA || !a.Rendered {
-		t.Fatalf("TakeApply() = %+v, %t, %v, want production's resync of a", a, ok, err)
-	}
-	if err := f.d.Record(ctx, deliverer.Outcome{Apply: a, Inventory: inventory(code.Healthy, "site"), Health: code.Healthy,
-		State: code.DeliverySucceeded}); err != nil {
-		t.Fatalf("Record() = %v", err)
-	}
-	if got := f.environments(t, repo, "main"); !slices.Equal(got, []string{"production main shop out_of_sync"}) {
-		t.Errorf("environments = %q, want production Out of sync: main's head is c", got)
-	}
-	if got, err := f.c.Environment(ctx, repo, a.EnvironmentID); err != nil || got.Revision != shaA || got.Health != code.Healthy {
-		t.Errorf("Environment(production) = %+v, %v, want it at a, Healthy", got, err)
-	}
-}
-
 // TestDeliveryStoreEndsATeardownInTheQueue ends a teardown while a push that brings its branch back holds the
 // repository's delivery queue: the teardown waits for the push, then sees its delivery and keeps the environment.
 func TestDeliveryStoreEndsATeardownInTheQueue(t *testing.T) {
@@ -415,30 +334,11 @@ func (f *deliveryFixture) checkScheduledTeardown(t *testing.T, production code.E
 			t.Fatal(err)
 		}
 	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 1 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Nanosecond); n != 1 || err != nil {
 		t.Fatalf("Schedule() = %d, %v, want the preview's teardown", n, err)
 	}
 	got := f.history(t, f.website.ID)
 	if want := "#4 previews feature/login teardown queued"; got[len(got)-1] != want || strings.Contains(strings.Join(got, "\n"), "#5") {
 		t.Errorf("deliveries = %q, want %q last", got, want)
-	}
-}
-
-func TestDeliveryStoreFailsAResyncWithoutARender(t *testing.T) {
-	t.Parallel()
-	f := newDeliveryFixture(t)
-	ctx := context.Background()
-	production, _ := f.pushTwoDeliveries(t)
-	f.deliverOnce(t, code.DeliverySucceeded)
-	if _, err := f.pool.Exec(ctx, "DELETE FROM delivery_renders"); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 1 || err != nil {
-		t.Fatalf("Schedule() = %d, %v", n, err)
-	}
-	d := f.claim(t)
-	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
-	if err != nil || !ok || a.Rendered || a.EnvironmentID != production.ID {
-		t.Errorf("TakeApply() = %+v, %t, %v, want the resync without a render", a, ok, err)
 	}
 }

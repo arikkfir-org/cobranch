@@ -784,9 +784,17 @@ type Environment struct {
 	// The commit of its last successful delivery; null before one.
 	Revision *string `json:"revision,omitempty"`
 	// When a delivery last succeeded; null before one.
-	SyncedAt *time.Time        `json:"syncedAt,omitempty"`
-	Sync     EnvironmentSync   `json:"sync"`
-	Health   EnvironmentHealth `json:"health"`
+	SyncedAt *time.Time      `json:"syncedAt,omitempty"`
+	Sync     EnvironmentSync `json:"sync"`
+	// Where its reconciliation stands.
+	State EnvironmentState `json:"state"`
+	// Why its last delivery failed, while it is in drift after a failure or in error; null otherwise, and to a visitor.
+	FailureReason *string `json:"failureReason,omitempty"`
+	// When the controller tries its failed delivery again; null unless one waits for its next try.
+	RetryAt *time.Time `json:"retryAt,omitempty"`
+	// When the controller last compared its cluster with its render, or delivered to it; null before either.
+	ObservedAt *time.Time        `json:"observedAt,omitempty"`
+	Health     EnvironmentHealth `json:"health"`
 	// A paused environment takes no delivery until resumed.
 	Paused bool `json:"paused"`
 	// Its newest delivery; null before one.
@@ -3486,7 +3494,7 @@ type DeliveryKind string
 const (
 	// Render a commit and apply it.
 	DeliveryKindDeliver DeliveryKind = "DELIVER"
-	// Apply the last render again.
+	// Apply the last render again, once the cluster drifted from it.
 	DeliveryKindResync DeliveryKind = "RESYNC"
 	// Delete what the environment holds.
 	DeliveryKindTeardown DeliveryKind = "TEARDOWN"
@@ -3621,8 +3629,12 @@ const (
 	DeliveryTriggerPush      DeliveryTrigger = "PUSH"
 	DeliveryTriggerRedeliver DeliveryTrigger = "REDELIVER"
 	DeliveryTriggerResume    DeliveryTrigger = "RESUME"
-	// The controller's own: it resyncs each environment every while, and tears down one whose branch is gone.
+	// The controller's own: the teardown of an environment whose branch or target is gone.
 	DeliveryTriggerSchedule DeliveryTrigger = "SCHEDULE"
+	// The controller's own: it found the environment's cluster differing from its render.
+	DeliveryTriggerDrift DeliveryTrigger = "DRIFT"
+	// The controller's own: the next try of a failed delivery.
+	DeliveryTriggerRetry DeliveryTrigger = "RETRY"
 )
 
 var AllDeliveryTrigger = []DeliveryTrigger{
@@ -3630,11 +3642,13 @@ var AllDeliveryTrigger = []DeliveryTrigger{
 	DeliveryTriggerRedeliver,
 	DeliveryTriggerResume,
 	DeliveryTriggerSchedule,
+	DeliveryTriggerDrift,
+	DeliveryTriggerRetry,
 }
 
 func (e DeliveryTrigger) IsValid() bool {
 	switch e {
-	case DeliveryTriggerPush, DeliveryTriggerRedeliver, DeliveryTriggerResume, DeliveryTriggerSchedule:
+	case DeliveryTriggerPush, DeliveryTriggerRedeliver, DeliveryTriggerResume, DeliveryTriggerSchedule, DeliveryTriggerDrift, DeliveryTriggerRetry:
 		return true
 	}
 	return false
@@ -3794,6 +3808,70 @@ func (e *EnvironmentHealth) UnmarshalJSON(b []byte) error {
 }
 
 func (e EnvironmentHealth) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where an environment's reconciliation stands.
+type EnvironmentState string
+
+const (
+	// Its cluster holds its branch's newest commit as rendered.
+	EnvironmentStateSync EnvironmentState = "SYNC"
+	// A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try.
+	EnvironmentStateDrift EnvironmentState = "DRIFT"
+	// Its deliveries failed until the controller gave up: only a new commit or a redelivery tries again.
+	EnvironmentStateError EnvironmentState = "ERROR"
+	// It takes no delivery until resumed.
+	EnvironmentStatePaused EnvironmentState = "PAUSED"
+)
+
+var AllEnvironmentState = []EnvironmentState{
+	EnvironmentStateSync,
+	EnvironmentStateDrift,
+	EnvironmentStateError,
+	EnvironmentStatePaused,
+}
+
+func (e EnvironmentState) IsValid() bool {
+	switch e {
+	case EnvironmentStateSync, EnvironmentStateDrift, EnvironmentStateError, EnvironmentStatePaused:
+		return true
+	}
+	return false
+}
+
+func (e EnvironmentState) String() string {
+	return string(e)
+}
+
+func (e *EnvironmentState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = EnvironmentState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid EnvironmentState", str)
+	}
+	return nil
+}
+
+func (e EnvironmentState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *EnvironmentState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e EnvironmentState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

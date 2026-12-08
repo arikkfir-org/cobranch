@@ -18,6 +18,8 @@ func environment(repositoryID string, e code.Environment) *Environment {
 		out.ClusterSecretID = &cluster
 	}
 	out.ClusterName, out.URL = nonEmpty(e.ClusterName), nonEmpty(e.URL)
+	out.State, out.FailureReason = EnvironmentState(strings.ToUpper(string(e.State))), nonEmpty(e.FailureReason)
+	out.RetryAt, out.ObservedAt = utc(e.RetryAt), utc(e.ObservedAt)
 	out.Renders = mapAll(e.Renders, func(r code.Render) *Render {
 		return &Render{Kind: RenderKind(strings.ToUpper(r.Kind)), Path: r.Path}
 	})
