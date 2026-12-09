@@ -312,6 +312,47 @@ func (f *deliveryFixture) deliverOnceAfterRetry(t *testing.T, id uuid.UUID) {
 	}
 }
 
+// TestDeliveryStoreKeepsItsRetry has the schedule leave alone an environment that waits for its next try, however long
+// ago it was looked at: comparing its cluster with the last render that succeeded would queue a resync of the old
+// commit, and the try of the commit that failed would be lost.
+func TestDeliveryStoreKeepsItsRetry(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	production, _ := f.pushTwoDeliveries(t)
+	f.deliverOnce(t, code.DeliverySucceeded)
+	_, observations := f.schedule(t, time.Nanosecond)
+	if len(observations) != 1 {
+		t.Fatalf("Schedule() = %+v, want production to compare", observations)
+	}
+	f.push(t, pushOf(repo, f.olivia, "pack-3", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaC}},
+		commit(shaC, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-1", deliveryFile))
+	if d := f.failOnce(t, "rendering failed: no kustomization"); d.SHA != shaC {
+		t.Fatalf("failOnce() = %+v, want c's delivery", d)
+	}
+	if e := f.wantState(t, production.ID, code.Drift, "after c failed"); e.RetryAt == nil || e.Revision != shaA {
+		t.Fatalf("production after c failed = %+v, want it at a, waiting to try c again", e)
+	}
+	f.scheduleNothing(t, time.Nanosecond, "production waits to try c again")
+	if drifted, err := f.d.Drifted(ctx, observations[0], "drift: ConfigMap/site in namespace shop differs"); drifted || err != nil {
+		t.Errorf("Drifted() = %t, %v, want false: production waits to try c again", drifted, err)
+	}
+	if e := f.wantState(t, production.ID, code.Drift, "after the schedule"); e.RetryAt == nil {
+		t.Fatalf("production after the schedule = %+v, want its try still due", e)
+	}
+	f.retryDue(t, production.ID)
+	if n, _ := f.schedule(t, time.Hour); n != 1 {
+		t.Fatalf("Schedule() = %d, want c's next try", n)
+	}
+	if d := f.deliverOnce(t, code.DeliverySucceeded); d.SHA != shaC || d.Kind != code.DeliverCommit {
+		t.Fatalf("deliverOnce() = %+v, want c's delivery", d)
+	}
+	if e := f.state(t, production.ID); e.State != code.InSync || e.Revision != shaC {
+		t.Errorf("production after the try = %+v, want it in sync at c", e)
+	}
+}
+
 // TestDeliveryStoreLeavesErrorOnANewCommit has a push leave error: the environment is in drift again, its failures
 // forgotten, and the commit's delivery queued. A failed apply counts as a failed render does.
 func TestDeliveryStoreLeavesErrorOnANewCommit(t *testing.T) {

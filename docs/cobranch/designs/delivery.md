@@ -476,8 +476,9 @@ grants the chart’s delivery RBAC.
   wait for the fifth.
 - **The fifth delivers into other clusters, tears down and resyncs,** and closes
   [ENG-218](https://linear.app/arikkfir/issue/ENG-218): targets with a `clusterSecretID` deliver through their kubeconfigs;
-  deleting a branch, or `main` dropping a target, tears its environments down; and the schedule re-applies every
-  environment and tears down those an earlier version left behind. Migration `00047` adds the Deleting state and the
+  deleting a branch, or `main` dropping a target, tears its environments down; and the schedule re-applied every
+  environment, which [reconciliation](delivery-reconciliation.md) since replaced with a comparison that re-applies only
+  what drifted, and tears down those an earlier version left behind. Migration `00047` adds the Deleting state and the
   schedule's trigger.
 - **A repository adopts delivery** by pushing a `delivery` key into `main`.
 

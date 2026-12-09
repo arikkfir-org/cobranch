@@ -238,7 +238,8 @@ type scheduled struct {
 
 // scheduleEnvironment looks at one environment, as Schedule says, unless it ended or a delivery of it started
 // meanwhile: it queues its teardown, whatever its branch says when its organization is being deleted, or the next try
-// of its failed delivery, or answers it to be compared. It holds the organization first, so a deletion either came
+// of its failed delivery, or answers it to be compared, which one that waits for its next try never is: the resync a
+// comparison queues would take the try's place. It holds the organization first, so a deletion either came
 // before and gets the teardown, or waits and cancels what was queued.
 func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID uuid.UUID) (scheduled, error) {
 	live, err := liveOrganization(ctx, q, repoID)
@@ -278,7 +279,7 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	case code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt != nil && !env.RetryAt.After(time.Now()):
 		_, err := deliverHead(ctx, q, row, nil, code.TriggeredByRetry)
 		return scheduled{queued: err == nil}, err
-	case env.Revision == nil || code.Sync(env.SyncStatus) == code.SyncError:
+	case env.Revision == nil || env.RetryAt != nil || code.Sync(env.SyncStatus) == code.SyncError:
 		return scheduled{}, nil
 	}
 	o, err := observationOf(ctx, q, row)
@@ -319,8 +320,8 @@ func observationOf(ctx context.Context, q *queries.Queries, row queries.Environm
 
 // Drifted queues the resync of an environment whose cluster differs from its render, with how as its reason, which
 // turns it Out of sync, in a transaction that holds the repository's delivery queue (deliverer.Store). It queues
-// nothing, and answers false, when the environment ended, is paused, holds another revision by now, or a delivery of
-// it works or waits: that delivery brings what the cluster should hold.
+// nothing, and answers false, when the environment ended, is paused, holds another revision by now, waits for the next
+// try of a failed delivery, or a delivery of it works or waits: that delivery brings what the cluster should hold.
 func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, differences string) (bool, error) {
 	queued := false
 	env := o.Environment
@@ -339,7 +340,7 @@ func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, di
 		if err != nil {
 			return fmt.Errorf("finding environment %s's deliveries: %w", env.ID, err)
 		}
-		if active || row.Environment.Paused || derefString(row.Environment.Revision) != o.Revision {
+		if active || row.Environment.Paused || row.Environment.RetryAt != nil || derefString(row.Environment.Revision) != o.Revision {
 			return nil
 		}
 		_, err = enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Resync, sha: o.Revision,

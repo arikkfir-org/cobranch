@@ -216,7 +216,8 @@ ORDER BY e.id;
 -- DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 -- deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
 -- down at once; those whose failed delivery is due its next try, unless paused; and the others last looked at their
--- drift interval ago or longer, the installation's (@interval_seconds) where their target sets none.
+-- drift interval ago or longer, the installation's (@interval_seconds) where their target sets none. One that waits for
+-- its next try is not looked at before it: a comparison would queue a resync of its last render in the try's place.
 -- name: DueEnvironments :many
 SELECT e.id, e.repo_id
 FROM environments e JOIN organizations o ON o.id = e.org_id
@@ -226,8 +227,8 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
-        OR coalesce(e.observed_at, e.created_at)
-          <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, @interval_seconds::double precision))
+        OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
+          <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, @interval_seconds::double precision)))
       END
 ORDER BY o.deleting_at IS NULL, coalesce(e.observed_at, e.created_at), e.id
 LIMIT @lim;
