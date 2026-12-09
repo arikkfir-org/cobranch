@@ -262,8 +262,9 @@ type Terraform struct {
 }
 
 // TerraformVariables are the variables of a delivery's pod that its Terraform command, and the providers it runs,
-// never get: the delivery's token, and the run itself, which holds every root's environment.
-var TerraformVariables = []string{Prefix + "_TERRAFORM", Prefix + "_TOKEN"}
+// never get: the run itself, which holds every root's environment. They do get the delivery's token and
+// COBRANCH_ID_TOKEN_URL, as a job's run gets its own, to ask for the ID tokens they prove themselves to clouds with.
+var TerraformVariables = []string{Prefix + "_TERRAFORM"}
 
 // LoadTerraform reads terraform's configuration from the environment, the variables a delivery's pod's Terraform
 // container gets.

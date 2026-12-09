@@ -17,11 +17,21 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// signer is code.IDTokenSigner, which records the runs it signed for and their audiences, or fails with fail.
+// signer is code.IDTokenSigner, which records the runs and the deliveries it signed for and their audiences, or fails
+// with fail.
 type signer struct {
-	runs      []idtokens.Run
-	audiences []string
-	fail      error
+	runs       []idtokens.Run
+	deliveries []idtokens.Delivery
+	audiences  []string
+	fail       error
+}
+
+func (s *signer) SignDelivery(_ context.Context, d idtokens.Delivery, audience string) (idtokens.Token, error) {
+	if s.fail != nil {
+		return idtokens.Token{}, s.fail
+	}
+	s.deliveries, s.audiences = append(s.deliveries, d), append(s.audiences, audience)
+	return idtokens.Token{ID: uuid.New(), Signed: "signed for " + audience, ExpiresAt: now.Add(idtokens.TokenLifetime)}, nil
 }
 
 func (s *signer) Sign(_ context.Context, run idtokens.Run, audience string) (idtokens.Token, error) {
@@ -187,4 +197,112 @@ func TestVisitorsReadNoIDTokenAudiences(t *testing.T) {
 	if err != nil || got.IDTokensIssued != 1 || got.IDTokenAudiences != nil {
 		t.Errorf("a visitor reads %d tokens for %q, %v, want 1 and no audiences", got.IDTokensIssued, got.IDTokenAudiences, err)
 	}
+}
+
+func TestDeliveryIDToken(t *testing.T) {
+	down := errors.New("down")
+	tests := []struct {
+		name string
+		kind code.DeliveryKind
+		// caller is who asks: the delivery itself unless it is "another delivery", "a run", "a member" or "nobody".
+		caller      string
+		ended       bool
+		noTerraform bool
+		noSigner    bool
+		fail        error
+		issuedSoFar int
+		wantAction  idtokens.Action
+		wantErr     error
+	}{
+		{name: "a delivery of a commit applies", kind: code.DeliverCommit, wantAction: idtokens.ActionApply},
+		{name: "a look plans", kind: code.Resync, wantAction: idtokens.ActionPlan},
+		{name: "a teardown destroys", kind: code.Teardown, wantAction: idtokens.ActionDestroy},
+		{name: "another delivery's token finds none", kind: code.DeliverCommit, caller: "another delivery", wantErr: repos.ErrNotFound},
+		{name: "a run's token of the same ID finds none", kind: code.DeliverCommit, caller: "a run", wantErr: repos.ErrNotFound},
+		{name: "a member who reads the delivery finds none", kind: code.DeliverCommit, caller: "a member", wantErr: repos.ErrNotFound},
+		{name: "a request with no credential finds none", kind: code.DeliverCommit, caller: "nobody", wantErr: repos.ErrNotFound},
+		{name: "a delivery that ended finds none", kind: code.DeliverCommit, ended: true, wantErr: repos.ErrNotFound},
+		{name: "a delivery without Terraform roots finds none", kind: code.DeliverCommit, noTerraform: true, wantErr: repos.ErrNotFound},
+		{name: "a service that signs none has no issuers", kind: code.DeliverCommit, noSigner: true, wantErr: idtokens.ErrNoIssuers},
+		{name: "what the signer refuses", kind: code.DeliverCommit, fail: idtokens.ErrAudience, wantErr: idtokens.ErrAudience},
+		{name: "the signer's failure", kind: code.DeliverCommit, fail: down, wantErr: down},
+		{name: "the last token within the limit", kind: code.DeliverCommit, issuedSoFar: code.IDTokenLimit - 1, wantAction: idtokens.ActionApply},
+		{name: "one past the limit", kind: code.DeliverCommit, issuedSoFar: code.IDTokenLimit, wantErr: code.ErrIDTokenLimit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFixture()
+			env, d := terraformDelivery(f, tt.kind, tt.ended, !tt.noTerraform, tt.issuedSoFar)
+			s := &signer{fail: tt.fail}
+			if !tt.noSigner {
+				f.service.WithIDTokens(s)
+			}
+			token, err := f.service.DeliveryIDToken(deliveryCallerContext(t, f, env, d, tt.caller), f.repo, d.Number, "sts.example")
+			if err != nil || tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("DeliveryIDToken() error = %v, want %v", err, tt.wantErr)
+				}
+				if got := len(f.store.IDTokens[d.ID]); got != tt.issuedSoFar {
+					t.Errorf("a refused request left %d tokens recorded, want %d", got, tt.issuedSoFar)
+				}
+				return
+			}
+			checkDeliveryIssued(t, f, s, env, d, token, tt.wantAction, tt.issuedSoFar)
+		})
+	}
+}
+
+// checkDeliveryIssued checks that token is what s signed for delivery d of env, said as its rows have it with
+// action, and that the store recorded it after the issuedSoFar before it.
+func checkDeliveryIssued(t *testing.T, f *fixture, s *signer, env code.Environment, d code.Delivery, token idtokens.Token, action idtokens.Action,
+	issuedSoFar int) {
+	t.Helper()
+	want := idtokens.Delivery{ID: d.ID, RepoID: f.repo, EnvironmentID: env.ID, OrgSlug: "acme", RepoSlug: "website", Environment: "production",
+		Ref: "refs/heads/main", SHA: sha(6), Workspace: "default", Action: action, Number: d.Number}
+	if token.Signed != "signed for sts.example" || len(s.deliveries) != 1 || s.deliveries[0] != want {
+		t.Errorf("DeliveryIDToken() = %q, signed for %+v, want delivery %+v", token.Signed, s.deliveries, want)
+	}
+	issued := f.store.IDTokens[d.ID]
+	if len(issued) != issuedSoFar+1 || issued[len(issued)-1].ID != token.ID || issued[len(issued)-1].Audience != "sts.example" {
+		t.Errorf("recorded %+v, want the token for sts.example after %d", issued, issuedSoFar)
+	}
+}
+
+// terraformDelivery adds an environment of main and a delivery of kind to it, ended or rendering, which runs
+// Terraform root network when runsTerraform, and was issued issuedCount ID tokens just now.
+func terraformDelivery(f *fixture, kind code.DeliveryKind, ended, runsTerraform bool, issuedCount int) (code.Environment, code.Delivery) {
+	f.store.Now = time.Now()
+	env := f.store.AddEnvironment(f.repo, code.Environment{Target: code.Principal{ID: uuid.New(), DisplayName: "production"}, Branch: "main"})
+	d := code.Delivery{EnvironmentID: env.ID, Kind: kind, SHA: sha(6), State: code.DeliveryRendering}
+	if ended {
+		d.State, d.EndedAt = code.DeliverySucceeded, &f.store.Now
+	}
+	d = f.store.AddDelivery(f.repo, d)
+	if runsTerraform {
+		f.store.TerraformRootNames[d.ID] = []string{"network"}
+	}
+	f.store.IDTokens = map[uuid.UUID][]codetest.IssuedIDToken{}
+	for range issuedCount {
+		f.store.IDTokens[d.ID] = append(f.store.IDTokens[d.ID], codetest.IssuedIDToken{Audience: "earlier", ID: uuid.New(), At: f.store.Now})
+	}
+	return env, d
+}
+
+// deliveryCallerContext is a request for delivery d's ID token from caller: the delivery itself, as env's target,
+// unless it is "another delivery", "a run", "a member" or "nobody".
+func deliveryCallerContext(t *testing.T, f *fixture, env code.Environment, d code.Delivery, caller string) context.Context {
+	t.Helper()
+	target := auth.Principal{ID: env.Target.ID, Kind: auth.KindTarget, DisplayName: "production"}
+	c := auth.Credential{ID: d.ID, Kind: auth.CredentialDeliveryToken, PrincipalID: target.ID, RepoID: f.repo, Permissions: []string{repos.PermRead}}
+	switch caller {
+	case "another delivery":
+		c.ID = uuid.New()
+	case "a run":
+		c.Kind = auth.CredentialRunToken
+	case "a member":
+		return auth.WithViewer(t.Context(), auth.Authentication{User: f.max})
+	case "nobody":
+		return t.Context()
+	}
+	return auth.WithViewer(t.Context(), auth.Authentication{User: auth.User{Principal: target}, Credential: c})
 }

@@ -415,6 +415,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `POST /environments/{id}/redeliver`, `/pause`, `/resume` | `redeliver`, `pauseEnvironment`, `resumeEnvironment` | `delivery.run` |
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
+| `GET /deliveries/{n}/id-token` | None | The delivery's own `cbd_…` token, while it runs Terraform roots ([ID tokens](delivery-reconciliation.md#id-tokens)) |
 | `GET /deliveries/{n}/terraform-roots` | None yet | `repo.read`, for members: closed to visitors |
 | `POST /deliveries/{n}/terraform-roots` | None | The delivery's own `cbd_…` token, while it runs its [Terraform roots](delivery-reconciliation.md#terraform-roots) |
 

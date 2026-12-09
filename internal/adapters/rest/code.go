@@ -74,6 +74,7 @@ type Code interface {
 	RunLog(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, container string) (code.RunLog, error)
 	CancelRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	RunIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)
+	DeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error)
 	StartRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)
 	Environments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) ([]code.Environment, error)
 	FollowEnvironments(ctx context.Context, v code.Viewer, repoID uuid.UUID, branch string) (<-chan []code.Environment, error)

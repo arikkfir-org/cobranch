@@ -55,6 +55,21 @@ curl -fsS -H "Authorization: Bearer $COBRANCH_TOKEN" "$COBRANCH_ID_TOKEN_URL?aud
 
 **Match on IDs.** A slug can be renamed and taken by someone else; `org_id`, `repo_id` and `sub` can't.
 
+## From a delivery's Terraform roots
+
+A delivery that runs Terraform roots gets ID tokens the same way: the container that runs them has `COBRANCH_ID_TOKEN_URL` and `COBRANCH_TOKEN`, so the same `curl`, or a cloud's credential file that names the URL, works from the root's providers. Its token says the environment in place of a job:
+
+| Claim | Holds |
+| --- | --- |
+| `sub` | `repo:<repository ID>:ref:<ref>:environment:<environment name>` |
+| `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID |
+| `workspace` | The Terraform workspace the roots run in: `default` on `main`, the branch's slug otherwise |
+| `action` | `plan` when the delivery only looks for drift, `apply` when it delivers a commit, `destroy` when it tears the environment down |
+| `ref`, `ref_type`, `sha` | The environment's branch as a full ref, `branch`, and the commit whose roots run |
+| `delivery_id`, `delivery_number` | The delivery |
+
+It carries `iss`, `aud`, `org_id`, `org`, `repo_id` and `repo` as a run's token does, and none of `job`, `job_id`, `definition_ref`, `event`, `run_id`, `run_number`, `attempt` or `outside_push`. Grant an identity that may change production only where `ref` is `refs/heads/main`; an identity that only reads can be held to `action` `plan`.
+
 ## Google Cloud
 
 1. Create a workload identity pool and an OIDC provider whose issuer is the organization's. Map the claims you grant on, and refuse everything else with a condition:

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math/big"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,13 +93,58 @@ func TestSign(t *testing.T) {
 		"job_id": tokenRun.JobID.String(), "ref": "refs/heads/main", "ref_type": "branch", "sha": "4f2a", "definition_ref": "refs/heads/main",
 		"event": "push", "run_id": tokenRun.ID.String(), "run_number": float64(42), "attempt": float64(1), "outside_push": false,
 	}
-	if len(payload) != len(want) || len(want) != len(Claims) {
-		t.Errorf("the token carries %d claims, want %d, the %d the issuer names", len(payload), len(want), len(Claims))
+	if len(payload) != len(want) {
+		t.Errorf("the token carries %d claims, want %d", len(payload), len(want))
+	}
+	for name := range payload {
+		if !slices.Contains(Claims, name) {
+			t.Errorf("the issuer doesn't name claim %s", name)
+		}
 	}
 	for name, value := range want {
 		if payload[name] != value {
 			t.Errorf("claim %s = %v, want %v", name, payload[name], value)
 		}
+	}
+}
+
+// TestSignDelivery checks that a delivery's token verifies under a published key and says what its delivery is.
+func TestSignDelivery(t *testing.T) {
+	t.Parallel()
+	store := &memoryStore{}
+	s := NewService(store, plainSealer{}).WithIssuers("https://api.example.com").WithClock(func() time.Time { return start })
+	if err := s.Rotate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	d := Delivery{ID: uuid.MustParse("0193d400-0000-7000-8000-000000000005"), OrgID: tokenRun.OrgID, RepoID: tokenRun.RepoID,
+		EnvironmentID: uuid.MustParse("0193d400-0000-7000-8000-000000000006"), OrgSlug: "acme", RepoSlug: "api", Environment: "production",
+		Ref: "refs/heads/main", SHA: "4f2a", Workspace: "default", Action: ActionApply, Number: 7}
+	token, err := s.SignDelivery(context.Background(), d, "sts.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, payload := verified(t, s, token.Signed)
+	want := map[string]any{
+		"iss": "https://api.example.com/v1/oidc/orgs/0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90",
+		"sub": "repo:0193b700-0000-7000-8000-000000000002:ref:refs/heads/main:environment:production", "aud": "sts.example",
+		"iat": float64(start.Unix()), "nbf": float64(start.Unix()), "exp": float64(start.Add(TokenLifetime).Unix()), "jti": token.ID.String(),
+		"org_id": d.OrgID.String(), "org": "acme", "repo_id": d.RepoID.String(), "repo": "api", "ref": "refs/heads/main", "ref_type": "branch",
+		"sha": "4f2a", "environment": "production", "environment_id": d.EnvironmentID.String(), "workspace": "default", "action": "apply",
+		"delivery_id": d.ID.String(), "delivery_number": float64(7),
+	}
+	if len(payload) != len(want) {
+		t.Errorf("the token carries %d claims, want %d", len(payload), len(want))
+	}
+	for name, value := range want {
+		if payload[name] != value {
+			t.Errorf("claim %s = %v, want %v", name, payload[name], value)
+		}
+		if !slices.Contains(Claims, name) {
+			t.Errorf("the issuer doesn't name claim %s", name)
+		}
+	}
+	if _, err := s.SignDelivery(context.Background(), d, ""); !errors.Is(err, ErrAudience) {
+		t.Errorf("SignDelivery() without an audience = %v, want ErrAudience", err)
 	}
 }
 

@@ -47,6 +47,8 @@ const (
 	envTerraformRun       = "COBRANCH_TERRAFORM"
 	envTerraformReportURL = "COBRANCH_TERRAFORM_REPORT_URL"
 	envTerraformUploadURL = "COBRANCH_TERRAFORM_UPLOAD_URL"
+	// envIDTokenURL is where the roots ask for the delivery's ID tokens, as a run's COBRANCH_ID_TOKEN_URL.
+	envIDTokenURL = "COBRANCH_ID_TOKEN_URL"
 )
 
 // terraformPod is the Terraform part of a pod that does action with t's roots for target, reporting to deliveryURL,
@@ -78,7 +80,8 @@ func (s *Service) terraformPod(ctx context.Context, env Environment, t Terraform
 	if err != nil {
 		return nil, nil, "", fmt.Errorf("encoding environment %s's Terraform run: %w", env.ID, err)
 	}
-	pod := &TerraformPod{Image: t.Image, Env: map[string]string{envTerraformRun: string(encoded), envTerraformReportURL: deliveryURL + "/terraform-roots"}}
+	pod := &TerraformPod{Image: t.Image, Env: map[string]string{envTerraformRun: string(encoded), envTerraformReportURL: deliveryURL + "/terraform-roots",
+		envIDTokenURL: deliveryURL + "/id-token"}}
 	return pod, masked, "", nil
 }
 

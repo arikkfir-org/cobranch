@@ -254,8 +254,8 @@ func (tt dispatchTerraformCase) check(t *testing.T, r deliverer.Render, run plan
 	}
 	pod := r.Terraform
 	if pod.Image != "registry.example.com/tools:1" || pod.Alone != tt.wantAlone || pod.Env["COBRANCH_TERRAFORM_REPORT_URL"] != deliveryURL+"/terraform-roots" ||
-		pod.Env["COBRANCH_TERRAFORM_UPLOAD_URL"] != tt.wantUpload {
-		t.Errorf("Terraform part = %+v, want alone %t, reporting to the delivery, uploading to %q", pod, tt.wantAlone, tt.wantUpload)
+		pod.Env["COBRANCH_TERRAFORM_UPLOAD_URL"] != tt.wantUpload || pod.Env["COBRANCH_ID_TOKEN_URL"] != deliveryURL+"/id-token" {
+		t.Errorf("Terraform part = %+v, want alone %t, reporting to the delivery and asking it for ID tokens, uploading to %q", pod, tt.wantAlone, tt.wantUpload)
 	}
 	if r.Env["COBRANCH_SHA"] != tt.wantSHA || (r.Env["COBRANCH_UPLOAD_URL"] != "") != tt.wantArgs || (len(r.Args) > 0) != tt.wantArgs ||
 		r.Env["COBRANCH_TERRAFORM"] != "" || r.Timeout != tt.wantLimit {
