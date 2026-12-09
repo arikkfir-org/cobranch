@@ -29,7 +29,8 @@ builds it.
 
 The token lasts ten minutes and is good for one audience. Neither Cobranch nor the cloud stores a secret for it.
 
-- **Out of scope:** tokens for agents' tasks and for deliveries; the opposite direction, an outside workload trading its
+- **Out of scope:** tokens for agents' tasks (a delivery's are in [delivery
+  reconciliation](delivery-reconciliation.md#id-tokens)); the opposite direction, an outside workload trading its
   platform's token for a Cobranch one ([workload identities](principals-and-permissions.md#workload-identities));
   pinning which branches may redefine a job ([phase 2](product.md#phase-2)).
 

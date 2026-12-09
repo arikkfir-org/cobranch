@@ -25,7 +25,7 @@ const (
 
 // runTerraform runs a delivery's Terraform roots in its pod's checkout, as the controller's run says: it plans each
 // and applies what changed, or destroys them for a teardown, reporting each root to the REST API with the delivery's
-// token. The Terraform command gets neither the token nor the other roots' environment. A delivery that renders
+// token. The Terraform command gets the token, to fetch ID tokens with, and never the other roots' environment. A delivery that renders
 // nothing then uploads an empty render, which hands it on to the controller as a render does.
 func runTerraform(ctx context.Context, stdout, stderr io.Writer) error {
 	cfg, err := config.LoadTerraform()
