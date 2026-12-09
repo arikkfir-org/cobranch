@@ -152,9 +152,9 @@ function environmentsCard(at, root, environments) {
 }
 
 // environmentTag is how an environment stands, as a tag: Paused, its health when it is degraded or missing, Syncing
-// while a delivery runs, else Synced or Out of sync.
+// while a delivery runs, else Synced, Error once the controller gave up, or Drift.
 function environmentTag(e) {
   const [tone, word] = e.paused ? ["neutral", "Paused"] : e.health === "degraded" ? ["danger", "Degraded"] : e.health === "missing" ? ["danger", "Missing"]
-    : e.latestDelivery && ["queued", "rendering", "applying"].includes(e.latestDelivery.state) ? ["info", "Syncing"] : e.sync === "synced" ? ["success", "Synced"] : ["neutral", "Out of sync"];
+    : e.latestDelivery && ["queued", "rendering", "applying"].includes(e.latestDelivery.state) ? ["info", "Syncing"] : e.state === "sync" ? ["success", "Synced"] : e.state === "error" ? ["danger", "Error"] : ["neutral", "Drift"];
   return h("span", { class: "tag tone-" + tone }, word);
 }

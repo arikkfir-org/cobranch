@@ -428,7 +428,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 - **An environment's card** is the same on its page and on its branch's Environment tab: its health and how it stands,
   what its newest delivery says and its URL; its cluster, namespace, renders and when it is torn down; its objects
   with their health, readiness and age; its deliveries of commits and teardowns, each with its commit's subject, and
-  Start on a waiting one; and Open, Redeliver, or Resume while it is paused, with Pause in its menu. A render's
+  Start on a waiting one; and Open, Sync now (a redelivery), or Resume while it is paused, with Pause in its menu. Its
+  badge says its state, Synced, Drift, Error or Paused, and its line when a failed delivery is tried again. A render's
   manifests and its pod's logs stay in the APIs.
 - **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, and the
   targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments
