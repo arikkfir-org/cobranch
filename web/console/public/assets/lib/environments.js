@@ -86,10 +86,15 @@ function statusText(e, list, head) {
   const pending = list.find((d) => !ended(d));
   const last = list.find((d) => d.state === "succeeded" && d.kind === "deliver");
   let text, danger = false;
-  if (newest && (newest.state === "failed" || newest.state === "cancelled")) {
-    [text, danger] = standing(newest);
-    if (newest.state === "failed") text += retrying(e);
-  } else if (pending) {
+  // A resync is not in list, so a failed one, of found drift or a look at Terraform roots, comes from e's newest of
+  // any kind.
+  const latest = e.latestDelivery;
+  const failed = latest && latest.state === "failed" && (!newest || latest.number >= newest.number) ? latest : null;
+  if (failed) {
+    [text, danger] = standing(failed);
+    text += retrying(e);
+  } else if (newest && newest.state === "cancelled") [text, danger] = standing(newest);
+  else if (pending) {
     [text] = standing(pending);
     const busy = pending.state === "queued" && list.find((d) => d !== pending && running(d));
     if (busy) text += ", waiting for #" + busy.number + " to finish " + busy.state;
@@ -213,7 +218,7 @@ function deliveriesList(ctx, e, first, live) {
     }
   } }, "Older deliveries");
   const none = h("p", { class: "card-body card-note environment-note" }, h("span", {}, "No deliveries yet. A push to ", h("code", {}, e.branch), " delivers it."));
-  return [section("Deliveries", "Commits, drift, retries and teardowns; checks that find no drift are not listed", "environment-section-ruled"),
+  return [section("Deliveries", "Commits and teardowns; resyncs are not listed", "environment-section-ruled"),
     first.data.deliveries.length ? list : none, older];
 }
 
