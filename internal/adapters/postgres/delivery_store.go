@@ -99,7 +99,7 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 			RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, Roots: target.Roots}
 		claimed = true
 		if d.Kind == code.DeliverCommit {
-			d.Terraform, err = planTerraform(ctx, q, d, target)
+			d.Terraform, d.Problem, err = planTerraform(ctx, q, d, target)
 			return err
 		}
 		d.Terraform, err = terraformOf(row.Terraform)
@@ -110,20 +110,24 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 
 // planTerraform plans what a claimed delivery of a commit runs of Terraform: the Terraform roots its commit's
 // /cobranch.yaml, which its branch's head holds, declares among those target lists, as target runs them, and keeps it
-// on the delivery and on its environment, which may hold what it applies from here on. Nil for a commit without any,
-// or one its branch has left, which a newer delivery supersedes.
-func planTerraform(ctx context.Context, q *queries.Queries, d deliverer.Delivery, target code.Target) (*deliverer.Terraform, error) {
+// on the delivery; its environment takes it once a root begins to apply, or the delivery succeeds. Nil for a commit
+// without any, or one its branch has left, which a newer delivery supersedes. It answers why the commit can't be
+// planned for target when it can't: a push fails such a commit as it queues it, and a member's redelivery reaches
+// here with it.
+func planTerraform(ctx context.Context, q *queries.Queries, d deliverer.Delivery, target code.Target) (*deliverer.Terraform, string, error) {
 	if target.Terraform == nil {
-		return nil, nil
+		return nil, "", nil
 	}
 	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
 	if err != nil || tip.head != d.SHA || tip.settingsProblem != "" {
-		return nil, err
+		return nil, "", err
 	}
 	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
-	if err != nil || len(plan.Terraform) == 0 {
-		// A commit that can't be planned failed as it was queued; one planned since renders what it did then.
-		return nil, nil //nolint:nilerr // the plan's error is the commit's, told where it was queued
+	if err != nil {
+		return nil, err.Error(), nil //nolint:nilerr // the plan's error is the commit's, which fails its delivery
+	}
+	if len(plan.Terraform) == 0 {
+		return nil, "", nil
 	}
 	command := target.Terraform.Command
 	if command == "" {
@@ -132,12 +136,9 @@ func planTerraform(ctx context.Context, q *queries.Queries, d deliverer.Delivery
 	t := &deliverer.Terraform{Image: target.Terraform.Image, Command: command, Workspace: plan.Workspace, Commit: d.SHA, Roots: plan.Terraform}
 	encoded, err := json.Marshal(t)
 	if err != nil {
-		return nil, fmt.Errorf("writing delivery %s's Terraform roots: %w", d.ID, err)
+		return nil, "", fmt.Errorf("writing delivery %s's Terraform roots: %w", d.ID, err)
 	}
-	if err := q.SetDeliveryTerraform(ctx, encoded, d.ID); err != nil {
-		return nil, fmt.Errorf("keeping delivery %s's Terraform roots: %w", d.ID, err)
-	}
-	return t, wrapIf(q.SetEnvironmentTerraform(ctx, encoded, d.EnvironmentID), "keeping environment "+d.EnvironmentID.String()+"'s Terraform roots")
+	return t, "", wrapIf(q.SetDeliveryTerraform(ctx, encoded, d.ID), "keeping delivery "+d.ID.String()+"'s Terraform roots")
 }
 
 // terraformOf reads what a delivery, or an environment, keeps of Terraform: nil without any.

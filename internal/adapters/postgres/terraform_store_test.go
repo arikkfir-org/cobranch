@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -287,7 +288,8 @@ func TestDeliveryStoreFailedDestroy(t *testing.T) {
 	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}},
 		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "feature/login", "blob-1", terraformFile))
 	delivered := f.claim(t)
-	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: planning failed"); !finished || err != nil {
+	f.report(t, delivered, "network", code.TerraformApplying)
+	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: applying: exit 1"); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
 	f.push(t, pushOf(repo, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: shaB, New: git.ZeroSHA}}))
@@ -332,7 +334,8 @@ func TestDeliveryStoreTearsDownTerraform(t *testing.T) {
 		delivered.Namespace != "shop-feature-login" {
 		t.Fatalf("Claim() = %+v with %+v, want the preview's root in its branch's workspace, before its render", delivered, delivered.Terraform)
 	}
-	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: planning failed"); !finished || err != nil {
+	f.report(t, delivered, "network", code.TerraformApplying)
+	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: applying: exit 1"); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
 	f.push(t, pushOf(repo, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: shaB, New: git.ZeroSHA}}))
@@ -366,5 +369,57 @@ func TestDeliveryStoreTearsDownTerraform(t *testing.T) {
 	envs, err := f.c.Environments(ctx, repo, "")
 	if err != nil || !slices.ContainsFunc(envs, func(e code.Environment) bool { return e.Target.DisplayName == "infra" }) || len(envs) != 1 {
 		t.Errorf("Environments() = %+v, %v, want infra alone", envs, err)
+	}
+}
+
+// TestDeliveryStoreTearsDownWhatApplied hands a teardown no Terraform roots of a commit whose delivery failed before
+// any began to apply: the environment holds nothing of them to destroy.
+func TestDeliveryStoreTearsDownWhatApplied(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	f.pushTerraform(t)
+	f.applyTerraform(t)
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "feature/login", "blob-1", terraformFile))
+	delivered := f.claim(t)
+	f.report(t, delivered, "network", code.TerraformPlanned)
+	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: reporting its plan"); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	f.push(t, pushOf(repo, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: shaB, New: git.ZeroSHA}}))
+	d := f.claim(t)
+	if d.Kind != code.Teardown || d.Terraform != nil {
+		t.Errorf("Claim() = %+v with %+v, want the preview's teardown, with no Terraform roots to destroy", d, d.Terraform)
+	}
+}
+
+// TestDeliveryStoreClaimsWhatCantBePlanned answers why with the claim of a commit that can't be planned for its
+// target, which a member redelivered: a push fails such a commit as it queues it.
+func TestDeliveryStoreClaimsWhatCantBePlanned(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	f.pushTerraform(t)
+	f.applyTerraform(t)
+	const branch = "feature/login"
+	leaves := strings.Replace(terraformFile, "path: infra/network", "path: ${branch.slug}/../..", 1) // a path that leaves the repository
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/" + branch, Old: git.ZeroSHA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, branch, "blob-2", leaves))
+	envs, err := f.c.Environments(ctx, repo, branch)
+	if err != nil || len(envs) != 1 {
+		t.Fatalf("Environments(%s) = %+v, %v, want its preview", branch, envs, err)
+	}
+	if d, ok, err := f.d.Claim(ctx, time.Now().Add(time.Minute)); ok || err != nil {
+		t.Fatalf("Claim() of a push that can't be planned = %+v, %t, %v, want none: it failed as it was queued", d, ok, err)
+	}
+	if _, err := f.c.Redeliver(ctx, f.olivia, repo, envs[0].ID); err != nil {
+		t.Fatalf("Redeliver() = %v", err)
+	}
+	d := f.claim(t)
+	if !strings.Contains(d.Problem, "must name a directory inside the repository") || d.Terraform != nil {
+		t.Errorf("Claim() = %+v with %+v, want why its commit can't be planned, and no Terraform roots", d, d.Terraform)
 	}
 }

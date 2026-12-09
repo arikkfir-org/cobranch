@@ -42,6 +42,9 @@ type Delivery struct {
 	// Terraform is what its pod runs of Terraform: a commit's Terraform roots, which it plans and applies before it
 	// renders; for a resync, a look at them; for a teardown, what it destroys. Nil without any.
 	Terraform *Terraform
+	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
+	// a commit that a push would have failed as it queued it. Empty otherwise.
+	Problem string
 }
 
 // renders reports whether d's pod renders: a delivery of a commit to an environment with a namespace. One without

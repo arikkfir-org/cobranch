@@ -360,8 +360,11 @@ func TestDispatch(t *testing.T) {
 		settings  func(*deliverer.Settings)
 		noCluster bool
 		world     func(*world)
+		problem   string
 		want      []string
 	}{
+		{name: "a commit its claim couldn't plan", problem: "root network: it is a Terraform root, and branch Default's workspace would be default",
+			want: []string{"claimed #7 until 09:02:00", "failed: root network: it is a Terraform root, and branch Default's workspace would be default"}},
 		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "rendering"}},
 		{name: "no pods", settings: func(s *deliverer.Settings) { s.RunsPods = false },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods, and a delivery renders in one"}},
@@ -386,6 +389,7 @@ func TestDispatch(t *testing.T) {
 				tt.world(w)
 			}
 			d := delivery()
+			d.Problem = tt.problem
 			w.queued = []deliverer.Delivery{d}
 			started, err := service(w, s, tt.noCluster).Dispatch(context.Background())
 			if err != nil || !started {

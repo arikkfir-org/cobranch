@@ -44,9 +44,12 @@ SELECT close_to_visitors('delivery_terraform_roots');
 
 -- +goose Down
 
+-- The index keeps leaving out environments without a namespace: those this version made of Terraform roots alone
+-- stay, and two of them would break the index as it was.
 DROP TABLE delivery_terraform_roots;
 DROP INDEX environments_namespace;
 CREATE UNIQUE INDEX environments_namespace
-    ON environments (COALESCE(cluster_secret_id, '00000000-0000-0000-0000-000000000000'::uuid), namespace) WHERE deleted_at IS NULL;
+    ON environments (COALESCE(cluster_secret_id, '00000000-0000-0000-0000-000000000000'::uuid), namespace)
+    WHERE deleted_at IS NULL AND namespace <> '';
 ALTER TABLE environments DROP COLUMN terraform_observed_at, DROP COLUMN terraform_drift_interval_seconds, DROP COLUMN terraform;
 ALTER TABLE deliveries DROP COLUMN terraform;

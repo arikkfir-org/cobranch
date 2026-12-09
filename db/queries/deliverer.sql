@@ -185,6 +185,7 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL,
+    terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = @delivery_id AND p.kind = 'deliver'), e.terraform),
     terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
         THEN now() ELSE e.terraform_observed_at END,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL

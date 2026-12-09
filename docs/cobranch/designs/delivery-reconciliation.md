@@ -206,7 +206,8 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 - **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
   until the running one ends, since stopping a pod could stop an apply midway.
 - **An environment of Terraform roots alone** needs no namespace and no cluster.
-- **Destroying** runs in a pod too, at the commit the environment last delivered, after its Kubernetes objects are
+- **Destroying** runs in a pod too, at the last commit whose roots began to apply (a commit that failed before any
+  did left nothing of its own to destroy), after the environment's Kubernetes objects are
   gone: `destroy` for each root in reverse order, then `workspace delete`, never of `default`. A destroy that fails
   once a root began puts the environment in error, and nothing tears it down again until a member redelivers it.
 

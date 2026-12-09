@@ -50,11 +50,16 @@ func (s *CodeStore) ReportTerraformRoot(ctx context.Context, deliveryID uuid.UUI
 		if err != nil {
 			return fmt.Errorf("keeping delivery %s's report of Terraform root %s: %w", deliveryID, report.Name, err)
 		}
-		drifted := report.State == code.TerraformPlanned && code.DeliveryKind(row.Kind) == code.Resync
-		if !drifted {
-			return nil
+		switch kind := code.DeliveryKind(row.Kind); {
+		case report.State == code.TerraformPlanned && kind == code.Resync:
+			return wrapIf(q.MarkOutOfSync(ctx, row.EnvironmentID), "marking environment "+row.EnvironmentID.String()+" out of sync")
+		case report.State == code.TerraformApplying && kind == code.DeliverCommit:
+			// From here the environment may hold what this commit's roots apply: its looks plan them, and its teardown
+			// destroys them.
+			return wrapIf(q.SetEnvironmentTerraform(ctx, row.Terraform, row.EnvironmentID),
+				"keeping environment "+row.EnvironmentID.String()+"'s Terraform roots")
 		}
-		return wrapIf(q.MarkOutOfSync(ctx, row.EnvironmentID), "marking environment "+row.EnvironmentID.String()+" out of sync")
+		return nil
 	})
 }
 

@@ -47,6 +47,8 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	span.SetAttributes(attribute.String("cobranch.delivery.target", d.Target), attribute.String("cobranch.delivery.kind", string(d.Kind)),
 		attribute.String("cobranch.environment.id", d.EnvironmentID.String()))
 	switch {
+	case d.Problem != "":
+		return true, s.fail(ctx, d.ID, d.Problem)
 	case d.Kind == code.Resync && d.Terraform == nil:
 		_, err := s.apply(ctx, Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind, State: code.DeliveryQueued})
 		return true, err
