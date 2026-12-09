@@ -96,8 +96,8 @@ func (s *Service) follow(ctx context.Context, w Working, pod runner.Pod, ok bool
 	return nil
 }
 
-// looked ends a look at an environment's Terraform roots whose pod succeeded: every root is as its commit says,
-// applied where it had drifted. It keeps the pod's logs and removes it.
+// looked ends a look at an environment's Terraform roots whose pod succeeded: every root was planned, and the store
+// puts the environment in drift where a plan held changes. It keeps the pod's logs and removes it.
 func (s *Service) looked(ctx context.Context, w Working) error {
 	if _, err := s.keepLogs(ctx, w); err != nil {
 		return err

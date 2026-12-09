@@ -67,7 +67,8 @@ type TerraformRoot struct {
 const DefaultWorkspace = "default"
 
 // Workspace is the Terraform workspace of an environment of branch: DefaultWorkspace for the default branch's, and
-// the branch's slug for any other, so that each environment keeps a state of its own.
+// the branch's slug for any other, so that each environment keeps a state of its own. Another branch whose slug is
+// DefaultWorkspace has none: Plan.add refuses its Terraform roots.
 func Workspace(branch string) string {
 	if branch == git.DefaultBranch {
 		return DefaultWorkspace
@@ -207,6 +208,9 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 	if r.Terraform != nil {
 		if target.Terraform == nil {
 			return fmt.Errorf("it is a Terraform root, and environment %s doesn't say how to run one", target.Name)
+		}
+		if branch != git.DefaultBranch && Slug(branch) == DefaultWorkspace {
+			return fmt.Errorf("it is a Terraform root, and branch %s's workspace would be %s, the default branch's: rename the branch", branch, DefaultWorkspace)
 		}
 		if len(p.Roots) > 0 {
 			return fmt.Errorf("it is a Terraform root, and environment %s lists it after a Kubernetes root: Terraform roots come first", target.Name)

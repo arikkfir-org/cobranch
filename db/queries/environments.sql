@@ -101,10 +101,12 @@ UPDATE environments SET observed_at = now() WHERE id = @id;
 UPDATE environments SET paused = @paused WHERE id = @id;
 
 -- SupersedeDeliveries cancels an environment's deliveries that haven't started applying, with the reason, but its
--- queued teardown unless @include_teardowns, and answers the kind and commit of each.
+-- queued teardown unless @include_teardowns, and answers the kind and commit of each. A delivery of a commit whose
+-- pod runs Terraform roots may be applying them, so it is left to end: ClaimDelivery holds the next until it does.
 -- name: SupersedeDeliveries :many
 UPDATE deliveries SET state = 'cancelled', reason = @reason, ended_at = now(), lease_until = NULL
 WHERE environment_id = @environment_id AND state IN ('waiting', 'queued', 'rendering') AND (kind <> 'teardown' OR @include_teardowns::boolean)
+  AND NOT (state = 'rendering' AND kind = 'deliver' AND terraform IS NOT NULL)
 RETURNING id, kind, sha;
 
 -- ActiveDeliveryAt finds an environment's newest delivery of a commit that hasn't ended, locked until the transaction

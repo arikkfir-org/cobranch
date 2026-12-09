@@ -345,7 +345,8 @@ func (s *DeliveryStore) LookAgain(ctx context.Context, deliveryID uuid.UUID, at 
 // delivery of it waits, as its branch came back: that environment then holds nothing and has no revision. Holding the
 // queue, it sees the delivery of a push that brought the branch back, or ends first and that push makes a new
 // environment. One that failed leaves the environment holding remaining, Out of sync, for the schedule to tear down
-// again.
+// again; unless a Terraform root began to destroy and didn't end, which may have destroyed part of what it manages:
+// the environment is then in error, and no teardown follows until a member redelivers it.
 func (s *DeliveryStore) EndTeardown(ctx context.Context, t deliverer.Teardown, remaining []deliverer.Object, state code.DeliveryState,
 	reason string) error {
 	envID := t.Environment.ID
@@ -361,6 +362,13 @@ func (s *DeliveryStore) EndTeardown(ctx context.Context, t deliverer.Teardown, r
 		if state != code.DeliverySucceeded {
 			if err := setInventory(ctx, q, envID, t.ID, remaining); err != nil {
 				return err
+			}
+			destroyLeft, err := q.TerraformApplyLeft(ctx, t.ID)
+			if err != nil {
+				return fmt.Errorf("reading teardown %s's Terraform roots: %w", t.ID, err)
+			}
+			if destroyLeft {
+				return wrapIf(q.MarkEnvironmentError(ctx, reason, envID), "recording environment "+envID.String()+"'s failed destroy")
 			}
 			return wrapIf(q.MarkOutOfSync(ctx, envID), "marking environment "+envID.String()+" out of sync")
 		}
@@ -398,8 +406,7 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 		case state == code.DeliveryFailed && code.DeliveryKind(row.Kind) != code.Teardown:
 			err = s.failed(ctx, q, row.EnvironmentID, deliveryID, reason)
 		case state == code.DeliverySucceeded && code.DeliveryKind(row.Kind) == code.Resync:
-			// A look at the environment's Terraform roots that ended well: it is as it was, or in sync again.
-			err = wrapIf(q.SetEnvironmentLooked(ctx, deliveryID, row.EnvironmentID), "recording environment "+row.EnvironmentID.String()+"'s look")
+			err = looked(ctx, q, deliveryID, row.EnvironmentID)
 		default:
 			err = wrapIf(q.MarkOutOfSync(ctx, row.EnvironmentID), "marking environment "+row.EnvironmentID.String()+" out of sync")
 		}
@@ -413,6 +420,19 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 			deliveryAnnotation(state, reason))
 	})
 	return finished, err
+}
+
+// looked records a look at an environment's Terraform roots that ended well: in sync when no root's plan holds
+// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next.
+func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID uuid.UUID) error {
+	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
+	if err != nil {
+		return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+	}
+	if plannedCount > 0 {
+		return wrapIf(q.SetEnvironmentTerraformDrifted(ctx, environmentID), "recording environment "+environmentID.String()+"'s drift")
+	}
+	return wrapIf(q.SetEnvironmentLooked(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s look")
 }
 
 // Deliveries finds those of ids that are deliveries: where each stands, and its repository (deliverer.Store).

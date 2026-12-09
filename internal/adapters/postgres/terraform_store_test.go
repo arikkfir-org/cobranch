@@ -66,11 +66,19 @@ func (f *deliveryFixture) report(t *testing.T, d deliverer.Delivery, name string
 // uploaded an empty render, to its end, and answers it.
 func (f *deliveryFixture) applyTerraform(t *testing.T) deliverer.Delivery {
 	t.Helper()
-	ctx := context.Background()
 	d := f.claim(t)
-	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+	if marked, err := f.d.MarkRendering(context.Background(), d.ID); !marked || err != nil {
 		t.Fatalf("MarkRendering() = %t, %v", marked, err)
 	}
+	f.endTerraform(t, d)
+	return d
+}
+
+// endTerraform takes delivery d, whose pod runs, through a pod that applied its Terraform roots and uploaded an empty render,
+// to its end.
+func (f *deliveryFixture) endTerraform(t *testing.T, d deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
 	f.report(t, d, "network", code.TerraformApplied)
 	if err := f.c.KeepRender(ctx, d.ID, []byte{}); err != nil {
 		t.Fatalf("KeepRender() of an empty render = %v", err)
@@ -83,7 +91,6 @@ func (f *deliveryFixture) applyTerraform(t *testing.T) deliverer.Delivery {
 		Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Applied"}}); err != nil {
 		t.Fatalf("Record() = %v", err)
 	}
-	return d
 }
 
 // TestDeliveryStorePlansTerraform has a claim plan what a commit's delivery runs of Terraform, as its environment
@@ -195,18 +202,118 @@ func TestDeliveryStoreLooksAtTerraform(t *testing.T) {
 		t.Fatalf("Working() = %+v, %v, want the look, which runs Terraform roots", working, err)
 	}
 	if _, ok, err := f.d.TakeApply(ctx, look.ID, time.Now().Add(time.Hour)); ok || err != nil {
-		t.Errorf("TakeApply() of a look = %t, %v, want false: its pod applies what drifted", ok, err)
+		t.Errorf("TakeApply() of a look = %t, %v, want false: it applies nothing", ok, err)
 	}
 	f.report(t, look, "dns", code.TerraformUnchanged)
 	f.wantState(t, infra.ID, code.InSync, "while a look finds nothing changed")
 	f.report(t, look, "network", code.TerraformPlanned)
 	f.wantState(t, infra.ID, code.Drift, "once a look's plan holds changes")
-	f.report(t, look, "network", code.TerraformApplied)
 	if finished, err := f.d.Finish(ctx, look.ID, code.DeliverySucceeded, ""); !finished || err != nil {
 		t.Fatalf("Finish() = %t, %v", finished, err)
 	}
-	f.wantState(t, infra.ID, code.InSync, "after the look applied what drifted")
+	f.wantState(t, infra.ID, code.Drift, "after a look that found drift")
+	if n, observations := f.schedule(t, 24*time.Hour); n != 1 || len(observations) != 0 {
+		t.Fatalf("Schedule() = %d, %+v, want the delivery that applies what drifted", n, observations)
+	}
+	applied := f.applyTerraform(t)
+	if d, err := f.c.Delivery(ctx, repo, applied.Number); err != nil || d.Kind != code.DeliverCommit || d.Trigger != code.TriggeredByDrift || d.SHA != shaA {
+		t.Errorf("Delivery(#%d) = %+v, %v, want a delivery of a that found drift queued", applied.Number, d, err)
+	}
+	f.wantState(t, infra.ID, code.InSync, "after the delivery applied what drifted")
 	f.scheduleNothing(t, 24*time.Hour, "its roots were planned just now")
+}
+
+// TestDeliveryStoreLooksAndFindsNothing ends a look whose plans hold no changes with its environment in sync.
+func TestDeliveryStoreLooksAndFindsNothing(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	infra := f.pushTerraform(t)
+	f.applyTerraform(t)
+	exec(ctx, t, f.pool, "UPDATE environments SET terraform_observed_at = now() - interval '2 hours' WHERE id = $1", infra.ID)
+	if n, _ := f.schedule(t, 24*time.Hour); n != 1 {
+		t.Fatalf("Schedule() = %d, want a look at infra's roots", n)
+	}
+	look := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, look.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	f.report(t, look, "network", code.TerraformUnchanged)
+	f.report(t, look, "dns", code.TerraformUnchanged)
+	if finished, err := f.d.Finish(ctx, look.ID, code.DeliverySucceeded, ""); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	f.wantState(t, infra.ID, code.InSync, "after a look that found nothing")
+	f.scheduleNothing(t, 24*time.Hour, "its roots were planned just now")
+}
+
+// TestDeliveryStoreKeepsARunningApply leaves a delivery whose pod runs Terraform roots to end when a newer push
+// queues the next, which no controller claims until it does: cancelling it would stop an apply midway.
+func TestDeliveryStoreKeepsARunningApply(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	infra := f.pushTerraform(t)
+	first := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, first.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	f.report(t, first, "network", code.TerraformApplying)
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/main", Old: shaA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "main", "blob-1", terraformFile))
+	if d, err := f.c.Delivery(ctx, repo, first.Number); err != nil || d.State != code.DeliveryRendering {
+		t.Fatalf("Delivery(#%d) after a newer push = %+v, %v, want it still running its Terraform roots", first.Number, d, err)
+	}
+	if d, ok, err := f.d.Claim(ctx, time.Now().Add(time.Minute)); ok || err != nil {
+		t.Fatalf("Claim() while the first applies = %+v, %t, %v, want none", d, ok, err)
+	}
+	f.endTerraform(t, first)
+	second := f.claim(t)
+	if second.Terraform == nil || second.Terraform.Commit != shaB || second.EnvironmentID != infra.ID {
+		t.Errorf("Claim() once the first ended = %+v with %+v, want infra's delivery of b", second, second.Terraform)
+	}
+}
+
+// TestDeliveryStoreFailedDestroy puts an environment whose teardown's destroy failed midway in error, which no
+// schedule tears down again until a member redelivers it.
+func TestDeliveryStoreFailedDestroy(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	f.pushTerraform(t)
+	f.applyTerraform(t)
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "feature/login", "blob-1", terraformFile))
+	delivered := f.claim(t)
+	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: planning failed"); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	f.push(t, pushOf(repo, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: shaB, New: git.ZeroSHA}}))
+	d := f.claim(t)
+	if marked, err := f.d.MarkDeleting(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkDeleting() = %t, %v", marked, err)
+	}
+	td, ok, err := f.d.TakeTeardown(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("TakeTeardown() = %t, %v", ok, err)
+	}
+	f.report(t, d, "network", code.TerraformDestroying)
+	f.report(t, d, "network", code.TerraformFailed)
+	if err := f.d.EndTeardown(ctx, td, nil, code.DeliveryFailed, "Terraform failed: root network: destroying: exit 1"); err != nil {
+		t.Fatalf("EndTeardown() = %v", err)
+	}
+	preview := f.wantState(t, d.EnvironmentID, code.InError, "after its destroy failed midway")
+	if preview.FailureReason != "Terraform failed: root network: destroying: exit 1" {
+		t.Errorf("the preview's failure reason = %q, want the destroy's", preview.FailureReason)
+	}
+	exec(ctx, t, f.pool, "UPDATE environments SET observed_at = now() - interval '2 hours' WHERE id = $1", d.EnvironmentID)
+	f.scheduleNothing(t, time.Nanosecond, "a destroy that failed midway waits for a member")
+	again, err := f.c.Redeliver(ctx, f.olivia, repo, d.EnvironmentID)
+	if err != nil || again.Kind != code.Teardown || again.Trigger != code.TriggeredByRedeliver {
+		t.Fatalf("Redeliver() = %+v, %v, want the preview's teardown again", again, err)
+	}
 }
 
 // TestDeliveryStoreTearsDownTerraform hands a teardown what the environment's last delivery ran of Terraform, for its

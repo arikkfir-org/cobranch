@@ -65,7 +65,9 @@ func (d Driver) Do(ctx context.Context, run delivery.TerraformRun) (err error) {
 	}
 	roots, each := run.Roots, d.deliver
 	switch run.Action {
-	case delivery.TerraformDeliver, delivery.TerraformLook:
+	case delivery.TerraformDeliver:
+	case delivery.TerraformLook:
+		each = d.look
 	case delivery.TerraformDestroy:
 		roots, each = slices.Clone(run.Roots), d.destroy
 		slices.Reverse(roots)
@@ -83,27 +85,42 @@ func (d Driver) Do(ctx context.Context, run delivery.TerraformRun) (err error) {
 	return nil
 }
 
-// deliver plans one root in its workspace and applies the plan when it holds changes, reporting each step.
-func (d Driver) deliver(ctx context.Context, c command) error {
+// look plans one root in its workspace and reports whether its plan holds changes, which is drift; it applies
+// nothing.
+func (d Driver) look(ctx context.Context, c command) error {
+	_, _, err := d.plan(ctx, c)
+	return err
+}
+
+// plan plans one root in its workspace and reports the plan: unchanged, or planned with what it would change. It
+// answers the report and the file that holds the plan when it holds changes, and no file otherwise.
+func (d Driver) plan(ctx context.Context, c command) (code.TerraformRootReport, string, error) {
 	if err := c.selectWorkspace(ctx); err != nil {
-		return err
+		return code.TerraformRootReport{}, "", err
 	}
 	planFile := filepath.Join(d.Scratch, c.root.Name+".tfplan")
 	args := append([]string{"plan", "-input=false", "-detailed-exitcode", "-out=" + planFile}, c.vars()...)
 	switch exit, err := c.run(ctx, d.Stdout, args...); {
 	case err != nil:
-		return fmt.Errorf("planning: %w", err)
+		return code.TerraformRootReport{}, "", fmt.Errorf("planning: %w", err)
 	case exit == 0:
-		return wrapIf(d.Report(ctx, code.TerraformRootReport{Name: c.root.Name, State: code.TerraformUnchanged}), "reporting its plan")
+		report := code.TerraformRootReport{Name: c.root.Name, State: code.TerraformUnchanged}
+		return report, "", wrapIf(d.Report(ctx, report), "reporting its plan")
 	case exit != planChanges:
-		return fmt.Errorf("planning failed: %s plan exited %d", c.name, exit)
+		return code.TerraformRootReport{}, "", fmt.Errorf("planning failed: %s plan exited %d", c.name, exit)
 	}
 	report, err := c.summary(ctx, planFile)
 	if err != nil {
-		return err
+		return code.TerraformRootReport{}, "", err
 	}
-	if err := d.Report(ctx, report); err != nil {
-		return fmt.Errorf("reporting its plan: %w", err)
+	return report, planFile, wrapIf(d.Report(ctx, report), "reporting its plan")
+}
+
+// deliver plans one root in its workspace and applies the plan when it holds changes, reporting each step.
+func (d Driver) deliver(ctx context.Context, c command) error {
+	report, planFile, err := d.plan(ctx, c)
+	if err != nil || planFile == "" {
+		return err
 	}
 	report.State = code.TerraformApplying
 	if err := d.Report(ctx, report); err != nil {

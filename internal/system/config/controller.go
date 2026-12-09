@@ -189,9 +189,10 @@ func LoadController() (Controller, error) {
 		return Controller{}, errors.New("COBRANCH_JOBS_LOGS_MAX_BYTES must be positive")
 	case c.Agents.Timeout <= 0 || c.Agents.IdleTimeout <= 0 || c.Agents.MaxTurns <= 0 || c.Agents.ShellTimeout <= 0 || c.Agents.MaxTokens <= 0:
 		return Controller{}, errors.New("COBRANCH_AGENTS_TIMEOUT, COBRANCH_AGENTS_IDLE_TIMEOUT, COBRANCH_AGENTS_MAX_TURNS, COBRANCH_AGENTS_SHELL_TIMEOUT and COBRANCH_AGENTS_MODEL_MAX_TOKENS must be positive")
-	case c.RenderTimeout <= 0 || c.HealthInterval <= 0 || c.DriftInterval <= 0 || c.TeardownTimeout <= 0 || c.BackoffInitial <= 0:
+	case c.RenderTimeout <= 0 || c.HealthInterval <= 0 || c.DriftInterval <= 0 || c.TeardownTimeout <= 0 || c.BackoffInitial <= 0 ||
+		c.TerraformTimeout <= 0:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_RENDER_TIMEOUT, COBRANCH_DELIVERY_HEALTH_INTERVAL, COBRANCH_DELIVERY_DRIFT_INTERVAL, " +
-			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT and COBRANCH_DELIVERY_BACKOFF_INITIAL must be positive")
+			"COBRANCH_DELIVERY_TEARDOWN_TIMEOUT, COBRANCH_DELIVERY_BACKOFF_INITIAL and COBRANCH_DELIVERY_TERRAFORM_TIMEOUT must be positive")
 	case c.BackoffRetries < 0:
 		return Controller{}, errors.New("COBRANCH_DELIVERY_BACKOFF_RETRIES must not be negative: 0 puts an environment in error on its first failed delivery")
 	case c.MaxKeptRenders < 1:

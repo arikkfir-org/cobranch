@@ -201,11 +201,14 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 - **The delivery's log shows the plan and the apply,** per root: what the commit would change in its environment, then
   what it changed. Values of `env` that come from secrets are masked in it.
 - **Observing is a delivery that only plans,** every `options.terraform.driftInterval`: a root whose plan holds
-  changes puts the environment in drift, and the reconcile that follows plans again and applies. One that finds
-  nothing is not listed, only its time.
+  changes puts the environment in drift, and the delivery the schedule queues next, listed as found drift, plans again
+  and applies. A look applies nothing.
+- **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
+  until the running one ends, since stopping a pod could stop an apply midway.
 - **An environment of Terraform roots alone** needs no namespace and no cluster.
 - **Destroying** runs in a pod too, at the commit the environment last delivered, after its Kubernetes objects are
-  gone: `destroy` for each root in reverse order, then `workspace delete`, never of `default`.
+  gone: `destroy` for each root in reverse order, then `workspace delete`, never of `default`. A destroy that fails
+  once a root began puts the environment in error, and nothing tears it down again until a member redelivers it.
 
 **A push to an applying branch: plan, then apply exactly that plan**
 
@@ -229,6 +232,8 @@ An environment on main uses workspace `default`; any other uses its branch’s s
   (`${environment}`, `${branch.slug}` and the workspace are there for it), is the author's to arrange: Cobranch knows
   nothing of what a root holds.
 - **A backend without workspaces** fails the root with the command's own error.
+- **Another branch whose slug is `default`** (`Default`, `default!`) would share `main`'s workspace, so the delivery of
+  its Terraform roots fails, saying to rename the branch.
 
 ### Credentials
 

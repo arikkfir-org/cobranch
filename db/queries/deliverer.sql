@@ -1,11 +1,12 @@
 -- ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
--- isn't applying or deleting another, until lease_until, with its environment, its target and the slugs of its
--- repository and organization. A teardown's commit is empty.
+-- isn't applying or deleting another, nor running another's Terraform roots, which may be applying, until lease_until,
+-- with its environment, its target and the slugs of its repository and organization. A teardown's commit is empty.
 -- name: ClaimDelivery :one
 WITH claimed AS (
     SELECT d.id FROM deliveries d
     WHERE d.state = 'queued' AND coalesce(d.lease_until, d.queued_at) <= now()
-      AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND a.state IN ('applying', 'deleting'))
+      AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND (a.state IN ('applying', 'deleting')
+          OR (a.state = 'rendering' AND a.kind = 'deliver' AND a.terraform IS NOT NULL)))
     ORDER BY coalesce(d.lease_until, d.queued_at)
     LIMIT 1
     FOR UPDATE OF d SKIP LOCKED
@@ -192,9 +193,17 @@ UPDATE environments e SET revision = @revision::text, synced_at = now(), health 
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = @id;
 
--- SetEnvironmentLooked records a look at an environment's Terraform roots that ended well, having applied what
--- drifted: Synced again when its revision is still its branch's head and no other delivery waits, its failures
--- forgotten.
+-- TerraformRootsPlanned counts the Terraform roots of a delivery whose plan holds changes.
+-- name: TerraformRootsPlanned :one
+SELECT count(*) FROM delivery_terraform_roots WHERE delivery_id = @delivery_id AND state = 'planned';
+
+-- SetEnvironmentTerraformDrifted records a look at an environment's Terraform roots that found drift: Out of sync,
+-- and due a delivery of its branch's head now, which plans again and applies.
+-- name: SetEnvironmentTerraformDrifted :exec
+UPDATE environments SET terraform_observed_at = now(), sync_status = 'out_of_sync', retry_at = now() WHERE id = @id;
+
+-- SetEnvironmentLooked records a look at an environment's Terraform roots that found every one as its commit says:
+-- Synced again when its revision is still its branch's head and no other delivery waits, its failures forgotten.
 -- name: SetEnvironmentLooked :exec
 UPDATE environments e SET terraform_observed_at = now(), failure_count = 0, failure_reason = '', retry_at = NULL,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL

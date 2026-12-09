@@ -16,7 +16,8 @@ const claimDelivery = `-- name: ClaimDelivery :one
 WITH claimed AS (
     SELECT d.id FROM deliveries d
     WHERE d.state = 'queued' AND coalesce(d.lease_until, d.queued_at) <= now()
-      AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND a.state IN ('applying', 'deleting'))
+      AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND (a.state IN ('applying', 'deleting')
+          OR (a.state = 'rendering' AND a.kind = 'deliver' AND a.terraform IS NOT NULL)))
     ORDER BY coalesce(d.lease_until, d.queued_at)
     LIMIT 1
     FOR UPDATE OF d SKIP LOCKED
@@ -47,8 +48,8 @@ type ClaimDeliveryRow struct {
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
-// isn't applying or deleting another, until lease_until, with its environment, its target and the slugs of its
-// repository and organization. A teardown's commit is empty.
+// isn't applying or deleting another, nor running another's Terraform roots, which may be applying, until lease_until,
+// with its environment, its target and the slugs of its repository and organization. A teardown's commit is empty.
 func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (ClaimDeliveryRow, error) {
 	row := q.db.QueryRow(ctx, claimDelivery, leaseUntil)
 	var i ClaimDeliveryRow
@@ -708,11 +709,21 @@ UPDATE environments e SET terraform_observed_at = now(), failure_count = 0, fail
 WHERE e.id = $2
 `
 
-// SetEnvironmentLooked records a look at an environment's Terraform roots that ended well, having applied what
-// drifted: Synced again when its revision is still its branch's head and no other delivery waits, its failures
-// forgotten.
+// SetEnvironmentLooked records a look at an environment's Terraform roots that found every one as its commit says:
+// Synced again when its revision is still its branch's head and no other delivery waits, its failures forgotten.
 func (q *Queries) SetEnvironmentLooked(ctx context.Context, deliveryID uuid.UUID, iD uuid.UUID) error {
 	_, err := q.db.Exec(ctx, setEnvironmentLooked, deliveryID, iD)
+	return err
+}
+
+const setEnvironmentTerraformDrifted = `-- name: SetEnvironmentTerraformDrifted :exec
+UPDATE environments SET terraform_observed_at = now(), sync_status = 'out_of_sync', retry_at = now() WHERE id = $1
+`
+
+// SetEnvironmentTerraformDrifted records a look at an environment's Terraform roots that found drift: Out of sync,
+// and due a delivery of its branch's head now, which plans again and applies.
+func (q *Queries) SetEnvironmentTerraformDrifted(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setEnvironmentTerraformDrifted, id)
 	return err
 }
 
@@ -901,6 +912,18 @@ func (q *Queries) TerraformRoots(ctx context.Context, deliveryID uuid.UUID) ([]D
 		return nil, err
 	}
 	return items, nil
+}
+
+const terraformRootsPlanned = `-- name: TerraformRootsPlanned :one
+SELECT count(*) FROM delivery_terraform_roots WHERE delivery_id = $1 AND state = 'planned'
+`
+
+// TerraformRootsPlanned counts the Terraform roots of a delivery whose plan holds changes.
+func (q *Queries) TerraformRootsPlanned(ctx context.Context, deliveryID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, terraformRootsPlanned, deliveryID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const touchDeliveryToken = `-- name: TouchDeliveryToken :exec

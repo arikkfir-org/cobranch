@@ -266,6 +266,10 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	if err != nil {
 		return scheduled{}, err
 	}
+	if !wanted && live && code.Sync(env.SyncStatus) == code.SyncError {
+		// Its teardown's destroy failed midway: a member reads why and redelivers it.
+		return scheduled{}, wrapIf(q.MarkObserved(ctx, env.ID), "recording that environment "+env.ID.String()+" was looked at")
+	}
 	if !wanted {
 		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
 			state: code.DeliveryQueued})
@@ -275,7 +279,12 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	case env.Paused:
 		return scheduled{}, wrapIf(q.MarkObserved(ctx, env.ID), "recording that environment "+env.ID.String()+" was looked at")
 	case code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt != nil && !env.RetryAt.After(time.Now()):
-		_, err := deliverHead(ctx, q, row, nil, code.TriggeredByRetry)
+		// Due with no failure behind it, a look at its Terraform roots found drift.
+		trigger := code.TriggeredByRetry
+		if env.FailureCount == 0 {
+			trigger = code.TriggeredByDrift
+		}
+		_, err := deliverHead(ctx, q, row, nil, trigger)
 		return scheduled{queued: err == nil}, err
 	case terraformDue(env, every):
 		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: derefString(env.Revision),

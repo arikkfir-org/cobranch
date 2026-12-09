@@ -1033,6 +1033,7 @@ func (q *Queries) StartWaitingDelivery(ctx context.Context, startedBy *uuid.UUID
 const supersedeDeliveries = `-- name: SupersedeDeliveries :many
 UPDATE deliveries SET state = 'cancelled', reason = $1, ended_at = now(), lease_until = NULL
 WHERE environment_id = $2 AND state IN ('waiting', 'queued', 'rendering') AND (kind <> 'teardown' OR $3::boolean)
+  AND NOT (state = 'rendering' AND kind = 'deliver' AND terraform IS NOT NULL)
 RETURNING id, kind, sha
 `
 
@@ -1043,7 +1044,8 @@ type SupersedeDeliveriesRow struct {
 }
 
 // SupersedeDeliveries cancels an environment's deliveries that haven't started applying, with the reason, but its
-// queued teardown unless @include_teardowns, and answers the kind and commit of each.
+// queued teardown unless @include_teardowns, and answers the kind and commit of each. A delivery of a commit whose
+// pod runs Terraform roots may be applying them, so it is left to end: ClaimDelivery holds the next until it does.
 func (q *Queries) SupersedeDeliveries(ctx context.Context, reason string, environmentID uuid.UUID, includeTeardowns bool) ([]SupersedeDeliveriesRow, error) {
 	rows, err := q.db.Query(ctx, supersedeDeliveries, reason, environmentID, includeTeardowns)
 	if err != nil {
