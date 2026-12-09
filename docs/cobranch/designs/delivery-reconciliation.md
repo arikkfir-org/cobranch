@@ -218,6 +218,36 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 The plan applied is the plan shown, never a second, fresher one. Kubernetes roots in the same list run after the
 Terraform ones.
 
+### ID tokens
+
+A delivery's Terraform roots reach a cloud as a job's run does, with no stored key: they ask Cobranch for a
+short-lived [ID token](run-id-tokens.md) that says what the delivery is, and the cloud, told to trust the organization's
+issuer, trades it for its own credentials.
+
+- **The same issuer, keys and shape** as a run's token: a `GET` with the delivery's own token, an audience, ten
+  minutes, 60 an hour, each an event, `delivery.id_token_issued`, by the environment's principal. The Terraform
+  container has `COBRANCH_ID_TOKEN_URL` and `COBRANCH_TOKEN`, as a run's containers do, so a cloud's credential file
+  that names the URL refreshes by itself through a long apply.
+- **Only while the delivery runs Terraform roots:** any other caller, a delivery that ended, or one without Terraform
+  roots, is answered 404.
+- **The claims say the environment, not a job:**
+
+| Claim | Holds | Example |
+| --- | --- | --- |
+| `sub` | The repository's ID, the ref and the environment | `repo:0193b7…:ref:refs/heads/main:environment:production` |
+| `environment`, `environment_id` | The environment's name in `/cobranch.yaml` and its ID | `production`, `0193e2…` |
+| `workspace` | The Terraform workspace the roots run in | `default` |
+| `action` | `plan` for a look for drift, `apply` for a delivery of a commit, `destroy` for a teardown | `apply` |
+| `ref`, `ref_type`, `sha` | The environment's branch, `branch`, and the commit whose roots run | `refs/heads/main`, `branch`, `4f2a…` |
+| `delivery_id`, `delivery_number` | The delivery | `0193d4…`, `42` |
+| `iss`, `aud`, `iat`, `nbf`, `exp`, `jti`, `org_id`, `org`, `repo_id`, `repo` | As a run's token | |
+
+- **Hold a cloud identity to what may use it:** one that may change production is granted where `ref` is
+  `refs/heads/main`, and one that only reads where `action` is `plan`. Which identities exist and what each may do is
+  the author's to arrange in the cloud.
+- **The token is issued to the delivery, so every root of its pod can ask for it.** Roots that must not share an
+  identity belong to different environments.
+
 ### Workspaces
 
 **Each environment has its own Terraform workspace**
@@ -238,13 +268,8 @@ An environment on main uses workspace `default`; any other uses its branch’s s
 
 ### Credentials
 
-- **Clouds through an ID token,** as runs have ([run ID tokens](run-id-tokens.md#a-run-gets-cloud-credentials)): the pod
-  gets `COBRANCH_ID_TOKEN_URL` and fetches tokens with its `cbd_…` token. Claims add `environment`, `environment_id`,
-  `workspace`, `delivery_number` and `action` (`plan` or `apply`); `sub` is
-  `repo:<id>:ref:<ref>:environment:<name>:action:<action>`.
-- **`apply` only when the controller says so:** the token endpoint answers `apply` only to a delivery whose plan was
-  uploaded, and only after it was. A cloud maps `apply` on `main` to the identity that writes, and `plan` to the one
-  that reads.
+- **Clouds through an ID token** ([above](#id-tokens)): Cobranch stores no cloud key. Anything else a root needs
+  reaches it through its `env`, a literal or a secret.
 
 ## Security and failure modes
 
@@ -267,7 +292,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | --- | --- |
 | 1 · Environments and the state machine | The new file shape (`options`, named roots, `environments` with ordered roots) with today's `targets` still read; states sync, drift, error, paused; the reconcile loop with backoff and error; Sync now; Kubernetes observing by dry-run; `driftInterval`; the Console's states and controls |
 | 2 · Terraform roots | The driver; the pod; workspaces; destroy on branch deletion; `vars`, `env`; plan summaries; Terraform roots before Kubernetes roots |
-| 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for delivery pods |
+| 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for a delivery's Terraform roots ([above](#id-tokens)) |
 
 ## Decided
 

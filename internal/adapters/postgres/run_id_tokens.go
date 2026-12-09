@@ -82,3 +82,42 @@ func (s *CodeStore) RunIDTokenAudiences(ctx context.Context, repoID, runID uuid.
 	}
 	return audiences, nil
 }
+
+// IssueDeliveryIDToken issues a delivery an ID token for audience, in one transaction that holds the delivery, so
+// that its tokens are counted one at a time: sign signs the token of the delivery it finds, which is then appended
+// as event delivery.id_token_issued, by the delivery's target (code.Store). A delivery that ended, or runs no
+// Terraform root, is repos.ErrNotFound. Cobranch counts it, so the transaction names nobody.
+func (s *CodeStore) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
+	sign func(d idtokens.Delivery) (uuid.UUID, error)) error {
+	return s.db.Of(Repositories, repoID).Transact(ctx, "issuing the delivery an ID token", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.DeliveryIdentity(ctx, repoID, number)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return repos.ErrNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("finding delivery #%d: %w", number, err)
+		}
+		terraform, err := terraformOf(row.Terraform)
+		if err != nil {
+			return fmt.Errorf("reading delivery #%d's Terraform roots: %w", number, err)
+		}
+		if terraform == nil {
+			return repos.ErrNotFound
+		}
+		issuedCount, err := q.DeliveryIDTokensSince(ctx, row.ID, since)
+		if err != nil {
+			return fmt.Errorf("counting delivery #%d's ID tokens: %w", number, err)
+		}
+		if issuedCount >= int64(limit) {
+			return code.ErrIDTokenLimit
+		}
+		tokenID, err := sign(idtokens.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID,
+			OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug, Environment: row.TargetName, Ref: "refs/heads/" + row.Branch, SHA: terraform.Commit,
+			Workspace: terraform.Workspace, Action: code.IDTokenAction(code.DeliveryKind(row.Kind)), Number: row.Number})
+		if err != nil {
+			return err
+		}
+		return orgEvent(ctx, q, &row.OrgID, row.TargetID, "delivery.id_token_issued", row.ID,
+			map[string]any{"repo": repoID, "number": number, "audience": audience, "token": tokenID})
+	})
+}

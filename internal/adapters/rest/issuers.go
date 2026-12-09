@@ -75,14 +75,34 @@ func (a api) GetRunIDToken(ctx context.Context, req GetRunIDTokenRequestObject) 
 	}
 	token, err := a.code.RunIDToken(ctx, repo.ID, req.Number, req.Params.Audience)
 	if err != nil {
-		return nil, idTokenFail(err)
+		return nil, idTokenFail(err, "run")
 	}
 	return GetRunIDToken200JSONResponse{Body: RunIDToken{Token: token.Signed, ExpiresAt: token.ExpiresAt.UTC()},
 		Headers: GetRunIDToken200ResponseHeaders{CacheControl: "no-store"}}, nil
 }
 
-// idTokenFail maps what a run asking for an ID token is refused with to problems, and leaves the rest to fail.
-func idTokenFail(err error) error {
+// GetDeliveryIDToken issues the delivery the request comes from an ID token for the audience it names, never to be
+// cached.
+func (a api) GetDeliveryIDToken(ctx context.Context, req GetDeliveryIDTokenRequestObject) (GetDeliveryIDTokenResponseObject, error) {
+	v, err := viewer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	repo, err := a.codeRepo(ctx, v, req.Org, req.Repo)
+	if err != nil {
+		return nil, err
+	}
+	token, err := a.code.DeliveryIDToken(ctx, repo.ID, req.Number, req.Params.Audience)
+	if err != nil {
+		return nil, idTokenFail(err, "delivery")
+	}
+	return GetDeliveryIDToken200JSONResponse{Body: DeliveryIDToken{Token: token.Signed, ExpiresAt: token.ExpiresAt.UTC()},
+		Headers: GetDeliveryIDToken200ResponseHeaders{CacheControl: "no-store"}}, nil
+}
+
+// idTokenFail maps what a run or a delivery, holder, asking for an ID token is refused with to problems, and leaves
+// the rest to fail.
+func idTokenFail(err error, holder string) error {
 	switch {
 	case errors.Is(err, idtokens.ErrAudience):
 		return refuse(http.StatusBadRequest, "request.invalid", "Name an audience of at most 255 characters.")
@@ -93,7 +113,7 @@ func idTokenFail(err error) error {
 	case errors.Is(err, idtokens.ErrNoSigningKey):
 		return refuse(http.StatusConflict, "id_token.no_key", "This installation hasn't made its first signing key yet: try again in a minute.")
 	case errors.Is(err, code.ErrIDTokenLimit):
-		return refuse(http.StatusTooManyRequests, "id_token.limited", "This run was issued 60 ID tokens within the hour: try again later.")
+		return refuse(http.StatusTooManyRequests, "id_token.limited", "This "+holder+" was issued 60 ID tokens within the hour: try again later.")
 	}
-	return fail(err, "run")
+	return fail(err, holder)
 }

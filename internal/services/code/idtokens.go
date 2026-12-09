@@ -27,12 +27,13 @@ const (
 	IDTokenLimitWindow = time.Hour
 )
 
-// ErrIDTokenLimit is a run asked for an ID token after IDTokenLimit of them within IDTokenLimitWindow.
-var ErrIDTokenLimit = errors.New("the run was issued too many ID tokens: try again later")
+// ErrIDTokenLimit is a run or a delivery asked for an ID token after IDTokenLimit of them within IDTokenLimitWindow.
+var ErrIDTokenLimit = errors.New("too many ID tokens were issued: try again later")
 
-// IDTokenSigner signs the runs' ID tokens: idtokens.Service.
+// IDTokenSigner signs the runs' and the deliveries' ID tokens: idtokens.Service.
 type IDTokenSigner interface {
 	Sign(ctx context.Context, run idtokens.Run, audience string) (idtokens.Token, error)
+	SignDelivery(ctx context.Context, d idtokens.Delivery, audience string) (idtokens.Token, error)
 }
 
 // IDTokenRun is a run as IssueIDToken finds it: what its token says of it, the job it runs as it was declared, and
@@ -84,23 +85,70 @@ func (s *Service) RunIDToken(ctx context.Context, repoID uuid.UUID, number int64
 	return token, nil
 }
 
+// DeliveryIDToken issues one of the repository's deliveries an ID token for audience, which says what the delivery is
+// to whoever trusts its organization's issuer: its environment, its Terraform workspace and whether it plans, applies
+// or destroys. It takes that delivery's own token, while the delivery runs Terraform roots: any other caller, a
+// member who reads the delivery included, is told repos.ErrNotFound, as for a delivery that isn't there, one that
+// ended, or one without Terraform roots. More than IDTokenLimit within IDTokenLimitWindow is ErrIDTokenLimit; the
+// rest are idtokens.Service.SignDelivery's.
+func (s *Service) DeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string) (idtokens.Token, error) {
+	ctx, span := tracer.Start(ctx, "code.Service.DeliveryIDToken")
+	defer span.End()
+	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number))
+	viewer, ok := auth.Viewer(ctx)
+	if !ok || viewer.Credential.Kind != auth.CredentialDeliveryToken || viewer.Credential.RepoID != repoID {
+		return idtokens.Token{}, repos.ErrNotFound
+	}
+	if s.idTokens == nil {
+		return idtokens.Token{}, idtokens.ErrNoIssuers
+	}
+	var token idtokens.Token
+	err := s.store.IssueDeliveryIDToken(ctx, repoID, number, audience, IDTokenLimit, time.Now().Add(-IDTokenLimitWindow),
+		func(d idtokens.Delivery) (uuid.UUID, error) {
+			if d.ID != viewer.Credential.ID {
+				return uuid.Nil, repos.ErrNotFound
+			}
+			var err error
+			if token, err = s.idTokens.SignDelivery(ctx, d, audience); err != nil {
+				return uuid.Nil, fmt.Errorf("signing delivery #%d's token: %w", number, err)
+			}
+			return token.ID, nil
+		})
+	if err != nil {
+		return idtokens.Token{}, recordIDTokenFailure(span, err)
+	}
+	return token, nil
+}
+
+// IDTokenAction is what a delivery of kind does with its Terraform roots, as its token says it: a resync only plans,
+// a teardown destroys, and a delivery of a commit plans and applies.
+func IDTokenAction(kind DeliveryKind) idtokens.Action {
+	switch kind {
+	case Resync:
+		return idtokens.ActionPlan
+	case Teardown:
+		return idtokens.ActionDestroy
+	}
+	return idtokens.ActionApply
+}
+
 // issuedIDTokens reports whether runs of a job of kind are issued ID tokens: those of pods and scripts.
 func issuedIDTokens(kind jobs.Kind) bool {
 	return kind == jobs.KindPod || kind == jobs.KindScript
 }
 
-// idTokenAnswers are the answers a run's request for an ID token earns, rather than failures.
+// idTokenAnswers are the answers a run's or a delivery's request for an ID token earns, rather than failures.
 var idTokenAnswers = []error{repos.ErrNotFound, ErrIDTokenLimit, idtokens.ErrAudience, idtokens.ErrNoIssuers, idtokens.ErrNoSecretsKey,
 	idtokens.ErrNoSigningKey}
 
-// recordIDTokenFailure records on span that issuing a run its ID token failed, unless the request earned err.
+// recordIDTokenFailure records on span that issuing a run or a delivery its ID token failed, unless the request earned err.
 func recordIDTokenFailure(span trace.Span, err error) error {
 	if slices.ContainsFunc(idTokenAnswers, func(answer error) bool { return errors.Is(err, answer) }) {
 		return err
 	}
 	span.RecordError(err)
-	span.SetStatus(codes.Error, "issuing the run an ID token")
-	return fmt.Errorf("issuing the run an ID token: %w", err)
+	span.SetStatus(codes.Error, "issuing an ID token")
+	return fmt.Errorf("issuing an ID token: %w", err)
 }
 
 // DefinitionRef is the ref whose /cobranch.yaml defined the jobs that answer e: the default branch's for a tag, a

@@ -117,6 +117,10 @@ func (stubSigner) Sign(_ context.Context, _ idtokens.Run, audience string) (idto
 	return idtokens.Token{ID: uuid.New(), Signed: "token for " + audience, ExpiresAt: time.Date(2026, 12, 7, 9, 10, 0, 0, time.FixedZone("IST", 2*3600))}, nil
 }
 
+func (s stubSigner) SignDelivery(ctx context.Context, _ idtokens.Delivery, audience string) (idtokens.Token, error) {
+	return s.Sign(ctx, idtokens.Run{}, audience)
+}
+
 // asRunningRun adds, after withRuns' runs, #4 of deploy, a script's run that runs, has the code service sign ID tokens
 // and answers the run's own token: its job, acting in acme and on website as the job declared.
 func asRunningRun(f *orgFixture) *auth.Authentication {
@@ -178,6 +182,50 @@ func TestRunIDTokenAPI(t *testing.T) {
 	})
 }
 
+// signingTerraform is runningTerraform's fixture with the code service signing ID tokens; limited is once the
+// delivery was issued every token its hour allows.
+func signingTerraform(other, limited bool) func(*orgFixture) *auth.Authentication {
+	return func(f *orgFixture) *auth.Authentication {
+		token := runningTerraform(other)(f)
+		f.codeStore.Now = time.Now()
+		f.code.WithIDTokens(stubSigner{})
+		f.codeStore.IDTokens = map[uuid.UUID][]codetest.IssuedIDToken{}
+		for range code.IDTokenLimit {
+			if !limited {
+				break
+			}
+			id := f.codeStore.DeliveryList[f.website.ID][1].ID
+			f.codeStore.IDTokens[id] = append(f.codeStore.IDTokens[id], codetest.IssuedIDToken{ID: uuid.New(), At: f.codeStore.Now})
+		}
+		return token
+	}
+}
+
+func TestDeliveryIDTokenAPI(t *testing.T) {
+	const path = "/v1/orgs/acme/repos/website/deliveries/2/id-token"
+	runOrgCases(t, []orgCase{
+		{name: "a delivery gets its token, never cached", viewer: signingTerraform(false, false), method: http.MethodGet,
+			path: fixed(path + "?audience=sts.example"), wantStatus: 200, wantHeader: http.Header{"Cache-Control": {"no-store"}},
+			check: func(t *testing.T, _ *orgFixture, body []byte) {
+				got := decode[DeliveryIDToken](t, body)
+				if got.Token != "token for sts.example" || got.ExpiresAt.Location() != time.UTC {
+					t.Errorf("token = %s", body)
+				}
+			}},
+		{name: "no audience", viewer: signingTerraform(false, false), method: http.MethodGet, path: fixed(path), wantStatus: 400},
+		{name: "another delivery's token", viewer: signingTerraform(true, false), method: http.MethodGet, path: fixed(path + "?audience=sts.example"),
+			wantStatus: 404, wantCode: "delivery.not_found"},
+		{name: "a delivery without Terraform roots", viewer: rendering(false), method: http.MethodGet, path: fixed(path + "?audience=sts.example"),
+			wantStatus: 404},
+		{name: "a member who reads the repository", viewer: withEnvironments(maxReading), method: http.MethodGet,
+			path: fixed(path + "?audience=sts.example"), wantStatus: 404},
+		{name: "past the hour's limit", viewer: signingTerraform(false, true), method: http.MethodGet, path: fixed(path + "?audience=sts.example"),
+			wantStatus: 429, wantCode: "id_token.limited"},
+		{name: "a caller with no credential", viewer: withEnvironments(nil), method: http.MethodGet, path: fixed(path + "?audience=sts.example"),
+			wantStatus: 401},
+	})
+}
+
 // TestIDTokenProblems checks what each refusal of an ID token answers.
 func TestIDTokenProblems(t *testing.T) {
 	t.Parallel()
@@ -195,7 +243,7 @@ func TestIDTokenProblems(t *testing.T) {
 	}
 	for _, tt := range tests {
 		var refused *apiError
-		if err := idTokenFail(tt.err); !errors.As(err, &refused) || refused.status != tt.wantStatus || refused.code != tt.wantCode {
+		if err := idTokenFail(tt.err, "run"); !errors.As(err, &refused) || refused.status != tt.wantStatus || refused.code != tt.wantCode {
 			t.Errorf("idTokenFail(%v) = %v, want %d %s", tt.err, err, tt.wantStatus, tt.wantCode)
 		}
 	}

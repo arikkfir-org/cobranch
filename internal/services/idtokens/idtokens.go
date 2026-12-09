@@ -314,9 +314,10 @@ type Discovery struct {
 	ClaimsSupported                  []string `json:"claims_supported"`
 }
 
-// Claims names every claim a token carries.
+// Claims names every claim a token may carry: those of a run's token, then those only a delivery's has.
 var Claims = []string{"iss", "sub", "aud", "iat", "nbf", "exp", "jti", "org_id", "org", "repo_id", "repo", "job", "job_id", "ref",
-	"ref_type", "sha", "definition_ref", "event", "run_id", "run_number", "attempt", "outside_push"}
+	"ref_type", "sha", "definition_ref", "event", "run_id", "run_number", "attempt", "outside_push",
+	"environment", "environment_id", "workspace", "action", "delivery_id", "delivery_number"}
 
 // Issuer is the issuer of the organization with ID orgID in an installation whose REST API is at restURL: the
 // organization's ID, never its slug, so that renaming it changes nothing a cloud trusts.

@@ -21,6 +21,65 @@ func (q *Queries) CountRunIDToken(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const deliveryIDTokensSince = `-- name: DeliveryIDTokensSince :one
+SELECT count(*) FROM events WHERE subject_id = $1::uuid AND kind = 'delivery.id_token_issued' AND at > $2
+`
+
+// DeliveryIDTokensSince counts the ID tokens a delivery was issued since a time.
+func (q *Queries) DeliveryIDTokensSince(ctx context.Context, deliveryID uuid.UUID, since time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, deliveryIDTokensSince, deliveryID, since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deliveryIdentity = `-- name: DeliveryIdentity :one
+SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.environment_id, d.terraform, e.branch, e.target_id, t.name AS target_name,
+    o.slug AS org_slug, p.slug AS repo_slug
+FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
+    JOIN organizations o ON o.id = d.org_id JOIN repositories p ON p.id = d.repo_id
+WHERE d.repo_id = $1 AND d.number = $2 AND d.terraform IS NOT NULL AND d.state IN ('queued', 'rendering', 'deleting')
+FOR UPDATE OF d
+`
+
+type DeliveryIdentityRow struct {
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	RepoID        uuid.UUID
+	Number        int64
+	Kind          string
+	EnvironmentID uuid.UUID
+	Terraform     []byte
+	Branch        string
+	TargetID      uuid.UUID
+	TargetName    string
+	OrgSlug       string
+	RepoSlug      string
+}
+
+// DeliveryIdentity finds what a delivery's ID token says of it, by the delivery's number, while it runs Terraform
+// roots, and locks the delivery until the transaction ends, so that its tokens are counted one at a time; no row for
+// one that ended or runs none.
+func (q *Queries) DeliveryIdentity(ctx context.Context, repoID uuid.UUID, number int64) (DeliveryIdentityRow, error) {
+	row := q.db.QueryRow(ctx, deliveryIdentity, repoID, number)
+	var i DeliveryIdentityRow
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.RepoID,
+		&i.Number,
+		&i.Kind,
+		&i.EnvironmentID,
+		&i.Terraform,
+		&i.Branch,
+		&i.TargetID,
+		&i.TargetName,
+		&i.OrgSlug,
+		&i.RepoSlug,
+	)
+	return i, err
+}
+
 const runIDTokenAudiences = `-- name: RunIDTokenAudiences :many
 SELECT DISTINCT (details ->> 'audience')::text AS audience FROM events
 WHERE subject_id = $1::uuid AND kind = 'run.id_token_issued'
@@ -87,7 +146,7 @@ type RunIdentityRow struct {
 	RepoSlug   string
 }
 
-// ID tokens for runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md).
+// ID tokens for runs and deliveries (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md).
 // RunIdentity finds what a run's ID token says of it, by the run's number, and locks the run until the transaction
 // ends, so that its tokens are counted one at a time.
 func (q *Queries) RunIdentity(ctx context.Context, repoID uuid.UUID, number int64) (RunIdentityRow, error) {

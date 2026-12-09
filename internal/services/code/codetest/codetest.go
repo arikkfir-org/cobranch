@@ -38,7 +38,7 @@ type Store struct {
 	Names         map[uuid.UUID]string
 	NotPeople     map[uuid.UUID]bool
 	RunList       map[uuid.UUID][]code.Run
-	// IDTokens are the ID tokens each run was issued, by its ID, and Outside the runs whose ref's tip was pushed from
+	// IDTokens are the ID tokens each run or delivery was issued, by its ID, and Outside the runs whose ref's tip was pushed from
 	// outside their organization.
 	IDTokens map[uuid.UUID][]IssuedIDToken
 	Outside  map[uuid.UUID]bool

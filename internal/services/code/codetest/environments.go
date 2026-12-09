@@ -5,10 +5,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/repos"
 )
 
@@ -250,6 +252,39 @@ func (s *Store) ReportTerraformRoot(_ context.Context, deliveryID uuid.UUID, rep
 // TerraformRoots lists what a delivery's pod reported of its Terraform roots, as code.Store does.
 func (s *Store) TerraformRoots(_ context.Context, deliveryID uuid.UUID) ([]code.TerraformRootReport, error) {
 	return s.TerraformReports[deliveryID], nil
+}
+
+// IssueDeliveryIDToken issues a delivery an ID token as code.Store does: one that hasn't ended and whose Terraform
+// roots TerraformRootNames lists, in workspace default.
+func (s *Store) IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
+	sign func(d idtokens.Delivery) (uuid.UUID, error)) error {
+	d, err := s.Delivery(ctx, repoID, number)
+	if err != nil {
+		return err
+	}
+	if d.EndedAt != nil || len(s.TerraformRootNames[d.ID]) == 0 {
+		return repos.ErrNotFound
+	}
+	issuedCount := 0
+	for _, t := range s.IDTokens[d.ID] {
+		if t.At.After(since) {
+			issuedCount++
+		}
+	}
+	if issuedCount >= limit {
+		return code.ErrIDTokenLimit
+	}
+	tokenID, err := sign(idtokens.Delivery{ID: d.ID, RepoID: repoID, EnvironmentID: d.EnvironmentID, OrgSlug: s.SlugList[repoID][0],
+		RepoSlug: s.SlugList[repoID][1], Environment: d.Target, Ref: "refs/heads/" + d.Branch, SHA: d.SHA, Workspace: "default",
+		Action: code.IDTokenAction(d.Kind), Number: d.Number})
+	if err != nil {
+		return err
+	}
+	if s.IDTokens == nil {
+		s.IDTokens = map[uuid.UUID][]IssuedIDToken{}
+	}
+	s.IDTokens[d.ID] = append(s.IDTokens[d.ID], IssuedIDToken{Audience: audience, ID: tokenID, At: s.Now})
+	return nil
 }
 
 // deliverHead queues a delivery of the head of e's branch for actor, superseding e's others.

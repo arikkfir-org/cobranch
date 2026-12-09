@@ -1,4 +1,4 @@
--- ID tokens for runs (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md).
+-- ID tokens for runs and deliveries (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/run-id-tokens.md).
 
 -- RunIdentity finds what a run's ID token says of it, by the run's number, and locks the run until the transaction
 -- ends, so that its tokens are counted one at a time.
@@ -22,3 +22,18 @@ UPDATE job_runs SET id_tokens_issued = id_tokens_issued + 1 WHERE id = $1;
 SELECT DISTINCT (details ->> 'audience')::text AS audience FROM events
 WHERE subject_id = @run_id::uuid AND kind = 'run.id_token_issued'
 ORDER BY audience;
+
+-- DeliveryIdentity finds what a delivery's ID token says of it, by the delivery's number, while it runs Terraform
+-- roots, and locks the delivery until the transaction ends, so that its tokens are counted one at a time; no row for
+-- one that ended or runs none.
+-- name: DeliveryIdentity :one
+SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.environment_id, d.terraform, e.branch, e.target_id, t.name AS target_name,
+    o.slug AS org_slug, p.slug AS repo_slug
+FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_targets t ON t.principal_id = e.target_id
+    JOIN organizations o ON o.id = d.org_id JOIN repositories p ON p.id = d.repo_id
+WHERE d.repo_id = @repo_id AND d.number = @number AND d.terraform IS NOT NULL AND d.state IN ('queued', 'rendering', 'deleting')
+FOR UPDATE OF d;
+
+-- DeliveryIDTokensSince counts the ID tokens a delivery was issued since a time.
+-- name: DeliveryIDTokensSince :one
+SELECT count(*) FROM events WHERE subject_id = @delivery_id::uuid AND kind = 'delivery.id_token_issued' AND at > @since;

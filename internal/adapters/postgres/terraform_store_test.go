@@ -8,9 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/git"
+	"cobranch.dev/internal/services/idtokens"
+	"cobranch.dev/internal/services/repos"
 )
 
 // terraformFile declares an environment of Terraform roots alone for main, infra, and one that renders after its
@@ -421,5 +425,50 @@ func TestDeliveryStoreClaimsWhatCantBePlanned(t *testing.T) {
 	d := f.claim(t)
 	if !strings.Contains(d.Problem, "must name a directory inside the repository") || d.Terraform != nil {
 		t.Errorf("Claim() = %+v with %+v, want why its commit can't be planned, and no Terraform roots", d, d.Terraform)
+	}
+}
+
+// TestDeliveryStoreIssuesIDTokens issues a delivery that runs Terraform roots its ID tokens, said as its rows have
+// it, counts them against the limit, and finds none for a delivery that ended.
+func TestDeliveryStoreIssuesIDTokens(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	infra := f.pushTerraform(t)
+	d := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	since := time.Now().Add(-time.Hour)
+	var got idtokens.Delivery
+	sign := func(d idtokens.Delivery) (uuid.UUID, error) {
+		got = d
+		return uuid.New(), nil
+	}
+	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number, "sts.example", 2, since, sign); err != nil {
+		t.Fatalf("IssueDeliveryIDToken() = %v", err)
+	}
+	want := idtokens.Delivery{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, EnvironmentID: infra.ID, OrgSlug: got.OrgSlug, RepoSlug: got.RepoSlug,
+		Environment: "infra", Ref: "refs/heads/main", SHA: shaA, Workspace: "default", Action: idtokens.ActionApply, Number: d.Number}
+	if got != want || got.OrgSlug == "" || got.RepoSlug == "" {
+		t.Errorf("signed for %+v, want %+v", got, want)
+	}
+	refused := errors.New("refused")
+	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number, "sts.example", 2, since,
+		func(idtokens.Delivery) (uuid.UUID, error) { return uuid.Nil, refused }); !errors.Is(err, refused) {
+		t.Errorf("IssueDeliveryIDToken() that sign refuses = %v, want its refusal", err)
+	}
+	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number, "sts.example", 2, since, sign); err != nil {
+		t.Errorf("IssueDeliveryIDToken() of the second, a refusal not counted = %v", err)
+	}
+	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number, "sts.example", 2, since, sign); !errors.Is(err, code.ErrIDTokenLimit) {
+		t.Errorf("IssueDeliveryIDToken() past the limit = %v, want %v", err, code.ErrIDTokenLimit)
+	}
+	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number+100, "sts.example", 2, since, sign); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("IssueDeliveryIDToken() of no delivery = %v, want %v", err, repos.ErrNotFound)
+	}
+	f.endTerraform(t, d)
+	if err := f.c.IssueDeliveryIDToken(ctx, d.RepoID, d.Number, "sts.example", 9, since, sign); !errors.Is(err, repos.ErrNotFound) {
+		t.Errorf("IssueDeliveryIDToken() of a delivery that ended = %v, want %v", err, repos.ErrNotFound)
 	}
 }

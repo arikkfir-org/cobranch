@@ -46,7 +46,7 @@ type Run struct {
 	OutsidePush bool
 }
 
-// Token is an ID token issued to a run.
+// Token is an ID token issued to a run or to a delivery.
 type Token struct {
 	// ID is the token's own (jti).
 	ID uuid.UUID
@@ -55,15 +55,20 @@ type Token struct {
 	ExpiresAt time.Time
 }
 
-// claims is a token's payload.
+// registered are the claims every token carries, whatever it is issued to.
+type registered struct {
+	Issuer    string    `json:"iss"`
+	Subject   string    `json:"sub"`
+	Audience  string    `json:"aud"`
+	IssuedAt  int64     `json:"iat"`
+	NotBefore int64     `json:"nbf"`
+	ExpiresAt int64     `json:"exp"`
+	ID        uuid.UUID `json:"jti"`
+}
+
+// claims is a run's token's payload.
 type claims struct {
-	Issuer        string    `json:"iss"`
-	Subject       string    `json:"sub"`
-	Audience      string    `json:"aud"`
-	IssuedAt      int64     `json:"iat"`
-	NotBefore     int64     `json:"nbf"`
-	ExpiresAt     int64     `json:"exp"`
-	ID            uuid.UUID `json:"jti"`
+	registered
 	OrgID         uuid.UUID `json:"org_id"`
 	Org           string    `json:"org"`
 	RepoID        uuid.UUID `json:"repo_id"`
@@ -127,6 +132,17 @@ func (s *Service) Sign(ctx context.Context, run Run, audience string) (_ Token, 
 		attribute.String("cobranch.repository.id", run.RepoID.String()), attribute.String("cobranch.run.id", run.ID.String())))
 	defer span.End()
 	defer func() { record(span, err) }()
+	return s.issue(ctx, run.OrgID, audience, "run "+run.ID.String(), func(r registered) any {
+		r.Subject = Subject(run)
+		return claims{registered: r, OrgID: run.OrgID, Org: run.OrgSlug, RepoID: run.RepoID, Repo: run.RepoSlug, Job: run.JobName,
+			JobID: run.JobID, Ref: run.Ref, RefType: refType(run.Ref), SHA: run.SHA, DefinitionRef: run.DefinitionRef, Event: run.Event,
+			RunID: run.ID, RunNumber: run.Number, Attempt: run.Attempt, OutsidePush: run.OutsidePush}
+	})
+}
+
+// issue signs a token for audience from orgID's issuer, with the claims payload adds to the registered ones, for
+// holder, the run or the delivery it is issued to, as failures name it.
+func (s *Service) issue(ctx context.Context, orgID uuid.UUID, audience, holder string, payload func(registered) any) (Token, error) {
 	switch {
 	case audience == "" || len([]rune(audience)) > MaxAudience:
 		return Token{}, ErrAudience
@@ -145,23 +161,20 @@ func (s *Service) Sign(ctx context.Context, run Run, audience string) (_ Token, 
 	}
 	now := s.now()
 	expiresAt := now.Add(TokenLifetime)
-	payload, err := json.Marshal(claims{Issuer: Issuer(s.restURL, run.OrgID), Subject: Subject(run), Audience: audience,
-		IssuedAt: now.Unix(), NotBefore: now.Unix(), ExpiresAt: expiresAt.Unix(), ID: id, OrgID: run.OrgID, Org: run.OrgSlug,
-		RepoID: run.RepoID, Repo: run.RepoSlug, Job: run.JobName, JobID: run.JobID, Ref: run.Ref, RefType: refType(run.Ref),
-		SHA: run.SHA, DefinitionRef: run.DefinitionRef, Event: run.Event, RunID: run.ID, RunNumber: run.Number,
-		Attempt: run.Attempt, OutsidePush: run.OutsidePush})
+	encodedPayload, err := json.Marshal(payload(registered{Issuer: Issuer(s.restURL, orgID), Audience: audience, IssuedAt: now.Unix(),
+		NotBefore: now.Unix(), ExpiresAt: expiresAt.Unix(), ID: id}))
 	if err != nil {
-		return Token{}, fmt.Errorf("encoding run %s's token: %w", run.ID, err)
+		return Token{}, fmt.Errorf("encoding %s's token: %w", holder, err)
 	}
 	header, err := json.Marshal(header{Algorithm: Algorithm, KeyID: key.id.String(), Type: "JWT"})
 	if err != nil {
-		return Token{}, fmt.Errorf("encoding run %s's token: %w", run.ID, err)
+		return Token{}, fmt.Errorf("encoding %s's token: %w", holder, err)
 	}
-	signed := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(payload)
+	signed := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(encodedPayload)
 	digest := sha256.Sum256([]byte(signed))
 	signature, err := rsa.SignPKCS1v15(rand.Reader, key.private, crypto.SHA256, digest[:])
 	if err != nil {
-		return Token{}, fmt.Errorf("signing run %s's token with key %s: %w", run.ID, key.id, err)
+		return Token{}, fmt.Errorf("signing %s's token with key %s: %w", holder, key.id, err)
 	}
 	return Token{ID: id, Signed: signed + "." + base64.RawURLEncoding.EncodeToString(signature), ExpiresAt: expiresAt}, nil
 }

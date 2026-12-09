@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/attribute"
 
+	"cobranch.dev/internal/services/idtokens"
 	"cobranch.dev/internal/services/orgs"
 )
 
@@ -74,6 +75,13 @@ type TerraformStore interface {
 	ReportTerraformRoot(ctx context.Context, deliveryID uuid.UUID, report TerraformRootReport) error
 	// TerraformRoots lists what a delivery's pod reported of its Terraform roots, in the order it runs them.
 	TerraformRoots(ctx context.Context, deliveryID uuid.UUID) ([]TerraformRootReport, error)
+	// IssueDeliveryIDToken issues the delivery numbered number an ID token for audience, in one transaction that
+	// holds the delivery: repos.ErrNotFound for one that ended or runs no Terraform root, ErrIDTokenLimit once limit
+	// were issued since a time; otherwise sign signs the token of the delivery it found, and the store appends event
+	// delivery.id_token_issued, as the delivery's target, with the audience and the token's ID sign answered. What
+	// sign refuses, it answers, and records nothing.
+	IssueDeliveryIDToken(ctx context.Context, repoID uuid.UUID, number int64, audience string, limit int, since time.Time,
+		sign func(d idtokens.Delivery) (uuid.UUID, error)) error
 }
 
 // ReportTerraformRoot keeps what the pod of one of the repository's deliveries reports of one of its Terraform roots,
