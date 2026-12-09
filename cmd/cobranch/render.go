@@ -50,7 +50,7 @@ func runRender(ctx context.Context, args []string, stdout, stderr io.Writer) int
 
 // renderFlags are `cobranch render`'s flags.
 type renderFlags struct {
-	dir, target, namespace, branch, commit, repository, organization, kubeVersion, apiVersions string
+	dir, target, namespace, roots, branch, commit, repository, organization, kubeVersion, apiVersions string
 }
 
 // parseRenderFlags reads args, or errUsage.
@@ -61,6 +61,7 @@ func parseRenderFlags(args []string) (renderFlags, error) {
 	set.StringVar(&f.dir, "dir", ".", "the repository's checkout")
 	set.StringVar(&f.target, "target", "", "the target to render for")
 	set.StringVar(&f.namespace, "namespace", "", "the environment's namespace, rather than the checkout's target's")
+	set.StringVar(&f.roots, "roots", "", "the names of the roots the environment delivers, in order, comma-separated, rather than the checkout's target's")
 	set.StringVar(&f.branch, "branch", "", "the branch delivered")
 	set.StringVar(&f.commit, "commit", "", "the commit delivered")
 	set.StringVar(&f.repository, "repository", "", "the repository's slug")
@@ -160,11 +161,15 @@ func upload(ctx context.Context, renderCfg config.Render, render []byte, stdout 
 	return nil
 }
 
-// renderTarget is the target f renders for: the one f names with the namespace f names, or the checkout's target of
-// that name without one.
+// renderTarget is the target f renders for: the one f names with the namespace and the roots f names, or the
+// checkout's target of that name without a namespace.
 func renderTarget(d code.DeliverySettings, f renderFlags) (code.Target, error) {
 	if f.namespace != "" {
-		return code.Target{Name: f.target, Namespace: f.namespace}, nil
+		target := code.Target{Name: f.target, Namespace: f.namespace}
+		if f.roots != "" {
+			target.Roots = strings.Split(f.roots, ",")
+		}
+		return target, nil
 	}
 	target, err := delivery.Target(d, f.target)
 	if err != nil {

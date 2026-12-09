@@ -1,8 +1,9 @@
 // Package deliverer is the controller's delivery domain: it takes the queued deliveries, renders each commit in a pod
 // in its organization's job namespace with a token of its own, applies the render that pod uploads to the environment's
 // namespace, in this installation's cluster or in the one a target's kubeconfig reaches, prunes what the render stopped
-// holding, and follows the environment's health. It applies an environment's last render again on a schedule, and
-// tears environments down, deleting what they hold. It reaches the deliveries, the pods, the clusters, the secrets and
+// holding, and follows the environment's health. On a schedule it compares each environment with its cluster and
+// applies its last render again where they differ, tries failed deliveries again, and tears environments down,
+// deleting what they hold. It reaches the deliveries, the pods, the clusters, the secrets and
 // the logs only through its ports (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md,
 // "A delivery's life").
 package deliverer
@@ -35,6 +36,9 @@ type Delivery struct {
 	// Cluster is the secret holding the kubeconfig of the environment's cluster; nil for this installation's own.
 	Cluster   *uuid.UUID
 	Namespace string
+	// Roots are the names of the roots the default branch's /cobranch.yaml has the target deliver, in order; none for
+	// a target that lists none, which delivers every root its commit declares for it.
+	Roots []string
 }
 
 // environment is the environment d delivers to.
@@ -133,6 +137,21 @@ type Environment struct {
 	NamespaceLabels map[string]string
 }
 
+// Observation is a live environment the schedule found due to be compared with its cluster: the commit it holds and
+// that commit's render, which its last delivery to succeed applied.
+type Observation struct {
+	Environment Environment
+	Revision    string
+	Manifests   []byte
+}
+
+// Backoff is how a failed delivery is tried again: after Initial, doubled for each failure before it, Retries times,
+// and then no more, its environment in error.
+type Backoff struct {
+	Initial time.Duration
+	Retries int
+}
+
 // Standing is where a delivery stands, and its repository.
 type Standing struct {
 	RepoID uuid.UUID
@@ -170,10 +189,15 @@ type Store interface {
 	// EndTeardown ends a teardown in state with reason: one that succeeded ends its environment, unless a newer delivery
 	// of it waits, which then holds nothing; one that failed leaves it holding remaining, Out of sync.
 	EndTeardown(ctx context.Context, t Teardown, remaining []Object, state code.DeliveryState, reason string) error
-	// Schedule queues, for each live environment none of whose deliveries works or waits and whose last ended every
-	// ago, its teardown when its branch is gone or the default branch's targets no longer give it one, and otherwise
-	// its resync, if it holds a revision and isn't paused. It answers how many it queued.
-	Schedule(ctx context.Context, every time.Duration) (int, error)
+	// Schedule looks at each live environment none of whose deliveries works or waits and that is due: one whose
+	// failed delivery is due its next try, or one last looked at its drift interval ago, every where its target sets
+	// none. It queues its teardown when its branch is gone or the default branch's targets no longer give it one, a
+	// delivery of its branch's head when a try is due, and otherwise answers it to be compared, if it holds a
+	// revision and is neither paused nor in error. It answers how many deliveries it queued.
+	Schedule(ctx context.Context, every time.Duration) (int, []Observation, error)
+	// Drifted queues the resync of an environment whose cluster differs from its render, saying how, and turns it Out
+	// of sync; false when a delivery of it works or waits by now, it is paused, or it holds another revision.
+	Drifted(ctx context.Context, o Observation, differences string) (bool, error)
 	// Finish ends a delivery that hasn't ended, in state with reason, sets its target's annotation to match and deletes
 	// its token; false when it had ended already.
 	Finish(ctx context.Context, deliveryID uuid.UUID, state code.DeliveryState, reason string) (bool, error)
@@ -239,6 +263,9 @@ type Target interface {
 	// Apply applies the render to the environment's namespace, all of it or, when an object is refused (ErrRefused),
 	// none of it, and answers what it applied, in order: on an error partway too.
 	Apply(ctx context.Context, env Environment, manifests []byte) ([]Object, error)
+	// Drift lists how the environment's namespace differs from the render, one difference an object, and nothing when
+	// applying the render would change nothing. It changes nothing.
+	Drift(ctx context.Context, env Environment, manifests []byte) ([]string, error)
 	// Prune deletes what previous holds and current doesn't, when it is still the environment's.
 	Prune(ctx context.Context, env Environment, previous, current []Object) error
 	// Health reads the objects' healths, in order, and the worst of them.
@@ -287,9 +314,9 @@ type Settings struct {
 	HealthEvery time.Duration
 	// KeepRenders is how many renders each environment keeps; a sweep deletes older ones.
 	KeepRenders int
-	// ResyncInterval is how often each environment's last render is applied again; TeardownTimeout how long a teardown waits
-	// for what it deleted to go.
-	ResyncInterval, TeardownTimeout time.Duration
+	// DriftInterval is how often each environment is compared with its cluster, where its target sets none;
+	// TeardownTimeout how long a teardown waits for what it deleted to go.
+	DriftInterval, TeardownTimeout time.Duration
 }
 
 // Service delivers the deliveries.

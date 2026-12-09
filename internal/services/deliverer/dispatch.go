@@ -119,6 +119,9 @@ func (s *Service) render(ctx context.Context, d Delivery, version string, apis [
 	if len(apis) > 0 {
 		args = append(args, "--api-versions", strings.Join(apis, ","))
 	}
+	if len(d.Roots) > 0 {
+		args = append(args, "--roots", strings.Join(d.Roots, ","))
+	}
 	repo := url.PathEscape(d.OrgSlug) + "/repos/" + url.PathEscape(d.RepoSlug)
 	env := map[string]string{
 		"COBRANCH_TOKEN":   token,

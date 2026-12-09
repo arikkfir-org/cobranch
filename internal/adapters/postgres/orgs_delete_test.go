@@ -316,16 +316,16 @@ func TestOrgStoreDeletesTearingDown(t *testing.T) {
 	if due, err := f.s.Purgeable(ctx, time.Now().Add(time.Hour)); err != nil || len(due) != 1 || due[0].LiveEnvironments != 2 {
 		t.Errorf("Purgeable() past the wait = %+v, %v, want Acme with its 2 environments", due, err)
 	}
-	if n, err := f.d.Schedule(ctx, time.Hour); n != 2 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Hour); n != 2 || err != nil {
 		t.Fatalf("Schedule() = %d, %v, want both teardowns, the paused production's too", n, err)
 	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
 		t.Errorf("Schedule() again = %d, %v, want none: the teardowns are queued", n, err)
 	}
 	for i := range 2 {
 		f.tearDown(t, i == 0)
 	}
-	if n, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
+	if n, _, err := f.d.Schedule(ctx, time.Nanosecond); n != 0 || err != nil {
 		t.Errorf("Schedule() after the teardowns = %d, %v, want none: each environment had its teardown", n, err)
 	}
 	due, err := f.s.Purgeable(ctx, time.Now().Add(-orgs.PurgeWait))

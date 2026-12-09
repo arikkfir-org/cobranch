@@ -33,12 +33,43 @@ func DeliveryAnnotation(target string) string {
 // Sync is whether an environment's cluster holds its branch's newest commit.
 type Sync string
 
-// The syncs: Synced once a delivery of the branch's head succeeded, Out of sync while a newer commit waits or a
-// delivery failed.
+// The syncs: Synced once a delivery of the branch's head succeeded, Out of sync while a newer commit waits, the
+// cluster drifted or a failed delivery waits for its next try, and SyncError once its deliveries failed too often and
+// nothing tries again.
 const (
 	Synced    Sync = "synced"
 	OutOfSync Sync = "out_of_sync"
+	SyncError Sync = "error"
 )
+
+// State is where an environment's reconciliation stands
+// (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "The state
+// machine").
+type State string
+
+// The states: InSync while the cluster holds the branch's head as rendered, as last compared; Drift while it doesn't,
+// as a newer commit waits, someone changed the cluster, or a failed delivery waits for its next try; InError once
+// Cobranch gave up, until a new commit or a member's Sync now; and StatePaused while a member paused it, whatever else
+// it is.
+const (
+	InSync      State = "sync"
+	Drift       State = "drift"
+	InError     State = "error"
+	StatePaused State = "paused"
+)
+
+// StateOf is the state of an environment whose sync is sync, paused or not.
+func StateOf(sync Sync, paused bool) State {
+	switch {
+	case paused:
+		return StatePaused
+	case sync == Synced:
+		return InSync
+	case sync == SyncError:
+		return InError
+	}
+	return Drift
+}
 
 // Health is an environment's health: the worst of its objects', by the kstatus rules
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "Health and revision").
@@ -65,8 +96,10 @@ const (
 	Teardown      DeliveryKind = "teardown"
 )
 
-// DeliveryTrigger is what queued a delivery: a push to its branch or into the default branch, a member's redelivery,
-// resuming its environment, or the controller's schedule, which resyncs environments and tries failed teardowns again.
+// DeliveryTrigger is what queued a delivery: a push to its branch or into the default branch, a member's redelivery
+// (Sync now), resuming its environment, the controller's schedule, which tears down environments nothing gives a
+// branch any more, drift, when the schedule found the cluster differing from the environment's render, or a retry,
+// the next try after a delivery that failed.
 type DeliveryTrigger string
 
 // The triggers of deliveries.
@@ -75,6 +108,8 @@ const (
 	TriggeredByRedeliver DeliveryTrigger = "redeliver"
 	TriggeredByResume    DeliveryTrigger = "resume"
 	TriggeredBySchedule  DeliveryTrigger = "schedule"
+	TriggeredByDrift     DeliveryTrigger = "drift"
+	TriggeredByRetry     DeliveryTrigger = "retry"
 )
 
 // DeliveryState is where a delivery stands (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/
@@ -119,7 +154,15 @@ type Environment struct {
 	Revision string
 	SyncedAt *time.Time
 	Sync     Sync
-	Health   Health
+	// State is where its reconciliation stands, which Sync and Paused decide.
+	State State
+	// FailureReason is why its last delivery failed, while it is in error or waits to try again; empty otherwise.
+	FailureReason string
+	// RetryAt is when its failed delivery is tried again; nil when none is due.
+	RetryAt *time.Time
+	// ObservedAt is when it was last compared with its cluster, or delivered; nil before either.
+	ObservedAt *time.Time
+	Health     Health
 	// Paused environments take no delivery until resumed.
 	Paused    bool
 	CreatedAt time.Time
@@ -357,14 +400,15 @@ func (s *Service) DeliveryTargets(ctx context.Context, v Viewer, repoID uuid.UUI
 
 // readEnvironments makes envs what v reads of them: for a member, each with its cluster's secret named where v may
 // manage it (nameEnvironmentClusters); for a visitor, each without the cluster its target names, which stays private
-// (the public access design, "What a visitor reads"), and with its newest delivery as visitorDeliveries has it.
+// (the public access design, "What a visitor reads"), without why its last delivery failed, which a delivery's reason
+// says, and with its newest delivery as visitorDeliveries has it.
 func (s *Service) readEnvironments(ctx context.Context, v Viewer, repoID uuid.UUID, visiting bool, envs []Environment) error {
 	if !visiting {
 		return s.nameEnvironmentClusters(ctx, v, repoID, envs)
 	}
 	var latest []*Delivery
 	for i := range envs {
-		envs[i].ClusterSecretID = nil
+		envs[i].ClusterSecretID, envs[i].FailureReason = nil, ""
 		if envs[i].Latest != nil {
 			latest = append(latest, envs[i].Latest)
 		}

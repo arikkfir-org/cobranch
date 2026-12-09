@@ -12,6 +12,7 @@ import (
 
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/deliverer"
 	"cobranch.dev/internal/services/delivery"
 	"cobranch.dev/internal/services/git"
 	"cobranch.dev/internal/services/jobs"
@@ -40,6 +41,9 @@ func queueDeliveries(ctx context.Context, q *queries.Queries, e jobs.Event) erro
 	}
 	if branch == git.DefaultBranch {
 		if err := retarget(ctx, q, e, main); err != nil {
+			return err
+		}
+		if err := keepDriftIntervals(ctx, q, e.RepoID, main); err != nil {
 			return err
 		}
 	}
@@ -192,79 +196,159 @@ func queueTeardown(ctx context.Context, q *queries.Queries, env queries.Environm
 // scheduleBatch is the most environments one Schedule looks at; the rest wait for its next call.
 const scheduleBatch = 100
 
-// Schedule queues, for each live environment the controller's schedule is due to look at, its teardown when its
-// organization is being deleted, its branch is gone or the default branch's targets no longer give it one, and
-// otherwise its resync, if it holds a revision and isn't paused, each in a transaction of its own that holds the
-// repository's delivery queue (deliverer.Store). It goes on past an environment it fails to look at, and answers how
-// many it queued.
-func (s *DeliveryStore) Schedule(ctx context.Context, every time.Duration) (int, error) {
+// Schedule looks at each live environment the controller's schedule finds due, each in a transaction of its own that
+// holds the repository's delivery queue (deliverer.Store): it queues its teardown when its organization is being
+// deleted, its branch is gone or the default branch's targets no longer give it one, a delivery of its branch's head
+// when its failed delivery is due its next try, and otherwise answers it to be compared with its cluster, if it holds
+// a revision and is neither paused nor in error. It goes on past an environment it fails to look at, and answers how
+// many deliveries it queued.
+func (s *DeliveryStore) Schedule(ctx context.Context, every time.Duration) (int, []deliverer.Observation, error) {
 	due, err := s.db.Everywhere(controllerQueues).DueEnvironments(ctx, every.Seconds(), scheduleBatch)
 	if err != nil {
-		return 0, fmt.Errorf("listing the environments due: %w", err)
+		return 0, nil, fmt.Errorf("listing the environments due: %w", err)
 	}
 	queuedCount := 0
+	var observations []deliverer.Observation
 	var errs []error
 	for _, d := range due {
+		var look scheduled
 		err := s.db.Everywhere(controllerQueues).Transact(ctx, "scheduling environment "+d.ID.String(), uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
-			ok, err := scheduleEnvironment(ctx, q, d.RepoID, d.ID)
-			if ok {
-				queuedCount++
-			}
+			var err error
+			look, err = scheduleEnvironment(ctx, q, d.RepoID, d.ID)
 			return err
 		})
-		errs = append(errs, err)
+		switch {
+		case err != nil:
+			errs = append(errs, err)
+		case look.queued:
+			queuedCount++
+		case look.observation != nil:
+			observations = append(observations, *look.observation)
+		}
 	}
-	return queuedCount, errors.Join(errs...)
+	return queuedCount, observations, errors.Join(errs...)
 }
 
-// scheduleEnvironment queues one environment's teardown or resync, as Schedule says, its teardown whatever its branch
-// says when its organization is being deleted, unless it ended or a delivery of it started meanwhile; it answers
-// whether it queued one. It holds the organization first, so a deletion either came before and gets the teardown, or
-// waits and cancels the resync.
-func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID uuid.UUID) (bool, error) {
+// scheduled is what the schedule did with one environment: it queued a delivery of it, or found it due to be compared
+// with its cluster, or neither.
+type scheduled struct {
+	queued      bool
+	observation *deliverer.Observation
+}
+
+// scheduleEnvironment looks at one environment, as Schedule says, unless it ended or a delivery of it started
+// meanwhile: it queues its teardown, whatever its branch says when its organization is being deleted, or the next try
+// of its failed delivery, or answers it to be compared, which one that waits for its next try never is: the resync a
+// comparison queues would take the try's place. It holds the organization first, so a deletion either came
+// before and gets the teardown, or waits and cancels what was queued.
+func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID uuid.UUID) (scheduled, error) {
 	live, err := liveOrganization(ctx, q, repoID)
 	if err != nil {
-		return false, err
+		return scheduled{}, err
 	}
 	if err := q.LockDeliveryQueue(ctx, repoID); err != nil {
-		return false, fmt.Errorf("locking the repository's deliveries: %w", err)
+		return scheduled{}, fmt.Errorf("locking the repository's deliveries: %w", err)
 	}
 	row, err := q.EnvironmentForUpdate(ctx, repoID, envID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return scheduled{}, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("reading environment %s: %w", envID, err)
+		return scheduled{}, fmt.Errorf("reading environment %s: %w", envID, err)
 	}
 	active, err := q.HasActiveDelivery(ctx, envID)
 	if err != nil || active {
-		return false, wrapIf(err, "finding environment "+envID.String()+"'s deliveries")
+		return scheduled{}, wrapIf(err, "finding environment "+envID.String()+"'s deliveries")
 	}
 	env := row.Environment
+	wanted, err := stillWanted(ctx, q, row, live)
+	if err != nil {
+		return scheduled{}, err
+	}
+	if !wanted {
+		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
+			state: code.DeliveryQueued})
+		return scheduled{queued: err == nil}, err
+	}
+	if err := q.MarkObserved(ctx, env.ID); err != nil {
+		return scheduled{}, fmt.Errorf("recording that environment %s was looked at: %w", env.ID, err)
+	}
+	switch {
+	case env.Paused:
+		return scheduled{}, nil
+	case code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt != nil && !env.RetryAt.After(time.Now()):
+		_, err := deliverHead(ctx, q, row, nil, code.TriggeredByRetry)
+		return scheduled{queued: err == nil}, err
+	case env.Revision == nil || env.RetryAt != nil || code.Sync(env.SyncStatus) == code.SyncError:
+		return scheduled{}, nil
+	}
+	o, err := observationOf(ctx, q, row)
+	return scheduled{observation: o}, err
+}
+
+// stillWanted reports whether the environment of row still has a branch to deliver: its organization lives, its
+// branch does, and the default branch's targets still give its target the branch.
+func stillWanted(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, live bool) (bool, error) {
 	if !live {
-		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
-			state: code.DeliveryQueued})
-		return err == nil, err
-	}
-	main, err := mainSettings(ctx, q, repoID)
-	if err != nil {
-		return false, err
-	}
-	tip, err := tipOf(ctx, q, repoID, env.Branch)
-	if err != nil {
-		return false, err
-	}
-	if !wanted(main, row.TargetName, env.Branch, tip.head != "") {
-		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
-			state: code.DeliveryQueued})
-		return err == nil, err
-	}
-	if env.Paused || env.Revision == nil {
 		return false, nil
 	}
-	_, err = enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: *env.Revision,
-		trigger: code.TriggeredBySchedule, state: code.DeliveryQueued})
-	return err == nil, err
+	main, err := mainSettings(ctx, q, row.Environment.RepoID)
+	if err != nil {
+		return false, err
+	}
+	tip, err := tipOf(ctx, q, row.Environment.RepoID, row.Environment.Branch)
+	if err != nil {
+		return false, err
+	}
+	return wanted(main, row.TargetName, row.Environment.Branch, tip.head != ""), nil
+}
+
+// observationOf is what comparing the environment of row with its cluster takes: where it is, and the render of its
+// last delivery of a commit to succeed; nil when it has none.
+func observationOf(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow) (*deliverer.Observation, error) {
+	env := row.Environment
+	manifests, err := q.LastRender(ctx, env.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading environment %s's last render: %w", env.ID, err)
+	}
+	return &deliverer.Observation{Environment: deliverer.Environment{ID: env.ID, OrgID: env.OrgID, RepoID: env.RepoID, TargetID: env.TargetID,
+		Target: row.TargetName, Cluster: env.ClusterSecretID, Namespace: env.Namespace}, Revision: derefString(env.Revision), Manifests: manifests}, nil
+}
+
+// Drifted queues the resync of an environment whose cluster differs from its render, with how as its reason, which
+// turns it Out of sync, in a transaction that holds the repository's delivery queue (deliverer.Store). It queues
+// nothing, and answers false, when the environment ended, is paused, holds another revision by now, waits for the next
+// try of a failed delivery, or a delivery of it works or waits: that delivery brings what the cluster should hold.
+func (s *DeliveryStore) Drifted(ctx context.Context, o deliverer.Observation, differences string) (bool, error) {
+	queued := false
+	env := o.Environment
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "queueing environment "+env.ID.String()+"'s resync", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockDeliveryQueue(ctx, env.RepoID); err != nil {
+			return fmt.Errorf("locking the repository's deliveries: %w", err)
+		}
+		row, err := q.EnvironmentForUpdate(ctx, env.RepoID, env.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("reading environment %s: %w", env.ID, err)
+		}
+		active, err := q.HasActiveDelivery(ctx, env.ID)
+		if err != nil {
+			return fmt.Errorf("finding environment %s's deliveries: %w", env.ID, err)
+		}
+		if active || row.Environment.Paused || row.Environment.RetryAt != nil || derefString(row.Environment.Revision) != o.Revision {
+			return nil
+		}
+		_, err = enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Resync, sha: o.Revision,
+			trigger: code.TriggeredByDrift, state: code.DeliveryQueued, reason: differences})
+		queued = err == nil
+		return err
+	})
+	return queued, err
 }
 
 // lockDeliveries takes the repository's delivery queue for a push, in its transaction, when the default branch's
@@ -411,8 +495,37 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 		return env, "", fmt.Errorf("making an ID: %w", err)
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
-		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels})
+		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels,
+		DriftIntervalSeconds: driftIntervalSeconds(d.target)})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
+}
+
+// driftIntervalSeconds is how often target has its environments compared with their clusters, in seconds, as an
+// environment keeps it; nil when it leaves that to the installation.
+func driftIntervalSeconds(target code.Target) *int32 {
+	if target.DriftInterval <= 0 {
+		return nil
+	}
+	seconds := int32(target.DriftInterval / time.Second)
+	return &seconds
+}
+
+// keepDriftIntervals sets how often each of the default branch's targets has its live environments compared, as its
+// /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
+func keepDriftIntervals(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
+	for _, t := range main.Delivery.Targets {
+		targetID, err := q.TargetPrincipal(ctx, repoID, t.Name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("finding target %s: %w", t.Name, err)
+		}
+		if err := q.SetDriftIntervals(ctx, driftIntervalSeconds(t), targetID); err != nil {
+			return fmt.Errorf("keeping target %s's drift interval: %w", t.Name, err)
+		}
+	}
+	return nil
 }
 
 // namespaceLabels is target's namespace labels as an environment keeps them: a JSON object, empty without any.
@@ -465,8 +578,8 @@ type queuedDelivery struct {
 
 // enqueue numbers and records a delivery, superseding the environment's deliveries that haven't started applying. A
 // commit's sets the target's annotation on the commit, failing it, and the delivery, when another principal holds it
-// there. The environment turns Out of sync, but for a resync, which brings nothing newer. It answers the delivery's
-// number. An organization being deleted gets teardowns only: another delivery there is repos.ErrNotFound.
+// there. The environment turns Out of sync, or is in error when the delivery failed as it was queued (reconciling). It
+// answers the delivery's number. An organization being deleted gets teardowns only: another delivery there is repos.ErrNotFound.
 func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, error) {
 	if d.kind != code.Teardown {
 		live, err := liveOrganization(ctx, q, d.env.RepoID)
@@ -508,13 +621,23 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy}); err != nil {
 		return 0, fmt.Errorf("queueing delivery #%d of %s: %w", number, d.target, err)
 	}
-	if d.kind == code.Resync {
-		return number, nil
+	return number, reconciling(ctx, q, d)
+}
+
+// reconciling records on d's environment that d was queued for it: Out of sync, which leaves error, with the failures
+// before it forgotten unless d is the next try after them; or in error at once, when d failed as it was queued, for
+// what no retry changes.
+func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) error {
+	var err error
+	switch {
+	case d.kind == code.Teardown:
+		err = q.MarkOutOfSync(ctx, d.env.ID)
+	case d.state == code.DeliveryFailed:
+		err = q.MarkEnvironmentError(ctx, d.reason, d.env.ID)
+	default:
+		err = q.StartReconciling(ctx, d.trigger != code.TriggeredByRetry, d.env.ID)
 	}
-	if err := q.MarkOutOfSync(ctx, d.env.ID); err != nil {
-		return 0, fmt.Errorf("marking environment %s out of sync: %w", d.env.ID, err)
-	}
-	return number, nil
+	return wrapIf(err, "recording environment "+d.env.ID.String()+"'s state")
 }
 
 // cancelDeliveries cancels the environment's deliveries that haven't started applying for reason, its queued teardown

@@ -54,6 +54,14 @@ type Environment {
   "When a delivery last succeeded; null before one."
   syncedAt: Time
   sync: EnvironmentSync!
+  "Where its reconciliation stands."
+  state: EnvironmentState!
+  "Why its last delivery failed, while it is in drift after a failure or in error; null otherwise, and to a visitor."
+  failureReason: String
+  "When the controller tries its failed delivery again; null unless one waits for its next try."
+  retryAt: Time
+  "When the controller last compared its cluster with its render, or delivered to it; null before either."
+  observedAt: Time
   health: EnvironmentHealth!
   "A paused environment takes no delivery until resumed."
   paused: Boolean!
@@ -124,6 +132,18 @@ enum EnvironmentSync {
   OUT_OF_SYNC
 }
 
+"Where an environment's reconciliation stands."
+enum EnvironmentState {
+  "Its cluster holds its branch's newest commit as rendered."
+  SYNC
+  "A newer commit waits, its cluster differs from the render, or a failed delivery waits for its next try."
+  DRIFT
+  "Its deliveries failed until the controller gave up: only a new commit or a redelivery tries again."
+  ERROR
+  "It takes no delivery until resumed."
+  PAUSED
+}
+
 "The worst of an environment's objects' health."
 enum EnvironmentHealth {
   HEALTHY
@@ -177,7 +197,7 @@ type Delivery {
 enum DeliveryKind {
   "Render a commit and apply it."
   DELIVER
-  "Apply the last render again."
+  "Apply the last render again, once the cluster drifted from it."
   RESYNC
   "Delete what the environment holds."
   TEARDOWN
@@ -188,8 +208,12 @@ enum DeliveryTrigger {
   PUSH
   REDELIVER
   RESUME
-  "The controller's own: it resyncs each environment every while, and tears down one whose branch is gone."
+  "The controller's own: the teardown of an environment whose branch or target is gone."
   SCHEDULE
+  "The controller's own: it found the environment's cluster differing from its render."
+  DRIFT
+  "The controller's own: the next try of a failed delivery."
+  RETRY
 }
 
 "Where a delivery stands."

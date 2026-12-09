@@ -15,6 +15,7 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/delivery"
 )
 
 // DeliveryStore keeps the deliveries the controller delivers (db/migrations/00029_environments.sql), their tokens,
@@ -23,11 +24,22 @@ import (
 // target's annotation on its commit to match, as the target, in the same transaction.
 type DeliveryStore struct {
 	db *DB
+	// backoff is how an environment's failed delivery is tried again.
+	backoff deliverer.Backoff
 }
 
-// NewDeliveryStore returns the deliveries' store on pool's database.
-func NewDeliveryStore(pool *pgxpool.Pool) *DeliveryStore {
-	return &DeliveryStore{db: newDB(pool)}
+// NewDeliveryStore returns the deliveries' store on pool's database, which has a failed delivery tried again as
+// backoff says.
+func NewDeliveryStore(pool *pgxpool.Pool, backoff deliverer.Backoff) *DeliveryStore {
+	return &DeliveryStore{db: newDB(pool), backoff: backoff}
+}
+
+// failed records on an environment that a delivery of it failed for reason: its next try is due after the backoff's
+// delay, or it is in error once the backoff's retries are spent.
+func (s *DeliveryStore) failed(ctx context.Context, q *queries.Queries, environmentID uuid.UUID, reason string) error {
+	err := q.FailEnvironment(ctx, queries.FailEnvironmentParams{Reason: reason, RetryCount: int32(min(s.backoff.Retries, math.MaxInt32)),
+		InitialSeconds: s.backoff.Initial.Seconds(), ID: environmentID})
+	return wrapIf(err, "recording environment "+environmentID.String()+"'s failed delivery")
 }
 
 var _ deliverer.Store = (*DeliveryStore)(nil)
@@ -54,18 +66,32 @@ func annotate(ctx context.Context, q *queries.Queries, d deliveryTarget, in code
 }
 
 // Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't applying
-// or deleting another, until leaseUntil (deliverer.Store).
+// or deleting another, until leaseUntil, with the roots the default branch's /cobranch.yaml has its target deliver
+// (deliverer.Store).
 func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (deliverer.Delivery, bool, error) {
-	row, err := s.db.Everywhere(controllerQueues).ClaimDelivery(ctx, leaseUntil)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return deliverer.Delivery{}, false, nil
-	}
-	if err != nil {
-		return deliverer.Delivery{}, false, fmt.Errorf("claiming a queued delivery: %w", err)
-	}
-	return deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
-		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
-		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace}, true, nil
+	var d deliverer.Delivery
+	claimed := false
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "claiming a queued delivery", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.ClaimDelivery(ctx, leaseUntil)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("claiming a queued delivery: %w", err)
+		}
+		main, err := mainSettings(ctx, q, row.RepoID)
+		if err != nil {
+			return err
+		}
+		// A target the default branch no longer declares lists nothing: its environment is torn down next.
+		target, _ := delivery.Target(main.Delivery, row.TargetName) // a target that is gone delivers as one that lists no roots
+		d = deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
+			Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
+			RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, Roots: target.Roots}
+		claimed = true
+		return nil
+	})
+	return d, claimed, err
 }
 
 // Token records the delivery's token by its hash and hint, until expiresAt, replacing one made before
@@ -192,7 +218,7 @@ func renderOf(ctx context.Context, q *queries.Queries, kind code.DeliveryKind, d
 }
 
 // Record records how an apply ended, in one transaction: the delivery's end and its token's; the environment's
-// inventory; for one that succeeded the environment's revision, health and sync, and for one that failed Out of sync;
+// inventory; for one that succeeded the environment's revision, health and sync, and for one that failed its failure (failed);
 // and, for a commit's, the target's annotation (deliverer.Store). A delivery that ended already, as another controller took its apply
 // when its lease lapsed, records nothing more: the environment's inventory may be a newer delivery's by then.
 func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
@@ -215,7 +241,7 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
 				DeliveryID: a.ID, ID: a.EnvironmentID})
 		} else {
-			err = q.MarkOutOfSync(ctx, a.EnvironmentID)
+			err = s.failed(ctx, q, a.EnvironmentID, o.Reason)
 		}
 		if err != nil {
 			return fmt.Errorf("recording environment %s's delivery: %w", a.EnvironmentID, err)
@@ -291,7 +317,7 @@ func (s *DeliveryStore) EndTeardown(ctx context.Context, t deliverer.Teardown, r
 }
 
 // Finish ends a delivery that hasn't ended, in state with reason, sets its target's annotation to match, turns its
-// environment Out of sync and deletes its token (deliverer.Store).
+// environment Out of sync, counting the failure of one that failed (failed), and deletes its token (deliverer.Store).
 func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state code.DeliveryState, reason string) (bool, error) {
 	finished := false
 	err := s.db.Everywhere(controllerQueues).Transact(ctx, "ending the delivery", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
@@ -306,8 +332,14 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 			return fmt.Errorf("ending delivery %s: %w", deliveryID, err)
 		}
 		finished = true
-		if err := q.MarkOutOfSync(ctx, row.EnvironmentID); err != nil {
-			return fmt.Errorf("marking environment %s out of sync: %w", row.EnvironmentID, err)
+		switch {
+		case state == code.DeliveryFailed && code.DeliveryKind(row.Kind) != code.Teardown:
+			err = s.failed(ctx, q, row.EnvironmentID, reason)
+		default:
+			err = wrapIf(q.MarkOutOfSync(ctx, row.EnvironmentID), "marking environment "+row.EnvironmentID.String()+" out of sync")
+		}
+		if err != nil {
+			return err
 		}
 		if code.DeliveryKind(row.Kind) != code.DeliverCommit {
 			return nil

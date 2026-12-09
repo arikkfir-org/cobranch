@@ -229,7 +229,7 @@ There is no undo: a Deleting organization has lost its members and grants alread
   waits for it, then cancels what was queued under it. Its members keep their accounts and their other organizations;
   one who belonged nowhere else returns to No organization.
 - **Its environments are torn down first.** The deliverer's schedule queues one teardown of each of its live
-  environments within a minute, and no more resyncs ([teardown](delivery.md#teardown)). A teardown that fails leaves
+  environments within a minute, and compares none with its cluster again ([teardown](delivery.md#teardown)). A teardown that fails leaves
   what it couldn't delete in that cluster, and the purge logs it.
 - **Its GitHub mirrors archive their repositories.** The deletion turns each of its repositories' mirrors on GitHub
   `deleting`, and the mirror worker drops their rulesets and archives each GitHub repository, read-only for everyone and

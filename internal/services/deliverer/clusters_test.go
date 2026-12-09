@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -98,13 +99,57 @@ func TestDispatchResync(t *testing.T) {
 	}
 }
 
-// TestSchedule queues the environments' resyncs and teardowns every Resync.
+// observation is an environment in namespace, due to be compared with its cluster.
+func observation(namespace string) deliverer.Observation {
+	return deliverer.Observation{Environment: deliverer.Environment{ID: uuid.New(), Namespace: namespace}, Revision: "3b7d0c4", Manifests: []byte("kind: ConfigMap\n")}
+}
+
+// TestSchedule looks at the environments every DriftInterval, compares those the store answers with their clusters,
+// and queues the resync of each that differs, naming how.
 func TestSchedule(t *testing.T) {
-	w := newWorld()
-	if err := service(w, settings, false).Schedule(context.Background()); err != nil {
-		t.Fatal(err)
+	many := []string{"Deployment/a differs", "Deployment/b differs", "Deployment/c differs", "Deployment/d differs", "Deployment/e differs",
+		"Deployment/f differs", "Deployment/g differs"}
+	tests := []struct {
+		name         string
+		observations []deliverer.Observation
+		differences  map[string][]string
+		superseded   bool
+		scheduleErr  error
+		wantEvents   []string
+		wantErr      string
+	}{
+		{name: "none is due to be compared", wantEvents: []string{"scheduled every 10m0s"}},
+		{name: "an environment that matches its render", observations: []deliverer.Observation{observation("shop")},
+			wantEvents: []string{"scheduled every 10m0s", `compared shop with "kind: ConfigMap\n"`}},
+		{name: "an environment that drifted", observations: []deliverer.Observation{observation("shop"), observation("blog")},
+			differences: map[string][]string{"blog": {"ConfigMap/a differs", "Deployment/web is missing"}},
+			wantEvents: []string{"scheduled every 10m0s", `compared shop with "kind: ConfigMap\n"`, `compared blog with "kind: ConfigMap\n"`,
+				"blog at 3b7d0c4 drifted: drift: ConfigMap/a differs; Deployment/web is missing"}},
+		{name: "more differences than a reason names", observations: []deliverer.Observation{observation("shop")},
+			differences: map[string][]string{"shop": many},
+			wantEvents: []string{"scheduled every 10m0s", `compared shop with "kind: ConfigMap\n"`,
+				"shop at 3b7d0c4 drifted: drift: Deployment/a differs; Deployment/b differs; Deployment/c differs; Deployment/d differs; Deployment/e differs; and 2 more"}},
+		{name: "a delivery came meanwhile", observations: []deliverer.Observation{observation("shop")}, superseded: true,
+			differences: map[string][]string{"shop": {"ConfigMap/a differs"}},
+			wantEvents:  []string{"scheduled every 10m0s", `compared shop with "kind: ConfigMap\n"`, "shop at 3b7d0c4 drifted: drift: ConfigMap/a differs"}},
+		{name: "a cluster that doesn't answer, and the next one still compared", observations: []deliverer.Observation{observation("unreachable"), observation("shop")},
+			wantEvents: []string{"scheduled every 10m0s", `compared unreachable with "kind: ConfigMap\n"`, `compared shop with "kind: ConfigMap\n"`},
+			wantErr:    "no route to host"},
+		{name: "a schedule that failed partway still compares what it answered", observations: []deliverer.Observation{observation("shop")},
+			scheduleErr: errors.New("database is gone"),
+			wantEvents:  []string{"scheduled every 10m0s", `compared shop with "kind: ConfigMap\n"`}, wantErr: "scheduling the environments: database is gone"},
 	}
-	if want := []string{"scheduled every 10m0s"}; !slices.Equal(w.events, want) {
-		t.Errorf("events = %q, want %q", w.events, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			w := newWorld()
+			w.observations, w.differences, w.superseded, w.scheduleErr = tt.observations, tt.differences, tt.superseded, tt.scheduleErr
+			err := service(w, settings, false).Schedule(context.Background())
+			if (tt.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("Schedule() = %v, want %q", err, tt.wantErr)
+			}
+			if !slices.Equal(w.events, tt.wantEvents) {
+				t.Errorf("events = %q, want %q", w.events, tt.wantEvents)
+			}
+		})
 	}
 }

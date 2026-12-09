@@ -150,8 +150,9 @@ none.
 
 ![A push queues a delivery; a sandboxed pod renders it; the controller applies it](delivery/render.svg)
 
-A deleted branch, a target that no longer matches, a member’s Redeliver and the periodic resync queue deliveries the
-same way; a resync re-applies the last render without rendering again.
+A deleted branch, a target that no longer matches, a member’s Redeliver, a retry and found drift queue deliveries the
+same way; a resync re-applies the last render without rendering again
+([reconciliation](delivery-reconciliation.md)).
 
 - **Rendered in a pod, never in the controller.** A chart's templates and a kustomization are the repository's code:
   they can loop for ever, read files, or fetch remote bases. The controller holds the cluster's credentials, so a
@@ -207,11 +208,13 @@ objects that still carry the environment’s label, and never a CRD.
   order, if they still carry the label and the UID it recorded. An apply that fails partway adds what it applied to the
   previous inventory and prunes nothing, so nothing it applied is forgotten. CRDs are never pruned: deleting one deletes
   every object of its kind in the cluster.
-- **Resync.** Every `delivery.resyncInterval` (10 minutes by default) the controller's schedule queues a resync of each
-  environment no delivery works on, whose last delivery ended that long ago, unless it is paused or holds no revision. A
-  resync applies the render of the environment's last delivery of a commit to succeed, which the controller's sweep
-  always keeps, prunes against the inventory, and reads its health again, so a change made by hand is put back. It
-  renders nothing, reports no annotation, and a push supersedes it as it supersedes any queued delivery.
+- **Drift and resync.** Every `delivery.driftInterval` (10 minutes by default, or the environment's own) the
+  controller compares each environment no delivery works on with its cluster, unless it is paused, in error or holds no
+  revision: a dry run of the apply, of the render of the environment's last delivery of a commit to succeed, which the
+  controller's sweep always keeps. When it would change nothing, nothing is queued. When it would, the environment is
+  in drift and a resync is queued, saying what differs: it applies that render, prunes against the inventory, and reads
+  its health again, so a change made by hand is put back. It renders nothing, reports no annotation, and a push
+  supersedes it as it supersedes any queued delivery ([reconciliation](delivery-reconciliation.md)).
 
 ## A delivery's life
 
@@ -238,7 +241,7 @@ annotation, since neither delivers a commit.
   lease, as runs are claimed, and skips an environment whose delivery is applying. Superseding deletes a rendering
   delivery's pod; an applying one finishes first.
 - **Redeliver, start, pause, resume.** `delivery.run` redelivers an environment's branch head, starts a waiting
-  delivery, and pauses an environment, which then takes no delivery and no resync until resumed; resuming delivers the
+  delivery, and pauses an environment, which then takes no delivery and is not compared with its cluster until resumed; resuming delivers the
   head. A teardown still runs on a paused environment. A push to a paused environment's branch queues nothing: its
   target's annotation on the commit is Pending, `the environment is paused`, and the environment turns Out of sync.
 - **What a tip holds decides what it delivers.** A tip whose `/cobranch.yaml` doesn't parse fails its deliveries with
@@ -246,7 +249,8 @@ annotation, since neither delivers a commit.
 - **Each delivery has a number** in its repository, `#17`, for the Console and the reasons.
 - **Three kinds.** A delivery of a commit renders and applies it, and reports on it; a resync applies the last render
   again, and a teardown deletes; neither of those reports an annotation, since neither delivers a commit. What queued
-  each is its trigger: a push, a member's redeliver or resume, or the controller's schedule.
+  each is its trigger: a push, a member's redeliver or resume, or the controller itself: drift it found, the retry of
+  a failed delivery, or its schedule's teardown.
 
 ## Teardown
 
@@ -262,7 +266,7 @@ one that times out fails, naming what remains.
 
 - **Queued with the change.** The push that deletes a branch queues a teardown of each of its environments, superseding
   what they had queued; `main`'s push that drops a target, or stops matching a branch, queues those of the environments
-  it no longer gives. The controller's schedule, every `delivery.resyncInterval`, queues one for any environment left without
+  it no longer gives. The controller's schedule, every `delivery.driftInterval`, queues one for any environment left without
   its branch or its target, such as one made before teardowns, or one whose teardown failed.
 - **What it deletes:** every object of the inventory still carrying the environment's label and the UID it recorded, in
   reverse install order, and then the namespace if Cobranch created it, which carries the environment's label. It looks
@@ -294,7 +298,8 @@ completions) and when its cluster created it, which the Console shows as its Rea
 
 - **Revision** is the commit of the environment's last successful delivery; **sync** is Synced when the cluster holds
   the branch's head, and Out of sync while a newer commit waits or a delivery failed, however often a resync re-applies
-  an older revision; a paused environment shows Paused beside it.
+  an older revision; a paused environment shows Paused beside it. Its **state** says the same as one of sync, drift,
+  error and paused ([reconciliation](delivery-reconciliation.md#the-state-machine)).
 - **Health** follows the kstatus rules Kubernetes' own tools share, so Deployments, StatefulSets, DaemonSets, Jobs,
   PersistentVolumeClaims, Services and any object with a `Ready` condition read as they do everywhere else; an object
   without a status is Healthy once it exists. An object that is gone, or whose kind the cluster no longer serves, is
@@ -434,7 +439,9 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.inCluster.rules` | None | More rules for the delivery role: the kinds of the cluster's CRDs renders may hold |
 | `delivery.render.timeout`, `resources` | 10m; requests 100m, 256Mi, memory limit 1Gi | Render pods |
 | `delivery.healthInterval` | 15s | How often a Progressing environment's health is read again |
-| `delivery.resyncInterval` | 10m | How often each environment no delivery works on is re-applied, or torn down once its branch or target is gone |
+| `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |
+| `delivery.backoff.initial` | 30s | How long after a delivery fails it is tried again; twice as long after each failure in a row |
+| `delivery.backoff.retries` | 5 | How many such tries fail before the environment is in error |
 | `delivery.teardownTimeout` | 10m | How long a teardown waits for objects to go |
 | `delivery.clusters.allowedCIDRs` | None | Ranges of `jobs.egress.except` where other clusters' API servers may be all the same |
 | `delivery.renders.maxKept` | 10 per environment | Renders kept; the controller deletes older ones, but those of deliveries still working and the environment's last to succeed |
@@ -469,8 +476,9 @@ grants the chart’s delivery RBAC.
   wait for the fifth.
 - **The fifth delivers into other clusters, tears down and resyncs,** and closes
   [ENG-218](https://linear.app/arikkfir/issue/ENG-218): targets with a `clusterSecretID` deliver through their kubeconfigs;
-  deleting a branch, or `main` dropping a target, tears its environments down; and the schedule re-applies every
-  environment and tears down those an earlier version left behind. Migration `00047` adds the Deleting state and the
+  deleting a branch, or `main` dropping a target, tears its environments down; and the schedule re-applied every
+  environment, which [reconciliation](delivery-reconciliation.md) since replaced with a comparison that re-applies only
+  what drifted, and tears down those an earlier version left behind. Migration `00047` adds the Deleting state and the
   schedule's trigger.
 - **A repository adopts delivery** by pushing a `delivery` key into `main`.
 
@@ -507,7 +515,7 @@ grants the chart’s delivery RBAC.
 | The upload is a `POST` of a delivery's number, creating its render once | The API's routes name deliveries by number, and a `PUT` would need `If-Match` for a resource the token can't read | Proposed |
 | The render pod's token also reads its repository | The checkout fetches the commit with it, as a run's token does; one token per pod | Proposed |
 | A failed render's reason is the last line its failed container logged | `cobranch render` and the checkout end with their error, which then reads on the commit's annotation | Proposed |
-| Resync re-applies the last render every 10 minutes | Self-healing, as GitOps promises, without rendering again | Proposed |
+| Resync re-applies the last render once the cluster drifted from it, looked for every 10 minutes | Self-healing, as GitOps promises, without rendering again, and without a delivery when nothing differs ([reconciliation](delivery-reconciliation.md)) | Built |
 | Teardowns queued by the push that deletes a branch or drops a target, and by the schedule for any environment left without one | Queued with the change, as every reaction is; the schedule catches environments made before teardowns, and retries a failed teardown | Proposed |
 | A teardown whose branch came back ends with its environment live and empty, and the new delivery waits for it | Nothing the new delivery applies is deleted, and its namespace is made anew | Proposed |
 | Pausing holds back deliveries, never a teardown | A paused environment whose branch is gone still deletes what it created | Proposed |

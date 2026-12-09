@@ -33,8 +33,14 @@ type world struct {
 	progressing []deliverer.Environment
 	objects     map[uuid.UUID][]deliverer.Object
 	recorded    []deliverer.Outcome
-	// superseded is a delivery that ended while its pod was made: MarkRendering finds it no longer queued.
+	// superseded is a delivery that ended while its pod was made: MarkRendering finds it no longer queued, and Drifted
+	// an environment a delivery waits for.
 	superseded bool
+	// observations are the environments Schedule answers to be compared, scheduleErr what it fails with, and
+	// differences what the cluster answers for each namespace: an error for one that is "unreachable".
+	observations []deliverer.Observation
+	scheduleErr  error
+	differences  map[string][]string
 	// The pods': each organization's render pods, what was started, and what starting answers.
 	pods     map[uuid.UUID]map[uuid.UUID]runner.Pod
 	started  []deliverer.Render
@@ -129,9 +135,14 @@ func (s store) EndTeardown(_ context.Context, _ deliverer.Teardown, remaining []
 	return nil
 }
 
-func (s store) Schedule(_ context.Context, every time.Duration) (int, error) {
+func (s store) Schedule(_ context.Context, every time.Duration) (int, []deliverer.Observation, error) {
 	s.log("scheduled every %s", every)
-	return 2, nil
+	return 2, s.observations, s.scheduleErr
+}
+
+func (s store) Drifted(_ context.Context, o deliverer.Observation, differences string) (bool, error) {
+	s.log("%s at %s drifted: %s", o.Environment.Namespace, o.Revision, differences)
+	return !s.superseded, nil
 }
 
 func (s store) TakeApply(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Apply, bool, error) {
@@ -248,6 +259,14 @@ func (t target) Apply(_ context.Context, env deliverer.Environment, manifests []
 	return t.applied, t.applyErr
 }
 
+func (t target) Drift(_ context.Context, env deliverer.Environment, manifests []byte) ([]string, error) {
+	t.log("compared %s with %q", env.Namespace, manifests)
+	if env.Namespace == "unreachable" {
+		return nil, errors.New("no route to host")
+	}
+	return t.differences[env.Namespace], nil
+}
+
 func (t target) Prune(_ context.Context, _ deliverer.Environment, previous, current []deliverer.Object) error {
 	t.log("pruned %d against %d", len(previous), len(current))
 	return t.pruneErr
@@ -312,7 +331,7 @@ func (a archive) Put(_ context.Context, _, deliveryID uuid.UUID, container strin
 
 var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 10 * time.Minute,
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
-	KeepRenders: 10, ResyncInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute}
+	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute}
 
 // service is a Service over w, at now, delivering into a cluster of its own unless noCluster, and into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
@@ -392,6 +411,15 @@ func TestDispatchRenders(t *testing.T) {
 		"--repository", "site", "--organization", "acme", "--kube-version", "v1.34.1", "--api-versions", "v1,v1/ConfigMap,apps/v1"}
 	if !slices.Equal(r.Args, wantArgs) {
 		t.Errorf("args = %q, want %q", r.Args, wantArgs)
+	}
+	listed := delivery()
+	listed.Roots = []string{"crds", "app"}
+	w.queued = []deliverer.Delivery{listed}
+	if _, err := service(w, settings, false).Dispatch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.started[1].Args, append(slices.Clone(wantArgs), "--roots", "crds,app"); !slices.Equal(got, want) {
+		t.Errorf("args of a delivery whose environment lists its roots = %q, want %q", got, want)
 	}
 	token := r.Env["COBRANCH_TOKEN"]
 	if !strings.HasPrefix(token, "cbd_") || !slices.Equal(r.MaskedValues, []string{token}) {

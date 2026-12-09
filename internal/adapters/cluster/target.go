@@ -55,6 +55,25 @@ func (t *Target) Apply(ctx context.Context, env deliverer.Environment, manifests
 	return objects, nil
 }
 
+// Drift lists how env's namespace differs from manifests, and nothing when applying them would change nothing
+// (deliverer.Target). Manifests Guard refuses, or that don't decode, differ, saying why: applying them would fail.
+func (t *Target) Drift(ctx context.Context, env deliverer.Environment, manifests []byte) ([]string, error) {
+	renderedObjects, err := Decode(manifests)
+	if err != nil {
+		return []string{"the render doesn't decode: " + err.Error()}, nil
+	}
+	if t.Guard != nil {
+		if err := t.Guard(renderedObjects); err != nil {
+			return []string{"the cluster would refuse the render: " + strings.TrimPrefix(err.Error(), deliverer.ErrRefused.Error()+": ")}, nil
+		}
+	}
+	differences, err := t.Cluster.Drift(ctx, t.environment(env), renderedObjects)
+	if err != nil {
+		return nil, fmt.Errorf("comparing namespace %s with the render: %w", env.Namespace, err)
+	}
+	return differences, nil
+}
+
 // Prune deletes what previous holds and current doesn't (deliverer.Target).
 func (t *Target) Prune(ctx context.Context, env deliverer.Environment, previous, current []deliverer.Object) error {
 	if err := t.Cluster.Prune(ctx, t.environment(env), refsOf(previous), refsOf(current)); err != nil {

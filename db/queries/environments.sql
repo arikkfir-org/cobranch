@@ -26,13 +26,20 @@ RETURNING last;
 SELECT * FROM environments WHERE target_id = @target_id AND branch = @branch AND deleted_at IS NULL;
 
 -- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels)
-VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels)
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, drift_interval_seconds)
+VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, sqlc.narg(drift_interval_seconds))
 RETURNING *;
 
 -- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
 -- name: SetNamespaceLabels :exec
 UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND namespace_labels <> @namespace_labels;
+
+-- SetDriftIntervals keeps how often a target's live environments are compared with their clusters as the default
+-- branch now sets it: null leaves it to the installation.
+-- name: SetDriftIntervals :exec
+UPDATE environments SET drift_interval_seconds = sqlc.narg(drift_interval_seconds)
+WHERE target_id = @target_id AND deleted_at IS NULL
+  AND drift_interval_seconds IS DISTINCT FROM sqlc.narg(drift_interval_seconds);
 
 -- NamespaceHolder finds the live environment, of any organization, in a cluster's namespace: the installation's own
 -- cluster with a null cluster.
@@ -41,9 +48,40 @@ SELECT e.id, e.repo_id, e.branch, t.name AS target_name
 FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id
 WHERE e.cluster_secret_id IS NOT DISTINCT FROM sqlc.narg(cluster_secret_id)::uuid AND e.namespace = @namespace AND e.deleted_at IS NULL;
 
--- MarkOutOfSync turns an environment Out of sync while a newer commit waits.
+-- MarkOutOfSync turns a paused environment Out of sync while a newer commit waits.
 -- name: MarkOutOfSync :exec
 UPDATE environments SET sync_status = 'out_of_sync' WHERE id = @id AND sync_status <> 'out_of_sync';
+
+-- StartReconciling turns an environment Out of sync as a delivery is queued for it, which leaves error too, with no
+-- retry due: the delivery is the next try. One a commit or a member queued (fresh) forgets the failures before it;
+-- a retry counts on from them.
+-- name: StartReconciling :exec
+UPDATE environments e SET sync_status = 'out_of_sync', retry_at = NULL, failure_count = kept.failure_count, failure_reason = kept.failure_reason
+FROM (SELECT f.id, CASE WHEN @fresh::boolean THEN 0 ELSE f.failure_count END AS failure_count,
+        CASE WHEN @fresh::boolean THEN '' ELSE f.failure_reason END AS failure_reason
+    FROM environments f WHERE f.id = @id) kept
+WHERE e.id = kept.id;
+
+-- FailEnvironment counts a delivery of an environment that failed, with why: the next try is due after the initial
+-- delay, doubled for each failure before it, and once it has been tried again retry_count times the environment is in
+-- error, which gives up until a commit or a member queues a delivery.
+-- name: FailEnvironment :exec
+UPDATE environments e SET failure_count = e.failure_count + 1, failure_reason = @reason,
+    sync_status = CASE WHEN tried.gave_up THEN 'error' ELSE 'out_of_sync' END,
+    retry_at = CASE WHEN tried.gave_up THEN NULL ELSE now() + tried.delay END
+FROM (SELECT f.id, f.failure_count >= sqlc.arg(retry_count)::int AS gave_up,
+        make_interval(secs => sqlc.arg(initial_seconds)::float8 * power(2, f.failure_count)::float8) AS delay
+    FROM environments f WHERE f.id = sqlc.arg(id)) tried
+WHERE e.id = tried.id;
+
+-- MarkEnvironmentError puts an environment in error at once, with why: a delivery of it failed for what no retry
+-- changes, as its commit's /cobranch.yaml doesn't parse or plan.
+-- name: MarkEnvironmentError :exec
+UPDATE environments SET sync_status = 'error', failure_count = failure_count + 1, failure_reason = @reason, retry_at = NULL WHERE id = @id;
+
+-- MarkObserved records that an environment was just compared with its cluster, or looked at by the schedule.
+-- name: MarkObserved :exec
+UPDATE environments SET observed_at = now() WHERE id = @id;
 
 -- SetEnvironmentPaused pauses or resumes an environment.
 -- name: SetEnvironmentPaused :exec

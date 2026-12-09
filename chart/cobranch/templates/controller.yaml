@@ -51,7 +51,9 @@ controller's defaults stand in for what is unset. */}}
   "RENDER_RESOURCES" (toJson $render.resources)
   "HEALTH_INTERVAL" $delivery.healthInterval
   "RENDERS_MAX_KEPT" ($delivery.renders | default dict).maxKept
-  "RESYNC_INTERVAL" $delivery.resyncInterval
+  "DRIFT_INTERVAL" $delivery.driftInterval
+  "BACKOFF_INITIAL" ($delivery.backoff | default dict).initial
+  "BACKOFF_RETRIES" ($delivery.backoff | default dict).retries
   "TEARDOWN_TIMEOUT" $delivery.teardownTimeout
   "CLUSTERS_ALLOWED_CIDRS" (join "," (dig "clusters" "allowedCIDRs" list $delivery)) }}
 {{- if $inCluster }}

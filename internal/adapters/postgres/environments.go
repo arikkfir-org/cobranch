@@ -233,7 +233,7 @@ func (s *CodeStore) Redeliver(ctx context.Context, actor uuid.UUID, repoID, envi
 		if row.Environment.Paused {
 			return code.ErrEnvironmentPaused
 		}
-		if number, err = deliverHead(ctx, q, row, actor, code.TriggeredByRedeliver); err != nil {
+		if number, err = deliverHead(ctx, q, row, &actor, code.TriggeredByRedeliver); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &row.Environment.OrgID, actor, "delivery.redelivered", environmentID,
@@ -290,7 +290,7 @@ func (s *CodeStore) ResumeEnvironment(ctx context.Context, actor uuid.UUID, repo
 		if err := q.SetEnvironmentPaused(ctx, false, environmentID); err != nil {
 			return fmt.Errorf("resuming environment %s: %w", environmentID, err)
 		}
-		number, err := deliverHead(ctx, q, row, actor, code.TriggeredByResume)
+		number, err := deliverHead(ctx, q, row, &actor, code.TriggeredByResume)
 		if err != nil {
 			return err
 		}
@@ -333,12 +333,12 @@ func (s *CodeStore) StartDelivery(ctx context.Context, actor uuid.UUID, repoID u
 	return s.Delivery(ctx, repoID, number)
 }
 
-// deliverHead queues, for actor, a delivery of the head of the environment's branch, superseding every one of its
+// deliverHead queues, for actor, or for nobody when the schedule tries again, a delivery of the head of the environment's branch, superseding every one of its
 // deliveries that hasn't started applying, and works out the status of the branches at the head again; it answers the
 // delivery's number. A head whose /cobranch.yaml doesn't parse fails its delivery with the file's error, as a push
 // of it does. A branch that is gone is repos.ErrNotFound. Its caller holds the repository's delivery queue, as
 // environmentForUpdate takes it, so the head it reads is the one the last push queued.
-func deliverHead(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor uuid.UUID, trigger code.DeliveryTrigger) (int64, error) {
+func deliverHead(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor *uuid.UUID, trigger code.DeliveryTrigger) (int64, error) {
 	env := row.Environment
 	head, err := tipOf(ctx, q, env.RepoID, env.Branch)
 	if err != nil {
@@ -352,7 +352,7 @@ func deliverHead(ctx context.Context, q *queries.Queries, row queries.Environmen
 		state, reason = code.DeliveryFailed, head.settingsProblem
 	}
 	number, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.DeliverCommit, sha: head.head, trigger: trigger,
-		startedBy: &actor, state: state, reason: reason})
+		startedBy: actor, state: state, reason: reason})
 	if err != nil {
 		return 0, err
 	}
@@ -379,9 +379,17 @@ func environmentForUpdate(ctx context.Context, q *queries.Queries, repoID, id uu
 
 // environmentView is the domain's view of an environments row, its target named target.
 func environmentView(e queries.Environment, target string) code.Environment {
+	sync := code.Sync(e.SyncStatus)
 	out := code.Environment{ID: e.ID, Target: code.Principal{ID: e.TargetID, DisplayName: target}, Branch: e.Branch,
-		ClusterSecretID: e.ClusterSecretID, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: code.Sync(e.SyncStatus), Health: code.Health(e.Health),
-		Paused: e.Paused, CreatedAt: e.CreatedAt, Version: e.Version}
+		ClusterSecretID: e.ClusterSecretID, Namespace: e.Namespace, SyncedAt: e.SyncedAt, Sync: sync, State: code.StateOf(sync, e.Paused),
+		RetryAt: e.RetryAt, ObservedAt: e.ObservedAt, Health: code.Health(e.Health), Paused: e.Paused, CreatedAt: e.CreatedAt, Version: e.Version}
+	if sync == code.SyncError {
+		// Whoever reads Sync alone reads an environment that isn't in sync.
+		out.Sync = code.OutOfSync
+	}
+	if sync != code.Synced {
+		out.FailureReason = e.FailureReason
+	}
 	if e.Revision != nil {
 		out.Revision = *e.Revision
 	}
