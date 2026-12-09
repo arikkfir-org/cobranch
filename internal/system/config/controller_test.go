@@ -93,6 +93,7 @@ func TestLoadControllerDelivery(t *testing.T) {
 		{name: "delivery into this cluster without its account", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_IN_CLUSTER": "true"}),
 			wantErr: "COBRANCH_DELIVERY_ACCOUNT"},
 		{name: "no render timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_RENDER_TIMEOUT": "0s"}), wantErr: "must be positive"},
+		{name: "no Terraform timeout", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_TERRAFORM_TIMEOUT": "0s"}), wantErr: "must be positive"},
 		{name: "other clusters", env: controllerEnv(map[string]string{"COBRANCH_DELIVERY_DRIFT_INTERVAL": "1h", "COBRANCH_DELIVERY_TEARDOWN_TIMEOUT": "30m",
 			"COBRANCH_DELIVERY_CLUSTERS_ALLOWED_CIDRS": "10.20.0.0/16,fd00:20::/64"}),
 			check: func(c Controller) bool {

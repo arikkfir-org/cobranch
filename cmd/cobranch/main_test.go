@@ -65,3 +65,39 @@ func TestRun(t *testing.T) {
 		})
 	}
 }
+
+// TestRunInDeliveryPods runs the subcommands of a delivery's pod without what they need, which each says.
+func TestRunInDeliveryPods(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		env        map[string]string
+		wantCode   int
+		wantStderr string
+	}{
+		{name: "terraform without its run", args: []string{"terraform"}, wantCode: 1,
+			wantStderr: "cobranch terraform: configuring: reading terraform's configuration from the COBRANCH_ variables: required key TERRAFORM missing value\n"},
+		{name: "terraform with a run that isn't one", args: []string{"terraform"}, env: map[string]string{"COBRANCH_TERRAFORM": "plan it",
+			"COBRANCH_TERRAFORM_REPORT_URL": "http://127.0.0.1:1", "COBRANCH_TOKEN": "cbd_token"}, wantCode: 1,
+			wantStderr: "cobranch terraform: configuring: reading COBRANCH_TERRAFORM, the run: invalid character 'p' looking for beginning of value\n"},
+		{name: "terraform with nothing to do", args: []string{"terraform"}, env: map[string]string{"COBRANCH_TERRAFORM": `{"action":"import","command":"terraform","workspace":"default"}`,
+			"COBRANCH_TERRAFORM_REPORT_URL": "http://127.0.0.1:1", "COBRANCH_TOKEN": "cbd_token"}, wantCode: 1,
+			wantStderr: "cobranch terraform: running: \"import\" is not something a Terraform run does\n"},
+		{name: "install into a directory that isn't there", args: []string{"install"}, env: map[string]string{"COBRANCH_TOOLS_DIR": "/nonexistent/tools"},
+			wantCode: 1, wantStderr: "cobranch install: creating /nonexistent/tools/cobranch: open /nonexistent/tools/cobranch: no such file or directory\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+			var stdout, stderr bytes.Buffer
+			if got := run(context.Background(), tt.args, &stdout, &stderr); got != tt.wantCode {
+				t.Errorf("run(%q) = %d, want %d", tt.args, got, tt.wantCode)
+			}
+			if stderr.String() != tt.wantStderr {
+				t.Errorf("run(%q) stderr = %q, want %q", tt.args, stderr.String(), tt.wantStderr)
+			}
+		})
+	}
+}

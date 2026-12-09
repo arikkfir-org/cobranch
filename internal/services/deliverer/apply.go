@@ -50,6 +50,11 @@ func (s *Service) outcome(ctx context.Context, a Apply) (Outcome, error) {
 	if !a.Rendered {
 		return failure(a, a.Inventory, "no delivery of a commit to this environment succeeded, so there is no render to apply again"), nil
 	}
+	if a.Namespace == "" {
+		// An environment of Terraform roots alone renders nothing: its pod applied them, and there is no cluster to open.
+		return Outcome{Apply: a, Inventory: a.Inventory, Health: code.Healthy, State: code.DeliverySucceeded,
+			Report: code.AnnotationInput{Status: code.AnnotationSuccessful, Summary: "Applied"}}, nil
+	}
 	target, why, err := s.open(ctx, a.environment())
 	switch {
 	case err != nil:

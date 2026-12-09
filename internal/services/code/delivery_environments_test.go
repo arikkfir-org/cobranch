@@ -79,7 +79,7 @@ var parseEnvironmentsTests = []struct {
 	{name: "roots by name beside targets", settings: "delivery:\n  targets:\n    production: {branches: [main], namespace: shop}\n  roots:\n    manifests:\n      app: {path: deploy}\n",
 		wantErr: "/cobranch.yaml: line 3: delivery declares environments or targets, not both"},
 	{name: "a list of roots beside environments", settings: "delivery:\n  roots:\n    - path: deploy\n  environments:\n",
-		wantErr: "/cobranch.yaml: line 3: with environments, roots map each kind (kustomize, manifests, helm) to its roots by name"},
+		wantErr: "/cobranch.yaml: line 3: with environments, roots map each kind (terraform, kustomize, manifests, helm) to its roots by name"},
 	{name: "an unknown option", settings: "delivery:\n  options:\n    docker: {}\n", wantErr: `/cobranch.yaml: line 3: options takes no "docker"`},
 	{name: "an unknown Kubernetes option", settings: "delivery:\n  options:\n    kubernetes:\n      namespace: shop\n",
 		wantErr: `/cobranch.yaml: line 4: kubernetes takes no "namespace"`},

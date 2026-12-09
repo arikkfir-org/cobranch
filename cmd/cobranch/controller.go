@@ -110,7 +110,7 @@ func controllerLoops(ctx context.Context, cfg config.Controller, pool *pgxpool.P
 	}
 	deliveryService := deliverer.NewService(deliverer.Ports{Store: postgres.NewDeliveryStore(pool, deliverer.Backoff{Initial: d.BackoffInitial, Retries: d.BackoffRetries}), Pods: c.renders, Target: c.target,
 		Clusters: clusters, Secrets: vault, Archive: archive}, deliverer.Settings{RunsPods: j.PodsEnabled, Lease: j.Lease, RoomRetry: j.RoomRetry,
-		Timeout: d.RenderTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
+		Timeout: d.RenderTimeout, TerraformTimeout: d.TerraformTimeout, RESTURL: j.RESTURL, GitURL: j.GitURL, LogLimit: int64(j.LogsMaxBytes), VanishGrace: j.VanishGrace,
 		HealthEvery: d.HealthInterval, KeepRenders: d.MaxKeptRenders, DriftInterval: d.DriftInterval, TeardownTimeout: d.TeardownTimeout})
 	// A store closed as the controller exits has nothing left to flush.
 	idTokenKeys := controller.Sweeper(idtokens.NewService(postgres.NewIDTokenKeyStore(pool), idTokenSealer(box)).Rotate)
@@ -143,7 +143,8 @@ func clusterOf(cfg config.Controller) (kube, error) {
 		RunnerRole: j.RunnerRole, OwnerRole: j.OwnerRole, LogsRole: j.LogsRole, LogsReader: j.LogsReader, EgressExcept: j.EgressExcept,
 		DNS: j.EgressDNS.Value, Resources: j.Resources.Value, Quota: j.Quota.Value, NodeSelector: j.NodeSelector.Value,
 		Tolerations: j.Tolerations.Value, Affinity: j.Affinity.Value, CheckoutImage: j.CheckoutImage,
-		RenderResources: cfg.RenderResources.Value, AgentImage: cfg.Agents.Image, AgentResources: cfg.Agents.Resources.Value,
+		RenderResources: cfg.RenderResources.Value, TerraformResources: cfg.TerraformResources.Value,
+		AgentImage: cfg.Agents.Image, AgentResources: cfg.Agents.Resources.Value,
 		ImagePullSecrets: j.ImagePullSecrets, ProviderURLs: cfg.Agents.ProviderURLs.Value})
 	k := kube{runs: jobs, tasks: jobs, renders: jobs}
 	if !cfg.InCluster {

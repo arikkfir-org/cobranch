@@ -214,7 +214,7 @@ func (s *DeliveryStore) Schedule(ctx context.Context, every time.Duration) (int,
 		var look scheduled
 		err := s.db.Everywhere(controllerQueues).Transact(ctx, "scheduling environment "+d.ID.String(), uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
 			var err error
-			look, err = scheduleEnvironment(ctx, q, d.RepoID, d.ID)
+			look, err = scheduleEnvironment(ctx, q, d.RepoID, d.ID, every)
 			return err
 		})
 		switch {
@@ -238,10 +238,11 @@ type scheduled struct {
 
 // scheduleEnvironment looks at one environment, as Schedule says, unless it ended or a delivery of it started
 // meanwhile: it queues its teardown, whatever its branch says when its organization is being deleted, or the next try
-// of its failed delivery, or answers it to be compared, which one that waits for its next try never is: the resync a
-// comparison queues would take the try's place. It holds the organization first, so a deletion either came
+// of its failed delivery, or a look at its Terraform roots once they are due one (terraformDue), or answers it to be
+// compared, if it has a namespace, which one that waits for its next try never is: the resync a comparison queues
+// would take the try's place. It holds the organization first, so a deletion either came
 // before and gets the teardown, or waits and cancels what was queued.
-func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID uuid.UUID) (scheduled, error) {
+func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID uuid.UUID, every time.Duration) (scheduled, error) {
 	live, err := liveOrganization(ctx, q, repoID)
 	if err != nil {
 		return scheduled{}, err
@@ -265,25 +266,56 @@ func scheduleEnvironment(ctx context.Context, q *queries.Queries, repoID, envID 
 	if err != nil {
 		return scheduled{}, err
 	}
+	if !wanted && live && code.Sync(env.SyncStatus) == code.SyncError {
+		// Its teardown's destroy failed midway: a member reads why and redelivers it.
+		return scheduled{}, wrapIf(q.MarkObserved(ctx, env.ID), "recording that environment "+env.ID.String()+" was looked at")
+	}
 	if !wanted {
 		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredBySchedule,
 			state: code.DeliveryQueued})
 		return scheduled{queued: err == nil}, err
 	}
+	switch {
+	case env.Paused:
+		return scheduled{}, wrapIf(q.MarkObserved(ctx, env.ID), "recording that environment "+env.ID.String()+" was looked at")
+	case code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt != nil && !env.RetryAt.After(time.Now()):
+		// Due with no failure behind it, a look at its Terraform roots found drift.
+		trigger := code.TriggeredByRetry
+		if env.FailureCount == 0 {
+			trigger = code.TriggeredByDrift
+		}
+		_, err := deliverHead(ctx, q, row, nil, trigger)
+		return scheduled{queued: err == nil}, err
+	case terraformDue(env, every):
+		_, err := enqueue(ctx, q, queuedDelivery{env: env, target: row.TargetName, kind: code.Resync, sha: derefString(env.Revision),
+			trigger: code.TriggeredBySchedule, state: code.DeliveryQueued, terraform: env.Terraform})
+		return scheduled{queued: err == nil}, err
+	}
 	if err := q.MarkObserved(ctx, env.ID); err != nil {
 		return scheduled{}, fmt.Errorf("recording that environment %s was looked at: %w", env.ID, err)
 	}
-	switch {
-	case env.Paused:
-		return scheduled{}, nil
-	case code.Sync(env.SyncStatus) == code.OutOfSync && env.RetryAt != nil && !env.RetryAt.After(time.Now()):
-		_, err := deliverHead(ctx, q, row, nil, code.TriggeredByRetry)
-		return scheduled{queued: err == nil}, err
-	case env.Revision == nil || env.RetryAt != nil || code.Sync(env.SyncStatus) == code.SyncError:
+	if env.Revision == nil || env.Namespace == "" || env.RetryAt != nil || code.Sync(env.SyncStatus) == code.SyncError {
 		return scheduled{}, nil
 	}
 	o, err := observationOf(ctx, q, row)
 	return scheduled{observation: o}, err
+}
+
+// terraformDue reports whether env's Terraform roots are due a look: it holds some at a revision, it is in sync, and
+// they were last planned its Terraform drift interval ago or longer, every where its target sets none.
+func terraformDue(env queries.Environment, every time.Duration) bool {
+	if env.Terraform == nil || env.Revision == nil || code.Sync(env.SyncStatus) != code.Synced {
+		return false
+	}
+	interval := every
+	if env.TerraformDriftIntervalSeconds != nil {
+		interval = time.Duration(*env.TerraformDriftIntervalSeconds) * time.Second
+	}
+	last := env.CreatedAt
+	if env.TerraformObservedAt != nil {
+		last = *env.TerraformObservedAt
+	}
+	return !last.Add(interval).After(time.Now())
 }
 
 // stillWanted reports whether the environment of row still has a branch to deliver: its organization lives, its
@@ -478,17 +510,17 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return env, "", fmt.Errorf("finding the environment of %s and %s: %w", d.target.Name, d.branch, err)
 	}
-	if d.namespace == "" {
+	if d.namespace == "" && d.target.Namespace != "" {
 		return env, capitalize(d.planErr.Error()), nil
 	}
-	holder, err := q.NamespaceHolder(ctx, d.target.ClusterSecretID, d.namespace)
+	holder, err := namespaceHolder(ctx, q, d)
 	switch {
 	case err == nil && holder.RepoID == d.event.RepoID:
 		return env, fmt.Sprintf("Namespace %s is environment %s of %s's", d.namespace, holder.TargetName, holder.Branch), nil
 	case err == nil:
 		return env, fmt.Sprintf("Namespace %s is another repository's environment's", d.namespace), nil
 	case !errors.Is(err, pgx.ErrNoRows):
-		return env, "", fmt.Errorf("finding who holds namespace %s: %w", d.namespace, err)
+		return env, "", err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -496,8 +528,18 @@ func environmentOf(ctx context.Context, q *queries.Queries, d pushDelivery, targ
 	}
 	env, err = q.InsertEnvironment(ctx, queries.InsertEnvironmentParams{ID: id, OrgID: d.orgID, RepoID: d.event.RepoID,
 		TargetID: targetID, Branch: d.branch, ClusterSecretID: d.target.ClusterSecretID, Namespace: d.namespace, NamespaceLabels: labels,
-		DriftIntervalSeconds: driftIntervalSeconds(d.target)})
+		DriftIntervalSeconds: driftIntervalSeconds(d.target), TerraformDriftIntervalSeconds: terraformIntervalSeconds(d.target)})
 	return env, "", wrapIf(err, "making the environment of "+d.target.Name+" and "+d.branch)
+}
+
+// namespaceHolder finds the live environment that holds the namespace d's environment would take in its cluster;
+// pgx.ErrNoRows when none does, as for an environment of Terraform roots alone, which takes no namespace.
+func namespaceHolder(ctx context.Context, q *queries.Queries, d pushDelivery) (queries.NamespaceHolderRow, error) {
+	if d.namespace == "" {
+		return queries.NamespaceHolderRow{}, pgx.ErrNoRows
+	}
+	holder, err := q.NamespaceHolder(ctx, d.target.ClusterSecretID, d.namespace)
+	return holder, wrapIf(err, "finding who holds namespace "+d.namespace)
 }
 
 // driftIntervalSeconds is how often target has its environments compared with their clusters, in seconds, as an
@@ -510,8 +552,19 @@ func driftIntervalSeconds(target code.Target) *int32 {
 	return &seconds
 }
 
-// keepDriftIntervals sets how often each of the default branch's targets has its live environments compared, as its
-// /cobranch.yaml, main, now says; a target no environment was made for yet has nothing to keep.
+// terraformIntervalSeconds is how often target has its environments' Terraform roots planned for drift, in seconds,
+// as an environment keeps it; nil when it leaves that to the installation, or has no Terraform root.
+func terraformIntervalSeconds(target code.Target) *int32 {
+	if target.Terraform == nil || target.Terraform.DriftInterval <= 0 {
+		return nil
+	}
+	seconds := int32(target.Terraform.DriftInterval / time.Second)
+	return &seconds
+}
+
+// keepDriftIntervals sets how often each of the default branch's targets has its live environments compared, and
+// their Terraform roots planned, as its /cobranch.yaml, main, now says; a target no environment was made for yet has
+// nothing to keep.
 func keepDriftIntervals(ctx context.Context, q *queries.Queries, repoID uuid.UUID, main code.Settings) error {
 	for _, t := range main.Delivery.Targets {
 		targetID, err := q.TargetPrincipal(ctx, repoID, t.Name)
@@ -521,7 +574,7 @@ func keepDriftIntervals(ctx context.Context, q *queries.Queries, repoID uuid.UUI
 		if err != nil {
 			return fmt.Errorf("finding target %s: %w", t.Name, err)
 		}
-		if err := q.SetDriftIntervals(ctx, driftIntervalSeconds(t), targetID); err != nil {
+		if err := q.SetDriftIntervals(ctx, driftIntervalSeconds(t), terraformIntervalSeconds(t), targetID); err != nil {
 			return fmt.Errorf("keeping target %s's drift interval: %w", t.Name, err)
 		}
 	}
@@ -563,7 +616,9 @@ func targetPrincipal(ctx context.Context, q *queries.Queries, orgID, repoID uuid
 }
 
 // queuedDelivery is a delivery enqueue records: of kind, to env, its target's name, of commit sha (none for a
-// teardown), for trigger, from a push or started by someone, in state for reason.
+// teardown), for trigger, from a push or started by someone, in state for reason. terraform is what a resync that
+// looks at the environment's Terraform roots plans; a teardown takes the environment's own, and a commit's delivery
+// gets its own as it is claimed.
 type queuedDelivery struct {
 	env       queries.Environment
 	target    string
@@ -574,6 +629,7 @@ type queuedDelivery struct {
 	startedBy *uuid.UUID
 	state     code.DeliveryState
 	reason    string
+	terraform []byte
 }
 
 // enqueue numbers and records a delivery, superseding the environment's deliveries that haven't started applying. A
@@ -615,10 +671,12 @@ func enqueue(ctx context.Context, q *queries.Queries, d queuedDelivery) (int64, 
 	var sha *string
 	if d.kind != code.Teardown {
 		sha = &d.sha
+	} else {
+		d.terraform = d.env.Terraform
 	}
 	if err := q.InsertDelivery(ctx, queries.InsertDeliveryParams{ID: id, OrgID: d.env.OrgID, RepoID: d.env.RepoID, Number: number,
 		EnvironmentID: d.env.ID, Kind: string(d.kind), Sha: sha, Trigger: string(d.trigger), PushID: d.pushID,
-		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy}); err != nil {
+		State: string(d.state), Reason: d.reason, StartedBy: d.startedBy, Terraform: d.terraform}); err != nil {
 		return 0, fmt.Errorf("queueing delivery #%d of %s: %w", number, d.target, err)
 	}
 	return number, reconciling(ctx, q, d)
@@ -632,6 +690,9 @@ func reconciling(ctx context.Context, q *queries.Queries, d queuedDelivery) erro
 	switch {
 	case d.kind == code.Teardown:
 		err = q.MarkOutOfSync(ctx, d.env.ID)
+	case d.kind == code.Resync && d.terraform != nil:
+		// A look at its Terraform roots leaves the environment as it stands until its pod reports a plan with changes.
+		err = q.MarkTerraformObserved(ctx, d.env.ID)
 	case d.state == code.DeliveryFailed:
 		err = q.MarkEnvironmentError(ctx, d.reason, d.env.ID)
 	default:

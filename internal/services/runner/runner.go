@@ -126,6 +126,9 @@ type Launch struct {
 	// Env is every variable each container gets: Cobranch's, the token among them, and the job's secrets. The
 	// cluster keeps it in the run's Secret.
 	Env map[string]string
+	// ContainerEnv is the variables one container alone gets, by the container's name, kept in the run's Secret too:
+	// what the others must not see.
+	ContainerEnv map[string]map[string]string
 	// MaskedValues are the values the run's logs never show: the token and the secrets.
 	MaskedValues []string
 	Checkout     bool

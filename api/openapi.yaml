@@ -9201,6 +9201,76 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+  /orgs/{org}/repos/{repo}/deliveries/{number}/terraform-roots:
+    get:
+      operationId: listDeliveryTerraformRoots
+      summary: What the pod of one of the repository's deliveries reported of its Terraform roots, in the order it runs them; takes repo.read. Empty for a delivery that runs none, or whose pod reported nothing yet.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+        - $ref: "#/components/parameters/ifNoneMatch"
+      responses:
+        "200":
+          description: The delivery's Terraform roots.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roots]
+                properties:
+                  roots:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DeliveryTerraformRoot"
+        "304":
+          description: The roots are still those If-None-Match names.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: reportDeliveryTerraformRoot
+      summary: Keeps what the pod of one of the repository's deliveries reports of one of its Terraform roots, over what it reported of that root before; takes the delivery's own token, which only its pod holds. A delivery that ended, or that runs no root of that name, answers 409 delivery.not_running_terraform.
+      parameters:
+        - $ref: "#/components/parameters/org"
+        - $ref: "#/components/parameters/repo"
+        - $ref: "#/components/parameters/deliveryNumber"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryTerraformRootInput"
+      responses:
+        "201":
+          description: The report is kept; Location names the delivery's Terraform roots.
+          headers:
+            Location:
+              description: The URL of the delivery's Terraform roots.
+              required: true
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
   /orgs/{org}/repos/{repo}/runs/{number}/rerun:
     post:
       operationId: rerunRun
@@ -12338,6 +12408,89 @@ components:
         path:
           type: string
           description: The directory, relative to the repository, with its variables expanded.
+    DeliveryTerraformRootState:
+      type: string
+      description: Where a delivery stands with one of its Terraform roots. unchanged, its plan holds no changes; planned, its plan holds some; applying and applied, the plan's apply; destroying and destroyed, a teardown's destroy; failed, its plan, apply or destroy failed.
+      enum: [unchanged, planned, applying, applied, destroying, destroyed, failed]
+    DeliveryTerraformResource:
+      type: object
+      description: A resource a Terraform root's plan touches. The plan's values are never reported.
+      required: [address, actions, attributes]
+      properties:
+        address:
+          type: string
+          description: The resource's address in the root, such as aws_instance.web or module.network.google_compute_network.this.
+          maxLength: 1024
+        actions:
+          type: array
+          description: What the plan does to it, in the order Terraform does it; create, update or delete, and a replacement both delete and create.
+          maxItems: 2
+          items:
+            type: string
+            maxLength: 1024
+        attributes:
+          type: array
+          description: The names of its top-level attributes that change; at most 50.
+          maxItems: 50
+          items:
+            type: string
+            maxLength: 1024
+    DeliveryTerraformRootInput:
+      type: object
+      description: What a delivery's pod reports of one of its Terraform roots.
+      required: [name, state]
+      properties:
+        name:
+          type: string
+          description: The root's name in /cobranch.yaml.
+        state:
+          $ref: "#/components/schemas/DeliveryTerraformRootState"
+        addCount:
+          type: integer
+          minimum: 0
+          description: How many resources its plan creates.
+        changeCount:
+          type: integer
+          minimum: 0
+          description: How many resources its plan changes.
+        destroyCount:
+          type: integer
+          minimum: 0
+          description: How many resources its plan destroys.
+        resources:
+          type: array
+          description: The resources its plan touches; at most 500, though the counts say how many it touches.
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/DeliveryTerraformResource"
+    DeliveryTerraformRoot:
+      type: object
+      description: One of a delivery's Terraform roots, as its pod last reported it.
+      required: [name, state, addCount, changeCount, destroyCount, resources, reportedAt]
+      properties:
+        name:
+          type: string
+          description: The root's name in /cobranch.yaml.
+        state:
+          $ref: "#/components/schemas/DeliveryTerraformRootState"
+        addCount:
+          type: integer
+          description: How many resources its plan creates.
+        changeCount:
+          type: integer
+          description: How many resources its plan changes.
+        destroyCount:
+          type: integer
+          description: How many resources its plan destroys.
+        resources:
+          type: array
+          description: The resources its plan touches, at most 500.
+          items:
+            $ref: "#/components/schemas/DeliveryTerraformResource"
+        reportedAt:
+          type: string
+          format: date-time
+          description: When its pod last reported it.
     EnvironmentObject:
       type: object
       description: An object an environment holds, as its last apply applied it, with its health as the controller last read it.

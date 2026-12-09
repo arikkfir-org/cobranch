@@ -16,7 +16,8 @@ const claimDelivery = `-- name: ClaimDelivery :one
 WITH claimed AS (
     SELECT d.id FROM deliveries d
     WHERE d.state = 'queued' AND coalesce(d.lease_until, d.queued_at) <= now()
-      AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND a.state IN ('applying', 'deleting'))
+      AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND (a.state IN ('applying', 'deleting')
+          OR (a.state = 'rendering' AND a.kind = 'deliver' AND a.terraform IS NOT NULL)))
     ORDER BY coalesce(d.lease_until, d.queued_at)
     LIMIT 1
     FOR UPDATE OF d SKIP LOCKED
@@ -25,7 +26,7 @@ UPDATE deliveries d SET lease_until = $1::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform
 `
 
 type ClaimDeliveryRow struct {
@@ -43,11 +44,12 @@ type ClaimDeliveryRow struct {
 	TargetName      string
 	RepoSlug        string
 	OrgSlug         string
+	Terraform       []byte
 }
 
 // ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
-// isn't applying or deleting another, until lease_until, with its environment, its target and the slugs of its
-// repository and organization. A teardown's commit is empty.
+// isn't applying or deleting another, nor running another's Terraform roots, which may be applying, until lease_until,
+// with its environment, its target and the slugs of its repository and organization. A teardown's commit is empty.
 func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (ClaimDeliveryRow, error) {
 	row := q.db.QueryRow(ctx, claimDelivery, leaseUntil)
 	var i ClaimDeliveryRow
@@ -66,6 +68,7 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 		&i.TargetName,
 		&i.RepoSlug,
 		&i.OrgSlug,
+		&i.Terraform,
 	)
 	return i, err
 }
@@ -102,11 +105,11 @@ func (q *Queries) DeferDelivery(ctx context.Context, until time.Time, reason str
 
 const deleteDeadDeliveryTokens = `-- name: DeleteDeadDeliveryTokens :execrows
 DELETE FROM delivery_tokens t USING deliveries d
-WHERE d.id = t.delivery_id AND (d.state NOT IN ('queued', 'rendering') OR t.expires_at <= now())
+WHERE d.id = t.delivery_id AND (d.state NOT IN ('queued', 'rendering', 'deleting') OR t.expires_at <= now())
 `
 
-// DeleteDeadDeliveryTokens deletes the tokens of deliveries that no longer render, however they ended, and those that
-// expired.
+// DeleteDeadDeliveryTokens deletes the tokens of deliveries that no longer render or delete, however they ended, and
+// those that expired.
 func (q *Queries) DeleteDeadDeliveryTokens(ctx context.Context) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteDeadDeliveryTokens)
 	if err != nil {
@@ -196,11 +199,37 @@ func (q *Queries) DeliveryRender(ctx context.Context, deliveryID uuid.UUID) ([]b
 	return manifests, err
 }
 
+const deliveryTerraform = `-- name: DeliveryTerraform :one
+SELECT d.org_id, d.environment_id, d.kind, d.terraform FROM deliveries d
+WHERE d.id = $1 AND d.state IN ('queued', 'rendering', 'deleting')
+`
+
+type DeliveryTerraformRow struct {
+	OrgID         uuid.UUID
+	EnvironmentID uuid.UUID
+	Kind          string
+	Terraform     []byte
+}
+
+// DeliveryTerraform reads what a delivery that hasn't ended runs of Terraform, with its kind and its environment; no
+// row for one that ended.
+func (q *Queries) DeliveryTerraform(ctx context.Context, id uuid.UUID) (DeliveryTerraformRow, error) {
+	row := q.db.QueryRow(ctx, deliveryTerraform, id)
+	var i DeliveryTerraformRow
+	err := row.Scan(
+		&i.OrgID,
+		&i.EnvironmentID,
+		&i.Kind,
+		&i.Terraform,
+	)
+	return i, err
+}
+
 const deliveryTokenByHash = `-- name: DeliveryTokenByHash :one
 SELECT t.delivery_id, t.hint, t.created_at, t.expires_at, t.last_used_at, d.org_id, d.repo_id, p.id, p.kind, p.display_name, p.suspended, p.created_at, p.org_id, p.created_by
 FROM delivery_tokens t JOIN deliveries d ON d.id = t.delivery_id JOIN environments e ON e.id = d.environment_id
     JOIN principals p ON p.id = e.target_id
-WHERE t.token_hash = $1 AND d.state IN ('queued', 'rendering')
+WHERE t.token_hash = $1 AND d.state IN ('queued', 'rendering', 'deleting')
 `
 
 type DeliveryTokenByHashRow struct {
@@ -214,9 +243,10 @@ type DeliveryTokenByHashRow struct {
 	Principal  Principal
 }
 
-// DeliveryTokenByHash finds the token of a delivery that is queued or rendering by its hash, with the delivery's
-// organization and repository, and the target it acts as. A render pod may use its token before the controller marks
-// the delivery rendering: the token is recorded first.
+// DeliveryTokenByHash finds the token of a delivery that is queued or rendering, or of a teardown that deletes, whose
+// pod destroys its Terraform roots, by its hash, with the delivery's organization and repository, and the target it
+// acts as. A render pod may use its token before the controller marks the delivery rendering: the token is recorded
+// first.
 func (q *Queries) DeliveryTokenByHash(ctx context.Context, tokenHash []byte) (DeliveryTokenByHashRow, error) {
 	row := q.db.QueryRow(ctx, deliveryTokenByHash, tokenHash)
 	var i DeliveryTokenByHashRow
@@ -248,6 +278,9 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
+        OR (NOT e.paused AND e.sync_status = 'synced' AND e.terraform IS NOT NULL
+          AND coalesce(e.terraform_observed_at, e.created_at)
+            <= now() - make_interval(secs => coalesce(e.terraform_drift_interval_seconds, $1::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
           <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, $1::double precision)))
       END
@@ -262,9 +295,11 @@ type DueEnvironmentsRow struct {
 
 // DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 // deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
-// down at once; those whose failed delivery is due its next try, unless paused; and the others last looked at their
-// drift interval ago or longer, the installation's (@interval_seconds) where their target sets none. One that waits for
-// its next try is not looked at before it: a comparison would queue a resync of its last render in the try's place.
+// down at once; those whose failed delivery is due its next try, unless paused; those in sync whose Terraform roots
+// were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
+// drift interval ago or longer. Either interval is the installation's (@interval_seconds) where their target sets
+// none. One that waits for its next try is not looked at before it: a comparison would queue a resync of its last
+// render in the try's place.
 func (q *Queries) DueEnvironments(ctx context.Context, intervalSeconds float64, lim int32) ([]DueEnvironmentsRow, error) {
 	rows, err := q.db.Query(ctx, dueEnvironments, intervalSeconds, lim)
 	if err != nil {
@@ -593,9 +628,22 @@ func (q *Queries) ProgressingEnvironments(ctx context.Context) ([]ProgressingEnv
 	return items, nil
 }
 
+const setDeliveryTerraform = `-- name: SetDeliveryTerraform :exec
+UPDATE deliveries SET terraform = $1 WHERE id = $2
+`
+
+// SetDeliveryTerraform keeps what a claimed delivery of a commit runs of Terraform, as its claim planned it.
+func (q *Queries) SetDeliveryTerraform(ctx context.Context, terraform []byte, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setDeliveryTerraform, terraform, iD)
+	return err
+}
+
 const setEnvironmentDelivered = `-- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = $1::text, synced_at = now(), health = $2::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL,
+    terraform = coalesce((SELECT p.terraform FROM deliveries p WHERE p.id = $3 AND p.kind = 'deliver'), e.terraform),
+    terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = $3 AND p.terraform IS NOT NULL)
+        THEN now() ELSE e.terraform_observed_at END,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = $1::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $3
@@ -651,6 +699,33 @@ func (q *Queries) SetEnvironmentHealth(ctx context.Context, health string, iD uu
 		&i.TargetName,
 	)
 	return i, err
+}
+
+const setEnvironmentLooked = `-- name: SetEnvironmentLooked :exec
+UPDATE environments e SET terraform_observed_at = now(), failure_count = 0, failure_reason = '', retry_at = NULL,
+    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+            AND b.head = e.revision)
+        AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> $1
+            AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
+WHERE e.id = $2
+`
+
+// SetEnvironmentLooked records a look at an environment's Terraform roots that found every one as its commit says:
+// Synced again when its revision is still its branch's head and no other delivery waits, its failures forgotten.
+func (q *Queries) SetEnvironmentLooked(ctx context.Context, deliveryID uuid.UUID, iD uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setEnvironmentLooked, deliveryID, iD)
+	return err
+}
+
+const setEnvironmentTerraformDrifted = `-- name: SetEnvironmentTerraformDrifted :exec
+UPDATE environments SET terraform_observed_at = now(), sync_status = 'out_of_sync', retry_at = now() WHERE id = $1
+`
+
+// SetEnvironmentTerraformDrifted records a look at an environment's Terraform roots that found drift: Out of sync,
+// and due a delivery of its branch's head now, which plans again and applies.
+func (q *Queries) SetEnvironmentTerraformDrifted(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setEnvironmentTerraformDrifted, id)
+	return err
 }
 
 const setObjectHealths = `-- name: SetObjectHealths :exec
@@ -741,11 +816,11 @@ func (q *Queries) TakeDeliveryApply(ctx context.Context, leaseUntil time.Time, i
 
 const takeTeardown = `-- name: TakeTeardown :one
 UPDATE deliveries d SET lease_until = $1::timestamptz
-FROM environments e, delivery_targets t
+FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
-  AND t.principal_id = e.target_id
+  AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name
+    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, repo.slug AS repo_slug, o.slug AS org_slug
 `
 
 type TakeTeardownRow struct {
@@ -758,7 +833,11 @@ type TakeTeardownRow struct {
 	ClusterSecretID *uuid.UUID
 	Namespace       string
 	TargetID        uuid.UUID
+	Branch          string
 	TargetName      string
+	Terraform       []byte
+	RepoSlug        string
+	OrgSlug         string
 }
 
 // TakeTeardown holds a teardown that deletes for a controller until lease_until, once no controller holds it, and
@@ -776,9 +855,76 @@ func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uui
 		&i.ClusterSecretID,
 		&i.Namespace,
 		&i.TargetID,
+		&i.Branch,
 		&i.TargetName,
+		&i.Terraform,
+		&i.RepoSlug,
+		&i.OrgSlug,
 	)
 	return i, err
+}
+
+const terraformApplyLeft = `-- name: TerraformApplyLeft :one
+SELECT EXISTS (SELECT 1 FROM delivery_terraform_roots r WHERE r.delivery_id = $1 AND r.apply_started
+    AND r.state NOT IN ('applied', 'destroyed'))::boolean AS apply_left
+`
+
+// TerraformApplyLeft reports whether a delivery left a Terraform root partway: one that began to apply or destroy and
+// didn't finish.
+func (q *Queries) TerraformApplyLeft(ctx context.Context, deliveryID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, terraformApplyLeft, deliveryID)
+	var apply_left bool
+	err := row.Scan(&apply_left)
+	return apply_left, err
+}
+
+const terraformRoots = `-- name: TerraformRoots :many
+SELECT delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count, resources, reported_at FROM delivery_terraform_roots WHERE delivery_id = $1 ORDER BY position
+`
+
+// TerraformRoots lists what a delivery's pod reported of its Terraform roots, in the order it runs them.
+func (q *Queries) TerraformRoots(ctx context.Context, deliveryID uuid.UUID) ([]DeliveryTerraformRoot, error) {
+	rows, err := q.db.Query(ctx, terraformRoots, deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeliveryTerraformRoot
+	for rows.Next() {
+		var i DeliveryTerraformRoot
+		if err := rows.Scan(
+			&i.DeliveryID,
+			&i.OrgID,
+			&i.Name,
+			&i.Position,
+			&i.State,
+			&i.ApplyStarted,
+			&i.AddCount,
+			&i.ChangeCount,
+			&i.DestroyCount,
+			&i.Resources,
+			&i.ReportedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const terraformRootsPlanned = `-- name: TerraformRootsPlanned :one
+SELECT count(*) FROM delivery_terraform_roots WHERE delivery_id = $1 AND state = 'planned'
+`
+
+// TerraformRootsPlanned counts the Terraform roots of a delivery whose plan holds changes.
+func (q *Queries) TerraformRootsPlanned(ctx context.Context, deliveryID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, terraformRootsPlanned, deliveryID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const touchDeliveryToken = `-- name: TouchDeliveryToken :exec
@@ -790,27 +936,70 @@ func (q *Queries) TouchDeliveryToken(ctx context.Context, usedAt time.Time, deli
 	return err
 }
 
+const upsertTerraformRoot = `-- name: UpsertTerraformRoot :exec
+INSERT INTO delivery_terraform_roots (delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count,
+    resources)
+VALUES ($1, $2, $3, $4, $5, $5::text IN ('applying', 'destroying'), $6, $7,
+    $8, $9)
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state,
+    apply_started = delivery_terraform_roots.apply_started OR excluded.apply_started, add_count = excluded.add_count,
+    change_count = excluded.change_count, destroy_count = excluded.destroy_count, resources = excluded.resources, reported_at = now()
+`
+
+type UpsertTerraformRootParams struct {
+	DeliveryID   uuid.UUID
+	OrgID        uuid.UUID
+	Name         string
+	Position     int32
+	State        string
+	AddCount     int32
+	ChangeCount  int32
+	DestroyCount int32
+	Resources    []byte
+}
+
+// UpsertTerraformRoot keeps what a delivery's pod reported of one of its Terraform roots, over what it reported before.
+// A root that began to apply or destroy stays marked so.
+func (q *Queries) UpsertTerraformRoot(ctx context.Context, arg UpsertTerraformRootParams) error {
+	_, err := q.db.Exec(ctx, upsertTerraformRoot,
+		arg.DeliveryID,
+		arg.OrgID,
+		arg.Name,
+		arg.Position,
+		arg.State,
+		arg.AddCount,
+		arg.ChangeCount,
+		arg.DestroyCount,
+		arg.Resources,
+	)
+	return err
+}
+
 const workingDeliveries = `-- name: WorkingDeliveries :many
 SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.state, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered
-FROM deliveries d
+    EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered,
+    (d.terraform IS NOT NULL)::boolean AS runs_terraform, e.namespace
+FROM deliveries d JOIN environments e ON e.id = d.environment_id
 WHERE d.state = 'rendering' OR (d.state IN ('applying', 'deleting') AND coalesce(d.lease_until, d.queued_at) <= now())
 ORDER BY d.started_at
 `
 
 type WorkingDeliveriesRow struct {
-	ID        uuid.UUID
-	OrgID     uuid.UUID
-	RepoID    uuid.UUID
-	Number    int64
-	Kind      string
-	State     string
-	StartedAt time.Time
-	Rendered  bool
+	ID            uuid.UUID
+	OrgID         uuid.UUID
+	RepoID        uuid.UUID
+	Number        int64
+	Kind          string
+	State         string
+	StartedAt     time.Time
+	Rendered      bool
+	RunsTerraform bool
+	Namespace     string
 }
 
 // WorkingDeliveries lists the deliveries the controller follows: those that render, those whose apply a controller
-// left, and the teardowns that delete, each once no controller holds it, with whether each has its render.
+// left, and the teardowns that delete, each once no controller holds it, with whether each has its render, whether
+// its pod runs Terraform roots, and its environment's namespace, empty for one that renders nothing.
 func (q *Queries) WorkingDeliveries(ctx context.Context) ([]WorkingDeliveriesRow, error) {
 	rows, err := q.db.Query(ctx, workingDeliveries)
 	if err != nil {
@@ -829,6 +1018,8 @@ func (q *Queries) WorkingDeliveries(ctx context.Context) ([]WorkingDeliveriesRow
 			&i.State,
 			&i.StartedAt,
 			&i.Rendered,
+			&i.RunsTerraform,
+			&i.Namespace,
 		); err != nil {
 			return nil, err
 		}

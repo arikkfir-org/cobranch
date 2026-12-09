@@ -233,7 +233,7 @@ func (s *CodeStore) Redeliver(ctx context.Context, actor uuid.UUID, repoID, envi
 		if row.Environment.Paused {
 			return code.ErrEnvironmentPaused
 		}
-		if number, err = deliverHead(ctx, q, row, &actor, code.TriggeredByRedeliver); err != nil {
+		if number, err = redeliver(ctx, q, row, actor); err != nil {
 			return err
 		}
 		return orgEvent(ctx, q, &row.Environment.OrgID, actor, "delivery.redelivered", environmentID,
@@ -357,6 +357,20 @@ func deliverHead(ctx context.Context, q *queries.Queries, row queries.Environmen
 		return 0, err
 	}
 	return number, restatusAt(ctx, q, env.RepoID, head.head)
+}
+
+// redeliver queues, for actor, a delivery of the head of the branch of row's environment, or its teardown when the
+// environment has no branch to deliver any more: one whose teardown's destroy failed midway waits for this.
+func redeliver(ctx context.Context, q *queries.Queries, row queries.EnvironmentForUpdateRow, actor uuid.UUID) (int64, error) {
+	wanted, err := stillWanted(ctx, q, row, true)
+	if err != nil {
+		return 0, err
+	}
+	if wanted {
+		return deliverHead(ctx, q, row, &actor, code.TriggeredByRedeliver)
+	}
+	return enqueue(ctx, q, queuedDelivery{env: row.Environment, target: row.TargetName, kind: code.Teardown, trigger: code.TriggeredByRedeliver,
+		startedBy: &actor, state: code.DeliveryQueued})
 }
 
 // environmentForUpdate finds a live environment and locks it, or answers repos.ErrNotFound. It first takes the

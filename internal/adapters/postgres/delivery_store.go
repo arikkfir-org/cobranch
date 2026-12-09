@@ -34,10 +34,19 @@ func NewDeliveryStore(pool *pgxpool.Pool, backoff deliverer.Backoff) *DeliverySt
 	return &DeliveryStore{db: newDB(pool), backoff: backoff}
 }
 
-// failed records on an environment that a delivery of it failed for reason: its next try is due after the backoff's
-// delay, or it is in error once the backoff's retries are spent.
-func (s *DeliveryStore) failed(ctx context.Context, q *queries.Queries, environmentID uuid.UUID, reason string) error {
-	err := q.FailEnvironment(ctx, queries.FailEnvironmentParams{Reason: reason, RetryCount: int32(min(s.backoff.Retries, math.MaxInt32)),
+// failed records on an environment that its delivery deliveryID failed for reason: its next try is due after the
+// backoff's delay, or it is in error once the backoff's retries are spent, and at once when the delivery left a
+// Terraform root partway through its apply, which may have changed part of what the root manages: a person reads why
+// before anything tries again.
+func (s *DeliveryStore) failed(ctx context.Context, q *queries.Queries, environmentID, deliveryID uuid.UUID, reason string) error {
+	applyLeft, err := q.TerraformApplyLeft(ctx, deliveryID)
+	if err != nil {
+		return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+	}
+	if applyLeft {
+		return wrapIf(q.MarkEnvironmentError(ctx, reason, environmentID), "recording environment "+environmentID.String()+"'s failed apply")
+	}
+	err = q.FailEnvironment(ctx, queries.FailEnvironmentParams{Reason: reason, RetryCount: int32(min(s.backoff.Retries, math.MaxInt32)),
 		InitialSeconds: s.backoff.Initial.Seconds(), ID: environmentID})
 	return wrapIf(err, "recording environment "+environmentID.String()+"'s failed delivery")
 }
@@ -89,9 +98,59 @@ func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (delive
 			Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
 			RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, Roots: target.Roots}
 		claimed = true
-		return nil
+		if d.Kind == code.DeliverCommit {
+			d.Terraform, d.Problem, err = planTerraform(ctx, q, d, target)
+			return err
+		}
+		d.Terraform, err = terraformOf(row.Terraform)
+		return wrapIf(err, "reading delivery "+row.ID.String()+"'s Terraform roots")
 	})
 	return d, claimed, err
+}
+
+// planTerraform plans what a claimed delivery of a commit runs of Terraform: the Terraform roots its commit's
+// /cobranch.yaml, which its branch's head holds, declares among those target lists, as target runs them, and keeps it
+// on the delivery; its environment takes it once a root begins to apply, or the delivery succeeds. Nil for a commit
+// without any, or one its branch has left, which a newer delivery supersedes. It answers why the commit can't be
+// planned for target when it can't: a push fails such a commit as it queues it, and a member's redelivery reaches
+// here with it.
+func planTerraform(ctx context.Context, q *queries.Queries, d deliverer.Delivery, target code.Target) (*deliverer.Terraform, string, error) {
+	if target.Terraform == nil {
+		return nil, "", nil
+	}
+	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
+	if err != nil || tip.head != d.SHA || tip.settingsProblem != "" {
+		return nil, "", err
+	}
+	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
+	if err != nil {
+		return nil, err.Error(), nil //nolint:nilerr // the plan's error is the commit's, which fails its delivery
+	}
+	if len(plan.Terraform) == 0 {
+		return nil, "", nil
+	}
+	command := target.Terraform.Command
+	if command == "" {
+		command = code.DefaultTerraformCommand
+	}
+	t := &deliverer.Terraform{Image: target.Terraform.Image, Command: command, Workspace: plan.Workspace, Commit: d.SHA, Roots: plan.Terraform}
+	encoded, err := json.Marshal(t)
+	if err != nil {
+		return nil, "", fmt.Errorf("writing delivery %s's Terraform roots: %w", d.ID, err)
+	}
+	return t, "", wrapIf(q.SetDeliveryTerraform(ctx, encoded, d.ID), "keeping delivery "+d.ID.String()+"'s Terraform roots")
+}
+
+// terraformOf reads what a delivery, or an environment, keeps of Terraform: nil without any.
+func terraformOf(encoded []byte) (*deliverer.Terraform, error) {
+	if encoded == nil {
+		return nil, nil
+	}
+	var t deliverer.Terraform
+	if err := json.Unmarshal(encoded, &t); err != nil {
+		return nil, fmt.Errorf("decoding Terraform roots: %w", err)
+	}
+	return &t, nil
 }
 
 // Token records the delivery's token by its hash and hint, until expiresAt, replacing one made before
@@ -151,7 +210,7 @@ func (s *DeliveryStore) Working(ctx context.Context) ([]deliverer.Working, error
 	out := make([]deliverer.Working, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Working{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, Kind: code.DeliveryKind(r.Kind),
-			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered})
+			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Namespace: r.Namespace})
 	}
 	return out, nil
 }
@@ -241,7 +300,7 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 			err = q.SetEnvironmentDelivered(ctx, queries.SetEnvironmentDeliveredParams{Revision: a.SHA, Health: string(o.Health),
 				DeliveryID: a.ID, ID: a.EnvironmentID})
 		} else {
-			err = s.failed(ctx, q, a.EnvironmentID, o.Reason)
+			err = s.failed(ctx, q, a.EnvironmentID, a.ID, o.Reason)
 		}
 		if err != nil {
 			return fmt.Errorf("recording environment %s's delivery: %w", a.EnvironmentID, err)
@@ -267,10 +326,14 @@ func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, 
 	if err != nil {
 		return deliverer.Teardown{}, false, err
 	}
+	terraform, err := terraformOf(row.Terraform)
+	if err != nil {
+		return deliverer.Teardown{}, false, fmt.Errorf("reading teardown %s's Terraform roots: %w", deliveryID, err)
+	}
 	env := deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName,
 		Cluster: row.ClusterSecretID, Namespace: row.Namespace}
 	return deliverer.Teardown{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Number: row.Number, Environment: env, Inventory: inventory,
-		StartedAt: row.StartedAt}, true, nil
+		StartedAt: row.StartedAt, Terraform: terraform, Branch: row.Branch, OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}, true, nil
 }
 
 // LookAgain holds a teardown that deletes until at (deliverer.Store).
@@ -283,7 +346,8 @@ func (s *DeliveryStore) LookAgain(ctx context.Context, deliveryID uuid.UUID, at 
 // delivery of it waits, as its branch came back: that environment then holds nothing and has no revision. Holding the
 // queue, it sees the delivery of a push that brought the branch back, or ends first and that push makes a new
 // environment. One that failed leaves the environment holding remaining, Out of sync, for the schedule to tear down
-// again.
+// again; unless a Terraform root began to destroy and didn't end, which may have destroyed part of what it manages:
+// the environment is then in error, and no teardown follows until a member redelivers it.
 func (s *DeliveryStore) EndTeardown(ctx context.Context, t deliverer.Teardown, remaining []deliverer.Object, state code.DeliveryState,
 	reason string) error {
 	envID := t.Environment.ID
@@ -299,6 +363,13 @@ func (s *DeliveryStore) EndTeardown(ctx context.Context, t deliverer.Teardown, r
 		if state != code.DeliverySucceeded {
 			if err := setInventory(ctx, q, envID, t.ID, remaining); err != nil {
 				return err
+			}
+			destroyLeft, err := q.TerraformApplyLeft(ctx, t.ID)
+			if err != nil {
+				return fmt.Errorf("reading teardown %s's Terraform roots: %w", t.ID, err)
+			}
+			if destroyLeft {
+				return wrapIf(q.MarkEnvironmentError(ctx, reason, envID), "recording environment "+envID.String()+"'s failed destroy")
 			}
 			return wrapIf(q.MarkOutOfSync(ctx, envID), "marking environment "+envID.String()+" out of sync")
 		}
@@ -334,7 +405,9 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 		finished = true
 		switch {
 		case state == code.DeliveryFailed && code.DeliveryKind(row.Kind) != code.Teardown:
-			err = s.failed(ctx, q, row.EnvironmentID, reason)
+			err = s.failed(ctx, q, row.EnvironmentID, deliveryID, reason)
+		case state == code.DeliverySucceeded && code.DeliveryKind(row.Kind) == code.Resync:
+			err = looked(ctx, q, deliveryID, row.EnvironmentID)
 		default:
 			err = wrapIf(q.MarkOutOfSync(ctx, row.EnvironmentID), "marking environment "+row.EnvironmentID.String()+" out of sync")
 		}
@@ -348,6 +421,19 @@ func (s *DeliveryStore) Finish(ctx context.Context, deliveryID uuid.UUID, state 
 			deliveryAnnotation(state, reason))
 	})
 	return finished, err
+}
+
+// looked records a look at an environment's Terraform roots that ended well: in sync when no root's plan holds
+// changes, and otherwise in drift and due a delivery of its branch's head, which the schedule queues next.
+func looked(ctx context.Context, q *queries.Queries, deliveryID, environmentID uuid.UUID) error {
+	plannedCount, err := q.TerraformRootsPlanned(ctx, deliveryID)
+	if err != nil {
+		return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+	}
+	if plannedCount > 0 {
+		return wrapIf(q.SetEnvironmentTerraformDrifted(ctx, environmentID), "recording environment "+environmentID.String()+"'s drift")
+	}
+	return wrapIf(q.SetEnvironmentLooked(ctx, deliveryID, environmentID), "recording environment "+environmentID.String()+"'s look")
 }
 
 // Deliveries finds those of ids that are deliveries: where each stands, and its repository (deliverer.Store).

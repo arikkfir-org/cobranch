@@ -40,8 +40,8 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 		case w.State == code.DeliveryDeleting:
 			// A teardown has no render pod to look at.
 			errs = append(errs, s.tearDown(ctx, w.ID))
-		case w.Kind == code.Resync:
-			// Neither has a resync: it only applies, and one a controller left is applied again.
+		case w.Kind == code.Resync && !w.looks():
+			// Neither has a resync of a render: it only applies, and one a controller left is applied again.
 			_, err := s.apply(ctx, w)
 			errs = append(errs, err)
 		default:
@@ -65,11 +65,12 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 	return errors.Join(errs...)
 }
 
-// follow applies w once its render is in, or once a controller left its apply, and otherwise fails it as its render
-// pod, which ok says it has, ended: Failed with the pod, or when the pod vanished, outlived its timeout or ended without
-// uploading.
+// follow applies w once its render is in, or once a controller left its apply, ends a look whose pod succeeded, and
+// otherwise fails w as its pod, which ok says it has, ended: Failed with the pod, or when the pod vanished, outlived
+// its timeout or ended without uploading.
 func (s *Service) follow(ctx context.Context, w Working, pod runner.Pod, ok bool) error {
 	elapsed := s.now().Sub(w.StartedAt)
+	timeout := s.timeout(w.Terraform, w.Kind == code.DeliverCommit && (w.Namespace != "" || !w.Terraform))
 	switch {
 	case w.Rendered || w.State == code.DeliveryApplying:
 		_, err := s.apply(ctx, w)
@@ -77,20 +78,34 @@ func (s *Service) follow(ctx context.Context, w Working, pod runner.Pod, ok bool
 	case !ok && elapsed < s.settings.VanishGrace:
 		return nil
 	case !ok:
-		return s.end(ctx, w, because("its render pod vanished"))
+		return s.end(ctx, w, because("its pod vanished"))
+	case pod.Outcome == runner.Succeeded && w.looks():
+		return s.looked(ctx, w)
 	case pod.Outcome == runner.Succeeded:
 		// It may have uploaded since Working read: apply, and fail it only when it didn't.
 		applied, err := s.apply(ctx, w)
 		if err != nil || applied {
 			return err
 		}
-		return s.end(ctx, w, because("its render pod ended without uploading a render"))
+		return s.end(ctx, w, because("its pod ended without uploading a render"))
 	case pod.Outcome == runner.Failed:
-		return s.end(ctx, w, func(logs map[string][]byte) string { return renderFailure(logs, pod.Reason) })
-	case elapsed > s.settings.Timeout+lateSlack:
-		return s.end(ctx, w, because("rendering timed out after "+s.settings.Timeout.String()+" without its pod running"))
+		return s.end(ctx, w, func(logs map[string][]byte) string { return podFailure(logs, pod.Reason) })
+	case elapsed > timeout+lateSlack:
+		return s.end(ctx, w, because("its pod timed out after "+timeout.String()+" without running"))
 	}
 	return nil
+}
+
+// looked ends a look at an environment's Terraform roots whose pod succeeded: every root was planned, and the store
+// puts the environment in drift where a plan held changes. It keeps the pod's logs and removes it.
+func (s *Service) looked(ctx context.Context, w Working) error {
+	if _, err := s.keepLogs(ctx, w); err != nil {
+		return err
+	}
+	if _, err := s.store.Finish(ctx, w.ID, code.DeliverySucceeded, ""); err != nil {
+		return fmt.Errorf("ending delivery %s: %w", w.ID, err)
+	}
+	return wrapIf(s.pods.RemoveRender(ctx, w.OrgID, w.ID), "removing delivery "+w.ID.String()+"'s pod")
 }
 
 // because is a reason that its logs don't change.
@@ -98,19 +113,27 @@ func because(reason string) func(map[string][]byte) string {
 	return func(map[string][]byte) string { return reason }
 }
 
-// renderFailure is why a failed render pod failed: the last line its failed container wrote, which `cobranch render`
-// and the checkout end with their error, or the pod's reason without one.
-func renderFailure(logs map[string][]byte, reason string) string {
+// terraformContainer is the container of a delivery's pod that runs its Terraform roots, as the job cluster names it.
+const terraformContainer = "terraform"
+
+// podFailure is why a failed pod of a delivery failed: the last line its failed container wrote, which
+// `cobranch render`, `cobranch terraform` and the checkout end with their error, or the pod's reason without one. It
+// says whether rendering failed or Terraform did.
+func podFailure(logs map[string][]byte, reason string) string {
+	what := "rendering failed: "
+	if strings.HasPrefix(reason, "container "+terraformContainer+" ") {
+		what = "Terraform failed: "
+	}
 	for container, log := range logs {
 		if !strings.HasPrefix(reason, "container "+container+" ") {
 			continue
 		}
 		lines := bytes.Split(bytes.TrimSpace(log), []byte("\n"))
 		if last := strings.TrimSpace(string(lines[len(lines)-1])); last != "" {
-			return "rendering failed: " + strings.TrimPrefix(last, "cobranch render: ")
+			return what + strings.TrimPrefix(strings.TrimPrefix(last, "cobranch render: "), "cobranch terraform: running: ")
 		}
 	}
-	return "rendering failed: " + reason
+	return what + reason
 }
 
 // end keeps the delivery's render pod's logs, fails the delivery with the reason they give unless it ended already,
@@ -175,7 +198,7 @@ func (s *Service) Sweep(ctx context.Context) (err error) {
 }
 
 // sweep removes the organization's render pods of deliveries that ended or are gone, keeping the ended ones' logs. A
-// queued delivery's pod stays: a controller is starting it.
+// queued delivery's pod stays: a controller is starting it. So does a teardown's, which destroys Terraform roots.
 func (s *Service) sweep(ctx context.Context, orgID uuid.UUID) error {
 	pods, err := s.pods.Renders(ctx, orgID)
 	if err != nil || len(pods) == 0 {
@@ -194,7 +217,7 @@ func (s *Service) sweep(ctx context.Context, orgID uuid.UUID) error {
 	for _, id := range ids {
 		d, ok := standing[id]
 		switch {
-		case ok && (d.State == code.DeliveryQueued || d.State == code.DeliveryRendering):
+		case ok && (d.State == code.DeliveryQueued || d.State == code.DeliveryRendering || d.State == code.DeliveryDeleting):
 			continue
 		case ok:
 			if _, err := s.keepLogs(ctx, Working{ID: id, OrgID: orgID, RepoID: d.RepoID}); err != nil {

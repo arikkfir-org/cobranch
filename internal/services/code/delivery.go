@@ -42,6 +42,7 @@ type Target struct {
 	NamespaceLabels map[string]string `json:"namespaceLabels,omitempty"`
 	Roots           []string          `json:"roots,omitempty"`
 	DriftInterval   time.Duration     `json:"driftInterval,omitempty"`
+	Terraform       *TerraformOptions `json:"terraform,omitempty"`
 }
 
 // Root is a directory of the commit that a delivery renders: a Helm chart when Helm is set, a kustomization when
@@ -53,6 +54,7 @@ type Root struct {
 	Path       string         `json:"path"`
 	Helm       *HelmRoot      `json:"helm,omitempty"`
 	Kustomize  *KustomizeRoot `json:"kustomize,omitempty"`
+	Terraform  *TerraformRoot `json:"terraform,omitempty"`
 	Targets    []string       `json:"targets,omitempty"`
 	Substitute bool           `json:"substitute,omitempty"`
 }

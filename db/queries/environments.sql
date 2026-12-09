@@ -26,20 +26,33 @@ RETURNING last;
 SELECT * FROM environments WHERE target_id = @target_id AND branch = @branch AND deleted_at IS NULL;
 
 -- name: InsertEnvironment :one
-INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, drift_interval_seconds)
-VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, sqlc.narg(drift_interval_seconds))
+INSERT INTO environments (id, org_id, repo_id, target_id, branch, cluster_secret_id, namespace, namespace_labels, drift_interval_seconds,
+    terraform_drift_interval_seconds)
+VALUES (@id, @org_id, @repo_id, @target_id, @branch, @cluster_secret_id, @namespace, @namespace_labels, sqlc.narg(drift_interval_seconds),
+    sqlc.narg(terraform_drift_interval_seconds))
 RETURNING *;
 
 -- SetNamespaceLabels keeps an environment's target's namespace labels as the default branch now sets them.
 -- name: SetNamespaceLabels :exec
 UPDATE environments SET namespace_labels = @namespace_labels WHERE id = @id AND namespace_labels <> @namespace_labels;
 
--- SetDriftIntervals keeps how often a target's live environments are compared with their clusters as the default
--- branch now sets it: null leaves it to the installation.
+-- SetDriftIntervals keeps how often a target's live environments are compared with their clusters, and their
+-- Terraform roots planned for drift, as the default branch now sets them: null leaves either to the installation.
 -- name: SetDriftIntervals :exec
-UPDATE environments SET drift_interval_seconds = sqlc.narg(drift_interval_seconds)
+UPDATE environments SET drift_interval_seconds = sqlc.narg(drift_interval_seconds),
+    terraform_drift_interval_seconds = sqlc.narg(terraform_drift_interval_seconds)
 WHERE target_id = @target_id AND deleted_at IS NULL
-  AND drift_interval_seconds IS DISTINCT FROM sqlc.narg(drift_interval_seconds);
+  AND (drift_interval_seconds IS DISTINCT FROM sqlc.narg(drift_interval_seconds)
+    OR terraform_drift_interval_seconds IS DISTINCT FROM sqlc.narg(terraform_drift_interval_seconds));
+
+-- SetEnvironmentTerraform keeps what a delivery that may apply an environment's Terraform roots runs: what its drift
+-- looks plan again and its teardown destroys.
+-- name: SetEnvironmentTerraform :exec
+UPDATE environments SET terraform = @terraform WHERE id = @id;
+
+-- MarkTerraformObserved records that a look at an environment's Terraform roots was just queued.
+-- name: MarkTerraformObserved :exec
+UPDATE environments SET terraform_observed_at = now() WHERE id = @id;
 
 -- NamespaceHolder finds the live environment, of any organization, in a cluster's namespace: the installation's own
 -- cluster with a null cluster.
@@ -88,10 +101,12 @@ UPDATE environments SET observed_at = now() WHERE id = @id;
 UPDATE environments SET paused = @paused WHERE id = @id;
 
 -- SupersedeDeliveries cancels an environment's deliveries that haven't started applying, with the reason, but its
--- queued teardown unless @include_teardowns, and answers the kind and commit of each.
+-- queued teardown unless @include_teardowns, and answers the kind and commit of each. A delivery of a commit whose
+-- pod runs Terraform roots may be applying them, so it is left to end: ClaimDelivery holds the next until it does.
 -- name: SupersedeDeliveries :many
 UPDATE deliveries SET state = 'cancelled', reason = @reason, ended_at = now(), lease_until = NULL
 WHERE environment_id = @environment_id AND state IN ('waiting', 'queued', 'rendering') AND (kind <> 'teardown' OR @include_teardowns::boolean)
+  AND NOT (state = 'rendering' AND kind = 'deliver' AND terraform IS NOT NULL)
 RETURNING id, kind, sha;
 
 -- ActiveDeliveryAt finds an environment's newest delivery of a commit that hasn't ended, locked until the transaction
@@ -121,9 +136,10 @@ SELECT EXISTS (SELECT 1 FROM environments WHERE repo_id = @repo_id AND deleted_a
 SELECT name, head FROM branches WHERE repo_id = @repo_id AND archived_at IS NULL ORDER BY name;
 
 -- name: InsertDelivery :exec
-INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at)
+INSERT INTO deliveries (id, org_id, repo_id, number, environment_id, kind, sha, trigger, push_id, state, reason, started_by, ended_at,
+    terraform)
 VALUES (@id, @org_id, @repo_id, @number, @environment_id, @kind, @sha, @trigger, @push_id, @state, @reason, @started_by,
-        CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END);
+        CASE WHEN @state::text IN ('succeeded', 'failed', 'cancelled') THEN now() END, sqlc.narg(terraform));
 
 -- EnvironmentsOf lists a repository's live environments, by target and then branch, of one branch when it is named,
 -- with their targets' names.

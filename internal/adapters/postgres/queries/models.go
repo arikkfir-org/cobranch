@@ -193,30 +193,48 @@ type Delivery struct {
 	StartedAt     *time.Time
 	EndedAt       *time.Time
 	Version       int64
+	Terraform     []byte
+}
+
+type DeliveryTerraformRoot struct {
+	DeliveryID   uuid.UUID
+	OrgID        uuid.UUID
+	Name         string
+	Position     int32
+	State        string
+	ApplyStarted bool
+	AddCount     int32
+	ChangeCount  int32
+	DestroyCount int32
+	Resources    []byte
+	ReportedAt   time.Time
 }
 
 type Environment struct {
-	ID                   uuid.UUID
-	OrgID                uuid.UUID
-	RepoID               uuid.UUID
-	TargetID             uuid.UUID
-	Branch               string
-	ClusterSecretID      *uuid.UUID
-	Namespace            string
-	Revision             *string
-	SyncedAt             *time.Time
-	SyncStatus           string
-	Health               string
-	Paused               bool
-	CreatedAt            time.Time
-	DeletedAt            *time.Time
-	Version              int64
-	NamespaceLabels      []byte
-	FailureCount         int32
-	FailureReason        string
-	RetryAt              *time.Time
-	ObservedAt           *time.Time
-	DriftIntervalSeconds *int32
+	ID                            uuid.UUID
+	OrgID                         uuid.UUID
+	RepoID                        uuid.UUID
+	TargetID                      uuid.UUID
+	Branch                        string
+	ClusterSecretID               *uuid.UUID
+	Namespace                     string
+	Revision                      *string
+	SyncedAt                      *time.Time
+	SyncStatus                    string
+	Health                        string
+	Paused                        bool
+	CreatedAt                     time.Time
+	DeletedAt                     *time.Time
+	Version                       int64
+	NamespaceLabels               []byte
+	FailureCount                  int32
+	FailureReason                 string
+	RetryAt                       *time.Time
+	ObservedAt                    *time.Time
+	DriftIntervalSeconds          *int32
+	Terraform                     []byte
+	TerraformDriftIntervalSeconds *int32
+	TerraformObservedAt           *time.Time
 }
 
 type EnvironmentObject struct {

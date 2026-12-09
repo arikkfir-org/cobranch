@@ -331,7 +331,7 @@ func (a archive) Put(_ context.Context, _, deliveryID uuid.UUID, container strin
 
 var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 10 * time.Minute,
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
-	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute}
+	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour}
 
 // service is a Service over w, at now, delivering into a cluster of its own unless noCluster, and into others.
 func service(w *world, s deliverer.Settings, noCluster bool) *deliverer.Service {
@@ -360,8 +360,11 @@ func TestDispatch(t *testing.T) {
 		settings  func(*deliverer.Settings)
 		noCluster bool
 		world     func(*world)
+		problem   string
 		want      []string
 	}{
+		{name: "a commit its claim couldn't plan", problem: "root network: it is a Terraform root, and branch Default's workspace would be default",
+			want: []string{"claimed #7 until 09:02:00", "failed: root network: it is a Terraform root, and branch Default's workspace would be default"}},
 		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "rendering"}},
 		{name: "no pods", settings: func(s *deliverer.Settings) { s.RunsPods = false },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods, and a delivery renders in one"}},
@@ -372,7 +375,7 @@ func TestDispatch(t *testing.T) {
 		{name: "no room in the quota", world: func(w *world) { w.startErr = fmt.Errorf("pod: %w", runner.ErrNoRoom) },
 			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "deferred until 09:00:30: waits for room in the organization's quota"}},
 		{name: "a pod the cluster refuses", world: func(w *world) { w.startErr = fmt.Errorf("%w: bad image", runner.ErrRefused) },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "failed: the cluster refused its render pod: bad image"}},
+			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "failed: the cluster refused its pod: bad image"}},
 		{name: "superseded while its pod was made", world: func(w *world) { w.superseded = true },
 			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "removed render pod"}},
 	}
@@ -386,6 +389,7 @@ func TestDispatch(t *testing.T) {
 				tt.world(w)
 			}
 			d := delivery()
+			d.Problem = tt.problem
 			w.queued = []deliverer.Delivery{d}
 			started, err := service(w, s, tt.noCluster).Dispatch(context.Background())
 			if err != nil || !started {
@@ -520,7 +524,7 @@ func TestFollowEndsRenders(t *testing.T) {
 	}
 	tests := []followCase{
 		{name: "a pod that ended without uploading", pod: &runner.Pod{Outcome: runner.Succeeded},
-			want: ended("its render pod ended without uploading a render")},
+			want: ended("its pod ended without uploading a render")},
 		{name: "a pod that failed", pod: &failed, world: func(w *world) {
 			w.logs["render"] = []byte("Rendering chart.\ncobranch render: root web: chart.yaml not found\n")
 		}, want: ended("rendering failed: root web: chart.yaml not found")},
@@ -529,10 +533,10 @@ func TestFollowEndsRenders(t *testing.T) {
 		{name: "a pod that runs", pod: &runner.Pod{Outcome: runner.Pending}},
 		{name: "a pod that ran past its timeout", pod: &runner.Pod{Outcome: runner.Pending},
 			working: func(w *deliverer.Working) { w.StartedAt = now.Add(-16 * time.Minute) },
-			want:    ended("rendering timed out after 10m0s without its pod running")},
+			want:    ended("its pod timed out after 10m0s without running")},
 		{name: "a pod not seen yet"},
 		{name: "a pod that vanished", working: func(w *deliverer.Working) { w.StartedAt = now.Add(-2 * time.Minute) },
-			want: ended("its render pod vanished")},
+			want: ended("its pod vanished")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, tt.run)
@@ -556,7 +560,8 @@ type followCase struct {
 func (tt followCase) run(t *testing.T) {
 	w, d := newWorld(), delivery()
 	w.applied = []deliverer.Object{object("site"), object("settings")}
-	work := deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: 7, State: code.DeliveryRendering, StartedAt: now.Add(-30 * time.Second)}
+	work := deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: 7, Kind: code.DeliverCommit, State: code.DeliveryRendering,
+		StartedAt: now.Add(-30 * time.Second), Namespace: "website-x"}
 	if tt.working != nil {
 		tt.working(&work)
 	}
@@ -611,18 +616,19 @@ func TestFollowReadsHealth(t *testing.T) {
 }
 
 // TestSweep removes the render pods of deliveries that ended, keeping their logs, and of those that are gone, and
-// leaves those of deliveries that are queued or render.
+// leaves those of deliveries that are queued or render, and of a teardown that destroys Terraform roots.
 func TestSweep(t *testing.T) {
 	w, org := newWorld(), uuid.New()
-	queued, rendering, ended, gone := uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	w.pods[org] = map[uuid.UUID]runner.Pod{queued: {}, rendering: {}, ended: {Outcome: runner.Succeeded}, gone: {Outcome: runner.Failed}}
+	queued, rendering, ended, gone, deleting := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	w.pods[org] = map[uuid.UUID]runner.Pod{queued: {}, rendering: {}, ended: {Outcome: runner.Succeeded}, gone: {Outcome: runner.Failed},
+		deleting: {Outcome: runner.Succeeded}}
 	w.standing = map[uuid.UUID]deliverer.Standing{queued: {State: code.DeliveryQueued}, rendering: {State: code.DeliveryRendering},
-		ended: {State: code.DeliveryCancelled}}
+		ended: {State: code.DeliveryCancelled}, deleting: {State: code.DeliveryDeleting}}
 	if err := service(w, settings, false).Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	var want []string
-	for _, id := range sorted(queued, rendering, ended, gone) {
+	for _, id := range sorted(queued, rendering, ended, gone, deleting) {
 		switch id {
 		case ended:
 			want = append(want, "kept "+id.String()[:4]+"'s checkout log, 13 bytes", "kept "+id.String()[:4]+"'s render log, 17 bytes",

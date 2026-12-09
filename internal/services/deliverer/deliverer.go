@@ -39,7 +39,17 @@ type Delivery struct {
 	// Roots are the names of the roots the default branch's /cobranch.yaml has the target deliver, in order; none for
 	// a target that lists none, which delivers every root its commit declares for it.
 	Roots []string
+	// Terraform is what its pod runs of Terraform: a commit's Terraform roots, which it plans and applies before it
+	// renders; for a resync, a look at them; for a teardown, what it destroys. Nil without any.
+	Terraform *Terraform
+	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
+	// a commit that a push would have failed as it queued it. Empty otherwise.
+	Problem string
 }
+
+// renders reports whether d's pod renders: a delivery of a commit to an environment with a namespace. One without
+// renders nothing, and its pod runs its Terraform roots alone.
+func (d Delivery) renders() bool { return d.Kind == code.DeliverCommit && d.Namespace != "" }
 
 // environment is the environment d delivers to.
 func (d Delivery) environment() Environment {
@@ -57,7 +67,15 @@ type Working struct {
 	StartedAt         time.Time
 	// Rendered is whether its render pod uploaded its render.
 	Rendered bool
+	// Terraform is whether its pod runs Terraform roots, which may take longer than a render, and Namespace its
+	// environment's, empty for one that renders nothing.
+	Terraform bool
+	Namespace string
 }
+
+// looks reports whether w is a look at an environment's Terraform roots: a resync whose pod plans them, and applies
+// what drifted, where any other resync applies the environment's last render again without a pod.
+func (w Working) looks() bool { return w.Kind == code.Resync && w.Terraform }
 
 // Object is an object an environment holds, as its inventory records it, with its health as last read: how much of it
 // is ready, as 2/2 (empty for a kind that counts none), and when its cluster created it (nil until a read finds it).
@@ -111,6 +129,10 @@ type Teardown struct {
 	Environment       Environment
 	Inventory         []Object
 	StartedAt         time.Time
+	// Terraform is what its pod destroys, once the environment's objects are gone; nil without any. Branch and the
+	// slugs name what that pod checks out.
+	Terraform                 *Terraform
+	Branch, OrgSlug, RepoSlug string
 }
 
 // Outcome is how an apply ended: the environment's new inventory, its health, and how the delivery ended, with the
@@ -217,17 +239,20 @@ type Store interface {
 	SetHealth(ctx context.Context, environmentID uuid.UUID, objects []Object, health code.Health, report code.AnnotationInput) error
 }
 
-// Render is a delivery's render pod, as its organization's job namespace starts it: `cobranch render` with Args, its
-// commit checked out first.
+// Render is a delivery's pod, as its organization's job namespace starts it, its commit checked out first: its
+// Terraform roots, if it has any, and then `cobranch render` with Args, unless its Terraform part runs alone.
 type Render struct {
 	Delivery Delivery
 	// Args are `cobranch render`'s flags.
 	Args []string
 	// Env is what the pod's containers get: the token among them. The cluster keeps it in the pod's Secret.
 	Env map[string]string
-	// MaskedValues are the values its logs never show: the token.
+	// MaskedValues are the values its logs never show: the token, and the secrets its Terraform roots' environments
+	// name.
 	MaskedValues []string
 	Timeout      time.Duration
+	// Terraform is the part of the pod that runs the delivery's Terraform roots; nil without any.
+	Terraform *TerraformPod
 }
 
 // Pods runs the render pods in the organizations' job namespaces: the job cluster's.
@@ -302,8 +327,9 @@ type Settings struct {
 	// Lease is how long a claim holds a queued delivery, or an apply a delivery, before another controller may take
 	// it; RoomRetry how long a delivery the quota refused waits before it is tried again.
 	Lease, RoomRetry time.Duration
-	// Timeout is how long a render may take.
-	Timeout time.Duration
+	// Timeout is how long a render may take, and TerraformTimeout how long a pod's Terraform roots may, all of them
+	// together.
+	Timeout, TerraformTimeout time.Duration
 	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's.
 	RESTURL, GitURL string
 	// LogLimit is the most of each render container's log the archive keeps, in bytes.
