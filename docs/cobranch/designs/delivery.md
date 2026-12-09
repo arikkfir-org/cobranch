@@ -167,7 +167,7 @@ needs no namespace.
   controller, its name and the environment's namespace, which `main`'s grants (`--target`, `--namespace`), since the
   commit's own targets count for nothing; it renders each root in order, and uploads the manifests with
   `POST /v1/orgs/{org}/repos/{repo}/deliveries/{n}/manifests`, using a token scoped to that one delivery, `cbd_…`, valid
-  for the render's timeout, 10 minutes by default. The REST server keeps the render once, while the delivery renders, in
+  for the pod's timeout: the render's, 10 minutes by default, and the Terraform roots' on top where it runs any. The REST server keeps the render once, while the delivery renders, in
   the database beside the delivery, at most 16 MiB; it never prints it, since it may hold Secrets.
 - **Helm** renders the chart at `path` as `helm template` would, release `release`, namespace the environment's, its
   values from `valuesFiles` (relative to `path`, in order) then `values`. `.Capabilities` are the target cluster's: the
@@ -317,8 +317,10 @@ completions) and when its cluster created it, which the Console shows as its Rea
 - **A target is a principal,** one per name in a repository, so the audit log reads "target `production` of `acme/api`".
 - **It holds no role**, only Secret reader on the secret its `clusterSecretID` names, granted by a principal with
   `org.grants.manage`. A delivery whose target may not read its secret fails before rendering, naming the secret by its name and where it lives (the organization, or which repository), for every reader of the repository: a failure is how whoever must grant the secret finds it. A secret that is gone is named by the ID `clusterSecretID` gives. A visitor reads no delivery's reason, nor its target's annotation's summary, since what the cluster answered may name the cluster and its secret ([public access](public-access.md#who-sees-what)).
-- **Its token** `cbd_…` reads its repository, to check the commit out, and uploads its delivery's manifests, once: the
-  render pod can't set annotations, read another repository or call any other API.
+- **Its token** `cbd_…` reads its repository, to check the commit out, and uploads its delivery's manifests, once; while
+  the delivery runs [Terraform roots](delivery-reconciliation.md#terraform-roots) it also reports them and fetches the
+  delivery's [ID tokens](delivery-reconciliation.md#id-tokens). The pod can't set annotations, read another repository
+  or call any other API.
 
 ## Clusters
 
@@ -428,7 +430,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 - **An environment's card** is the same on its page and on its branch's Environment tab: its health and how it stands,
   what its newest delivery says and its URL; its cluster, namespace, renders and when it is torn down; its objects
   with their health, readiness and age; its deliveries of commits and teardowns, each with its commit's subject, and
-  Start on a waiting one; and Open, Redeliver, or Resume while it is paused, with Pause in its menu. A render's
+  Start on a waiting one; and Open, Sync now (a redelivery), or Resume while it is paused, with Pause in its menu. Its
+  badge says its state, Synced, Drift, Error or Paused, and its line when a failed delivery is tried again. A render's
   manifests and its pod's logs stay in the APIs.
 - **The Delivery tab** lists the repository's environments, each with its branch, URL and newest delivery, and the
   targets `main`'s file declares. A branch's header opens its environment's URL when exactly one of its environments

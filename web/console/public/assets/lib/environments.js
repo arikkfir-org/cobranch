@@ -23,10 +23,23 @@ const healths = {
 };
 const healthBadge = (health) => quiet(...(healths[health] || healths.unknown));
 
-// syncBadge is how e stands against its branch: Paused, Synced, or Out of sync, in danger once its newest delivery
-// failed.
-const syncBadge = (e, newest) => e.paused ? quiet("warning", "Paused") : e.sync === "synced" ? quiet("neutral", "Synced")
-  : quiet(newest && newest.state === "failed" ? "danger" : "warning", "Out of sync");
+// states are each reconciliation state's Badge/Quiet: Synced, Drift while the controller applies or waits to try
+// again, Error once it gave up, and Paused.
+const states = {
+  sync: ["neutral", "Synced"],
+  drift: ["warning", "Drift"],
+  error: ["danger", "Error"],
+  paused: ["warning", "Paused"],
+};
+const stateBadge = (e) => quiet(...(states[e.state] || states.drift));
+
+// retrying is what e's status line adds after a failed delivery: when the controller tries again, or that it gave up.
+function retrying(e) {
+  if (e.state === "error") return " · gave up retrying";
+  if (e.state !== "drift" || !e.retryAt) return "";
+  const minuteCount = Math.ceil((new Date(e.retryAt) - Date.now()) / 60000);
+  return " · tries again " + (minuteCount < 1 ? "now" : "in " + plural(minuteCount, "minute"));
+}
 
 // glyphs are each delivery state's icon and tone in a Delivery row.
 const glyphs = {
@@ -73,7 +86,14 @@ function statusText(e, list, head) {
   const pending = list.find((d) => !ended(d));
   const last = list.find((d) => d.state === "succeeded" && d.kind === "deliver");
   let text, danger = false;
-  if (newest && (newest.state === "failed" || newest.state === "cancelled")) [text, danger] = standing(newest);
+  // A resync is not in list, so a failed one, of found drift or a look at Terraform roots, comes from e's newest of
+  // any kind.
+  const latest = e.latestDelivery;
+  const failed = latest && latest.state === "failed" && (!newest || latest.number >= newest.number) ? latest : null;
+  if (failed) {
+    [text, danger] = standing(failed);
+    text += retrying(e);
+  } else if (newest && newest.state === "cancelled") [text, danger] = standing(newest);
   else if (pending) {
     [text] = standing(pending);
     const busy = pending.state === "queued" && list.find((d) => d !== pending && running(d));
@@ -97,7 +117,7 @@ function statusLines(at, e, list, head) {
       " deletes what the environment holds · " + (teardown.startedAt ? "started " + fromNow(teardown.startedAt) : "queued " + fromNow(teardown.queuedAt))))];
   }
   const [text, danger] = statusText(e, list, head);
-  return [h("p", { class: "environment-line" }, healthBadge(e.health), syncBadge(e, list[0]), e.revision ? ["at", sha(at, e.revision)] : null,
+  return [h("p", { class: "environment-line" }, healthBadge(e.health), stateBadge(e), e.revision ? ["at", sha(at, e.revision)] : null,
     h("span", { class: "environment-text" + (danger ? " tone-danger" : "") }, (e.revision ? "· " : "") + text)), url];
 }
 
@@ -202,13 +222,13 @@ function deliveriesList(ctx, e, first, live) {
     first.data.deliveries.length ? list : none, older];
 }
 
-// act asks the API to redeliver, pause or resume e, then draws the page again.
+// act asks the API to redeliver (Sync now), pause or resume e, then draws the page again.
 const act = ({ path, fail }, e, verb, button) => {
   if (button) button.disabled = true;
   api("POST", path + "/environments/" + e.id + "/" + verb).then(render).catch((err) => { if (button) button.disabled = false; fail(err); });
 };
 
-// actions are e's header buttons: Open where it answers, until a teardown deletes it; Redeliver, or Resume while it is paused, for a viewer
+// actions are e's header buttons: Open where it answers, until a teardown deletes it; Sync now, or Resume while it is paused, for a viewer
 // holding delivery.run; and its menu, which pauses or resumes it and, off its own page, opens it.
 function actions(ctx, e, list, page) {
   const { at, can } = ctx;
@@ -219,7 +239,7 @@ function actions(ctx, e, list, page) {
   const main = !may ? null : e.paused ? h("button", { class: "btn btn-primary btn-sm", type: "button", disabled: tearing, title: "Resume " + name + " and deliver the head of " + e.branch,
     onclick: (ev) => act(ctx, e, "resume", ev.currentTarget) }, icon("play"), "Resume")
     : h("button", { class: "btn btn-sm", type: "button", disabled: tearing, title: "Deliver the head of " + e.branch + " to " + name + " again",
-      onclick: (ev) => act(ctx, e, "redeliver", ev.currentTarget) }, icon("refresh-cw"), "Redeliver");
+      onclick: (ev) => act(ctx, e, "redeliver", ev.currentTarget) }, icon("refresh-cw"), "Sync now");
   // On its own page, the menu holds only Pause or Resume, which a teardown takes away.
   if (page && (!may || tearing)) return [open, main];
   const more = h("button", { class: "icon-btn icon-btn-ghost icon-btn-sm", type: "button", "aria-haspopup": "menu", "aria-label": "More", title: "More" }, icon("ellipsis"));
@@ -230,7 +250,7 @@ function actions(ctx, e, list, page) {
   return [open, main, more];
 }
 
-// environmentCard is e's card: its target, and its branch on its own page; Open, Redeliver or Resume, and its menu;
+// environmentCard is e's card: its target, and its branch on its own page; Open, Sync now or Resume, and its menu;
 // its status; its facts; its objects; and its deliveries, which it follows with ctx.follow(path, tag) as an apply
 // progresses. head is its branch's head, when known, and live whether the branch still is.
 export async function environmentCard(ctx, e, { page = false, head = "", live = true } = {}) {
@@ -265,7 +285,7 @@ function shortStanding(e) {
 const environmentRow = (at, e) => h("li", { class: "card-row environment-row" }, icon("globe"),
   h("div", { class: "card-row-text" },
     h("div", { class: "card-row-title" }, h("a", { class: "environment-name", href: at.environment(e.id), "data-nav": "" }, e.target.displayName),
-      healthBadge(e.health), syncBadge(e, e.latestDelivery), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch)),
+      healthBadge(e.health), stateBadge(e), icon("git-branch"), h("a", { class: "environment-branch", href: at.branchPage(e.branch, "environment"), "data-nav": "" }, e.branch)),
     h("div", { class: "card-row-meta environment-meta" }, e.url ? [h("span", {}, e.url), "·"] : null, e.revision ? sha(at, e.revision) : null,
       h("span", { class: e.latestDelivery && e.latestDelivery.state === "failed" ? "tone-danger" : null }, shortStanding(e)))),
   h("div", { class: "card-row-actions" }, e.url && !(e.latestDelivery && e.latestDelivery.kind === "teardown" && !ended(e.latestDelivery))
