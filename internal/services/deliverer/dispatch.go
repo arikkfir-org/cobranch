@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +14,7 @@ import (
 
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/delivery"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -31,7 +30,7 @@ const (
 )
 
 // Dispatch claims the queued delivery that waited longest and starts it, and reports whether one waited: a commit's
-// render pod, a resync's apply, or a teardown's deleting. A delivery that can't render fails, naming why; one the quota
+// pod, a resync's apply, or the pod of one that looks at Terraform roots, or a teardown's deleting. A delivery that can't render fails, naming why; one the quota
 // refuses waits for room; one that fails on the way is taken again once its claim lapses.
 func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.Dispatch")
@@ -47,18 +46,19 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	span.SetAttributes(deliveryAttrs(d.ID, d.OrgID, d.RepoID, d.Number)...)
 	span.SetAttributes(attribute.String("cobranch.delivery.target", d.Target), attribute.String("cobranch.delivery.kind", string(d.Kind)),
 		attribute.String("cobranch.environment.id", d.EnvironmentID.String()))
-	switch d.Kind {
-	case code.Resync:
+	switch {
+	case d.Kind == code.Resync && d.Terraform == nil:
 		_, err := s.apply(ctx, Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind, State: code.DeliveryQueued})
 		return true, err
-	case code.Teardown:
+	case d.Kind == code.Teardown:
 		return true, s.startTeardown(ctx, d)
 	}
 	return true, s.start(ctx, d)
 }
 
-// start renders a claimed delivery of a commit: it reads what the environment's cluster serves, prepares the
-// organization's job namespace, and starts the delivery's render pod.
+// start starts the pod of a claimed delivery of a commit, or of a look at an environment's Terraform roots: it reads
+// what the environment's cluster serves, if the pod renders for it, prepares the organization's job namespace, and
+// starts the pod.
 func (s *Service) start(ctx context.Context, d Delivery) error {
 	switch {
 	case !s.settings.RunsPods:
@@ -66,24 +66,12 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 	case s.settings.GitURL == "":
 		return s.fail(ctx, d.ID, noGit)
 	}
-	target, why, err := s.open(ctx, d.environment())
+	render, why, err := s.render(ctx, d)
 	switch {
 	case err != nil:
 		return err
 	case why != "":
 		return s.fail(ctx, d.ID, why)
-	}
-	version, apis, err := target.Capabilities(ctx)
-	switch {
-	case err != nil && d.Cluster != nil:
-		// Another cluster that doesn't answer is the target's to fix, not the controller's to wait for.
-		return s.fail(ctx, d.ID, "reaching the cluster failed: "+err.Error())
-	case err != nil:
-		return fmt.Errorf("reading what the cluster serves for delivery %s: %w", d.ID, err)
-	}
-	render, err := s.render(ctx, d, version, apis)
-	if err != nil {
-		return err
 	}
 	if err := s.pods.Prepare(ctx, d.OrgID); err != nil {
 		return fmt.Errorf("preparing delivery %s's job namespace: %w", d.ID, err)
@@ -92,9 +80,9 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 	case errors.Is(err, runner.ErrNoRoom):
 		return s.putOff(ctx, d.ID, "waits for room in the organization's quota")
 	case errors.Is(err, runner.ErrRefused):
-		return s.fail(ctx, d.ID, "the cluster refused its render pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": "))
+		return s.fail(ctx, d.ID, "the cluster refused its pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": "))
 	case err != nil:
-		return fmt.Errorf("starting delivery %s's render pod: %w", d.ID, err)
+		return fmt.Errorf("starting delivery %s's pod: %w", d.ID, err)
 	}
 	marked, err := s.store.MarkRendering(ctx, d.ID)
 	switch {
@@ -102,17 +90,88 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 		return fmt.Errorf("marking delivery %s rendering: %w", d.ID, err)
 	case !marked:
 		// A newer delivery superseded it, or a member paused its environment, while its pod was being made.
-		return wrapIf(s.pods.RemoveRender(ctx, d.OrgID, d.ID), "removing ended delivery "+d.ID.String()+"'s render pod")
+		return wrapIf(s.pods.RemoveRender(ctx, d.OrgID, d.ID), "removing ended delivery "+d.ID.String()+"'s pod")
 	}
 	return nil
 }
 
-// render makes the delivery's token and its render pod: `cobranch render` for its target and namespace, which main's
-// /cobranch.yaml grants, at its commit, for what the cluster serves, uploading what it renders with the token.
-func (s *Service) render(ctx context.Context, d Delivery, version string, apis []string) (Render, error) {
+// render makes the delivery's token and its pod: its Terraform roots, if it has any, and, where it renders,
+// `cobranch render` for its target and namespace, which main's /cobranch.yaml grants, at its commit, for what the
+// cluster serves, uploading what it renders with the token. It answers why it can't when the delivery should fail
+// for it.
+func (s *Service) render(ctx context.Context, d Delivery) (Render, string, error) {
+	r := Render{Delivery: d, Timeout: s.timeout(d.Terraform != nil, d.renders())}
+	sha := d.SHA
+	deliveryURL := s.deliveryURL(d.OrgSlug, d.RepoSlug, d.Number)
+	if d.renders() {
+		args, why, err := s.renderArgs(ctx, d)
+		if err != nil || why != "" {
+			return Render{}, why, err
+		}
+		r.Args = args
+	}
+	if d.Terraform != nil {
+		action := delivery.TerraformDeliver
+		if d.Kind == code.Resync {
+			action, sha = delivery.TerraformLook, d.Terraform.Commit
+		}
+		pod, masked, why, err := s.terraformPod(ctx, d.environment(), *d.Terraform, action, deliveryURL)
+		if err != nil || why != "" {
+			return Render{}, why, err
+		}
+		pod.Alone = !d.renders()
+		if pod.Alone && d.Kind == code.DeliverCommit {
+			pod.Env[envTerraformUploadURL] = deliveryURL + "/manifests"
+		}
+		r.Terraform, r.MaskedValues = pod, masked
+	}
+	token, err := s.token(ctx, d.ID, r.Timeout)
+	if err != nil {
+		return Render{}, "", err
+	}
+	r.Env = map[string]string{"COBRANCH_TOKEN": token, "COBRANCH_SHA": sha, "COBRANCH_GIT_URL": s.gitURL(d.OrgSlug, d.RepoSlug)}
+	if d.renders() {
+		r.Env["COBRANCH_UPLOAD_URL"] = deliveryURL + "/manifests"
+	}
+	r.MaskedValues = append(r.MaskedValues, token)
+	return r, "", nil
+}
+
+// token makes a delivery's token, which its pod holds for as long as it may run, and records it.
+func (s *Service) token(ctx context.Context, deliveryID uuid.UUID, timeout time.Duration) (string, error) {
 	token := auth.NewSecret(auth.PrefixDeliveryToken)
-	if err := s.store.Token(ctx, d.ID, auth.Hash(token), auth.Hint(token), s.now().Add(s.settings.Timeout+tokenSlack)); err != nil {
-		return Render{}, fmt.Errorf("recording delivery %s's token: %w", d.ID, err)
+	if err := s.store.Token(ctx, deliveryID, auth.Hash(token), auth.Hint(token), s.now().Add(timeout+tokenSlack)); err != nil {
+		return "", fmt.Errorf("recording delivery %s's token: %w", deliveryID, err)
+	}
+	return token, nil
+}
+
+// timeout is how long a delivery's pod may run: its Terraform roots, if it has any, and its render, if it renders.
+func (s *Service) timeout(terraform, renders bool) time.Duration {
+	var timeout time.Duration
+	if terraform {
+		timeout += s.settings.TerraformTimeout
+	}
+	if renders {
+		timeout += s.settings.Timeout
+	}
+	return timeout
+}
+
+// renderArgs are `cobranch render`'s flags for a delivery that renders, with what its environment's cluster serves.
+// It answers why it can't when the delivery should fail for it: a cluster it can't open, or another's that doesn't
+// answer, which is the target's to fix, not the controller's to wait for.
+func (s *Service) renderArgs(ctx context.Context, d Delivery) ([]string, string, error) {
+	target, why, err := s.open(ctx, d.environment())
+	if err != nil || why != "" {
+		return nil, why, err
+	}
+	version, apis, err := target.Capabilities(ctx)
+	switch {
+	case err != nil && d.Cluster != nil:
+		return nil, "reaching the cluster failed: " + err.Error(), nil
+	case err != nil:
+		return nil, "", fmt.Errorf("reading what the cluster serves for delivery %s: %w", d.ID, err)
 	}
 	args := []string{"--target", d.Target, "--namespace", d.Namespace, "--branch", d.Branch, "--commit", d.SHA,
 		"--repository", d.RepoSlug, "--organization", d.OrgSlug, "--kube-version", version}
@@ -122,15 +181,7 @@ func (s *Service) render(ctx context.Context, d Delivery, version string, apis [
 	if len(d.Roots) > 0 {
 		args = append(args, "--roots", strings.Join(d.Roots, ","))
 	}
-	repo := url.PathEscape(d.OrgSlug) + "/repos/" + url.PathEscape(d.RepoSlug)
-	env := map[string]string{
-		"COBRANCH_TOKEN":   token,
-		"COBRANCH_SHA":     d.SHA,
-		"COBRANCH_GIT_URL": strings.TrimSuffix(s.settings.GitURL, "/") + "/" + d.OrgSlug + "/" + d.RepoSlug + ".git",
-		"COBRANCH_UPLOAD_URL": strings.TrimSuffix(s.settings.RESTURL, "/") + "/v1/orgs/" + repo + "/deliveries/" +
-			strconv.FormatInt(d.Number, 10) + "/manifests",
-	}
-	return Render{Delivery: d, Args: args, Env: env, MaskedValues: []string{token}, Timeout: s.settings.Timeout}, nil
+	return args, "", nil
 }
 
 // fail ends a claimed delivery Failed, naming why it couldn't render.

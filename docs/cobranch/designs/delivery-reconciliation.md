@@ -130,7 +130,8 @@ for Kubernetes, as today.
 ![The reconcile loop: observe, compare, apply, back off](delivery-reconciliation/loop.svg)
 
 A Terraform apply that fails may have changed part of the target, so it never retries by itself: a person reads the
-error and presses Sync now. A Kubernetes apply is idempotent, so it retries.
+error and presses Sync now. A Kubernetes apply is idempotent, so it retries, and so does a Terraform root that fails
+before its apply starts, which changed nothing.
 
 - **Three triggers:** a push to the branch (or into `main`, for environments), each kind's `driftInterval`, and Sync
   now. An environment observes all its roots on a push or Sync now; on a timer, only the roots whose kind's interval has
@@ -140,8 +141,9 @@ error and presses Sync now. A Kubernetes apply is idempotent, so it retries.
   (`delivery.backoff.initial`, `delivery.backoff.retries`). A delivery that fails as it is queued, its commit's
   `/cobranch.yaml` not parsing or its roots not planning, puts the environment in error at once: no retry changes a
   commit.
-- **No retry for a Terraform root:** an apply that fails may have changed part of the target, so a person reads the
-  error first. The environment is in error at once.
+- **No retry for a Terraform apply:** an apply or a destroy that fails may have changed part of the target, so a
+  person reads the error first. The environment is in error at once. A root that fails earlier, at `init`, selecting
+  its workspace or planning, changed nothing and backs off like a Kubernetes root.
 - **A new commit resets the state to drift,** from error too, and triggers a reconcile with a fresh backoff.
 - **Every apply is a delivery,** listed on the environment with its roots and reason, and what queued it (a push, a
   member, found drift or a retry); observations that find nothing are not listed, only their time.
@@ -171,6 +173,10 @@ fields the render doesn’t set.
 
 The delivery’s log shows the plan, then the apply.
 
+As built, an environment lists its Terraform roots before its Kubernetes roots: a delivery runs the first in its pod,
+in their order, then renders and applies the rest, and `/cobranch.yaml` with a Terraform root after a Kubernetes one
+fails its delivery, saying so. Roots of both kinds in any order come later.
+
 **One delivery engine, a driver per kind of target; Terraform’s runs in a pod**
 
 ![One delivery engine, a driver per kind of target; Terraform’s runs in a pod](delivery-reconciliation/model.svg)
@@ -178,24 +184,35 @@ The delivery’s log shows the plan, then the apply.
 The controller never runs a provider: providers are plugins the repository downloads, so they are code, like a chart’s
 templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stores no state.
 
-- **Plan and apply run in a pod** in the organization's [job namespace](jobs.md#job-namespaces), from
-  `options.terraform.image`; an init container copies `cobranch` in, and `cobranch terraform` drives the command.
+- **Plan and apply run in a pod** in the organization's [job namespace](jobs.md#job-namespaces), the delivery's own:
+  its container `terraform` runs `options.terraform.image`, an init container copies `cobranch` in (`cobranch
+  install`), and `cobranch terraform` drives the command, root by root: `init`, `workspace select -or-create`, `plan
+  -out`, `show -json`, `apply` of that plan. The image must hold the command and a shell-less binary is enough. The
+  installation bounds the container: an hour (`delivery.terraform.timeout`) and its memory
+  (`delivery.terraform.resources`).
   Providers are code the repository downloads, so they never run in the controller. Cobranch ships neither Terraform nor
   OpenTofu, parses no HCL and keeps no state: the root's own backend does.
 - **`vars`** become `-var` arguments, with variables expanded; **`env`** sets the root's environment, a literal or a
   secret the environment's principal reads. A root's process sees only its own.
 - **The apply applies the saved plan,** the one shown: no second plan runs between.
-- **The pod uploads a summary, never the plan:** each resource's address, action and the names of the attributes that
-  change. `terraform show -json` prints sensitive values in plain text, so the plan stays in the pod.
+- **The pod reports a summary, never the plan,** with the delivery's own token, as each root is planned, starts to
+  apply and ends (`POST …/deliveries/{number}/terraform-roots`; `GET` lists them for whoever reads the delivery): each
+  resource's address, its actions and the names of the attributes that change, at most 500 resources of 50 attributes. `terraform show -json` prints sensitive values in plain text, so the plan stays in the pod.
 - **The delivery's log shows the plan and the apply,** per root: what the commit would change in its environment, then
-  what it changed. The annotation `delivery/<environment>` on the commit carries the summary.
+  what it changed. Values of `env` that come from secrets are masked in it.
+- **Observing is a delivery that only plans,** every `options.terraform.driftInterval`: a root whose plan holds
+  changes puts the environment in drift, and the reconcile that follows plans again and applies. One that finds
+  nothing is not listed, only its time.
+- **An environment of Terraform roots alone** needs no namespace and no cluster.
+- **Destroying** runs in a pod too, at the commit the environment last delivered, after its Kubernetes objects are
+  gone: `destroy` for each root in reverse order, then `workspace delete`, never of `default`.
 
 **A push to an applying branch: plan, then apply exactly that plan**
 
 ![A push to an applying branch: plan, then apply exactly that plan](delivery-reconciliation/deliver.svg)
 
-The plan applied is the plan uploaded and shown, never a second, fresher one. Kubernetes roots in the same list run
-between Terraform ones, in their place.
+The plan applied is the plan shown, never a second, fresher one. Kubernetes roots in the same list run after the
+Terraform ones.
 
 ### Workspaces
 
@@ -211,7 +228,7 @@ An environment on main uses workspace `default`; any other uses its branch’s s
   production. Which roots an environment lists, and how each root's resources stay apart between environments
   (`${environment}`, `${branch.slug}` and the workspace are there for it), is the author's to arrange: Cobranch knows
   nothing of what a root holds.
-- **A backend without workspaces** fails the root, naming the backend.
+- **A backend without workspaces** fails the root with the command's own error.
 
 ### Credentials
 
@@ -243,7 +260,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | Slice | What it delivers |
 | --- | --- |
 | 1 · Environments and the state machine | The new file shape (`options`, named roots, `environments` with ordered roots) with today's `targets` still read; states sync, drift, error, paused; the reconcile loop with backoff and error; Sync now; Kubernetes observing by dry-run; `driftInterval`; the Console's states and controls |
-| 2 · Terraform roots | The driver; the pod; workspaces; destroy on branch deletion; `vars`, `env`; plan summaries; mixed-kind order |
+| 2 · Terraform roots | The driver; the pod; workspaces; destroy on branch deletion; `vars`, `env`; plan summaries; Terraform roots before Kubernetes roots |
 | 3 · ID tokens for deliveries | Tokens with `environment`, `workspace` and `action` for delivery pods |
 
 ## Decided

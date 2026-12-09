@@ -14,7 +14,11 @@ UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM claimed, environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = claimed.id AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
-    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug;
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
+
+-- SetDeliveryTerraform keeps what a claimed delivery of a commit runs of Terraform, as its claim planned it.
+-- name: SetDeliveryTerraform :exec
+UPDATE deliveries SET terraform = @terraform WHERE id = @id;
 
 -- DeferDelivery puts a queued delivery off until a time, with why: it waits for room. It answers its commit and its
 -- target; no row when it is no longer queued.
@@ -44,14 +48,15 @@ INSERT INTO delivery_tokens (delivery_id, token_hash, hint, expires_at) VALUES (
 ON CONFLICT (delivery_id) DO UPDATE SET token_hash = excluded.token_hash, hint = excluded.hint, created_at = now(),
     expires_at = excluded.expires_at, last_used_at = NULL;
 
--- DeliveryTokenByHash finds the token of a delivery that is queued or rendering by its hash, with the delivery's
--- organization and repository, and the target it acts as. A render pod may use its token before the controller marks
--- the delivery rendering: the token is recorded first.
+-- DeliveryTokenByHash finds the token of a delivery that is queued or rendering, or of a teardown that deletes, whose
+-- pod destroys its Terraform roots, by its hash, with the delivery's organization and repository, and the target it
+-- acts as. A render pod may use its token before the controller marks the delivery rendering: the token is recorded
+-- first.
 -- name: DeliveryTokenByHash :one
 SELECT t.delivery_id, t.hint, t.created_at, t.expires_at, t.last_used_at, d.org_id, d.repo_id, sqlc.embed(p)
 FROM delivery_tokens t JOIN deliveries d ON d.id = t.delivery_id JOIN environments e ON e.id = d.environment_id
     JOIN principals p ON p.id = e.target_id
-WHERE t.token_hash = $1 AND d.state IN ('queued', 'rendering');
+WHERE t.token_hash = $1 AND d.state IN ('queued', 'rendering', 'deleting');
 
 -- name: TouchDeliveryToken :exec
 UPDATE delivery_tokens SET last_used_at = @used_at::timestamptz WHERE delivery_id = @delivery_id;
@@ -59,11 +64,11 @@ UPDATE delivery_tokens SET last_used_at = @used_at::timestamptz WHERE delivery_i
 -- name: DeleteDeliveryToken :exec
 DELETE FROM delivery_tokens WHERE delivery_id = $1;
 
--- DeleteDeadDeliveryTokens deletes the tokens of deliveries that no longer render, however they ended, and those that
--- expired.
+-- DeleteDeadDeliveryTokens deletes the tokens of deliveries that no longer render or delete, however they ended, and
+-- those that expired.
 -- name: DeleteDeadDeliveryTokens :execrows
 DELETE FROM delivery_tokens t USING deliveries d
-WHERE d.id = t.delivery_id AND (d.state NOT IN ('queued', 'rendering') OR t.expires_at <= now());
+WHERE d.id = t.delivery_id AND (d.state NOT IN ('queued', 'rendering', 'deleting') OR t.expires_at <= now());
 
 -- InsertDeliveryRender keeps a delivery's render, once, while it renders: no row when it doesn't, or has one. A
 -- delivery still queued renders too, as its token does: its pod may upload before the controller marks it rendering.
@@ -85,11 +90,13 @@ WHERE r.delivery_id = old.id AND old.recency_rank > @keep::int AND old.state IN 
       AND s.kind = 'deliver' AND s.state = 'succeeded' ORDER BY s.number DESC LIMIT 1);
 
 -- WorkingDeliveries lists the deliveries the controller follows: those that render, those whose apply a controller
--- left, and the teardowns that delete, each once no controller holds it, with whether each has its render.
+-- left, and the teardowns that delete, each once no controller holds it, with whether each has its render, whether
+-- its pod runs Terraform roots, and its environment's namespace, empty for one that renders nothing.
 -- name: WorkingDeliveries :many
 SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.state, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered
-FROM deliveries d
+    EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered,
+    (d.terraform IS NOT NULL)::boolean AS runs_terraform, e.namespace
+FROM deliveries d JOIN environments e ON e.id = d.environment_id
 WHERE d.state = 'rendering' OR (d.state IN ('applying', 'deleting') AND coalesce(d.lease_until, d.queued_at) <= now())
 ORDER BY d.started_at;
 
@@ -122,11 +129,11 @@ ORDER BY d.number DESC LIMIT 1;
 -- answers its environment and when it started; no row when it no longer deletes or a controller holds it.
 -- name: TakeTeardown :one
 UPDATE deliveries d SET lease_until = @lease_until::timestamptz
-FROM environments e, delivery_targets t
+FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
-  AND t.principal_id = e.target_id
+  AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.target_id, t.name AS target_name;
+    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, repo.slug AS repo_slug, o.slug AS org_slug;
 
 -- LeaseTeardown holds a teardown that deletes until a time: when the controller looks at it again.
 -- name: LeaseTeardown :exec
@@ -177,11 +184,51 @@ WHERE o.environment_id = @environment_id AND o.position = h.position;
 -- name: SetEnvironmentDelivered :exec
 UPDATE environments e SET revision = @revision::text, synced_at = now(), health = @health::text, observed_at = now(),
     failure_count = 0, failure_reason = '', retry_at = NULL,
+    terraform_observed_at = CASE WHEN EXISTS (SELECT 1 FROM deliveries p WHERE p.id = @delivery_id AND p.terraform IS NOT NULL)
+        THEN now() ELSE e.terraform_observed_at END,
     sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
             AND b.head = @revision::text)
         AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
             AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
 WHERE e.id = @id;
+
+-- SetEnvironmentLooked records a look at an environment's Terraform roots that ended well, having applied what
+-- drifted: Synced again when its revision is still its branch's head and no other delivery waits, its failures
+-- forgotten.
+-- name: SetEnvironmentLooked :exec
+UPDATE environments e SET terraform_observed_at = now(), failure_count = 0, failure_reason = '', retry_at = NULL,
+    sync_status = CASE WHEN EXISTS (SELECT 1 FROM branches b WHERE b.repo_id = e.repo_id AND b.name = e.branch AND b.archived_at IS NULL
+            AND b.head = e.revision)
+        AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.environment_id = e.id AND d.id <> @delivery_id
+            AND d.state IN ('waiting', 'queued', 'rendering', 'applying', 'deleting')) THEN 'synced' ELSE 'out_of_sync' END
+WHERE e.id = @id;
+
+-- DeliveryTerraform reads what a delivery that hasn't ended runs of Terraform, with its kind and its environment; no
+-- row for one that ended.
+-- name: DeliveryTerraform :one
+SELECT d.org_id, d.environment_id, d.kind, d.terraform FROM deliveries d
+WHERE d.id = @id AND d.state IN ('queued', 'rendering', 'deleting');
+
+-- UpsertTerraformRoot keeps what a delivery's pod reported of one of its Terraform roots, over what it reported before.
+-- A root that began to apply or destroy stays marked so.
+-- name: UpsertTerraformRoot :exec
+INSERT INTO delivery_terraform_roots (delivery_id, org_id, name, position, state, apply_started, add_count, change_count, destroy_count,
+    resources)
+VALUES (@delivery_id, @org_id, @name, @position, @state, @state::text IN ('applying', 'destroying'), @add_count, @change_count,
+    @destroy_count, @resources)
+ON CONFLICT (delivery_id, name) DO UPDATE SET state = excluded.state,
+    apply_started = delivery_terraform_roots.apply_started OR excluded.apply_started, add_count = excluded.add_count,
+    change_count = excluded.change_count, destroy_count = excluded.destroy_count, resources = excluded.resources, reported_at = now();
+
+-- TerraformRoots lists what a delivery's pod reported of its Terraform roots, in the order it runs them.
+-- name: TerraformRoots :many
+SELECT * FROM delivery_terraform_roots WHERE delivery_id = $1 ORDER BY position;
+
+-- TerraformApplyLeft reports whether a delivery left a Terraform root partway: one that began to apply or destroy and
+-- didn't finish.
+-- name: TerraformApplyLeft :one
+SELECT EXISTS (SELECT 1 FROM delivery_terraform_roots r WHERE r.delivery_id = $1 AND r.apply_started
+    AND r.state NOT IN ('applied', 'destroyed'))::boolean AS apply_left;
 
 -- EndEnvironment ends an environment whose teardown deleted what it held: it is no longer live, and its history stays.
 -- An environment a newer delivery waits for, as its branch came back meanwhile, lives on, holding nothing; no row then.
@@ -215,9 +262,11 @@ ORDER BY e.id;
 
 -- DueEnvironments lists, at most lim, the live environments the controller's schedule is due to look at, none of whose
 -- deliveries is working or waits: those of organizations being deleted that had no teardown since, which tears them
--- down at once; those whose failed delivery is due its next try, unless paused; and the others last looked at their
--- drift interval ago or longer, the installation's (@interval_seconds) where their target sets none. One that waits for
--- its next try is not looked at before it: a comparison would queue a resync of its last render in the try's place.
+-- down at once; those whose failed delivery is due its next try, unless paused; those in sync whose Terraform roots
+-- were last planned their Terraform drift interval ago or longer, unless paused; and the others last looked at their
+-- drift interval ago or longer. Either interval is the installation's (@interval_seconds) where their target sets
+-- none. One that waits for its next try is not looked at before it: a comparison would queue a resync of its last
+-- render in the try's place.
 -- name: DueEnvironments :many
 SELECT e.id, e.repo_id
 FROM environments e JOIN organizations o ON o.id = e.org_id
@@ -227,6 +276,9 @@ WHERE e.deleted_at IS NULL
   AND CASE WHEN o.deleting_at IS NOT NULL THEN NOT EXISTS (SELECT 1 FROM deliveries t WHERE t.environment_id = e.id
           AND t.kind = 'teardown' AND t.queued_at >= o.deleting_at)
       ELSE (NOT e.paused AND e.sync_status = 'out_of_sync' AND e.retry_at <= now())
+        OR (NOT e.paused AND e.sync_status = 'synced' AND e.terraform IS NOT NULL
+          AND coalesce(e.terraform_observed_at, e.created_at)
+            <= now() - make_interval(secs => coalesce(e.terraform_drift_interval_seconds, @interval_seconds::double precision)))
         OR ((e.retry_at IS NULL OR e.paused) AND coalesce(e.observed_at, e.created_at)
           <= now() - make_interval(secs => coalesce(e.drift_interval_seconds, @interval_seconds::double precision)))
       END

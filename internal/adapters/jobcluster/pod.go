@@ -47,16 +47,46 @@ func (c *Cluster) Start(ctx context.Context, l runner.Launch) error {
 	return c.start(ctx, runs, l)
 }
 
-// StartRender creates a delivery's render pod, `cobranch render` in Cobranch's own image with the delivery's commit
-// checked out first, and its Secret, as Start does a run's (deliverer.Pods).
+// The parts of a delivery's pod that run its Terraform roots.
+const (
+	// containerTerraform runs `cobranch terraform` in the repository's image, and containerTools copies Cobranch's
+	// binary there first, into volumeTools, mounted at toolsDir, which is also the Terraform container's home: the
+	// image's own may not be the pod's user's to write.
+	containerTerraform = "terraform"
+	containerTools     = "cobranch-tools"
+	volumeTools        = "cobranch-tools"
+	toolsDir           = "/cobranch-tools"
+)
+
+// StartRender creates a delivery's pod, with the delivery's commit checked out first, and its Secret, as Start does
+// a run's (deliverer.Pods): its Terraform roots, if it has any, run by `cobranch terraform` in the repository's
+// image, into which an init container copies Cobranch's binary, and then `cobranch render` in Cobranch's own image,
+// unless the Terraform roots run alone. The Terraform container alone gets its variables.
 func (c *Cluster) StartRender(ctx context.Context, r deliverer.Render) error {
-	spec, err := json.Marshal(corev1.PodSpec{Containers: []corev1.Container{{Name: "render", Image: c.cfg.CheckoutImage,
-		Args: append([]string{"render"}, r.Args...), Resources: c.cfg.RenderResources}}})
-	if err != nil {
-		return fmt.Errorf("encoding delivery %s's render pod: %w", r.Delivery.ID, err)
+	render := corev1.Container{Name: "render", Image: c.cfg.CheckoutImage, Args: append([]string{"render"}, r.Args...), Resources: c.cfg.RenderResources}
+	pod := corev1.PodSpec{Containers: []corev1.Container{render}}
+	l := runner.Launch{Run: runner.Run{ID: r.Delivery.ID, OrgID: r.Delivery.OrgID}, Env: r.Env, MaskedValues: r.MaskedValues, Checkout: true,
+		Timeout: r.Timeout}
+	if t := r.Terraform; t != nil {
+		tools := corev1.VolumeMount{Name: volumeTools, MountPath: toolsDir}
+		terraform := corev1.Container{Name: containerTerraform, Image: t.Image, Command: []string{toolsDir + "/cobranch", "terraform"},
+			Env: []corev1.EnvVar{{Name: "HOME", Value: toolsDir}}, VolumeMounts: []corev1.VolumeMount{tools}, Resources: c.cfg.TerraformResources}
+		pod.Volumes = []corev1.Volume{{Name: volumeTools, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}}
+		pod.InitContainers = []corev1.Container{{Name: containerTools, Image: c.cfg.CheckoutImage, Args: []string{"install"},
+			VolumeMounts: []corev1.VolumeMount{tools}, Resources: c.cfg.RenderResources}}
+		if t.Alone {
+			pod.Containers = []corev1.Container{terraform}
+		} else {
+			pod.InitContainers = append(pod.InitContainers, terraform)
+		}
+		l.ContainerEnv = map[string]map[string]string{containerTerraform: t.Env}
 	}
-	return c.start(ctx, renders, runner.Launch{Run: runner.Run{ID: r.Delivery.ID, OrgID: r.Delivery.OrgID}, Pod: spec, Env: r.Env,
-		MaskedValues: r.MaskedValues, Checkout: true, Timeout: r.Timeout})
+	spec, err := json.Marshal(pod)
+	if err != nil {
+		return fmt.Errorf("encoding delivery %s's pod: %w", r.Delivery.ID, err)
+	}
+	l.Pod = spec
+	return c.start(ctx, renders, l)
 }
 
 // start creates the pod of the workload l launches, and its Secret.
@@ -142,12 +172,13 @@ func (c *Cluster) podOf(l runner.Launch, w workload) (*corev1.Pod, error) {
 		checkout := corev1.Container{Name: "cobranch-checkout", Image: c.cfg.CheckoutImage, Args: []string{"checkout"}}
 		spec.InitContainers = append([]corev1.Container{checkout}, spec.InitContainers...)
 	}
-	env := envOf(l, w.name(l.Run.ID))
+	secret := w.name(l.Run.ID)
+	env := envOf(l.Env, secret)
 	for i := range spec.InitContainers {
-		dress(&spec.InitContainers[i], env)
+		dress(&spec.InitContainers[i], slices.Concat(env, envOf(l.ContainerEnv[spec.InitContainers[i].Name], secret)))
 	}
 	for i := range spec.Containers {
-		dress(&spec.Containers[i], env)
+		dress(&spec.Containers[i], slices.Concat(env, envOf(l.ContainerEnv[spec.Containers[i].Name], secret)))
 	}
 	return &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: w.name(l.Run.ID), Namespace: c.namespace(l.Run.OrgID),
 		Labels: map[string]string{labelManagedBy: "cobranch", w.label: l.Run.ID.String()}}, Spec: spec}, nil
@@ -217,11 +248,11 @@ func dress(container *corev1.Container, env []corev1.EnvVar) {
 	}
 }
 
-// envOf is every variable of the run, Cobranch's and the job's secrets, each read from the run's Secret, secret, in
-// order.
-func envOf(l runner.Launch, secret string) []corev1.EnvVar {
-	names := make([]string, 0, len(l.Env))
-	for name := range l.Env {
+// envOf is variables, Cobranch's and the job's secrets or one container's own, each read from the run's Secret,
+// secret, in order.
+func envOf(variables map[string]string, secret string) []corev1.EnvVar {
+	names := make([]string, 0, len(variables))
+	for name := range variables {
 		names = append(names, name)
 	}
 	slices.Sort(names)
@@ -233,7 +264,8 @@ func envOf(l runner.Launch, secret string) []corev1.EnvVar {
 	return env
 }
 
-// secretOf is the run's Secret, which pod owns: its variables, its event, its script, and the values its logs mask.
+// secretOf is the run's Secret, which pod owns: its variables, each container's own, its event, its script, and the
+// values its logs mask.
 func secretOf(l runner.Launch, pod *corev1.Pod) (*corev1.Secret, error) {
 	masked, err := json.Marshal(l.MaskedValues)
 	if err != nil {
@@ -242,6 +274,11 @@ func secretOf(l runner.Launch, pod *corev1.Pod) (*corev1.Secret, error) {
 	data := map[string][]byte{keyEvent: l.Run.Event, keyScript: []byte(l.Script), keyMasked: masked}
 	for name, value := range l.Env {
 		data[name] = []byte(value)
+	}
+	for _, variables := range l.ContainerEnv {
+		for name, value := range variables {
+			data[name] = []byte(value)
+		}
 	}
 	owner := metav1.OwnerReference{APIVersion: "v1", Kind: "Pod", Name: pod.Name, UID: pod.UID}
 	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: pod.Name, Namespace: pod.Namespace, Labels: pod.Labels,

@@ -1,0 +1,261 @@
+package terraform_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"cobranch.dev/internal/adapters/terraform"
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/delivery"
+)
+
+// fakeCommand stands in for the Terraform command: it appends the root's directory, its arguments and the variables
+// SECRET and COBRANCH_TOKEN as it got them to $FAKE/log, prints $FAKE/show.json for show, and exits with the code in
+// $FAKE/<subcommand>.<root directory>.exit, or in $FAKE/<subcommand>.exit, or 0.
+const fakeCommand = `#!/bin/sh
+set -eu
+root="$(basename "$PWD")"
+echo "$root: $* [SECRET=${SECRET:-} TOKEN=${COBRANCH_TOKEN:-} AUTOMATION=${TF_IN_AUTOMATION:-}]" >> "$FAKE/log"
+if [ "$1" = show ]; then cat "$FAKE/show.json"; fi
+for f in "$FAKE/$1.$root.exit" "$FAKE/$1.exit"; do
+  if [ -f "$f" ]; then exit "$(cat "$f")"; fi
+done
+`
+
+// showJSON is a plan that creates one resource, updates one, replaces one and leaves one alone.
+const showJSON = `{"resource_changes":[
+ {"address":"example_network.this","change":{"actions":["create"],"before":null,"after":{"name":"a"},"after_unknown":{"id":true,"tags":{}}}},
+ {"address":"example_record.www","change":{"actions":["update"],"before":{"ttl":60,"name":"www","token":"old"},"after":{"ttl":300,"name":"www","token":"new"},"after_unknown":{}}},
+ {"address":"example_disk.data","change":{"actions":["delete","create"],"before":{"size":1},"after":{"size":2},"after_unknown":{}}},
+ {"address":"example_zone.this","change":{"actions":["no-op"],"before":{"name":"z"},"after":{"name":"z"},"after_unknown":{}}}]}`
+
+// fixture is a checkout with roots network and dns, the fake command, and what the driver reported.
+type fixture struct {
+	fake    string
+	driver  terraform.Driver
+	reports []code.TerraformRootReport
+	command string
+}
+
+func newFixture(t *testing.T, exits map[string]string) *fixture {
+	t.Helper()
+	f := &fixture{fake: t.TempDir()}
+	checkout := t.TempDir()
+	for _, root := range []string{"network", "dns"} {
+		if err := os.MkdirAll(filepath.Join(checkout, "infra", root), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.command = filepath.Join(f.fake, "terraform")
+	files := map[string]string{"terraform": fakeCommand, "show.json": showJSON}
+	for name, exit := range exits {
+		files[name+".exit"] = exit
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(f.fake, name), []byte(content), 0o700); err != nil { //nolint:gosec // the fake command must run
+			t.Fatal(err)
+		}
+	}
+	environ := terraform.Environ([]string{"PATH=" + os.Getenv("PATH"), "FAKE=" + f.fake, "COBRANCH_TOKEN=cbd_secret", "COBRANCH_TERRAFORM={}"},
+		"COBRANCH_TOKEN", "COBRANCH_TERRAFORM")
+	f.driver = terraform.Driver{Dir: checkout, Scratch: t.TempDir(), Environ: environ, Stdout: io.Discard, Stderr: io.Discard,
+		Report: func(_ context.Context, r code.TerraformRootReport) error {
+			f.reports = append(f.reports, r)
+			return nil
+		}}
+	return f
+}
+
+// run is a run of the fixture's two roots, network first, in workspace.
+func (f *fixture) run(action delivery.TerraformAction, workspace string) delivery.TerraformRun {
+	return delivery.TerraformRun{Action: action, Command: f.command, Workspace: workspace, Roots: []delivery.TerraformRunRoot{
+		{Name: "network", Path: "infra/network", Vars: map[string]string{"region": "eu", "cidr": "10.0.0.0/8"}, Env: map[string]string{"SECRET": "s3cret"}},
+		{Name: "dns", Path: "infra/dns"}}}
+}
+
+// log is what the fake command ran, a line each, without the plan files' directory.
+func (f *fixture) log(t *testing.T) []string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(f.fake, "log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Split(strings.TrimSpace(strings.ReplaceAll(string(content), f.driver.Scratch+"/", "")), "\n")
+}
+
+// states is what the driver reported, as root:state, in order.
+func (f *fixture) states() []string {
+	out := make([]string, 0, len(f.reports))
+	for _, r := range f.reports {
+		out = append(out, r.Name+":"+string(r.State))
+	}
+	return out
+}
+
+// driverCase is a run of the fixture's roots, how the fake command's subcommands exit, and what the driver must
+// answer, report and, when wantLog is set, run.
+type driverCase struct {
+	name       string
+	action     delivery.TerraformAction
+	workspace  string
+	exits      map[string]string
+	wantErr    string
+	wantStates []string
+	wantLog    []string
+}
+
+// driverCases are TestDriver's.
+func driverCases() []driverCase {
+	const networkEnv, dnsEnv = " [SECRET=s3cret TOKEN= AUTOMATION=1]", " [SECRET= TOKEN= AUTOMATION=1]"
+	return []driverCase{
+		{name: "a delivery applies the root whose plan holds changes", action: delivery.TerraformDeliver, workspace: "default",
+			exits:      map[string]string{"plan.network": "2"},
+			wantStates: []string{"network:planned", "network:applying", "network:applied", "dns:unchanged"},
+			wantLog: []string{"network: init -input=false" + networkEnv, "network: workspace select -or-create default" + networkEnv,
+				"network: plan -input=false -detailed-exitcode -out=network.tfplan -var cidr=10.0.0.0/8 -var region=eu" + networkEnv,
+				"network: show -json network.tfplan" + networkEnv, "network: apply -input=false network.tfplan" + networkEnv,
+				"dns: init -input=false" + dnsEnv, "dns: workspace select -or-create default" + dnsEnv,
+				"dns: plan -input=false -detailed-exitcode -out=dns.tfplan" + dnsEnv}},
+		{name: "a look applies what drifted, in the branch's workspace", action: delivery.TerraformLook, workspace: "feature-login",
+			exits:      map[string]string{"plan.dns": "2"},
+			wantStates: []string{"network:unchanged", "dns:planned", "dns:applying", "dns:applied"}},
+		{name: "a plan that fails stops before the next root", action: delivery.TerraformDeliver, workspace: "default",
+			exits: map[string]string{"plan.network": "1"}, wantErr: "root network: planning failed", wantStates: []string{"network:failed"}},
+		{name: "an apply that fails leaves the root failed after applying", action: delivery.TerraformDeliver, workspace: "default",
+			exits: map[string]string{"plan": "2", "apply.network": "1"}, wantErr: "root network: applying:",
+			wantStates: []string{"network:planned", "network:applying", "network:failed"}},
+		{name: "an init that fails", action: delivery.TerraformDeliver, workspace: "default", exits: map[string]string{"init": "1"},
+			wantErr: "root network: initializing:", wantStates: []string{"network:failed"}},
+		{name: "a teardown destroys the last root first, with its workspace", action: delivery.TerraformDestroy, workspace: "feature-login",
+			wantStates: []string{"dns:destroying", "dns:destroyed", "network:destroying", "network:destroyed"},
+			wantLog: []string{"dns: init -input=false" + dnsEnv, "dns: workspace select -or-create feature-login" + dnsEnv,
+				"dns: destroy -input=false -auto-approve" + dnsEnv, "dns: workspace select default" + dnsEnv,
+				"dns: workspace delete feature-login" + dnsEnv, "network: init -input=false" + networkEnv,
+				"network: workspace select -or-create feature-login" + networkEnv,
+				"network: destroy -input=false -auto-approve -var cidr=10.0.0.0/8 -var region=eu" + networkEnv,
+				"network: workspace select default" + networkEnv, "network: workspace delete feature-login" + networkEnv}},
+		{name: "a teardown keeps the default workspace", action: delivery.TerraformDestroy, workspace: "default",
+			exits: map[string]string{"destroy.network": "1"}, wantErr: "root network: destroying:",
+			wantStates: []string{"dns:destroying", "dns:destroyed", "network:destroying", "network:failed"}},
+		{name: "an unknown action", action: "import", workspace: "default", wantErr: "is not something a Terraform run does"},
+		{name: "no workspace", action: delivery.TerraformDeliver, wantErr: "names its command and its workspace"},
+	}
+}
+
+func TestDriver(t *testing.T) {
+	t.Parallel()
+	for _, tt := range driverCases() {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, tt.exits)
+			err := f.driver.Do(context.Background(), f.run(tt.action, tt.workspace))
+			if (tt.wantErr == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("Do() = %v, want %q", err, tt.wantErr)
+			}
+			if got := f.states(); !slices.Equal(got, tt.wantStates) {
+				t.Errorf("reported %q, want %q", got, tt.wantStates)
+			}
+			if tt.wantLog != nil {
+				if got := f.log(t); !slices.Equal(got, tt.wantLog) {
+					t.Errorf("ran\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(tt.wantLog, "\n"))
+				}
+			}
+		})
+	}
+}
+
+// TestDriverStopsBeforeApplying has a driver that can't say a root applies leave it unapplied: Cobranch must know
+// before anything changes.
+func TestDriverStopsBeforeApplying(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, map[string]string{"plan": "2"})
+	f.driver.Report = func(_ context.Context, r code.TerraformRootReport) error {
+		if r.State == code.TerraformApplying {
+			return errors.New("the server is away")
+		}
+		return nil
+	}
+	if err := f.driver.Do(context.Background(), f.run(delivery.TerraformDeliver, "default")); err == nil || !strings.Contains(err.Error(), "reporting that it applies") {
+		t.Fatalf("Do() = %v, want the report's failure", err)
+	}
+	if slices.ContainsFunc(f.log(t), func(line string) bool { return strings.Contains(line, ": apply ") }) {
+		t.Errorf("ran %q, want no apply", f.log(t))
+	}
+}
+
+func TestSummarize(t *testing.T) {
+	t.Parallel()
+	got, err := terraform.Summarize([]byte(showJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []code.TerraformResource{
+		{Address: "example_network.this", Actions: []string{"create"}, Attributes: []string{"id", "name"}},
+		{Address: "example_record.www", Actions: []string{"update"}, Attributes: []string{"token", "ttl"}},
+		{Address: "example_disk.data", Actions: []string{"delete", "create"}, Attributes: []string{"size"}}}
+	if got.AddCount != 2 || got.ChangeCount != 1 || got.DestroyCount != 1 || len(got.Resources) != len(want) {
+		t.Fatalf("Summarize() = %+v, want 2 to add, 1 to change, 1 to destroy, of 3 resources", got)
+	}
+	for i, r := range got.Resources {
+		if r.Address != want[i].Address || !slices.Equal(r.Actions, want[i].Actions) || !slices.Equal(r.Attributes, want[i].Attributes) {
+			t.Errorf("resource %d = %+v, want %+v", i, r, want[i])
+		}
+	}
+	if _, err := terraform.Summarize([]byte("not a plan")); err == nil {
+		t.Error("Summarize() of what isn't JSON succeeded")
+	}
+}
+
+func TestReporter(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		statuses  []int
+		wantErr   string
+		wantPosts int32
+	}{
+		{name: "kept", statuses: []int{201}, wantPosts: 1},
+		{name: "again once the server answers", statuses: []int{503, 201}, wantPosts: 2},
+		{name: "refused", statuses: []int{409}, wantErr: "409 Conflict: Conflict: The delivery runs no such root.", wantPosts: 1},
+		{name: "gives up", statuses: []int{500, 500, 500}, wantErr: "500", wantPosts: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var posts atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				n := posts.Add(1)
+				body, _ := io.ReadAll(r.Body)
+				if r.Header.Get("Authorization") != "Bearer cbd_secret" || !strings.Contains(string(body), `"name":"network","state":"planned","addCount":1`) ||
+					!strings.Contains(string(body), `"resources":[]`) {
+					t.Errorf("posted %s as %q", body, r.Header.Get("Authorization"))
+				}
+				status := tt.statuses[min(int(n), len(tt.statuses))-1]
+				w.Header().Set("Content-Type", "application/problem+json")
+				w.WriteHeader(status)
+				if status == http.StatusConflict {
+					_, _ = io.WriteString(w, `{"title":"Conflict","detail":"The delivery runs no such root."}`)
+				}
+			}))
+			defer server.Close()
+			r := terraform.Reporter{URL: server.URL, Token: "cbd_secret", Client: server.Client(), Tries: 3, Wait: time.Millisecond}
+			err := r.Report(context.Background(), code.TerraformRootReport{Name: "network", State: code.TerraformPlanned, AddCount: 1})
+			if (tt.wantErr == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("Report() = %v, want %q", err, tt.wantErr)
+			}
+			if got := posts.Load(); got != tt.wantPosts {
+				t.Errorf("posted %d times, want %d", got, tt.wantPosts)
+			}
+		})
+	}
+}

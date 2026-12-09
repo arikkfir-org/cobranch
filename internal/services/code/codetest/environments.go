@@ -237,6 +237,21 @@ func (s *Store) KeepRender(_ context.Context, deliveryID uuid.UUID, manifests []
 	return code.ErrDeliveryNotRendering
 }
 
+// ReportTerraformRoot keeps a report of one of a delivery's Terraform roots over the one before, as code.Store does.
+func (s *Store) ReportTerraformRoot(_ context.Context, deliveryID uuid.UUID, report code.TerraformRootReport) error {
+	if !slices.Contains(s.TerraformRootNames[deliveryID], report.Name) {
+		return code.ErrNotRunningTerraform
+	}
+	reports := slices.DeleteFunc(s.TerraformReports[deliveryID], func(r code.TerraformRootReport) bool { return r.Name == report.Name })
+	s.TerraformReports[deliveryID] = append(reports, report)
+	return nil
+}
+
+// TerraformRoots lists what a delivery's pod reported of its Terraform roots, as code.Store does.
+func (s *Store) TerraformRoots(_ context.Context, deliveryID uuid.UUID) ([]code.TerraformRootReport, error) {
+	return s.TerraformReports[deliveryID], nil
+}
+
 // deliverHead queues a delivery of the head of e's branch for actor, superseding e's others.
 func (s *Store) deliverHead(repoID uuid.UUID, e code.Environment, actor uuid.UUID, trigger code.DeliveryTrigger) (code.Delivery, error) {
 	i := slices.IndexFunc(s.BranchList[repoID], func(b code.Branch) bool { return b.Name == e.Branch })

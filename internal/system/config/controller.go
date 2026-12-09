@@ -92,6 +92,10 @@ type Delivery struct {
 	// RenderTimeout is how long a render may take, and RenderResources its pod's container's requests and limits.
 	RenderTimeout   time.Duration                     `envconfig:"DELIVERY_RENDER_TIMEOUT" default:"10m"`
 	RenderResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_RENDER_RESOURCES"`
+	// TerraformTimeout is how long a delivery's Terraform roots may take, all of them together, and
+	// TerraformResources the requests and limits of the container that runs them.
+	TerraformTimeout   time.Duration                     `envconfig:"DELIVERY_TERRAFORM_TIMEOUT" default:"1h"`
+	TerraformResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_TERRAFORM_RESOURCES"`
 	// HealthInterval is how often a Progressing environment's health is read again.
 	HealthInterval time.Duration `envconfig:"DELIVERY_HEALTH_INTERVAL" default:"15s"`
 	// RendersKeep is how many renders each environment keeps; the controller's sweep deletes older ones.
@@ -242,4 +246,45 @@ func LoadRender() (Render, error) {
 		return Render{}, errors.New("COBRANCH_UPLOAD_URL needs COBRANCH_TOKEN, the delivery's token")
 	}
 	return r, nil
+}
+
+// Terraform configures `cobranch terraform` in a delivery's pod: what it runs, where it reports each root, the
+// delivery's token it reports with, and the checkout it runs in. A delivery that renders nothing also names where the
+// driver uploads an empty render once every root is done, which hands the delivery on as a render does.
+type Terraform struct {
+	// Run is the run, a JSON document: what to do, the command, the workspace and the roots.
+	Run       string `envconfig:"TERRAFORM" required:"true"`
+	ReportURL string `envconfig:"TERRAFORM_REPORT_URL" required:"true"`
+	UploadURL string `envconfig:"TERRAFORM_UPLOAD_URL"`
+	Token     string `envconfig:"TOKEN" required:"true"`
+	Workspace string `envconfig:"WORKSPACE" default:"/workspace"`
+}
+
+// TerraformVariables are the variables of a delivery's pod that its Terraform command, and the providers it runs,
+// never get: the delivery's token, and the run itself, which holds every root's environment.
+var TerraformVariables = []string{Prefix + "_TERRAFORM", Prefix + "_TOKEN"}
+
+// LoadTerraform reads terraform's configuration from the environment, the variables a delivery's pod's Terraform
+// container gets.
+func LoadTerraform() (Terraform, error) {
+	var t Terraform
+	if err := envconfig.Process(Prefix, &t); err != nil {
+		return Terraform{}, fmt.Errorf("reading terraform's configuration from the COBRANCH_ variables: %w", err)
+	}
+	return t, nil
+}
+
+// Install configures `cobranch install`, which copies Cobranch's own binary into ToolsDir, a volume a delivery's pod
+// shares with the container that runs the repository's image.
+type Install struct {
+	ToolsDir string `envconfig:"TOOLS_DIR" default:"/cobranch-tools"`
+}
+
+// LoadInstall reads install's configuration from the environment.
+func LoadInstall() (Install, error) {
+	var i Install
+	if err := envconfig.Process(Prefix, &i); err != nil {
+		return Install{}, fmt.Errorf("reading install's configuration from the COBRANCH_ variables: %w", err)
+	}
+	return i, nil
 }

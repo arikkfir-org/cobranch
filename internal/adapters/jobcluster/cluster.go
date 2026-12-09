@@ -95,6 +95,9 @@ type Config struct {
 	CheckoutImage string
 	// RenderResources are a render pod's container's requests and limits.
 	RenderResources corev1.ResourceRequirements
+	// TerraformResources are the requests and limits of the container of a delivery's pod that runs its Terraform
+	// roots.
+	TerraformResources corev1.ResourceRequirements
 	// AgentImage is the image an agent's harness runs in, with the tools its agents use; AgentResources are its
 	// requests and limits, the namespace's defaults where it names none.
 	AgentImage     string

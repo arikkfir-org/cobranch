@@ -43,12 +43,15 @@
 controller's defaults stand in for what is unset. */}}
 {{- $delivery := .Values.delivery | default dict }}
 {{- $render := $delivery.render | default dict }}
+{{- $terraform := $delivery.terraform | default dict }}
 {{- $deliveryInCluster := $delivery.inCluster | default dict }}
 {{- $inCluster := include "cobranch.inCluster" . }}
 {{- $deliveryEnv := dict
   "IN_CLUSTER" (toString (not (empty $inCluster)))
   "RENDER_TIMEOUT" $render.timeout
   "RENDER_RESOURCES" (toJson $render.resources)
+  "TERRAFORM_TIMEOUT" $terraform.timeout
+  "TERRAFORM_RESOURCES" (toJson $terraform.resources)
   "HEALTH_INTERVAL" $delivery.healthInterval
   "RENDERS_MAX_KEPT" ($delivery.renders | default dict).maxKept
   "DRIFT_INTERVAL" $delivery.driftInterval

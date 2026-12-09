@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/git"
 )
 
 // ErrInvalid is a delivery that can't be planned as its /cobranch.yaml declares it: a namespace or a path that its
@@ -42,12 +43,36 @@ type Context struct {
 	Organization string
 }
 
-// Plan is what a delivery renders for one environment: its namespace and its roots, with every variable expanded, and
-// the variables' values, which roots with Substitute expand in their files.
+// Plan is what a delivery does for one environment, with every variable expanded: the Terraform roots it plans and
+// applies first, in order, in Workspace, which is empty without one, then the roots it renders into its namespace, which is empty for an
+// environment of Terraform roots alone, and the variables' values, which roots with Substitute expand in their files.
 type Plan struct {
 	Namespace string
 	Roots     []PlannedRoot
+	Terraform []TerraformRoot
+	Workspace string
 	Variables map[string]string
+}
+
+// TerraformRoot is a Terraform root ready to plan: its name, a clean path relative to the repository, its input
+// variables and its process's environment variables, each a value or a secret's ID.
+type TerraformRoot struct {
+	Name string                   `json:"name"`
+	Path string                   `json:"path"`
+	Vars map[string]string        `json:"vars,omitempty"`
+	Env  map[string]code.EnvValue `json:"env,omitempty"`
+}
+
+// DefaultWorkspace is the Terraform workspace of an environment of the default branch.
+const DefaultWorkspace = "default"
+
+// Workspace is the Terraform workspace of an environment of branch: DefaultWorkspace for the default branch's, and
+// the branch's slug for any other, so that each environment keeps a state of its own.
+func Workspace(branch string) string {
+	if branch == git.DefaultBranch {
+		return DefaultWorkspace
+	}
+	return Slug(branch)
 }
 
 // PlannedRoot is a root ready to render: a clean path relative to the repository, how it renders, and, for a chart,
@@ -135,18 +160,15 @@ var dnsLabelPattern = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$`)
 // releaseName is a Helm release's name, at most 53 characters.
 var releaseName = regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`)
 
-// PlanFor plans what a delivery of c renders for target from roots: the roots target delivers (rootsOf), in order, with
-// their variables expanded. A namespace that isn't a DNS label, a path that leaves the repository, or a release Helm
-// wouldn't take is ErrInvalid; with a root it can't plan, the plan still names the namespace, where the environment
-// lives whatever its roots.
+// PlanFor plans what a delivery of c does for target from roots: the roots target delivers (rootsOf), in order, with
+// their variables expanded, its Terraform roots apart from those it renders. A namespace that isn't a DNS label, a
+// root to render without one, a path that leaves the repository, or a release Helm wouldn't take is ErrInvalid; with
+// a root it can't plan, the plan still names the namespace, where the environment lives whatever its roots.
 func PlanFor(roots []code.Root, target code.Target, c Context) (Plan, error) {
 	vars := variables(target, c)
-	namespace, err := code.Expand(target.Namespace, vars)
+	namespace, err := namespaceOf(target, vars)
 	if err != nil {
-		return Plan{}, fmt.Errorf("%w: target %s's namespace: %w", ErrInvalid, target.Name, err)
-	}
-	if !dnsLabelPattern.MatchString(namespace) {
-		return Plan{}, fmt.Errorf("%w: target %s's namespace %q is not a DNS label: 1 to 63 lowercase letters, digits and '-'", ErrInvalid, target.Name, namespace)
+		return Plan{}, err
 	}
 	vars["namespace"] = namespace
 	plan := Plan{Namespace: namespace, Variables: vars}
@@ -155,13 +177,88 @@ func PlanFor(roots []code.Root, target code.Target, c Context) (Plan, error) {
 		return plan, err
 	}
 	for _, r := range served {
-		p, err := planRoot(r.Root, vars)
-		if err != nil {
+		if err := plan.add(r, target, c.Branch, vars); err != nil {
 			return Plan{Namespace: namespace, Variables: vars}, fmt.Errorf("%w: root %s: %w", ErrInvalid, r.label, err)
 		}
-		plan.Roots = append(plan.Roots, p)
 	}
 	return plan, nil
+}
+
+// namespaceOf is target's namespace with vars expanded: a DNS label, or empty for a target that names none.
+func namespaceOf(target code.Target, vars map[string]string) (string, error) {
+	if target.Namespace == "" {
+		return "", nil
+	}
+	namespace, err := code.Expand(target.Namespace, vars)
+	if err != nil {
+		return "", fmt.Errorf("%w: target %s's namespace: %w", ErrInvalid, target.Name, err)
+	}
+	if !dnsLabelPattern.MatchString(namespace) {
+		return "", fmt.Errorf("%w: target %s's namespace %q is not a DNS label: 1 to 63 lowercase letters, digits and '-'", ErrInvalid, target.Name, namespace)
+	}
+	return namespace, nil
+}
+
+// add plans one root target delivers of branch into p: a Terraform root, which target must say how to run and list
+// before its roots to render, and which gives p its workspace, or a root to render, which needs p's namespace. A
+// delivery runs an environment's Terraform roots, then renders the rest, so a list in another order can't run as
+// written.
+func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[string]string) error {
+	if r.Terraform != nil {
+		if target.Terraform == nil {
+			return fmt.Errorf("it is a Terraform root, and environment %s doesn't say how to run one", target.Name)
+		}
+		if len(p.Roots) > 0 {
+			return fmt.Errorf("it is a Terraform root, and environment %s lists it after a Kubernetes root: Terraform roots come first", target.Name)
+		}
+		planned, err := planTerraform(r.Root, vars)
+		if err != nil {
+			return err
+		}
+		p.Terraform, p.Workspace = append(p.Terraform, planned), Workspace(branch)
+		return nil
+	}
+	if p.Namespace == "" {
+		return fmt.Errorf("environment %s has no namespace to deliver it to", target.Name)
+	}
+	planned, err := planRoot(r.Root, vars)
+	if err != nil {
+		return err
+	}
+	p.Roots = append(p.Roots, planned)
+	return nil
+}
+
+// planTerraform expands one Terraform root's variables, in its path, its vars and the values of its env, and checks
+// its path.
+func planTerraform(r code.Root, vars map[string]string) (TerraformRoot, error) {
+	dir, err := repoPath(r.Path, vars)
+	if err != nil {
+		return TerraformRoot{}, err
+	}
+	p := TerraformRoot{Name: r.Name, Path: dir}
+	for name, value := range r.Terraform.Vars {
+		expanded, err := code.Expand(value, vars)
+		if err != nil {
+			return TerraformRoot{}, fmt.Errorf("var %s: %w", name, err)
+		}
+		if p.Vars == nil {
+			p.Vars = map[string]string{}
+		}
+		p.Vars[name] = expanded
+	}
+	for name, value := range r.Terraform.Env {
+		if value.SecretID == nil {
+			if value.Value, err = code.Expand(value.Value, vars); err != nil {
+				return TerraformRoot{}, fmt.Errorf("env %s: %w", name, err)
+			}
+		}
+		if p.Env == nil {
+			p.Env = map[string]code.EnvValue{}
+		}
+		p.Env[name] = value
+	}
+	return p, nil
 }
 
 // servedRoot is a root a target delivers, and what an error names it by: its name, or its place in the file's list.

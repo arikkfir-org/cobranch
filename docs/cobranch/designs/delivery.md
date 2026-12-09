@@ -154,6 +154,10 @@ A deleted branch, a target that no longer matches, a member’s Redeliver, a ret
 same way; a resync re-applies the last render without rendering again
 ([reconciliation](delivery-reconciliation.md)).
 
+An environment's [Terraform roots](delivery-reconciliation.md#terraform-roots) run in the same pod, before the
+render, in a container of the image `/cobranch.yaml` names; an environment of Terraform roots alone renders nothing and
+needs no namespace.
+
 - **Rendered in a pod, never in the controller.** A chart's templates and a kustomization are the repository's code:
   they can loop for ever, read files, or fetch remote bases. The controller holds the cluster's credentials, so a
   delivery renders in a pod in the organization's [job namespace](jobs.md#job-namespaces), which has no ingress and
@@ -411,6 +415,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `POST /environments/{id}/redeliver`, `/pause`, `/resume` | `redeliver`, `pauseEnvironment`, `resumeEnvironment` | `delivery.run` |
 | `POST /deliveries/{n}/start` | `startDelivery` | `delivery.run` |
 | `POST /deliveries/{n}/manifests` | None | The delivery's own `cbd_…` token, while it renders |
+| `GET /deliveries/{n}/terraform-roots` | None yet | `repo.read`, for members: closed to visitors |
+| `POST /deliveries/{n}/terraform-roots` | None | The delivery's own `cbd_…` token, while it runs its [Terraform roots](delivery-reconciliation.md#terraform-roots) |
 
 - **`delivery.run`** is a new permission, held by the built-in roles that hold `jobs.run`.
 - **An environment reads as the Console draws it:** its URL, the roots its branch's head renders in the namespace it keeps (`helm deploy/chart`,
@@ -442,6 +448,8 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |
 | `delivery.backoff.initial` | 30s | How long after a delivery fails it is tried again; twice as long after each failure in a row |
 | `delivery.backoff.retries` | 5 | How many such tries fail before the environment is in error |
+| `delivery.terraform.timeout` | 1h | How long a delivery's Terraform roots may run before the delivery fails |
+| `delivery.terraform.resources` | 100m and 512Mi requested, 2Gi at most | What the container that runs Terraform roots requests and may use |
 | `delivery.teardownTimeout` | 10m | How long a teardown waits for objects to go |
 | `delivery.clusters.allowedCIDRs` | None | Ranges of `jobs.egress.except` where other clusters' API servers may be all the same |
 | `delivery.renders.maxKept` | 10 per environment | Renders kept; the controller deletes older ones, but those of deliveries still working and the environment's last to succeed |

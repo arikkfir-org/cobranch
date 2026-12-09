@@ -483,6 +483,18 @@ delivery:
         memory: 256Mi
       limits:
         memory: 1Gi
+  # An environment's Terraform roots run in the same pod, before the render, in the image its /cobranch.yaml names.
+  terraform:
+    # How long a delivery's Terraform roots may take, all of them together, after which the delivery fails.
+    timeout: 1h
+    # The requests and memory limit of the container that runs them: Terraform and each provider it starts hold the
+    # root's state in memory.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 2Gi
   # How often an environment that is Progressing has its health read again.
   healthInterval: 15s
   # How often the controller compares each environment no delivery works on with its cluster, unless its target in

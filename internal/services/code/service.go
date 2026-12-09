@@ -98,6 +98,7 @@ type Store interface {
 	Activity(ctx context.Context, orgID uuid.UUID, repoIDs []uuid.UUID, before ActivityCursor, limit int) ([]Activity, error)
 	RunStore
 	EnvironmentStore
+	TerraformStore
 	ViewedStore
 }
 
