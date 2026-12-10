@@ -143,7 +143,10 @@ delivery:
   revision and health.
 - **A root the namespace's quota has no room for** stays waiting and is tried again on the next pass.
 - **A look at Terraform roots follows the graph among them.**
-- **Destroying runs the graph in reverse** (next): a root is destroyed once every root that depends on it is gone.
+- **A teardown runs the graph in reverse,** one root at a time: a root is taken apart once every root that depends on it
+  is gone. A Kubernetes root's turn deletes the objects it applied, which the environment's inventory records by root; a
+  Terraform root's turn is a pod that destroys it. The namespace goes with the last Kubernetes root. Objects no root
+  applied (an environment of today's `targets`, or one delivered before this) go first.
 - **An environment's `roots` list is gone:** a file that still has one fails its check, saying so. Every environment
   then needs what the file's roots need: a namespace when it declares a Kubernetes root, Terraform's image when it
   declares a Terraform root.
@@ -169,8 +172,9 @@ for Kubernetes, as today.
 - **error:** the controller gave up. It stays until a member presses **Sync now**, and says why: the root that failed
   and its reason.
 - **paused:** a member paused it. Nothing is observed or applied, and pushes queue nothing; **Resume** observes at once.
-- **Deleting the branch destroys the environment,** paused or not: Kubernetes roots as today's teardown, Terraform roots
-  by `destroy` in reverse order, then their workspace. `main`'s are never destroyed.
+- **Deleting the branch destroys the environment,** paused or not: its roots in the reverse of the order they deliver in
+  ([Roots as a graph](#roots-as-a-graph)), a Kubernetes root by deleting what it applied and a Terraform root by
+  `destroy`, then its workspace. `main`'s are never destroyed.
 - **Health is not a state.** A Kubernetes root can be Progressing or Degraded while the environment is in sync, read by
   kstatus as today.
 - **One at a time per environment,** as today: a push supersedes a queued or observing delivery, never an applying one.
@@ -256,10 +260,10 @@ templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stor
 - **A delivery whose pod runs Terraform roots is never cancelled:** a newer push queues its own delivery, which waits
   until the running one ends, since stopping a pod could stop an apply midway.
 - **An environment of Terraform roots alone** needs no namespace and no cluster.
-- **Destroying** runs in a pod too, at the last commit whose roots began to apply (a commit that failed before any did
-  left nothing of its own to destroy), after the environment's Kubernetes objects are gone: `destroy` for each root in
-  reverse order, then `workspace delete`, never of `default`. A destroy that fails once a root began puts the
-  environment in error, and nothing tears it down again until a member redelivers it.
+- **Destroying** runs in a pod too, one per root, at the last commit whose roots began to apply (a commit that failed
+  before any did left nothing of its own to destroy), when the root's turn in the teardown comes: `destroy`, then
+  `workspace delete`, never of `default`. A destroy that fails once a root began puts the environment in error, and
+  nothing tears it down again until a member redelivers it.
 
 **A push to an applying branch: plan, then apply exactly that plan**
 
@@ -351,7 +355,7 @@ A Linear project, one issue per slice, each shippable alone; Console changes go 
 | --- | --- |
 | Helm | Kept, as a fourth kind of root |
 | A new commit while in error | It resets the environment to drift and triggers a reconcile |
-| Deleting a branch | Destroys its environment: its Kubernetes objects and namespace, and its Terraform roots (`destroy`, in reverse order, then the workspace). `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
+| Deleting a branch | Destroys its environment: its roots in the reverse of the order they deliver in, a Kubernetes root's objects deleted and a Terraform root destroyed with its workspace, the namespace with the last Kubernetes root. `main`'s environments are never destroyed; destroying one on a member's confirmation comes later |
 | A workspace per environment | Yes: `default` on `main`, the branch's slug otherwise |
 | Plan-only environments | None: every environment applies, and its delivery's log shows the plan and the apply |
 

@@ -126,6 +126,13 @@ func (w *world) root(id uuid.UUID) *deliverer.Root {
 			}
 		}
 	}
+	for _, t := range w.teardowns {
+		for i := range t.Roots {
+			if t.Roots[i].ID == id {
+				return &t.Roots[i]
+			}
+		}
+	}
 	return &deliverer.Root{}
 }
 
@@ -485,6 +492,15 @@ func TestFollowApplies(t *testing.T) {
 	tests := []followCase{
 		{name: "an uploaded render", working: rendered, taken: true, want: applied(`recorded succeeded, healthy: successful "Healthy"`),
 			inventory: []string{"ConfigMap/site:healthy", "ConfigMap/settings:healthy"}},
+		{name: "a render of objects that roots applied keeps which did", working: rendered, taken: true,
+			world: func(w *world) {
+				for id, a := range w.applies {
+					a.Inventory[0].Root = "app"
+					w.applies[id] = a
+				}
+			},
+			want:      applied(`recorded succeeded, healthy: successful "Healthy"`),
+			inventory: []string{"ConfigMap/site:healthy@app", "ConfigMap/settings:healthy"}},
 		{name: "an apply a controller left", working: func(w *deliverer.Working) { w.State = code.DeliveryApplying }, taken: true,
 			want: applied(`recorded succeeded, healthy: successful "Healthy"`), inventory: []string{"ConfigMap/site:healthy", "ConfigMap/settings:healthy"}},
 		{name: "a render that progresses", working: rendered, taken: true,
@@ -703,7 +719,11 @@ func trimmed(events []string) []string {
 func inventory(objects []deliverer.Object) []string {
 	out := make([]string, 0, len(objects))
 	for _, o := range objects {
-		out = append(out, o.String()+":"+string(o.Health))
+		held := o.String() + ":" + string(o.Health)
+		if o.Root != "" {
+			held += "@" + o.Root
+		}
+		out = append(out, held)
 	}
 	return out
 }

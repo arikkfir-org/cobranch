@@ -355,6 +355,10 @@ func TestDeliveryStoreTearsDownTerraform(t *testing.T) {
 		td.RepoSlug != "website" {
 		t.Fatalf("TakeTeardown() = %+v with %+v, want what the preview's delivery of b ran", td, tf)
 	}
+	if len(td.Roots) != 2 || td.Roots[0].Name != "dns" || td.Roots[1].Name != "network" || !td.Roots[0].Terraform || !td.Roots[1].Terraform ||
+		td.Roots[0].State != deliverer.RootWaiting {
+		t.Fatalf("TakeTeardown() planned %+v, want dns, which depends on network, before it", td.Roots)
+	}
 	f.token(t, d.ID, time.Now().Add(time.Hour))
 	for _, state := range []code.TerraformRootState{code.TerraformDestroying, code.TerraformDestroyed} {
 		f.report(t, d, "network", state)

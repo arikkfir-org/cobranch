@@ -172,83 +172,125 @@ func TestFollowTerraform(t *testing.T) {
 	}
 }
 
-// TestTeardownTerraform destroys an environment's Terraform roots in a pod once what its cluster held is gone: it
-// starts the pod, looks again while it runs, and ends with it, Failed saying which root failed.
+// teardownCase is a teardown whose environment holds site, which root app applied, and old, which root crds did,
+// and Terraform roots network and dns: its roots in the order it takes them apart, each "kind name state", the pods
+// of some of them by name, and the pod of the teardown's own key, which a controller of an earlier version started.
+type teardownCase struct {
+	name       string
+	roots      []string
+	pods       map[string]runner.Pod
+	earlierPod *runner.Pod
+	startedAgo time.Duration
+	noCluster  bool
+	logs       map[string][]byte
+	want       []string
+	// destroys is the Terraform root whose pod the case starts, if it starts one.
+	destroys string
+}
+
+// TestTeardownTerraform takes an environment's roots apart one at a time, in their order: a Kubernetes root by
+// deleting what it applied, the namespace going with the last of them, and a Terraform root in a pod that destroys
+// it, which it starts, looks at again while it runs, and ends with, Failed saying which root failed and holding what
+// the roots after it applied.
 func TestTeardownTerraform(t *testing.T) {
-	const cluster = `deleted 2 from website-x|released namespace website-x: true`
-	tests := []struct {
-		name      string
-		world     func(*world, deliverer.Teardown) deliverer.Teardown
-		noCluster bool
-		started   time.Duration
-		want      []string
-	}{
-		{name: "starts the pod once the cluster's objects are gone",
-			want: []string{cluster, "prepared job namespace", "started render pod", "looking again at 09:00:15"}},
-		{name: "not while objects remain", world: func(w *world, t deliverer.Teardown) deliverer.Teardown {
-			w.remaining = []deliverer.Object{object("site")}
-			return t
-		}, want: []string{"deleted 2 from website-x", "looking again at 09:00:15"}},
-		{name: "an environment that renders nothing", noCluster: true, world: func(_ *world, t deliverer.Teardown) deliverer.Teardown {
-			t.Environment.Namespace, t.Inventory = "", nil
-			return t
-		}, want: []string{"prepared job namespace", "started render pod", "looking again at 09:00:15"}},
-		{name: "a pod that runs", world: podOf(runner.Pod{}), want: []string{cluster, "looking again at 09:00:15"}},
-		{name: "a pod that succeeded", world: podOf(runner.Pod{Outcome: runner.Succeeded}),
-			want: []string{cluster, "kept checkout log", "kept render log", `teardown succeeded "", holding []`, "removed render pod"}},
-		{name: "a pod that failed", world: func(w *world, t deliverer.Teardown) deliverer.Teardown {
-			w.logs = map[string][]byte{"terraform": []byte("cobranch terraform: running: root dns: destroying: tofu destroy exited 1\n")}
-			return podOf(runner.Pod{Outcome: runner.Failed, Reason: "container terraform exited 1"})(w, t)
-		}, want: []string{cluster, "kept terraform log", `teardown failed "Terraform failed: root dns: destroying: tofu destroy exited 1", holding []`,
-			"removed render pod"}},
-		{name: "a pod that outlived its timeout", started: 76 * time.Minute, world: podOf(runner.Pod{}),
-			want: []string{cluster, "kept checkout log", "kept render log",
-				`teardown failed "destroying its Terraform roots timed out after 1h0m0s", holding []`, "removed render pod"}},
+	const startPod = "prepared job namespace|started render pod"
+	failed := map[string][]byte{"terraform": []byte("cobranch terraform: running: root dns: destroying: tofu destroy exited 1\n")}
+	tests := []teardownCase{
+		{name: "deletes a Kubernetes root's objects, then starts the pod of the Terraform root after it",
+			roots: []string{"kubernetes app waiting", "terraform dns waiting", "kubernetes crds waiting", "terraform network waiting"},
+			want:  []string{"root app running", "deleted 1 from website-x", "root app succeeded: ", startPod, "root dns running", "looking again at 09:00:15"}, destroys: "dns"},
+		{name: "an environment that renders nothing", noCluster: true, roots: []string{"terraform dns waiting", "terraform network waiting"},
+			want: []string{startPod, "root dns running", "looking again at 09:00:15"}, destroys: "dns"},
+		{name: "a pod that runs", roots: []string{"terraform dns running", "kubernetes crds waiting"}, pods: map[string]runner.Pod{"dns": {}},
+			want: []string{"looking again at 09:00:15"}},
+		{name: "a pod that vanished is started again", roots: []string{"terraform dns running"},
+			want: []string{startPod, "looking again at 09:00:15"}, destroys: "dns"},
+		{name: "a pod that succeeded, and the last Kubernetes root after it, with the namespace",
+			roots: []string{"kubernetes app succeeded", "terraform dns running", "kubernetes crds waiting", "terraform network waiting"},
+			pods:  map[string]runner.Pod{"dns": {Outcome: runner.Succeeded}},
+			want: []string{"kept checkout log", "kept render log", "root dns succeeded: ", "removed render pod", "root crds running",
+				"deleted 1 from website-x", "released namespace website-x: true", "root crds succeeded: ", startPod, "root network running",
+				"looking again at 09:00:15"}, destroys: "network"},
+		{name: "the last root's pod succeeded", roots: []string{"kubernetes crds succeeded", "terraform network running"},
+			pods: map[string]runner.Pod{"network": {Outcome: runner.Succeeded}},
+			want: []string{"kept checkout log", "kept render log", "root network succeeded: ", "removed render pod", `teardown succeeded "", holding []`}},
+		{name: "a pod that failed, with a Kubernetes root still to go", logs: failed,
+			roots: []string{"kubernetes app succeeded", "terraform dns running", "kubernetes crds waiting"},
+			pods:  map[string]runner.Pod{"dns": {Outcome: runner.Failed, Reason: "container terraform exited 1"}},
+			want: []string{"kept terraform log", "root dns failed: Terraform failed: root dns: destroying: tofu destroy exited 1", "removed render pod",
+				`teardown failed "Terraform failed: root dns: destroying: tofu destroy exited 1", holding ["ConfigMap/old:unknown@crds"]`}},
+		{name: "a pod that outlived its timeout", startedAgo: 76 * time.Minute, roots: []string{"kubernetes  succeeded", "terraform dns running"},
+			pods: map[string]runner.Pod{"dns": {}},
+			want: []string{"kept checkout log", "kept render log", "root dns failed: destroying it timed out after 1h0m0s", "removed render pod",
+				`teardown failed "root dns: destroying it timed out after 1h0m0s", holding []`}},
+		{name: "waits for the pod an earlier version started", earlierPod: &runner.Pod{}, roots: []string{"kubernetes app waiting", "terraform dns waiting"},
+			want: []string{"looking again at 09:00:15"}},
+		{name: "goes on once the pod an earlier version started ended", earlierPod: &runner.Pod{Outcome: runner.Failed},
+			roots: []string{"terraform dns waiting"},
+			want:  []string{"kept checkout log", "kept render log", "removed render pod", startPod, "root dns running", "looking again at 09:00:15"}, destroys: "dns"},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			w, _ := teardownWorld(nil, tt.started)
-			for id, teardown := range w.teardowns {
-				teardown.Terraform, teardown.Branch, teardown.OrgSlug, teardown.RepoSlug = terraform(), "feature/x", "acme", "site"
-				if tt.world != nil {
-					teardown = tt.world(w, teardown)
-				}
-				w.teardowns[id] = teardown
-			}
-			w.kubeconfigs[stateKeyID] = []byte("s3cret")
-			if _, err := service(w, settings, tt.noCluster).Dispatch(context.Background()); err != nil {
-				t.Fatalf("Dispatch() = %v", err)
-			}
-			var want []string
-			for _, step := range slices.Concat([]string{"claimed #7 until 09:02:00", "deleting", "holding teardown #7 until 09:02:00"}, tt.want) {
-				want = append(want, strings.Split(step, "|")...)
-			}
-			if got := trimmed(w.events); !slices.Equal(got, want) {
-				t.Fatalf("events = %q, want %q", got, want)
-			}
-			if len(w.started) > 0 {
-				checkDestroyPod(t, w)
-			}
-		})
+		t.Run(tt.name, tt.run)
 	}
 }
 
-// checkDestroyPod holds the one pod the world started to what destroys the Terraform roots of commit b.
-func checkDestroyPod(t *testing.T, w *world) {
+// run dispatches the case's teardown once and checks what it did.
+func (tt teardownCase) run(t *testing.T) {
+	w, _ := teardownWorld(nil, 0)
+	if tt.logs != nil {
+		w.logs = tt.logs
+	}
+	ids := map[string]uuid.UUID{}
+	for id, teardown := range w.teardowns {
+		teardown.Terraform, teardown.Branch, teardown.OrgSlug, teardown.RepoSlug = terraform(), "feature/x", "acme", "site"
+		teardown.Inventory[0].Root, teardown.Inventory[1].Root = "app", "crds"
+		teardown.Roots = nil
+		w.pods[teardown.OrgID] = map[uuid.UUID]runner.Pod{}
+		for _, root := range tt.roots {
+			r := strings.Split(root, " ")
+			ids[r[1]] = uuid.New()
+			teardown.Roots = append(teardown.Roots, deliverer.Root{ID: ids[r[1]], Name: r[1], Terraform: r[0] == "terraform",
+				State: deliverer.RootState(r[2]), StartedAt: now.Add(-tt.startedAgo)})
+			if pod, ok := tt.pods[r[1]]; ok {
+				w.pods[teardown.OrgID][ids[r[1]]] = pod
+			}
+		}
+		if tt.earlierPod != nil {
+			w.pods[teardown.OrgID][id] = *tt.earlierPod
+		}
+		w.teardowns[id] = teardown
+	}
+	w.kubeconfigs[stateKeyID] = []byte("s3cret")
+	if _, err := service(w, settings, tt.noCluster).Dispatch(context.Background()); err != nil {
+		t.Fatalf("Dispatch() = %v", err)
+	}
+	var want []string
+	for _, step := range slices.Concat([]string{"claimed #7 until 09:02:00", "deleting", "holding teardown #7 until 09:02:00"}, tt.want) {
+		want = append(want, strings.Split(step, "|")...)
+	}
+	if got := trimmed(w.events); !slices.Equal(got, want) {
+		t.Fatalf("events = %q, want %q", got, want)
+	}
+	if (tt.destroys != "") != (len(w.started) > 0) {
+		t.Fatalf("started %d pods, want one: %t", len(w.started), tt.destroys != "")
+	}
+	if tt.destroys != "" {
+		checkDestroyPod(t, w, tt.destroys, ids[tt.destroys])
+	}
+}
+
+// checkDestroyPod holds the one pod the world started to what destroys the Terraform root named name alone, at
+// commit b, under the root's key id.
+func checkDestroyPod(t *testing.T, w *world, name string, id uuid.UUID) {
 	t.Helper()
 	r, run := started(t, w)
 	if run.Action != plans.TerraformDestroy || r.Env["COBRANCH_SHA"] != strings.Repeat("b", 40) ||
 		r.Env["COBRANCH_GIT_URL"] != "http://git/acme/site.git" || r.Timeout != time.Hour || len(r.Args) != 0 ||
 		r.Terraform.Env["COBRANCH_TERRAFORM_REPORT_URL"] != deliveryURL+"/terraform-roots" {
-		t.Errorf("pod = %+v running %+v, want it to destroy the roots of commit b, alone", r, run)
+		t.Errorf("pod = %+v running %+v, want it to destroy at commit b, alone", r, run)
 	}
-}
-
-// podOf gives the teardown's organization the teardown's pod, standing as pod does.
-func podOf(pod runner.Pod) func(*world, deliverer.Teardown) deliverer.Teardown {
-	return func(w *world, t deliverer.Teardown) deliverer.Teardown {
-		w.pods[t.OrgID] = map[uuid.UUID]runner.Pod{t.ID: pod}
-		return t
+	if r.ID != id || len(run.Roots) != 1 || run.Roots[0].Name != name {
+		t.Errorf("pod %s destroys %+v, want pod %s to destroy root %s alone", r.ID, run.Roots, id, name)
 	}
 }
 

@@ -274,8 +274,12 @@ one that times out fails, naming what remains.
 - **What it deletes:** every object of the inventory still carrying the environment's label and the UID it recorded, in
   reverse install order, and then the namespace if Cobranch created it, which carries the environment's label. It looks
   again every `delivery.healthInterval` until each is gone, so finalizers run, up to `delivery.teardownTimeout` (10
-  minutes from its start), then fails naming what remains; the environment then stays, Out of sync and holding what
+  minutes from when it began deleting them), then fails naming what remains; the environment then stays, Out of sync and holding what
   remains, for the schedule to tear down again. One whose cluster can no longer be opened fails at once, saying why.
+- **An environment's roots go one at a time,** in the reverse of the order they deliver in, so that what depends on a
+  root goes before it: a Kubernetes root's objects, which the inventory records by root, are deleted as above, a
+  Terraform root is destroyed in a pod, and the namespace goes with the last Kubernetes root
+  ([Roots as a graph](delivery-reconciliation.md#roots-as-a-graph)). Objects no root applied go first.
 - **What it keeps:** CRDs, objects someone relabelled or recreated, and the environment's history: its deliveries,
   renders until the controller deletes them, and its last inventory.
 - **A branch that comes back** while its environment deletes queues a delivery that waits for the teardown, as any
