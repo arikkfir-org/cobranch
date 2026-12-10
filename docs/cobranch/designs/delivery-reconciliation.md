@@ -5,7 +5,7 @@
 > from it, with its diagrams, as of 2026-12-10, and synced again once Cobranch's shape settles.
 
 **Status**: Agreed 2026-12-10 · v6 · roots as a graph in progress · Reworks [delivery](delivery.md#applying) · Uses [run
-ID tokens](run-id-tokens.md) · Three slices
+ID tokens](run-id-tokens.md) · Four slices
 
 An environment names the branches it serves and runs every root the file declares, of any kind, Terraform, Kustomize,
 Helm or plain manifests, each after the roots it depends on. It is always in one of four states, sync, drift, error or
