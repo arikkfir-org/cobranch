@@ -297,9 +297,10 @@ type EnvironmentStore interface {
 	// StartDelivery queues a waiting delivery for actor, in one transaction that appends event delivery.started:
 	// repos.ErrNotFound without it, ErrDeliveryNotWaiting when it doesn't wait.
 	StartDelivery(ctx context.Context, actor uuid.UUID, repoID uuid.UUID, number int64) (Delivery, error)
-	// KeepRender keeps a rendering delivery's render, once: ErrDeliveryNotRendering when it doesn't render, or has
+	// KeepRender keeps a rendering delivery's render, once, or with root that of the one of its roots root names,
+	// while that root runs: ErrDeliveryNotRendering when it doesn't render, runs no such root, or has
 	// one.
-	KeepRender(ctx context.Context, deliveryID uuid.UUID, manifests []byte) error
+	KeepRender(ctx context.Context, deliveryID uuid.UUID, root string, manifests []byte) error
 }
 
 // Environments lists the repository's live environments, by target and then branch, those of branch alone when it is
@@ -657,10 +658,12 @@ func (s *Service) StartDelivery(ctx context.Context, v Viewer, repoID uuid.UUID,
 	return d, nil
 }
 
-// UploadRender keeps the render of one of the repository's deliveries, which its render pod uploads with the
-// delivery's own token: ErrForbidden under any other credential, ErrRenderTooLarge past MaxRender, and
-// ErrDeliveryNotRendering when the delivery doesn't render, or has its render already. The controller applies it.
-func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, manifests []byte) error {
+// UploadRender keeps the render of one of the repository's deliveries' roots, the one root names, which its pod
+// uploads with the delivery's own token: ErrForbidden under any other credential, ErrRenderTooLarge past MaxRender,
+// and ErrDeliveryNotRendering when the delivery doesn't render, runs no such root, or has that render already. The
+// controller applies it. Without root it keeps the delivery's whole render, as the one pod of a delivery an older
+// version's controller started uploads it.
+func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, number int64, root string, manifests []byte) error {
 	ctx, span := tracer.Start(ctx, "code.Service.UploadRender")
 	defer span.End()
 	span.SetAttributes(attribute.String("cobranch.repository.id", repoID.String()), attribute.Int64("cobranch.delivery.number", number),
@@ -678,7 +681,7 @@ func (s *Service) UploadRender(ctx context.Context, v Viewer, repoID uuid.UUID, 
 	if len(manifests) > MaxRender {
 		return recordFailure(span, "uploading the render", ErrRenderTooLarge)
 	}
-	if err := s.store.KeepRender(ctx, d.ID, manifests); err != nil {
+	if err := s.store.KeepRender(ctx, d.ID, root, manifests); err != nil {
 		return recordFailure(span, "uploading the render", err)
 	}
 	return nil

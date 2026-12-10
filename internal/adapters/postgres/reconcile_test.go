@@ -414,8 +414,12 @@ func TestDeliveryStoreKeepsDriftIntervals(t *testing.T) {
 	f.push(t, pushOf(repo, f.max, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}}, commit(shaB, author, shaA)),
 		tip(t, "feature/login", "blob-1", environmentsFile))
 	first, second := f.deliverOnce(t, code.DeliverySucceeded), f.deliverOnce(t, code.DeliverySucceeded)
-	if first.Target != "production" || !slices.Equal(first.Roots, []string{"extra", "app"}) || second.Target != "previews" || !slices.Equal(second.Roots, []string{"app"}) {
-		t.Fatalf("Claim() = %+v and %+v, want each environment's roots, in its order", first, second)
+	if first.Target != "production" || second.Target != "previews" {
+		t.Fatalf("Claim() = %+v and %+v, want production's delivery, then the previews'", first, second)
+	}
+	if planned, previews := f.plannedRoots(t, first.ID), f.plannedRoots(t, second.ID); !slices.Equal(planned, []string{"extra", "app after extra"}) ||
+		!slices.Equal(previews, []string{"app"}) {
+		t.Fatalf("Claim() planned roots %v and %v, want each environment's roots, in its order", planned, previews)
 	}
 	interval := func(target string) int {
 		return count(t, f.pool, `SELECT coalesce(e.drift_interval_seconds, 0) FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id

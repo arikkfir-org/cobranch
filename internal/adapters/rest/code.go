@@ -93,7 +93,7 @@ type Code interface {
 	PauseEnvironment(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (code.Environment, error)
 	ResumeEnvironment(ctx context.Context, v code.Viewer, repoID, environmentID uuid.UUID) (code.Environment, error)
 	StartDelivery(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Delivery, error)
-	UploadRender(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, manifests []byte) error
+	UploadRender(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, root string, manifests []byte) error
 	ReportTerraformRoot(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64, report code.TerraformRootReport) error
 	TerraformRoots(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) ([]code.TerraformRootReport, error)
 	RerunRun(ctx context.Context, v code.Viewer, repoID uuid.UUID, number int64) (code.Run, error)

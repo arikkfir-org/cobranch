@@ -3,6 +3,7 @@ package deliverer_test
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -44,41 +45,67 @@ func started(t *testing.T, w *world) (deliverer.Render, plans.TerraformRun) {
 	return r, run
 }
 
-// TestDispatchTerraform starts a pod that runs a delivery's Terraform roots before its render, or alone where the
-// environment renders nothing or a look plans them again, each root with its own environment, its secrets read and
-// masked, reporting to the delivery's own URL.
-func TestDispatchTerraform(t *testing.T) {
-	tests := []dispatchTerraformCase{
-		{name: "before the render", wantAction: plans.TerraformDeliver, wantSHA: strings.Repeat("a", 40), wantArgs: true,
-			wantLimit: 70 * time.Minute},
-		{name: "alone, for an environment that renders nothing", delivery: func(d *deliverer.Delivery) { d.Namespace = "" }, noCluster: true,
-			wantAction: plans.TerraformDeliver, wantAlone: true, wantSHA: strings.Repeat("a", 40), wantUpload: deliveryURL + "/manifests",
-			wantLimit: time.Hour},
-		{name: "a look plans the commit the environment holds", delivery: func(d *deliverer.Delivery) { d.Kind = code.Resync }, noCluster: true,
-			wantAction: plans.TerraformLook, wantAlone: true, wantSHA: strings.Repeat("b", 40), wantLimit: time.Hour},
+// TestRootTerraform starts a Terraform root in a pod of its own, which applies it for a delivery of a commit and
+// only plans it for a look, with the root's own environment, its secrets read and masked, reporting to the
+// delivery's own URL; the root after it waits.
+func TestRootTerraform(t *testing.T) {
+	tests := []struct {
+		name       string
+		kind       code.DeliveryKind
+		wantAction plans.TerraformAction
+		wantSHA    string
+	}{
+		{name: "a delivery of a commit applies", kind: code.DeliverCommit, wantAction: plans.TerraformDeliver, wantSHA: strings.Repeat("a", 40)},
+		{name: "a look plans the commit the environment holds", kind: code.Resync, wantAction: plans.TerraformLook, wantSHA: strings.Repeat("b", 40)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w, d := newWorld(), delivery()
-			d.Terraform = terraform()
-			if tt.delivery != nil {
-				tt.delivery(&d)
-			}
-			w.queued, w.kubeconfigs[stateKeyID] = []deliverer.Delivery{d}, []byte("s3cret")
-			if _, err := service(w, settings, tt.noCluster).Dispatch(context.Background()); err != nil {
+			d.Terraform, d.Kind = terraform(), tt.kind
+			w.kubeconfigs[stateKeyID] = []byte("s3cret")
+			network := deliverer.Root{ID: uuid.New(), Name: "network", Terraform: true}
+			hold(w, d, network, deliverer.Root{ID: uuid.New(), Name: "dns", Terraform: true, DependsOn: []string{"network"}})
+			// Terraform roots need no cluster of the installation's own.
+			if err := service(w, settings, true).Follow(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			r, run := started(t, w)
-			tt.check(t, r, run)
-			if expires := w.tokens[d.ID]; !expires.Equal(now.Add(tt.wantLimit + 15*time.Minute)) {
-				t.Errorf("token expires %s, want it to outlive the pod's %s", expires, tt.wantLimit)
-			}
+			checkTerraformPod(t, w, d, r, run, network.ID, tt.wantAction, tt.wantSHA)
 		})
 	}
 }
 
-// TestDispatchTerraformSecrets fails a delivery whose Terraform roots name a secret its target can't have.
-func TestDispatchTerraformSecrets(t *testing.T) {
+// checkTerraformPod checks that pod r, with its run, runs root network alone for delivery d under key rootID: as
+// wantAction, at commit wantSHA, its secrets read and masked, reporting to the delivery, within Terraform's timeout.
+func checkTerraformPod(t *testing.T, w *world, d deliverer.Delivery, r deliverer.Render, run plans.TerraformRun, rootID uuid.UUID,
+	wantAction plans.TerraformAction, wantSHA string) {
+	t.Helper()
+	wantRoot := plans.TerraformRunRoot{Name: "network", Path: "infra/network", Vars: map[string]string{"region": "eu"},
+		Env: map[string]string{"STATE_KEY": "s3cret", "LOG": "debug"}}
+	if run.Action != wantAction || run.Command != "tofu" || run.Workspace != "feature-x" || len(run.Roots) != 1 ||
+		!reflect.DeepEqual(run.Roots[0], wantRoot) {
+		t.Errorf("run = %+v, want %s of %+v alone", run, wantAction, wantRoot)
+	}
+	pod := r.Terraform
+	if pod.Image != "registry.example.com/tools:1" || pod.Env["COBRANCH_TERRAFORM_REPORT_URL"] != deliveryURL+"/terraform-roots" ||
+		pod.Env["COBRANCH_ID_TOKEN_URL"] != deliveryURL+"/id-token" {
+		t.Errorf("Terraform part = %+v, want it reporting to the delivery and asking it for ID tokens", pod)
+	}
+	if r.ID != rootID || r.Env["COBRANCH_SHA"] != wantSHA || r.Env["COBRANCH_UPLOAD_URL"] != "" || len(r.Args) > 0 ||
+		r.Env["COBRANCH_TERRAFORM"] != "" || r.Timeout != time.Hour {
+		t.Errorf("pod = key %s, args %q, env %v, timeout %s, want root network's, at commit %s, within 1h", r.ID, r.Args, r.Env, r.Timeout, wantSHA)
+	}
+	if !slices.Contains(r.MaskedValues, "s3cret") || !slices.Contains(r.MaskedValues, r.Env["COBRANCH_TOKEN"]) {
+		t.Errorf("masked %q, want the secret and the token", r.MaskedValues)
+	}
+	if expires := w.tokens[d.ID]; !expires.Equal(now.Add(75 * time.Minute)) {
+		t.Errorf("token expires %s, want it to outlive the pod's hour", expires)
+	}
+}
+
+// TestRootTerraformSecrets fails a Terraform root that names a secret its target can't have, and its delivery with
+// it, the root after it skipped.
+func TestRootTerraformSecrets(t *testing.T) {
 	label := secrets.Label{ID: stateKeyID, Name: "state-key", Repo: "site"}
 	tests := []struct {
 		name string
@@ -86,19 +113,21 @@ func TestDispatchTerraformSecrets(t *testing.T) {
 		want string
 	}{
 		{name: "gone", err: &secrets.RefusedError{Label: label, Missing: true}, want: ", which a Terraform root of target preview names in its env, isn't there"},
-		{name: "not the target's to read", err: &secrets.RefusedError{Label: label}, want: "failed: target preview may not read "},
-		{name: "no secrets key", err: secrets.ErrNoSecretsKey, want: "failed: this installation has no secrets key to open its secrets with"},
+		{name: "not the target's to read", err: &secrets.RefusedError{Label: label}, want: "failed: root network: target preview may not read "},
+		{name: "no secrets key", err: secrets.ErrNoSecretsKey, want: "failed: root network: this installation has no secrets key to open its secrets with"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			w, d := newWorld(), delivery()
 			d.Terraform, w.secretErr = terraform(), tt.err
-			w.queued = []deliverer.Delivery{d}
-			if _, err := service(w, settings, false).Dispatch(context.Background()); err != nil {
+			hold(w, d, deliverer.Root{ID: uuid.New(), Name: "network", Terraform: true},
+				deliverer.Root{ID: uuid.New(), Name: "dns", Terraform: true, DependsOn: []string{"network"}})
+			if err := service(w, settings, false).Follow(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if last := w.events[len(w.events)-1]; len(w.started) != 0 || !strings.HasPrefix(last, "failed: ") || !strings.Contains(last, tt.want) {
-				t.Errorf("events = %q, want it failed with %q and no pod", w.events, tt.want)
+			failed := w.events[len(w.events)-2]
+			if len(w.started) != 0 || !strings.HasPrefix(failed, "failed: ") || !strings.Contains(failed, tt.want) || !strings.HasSuffix(failed, "; didn't run: dns") {
+				t.Errorf("events = %q, want it failed with %q, dns skipped, and no pod", w.events, tt.want)
 			}
 		})
 	}
@@ -208,7 +237,7 @@ func TestTeardownTerraform(t *testing.T) {
 func checkDestroyPod(t *testing.T, w *world) {
 	t.Helper()
 	r, run := started(t, w)
-	if run.Action != plans.TerraformDestroy || !r.Terraform.Alone || r.Env["COBRANCH_SHA"] != strings.Repeat("b", 40) ||
+	if run.Action != plans.TerraformDestroy || r.Env["COBRANCH_SHA"] != strings.Repeat("b", 40) ||
 		r.Env["COBRANCH_GIT_URL"] != "http://git/acme/site.git" || r.Timeout != time.Hour || len(r.Args) != 0 ||
 		r.Terraform.Env["COBRANCH_TERRAFORM_REPORT_URL"] != deliveryURL+"/terraform-roots" {
 		t.Errorf("pod = %+v running %+v, want it to destroy the roots of commit b, alone", r, run)
@@ -225,43 +254,3 @@ func podOf(pod runner.Pod) func(*world, deliverer.Teardown) deliverer.Teardown {
 
 // deliveryURL is delivery #7 of acme/site at the REST API.
 const deliveryURL = "http://rest/v1/orgs/acme/repos/site/deliveries/7"
-
-// dispatchTerraformCase is a delivery with Terraform roots, and the pod Dispatch must start for it.
-type dispatchTerraformCase struct {
-	name       string
-	delivery   func(*deliverer.Delivery)
-	noCluster  bool
-	wantAction plans.TerraformAction
-	wantAlone  bool
-	wantSHA    string
-	wantUpload string
-	wantArgs   bool
-	wantLimit  time.Duration
-}
-
-// check holds the pod Dispatch started, and the run its Terraform container got, to the case.
-func (tt dispatchTerraformCase) check(t *testing.T, r deliverer.Render, run plans.TerraformRun) {
-	t.Helper()
-	wantRoots := []plans.TerraformRunRoot{
-		{Name: "network", Path: "infra/network", Vars: map[string]string{"region": "eu"}, Env: map[string]string{"STATE_KEY": "s3cret", "LOG": "debug"}},
-		{Name: "dns", Path: "infra/dns"}}
-	if run.Action != tt.wantAction || run.Command != "tofu" || run.Workspace != "feature-x" || len(run.Roots) != 2 ||
-		!slices.EqualFunc(run.Roots, wantRoots, func(a, b plans.TerraformRunRoot) bool {
-			return a.Name == b.Name && a.Path == b.Path && a.Vars["region"] == b.Vars["region"] && a.Env["STATE_KEY"] == b.Env["STATE_KEY"] &&
-				a.Env["LOG"] == b.Env["LOG"]
-		}) {
-		t.Errorf("run = %+v, want %s of %+v", run, tt.wantAction, wantRoots)
-	}
-	pod := r.Terraform
-	if pod.Image != "registry.example.com/tools:1" || pod.Alone != tt.wantAlone || pod.Env["COBRANCH_TERRAFORM_REPORT_URL"] != deliveryURL+"/terraform-roots" ||
-		pod.Env["COBRANCH_TERRAFORM_UPLOAD_URL"] != tt.wantUpload || pod.Env["COBRANCH_ID_TOKEN_URL"] != deliveryURL+"/id-token" {
-		t.Errorf("Terraform part = %+v, want alone %t, reporting to the delivery and asking it for ID tokens, uploading to %q", pod, tt.wantAlone, tt.wantUpload)
-	}
-	if r.Env["COBRANCH_SHA"] != tt.wantSHA || (r.Env["COBRANCH_UPLOAD_URL"] != "") != tt.wantArgs || (len(r.Args) > 0) != tt.wantArgs ||
-		r.Env["COBRANCH_TERRAFORM"] != "" || r.Timeout != tt.wantLimit {
-		t.Errorf("pod = args %q, env %v, timeout %s, want commit %s, rendering %t, within %s", r.Args, r.Env, r.Timeout, tt.wantSHA, tt.wantArgs, tt.wantLimit)
-	}
-	if !slices.Contains(r.MaskedValues, "s3cret") || !slices.Contains(r.MaskedValues, r.Env["COBRANCH_TOKEN"]) {
-		t.Errorf("masked %q, want the secret and the token", r.MaskedValues)
-	}
-}

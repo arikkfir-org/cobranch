@@ -125,7 +125,6 @@ func (s *Service) startDestroy(ctx context.Context, t Teardown) error {
 	case why != "":
 		return s.endTeardown(ctx, t, nil, code.DeliveryFailed, why)
 	}
-	pod.Alone = true
 	token, err := s.token(ctx, t.ID, s.settings.TerraformTimeout)
 	if err != nil {
 		return err
@@ -134,9 +133,7 @@ func (s *Service) startDestroy(ctx context.Context, t Teardown) error {
 	if err := s.pods.Prepare(ctx, t.OrgID); err != nil {
 		return fmt.Errorf("preparing teardown %s's job namespace: %w", t.ID, err)
 	}
-	d := Delivery{ID: t.ID, OrgID: t.OrgID, RepoID: t.RepoID, EnvironmentID: t.Environment.ID, TargetID: t.Environment.TargetID, Number: t.Number,
-		Kind: code.Teardown, Target: t.Environment.Target, Branch: t.Branch, OrgSlug: t.OrgSlug, RepoSlug: t.RepoSlug, Terraform: t.Terraform}
-	err = s.pods.StartRender(ctx, Render{Delivery: d, Env: env, MaskedValues: append(masked, token), Timeout: s.settings.TerraformTimeout, Terraform: pod})
+	err = s.pods.StartRender(ctx, Render{ID: t.ID, OrgID: t.OrgID, Env: env, MaskedValues: append(masked, token), Timeout: s.settings.TerraformTimeout, Terraform: pod})
 	switch {
 	case errors.Is(err, runner.ErrRefused):
 		return s.endTeardown(ctx, t, nil, code.DeliveryFailed, "the cluster refused its pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": "))

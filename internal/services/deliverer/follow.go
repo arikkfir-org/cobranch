@@ -20,8 +20,9 @@ import (
 // itself: the pod's own deadline counts from when its node takes it, and one never scheduled has none.
 const lateSlack = 5 * time.Minute
 
-// Follow applies the renders that render pods uploaded, and the applies a controller left, follows the teardowns that
-// delete, and fails the deliveries whose render pods failed, vanished or outlived their timeouts, keeping their logs and
+// Follow runs the roots of the deliveries that render, each in a pod of its own once the roots it depends on
+// succeeded, applies the renders they uploaded, and the applies a controller left, follows the teardowns that
+// delete, and fails the roots whose pods failed, vanished or outlived their timeouts, keeping their logs and
 // removing their pods; then it reads the health of the environments that are Progressing. A delivery it fails to
 // follow is followed again on the next pass; Follow goes on with the rest and answers what failed.
 func (s *Service) Follow(ctx context.Context) (err error) {
@@ -55,6 +56,10 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 			continue
 		}
 		for _, w := range ws {
+			if w.RootsPlanned && w.State == code.DeliveryRendering {
+				errs = append(errs, s.runRoots(ctx, w, pods))
+				continue
+			}
 			pod, ok := pods[w.ID]
 			if err := s.follow(ctx, w, pod, ok); err != nil {
 				errs = append(errs, err)
@@ -65,7 +70,8 @@ func (s *Service) Follow(ctx context.Context) (err error) {
 	return errors.Join(errs...)
 }
 
-// follow applies w once its render is in, or once a controller left its apply, ends a look whose pod succeeded, and
+// follow follows a delivery whose apply a controller left, and one a controller of an older version claimed, which
+// has one pod for all its roots: it applies w once its render is in, or once a controller left its apply, ends a look whose pod succeeded, and
 // otherwise fails w as its pod, which ok says it has, ended: Failed with the pod, or when the pod vanished, outlived
 // its timeout or ended without uploading.
 func (s *Service) follow(ctx context.Context, w Working, pod runner.Pod, ok bool) error {

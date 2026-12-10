@@ -76,9 +76,11 @@ func Workspace(branch string) string {
 	return Slug(branch)
 }
 
-// PlannedRoot is a root ready to render: a clean path relative to the repository, how it renders, and, for a chart,
-// its release, its values files relative to the repository and its values.
+// PlannedRoot is a root ready to render: its name, or its place in the file's list for one without, a clean path
+// relative to the repository, how it renders, and, for a chart, its release, its values files relative to the
+// repository and its values.
 type PlannedRoot struct {
+	Name        string
 	Path        string
 	Kind        Kind
 	Release     string
@@ -229,6 +231,7 @@ func (p *Plan) add(r servedRoot, target code.Target, branch string, vars map[str
 	if err != nil {
 		return err
 	}
+	planned.Name = r.label
 	p.Roots = append(p.Roots, planned)
 	return nil
 }

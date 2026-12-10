@@ -78,12 +78,12 @@ func (s *Service) deliver(ctx context.Context, target Target, a Apply) Outcome {
 	appliedObjects, err := target.Apply(ctx, env, a.Manifests)
 	switch {
 	case errors.Is(err, ErrRefused):
-		return failure(a, merged(a.Inventory, appliedObjects), "the cluster refused the render: "+unrefused(err))
+		return failure(a, Merge(a.Inventory, appliedObjects), "the cluster refused the render: "+unrefused(err))
 	case err != nil:
-		return failure(a, merged(a.Inventory, appliedObjects), "applying failed: "+err.Error())
+		return failure(a, Merge(a.Inventory, appliedObjects), "applying failed: "+err.Error())
 	}
 	if err := target.Prune(ctx, env, a.Inventory, appliedObjects); err != nil {
-		return failure(a, merged(appliedObjects, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
+		return failure(a, Merge(appliedObjects, a.Inventory), "applied, but deleting what the render no longer holds failed: "+err.Error())
 	}
 	liveObjects, health, err := target.Health(ctx, appliedObjects)
 	if err != nil {
@@ -103,9 +103,9 @@ func failure(a Apply, inventory []Object, reason string) Outcome {
 		Report: code.AnnotationInput{Status: code.AnnotationFailed, Summary: capitalize(reason)}}
 }
 
-// merged is first, each object as later holds it where later has it too, and then what later holds that first
-// doesn't, in order.
-func merged(first, later []Object) []Object {
+// Merge is first, each object as later holds it where later has it too, and then what later holds that first
+// doesn't, in order: an inventory with what an apply added to it.
+func Merge(first, later []Object) []Object {
 	out := make([]Object, 0, len(first)+len(later))
 	at := map[string]int{}
 	for _, o := range first {

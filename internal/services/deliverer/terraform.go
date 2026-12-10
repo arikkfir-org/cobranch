@@ -29,24 +29,20 @@ type Terraform struct {
 	Roots     []delivery.TerraformRoot `json:"roots"`
 }
 
-// TerraformPod is the part of a delivery's pod that runs its Terraform roots: `cobranch terraform`, Cobranch's own
-// binary copied into the repository's image, beside the Terraform command only that image holds.
+// TerraformPod is what a delivery's pod runs of Terraform: `cobranch terraform`, Cobranch's own binary copied into
+// the repository's image, beside the Terraform command only that image holds.
 type TerraformPod struct {
 	// Image is the repository's image, which holds the Terraform command.
 	Image string
 	// Env is what the Terraform container alone gets: the run, with each root's environment, and where it reports.
 	// No other container of the pod sees it.
 	Env map[string]string
-	// Alone is whether the pod runs nothing after its Terraform roots: a look, a teardown, or a delivery to an
-	// environment that renders nothing. Otherwise the roots run first, and the render after them.
-	Alone bool
 }
 
 // The variables of a pod's Terraform container, which config.Terraform reads.
 const (
 	envTerraformRun       = "COBRANCH_TERRAFORM"
 	envTerraformReportURL = "COBRANCH_TERRAFORM_REPORT_URL"
-	envTerraformUploadURL = "COBRANCH_TERRAFORM_UPLOAD_URL"
 	// envIDTokenURL is where the roots ask for the delivery's ID tokens, as a run's COBRANCH_ID_TOKEN_URL.
 	envIDTokenURL = "COBRANCH_ID_TOKEN_URL"
 )

@@ -173,9 +173,36 @@ fields the render doesn’t set.
 
 The delivery’s log shows the plan, then the apply.
 
-As built, an environment lists its Terraform roots before its Kubernetes roots: a delivery runs the first in its pod,
-in their order, then renders and applies the rest, and `/cobranch.yaml` with a Terraform root after a Kubernetes one
-fails its delivery, saying so. Roots of both kinds in any order come later.
+As built, an environment lists its Terraform roots before its Kubernetes roots, and `/cobranch.yaml` with a Terraform root after a Kubernetes one fails its delivery, saying so. Roots of both kinds in any order, by what each depends on, come next ([ENG-359](https://linear.app/arikkfir/issue/ENG-359)).
+
+### A pod per root
+
+The controller owns the order, and each root runs in a pod of its own. Claiming a delivery plans its roots, each with the roots it depends on: today each depends on the one listed before it. The controller then steps the delivery every few seconds, under a lease, until every root has ended.
+
+```mermaid
+flowchart LR
+  claim[Claim: plan the roots] --> step{Each pass}
+  step -->|dependencies succeeded| start[Start the root's pod]
+  step -->|Terraform pod ended| done[Root succeeded or failed]
+  step -->|Kubernetes render uploaded| apply[Apply that root, add its objects to the inventory]
+  step -->|a dependency failed| skip[Skip the root]
+  start --> step
+  done --> step
+  apply --> step
+  skip --> step
+  step -->|every root succeeded| whole[Join the renders: prune, health, revision]
+  step -->|a root failed| fail[Delivery fails, naming each failed and skipped root]
+```
+
+- **A Terraform root's pod** runs that one root and ends; its outcome is the root's.
+- **A Kubernetes root's pod** renders that one root for what the cluster serves at that moment, so a root sees the kinds an earlier root installed, and uploads its render (`POST …/deliveries/{number}/manifests?root=<name>`). The controller applies it at once.
+- **A root whose dependency failed is skipped,** and the delivery fails once every root has ended, naming the roots that failed, each with its reason, and those that didn't run.
+- **When every root succeeded,** the roots' renders, joined in order, become the delivery's render, and the delivery applies as a whole as before: that is where objects the render dropped are pruned, and where the environment takes its revision and health.
+- **A root the namespace's quota has no room for** stays waiting and is tried again on the next pass.
+- **A target that lists no roots** (`delivery.targets`) has one root, which renders every root the commit declares, as before.
+- **Each pod has a token of its own,** and its logs are kept under the root.
+
+Rejected: one pod whose containers wait for each other through a board the controller keeps, which needs a second protocol inside the pod; and rendering every Kubernetes root before applying any, since a root then can't see the kinds or the cluster an earlier root made.
 
 **One delivery engine, a driver per kind of target; Terraform’s runs in a pod**
 
@@ -184,9 +211,9 @@ fails its delivery, saying so. Roots of both kinds in any order come later.
 The controller never runs a provider: providers are plugins the repository downloads, so they are code, like a chart’s
 templates. Cobranch ships neither Terraform nor OpenTofu, parses no HCL and stores no state.
 
-- **Plan and apply run in a pod** in the organization's [job namespace](jobs.md#job-namespaces), the delivery's own:
+- **Plan and apply run in a pod** in the organization's [job namespace](jobs.md#job-namespaces), the root's own:
   its container `terraform` runs `options.terraform.image`, an init container copies `cobranch` in (`cobranch
-  install`), and `cobranch terraform` drives the command, root by root: `init`, `workspace select -or-create`, `plan
+  install`), and `cobranch terraform` drives the command: `init`, `workspace select -or-create`, `plan
   -out`, `show -json`, `apply` of that plan. The image must hold the command and a shell-less binary is enough. The
   installation bounds the container: an hour (`delivery.terraform.timeout`) and its memory
   (`delivery.terraform.resources`).

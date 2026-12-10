@@ -36,15 +36,13 @@ func variables(c corev1.Container) []string {
 }
 
 // TestTerraformPods starts a delivery's pod that runs Terraform roots: in the repository's image, with Cobranch's
-// binary copied in first, before the render or alone, and with variables no other container gets.
+// binary copied in first, and with variables no other container gets.
 func TestTerraformPods(t *testing.T) {
 	tests := []struct {
 		name           string
-		alone          bool
 		wantInit, want []string
 	}{
-		{name: "before the render", wantInit: []string{"cobranch-checkout", "cobranch-tools", "terraform"}, want: []string{"render"}},
-		{name: "alone", alone: true, wantInit: []string{"cobranch-checkout", "cobranch-tools"}, want: []string{"terraform"}},
+		{name: "a pod that runs Terraform roots", wantInit: []string{"cobranch-checkout", "cobranch-tools"}, want: []string{"terraform"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -54,9 +52,9 @@ func TestTerraformPods(t *testing.T) {
 			cfg := config()
 			cfg.TerraformResources = corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("3Gi")}}
 			c := New(client, cfg)
-			render := deliverer.Render{Delivery: deliverer.Delivery{ID: delivery, OrgID: org}, Args: []string{"--target", "preview"},
+			render := deliverer.Render{ID: delivery, OrgID: org,
 				Env: map[string]string{"COBRANCH_TOKEN": "cbd_token"}, MaskedValues: []string{"cbd_token", "s3cret"}, Timeout: time.Hour,
-				Terraform: &deliverer.TerraformPod{Image: "registry.example.com/tools:1", Alone: tt.alone,
+				Terraform: &deliverer.TerraformPod{Image: "registry.example.com/tools:1",
 					Env: map[string]string{"COBRANCH_TERRAFORM": `{"roots":[{"env":{"KEY":"s3cret"}}]}`, "COBRANCH_TERRAFORM_REPORT_URL": "http://rest/v1/…"}}}
 			if err := c.StartRender(ctx, render); err != nil {
 				t.Fatalf("StartRender() = %v", err)

@@ -15,33 +15,34 @@ import (
 	"cobranch.dev/internal/services/secrets"
 )
 
-// TestDispatchOtherCluster renders a delivery to another cluster once its target reads the kubeconfig in the cluster's
-// secret and the controller opens it, for what that cluster serves; and fails it, saying why, when the target may not
-// read the secret, the secret is gone, the kubeconfig is refused or the cluster doesn't answer.
-func TestDispatchOtherCluster(t *testing.T) {
+// TestRootOtherCluster renders a root of a delivery to another cluster once its target reads the kubeconfig in the
+// cluster's secret and the controller opens it, for what that cluster serves; and fails it, and the delivery with
+// it, saying why, when the target may not read the secret, the secret is gone, the kubeconfig is refused or the
+// cluster doesn't answer.
+func TestRootOtherCluster(t *testing.T) {
 	secret := uuid.MustParse("0193a8c2-5c1e-7f20-9d4b-3e1f6a2b7c90")
-	claimed := "claimed #7 until 09:02:00"
+	claimed := "holding #7's roots until 09:02:00"
 	tests := []struct {
 		name  string
 		world func(*world)
 		want  []string
 	}{
-		{name: "a kubeconfig the target reads", want: []string{claimed, `opened "apiVersion: v1"`, "prepared job namespace", "started render pod", "rendering"}},
+		{name: "a kubeconfig the target reads", want: []string{claimed, `opened "apiVersion: v1"`, "started render pod", "root * running", "let go of the roots"}},
 		{name: "an organization's secret the target may not read", world: func(w *world) {
 			w.secretErr = &secrets.RefusedError{Label: secrets.Label{ID: secret, Name: "prod-kubeconfig"}}
-		}, want: []string{claimed, `failed: target preview may not read the organization's secret "prod-kubeconfig", which holds its cluster's kubeconfig: grant it Secret reader on the secret`}},
+		}, want: failedRoot(claimed, `target preview may not read the organization's secret "prod-kubeconfig", which holds its cluster's kubeconfig: grant it Secret reader on the secret`)},
 		{name: "a repository's secret the target may not read", world: func(w *world) {
 			w.secretErr = &secrets.RefusedError{Label: secrets.Label{ID: secret, Name: "preview-kubeconfig", Repo: "api"}}
-		}, want: []string{claimed, `failed: target preview may not read repository api's secret "preview-kubeconfig", which holds its cluster's kubeconfig: grant it Secret reader on the secret`}},
+		}, want: failedRoot(claimed, `target preview may not read repository api's secret "preview-kubeconfig", which holds its cluster's kubeconfig: grant it Secret reader on the secret`)},
 		{name: "a secret that is gone", world: func(w *world) { w.secretErr = &secrets.RefusedError{Label: secrets.Label{ID: secret}, Missing: true} },
-			want: []string{claimed, "failed: secret " + secret.String() + ", which holds target preview's kubeconfig, isn't there"}},
+			want: failedRoot(claimed, "secret "+secret.String()+", which holds target preview's kubeconfig, isn't there")},
 		{name: "no secrets key", world: func(w *world) { w.secretErr = secrets.ErrNoSecretsKey },
-			want: []string{claimed, "failed: this installation has no secrets key to open its secrets with"}},
+			want: failedRoot(claimed, "this installation has no secrets key to open its secrets with")},
 		{name: "a kubeconfig the controller refuses", world: func(w *world) {
 			w.openErr = fmt.Errorf("%w: user ci: exec plugins are refused", deliverer.ErrRefused)
-		}, want: []string{claimed, `failed: the kubeconfig in repository api's secret "preview-kubeconfig": user ci: exec plugins are refused`}},
+		}, want: failedRoot(claimed, `the kubeconfig in repository api's secret "preview-kubeconfig": user ci: exec plugins are refused`)},
 		{name: "a cluster that doesn't answer", world: func(w *world) { w.capErr = errors.New("dial tcp 10.0.0.1:443: i/o timeout") },
-			want: []string{claimed, `opened "apiVersion: v1"`, "failed: reaching the cluster failed: dial tcp 10.0.0.1:443: i/o timeout"}},
+			want: failedRoot(claimed, `opened "apiVersion: v1"`, "reaching the cluster failed: dial tcp 10.0.0.1:443: i/o timeout")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -51,9 +52,9 @@ func TestDispatchOtherCluster(t *testing.T) {
 			if tt.world != nil {
 				tt.world(w)
 			}
-			w.queued = []deliverer.Delivery{d}
+			hold(w, d, everyRoot())
 			// Without a cluster of its own, the installation still delivers to others.
-			if _, err := service(w, settings, true).Dispatch(context.Background()); err != nil {
+			if err := service(w, settings, true).Follow(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			if got := trimmed(w.events); !slices.Equal(got, tt.want) {
@@ -61,6 +62,13 @@ func TestDispatchOtherCluster(t *testing.T) {
 			}
 		})
 	}
+}
+
+// failedRoot is what a delivery whose one root fails for reason does after before: the root fails, and the delivery
+// with it.
+func failedRoot(before ...string) []string {
+	reason := before[len(before)-1]
+	return append(before[:len(before)-1], "root * failed: "+reason, "failed: "+reason, "let go of the roots")
 }
 
 // TestDispatchResync applies an environment's last render again, as it applies a commit's, without a render pod or an

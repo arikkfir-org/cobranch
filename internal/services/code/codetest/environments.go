@@ -222,8 +222,30 @@ func (s *Store) StartDelivery(ctx context.Context, actor uuid.UUID, repoID uuid.
 	return d, nil
 }
 
-// KeepRender keeps a rendering delivery's render, once, as code.Store does.
-func (s *Store) KeepRender(_ context.Context, deliveryID uuid.UUID, manifests []byte) error {
+// Render is the render kept for a delivery, or with root for that one of its roots, and whether one is kept.
+func (s *Store) Render(deliveryID uuid.UUID, root string) ([]byte, bool) {
+	if root != "" {
+		manifests, kept := s.RootRenders[deliveryID][root]
+		return manifests, kept
+	}
+	manifests, kept := s.Renders[deliveryID]
+	return manifests, kept
+}
+
+// KeepRender keeps a rendering delivery's render, once, or with root that of the one of its roots root names, as
+// code.Store does: a delivery here runs the roots RootNames names for it.
+func (s *Store) KeepRender(_ context.Context, deliveryID uuid.UUID, root string, manifests []byte) error {
+	if root != "" {
+		_, kept := s.RootRenders[deliveryID][root]
+		if kept || !slices.Contains(s.RootNames[deliveryID], root) {
+			return code.ErrDeliveryNotRendering
+		}
+		if s.RootRenders[deliveryID] == nil {
+			s.RootRenders[deliveryID] = map[string][]byte{}
+		}
+		s.RootRenders[deliveryID][root] = manifests
+		return nil
+	}
 	for _, list := range s.DeliveryList {
 		for _, d := range list {
 			if d.ID != deliveryID {

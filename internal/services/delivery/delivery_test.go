@@ -120,10 +120,10 @@ var planForTests = []struct {
 		{Path: "deploy/overlays/${target}", Kustomize: &code.KustomizeRoot{}},
 		{Path: "./deploy/extras", Substitute: true},
 	}, want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{
-		{Path: "deploy/chart", Kind: delivery.Helm, Release: "chart", ValuesFiles: []string{"deploy/chart/values-previews.yaml", "deploy/shared.yaml"},
+		{Name: "1", Path: "deploy/chart", Kind: delivery.Helm, Release: "chart", ValuesFiles: []string{"deploy/chart/values-previews.yaml", "deploy/shared.yaml"},
 			Values: map[string]any{"image": map[string]any{"tag": "3b7d0c4"}, "hosts": []any{"feature-login.example.com"}, "replicas": 2}},
-		{Path: "deploy/overlays/previews", Kind: delivery.Kustomize},
-		{Path: "deploy/extras", Kind: delivery.Manifests, Substitute: true},
+		{Name: "2", Path: "deploy/overlays/previews", Kind: delivery.Kustomize},
+		{Name: "3", Path: "deploy/extras", Kind: delivery.Manifests, Substitute: true},
 	}}},
 	{name: "roots for other targets left out", target: code.Target{Name: "production", Namespace: "shop"}, planContext: planContext, roots: []code.Root{
 		{Path: "a", Targets: []string{"previews"}},
@@ -131,9 +131,9 @@ var planForTests = []struct {
 		{Path: "c"},
 	}, want: delivery.Plan{Namespace: "shop", Variables: map[string]string{"environment": "production", "target": "production", "branch": "feature/Login", "branch.slug": "feature-login",
 		"commit": planContext.Commit, "commit.short": "3b7d0c4", "repository": "shop", "organization": "acme", "namespace": "shop"},
-		Roots: []delivery.PlannedRoot{{Path: "b", Kind: delivery.Manifests}, {Path: "c", Kind: delivery.Manifests}}}},
+		Roots: []delivery.PlannedRoot{{Name: "2", Path: "b", Kind: delivery.Manifests}, {Name: "3", Path: "c", Kind: delivery.Manifests}}}},
 	{name: "a named release", target: previews, planContext: planContext, roots: []code.Root{{Path: "chart", Helm: &code.HelmRoot{Release: "shop-${branch.slug}"}}},
-		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Path: "chart", Kind: delivery.Helm, Release: "shop-feature-login"}}}},
+		want: delivery.Plan{Namespace: "shop-feature-login", Variables: planVars, Roots: []delivery.PlannedRoot{{Name: "1", Path: "chart", Kind: delivery.Helm, Release: "shop-feature-login"}}}},
 	{name: "a short commit", target: code.Target{Name: "t", Namespace: "n-${commit.short}"}, planContext: delivery.Context{Branch: "main", Commit: "abc"},
 		want: delivery.Plan{Namespace: "n-abc", Variables: map[string]string{"environment": "t", "target": "t", "branch": "main", "branch.slug": "main", "commit": "abc", "commit.short": "abc", "namespace": "n-abc"}}},
 	{name: "a namespace naming what has no value", target: code.Target{Name: "t", Namespace: "${organization}-x"}, planContext: delivery.Context{Branch: "main"},
@@ -176,8 +176,8 @@ func TestPlanForListedRoots(t *testing.T) {
 		wantErr string
 	}{
 		{name: "the roots it lists, in its order", listed: []string{"app", "crds"}, want: []delivery.PlannedRoot{
-			{Path: "deploy/overlays/previews", Kind: delivery.Kustomize}, {Path: "deploy/crds", Kind: delivery.Manifests}}},
-		{name: "one root", listed: []string{"extra"}, want: []delivery.PlannedRoot{{Path: "deploy/extra", Kind: delivery.Manifests, Substitute: true}}},
+			{Name: "app", Path: "deploy/overlays/previews", Kind: delivery.Kustomize}, {Name: "crds", Path: "deploy/crds", Kind: delivery.Manifests}}},
+		{name: "one root", listed: []string{"extra"}, want: []delivery.PlannedRoot{{Name: "extra", Path: "deploy/extra", Kind: delivery.Manifests, Substitute: true}}},
 		{name: "a root the commit doesn't declare", listed: []string{"crds", "chart"},
 			wantErr: "invalid delivery: environment previews delivers root chart, which this commit's /cobranch.yaml doesn't declare"},
 	}

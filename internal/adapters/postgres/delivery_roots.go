@@ -1,0 +1,295 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"cobranch.dev/internal/adapters/postgres/queries"
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/delivery"
+)
+
+// The kinds of a delivery's root, by what runs it.
+const (
+	rootKindTerraform  = "terraform"
+	rootKindKubernetes = "kubernetes"
+)
+
+// plannedRoot is a root a claim plans for its delivery: its name, whether Terraform runs it, and the names of the
+// roots it depends on.
+type plannedRoot struct {
+	name      string
+	terraform bool
+	dependsOn []string
+}
+
+// Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't applying
+// or deleting another, until leaseUntil, and plans its roots: those of a delivery of a commit, from the commit's
+// /cobranch.yaml and what the default branch's has its target deliver, and those of a look at Terraform roots
+// (deliverer.Store).
+func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (deliverer.Delivery, bool, error) {
+	var d deliverer.Delivery
+	claimed := false
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "claiming a queued delivery", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.ClaimDelivery(ctx, leaseUntil)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("claiming a queued delivery: %w", err)
+		}
+		d = claimedDelivery(row)
+		claimed = true
+		var roots []plannedRoot
+		switch {
+		case d.Kind == code.DeliverCommit:
+			if roots, err = planCommit(ctx, q, &d); err != nil || d.Problem != "" {
+				return err
+			}
+		case d.Kind == code.Resync && row.Terraform != nil:
+			if d.Terraform, err = terraformOf(row.Terraform); err != nil {
+				return fmt.Errorf("reading delivery %s's Terraform roots: %w", row.ID, err)
+			}
+			roots = chained(terraformNames(d.Terraform), nil)
+		default:
+			d.Terraform, err = terraformOf(row.Terraform)
+			return wrapIf(err, "reading delivery "+row.ID.String()+"'s Terraform roots")
+		}
+		return keepRoots(ctx, q, d, roots)
+	})
+	return d, claimed, err
+}
+
+// claimedDelivery is the domain's view of a delivery ClaimDelivery, or HoldDeliveryRoots, answered, but what it runs
+// of Terraform.
+func claimedDelivery(row queries.ClaimDeliveryRow) deliverer.Delivery {
+	return deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
+		Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
+		RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace}
+}
+
+// planCommit plans the roots of a claimed delivery of a commit, d, and keeps what it runs of Terraform on d and on
+// its row; the environment takes that once a root begins to apply, or the delivery succeeds. A target that lists no
+// roots, or that the default branch no longer declares, has one root: every root the commit declares for it,
+// rendered together as the commit's file orders them. One that lists roots has each, its Terraform roots first, a
+// root depending on the one before it. It sets d's Problem when the commit can't be planned for the target, as its
+// file doesn't parse or its roots don't plan, or when the branch no longer holds the commit: a push fails such a
+// commit as it queues it, and a member's redelivery reaches here with it.
+func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) ([]plannedRoot, error) {
+	main, err := mainSettings(ctx, q, d.RepoID)
+	if err != nil {
+		return nil, err
+	}
+	target, _ := delivery.Target(main.Delivery, d.Target) // a target that is gone delivers as one that lists no roots
+	if target.Roots == nil {
+		if d.Namespace == "" {
+			return nil, nil
+		}
+		return []plannedRoot{{name: deliverer.EveryRoot}}, nil
+	}
+	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
+	switch {
+	case err != nil:
+		return nil, err
+	case tip.head != d.SHA:
+		d.Problem = "branch " + d.Branch + " no longer holds this commit"
+		return nil, nil
+	case tip.settingsProblem != "":
+		d.Problem = "/cobranch.yaml: " + tip.settingsProblem
+		return nil, nil
+	}
+	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
+	if err != nil {
+		d.Problem = err.Error()
+		return nil, nil //nolint:nilerr // the plan's error is the commit's, which fails its delivery
+	}
+	if len(plan.Terraform) > 0 {
+		command := target.Terraform.Command
+		if command == "" {
+			command = code.DefaultTerraformCommand
+		}
+		d.Terraform = &deliverer.Terraform{Image: target.Terraform.Image, Command: command, Workspace: plan.Workspace, Commit: d.SHA, Roots: plan.Terraform}
+		encoded, err := json.Marshal(d.Terraform)
+		if err != nil {
+			return nil, fmt.Errorf("writing delivery %s's Terraform roots: %w", d.ID, err)
+		}
+		if err := q.SetDeliveryTerraform(ctx, encoded, d.ID); err != nil {
+			return nil, fmt.Errorf("keeping delivery %s's Terraform roots: %w", d.ID, err)
+		}
+	}
+	rendered := make([]string, 0, len(plan.Roots))
+	for _, r := range plan.Roots {
+		rendered = append(rendered, r.Name)
+	}
+	return chained(terraformNames(d.Terraform), rendered), nil
+}
+
+// terraformNames are the names of t's roots, in order; none without t.
+func terraformNames(t *deliverer.Terraform) []string {
+	if t == nil {
+		return nil
+	}
+	names := make([]string, 0, len(t.Roots))
+	for _, r := range t.Roots {
+		names = append(names, r.Name)
+	}
+	return names
+}
+
+// chained plans the Terraform roots named terraform and then the Kubernetes roots named rendered, in order, each
+// depending on the one before it.
+func chained(terraform, rendered []string) []plannedRoot {
+	roots := make([]plannedRoot, 0, len(terraform)+len(rendered))
+	add := func(name string, isTerraform bool) {
+		r := plannedRoot{name: name, terraform: isTerraform}
+		if len(roots) > 0 {
+			r.dependsOn = []string{roots[len(roots)-1].name}
+		}
+		roots = append(roots, r)
+	}
+	for _, name := range terraform {
+		add(name, true)
+	}
+	for _, name := range rendered {
+		add(name, false)
+	}
+	return roots
+}
+
+// keepRoots records the roots a claim planned for d, in order, in place of those an earlier claim of it planned.
+func keepRoots(ctx context.Context, q *queries.Queries, d deliverer.Delivery, roots []plannedRoot) error {
+	if err := q.DeleteDeliveryRoots(ctx, d.ID); err != nil {
+		return fmt.Errorf("forgetting delivery %s's roots: %w", d.ID, err)
+	}
+	for position, r := range roots {
+		id, err := uuid.NewV7()
+		if err != nil {
+			return fmt.Errorf("making an ID: %w", err)
+		}
+		kind := rootKindKubernetes
+		if r.terraform {
+			kind = rootKindTerraform
+		}
+		dependsOn := r.dependsOn
+		if dependsOn == nil {
+			dependsOn = []string{}
+		}
+		if err := q.InsertDeliveryRoot(ctx, queries.InsertDeliveryRootParams{ID: id, DeliveryID: d.ID, OrgID: d.OrgID, Name: r.name, Kind: kind,
+			Position: int32(position), DependsOn: dependsOn}); err != nil { //nolint:gosec // a file declares far fewer roots than an int32 counts
+			return fmt.Errorf("keeping delivery %s's root %s: %w", d.ID, r.name, err)
+		}
+	}
+	return wrapIf(q.PlanDeliveryRoots(ctx, d.ID), "recording that delivery "+d.ID.String()+"'s roots are planned")
+}
+
+// HoldRoots holds a rendering delivery whose roots are planned until leaseUntil, once no controller holds it, and
+// answers it with its roots (deliverer.Store).
+func (s *DeliveryStore) HoldRoots(ctx context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Held, bool, error) {
+	var held deliverer.Held
+	ok := false
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "holding the delivery's roots", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.HoldDeliveryRoots(ctx, leaseUntil, deliveryID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("holding delivery %s's roots: %w", deliveryID, err)
+		}
+		held.Delivery = claimedDelivery(queries.ClaimDeliveryRow(row))
+		if held.Delivery.Terraform, err = terraformOf(row.Terraform); err != nil {
+			return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
+		}
+		rows, err := q.DeliveryRoots(ctx, deliveryID)
+		if err != nil {
+			return fmt.Errorf("listing delivery %s's roots: %w", deliveryID, err)
+		}
+		for _, r := range rows {
+			held.Roots = append(held.Roots, deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, DependsOn: r.DependsOn,
+				State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt})
+		}
+		ok = true
+		return nil
+	})
+	return held, ok, err
+}
+
+// ReleaseRoots lets go of a delivery HoldRoots held, if it still renders (deliverer.Store).
+func (s *DeliveryStore) ReleaseRoots(ctx context.Context, deliveryID uuid.UUID) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).ReleaseDeliveryRoots(ctx, deliveryID), "letting go of delivery "+deliveryID.String()+"'s roots")
+}
+
+// StartRoot marks a waiting root running (deliverer.Store).
+func (s *DeliveryStore) StartRoot(ctx context.Context, rootID uuid.UUID) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).StartDeliveryRoot(ctx, rootID), "marking root "+rootID.String()+" running")
+}
+
+// EndRoot ends a root that hasn't ended, in state with reason (deliverer.Store).
+func (s *DeliveryStore) EndRoot(ctx context.Context, rootID uuid.UUID, state deliverer.RootState, reason string) error {
+	return wrapIf(s.db.Everywhere(controllerQueues).EndDeliveryRoot(ctx, string(state), reason, rootID), "ending root "+rootID.String())
+}
+
+// TakeRootApply marks a running root whose render is in, or one whose apply a controller left, applying until
+// leaseUntil, and answers its render and its environment (deliverer.Store).
+func (s *DeliveryStore) TakeRootApply(ctx context.Context, rootID uuid.UUID, leaseUntil time.Time) (deliverer.RootApply, bool, error) {
+	row, err := s.db.Everywhere(controllerQueues).TakeDeliveryRootApply(ctx, leaseUntil, rootID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return deliverer.RootApply{}, false, nil
+	}
+	if err != nil {
+		return deliverer.RootApply{}, false, fmt.Errorf("taking root %s's apply: %w", rootID, err)
+	}
+	var labels map[string]string
+	if err := json.Unmarshal(row.NamespaceLabels, &labels); err != nil {
+		return deliverer.RootApply{}, false, fmt.Errorf("reading environment %s's namespace labels: %w", row.EnvironmentID, err)
+	}
+	return deliverer.RootApply{DeliveryID: row.DeliveryID, Manifests: row.Manifests, Environment: deliverer.Environment{ID: row.EnvironmentID,
+		OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName, Cluster: row.ClusterSecretID, Namespace: row.Namespace,
+		NamespaceLabels: labels}}, true, nil
+}
+
+// RecordRoot ends a root's apply in state with reason and adds what it applied to its environment's inventory, in
+// one transaction that holds the environment, so that two roots applying at once each keep what the other added
+// (deliverer.Store).
+func (s *DeliveryStore) RecordRoot(ctx context.Context, rootID uuid.UUID, a deliverer.RootApply, applied []deliverer.Object,
+	state deliverer.RootState, reason string) error {
+	return s.db.Everywhere(controllerQueues).Transact(ctx, "recording the root's apply", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		if err := q.LockEnvironment(ctx, a.Environment.ID); err != nil {
+			return fmt.Errorf("holding environment %s: %w", a.Environment.ID, err)
+		}
+		if len(applied) > 0 {
+			inventory, err := objectsOf(ctx, q, a.Environment.ID)
+			if err != nil {
+				return err
+			}
+			if err := setInventory(ctx, q, a.Environment.ID, a.DeliveryID, deliverer.Merge(inventory, applied)); err != nil {
+				return err
+			}
+		}
+		return wrapIf(q.EndDeliveryRoot(ctx, string(state), reason, rootID), "ending root "+rootID.String())
+	})
+}
+
+// JoinRenders keeps a rendering delivery's render, once: its roots' renders, in the order it planned them. It
+// answers why it can't when they are larger together than a render may be (deliverer.Store).
+func (s *DeliveryStore) JoinRenders(ctx context.Context, deliveryID uuid.UUID) (string, error) {
+	why := ""
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "joining the roots' renders", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		length, err := q.RootRendersLength(ctx, deliveryID)
+		if err != nil {
+			return fmt.Errorf("measuring delivery %s's roots' renders: %w", deliveryID, err)
+		}
+		if length > code.MaxRender {
+			why = fmt.Sprintf("the render is larger than %d MiB", code.MaxRender>>20)
+			return nil
+		}
+		return wrapIf(q.JoinRootRenders(ctx, deliveryID), "keeping delivery "+deliveryID.String()+"'s render")
+	})
+	return why, err
+}
