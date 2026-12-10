@@ -75,6 +75,19 @@ func (q *Queries) ClaimDelivery(ctx context.Context, leaseUntil time.Time) (Clai
 	return i, err
 }
 
+const clearEndedRootRenders = `-- name: ClearEndedRootRenders :exec
+UPDATE delivery_roots r SET manifests = NULL
+FROM deliveries d
+WHERE r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state NOT IN ('queued', 'rendering')
+`
+
+// ClearEndedRootRenders forgets the renders of the roots of deliveries that no longer render: joined, they are the
+// delivery's own render, which DeleteOldRenders keeps or deletes, and nothing reads a root's again.
+func (q *Queries) ClearEndedRootRenders(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, clearEndedRootRenders)
+	return err
+}
+
 const deleteDeadDeliveryTokens = `-- name: DeleteDeadDeliveryTokens :execrows
 DELETE FROM delivery_tokens t USING deliveries d
 WHERE d.id = t.delivery_id AND (d.state NOT IN ('queued', 'rendering', 'deleting') OR t.expires_at <= now())

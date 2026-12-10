@@ -41,7 +41,7 @@
   <div class="fig"><svg class="dg" id="d2"></svg></div>
   <ul class="know">
     <li><b>Claim is the queue.</b> A <code>queued</code> row whose lease is due is taken with <code>FOR UPDATE SKIP LOCKED</code> and given a new <code>lease_until</code>. A replica that dies only delays its rows until the lease expires.</li>
-    <li><b>No room is not a failure.</b> When the namespace's quota is full, <code>Defer</code> puts the row off with the reason, which the Console shows.</li>
+    <li><b>No room is not a failure.</b> When the namespace's quota is full, <code>Defer</code> puts a run or a task off with the reason, which the Console shows; a delivery's root stays waiting and is tried on the next pass.</li>
     <li><b>Every pod gets a token of its own,</b> minted at dispatch: <code>cbr_</code> for a run, <code>cba_</code> for a task, <code>cbd_</code> for a render. The pod calls the <a href="rest-server.html">REST API</a> with it, as its own principal (<a href="auth-server.html">tokens</a>).</li>
     <li><b>Ending twice ends once.</b> <code>Finish</code> and <code>MarkRunning</code> report whether they changed anything, so two replicas following one pod do no harm.</li>
     <li><b>Sweep cleans what ended otherwise:</b> pods of runs that were cancelled or superseded, expired tokens, old schedule slots, old renders.</li>
@@ -54,8 +54,8 @@
   <div class="tw"><table>
     <tr><th></th><th>runner</th><th>taskrunner</th><th>deliverer</th></tr>
     <tr><td class="p">Works on</td><td><code>job_runs</code></td><td><code>agent_tasks</code>, <code>agent_task_pods</code></td><td><code>deliveries</code>, <code>environments</code></td></tr>
-    <tr><td class="p">Pod holds</td><td>An init container that checks the commit out (<code>cobranch checkout</code>), then the job's script</td><td><code>cobranch agent</code> (the harness) beside <code>cobranch model-proxy</code>, the one container with the model's key</td><td><code>cobranch render</code>, which uploads what the commit renders</td></tr>
-    <tr><td class="p">After the pod</td><td>Keep the logs, masked, in the object store; set the run's state</td><td>A task that waits loses its pod after the idle time and gets a new one when someone answers</td><td>Apply the render to the target, prune what it dropped, follow health until Healthy</td></tr>
+    <tr><td class="p">Pod holds</td><td>An init container that checks the commit out (<code>cobranch checkout</code>), then the job's script</td><td><code>cobranch agent</code> (the harness) beside <code>cobranch model-proxy</code>, the one container with the model's key</td><td>One root of the delivery: <code>cobranch render</code>, which uploads what that root renders, or the repository's image running <code>cobranch terraform</code> for a Terraform root</td></tr>
+    <tr><td class="p">After the pod</td><td>Keep the logs, masked, in the object store; set the run's state</td><td>A task that waits loses its pod after the idle time and gets a new one when someone answers</td><td>Apply each root's render as it comes in and start the roots that waited for it; once every root succeeded, apply the whole, prune what it dropped, follow health until Healthy</td></tr>
     <tr><td class="p">Schedules</td><td>Cron-triggered runs, every minute</td><td>None</td><td>A look at each environment for drift from its last render, every 10 minutes, and the next try of a failed delivery; a teardown of each of a deleted organization's environments, within a minute</td></tr>
     <tr><td class="p">Besides pods</td><td>Posts webhook jobs' runs, signed, to their receivers; starts an agent job's run as its agent's task, and ends the run as the task ends</td><td>Renews a long task's token</td><td>Tears an environment down when its branch goes</td></tr>
     <tr><td class="p">Reaches out through</td><td><code>jobcluster</code>, <code>webhook</code></td><td><code>jobcluster</code></td><td><code>jobcluster</code> for the render; <code>incluster</code> or <code>remote</code> → <code>cluster</code> for the target</td></tr>
@@ -76,9 +76,9 @@
   <span class="eyebrow">Review leads</span>
   <h2>Worth a closer look</h2>
   <div class="leads">
-    <div class="lead"><h3>One loop, written three times</h3><p>Each engine has <code>dispatch.go</code>, <code>follow.go</code>, <code>nopods.go</code>, and a <code>Store</code> with <code>Claim</code>, <code>Token</code>, <code>Defer</code>, a mark-running and a finish. The differences are real (restarts, apply, webhooks) but sit on top of a shared skeleton that isn't shared.</p></div>
+    <div class="lead"><h3>One loop, written three times</h3><p>Each engine has <code>dispatch.go</code>, <code>follow.go</code>, <code>nopods.go</code>, and a <code>Store</code> with <code>Claim</code>, <code>Token</code>, a mark-running and a finish (<code>Defer</code> too, but for the deliverer, which steps a delivery's roots instead: <code>roots.go</code>). The differences are real (restarts, apply, webhooks) but sit on top of a shared skeleton that isn't shared.</p></div>
     <div class="lead"><h3><code>jobcluster</code> serves three masters</h3><p>One adapter implements <code>runner.Cluster</code>, <code>taskrunner.Cluster</code> and <code>deliverer.Pods</code> with parallel methods: <code>Start</code>, <code>StartTask</code>, <code>StartRender</code>; <code>Pods</code>, <code>TaskPods</code>, <code>Renders</code>; <code>Remove</code>, <code>RemoveTask</code>, <code>RemoveRender</code>. One pod port with a kind?</p></div>
-    <div class="lead"><h3>Settings repeat</h3><p><code>RunsPods</code>, <code>Lease</code>, <code>RoomRetry</code>, <code>VanishGrace</code>, <code>RESTURL</code> and <code>GitURL</code> are copied into three <code>Settings</code> structs in <code>controllerLoops</code>.</p></div>
+    <div class="lead"><h3>Settings repeat</h3><p><code>RunsPods</code>, <code>Lease</code>, <code>VanishGrace</code>, <code>RESTURL</code> and <code>GitURL</code> are copied into three <code>Settings</code> structs in <code>controllerLoops</code>, and <code>RoomRetry</code> into two.</p></div>
   </div>
 </section>
 

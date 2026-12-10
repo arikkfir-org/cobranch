@@ -374,11 +374,15 @@ func (s *DeliveryStore) DropTokens(ctx context.Context) (int64, error) {
 }
 
 // DropRenders deletes each environment's renders past its newest keep, but those of deliveries that haven't ended and
-// its last to succeed (deliverer.Store).
+// its last to succeed, and answers how many; it forgets the renders of the roots of deliveries that no longer render
+// too, which their delivery's render holds joined (deliverer.Store).
 func (s *DeliveryStore) DropRenders(ctx context.Context, keep int) (int64, error) {
 	n, err := s.db.Everywhere(controllerQueues).DeleteOldRenders(ctx, int32(min(keep, math.MaxInt32))) //nolint:gosec // min caps it
 	if err != nil {
 		return 0, fmt.Errorf("deleting old renders: %w", err)
+	}
+	if err := s.db.Everywhere(controllerQueues).ClearEndedRootRenders(ctx); err != nil {
+		return 0, fmt.Errorf("forgetting the renders of ended deliveries' roots: %w", err)
 	}
 	return n, nil
 }

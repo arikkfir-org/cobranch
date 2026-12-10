@@ -95,7 +95,7 @@ func (f *deliveryFixture) runRoot(t *testing.T, d deliverer.Delivery, root deliv
 }
 
 // TestDeliveryStoreRunsRoots takes a delivery of two roots through each root's render and apply, which add to its
-// environment's inventory, to its joined render and its apply.
+// environment's inventory, to its joined render and its apply, after which its roots forget their renders.
 func TestDeliveryStoreRunsRoots(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
@@ -138,9 +138,19 @@ func TestDeliveryStoreRunsRoots(t *testing.T) {
 	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
 		t.Fatalf("JoinRenders() = %q, %v", why, err)
 	}
+	const rootRenders = "SELECT count(*) FROM delivery_roots WHERE delivery_id = $1 AND manifests IS NOT NULL"
+	if _, err := f.d.DropRenders(ctx, 1); err != nil || count(t, f.pool, rootRenders, d.ID) != 2 {
+		t.Fatalf("DropRenders() = %v, want the roots of a delivery that renders to keep their renders", err)
+	}
 	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
 	if err != nil || !ok || string(a.Manifests) != "kind: Namespace\n---\nkind: ConfigMap\n" || len(a.Inventory) != 2 {
 		t.Fatalf("TakeApply() = %+v, %t, %v, want the roots' renders, in order, and what they applied", a, ok, err)
+	}
+	if _, err := f.d.DropRenders(ctx, 1); err != nil || count(t, f.pool, rootRenders, d.ID) != 0 {
+		t.Errorf("DropRenders() = %v, want the roots of a delivery that applies to forget their renders, which its own holds", err)
+	}
+	if got := f.rendered(t, f.website.ID); !slices.Equal(got, []int64{d.Number}) {
+		t.Errorf("renders kept = %v, want the delivery's own", got)
 	}
 }
 

@@ -30,6 +30,8 @@ CREATE TABLE delivery_roots (
     UNIQUE (delivery_id, name)
 );
 CREATE INDEX delivery_roots_org ON delivery_roots (org_id);
+-- The roots that still hold a render: few, since a delivery's roots forget theirs once it no longer renders.
+CREATE INDEX delivery_roots_rendered ON delivery_roots (delivery_id) WHERE manifests IS NOT NULL;
 
 SELECT isolate_organization('delivery_roots');
 SELECT close_to_visitors('delivery_roots');

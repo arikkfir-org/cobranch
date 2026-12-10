@@ -160,6 +160,13 @@ WHERE r.delivery_id = old.id AND old.recency_rank > @keep::int AND old.state IN 
   AND old.id IS DISTINCT FROM (SELECT s.id FROM deliveries s WHERE s.environment_id = old.environment_id
       AND s.kind = 'deliver' AND s.state = 'succeeded' ORDER BY s.number DESC LIMIT 1);
 
+-- ClearEndedRootRenders forgets the renders of the roots of deliveries that no longer render: joined, they are the
+-- delivery's own render, which DeleteOldRenders keeps or deletes, and nothing reads a root's again.
+-- name: ClearEndedRootRenders :exec
+UPDATE delivery_roots r SET manifests = NULL
+FROM deliveries d
+WHERE r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state NOT IN ('queued', 'rendering');
+
 -- WorkingDeliveries lists the deliveries the controller follows: those that render, those whose apply a controller
 -- left, and the teardowns that delete, each once no controller holds it, with whether each has its render, whether
 -- its pod runs Terraform roots, whether its roots are planned, and its environment's namespace, empty for one that
