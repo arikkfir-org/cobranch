@@ -65,7 +65,7 @@ type options struct {
 }
 
 // parseEnvironmentsShape reads a delivery key that declares environments: options per kind, roots by kind and name,
-// and the environments, each a Target that lists its roots.
+// and the environments, each a Target that delivers every root.
 func parseEnvironmentsShape(node *yaml.Node) (DeliverySettings, error) {
 	var d DeliverySettings
 	defaults, err := parseOptions(valueOf(node, "options"))
@@ -174,19 +174,76 @@ func parseNamedRoots(node *yaml.Node) ([]Root, error) {
 			roots = append(roots, r)
 		}
 	}
-	return roots, nil
+	return roots, checkDependencies(node, roots)
 }
 
-// parseNamedRoot reads one root of kind, named name: its path, whether its files take variables and, for a chart, its
-// release, values files and values.
+// dependsOn reads a root's dependsOn, node: the names of the roots a delivery ends before it starts this one, named
+// name. None without it.
+func dependsOn(name string, node *yaml.Node) ([]string, error) {
+	if node == nil || isNull(node) {
+		return nil, nil
+	}
+	names, err := distinctList(node, "dependsOn", "dependsOn must list one or more roots' names", rootName.MatchString)
+	if err != nil {
+		return nil, err
+	}
+	if slices.Contains(names, name) {
+		return nil, &SettingsError{Line: node.Line, Message: name + " depends on itself"}
+	}
+	return names, nil
+}
+
+// checkDependencies checks what roots, which node declares, depend on: each a root the file declares, and none, by
+// way of the others, on itself, since a delivery could start none of a circle.
+func checkDependencies(node *yaml.Node, roots []Root) error {
+	byName := make(map[string]Root, len(roots))
+	for _, r := range roots {
+		byName[r.Name] = r
+	}
+	for _, r := range roots {
+		for _, name := range r.DependsOn {
+			if _, declared := byName[name]; !declared {
+				return &SettingsError{Line: node.Line, Message: fmt.Sprintf("%s depends on root %q, which roots doesn't declare", r.Name, name)}
+			}
+		}
+	}
+	// ended holds the roots whose dependencies are known to end, and path those the walk is in the middle of.
+	ended, path := map[string]bool{}, []string{}
+	var walk func(name string) error
+	walk = func(name string) error {
+		if at := slices.Index(path, name); at >= 0 {
+			return &SettingsError{Line: node.Line, Message: "roots depend on each other in a circle: " + strings.Join(append(path[at:], name), ", then ")}
+		}
+		if ended[name] {
+			return nil
+		}
+		path = append(path, name)
+		for _, dependency := range byName[name].DependsOn {
+			if err := walk(dependency); err != nil {
+				return err
+			}
+		}
+		path, ended[name] = path[:len(path)-1], true
+		return nil
+	}
+	for _, r := range roots {
+		if err := walk(r.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parseNamedRoot reads one root of kind, named name: its path, the roots it depends on, whether its files take
+// variables and, for a chart, its release, values files and values.
 func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	r := Root{Name: name}
-	keys := []string{"path", "substitute"}
+	keys := []string{"path", "dependsOn", "substitute"}
 	switch kind {
 	case "helm":
 		keys = append(keys, "release", "valuesFiles", "values")
 	case "terraform":
-		keys = []string{"path", "env", "vars"}
+		keys = []string{"path", "dependsOn", "env", "vars"}
 	}
 	if isNull(node) {
 		return r, &SettingsError{Line: node.Line, Message: name + " needs a path"}
@@ -200,6 +257,9 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 	}
 	var err error
 	if r.Path, err = templated(path, "path", nil); err != nil {
+		return r, err
+	}
+	if r.DependsOn, err = dependsOn(name, valueOf(node, "dependsOn")); err != nil {
 		return r, err
 	}
 	switch kind {
@@ -219,8 +279,8 @@ func parseNamedRoot(kind, name string, node *yaml.Node) (Root, error) {
 }
 
 // parseEnvironments reads delivery.environments: a mapping of each environment's name to its settings, in the file's
-// order, each a Target whose cluster and drift interval are defaults' unless it sets its own, and whose roots are
-// among roots.
+// order, each a Target whose cluster and drift interval are defaults' unless it sets its own, and which delivers
+// every one of roots.
 func parseEnvironments(node *yaml.Node, defaults options, roots []Root) ([]Target, error) {
 	if node.Kind != yaml.MappingNode {
 		return nil, &SettingsError{Line: node.Line, Message: "environments must map environments' names to their settings"}
@@ -243,14 +303,17 @@ func parseEnvironments(node *yaml.Node, defaults options, roots []Root) ([]Targe
 	return targets, nil
 }
 
-// parseEnvironment reads one environment's settings: its branches, the roots it delivers, in order, under kubernetes
-// where it delivers its Kubernetes roots, and under terraform how it runs its Terraform ones.
+// parseEnvironment reads one environment's settings: its branches, under kubernetes where it delivers the Kubernetes
+// roots among roots, and under terraform how it runs the Terraform ones. It delivers every root, so it lists none.
 func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Root) (Target, error) {
-	t := Target{Name: name}
+	t := Target{Name: name, EveryRoot: true}
 	if isNull(node) {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs branches and roots"}
+		return t, &SettingsError{Line: node.Line, Message: name + " needs branches"}
 	}
-	if err := onlyKeys(node, name, "branches", "roots", "kubernetes", "terraform"); err != nil {
+	if listed := valueOf(node, "roots"); listed != nil {
+		return t, &SettingsError{Line: listed.Line, Message: name + " lists roots, and an environment delivers every root: order them with their dependsOn"}
+	}
+	if err := onlyKeys(node, name, "branches", "kubernetes", "terraform"); err != nil {
 		return t, err
 	}
 	branches := valueOf(node, "branches")
@@ -261,53 +324,28 @@ func parseEnvironment(name string, node *yaml.Node, defaults options, roots []Ro
 	if t.Branches, err = distinctList(branches, "branches", "branches must list one or more branch patterns", anyText); err != nil {
 		return t, err
 	}
-	listed := valueOf(node, "roots")
-	if listed == nil {
-		return t, &SettingsError{Line: node.Line, Message: name + " needs roots: the names of the roots it delivers, in order"}
-	}
-	if t.Roots, err = distinctList(listed, "roots", "roots must list one or more roots' names", rootName.MatchString); err != nil {
-		return t, err
-	}
-	terraformCount, err := listedKinds(name, listed, t.Roots, roots)
-	if err != nil {
-		return t, err
+	terraformCount := 0
+	for _, r := range roots {
+		if r.Terraform != nil {
+			terraformCount++
+		}
 	}
 	if err := environmentTerraform(name, node, defaults.terraform, terraformCount > 0, &t); err != nil {
 		return t, err
 	}
-	return t, environmentKubernetes(name, node, defaults.kubernetes, terraformCount < len(t.Roots), &t)
+	return t, environmentKubernetes(name, node, defaults.kubernetes, terraformCount < len(roots), &t)
 }
 
-// listedKinds checks the roots an environment named name lists, at listed, against those the file declares: each must
-// be declared, and its Terraform roots come before its Kubernetes ones, which a delivery applies last. It answers how
-// many of them are Terraform's.
-func listedKinds(name string, listed *yaml.Node, names []string, roots []Root) (int, error) {
-	terraformCount := 0
-	for i, r := range names {
-		at := slices.IndexFunc(roots, func(declared Root) bool { return declared.Name == r })
-		switch {
-		case at < 0:
-			return 0, &SettingsError{Line: listed.Content[i].Line, Message: fmt.Sprintf("%s lists root %q, which roots doesn't declare", name, r)}
-		case roots[at].Terraform == nil:
-			continue
-		case terraformCount < i:
-			return 0, &SettingsError{Line: listed.Content[i].Line, Message: fmt.Sprintf(
-				"%s lists Terraform root %q after a Kubernetes root: an environment's Terraform roots come first", name, r)}
-		}
-		terraformCount++
-	}
-	return terraformCount, nil
-}
-
-// environmentTerraform reads how the environment named name runs its Terraform roots, from its terraform key over
-// defaults, into t: nothing for one that lists none, which takes no terraform key, and an image for one that does.
-func environmentTerraform(name string, node *yaml.Node, defaults TerraformOptions, listsTerraform bool, t *Target) error {
+// environmentTerraform reads how the environment named name runs the file's Terraform roots, from its terraform key
+// over defaults, into t: nothing in a file that declares none, where it takes no terraform key, and an image in one
+// that does.
+func environmentTerraform(name string, node *yaml.Node, defaults TerraformOptions, declaresTerraform bool, t *Target) error {
 	terraform := valueOf(node, "terraform")
 	set := terraform != nil && !isNull(terraform)
 	switch {
-	case !listsTerraform && set:
-		return &SettingsError{Line: terraform.Line, Message: name + " lists no Terraform root, so it takes no terraform"}
-	case !listsTerraform:
+	case !declaresTerraform && set:
+		return &SettingsError{Line: terraform.Line, Message: "roots declares no Terraform root, so " + name + " takes no terraform"}
+	case !declaresTerraform:
 		return nil
 	}
 	o := defaults
@@ -318,25 +356,25 @@ func environmentTerraform(name string, node *yaml.Node, defaults TerraformOption
 		}
 	}
 	if o.Image == "" {
-		return &SettingsError{Line: node.Line, Message: name + " lists a Terraform root, so it needs terraform's image, its own or options'"}
+		return &SettingsError{Line: node.Line, Message: "roots declares a Terraform root, so " + name + " needs terraform's image, its own or options'"}
 	}
 	t.Terraform = &o
 	return nil
 }
 
-// environmentKubernetes reads where the environment named name delivers its Kubernetes roots, from its kubernetes key
-// over defaults, into t. One that lists a Kubernetes root needs the key, for its namespace; one that lists none takes
-// none, and has no namespace.
-func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOptions, listsKubernetes bool, t *Target) error {
+// environmentKubernetes reads where the environment named name delivers the file's Kubernetes roots, from its
+// kubernetes key over defaults, into t. In a file that declares a Kubernetes root it needs the key, for its
+// namespace; in one that declares none it takes none, and has no namespace.
+func environmentKubernetes(name string, node *yaml.Node, defaults kubernetesOptions, declaresKubernetes bool, t *Target) error {
 	kubernetes := valueOf(node, "kubernetes")
 	set := kubernetes != nil && !isNull(kubernetes)
 	switch {
-	case !listsKubernetes && set:
-		return &SettingsError{Line: kubernetes.Line, Message: name + " lists no Kubernetes root, so it takes no kubernetes"}
-	case !listsKubernetes:
+	case !declaresKubernetes && set:
+		return &SettingsError{Line: kubernetes.Line, Message: "roots declares no Kubernetes root, so " + name + " takes no kubernetes"}
+	case !declaresKubernetes:
 		return nil
 	case !set:
-		return &SettingsError{Line: node.Line, Message: name + " needs kubernetes, with the namespace its roots deliver to"}
+		return &SettingsError{Line: node.Line, Message: name + " needs kubernetes, with the namespace the Kubernetes roots deliver to"}
 	}
 	if err := onlyKeys(kubernetes, "kubernetes", "clusterSecretID", "driftInterval", "namespace", "url", "namespaceLabels"); err != nil {
 		return err

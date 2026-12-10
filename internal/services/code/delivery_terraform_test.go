@@ -37,27 +37,25 @@ type terraformCase struct {
 func terraformCases() []terraformCase {
 	tofu := &code.TerraformOptions{Image: "ghcr.io/opentofu/opentofu:1.10.7", Command: "tofu", DriftInterval: time.Hour}
 	return []terraformCase{
-		{name: "Terraform roots before a Kubernetes one, and an environment of Terraform alone, with its own image",
+		{name: "every environment runs the Terraform roots and the Kubernetes one, one with its own image",
 			settings: terraformFile(terraformOptions, terraformRoots,
-				"    production:\n      branches: [main]\n      roots: [dns, cloud, app]\n      kubernetes: {namespace: shop}\n"+
-					"    preview:\n      branches: [\"feature/**\"]\n      roots: [cloud]\n      terraform: {image: example.com/terraform:1, driftInterval: 5m}\n"),
+				"    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n"+
+					"    preview:\n      branches: [\"feature/**\"]\n      kubernetes: {namespace: \"shop-${branch.slug}\"}\n"+
+					"      terraform: {image: example.com/terraform:1, driftInterval: 5m}\n"),
 			want: []code.Target{
-				{Name: "production", Branches: []string{"main"}, Namespace: "shop", Roots: []string{"dns", "cloud", "app"}, Terraform: tofu},
-				{Name: "preview", Branches: []string{"feature/**"}, Roots: []string{"cloud"},
+				{Name: "production", Branches: []string{"main"}, Namespace: "shop", EveryRoot: true, Terraform: tofu},
+				{Name: "preview", Branches: []string{"feature/**"}, Namespace: "shop-${branch.slug}", EveryRoot: true,
 					Terraform: &code.TerraformOptions{Image: "example.com/terraform:1", Command: "tofu", DriftInterval: 5 * time.Minute}},
 			}},
-		{name: "a Terraform root after a Kubernetes one", settings: terraformFile(terraformOptions, terraformRoots,
-			"    production:\n      branches: [main]\n      roots: [dns, app, cloud]\n      kubernetes: {namespace: shop}\n"),
-			wantErr: `/cobranch.yaml: line 26: production lists Terraform root "cloud" after a Kubernetes root: an environment's Terraform roots come first`},
 		{name: "no image", settings: terraformFile("    terraform: {command: tofu}\n", terraformRoots,
-			"    production:\n      branches: [main]\n      roots: [cloud]\n"),
-			wantErr: "/cobranch.yaml: line 22: production lists a Terraform root, so it needs terraform's image, its own or options'"},
-		{name: "terraform without a Terraform root", settings: terraformFile(terraformOptions, terraformRoots,
-			"    production:\n      branches: [main]\n      roots: [app]\n      kubernetes: {namespace: shop}\n      terraform: {image: a}\n"),
-			wantErr: "/cobranch.yaml: line 28: production lists no Terraform root, so it takes no terraform"},
-		{name: "kubernetes without a Kubernetes root", settings: terraformFile(terraformOptions, terraformRoots,
-			"    production:\n      branches: [main]\n      roots: [cloud]\n      kubernetes: {namespace: shop}\n"),
-			wantErr: "/cobranch.yaml: line 27: production lists no Kubernetes root, so it takes no kubernetes"},
+			"    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n"),
+			wantErr: "/cobranch.yaml: line 22: roots declares a Terraform root, so production needs terraform's image, its own or options'"},
+		{name: "terraform without a Terraform root", settings: terraformFile(terraformOptions, "    manifests:\n      app:\n        path: deploy\n",
+			"    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n      terraform: {image: a}\n"),
+			wantErr: "/cobranch.yaml: line 15: roots declares no Terraform root, so production takes no terraform"},
+		{name: "kubernetes without a Kubernetes root", settings: terraformFile(terraformOptions, "    terraform:\n      dns:\n        path: infra/dns\n",
+			"    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n"),
+			wantErr: "/cobranch.yaml: line 14: roots declares no Kubernetes root, so production takes no kubernetes"},
 		{name: "a command with a space", settings: terraformFile("    terraform: {image: a, command: tofu apply}\n", terraformRoots, ""),
 			wantErr: "/cobranch.yaml: line 3: command must be the command the image runs, such as terraform or tofu"},
 		{name: "an image with a space", settings: terraformFile("    terraform: {image: a b}\n", terraformRoots, ""),

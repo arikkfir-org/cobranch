@@ -104,7 +104,7 @@ func TestDeliveryStoreRunsRoots(t *testing.T) {
 		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
 	d := f.claim(t)
 	if planned := f.plannedRoots(t, d.ID); !slices.Equal(planned, []string{"extra", "app after extra"}) {
-		t.Fatalf("Claim() planned roots %v, want production's, each after the one before it", planned)
+		t.Fatalf("Claim() planned roots %v, want every root, app after extra, which it depends on", planned)
 	}
 	if _, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Errorf("HoldRoots() of a queued delivery = %t, %v, want false", ok, err)

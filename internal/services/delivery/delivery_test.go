@@ -164,42 +164,46 @@ var planForTests = []struct {
 // namedRoots are roots as a file that declares environments has them.
 var namedRoots = []code.Root{
 	{Name: "crds", Path: "deploy/crds"},
-	{Name: "app", Path: "deploy/overlays/${environment}", Kustomize: &code.KustomizeRoot{}},
+	{Name: "app", DependsOn: []string{"crds"}, Path: "deploy/overlays/${environment}", Kustomize: &code.KustomizeRoot{}},
 	{Name: "extra", Path: "deploy/extra", Substitute: true},
 }
 
-func TestPlanForListedRoots(t *testing.T) {
+// TestPlanForEveryRoot plans every root of the commit for an environment, each with the roots it depends on, and
+// one of them alone for the pod that renders it.
+func TestPlanForEveryRoot(t *testing.T) {
+	environment := previews
+	environment.EveryRoot = true
+	crds := delivery.PlannedRoot{Name: "crds", Path: "deploy/crds", Kind: delivery.Manifests}
+	app := delivery.PlannedRoot{Name: "app", DependsOn: []string{"crds"}, Path: "deploy/overlays/previews", Kind: delivery.Kustomize}
+	extra := delivery.PlannedRoot{Name: "extra", Path: "deploy/extra", Kind: delivery.Manifests, Substitute: true}
 	tests := []struct {
 		name    string
-		listed  []string
+		root    string
 		want    []delivery.PlannedRoot
 		wantErr string
 	}{
-		{name: "the roots it lists, in its order", listed: []string{"app", "crds"}, want: []delivery.PlannedRoot{
-			{Name: "app", Path: "deploy/overlays/previews", Kind: delivery.Kustomize}, {Name: "crds", Path: "deploy/crds", Kind: delivery.Manifests}}},
-		{name: "one root", listed: []string{"extra"}, want: []delivery.PlannedRoot{{Name: "extra", Path: "deploy/extra", Kind: delivery.Manifests, Substitute: true}}},
-		{name: "a root the commit doesn't declare", listed: []string{"crds", "chart"},
-			wantErr: "invalid delivery: environment previews delivers root chart, which this commit's /cobranch.yaml doesn't declare"},
+		{name: "every root, in the file's order", want: []delivery.PlannedRoot{crds, app, extra}},
+		{name: "one root", root: "app", want: []delivery.PlannedRoot{app}},
+		{name: "a root the commit doesn't declare", root: "chart",
+			wantErr: "invalid delivery: target previews delivers no root chart in this commit's /cobranch.yaml"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			target := previews
-			target.Roots = tt.listed
-			got, err := delivery.PlanFor(namedRoots, target, planContext)
+			got, err := delivery.PlanFor(namedRoots, environment, planContext)
+			if tt.root != "" {
+				got, err = delivery.PlanRoot(namedRoots, environment, planContext, tt.root)
+			}
 			if tt.wantErr != "" {
 				if !errors.Is(err, delivery.ErrInvalid) || err.Error() != tt.wantErr {
-					t.Fatalf("PlanFor() = %v, want ErrInvalid %q", err, tt.wantErr)
-				}
-				if got.Namespace != "shop-feature-login" {
-					t.Errorf("PlanFor().Namespace = %q, want the environment's whatever its roots", got.Namespace)
+					t.Fatalf("plan = %v, want ErrInvalid %q", err, tt.wantErr)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !reflect.DeepEqual(got.Roots, tt.want) {
-				t.Errorf("PlanFor().Roots =\n%+v\nwant\n%+v", got.Roots, tt.want)
+			if !reflect.DeepEqual(got.Roots, tt.want) || got.Namespace != "shop-feature-login" {
+				t.Errorf("plan = %+v in %q, want %+v in the environment's namespace", got.Roots, got.Namespace, tt.want)
 			}
 		})
 	}
