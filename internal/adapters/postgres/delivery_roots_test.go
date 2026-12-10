@@ -199,3 +199,86 @@ func TestDeliveryStoreEndsRoots(t *testing.T) {
 		t.Errorf("the delivery keeps %d renders, want none", n)
 	}
 }
+
+// applyRoots takes each root of rendering delivery delivered through its render and its apply of one object,
+// named after the root, which it says the root applied.
+func (f *deliveryFixture) applyRoots(t *testing.T, delivered deliverer.Delivery) {
+	t.Helper()
+	ctx := context.Background()
+	for name, root := range f.hold(t, delivered.ID) {
+		if err := f.c.KeepRender(ctx, delivered.ID, name, []byte("kind: ConfigMap\n")); err != nil {
+			t.Fatalf("KeepRender(%s) = %v", name, err)
+		}
+		if err := f.d.StartRoot(ctx, root.ID); err != nil {
+			t.Fatalf("StartRoot(%s) = %v", name, err)
+		}
+		a, ok, err := f.d.TakeRootApply(ctx, root.ID, time.Now().Add(time.Hour))
+		if err != nil || !ok {
+			t.Fatalf("TakeRootApply(%s) = %t, %v", name, ok, err)
+		}
+		applied := inventory(code.Healthy, "of-"+name)
+		applied[0].Root = name
+		if err := f.d.RecordRoot(ctx, root.ID, a, applied, deliverer.RootSucceeded, ""); err != nil {
+			t.Fatalf("RecordRoot(%s) = %v", name, err)
+		}
+	}
+}
+
+// checkRootsOf holds an inventory to the objects applyRoots applied for roots app and extra, each with its root.
+func checkRootsOf(t *testing.T, objects []deliverer.Object) {
+	t.Helper()
+	holds := map[string]string{}
+	for _, o := range objects {
+		holds[o.Name] = o.Root
+	}
+	if len(holds) != 2 || holds["of-app"] != "app" || holds["of-extra"] != "extra" {
+		t.Errorf("TakeTeardown() inventory = %+v, want each object with the root that applied it", objects)
+	}
+}
+
+// TestDeliveryStoreTearsDownRoots says which root applied each object an environment holds, and plans its teardown
+// once: its roots in the reverse of the order they deliver in, each as it stands when the teardown is taken again.
+func TestDeliveryStoreTearsDownRoots(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	repo := f.website.ID
+	f.push(t, pushOf(repo, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
+	if finished, err := f.d.Finish(ctx, f.claim(t).ID, code.DeliveryFailed, "no cluster"); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}},
+		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "feature/login", "blob-1", environmentsFile))
+	delivered := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, delivered.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	f.applyRoots(t, delivered)
+	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "the render is too large"); !finished || err != nil {
+		t.Fatalf("Finish() = %t, %v", finished, err)
+	}
+	f.push(t, pushOf(repo, f.olivia, "", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: shaB, New: git.ZeroSHA}}))
+	d := f.claim(t)
+	if marked, err := f.d.MarkDeleting(ctx, d.ID); d.Kind != code.Teardown || !marked || err != nil {
+		t.Fatalf("MarkDeleting() of %+v = %t, %v, want the preview's teardown deleting", d, marked, err)
+	}
+	td, ok, err := f.d.TakeTeardown(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok || len(td.Roots) != 2 || td.Roots[0].Name != "app" || td.Roots[1].Name != "extra" || td.Roots[0].Terraform ||
+		td.Roots[0].State != deliverer.RootWaiting || len(td.Roots[0].DependsOn) != 0 {
+		t.Fatalf("TakeTeardown() = %+v, %t, %v, want app, which depends on extra, before it", td.Roots, ok, err)
+	}
+	checkRootsOf(t, td.Inventory)
+	if _, ok, err := f.d.TakeTeardown(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
+		t.Errorf("TakeTeardown() of a teardown in hand = %t, %v, want false", ok, err)
+	}
+	if err := errors.Join(f.d.StartRoot(ctx, td.Roots[0].ID), f.d.EndRoot(ctx, td.Roots[0].ID, deliverer.RootSucceeded, ""),
+		f.d.LookAgain(ctx, d.ID, time.Now().Add(-time.Second))); err != nil {
+		t.Fatalf("taking root app apart = %v", err)
+	}
+	again, ok, err := f.d.TakeTeardown(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok || len(again.Roots) != 2 || again.Roots[0].ID != td.Roots[0].ID || again.Roots[0].State != deliverer.RootSucceeded ||
+		again.Roots[1].ID != td.Roots[1].ID || again.Roots[1].State != deliverer.RootWaiting {
+		t.Errorf("TakeTeardown() again = %+v, %t, %v, want the roots it planned, app succeeded", again.Roots, ok, err)
+	}
+}

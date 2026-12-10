@@ -205,14 +205,23 @@ WHERE d.environment_id = @environment_id AND d.kind = 'deliver' AND d.state = 's
 ORDER BY d.number DESC LIMIT 1;
 
 -- TakeTeardown holds a teardown that deletes for a controller until lease_until, once no controller holds it, and
--- answers its environment and when it started; no row when it no longer deletes or a controller holds it.
+-- answers its environment, when it started and whether its roots are planned; no row when it no longer deletes or a
+-- controller holds it.
 -- name: TakeTeardown :one
 UPDATE deliveries d SET lease_until = @lease_until::timestamptz
 FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = @id AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, repo.slug AS repo_slug, o.slug AS org_slug;
+    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
+    o.slug AS org_slug;
+
+-- KubernetesRootDependencies lists what each Kubernetes root of an environment depends on, as the newest delivery
+-- of a commit to it that planned its roots has them.
+-- name: KubernetesRootDependencies :many
+SELECT r.name, r.depends_on FROM delivery_roots r
+WHERE r.kind = 'kubernetes' AND r.delivery_id = (SELECT d.id FROM deliveries d
+    WHERE d.environment_id = @environment_id AND d.kind = 'deliver' AND d.roots_planned ORDER BY d.number DESC LIMIT 1);
 
 -- LeaseTeardown holds a teardown that deletes until a time: when the controller looks at it again.
 -- name: LeaseTeardown :exec
@@ -243,14 +252,14 @@ SELECT * FROM environment_objects WHERE environment_id = $1 ORDER BY position;
 DELETE FROM environment_objects WHERE environment_id = $1;
 
 -- InsertEnvironmentObjects records an environment's inventory: the nth of each list is the nth object. Its creation
--- times are RFC 3339, or empty for one never read.
+-- times are RFC 3339, or empty for one never read, and its roots the names of the roots that applied them.
 -- name: InsertEnvironmentObjects :exec
 INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message,
-    readiness, created_at)
+    readiness, created_at, root)
 SELECT @environment_id::uuid, unnest(@positions::int[]), unnest(@api_groups::text[]), unnest(@versions::text[]),
     unnest(@kinds::text[]), unnest(@namespaces::text[]), unnest(@names::text[]), unnest(@uids::text[]),
     unnest(@delivery_ids::uuid[]), unnest(@healths::text[]), unnest(@messages::text[]),
-    unnest(@readinesses::text[]), nullif(unnest(@created_ats::text[]), '')::timestamptz;
+    unnest(@readinesses::text[]), nullif(unnest(@created_ats::text[]), '')::timestamptz, unnest(@roots::text[]);
 
 -- SetObjectHealths records the health each of an environment's objects read as, by position, with how much of it is
 -- ready and when the cluster created it: RFC 3339, or empty for one it couldn't read.

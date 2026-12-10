@@ -188,6 +188,9 @@ func (s *Service) applyRoot(ctx context.Context, d Delivery, root *Root) (bool, 
 	if reason != "" {
 		state = RootFailed
 	}
+	for i := range applied {
+		applied[i].Root = root.Name
+	}
 	if err := s.store.RecordRoot(ctx, root.ID, a, applied, state, reason); err != nil {
 		return true, fmt.Errorf("recording the apply of delivery %s's root %s: %w", d.ID, root.Name, err)
 	}

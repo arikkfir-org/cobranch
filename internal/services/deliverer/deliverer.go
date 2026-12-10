@@ -37,7 +37,7 @@ type Delivery struct {
 	Cluster   *uuid.UUID
 	Namespace string
 	// Terraform is what its pods run of Terraform: a commit's Terraform roots, each planned and applied in a pod of
-	// its own; for a resync, a look at them; for a teardown, what its pod destroys. Nil without any.
+	// its own; for a resync, a look at them; for a teardown, what its pods destroy. Nil without any.
 	Terraform *Terraform
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
@@ -77,10 +77,12 @@ func (w Working) looks() bool { return w.Kind == code.Resync && w.Terraform }
 // is ready, as 2/2 (empty for a kind that counts none), and when its cluster created it (nil until a read finds it).
 type Object struct {
 	Group, Version, Kind, Namespace, Name, UID string
-	Health                                     code.Health
-	Message                                    string
-	Ready                                      string
-	CreatedAt                                  *time.Time
+	// Root is the name of the root whose apply last held the object; empty for one applied before roots applied apart.
+	Root      string
+	Health    code.Health
+	Message   string
+	Ready     string
+	CreatedAt *time.Time
 }
 
 // key is what makes an object the same one across renders: its group, kind, namespace and name.
@@ -125,8 +127,10 @@ type Teardown struct {
 	Environment       Environment
 	Inventory         []Object
 	StartedAt         time.Time
-	// Terraform is what its pod destroys, once the environment's objects are gone; nil without any. Branch and the
-	// slugs name what that pod checks out.
+	// Roots are the environment's roots in the order the teardown takes them apart, each as it stands.
+	Roots []Root
+	// Terraform is what the environment holds of Terraform, whose roots its pods destroy; nil without any. Branch and
+	// the slugs name what those pods check out.
 	Terraform                 *Terraform
 	Branch, OrgSlug, RepoSlug string
 }
@@ -391,8 +395,8 @@ type Settings struct {
 	// Lease is how long a claim holds a queued delivery, or an apply a delivery, before another controller may take
 	// it.
 	Lease time.Duration
-	// Timeout is how long a root's render may take, and TerraformTimeout how long a pod's Terraform roots may: one
-	// root of a delivery, or all those a teardown destroys together.
+	// Timeout is how long a root's render may take, and TerraformTimeout how long one Terraform root may, in its
+	// pod: to plan and apply for a delivery, or to be destroyed for a teardown.
 	Timeout, TerraformTimeout time.Duration
 	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's.
 	RESTURL, GitURL string

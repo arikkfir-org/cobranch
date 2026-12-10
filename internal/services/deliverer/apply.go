@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -32,6 +33,7 @@ func (s *Service) apply(ctx context.Context, w Working) (bool, error) {
 		// The controller stops: whoever takes the apply once its lease lapses applies it again.
 		return true, fmt.Errorf("applying delivery %s: %w", w.ID, err)
 	}
+	o.Inventory = rooted(o.Inventory, a.Inventory)
 	if err := s.store.Record(ctx, o); err != nil {
 		return true, fmt.Errorf("recording delivery %s's apply: %w", w.ID, err)
 	}
@@ -119,6 +121,22 @@ func Merge(first, later []Object) []Object {
 		}
 		at[o.key()] = len(out)
 		out = append(out, o)
+	}
+	return out
+}
+
+// rooted is objects, each that names no root with the root earlier's object of its key names: an apply of a whole
+// render keeps which root applied each object.
+func rooted(objects, earlier []Object) []Object {
+	roots := map[string]string{}
+	for _, o := range earlier {
+		roots[o.key()] = o.Root
+	}
+	out := slices.Clone(objects)
+	for i := range out {
+		if out[i].Root == "" {
+			out[i].Root = roots[out[i].key()]
+		}
 	}
 	return out
 }

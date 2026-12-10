@@ -252,6 +252,7 @@ type EnvironmentObject struct {
 	Message       string
 	Readiness     string
 	CreatedAt     *time.Time
+	Root          string
 }
 
 type IDTokenKey struct {

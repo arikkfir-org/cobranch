@@ -107,12 +107,12 @@ func rootsThatRun() []rootsCase {
 			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": running}, rendered: []string{"crds"},
 			pods: map[string]runner.Pod{"crds": done},
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,
-				`recorded root crds succeeded, holding ["ConfigMap/site:unknown"]: `}, keptLogs, []string{"removed render pod", "started render pod",
+				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "started render pod",
 				"root app running"})},
 		{name: "an apply a controller left is applied again",
 			states: map[string]deliverer.RootState{"infra": succeeded, "edge": succeeded, "crds": rootApplying},
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,
-				`recorded root crds succeeded, holding ["ConfigMap/site:unknown"]: `}, keptLogs, []string{"removed render pod", "started render pod",
+				`recorded root crds succeeded, holding ["ConfigMap/site:unknown@crds"]: `}, keptLogs, []string{"removed render pod", "started render pod",
 				"root app running"})},
 	}
 }
@@ -127,7 +127,7 @@ func rootsThatFail() []rootsCase {
 				w.applyErr = fmt.Errorf("%w: ConfigMap/site: field is immutable", deliverer.ErrRefused)
 			},
 			want: slices.Concat([]string{"applying root crds until 09:02:00", "prepared namespace website-x", `applied "kind: crds" to website-x`,
-				`recorded root crds failed, holding ["ConfigMap/site:unknown"]: the cluster refused the render: ConfigMap/site: field is immutable`},
+				`recorded root crds failed, holding ["ConfigMap/site:unknown@crds"]: the cluster refused the render: ConfigMap/site: field is immutable`},
 				keptLogs, []string{"removed render pod", "root app skipped: it depends on root crds, which didn't succeed"})},
 		{name: "a pod that ended without a render fails its root", states: map[string]deliverer.RootState{"infra": succeeded, "edge": running, "crds": running},
 			pods: map[string]runner.Pod{"crds": done, "edge": {}},

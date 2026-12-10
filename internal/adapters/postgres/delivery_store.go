@@ -231,27 +231,41 @@ func (s *DeliveryStore) Record(ctx context.Context, o deliverer.Outcome) error {
 }
 
 // TakeTeardown holds a teardown that deletes until leaseUntil, once no controller holds it, and answers what its
-// environment holds (deliverer.Store).
+// environment holds and its roots, in the order it takes them apart, which it plans the first time
+// (deliverer.Store).
 func (s *DeliveryStore) TakeTeardown(ctx context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Teardown, bool, error) {
-	row, err := s.db.Everywhere(controllerQueues).TakeTeardown(ctx, leaseUntil, deliveryID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return deliverer.Teardown{}, false, nil
-	}
-	if err != nil {
-		return deliverer.Teardown{}, false, fmt.Errorf("taking teardown %s: %w", deliveryID, err)
-	}
-	inventory, err := objectsOf(ctx, s.db.Everywhere(controllerQueues).Queries, row.EnvironmentID)
-	if err != nil {
-		return deliverer.Teardown{}, false, err
-	}
-	terraform, err := terraformOf(row.Terraform)
-	if err != nil {
-		return deliverer.Teardown{}, false, fmt.Errorf("reading teardown %s's Terraform roots: %w", deliveryID, err)
-	}
-	env := deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName,
-		Cluster: row.ClusterSecretID, Namespace: row.Namespace}
-	return deliverer.Teardown{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Number: row.Number, Environment: env, Inventory: inventory,
-		StartedAt: row.StartedAt, Terraform: terraform, Branch: row.Branch, OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}, true, nil
+	var t deliverer.Teardown
+	taken := false
+	err := s.db.Everywhere(controllerQueues).Transact(ctx, "taking the teardown", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
+		row, err := q.TakeTeardown(ctx, leaseUntil, deliveryID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("taking teardown %s: %w", deliveryID, err)
+		}
+		env := deliverer.Environment{ID: row.EnvironmentID, OrgID: row.OrgID, RepoID: row.RepoID, TargetID: row.TargetID, Target: row.TargetName,
+			Cluster: row.ClusterSecretID, Namespace: row.Namespace}
+		t = deliverer.Teardown{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, Number: row.Number, Environment: env, StartedAt: row.StartedAt,
+			Branch: row.Branch, OrgSlug: row.OrgSlug, RepoSlug: row.RepoSlug}
+		if t.Inventory, err = objectsOf(ctx, q, row.EnvironmentID); err != nil {
+			return err
+		}
+		if t.Terraform, err = terraformOf(row.Terraform); err != nil {
+			return fmt.Errorf("reading teardown %s's Terraform roots: %w", deliveryID, err)
+		}
+		if !row.RootsPlanned {
+			if err := planTeardown(ctx, q, t); err != nil {
+				return err
+			}
+		}
+		if t.Roots, err = rootsOf(ctx, q, deliveryID); err != nil {
+			return err
+		}
+		taken = true
+		return nil
+	})
+	return t, taken, err
 }
 
 // LookAgain holds a teardown that deletes until at (deliverer.Store).
@@ -441,7 +455,7 @@ func objectsOf(ctx context.Context, q *queries.Queries, environmentID uuid.UUID)
 	out := make([]deliverer.Object, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Object{Group: r.ApiGroup, Version: r.Version, Kind: r.Kind, Namespace: r.Namespace, Name: r.Name,
-			UID: r.Uid, Health: code.Health(r.Health), Message: r.Message, Ready: r.Readiness, CreatedAt: r.CreatedAt})
+			UID: r.Uid, Root: r.Root, Health: code.Health(r.Health), Message: r.Message, Ready: r.Readiness, CreatedAt: r.CreatedAt})
 	}
 	return out, nil
 }
@@ -469,7 +483,7 @@ func setInventory(ctx context.Context, q *queries.Queries, environmentID, delive
 		p.ApiGroups, p.Versions, p.Kinds = append(p.ApiGroups, o.Group), append(p.Versions, o.Version), append(p.Kinds, o.Kind)
 		p.Namespaces, p.Names, p.Uids = append(p.Namespaces, o.Namespace), append(p.Names, o.Name), append(p.Uids, o.UID)
 		p.DeliveryIds, p.Healths, p.Messages = append(p.DeliveryIds, deliveryID), append(p.Healths, string(health)), append(p.Messages, o.Message)
-		p.Readinesses, p.CreatedAts = append(p.Readinesses, o.Ready), append(p.CreatedAts, createdAt(o))
+		p.Readinesses, p.CreatedAts, p.Roots = append(p.Readinesses, o.Ready), append(p.CreatedAts, createdAt(o)), append(p.Roots, o.Root)
 	}
 	if err := q.InsertEnvironmentObjects(ctx, p); err != nil {
 		return fmt.Errorf("recording environment %s's inventory: %w", environmentID, err)

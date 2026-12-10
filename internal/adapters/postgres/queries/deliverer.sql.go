@@ -406,7 +406,7 @@ func (q *Queries) EndEnvironment(ctx context.Context, iD uuid.UUID, teardownID u
 }
 
 const environmentObjects = `-- name: EnvironmentObjects :many
-SELECT environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message, readiness, created_at FROM environment_objects WHERE environment_id = $1 ORDER BY position
+SELECT environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message, readiness, created_at, root FROM environment_objects WHERE environment_id = $1 ORDER BY position
 `
 
 func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUID) ([]EnvironmentObject, error) {
@@ -432,6 +432,7 @@ func (q *Queries) EnvironmentObjects(ctx context.Context, environmentID uuid.UUI
 			&i.Message,
 			&i.Readiness,
 			&i.CreatedAt,
+			&i.Root,
 		); err != nil {
 			return nil, err
 		}
@@ -602,11 +603,11 @@ func (q *Queries) InsertDeliveryToken(ctx context.Context, arg InsertDeliveryTok
 
 const insertEnvironmentObjects = `-- name: InsertEnvironmentObjects :exec
 INSERT INTO environment_objects (environment_id, position, api_group, version, kind, namespace, name, uid, delivery_id, health, message,
-    readiness, created_at)
+    readiness, created_at, root)
 SELECT $1::uuid, unnest($2::int[]), unnest($3::text[]), unnest($4::text[]),
     unnest($5::text[]), unnest($6::text[]), unnest($7::text[]), unnest($8::text[]),
     unnest($9::uuid[]), unnest($10::text[]), unnest($11::text[]),
-    unnest($12::text[]), nullif(unnest($13::text[]), '')::timestamptz
+    unnest($12::text[]), nullif(unnest($13::text[]), '')::timestamptz, unnest($14::text[])
 `
 
 type InsertEnvironmentObjectsParams struct {
@@ -623,10 +624,11 @@ type InsertEnvironmentObjectsParams struct {
 	Messages      []string
 	Readinesses   []string
 	CreatedAts    []string
+	Roots         []string
 }
 
 // InsertEnvironmentObjects records an environment's inventory: the nth of each list is the nth object. Its creation
-// times are RFC 3339, or empty for one never read.
+// times are RFC 3339, or empty for one never read, and its roots the names of the roots that applied them.
 func (q *Queries) InsertEnvironmentObjects(ctx context.Context, arg InsertEnvironmentObjectsParams) error {
 	_, err := q.db.Exec(ctx, insertEnvironmentObjects,
 		arg.EnvironmentID,
@@ -642,6 +644,7 @@ func (q *Queries) InsertEnvironmentObjects(ctx context.Context, arg InsertEnviro
 		arg.Messages,
 		arg.Readinesses,
 		arg.CreatedAts,
+		arg.Roots,
 	)
 	return err
 }
@@ -676,6 +679,39 @@ func (q *Queries) KeepRootRender(ctx context.Context, manifests []byte, delivery
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const kubernetesRootDependencies = `-- name: KubernetesRootDependencies :many
+SELECT r.name, r.depends_on FROM delivery_roots r
+WHERE r.kind = 'kubernetes' AND r.delivery_id = (SELECT d.id FROM deliveries d
+    WHERE d.environment_id = $1 AND d.kind = 'deliver' AND d.roots_planned ORDER BY d.number DESC LIMIT 1)
+`
+
+type KubernetesRootDependenciesRow struct {
+	Name      string
+	DependsOn []string
+}
+
+// KubernetesRootDependencies lists what each Kubernetes root of an environment depends on, as the newest delivery
+// of a commit to it that planned its roots has them.
+func (q *Queries) KubernetesRootDependencies(ctx context.Context, environmentID uuid.UUID) ([]KubernetesRootDependenciesRow, error) {
+	rows, err := q.db.Query(ctx, kubernetesRootDependencies, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KubernetesRootDependenciesRow
+	for rows.Next() {
+		var i KubernetesRootDependenciesRow
+		if err := rows.Scan(&i.Name, &i.DependsOn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lastRender = `-- name: LastRender :one
@@ -1082,7 +1118,8 @@ FROM environments e, delivery_targets t, repositories repo, organizations o
 WHERE d.id = $2 AND d.state = 'deleting' AND coalesce(d.lease_until, d.queued_at) <= now() AND e.id = d.environment_id
   AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
 RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
-    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, repo.slug AS repo_slug, o.slug AS org_slug
+    e.cluster_secret_id, e.namespace, e.target_id, e.branch, t.name AS target_name, d.terraform, d.roots_planned, repo.slug AS repo_slug,
+    o.slug AS org_slug
 `
 
 type TakeTeardownRow struct {
@@ -1098,12 +1135,14 @@ type TakeTeardownRow struct {
 	Branch          string
 	TargetName      string
 	Terraform       []byte
+	RootsPlanned    bool
 	RepoSlug        string
 	OrgSlug         string
 }
 
 // TakeTeardown holds a teardown that deletes for a controller until lease_until, once no controller holds it, and
-// answers its environment and when it started; no row when it no longer deletes or a controller holds it.
+// answers its environment, when it started and whether its roots are planned; no row when it no longer deletes or a
+// controller holds it.
 func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uuid.UUID) (TakeTeardownRow, error) {
 	row := q.db.QueryRow(ctx, takeTeardown, leaseUntil, iD)
 	var i TakeTeardownRow
@@ -1120,6 +1159,7 @@ func (q *Queries) TakeTeardown(ctx context.Context, leaseUntil time.Time, iD uui
 		&i.Branch,
 		&i.TargetName,
 		&i.Terraform,
+		&i.RootsPlanned,
 		&i.RepoSlug,
 		&i.OrgSlug,
 	)

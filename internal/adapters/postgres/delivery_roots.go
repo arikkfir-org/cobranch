@@ -136,27 +136,40 @@ func planCommit(ctx context.Context, q *queries.Queries, d *deliverer.Delivery) 
 // that a delivery's render, its roots' renders joined, reads in the order they applied. Roots that depend on each
 // other in a circle, which no file that parses declares, keep their order, last.
 func inDependencyOrder(roots []plannedRoot) []plannedRoot {
-	ordered, placed := make([]plannedRoot, 0, len(roots)), map[string]bool{}
-	planned := func(name string) bool {
-		return slices.ContainsFunc(roots, func(r plannedRoot) bool { return r.name == name })
+	return deliverer.InDependencyOrder(roots, func(r plannedRoot) string { return r.name }, func(r plannedRoot) []string { return r.dependsOn })
+}
+
+// planTeardown plans the roots of teardown t, which holds its environment's inventory and Terraform roots, in the
+// order it takes them apart, and records them as a claim does a delivery's: a Kubernetes root depends on what the
+// newest delivery of a commit to the environment planned it to.
+func planTeardown(ctx context.Context, q *queries.Queries, t deliverer.Teardown) error {
+	rows, err := q.KubernetesRootDependencies(ctx, t.Environment.ID)
+	if err != nil {
+		return fmt.Errorf("reading what environment %s's Kubernetes roots depend on: %w", t.Environment.ID, err)
 	}
-	for len(ordered) < len(roots) {
-		before := len(ordered)
-		for _, r := range roots {
-			ready := !slices.ContainsFunc(r.dependsOn, func(name string) bool { return planned(name) && !placed[name] })
-			if !placed[r.name] && ready {
-				ordered, placed[r.name] = append(ordered, r), true
-			}
-		}
-		if len(ordered) == before {
-			for _, r := range roots {
-				if !placed[r.name] {
-					ordered = append(ordered, r)
-				}
-			}
-		}
+	dependsOn := map[string][]string{}
+	for _, r := range rows {
+		dependsOn[r.Name] = r.DependsOn
 	}
-	return ordered
+	var roots []plannedRoot
+	for _, r := range deliverer.TeardownRoots(t.Inventory, t.Terraform, t.Environment.Namespace, dependsOn) {
+		roots = append(roots, plannedRoot{name: r.Name, terraform: r.Terraform})
+	}
+	return keepRoots(ctx, q, deliverer.Delivery{ID: t.ID, OrgID: t.OrgID}, roots)
+}
+
+// rootsOf lists a delivery's roots, in the order it planned them.
+func rootsOf(ctx context.Context, q *queries.Queries, deliveryID uuid.UUID) ([]deliverer.Root, error) {
+	rows, err := q.DeliveryRoots(ctx, deliveryID)
+	if err != nil {
+		return nil, fmt.Errorf("listing delivery %s's roots: %w", deliveryID, err)
+	}
+	roots := make([]deliverer.Root, 0, len(rows))
+	for _, r := range rows {
+		roots = append(roots, deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, DependsOn: r.DependsOn,
+			State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt})
+	}
+	return roots, nil
 }
 
 // keepTerraform keeps what delivery d runs of Terraform for target, as plan has it, on d and on its row.
@@ -229,13 +242,8 @@ func (s *DeliveryStore) HoldRoots(ctx context.Context, deliveryID uuid.UUID, lea
 		if held.Delivery.Terraform, err = terraformOf(row.Terraform); err != nil {
 			return fmt.Errorf("reading delivery %s's Terraform roots: %w", deliveryID, err)
 		}
-		rows, err := q.DeliveryRoots(ctx, deliveryID)
-		if err != nil {
-			return fmt.Errorf("listing delivery %s's roots: %w", deliveryID, err)
-		}
-		for _, r := range rows {
-			held.Roots = append(held.Roots, deliverer.Root{ID: r.ID, Name: r.Name, Terraform: r.Kind == rootKindTerraform, DependsOn: r.DependsOn,
-				State: deliverer.RootState(r.State), Reason: r.Reason, Rendered: r.Rendered, StartedAt: r.StartedAt})
+		if held.Roots, err = rootsOf(ctx, q, deliveryID); err != nil {
+			return err
 		}
 		ok = true
 		return nil
