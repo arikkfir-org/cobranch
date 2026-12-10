@@ -135,6 +135,14 @@ func TestDeliveryStoreRunsRoots(t *testing.T) {
 	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1", d.EnvironmentID); n != 2 {
 		t.Errorf("the environment holds %d objects, want what both roots applied", n)
 	}
+	f.joinRenders(t, d, "kind: Namespace\n---\nkind: ConfigMap\n")
+}
+
+// joinRenders joins the renders of rendering delivery d's two roots, which must read want, takes its apply, and
+// checks that its roots forget their renders only once it no longer renders.
+func (f *deliveryFixture) joinRenders(t *testing.T, d deliverer.Delivery, want string) {
+	t.Helper()
+	ctx := context.Background()
 	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
 		t.Fatalf("JoinRenders() = %q, %v", why, err)
 	}
@@ -143,7 +151,7 @@ func TestDeliveryStoreRunsRoots(t *testing.T) {
 		t.Fatalf("DropRenders() = %v, want the roots of a delivery that renders to keep their renders", err)
 	}
 	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
-	if err != nil || !ok || string(a.Manifests) != "kind: Namespace\n---\nkind: ConfigMap\n" || len(a.Inventory) != 2 {
+	if err != nil || !ok || string(a.Manifests) != want || len(a.Inventory) != 2 {
 		t.Fatalf("TakeApply() = %+v, %t, %v, want the roots' renders, in order, and what they applied", a, ok, err)
 	}
 	if _, err := f.d.DropRenders(ctx, 1); err != nil || count(t, f.pool, rootRenders, d.ID) != 0 {
