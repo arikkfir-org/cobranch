@@ -1,6 +1,7 @@
 package code_test
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
@@ -26,6 +27,7 @@ var parseEnvironmentsTests = []struct {
         path: deploy/manifests/crds
       app:
         path: deploy/overlays/${environment}
+        dependsOn: [crds, chart]
     manifests:
       extra:
         path: deploy/extra
@@ -33,6 +35,7 @@ var parseEnvironmentsTests = []struct {
     helm:
       chart:
         path: deploy/chart
+        dependsOn: [crds]
         release: shop
         valuesFiles: ["values-${environment}.yaml"]
         values:
@@ -40,13 +43,11 @@ var parseEnvironmentsTests = []struct {
   environments:
     production:
       branches: [main]
-      roots: [crds, chart, app]
       kubernetes:
         namespace: shop
         driftInterval: 1h
     preview:
       branches: ["feature/**"]
-      roots: [crds, app, extra]
       kubernetes:
         clusterSecretID: 0190a3a5-1111-7000-8000-000000000001
         namespace: shop-${branch.slug}
@@ -56,23 +57,23 @@ var parseEnvironmentsTests = []struct {
 `, want: code.DeliverySettings{
 		Targets: []code.Target{
 			{Name: "production", Branches: []string{"main"}, ClusterSecretID: &previewsCluster, Namespace: "shop",
-				Roots: []string{"crds", "chart", "app"}, DriftInterval: time.Hour},
+				EveryRoot: true, DriftInterval: time.Hour},
 			{Name: "preview", Branches: []string{"feature/**"}, ClusterSecretID: &labelsCluster, Namespace: "shop-${branch.slug}",
 				URL: "https://${branch.slug}.preview.example.com", NamespaceLabels: map[string]string{"tier": "web"},
-				Roots: []string{"crds", "app", "extra"}, DriftInterval: 10 * time.Minute},
+				EveryRoot: true, DriftInterval: 10 * time.Minute},
 		},
 		Roots: []code.Root{
 			{Name: "crds", Path: "deploy/manifests/crds", Kustomize: &code.KustomizeRoot{}},
-			{Name: "app", Path: "deploy/overlays/${environment}", Kustomize: &code.KustomizeRoot{}},
+			{Name: "app", DependsOn: []string{"crds", "chart"}, Path: "deploy/overlays/${environment}", Kustomize: &code.KustomizeRoot{}},
 			{Name: "extra", Path: "deploy/extra", Substitute: true},
-			{Name: "chart", Path: "deploy/chart", Helm: &code.HelmRoot{Release: "shop", ValuesFiles: []string{"values-${environment}.yaml"},
+			{Name: "chart", DependsOn: []string{"crds"}, Path: "deploy/chart", Helm: &code.HelmRoot{Release: "shop", ValuesFiles: []string{"values-${environment}.yaml"},
 				Values: map[string]any{"replicas": 2}}},
 		},
 	}},
 	{name: "roots alone, as a branch that declares no environment has them", settings: "delivery:\n  roots:\n    manifests:\n      app:\n        path: deploy\n",
 		want: code.DeliverySettings{Roots: []code.Root{{Name: "app", Path: "deploy"}}}},
-	{name: "no options", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app]\n      kubernetes: {namespace: shop}\n",
-		want: code.DeliverySettings{Targets: []code.Target{{Name: "production", Branches: []string{"main"}, Namespace: "shop", Roots: []string{"app"}}},
+	{name: "no options", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n",
+		want: code.DeliverySettings{Targets: []code.Target{{Name: "production", Branches: []string{"main"}, Namespace: "shop", EveryRoot: true}},
 			Roots: []code.Root{{Name: "app", Path: "deploy"}}}},
 	{name: "environments beside targets", settings: "delivery:\n  targets:\n    production: {branches: [main], namespace: shop}\n  environments:\n    preview: {}\n",
 		wantErr: "/cobranch.yaml: line 5: delivery declares environments or targets, not both"},
@@ -104,25 +105,31 @@ var parseEnvironmentsTests = []struct {
 	{name: "environments as a list", settings: "delivery:\n  environments: [production]\n", wantErr: "/cobranch.yaml: line 2: environments must map environments' names to their settings"},
 	{name: "an environment's bad name", settings: "delivery:\n  environments:\n    Production: {}\n",
 		wantErr: "/cobranch.yaml: line 3: an environment's name: 1 to 40 lowercase letters, digits and '-', starting with a letter"},
-	{name: "an environment of nothing", settings: "delivery:\n  environments:\n    production:\n", wantErr: "/cobranch.yaml: line 3: production needs branches and roots"},
+	{name: "an environment of nothing", settings: "delivery:\n  environments:\n    production:\n", wantErr: "/cobranch.yaml: line 3: production needs branches"},
 	{name: "an environment's unknown key", settings: "delivery:\n  environments:\n    production:\n      namespace: shop\n",
 		wantErr: `/cobranch.yaml: line 4: production takes no "namespace"`},
-	{name: "an environment without branches", settings: "delivery:\n  environments:\n    production:\n      roots: [app]\n",
+	{name: "an environment without branches", settings: "delivery:\n  environments:\n    production:\n      kubernetes: {namespace: shop}\n",
 		wantErr: "/cobranch.yaml: line 4: production needs branches"},
-	{name: "an environment without roots", settings: "delivery:\n  environments:\n    production:\n      branches: [main]\n",
-		wantErr: "/cobranch.yaml: line 4: production needs roots: the names of the roots it delivers, in order"},
-	{name: "an environment of no roots", settings: "delivery:\n  environments:\n    production:\n      branches: [main]\n      roots: []\n",
-		wantErr: "/cobranch.yaml: line 5: roots must list one or more roots' names"},
-	{name: "a root listed twice", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app, app]\n",
-		wantErr: `/cobranch.yaml: line 8: roots names "app" twice`},
-	{name: "a root nothing declares", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app, chart]\n",
-		wantErr: `/cobranch.yaml: line 8: production lists root "chart", which roots doesn't declare`},
-	{name: "an environment without kubernetes", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app]\n",
-		wantErr: "/cobranch.yaml: line 7: production needs kubernetes, with the namespace its roots deliver to"},
-	{name: "an environment without a namespace", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app]\n      kubernetes: {driftInterval: 5m}\n",
-		wantErr: "/cobranch.yaml: line 9: production needs a namespace"},
-	{name: "namespace labels in the installation's cluster", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app]\n      kubernetes:\n        namespace: shop\n        namespaceLabels: {tier: web}\n",
-		wantErr: "/cobranch.yaml: line 11: namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"},
+	{name: "an environment that lists roots", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      roots: [app]\n      kubernetes: {namespace: shop}\n",
+		wantErr: "/cobranch.yaml: line 8: production lists roots, and an environment delivers every root: order them with their dependsOn"},
+	{name: "an environment without kubernetes", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n",
+		wantErr: "/cobranch.yaml: line 7: production needs kubernetes, with the namespace the Kubernetes roots deliver to"},
+	{name: "an environment without a namespace", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      kubernetes: {driftInterval: 5m}\n",
+		wantErr: "/cobranch.yaml: line 8: production needs a namespace"},
+	{name: "kubernetes without a Kubernetes root", settings: "delivery:\n  environments:\n    production:\n      branches: [main]\n      kubernetes: {namespace: shop}\n",
+		wantErr: "/cobranch.yaml: line 5: roots declares no Kubernetes root, so production takes no kubernetes"},
+	{name: "a root that depends on one nothing declares", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, dependsOn: [crds]}\n",
+		wantErr: `/cobranch.yaml: line 3: app depends on root "crds", which roots doesn't declare`},
+	{name: "a root that depends on itself", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, dependsOn: [app]}\n",
+		wantErr: "/cobranch.yaml: line 4: app depends on itself"},
+	{name: "a root that depends on one twice", settings: "delivery:\n  roots:\n    manifests:\n      crds: {path: crds}\n      app: {path: deploy, dependsOn: [crds, crds]}\n",
+		wantErr: `/cobranch.yaml: line 5: dependsOn names "crds" twice`},
+	{name: "dependsOn that is no list", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy, dependsOn: crds}\n",
+		wantErr: "/cobranch.yaml: line 4: dependsOn must list one or more roots' names"},
+	{name: "roots that depend on each other in a circle, across kinds", settings: "delivery:\n  roots:\n    terraform:\n      cloud: {path: infra, dependsOn: [app]}\n    kustomize:\n      crds: {path: crds, dependsOn: [cloud]}\n    manifests:\n      app: {path: deploy, dependsOn: [crds]}\n",
+		wantErr: "/cobranch.yaml: line 3: roots depend on each other in a circle: cloud, then app, then crds, then cloud"},
+	{name: "namespace labels in the installation's cluster", settings: "delivery:\n  roots:\n    manifests:\n      app: {path: deploy}\n  environments:\n    production:\n      branches: [main]\n      kubernetes:\n        namespace: shop\n        namespaceLabels: {tier: web}\n",
+		wantErr: "/cobranch.yaml: line 10: namespaceLabels needs a clusterSecretID: the installation's own cluster labels its namespaces itself"},
 }
 
 func TestParseSettingsEnvironments(t *testing.T) {
@@ -141,6 +148,34 @@ func TestParseSettingsEnvironments(t *testing.T) {
 			}
 			if got := settings.Delivery; !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("ParseSettings().Delivery = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestTargetRecorded reads a target as a push recorded it: an environment recorded while environments listed their
+// roots delivers every root, as one recorded since does, and a target that never was an environment doesn't.
+func TestTargetRecorded(t *testing.T) {
+	tests := []struct {
+		name     string
+		recorded string
+		want     code.Target
+	}{
+		{name: "an environment that listed its roots", recorded: `{"name":"production","branches":["main"],"namespace":"shop","roots":["crds","app"]}`,
+			want: code.Target{Name: "production", Branches: []string{"main"}, Namespace: "shop", EveryRoot: true}},
+		{name: "an environment", recorded: `{"name":"production","branches":["main"],"namespace":"shop","everyRoot":true}`,
+			want: code.Target{Name: "production", Branches: []string{"main"}, Namespace: "shop", EveryRoot: true}},
+		{name: "a target", recorded: `{"name":"production","branches":["main"],"namespace":"shop"}`,
+			want: code.Target{Name: "production", Branches: []string{"main"}, Namespace: "shop"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got code.Target
+			if err := json.Unmarshal([]byte(tt.recorded), &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("target = %+v, want %+v", got, tt.want)
 			}
 		})
 	}

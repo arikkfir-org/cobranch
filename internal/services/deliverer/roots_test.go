@@ -212,7 +212,7 @@ func TestRootRenders(t *testing.T) {
 		wantArgs   []string
 		wantUpload string
 	}{
-		{name: "a named root", root: deliverer.Root{ID: uuid.New(), Name: "crds"}, wantArgs: []string{"--roots", "crds"},
+		{name: "a named root", root: deliverer.Root{ID: uuid.New(), Name: "crds"}, wantArgs: []string{"--root", "crds"},
 			wantUpload: "http://rest/v1/orgs/acme/repos/site/deliveries/7/manifests?root=crds"},
 		{name: "every root of a target that lists none", root: everyRoot(),
 			wantUpload: "http://rest/v1/orgs/acme/repos/site/deliveries/7/manifests?root=%2A"},

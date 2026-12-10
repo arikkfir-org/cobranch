@@ -154,7 +154,7 @@ A deleted branch, a target that no longer matches, a member’s Redeliver, a ret
 same way; a resync re-applies the last render without rendering again
 ([reconciliation](delivery-reconciliation.md)).
 
-An environment that lists roots runs each in [a pod of its own](delivery-reconciliation.md#a-pod-per-root), its [Terraform roots](delivery-reconciliation.md#terraform-roots) in a container of the image `/cobranch.yaml` names, and the controller applies each Kubernetes root as its render comes in; an environment of Terraform roots alone renders nothing and
+An environment runs every root the commit declares, each after the roots it depends on and in [a pod of its own](delivery-reconciliation.md#roots-as-a-graph), its [Terraform roots](delivery-reconciliation.md#terraform-roots) in a container of the image `/cobranch.yaml` names, and the controller applies each Kubernetes root as its render comes in; an environment of Terraform roots alone renders nothing and
 needs no namespace.
 
 - **Rendered in a pod, never in the controller.** A chart's templates and a kustomization are the repository's code:
@@ -164,7 +164,7 @@ needs no namespace.
 - **The render pod** is Cobranch's own image running `cobranch render`, after the [checkout](jobs.md#pods-and-scripts)
   init container fetches the commit. It reads the roots from the commit's `/cobranch.yaml` and the target from the
   controller, its name and the environment's namespace, which `main`'s grants (`--target`, `--namespace`), since the
-  commit's own targets count for nothing; it renders its root, or each root in order for a target that lists none, and uploads the manifests with
+  commit's own targets count for nothing; it renders its root (`--root`), or each root in order for a target that isn't an environment, and uploads the manifests with
   `POST /v1/orgs/{org}/repos/{repo}/deliveries/{n}/manifests`, using a token scoped to that one delivery, `cbd_…`, valid
   for the pod's timeout: the render's, 10 minutes by default, or Terraform's for a pod that runs a Terraform root. The REST server keeps the render once, while the delivery renders, in
   the database beside the delivery, at most 16 MiB; it never prints it, since it may hold Secrets.

@@ -23,18 +23,17 @@ const environmentsFile = `delivery:
     manifests:
       app:
         path: deploy
+        dependsOn: [extra]
       extra:
         path: deploy/extra
   environments:
     production:
       branches: [main]
-      roots: [extra, app]
       kubernetes:
         namespace: shop
         driftInterval: 1h
     previews:
       branches: ["feature/**"]
-      roots: [app]
       kubernetes:
         namespace: shop-${branch.slug}
 `
@@ -402,7 +401,7 @@ func TestDeliveryStoreErrorsAtOnce(t *testing.T) {
 }
 
 // TestDeliveryStoreKeepsDriftIntervals compares each environment as often as its target says in the default branch's
-// /cobranch.yaml, and hands a delivery the roots its environment lists, in order.
+// /cobranch.yaml, and plans every root for each environment's delivery, each after the roots it depends on.
 func TestDeliveryStoreKeepsDriftIntervals(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
@@ -418,8 +417,8 @@ func TestDeliveryStoreKeepsDriftIntervals(t *testing.T) {
 		t.Fatalf("Claim() = %+v and %+v, want production's delivery, then the previews'", first, second)
 	}
 	if planned, previews := f.plannedRoots(t, first.ID), f.plannedRoots(t, second.ID); !slices.Equal(planned, []string{"extra", "app after extra"}) ||
-		!slices.Equal(previews, []string{"app"}) {
-		t.Fatalf("Claim() planned roots %v and %v, want each environment's roots, in its order", planned, previews)
+		!slices.Equal(previews, planned) {
+		t.Fatalf("Claim() planned roots %v and %v, want every root for each environment, app after extra", planned, previews)
 	}
 	interval := func(target string) int {
 		return count(t, f.pool, `SELECT coalesce(e.drift_interval_seconds, 0) FROM environments e JOIN delivery_targets t ON t.principal_id = e.target_id

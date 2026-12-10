@@ -81,6 +81,41 @@ func TestRunRender(t *testing.T) {
 	}
 }
 
+// TestRunRenderRoot renders one root of an environment's, as the pod of that root does, whatever the commit's other
+// roots need.
+func TestRunRenderRoot(t *testing.T) {
+	checkout := checkoutOf(t, map[string]string{
+		"cobranch.yaml": "delivery:\n  roots:\n    terraform:\n      cloud: {path: infra}\n    manifests:\n" +
+			"      app: {path: deploy, dependsOn: [cloud]}\n      extra: {path: extra}\n",
+		"deploy/cm.yaml": "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n",
+		"extra/cm.yaml":  "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: extra\n",
+	})
+	flags := []string{"render", "--dir", checkout, "--branch", "main", "--commit", "3b7d0c4e9f0a", "--target", "production", "--namespace", "shop"}
+	tests := []struct {
+		name       string
+		root       string
+		wantCode   int
+		wantStdout string
+		wantStderr string
+	}{
+		{name: "one of the roots", root: "app", wantStdout: "---\napiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n"},
+		{name: "a root the commit doesn't declare", root: "chart", wantCode: 1,
+			wantStderr: "cobranch render: planning: invalid delivery: target production delivers no root chart in this commit's /cobranch.yaml\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("COBRANCH_UPLOAD_URL", "")
+			var stdout, stderr bytes.Buffer
+			if got := run(context.Background(), append(slices.Clone(flags), "--root", tt.root), &stdout, &stderr); got != tt.wantCode {
+				t.Errorf("run() = %d, want %d", got, tt.wantCode)
+			}
+			if stdout.String() != tt.wantStdout || stderr.String() != tt.wantStderr {
+				t.Errorf("run() printed %q and %q, want %q and %q", stdout.String(), stderr.String(), tt.wantStdout, tt.wantStderr)
+			}
+		})
+	}
+}
+
 // TestRunRenderUploads posts the render to its delivery with its token, as a render pod does, and prints none of it.
 func TestRunRenderUploads(t *testing.T) {
 	checkout := checkoutOf(t, map[string]string{"cobranch.yaml": "delivery:\n  roots:\n    - path: deploy\n",

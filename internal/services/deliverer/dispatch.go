@@ -183,7 +183,7 @@ func (s *Service) renderArgs(ctx context.Context, d Delivery, root Root) ([]stri
 		args = append(args, "--api-versions", strings.Join(apis, ","))
 	}
 	if root.Name != EveryRoot {
-		args = append(args, "--roots", root.Name)
+		args = append(args, "--root", root.Name)
 	}
 	return args, "", nil
 }

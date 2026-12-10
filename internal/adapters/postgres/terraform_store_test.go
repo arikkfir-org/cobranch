@@ -17,8 +17,8 @@ import (
 	"cobranch.dev/internal/services/repos"
 )
 
-// terraformFile declares an environment of Terraform roots alone for main, infra, and one that renders after its
-// Terraform root for each feature branch.
+// terraformFile declares Terraform roots alone, dns after network, for an environment of main, infra, and one of
+// each feature branch.
 const terraformFile = `delivery:
   options:
     terraform:
@@ -26,25 +26,19 @@ const terraformFile = `delivery:
       driftInterval: 1h
   roots:
     terraform:
+      dns:
+        path: infra/dns
+        dependsOn: [network]
       network:
         path: infra/network
         vars:
           region: eu
           name: ${environment}
-      dns:
-        path: infra/dns
-    manifests:
-      app:
-        path: deploy
   environments:
     infra:
       branches: [main]
-      roots: [network, dns]
     previews:
       branches: ["feature/**"]
-      roots: [network, app]
-      kubernetes:
-        namespace: shop-${branch.slug}
 `
 
 // pushTerraform has Olivia push main with terraformFile, which queues delivery #1 to infra, and answers infra.
@@ -98,8 +92,8 @@ func (f *deliveryFixture) endTerraform(t *testing.T, d deliverer.Delivery) {
 	}
 }
 
-// TestDeliveryStorePlansTerraform has a claim plan what a commit's delivery runs of Terraform, as its environment
-// lists its roots, and keeps what its pod reports of each, refusing a root it doesn't run.
+// TestDeliveryStorePlansTerraform has a claim plan what a commit's delivery runs of Terraform, each root after those
+// it depends on, and keeps what its pod reports of each, refusing a root it doesn't run.
 func TestDeliveryStorePlansTerraform(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
@@ -109,8 +103,11 @@ func TestDeliveryStorePlansTerraform(t *testing.T) {
 	tf := d.Terraform
 	if tf == nil || tf.Image != "registry.example.com/tools:1" || tf.Command != "terraform" || tf.Workspace != "default" || tf.Commit != shaA ||
 		len(tf.Roots) != 2 || tf.Roots[0].Name != "network" || tf.Roots[0].Path != "infra/network" || tf.Roots[0].Vars["name"] != "infra" ||
-		tf.Roots[1].Name != "dns" || d.Namespace != "" || d.EnvironmentID != infra.ID {
+		tf.Roots[1].Name != "dns" || !slices.Equal(tf.Roots[1].DependsOn, []string{"network"}) || d.Namespace != "" || d.EnvironmentID != infra.ID {
 		t.Fatalf("Claim() = %+v with %+v, want infra's two roots at a in the default workspace", d, tf)
+	}
+	if planned := f.plannedRoots(t, d.ID); !slices.Equal(planned, []string{"network", "dns after network"}) {
+		t.Fatalf("Claim() planned roots %v, want network, then dns after it", planned)
 	}
 	planned := code.TerraformRootReport{Name: "network", State: code.TerraformPlanned, AddCount: 1, ChangeCount: 2,
 		Resources: []code.TerraformResource{{Address: "example_network.this", Actions: []string{"create"}, Attributes: []string{"name"}}}}
@@ -334,9 +331,8 @@ func TestDeliveryStoreTearsDownTerraform(t *testing.T) {
 	f.push(t, pushOf(repo, f.olivia, "pack-2", []git.RefUpdate{{Name: "refs/heads/feature/login", Old: git.ZeroSHA, New: shaB}},
 		commit(shaB, person("Olivia", "olivia@example.com"), shaA)), tip(t, "feature/login", "blob-1", terraformFile))
 	delivered := f.claim(t)
-	if tf := delivered.Terraform; tf == nil || tf.Workspace != "feature-login" || len(tf.Roots) != 1 || tf.Roots[0].Vars["name"] != "previews" ||
-		delivered.Namespace != "shop-feature-login" {
-		t.Fatalf("Claim() = %+v with %+v, want the preview's root in its branch's workspace, before its render", delivered, delivered.Terraform)
+	if tf := delivered.Terraform; tf == nil || tf.Workspace != "feature-login" || len(tf.Roots) != 2 || tf.Roots[0].Vars["name"] != "previews" {
+		t.Fatalf("Claim() = %+v with %+v, want the preview's roots in its branch's workspace", delivered, delivered.Terraform)
 	}
 	f.report(t, delivered, "network", code.TerraformApplying)
 	if finished, err := f.d.Finish(ctx, delivered.ID, code.DeliveryFailed, "Terraform failed: root network: applying: exit 1"); !finished || err != nil {
@@ -355,7 +351,7 @@ func TestDeliveryStoreTearsDownTerraform(t *testing.T) {
 		t.Fatalf("TakeTeardown() = %t, %v", ok, err)
 	}
 	tf := td.Terraform
-	if tf == nil || tf.Commit != shaB || tf.Workspace != "feature-login" || len(tf.Roots) != 1 || td.Branch != "feature/login" || td.OrgSlug != "acme" ||
+	if tf == nil || tf.Commit != shaB || tf.Workspace != "feature-login" || len(tf.Roots) != 2 || td.Branch != "feature/login" || td.OrgSlug != "acme" ||
 		td.RepoSlug != "website" {
 		t.Fatalf("TakeTeardown() = %+v with %+v, want what the preview's delivery of b ran", td, tf)
 	}

@@ -1,6 +1,7 @@
 package code
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,7 +17,7 @@ import (
 // which count only at the default branch's tip, and the roots each branch renders for its environments, which count
 // at the tip being delivered
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery.md, "/cobranch.yaml"). The file
-// declares them as environments, each a target that lists its roots by name, in order, with the options they share, or
+// declares them as environments, each a target that delivers every root, with the options they share, or
 // as targets and a list of roots, the shape it had before (parseEnvironmentsShape, parseTargetsShape). Its JSON form
 // is how a push records it.
 type DeliverySettings struct {
@@ -29,10 +30,10 @@ type DeliverySettings struct {
 // when set, is where its environments answer, which may name Variables too, and which the Console opens.
 // NamespaceLabels, which only a target with a cluster may set, label each namespace Cobranch makes for its
 // environments, beside Cobranch's own labels, so the namespace meets the cluster's conventions (its pod security
-// level, the labels its gateway admits routes by). Roots, for a target the file declares as an environment, are the
-// names of the roots it delivers, in order, and no others; a target without them delivers every root that doesn't
-// name other targets. DriftInterval is how often its environments are compared with their clusters; zero leaves it to
-// the installation.
+// level, the labels its gateway admits routes by). EveryRoot is whether the file declares it as an environment, which
+// delivers every root the commit declares, each after the roots it depends on; a target without it delivers every
+// root that doesn't name other targets, in the file's order. DriftInterval is how often its environments are compared
+// with their clusters; zero leaves it to the installation.
 type Target struct {
 	Name            string            `json:"name"`
 	Branches        []string          `json:"branches"`
@@ -40,17 +41,35 @@ type Target struct {
 	Namespace       string            `json:"namespace"`
 	URL             string            `json:"url,omitempty"`
 	NamespaceLabels map[string]string `json:"namespaceLabels,omitempty"`
-	Roots           []string          `json:"roots,omitempty"`
+	EveryRoot       bool              `json:"everyRoot,omitempty"`
 	DriftInterval   time.Duration     `json:"driftInterval,omitempty"`
 	Terraform       *TerraformOptions `json:"terraform,omitempty"`
 }
 
+// UnmarshalJSON reads a target as a push recorded it. One recorded while environments listed the roots they
+// delivered is an environment too: it reads as one that delivers every root, until the next push records it again.
+func (t *Target) UnmarshalJSON(data []byte) error {
+	type recordedTarget Target
+	recorded := struct {
+		*recordedTarget
+		Roots []string `json:"roots"`
+	}{recordedTarget: (*recordedTarget)(t)}
+	if err := json.Unmarshal(data, &recorded); err != nil {
+		return fmt.Errorf("reading a target: %w", err)
+	}
+	if recorded.Roots != nil {
+		t.EveryRoot = true
+	}
+	return nil
+}
+
 // Root is a directory of the commit that a delivery renders: a Helm chart when Helm is set, a kustomization when
-// Kustomize is, and otherwise every manifest under it. Name is what environments list it by, in a file that declares
-// environments; Targets, when set, limits it to those targets, in a file that declares targets; Substitute replaces
-// Variables in its files too.
+// Kustomize is, and otherwise every manifest under it. Name is what the file declares it by, and DependsOn the names
+// of the roots a delivery ends before it starts this one, in a file that declares environments; Targets, when set,
+// limits it to those targets, in a file that declares targets; Substitute replaces Variables in its files too.
 type Root struct {
 	Name       string         `json:"name,omitempty"`
+	DependsOn  []string       `json:"dependsOn,omitempty"`
 	Path       string         `json:"path"`
 	Helm       *HelmRoot      `json:"helm,omitempty"`
 	Kustomize  *KustomizeRoot `json:"kustomize,omitempty"`
