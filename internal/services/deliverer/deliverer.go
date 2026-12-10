@@ -36,20 +36,13 @@ type Delivery struct {
 	// Cluster is the secret holding the kubeconfig of the environment's cluster; nil for this installation's own.
 	Cluster   *uuid.UUID
 	Namespace string
-	// Roots are the names of the roots the default branch's /cobranch.yaml has the target deliver, in order; none for
-	// a target that lists none, which delivers every root its commit declares for it.
-	Roots []string
-	// Terraform is what its pod runs of Terraform: a commit's Terraform roots, which it plans and applies before it
-	// renders; for a resync, a look at them; for a teardown, what it destroys. Nil without any.
+	// Terraform is what its pods run of Terraform: a commit's Terraform roots, each planned and applied in a pod of
+	// its own; for a resync, a look at them; for a teardown, what its pod destroys. Nil without any.
 	Terraform *Terraform
 	// Problem is why its commit can't be planned for its target, which fails it as it is claimed: a member redelivered
 	// a commit that a push would have failed as it queued it. Empty otherwise.
 	Problem string
 }
-
-// renders reports whether d's pod renders: a delivery of a commit to an environment with a namespace. One without
-// renders nothing, and its pod runs its Terraform roots alone.
-func (d Delivery) renders() bool { return d.Kind == code.DeliverCommit && d.Namespace != "" }
 
 // environment is the environment d delivers to.
 func (d Delivery) environment() Environment {
@@ -71,6 +64,9 @@ type Working struct {
 	// environment's, empty for one that renders nothing.
 	Terraform bool
 	Namespace string
+	// RootsPlanned is whether its claim planned its roots, each of which runs in a pod of its own. One a controller
+	// of an older version claimed has one pod for all of them.
+	RootsPlanned bool
 }
 
 // looks reports whether w is a look at an environment's Terraform roots: a resync whose pod plans them, and applies
@@ -174,6 +170,55 @@ type Backoff struct {
 	Retries int
 }
 
+// RootState is where one of a delivery's roots stands.
+type RootState string
+
+// Where a root stands: waiting for the roots it depends on, or for room; running in its pod; applying, for a
+// Kubernetes root whose render is in; and how it ended, skipped when a root it depends on didn't succeed.
+const (
+	RootWaiting   RootState = "waiting"
+	RootRunning   RootState = "running"
+	RootApplying  RootState = "applying"
+	RootSucceeded RootState = "succeeded"
+	RootFailed    RootState = "failed"
+	RootSkipped   RootState = "skipped"
+)
+
+// ended reports whether a root in state s runs no more.
+func (s RootState) ended() bool { return s == RootSucceeded || s == RootFailed || s == RootSkipped }
+
+// EveryRoot names the one root of a delivery to a target that lists none: every root its commit declares for the
+// target, rendered together, in the file's order. No root a file names can take the name.
+const EveryRoot = "*"
+
+// Root is one of a delivery's roots, as its claim planned it and as it stands: its pod's key, its name, whether
+// Terraform runs it rather than Kubernetes, and the names of the roots that must succeed before it starts.
+type Root struct {
+	ID        uuid.UUID
+	Name      string
+	Terraform bool
+	DependsOn []string
+	State     RootState
+	Reason    string
+	// Rendered is whether its pod uploaded its render, and StartedAt when its pod started.
+	Rendered  bool
+	StartedAt time.Time
+}
+
+// Held is a rendering delivery a controller holds while it runs its roots: the delivery, and its roots in the order
+// its claim planned them.
+type Held struct {
+	Delivery Delivery
+	Roots    []Root
+}
+
+// RootApply is a Kubernetes root the controller applies: its render and its environment.
+type RootApply struct {
+	DeliveryID  uuid.UUID
+	Environment Environment
+	Manifests   []byte
+}
+
 // Standing is where a delivery stands, and its repository.
 type Standing struct {
 	RepoID uuid.UUID
@@ -183,12 +228,29 @@ type Standing struct {
 // Store keeps the deliveries: postgres's.
 type Store interface {
 	// Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't
-	// applying or deleting another, until leaseUntil, or answers false when none waits.
+	// applying or deleting another, until leaseUntil, or answers false when none waits. It plans the roots of a
+	// delivery of a commit, and of a look at Terraform roots, and keeps them.
 	Claim(ctx context.Context, leaseUntil time.Time) (Delivery, bool, error)
-	// Token records the delivery's token by its hash and hint, until expiresAt, replacing one made before.
+	// HoldRoots holds a rendering delivery whose roots are planned until leaseUntil, once no controller holds it, and
+	// answers it with its roots; false when it no longer renders or a controller holds it.
+	HoldRoots(ctx context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (Held, bool, error)
+	// ReleaseRoots lets go of a delivery HoldRoots held, if it still renders.
+	ReleaseRoots(ctx context.Context, deliveryID uuid.UUID) error
+	// StartRoot marks a waiting root running, as its pod starts.
+	StartRoot(ctx context.Context, rootID uuid.UUID) error
+	// EndRoot ends a root that hasn't ended, in state with reason.
+	EndRoot(ctx context.Context, rootID uuid.UUID, state RootState, reason string) error
+	// TakeRootApply marks a running root whose render is in, or one whose apply a controller left, applying until
+	// leaseUntil, and answers what its apply needs; false when it is neither, or its delivery no longer renders.
+	TakeRootApply(ctx context.Context, rootID uuid.UUID, leaseUntil time.Time) (RootApply, bool, error)
+	// RecordRoot ends a root's apply in state with reason, and adds what it applied to its environment's inventory,
+	// in place of the same objects there.
+	RecordRoot(ctx context.Context, rootID uuid.UUID, a RootApply, applied []Object, state RootState, reason string) error
+	// JoinRenders keeps a rendering delivery's render, once: its roots' renders, in the order it planned them. It
+	// answers why it can't when the delivery should fail for it: together they are larger than a render may be.
+	JoinRenders(ctx context.Context, deliveryID uuid.UUID) (string, error)
+	// Token records one of the delivery's tokens by its hash and hint, until expiresAt: each of its pods holds its own.
 	Token(ctx context.Context, deliveryID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error
-	// Defer puts a queued delivery off until until, with why.
-	Defer(ctx context.Context, deliveryID uuid.UUID, until time.Time, reason string) error
 	// MarkRendering marks a queued delivery rendering and its target's annotation In progress; false when it is no
 	// longer queued.
 	MarkRendering(ctx context.Context, deliveryID uuid.UUID) (bool, error)
@@ -223,7 +285,8 @@ type Store interface {
 	// Finish ends a delivery that hasn't ended, in state with reason, sets its target's annotation to match and deletes
 	// its token; false when it had ended already.
 	Finish(ctx context.Context, deliveryID uuid.UUID, state code.DeliveryState, reason string) (bool, error)
-	// Deliveries finds those of ids that are deliveries: where each stands, and its repository.
+	// Deliveries finds the delivery of each of ids, the keys of pods: a delivery's own ID or one of its roots'. It
+	// answers where each stands, and its repository, by the key.
 	Deliveries(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]Standing, error)
 	// DropTokens deletes the tokens of deliveries that no longer render, and those that expired, and answers how many.
 	DropTokens(ctx context.Context) (int64, error)
@@ -239,10 +302,11 @@ type Store interface {
 	SetHealth(ctx context.Context, environmentID uuid.UUID, objects []Object, health code.Health, report code.AnnotationInput) error
 }
 
-// Render is a delivery's pod, as its organization's job namespace starts it, its commit checked out first: its
-// Terraform roots, if it has any, and then `cobranch render` with Args, unless its Terraform part runs alone.
+// Render is one of a delivery's pods, as its organization's job namespace starts it, its commit checked out first:
+// its Terraform part, or without one `cobranch render` with Args. ID is its key: the ID of the root it runs, or of
+// the teardown whose Terraform roots it destroys.
 type Render struct {
-	Delivery Delivery
+	ID, OrgID uuid.UUID
 	// Args are `cobranch render`'s flags.
 	Args []string
 	// Env is what the pod's containers get: the token among them. The cluster keeps it in the pod's Secret.
@@ -251,7 +315,7 @@ type Render struct {
 	// name.
 	MaskedValues []string
 	Timeout      time.Duration
-	// Terraform is the part of the pod that runs the delivery's Terraform roots; nil without any.
+	// Terraform is what the pod runs of Terraform; nil for one that renders.
 	Terraform *TerraformPod
 }
 
@@ -259,16 +323,16 @@ type Render struct {
 type Pods interface {
 	// Prepare makes the organization's job namespace ready, creating or updating it and what it holds.
 	Prepare(ctx context.Context, orgID uuid.UUID) error
-	// StartRender creates the delivery's render pod and its Secret, unless they are there already; runner.ErrNoRoom
-	// when the quota refuses it, runner.ErrRefused when the cluster refuses its spec.
+	// StartRender creates the pod and its Secret, unless they are there already; runner.ErrNoRoom when the quota
+	// refuses it, runner.ErrRefused when the cluster refuses its spec.
 	StartRender(ctx context.Context, r Render) error
-	// Renders reports the organization's render pods, by delivery ID.
+	// Renders reports the organization's deliveries' pods, by their keys.
 	Renders(ctx context.Context, orgID uuid.UUID) (map[uuid.UUID]runner.Pod, error)
-	// RenderLogs reads each of the delivery's render pod's containers' logs, at most limit bytes each, its masked
+	// RenderLogs reads each of the containers' logs of the pod with key id, at most limit bytes each, its masked
 	// values hidden, by container; none for a pod that is gone.
-	RenderLogs(ctx context.Context, orgID, deliveryID uuid.UUID, limit int64) (map[string][]byte, error)
-	// RemoveRender deletes the delivery's render pod, and its Secret with it.
-	RemoveRender(ctx context.Context, orgID, deliveryID uuid.UUID) error
+	RenderLogs(ctx context.Context, orgID, id uuid.UUID, limit int64) (map[string][]byte, error)
+	// RemoveRender deletes the pod with key id, and its Secret with it.
+	RemoveRender(ctx context.Context, orgID, id uuid.UUID) error
 	// Namespaces lists the organizations that have a job namespace.
 	Namespaces(ctx context.Context) ([]uuid.UUID, error)
 }
@@ -316,8 +380,8 @@ type Secrets interface {
 
 // Archive keeps ended renders' logs: the object store.
 type Archive interface {
-	// Put writes a delivery's render pod's container's log.
-	Put(ctx context.Context, repoID, deliveryID uuid.UUID, container string, log []byte) error
+	// Put writes the log of a container of one of a delivery's pods, by the pod's key.
+	Put(ctx context.Context, repoID, id uuid.UUID, container string, log []byte) error
 }
 
 // Settings are the installation's for deliveries.
@@ -325,10 +389,10 @@ type Settings struct {
 	// RunsPods is whether the installation runs pods: a delivery renders in one.
 	RunsPods bool
 	// Lease is how long a claim holds a queued delivery, or an apply a delivery, before another controller may take
-	// it; RoomRetry how long a delivery the quota refused waits before it is tried again.
-	Lease, RoomRetry time.Duration
-	// Timeout is how long a render may take, and TerraformTimeout how long a pod's Terraform roots may, all of them
-	// together.
+	// it.
+	Lease time.Duration
+	// Timeout is how long a root's render may take, and TerraformTimeout how long a pod's Terraform roots may: one
+	// root of a delivery, or all those a teardown destroys together.
 	Timeout, TerraformTimeout time.Duration
 	// RESTURL is the REST API's URL, as render pods reach it; GitURL the Git server's.
 	RESTURL, GitURL string

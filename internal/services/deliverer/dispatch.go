@@ -2,8 +2,8 @@ package deliverer
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -15,7 +15,6 @@ import (
 	"cobranch.dev/internal/services/auth"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/delivery"
-	"cobranch.dev/internal/services/runner"
 )
 
 // tokenSlack is how long a delivery's token outlives its render's timeout: the pod's deadline counts from when its
@@ -30,8 +29,8 @@ const (
 )
 
 // Dispatch claims the queued delivery that waited longest and starts it, and reports whether one waited: a commit's
-// pod, a resync's apply, or the pod of one that looks at Terraform roots, or a teardown's deleting. A delivery that can't render fails, naming why; one the quota
-// refuses waits for room; one that fails on the way is taken again once its claim lapses.
+// roots, a resync's apply, or the roots of one that looks at Terraform roots, or a teardown's deleting. A delivery that can't render fails, naming why; one that
+// fails on the way is taken again once its claim lapses.
 func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	ctx, span := tracer.Start(ctx, "deliverer.Service.Dispatch")
 	defer span.End()
@@ -58,9 +57,9 @@ func (s *Service) Dispatch(ctx context.Context) (_ bool, err error) {
 	return true, s.start(ctx, d)
 }
 
-// start starts the pod of a claimed delivery of a commit, or of a look at an environment's Terraform roots: it reads
-// what the environment's cluster serves, if the pod renders for it, prepares the organization's job namespace, and
-// starts the pod.
+// start starts a claimed delivery of a commit, or a look at an environment's Terraform roots: it makes the
+// organization's job namespace ready and marks the delivery rendering. Follow then starts each of its roots' pods, as
+// the roots it depends on succeed.
 func (s *Service) start(ctx context.Context, d Delivery) error {
 	switch {
 	case !s.settings.RunsPods:
@@ -68,78 +67,71 @@ func (s *Service) start(ctx context.Context, d Delivery) error {
 	case s.settings.GitURL == "":
 		return s.fail(ctx, d.ID, noGit)
 	}
-	render, why, err := s.render(ctx, d)
-	switch {
-	case err != nil:
-		return err
-	case why != "":
-		return s.fail(ctx, d.ID, why)
-	}
 	if err := s.pods.Prepare(ctx, d.OrgID); err != nil {
 		return fmt.Errorf("preparing delivery %s's job namespace: %w", d.ID, err)
 	}
-	switch err := s.pods.StartRender(ctx, render); {
-	case errors.Is(err, runner.ErrNoRoom):
-		return s.putOff(ctx, d.ID, "waits for room in the organization's quota")
-	case errors.Is(err, runner.ErrRefused):
-		return s.fail(ctx, d.ID, "the cluster refused its pod: "+strings.TrimPrefix(err.Error(), runner.ErrRefused.Error()+": "))
-	case err != nil:
-		return fmt.Errorf("starting delivery %s's pod: %w", d.ID, err)
-	}
-	marked, err := s.store.MarkRendering(ctx, d.ID)
-	switch {
-	case err != nil:
+	if _, err := s.store.MarkRendering(ctx, d.ID); err != nil {
 		return fmt.Errorf("marking delivery %s rendering: %w", d.ID, err)
-	case !marked:
-		// A newer delivery superseded it, or a member paused its environment, while its pod was being made.
-		return wrapIf(s.pods.RemoveRender(ctx, d.OrgID, d.ID), "removing ended delivery "+d.ID.String()+"'s pod")
 	}
 	return nil
 }
 
-// render makes the delivery's token and its pod: its Terraform roots, if it has any, and, where it renders,
-// `cobranch render` for its target and namespace, which main's /cobranch.yaml grants, at its commit, for what the
-// cluster serves, uploading what it renders with the token. It answers why it can't when the delivery should fail
-// for it.
-func (s *Service) render(ctx context.Context, d Delivery) (Render, string, error) {
-	r := Render{Delivery: d, Timeout: s.timeout(d.Terraform != nil, d.renders())}
+// rootPod makes the pod of one of d's roots, with a token of its own: a Terraform root's, which plans and applies
+// it, or only plans it for a look; or a Kubernetes root's, which renders it for what the environment's cluster
+// serves by now and uploads the render as that root's. It answers why it can't when the root should fail for it.
+func (s *Service) rootPod(ctx context.Context, d Delivery, root Root) (Render, string, error) {
+	r := Render{ID: root.ID, OrgID: d.OrgID, Timeout: s.rootTimeout(root)}
 	sha := d.SHA
 	deliveryURL := s.deliveryURL(d.OrgSlug, d.RepoSlug, d.Number)
-	if d.renders() {
-		args, why, err := s.renderArgs(ctx, d)
-		if err != nil || why != "" {
-			return Render{}, why, err
+	if root.Terraform {
+		planned, ok := terraformRoot(d.Terraform, root.Name)
+		if !ok {
+			return Render{}, "the delivery planned no Terraform root of that name", nil
 		}
-		r.Args = args
-	}
-	if d.Terraform != nil {
 		action := delivery.TerraformDeliver
 		if d.Kind == code.Resync {
 			action, sha = delivery.TerraformLook, d.Terraform.Commit
 		}
-		pod, masked, why, err := s.terraformPod(ctx, d.environment(), *d.Terraform, action, deliveryURL)
+		pod, masked, why, err := s.terraformPod(ctx, d.environment(), planned, action, deliveryURL)
 		if err != nil || why != "" {
 			return Render{}, why, err
 		}
-		pod.Alone = !d.renders()
-		if pod.Alone && d.Kind == code.DeliverCommit {
-			pod.Env[envTerraformUploadURL] = deliveryURL + "/manifests"
-		}
 		r.Terraform, r.MaskedValues = pod, masked
+	} else {
+		args, why, err := s.renderArgs(ctx, d, root)
+		if err != nil || why != "" {
+			return Render{}, why, err
+		}
+		r.Args = args
 	}
 	token, err := s.token(ctx, d.ID, r.Timeout)
 	if err != nil {
 		return Render{}, "", err
 	}
 	r.Env = map[string]string{"COBRANCH_TOKEN": token, "COBRANCH_SHA": sha, "COBRANCH_GIT_URL": s.gitURL(d.OrgSlug, d.RepoSlug)}
-	if d.renders() {
-		r.Env["COBRANCH_UPLOAD_URL"] = deliveryURL + "/manifests"
+	if !root.Terraform {
+		r.Env["COBRANCH_UPLOAD_URL"] = deliveryURL + "/manifests?root=" + url.QueryEscape(root.Name)
 	}
 	r.MaskedValues = append(r.MaskedValues, token)
 	return r, "", nil
 }
 
-// token makes a delivery's token, which its pod holds for as long as it may run, and records it.
+// terraformRoot is t with the one of its roots named name alone; false without it.
+func terraformRoot(t *Terraform, name string) (Terraform, bool) {
+	if t == nil {
+		return Terraform{}, false
+	}
+	for _, root := range t.Roots {
+		if root.Name == name {
+			one := *t
+			one.Roots = []delivery.TerraformRoot{root}
+			return one, true
+		}
+	}
+	return Terraform{}, false
+}
+
+// token makes one of a delivery's tokens, which one of its pods holds for as long as it may run, and records it.
 func (s *Service) token(ctx context.Context, deliveryID uuid.UUID, timeout time.Duration) (string, error) {
 	token := auth.NewSecret(auth.PrefixDeliveryToken)
 	if err := s.store.Token(ctx, deliveryID, auth.Hash(token), auth.Hint(token), s.now().Add(timeout+tokenSlack)); err != nil {
@@ -148,7 +140,16 @@ func (s *Service) token(ctx context.Context, deliveryID uuid.UUID, timeout time.
 	return token, nil
 }
 
-// timeout is how long a delivery's pod may run: its Terraform roots, if it has any, and its render, if it renders.
+// rootTimeout is how long a root's pod may run: TerraformTimeout for a Terraform root, Timeout for one that renders.
+func (s *Service) rootTimeout(root Root) time.Duration {
+	if root.Terraform {
+		return s.settings.TerraformTimeout
+	}
+	return s.settings.Timeout
+}
+
+// timeout is how long the one pod of a delivery an older version's controller claimed may run: its Terraform roots,
+// if it has any, and its render, if it renders.
 func (s *Service) timeout(terraform, renders bool) time.Duration {
 	var timeout time.Duration
 	if terraform {
@@ -160,10 +161,11 @@ func (s *Service) timeout(terraform, renders bool) time.Duration {
 	return timeout
 }
 
-// renderArgs are `cobranch render`'s flags for a delivery that renders, with what its environment's cluster serves.
-// It answers why it can't when the delivery should fail for it: a cluster it can't open, or another's that doesn't
-// answer, which is the target's to fix, not the controller's to wait for.
-func (s *Service) renderArgs(ctx context.Context, d Delivery) ([]string, string, error) {
+// renderArgs are `cobranch render`'s flags for one of d's Kubernetes roots, which main's /cobranch.yaml grants its
+// target, at its commit, with what its environment's cluster serves. It answers why it can't when the root should
+// fail for it: a cluster it can't open, or another's that doesn't answer, which is the target's to fix, not the
+// controller's to wait for.
+func (s *Service) renderArgs(ctx context.Context, d Delivery, root Root) ([]string, string, error) {
 	target, why, err := s.open(ctx, d.environment())
 	if err != nil || why != "" {
 		return nil, why, err
@@ -180,8 +182,8 @@ func (s *Service) renderArgs(ctx context.Context, d Delivery) ([]string, string,
 	if len(apis) > 0 {
 		args = append(args, "--api-versions", strings.Join(apis, ","))
 	}
-	if len(d.Roots) > 0 {
-		args = append(args, "--roots", strings.Join(d.Roots, ","))
+	if root.Name != EveryRoot {
+		args = append(args, "--roots", root.Name)
 	}
 	return args, "", nil
 }
@@ -190,14 +192,6 @@ func (s *Service) renderArgs(ctx context.Context, d Delivery) ([]string, string,
 func (s *Service) fail(ctx context.Context, deliveryID uuid.UUID, reason string) error {
 	if _, err := s.store.Finish(ctx, deliveryID, code.DeliveryFailed, reason); err != nil {
 		return fmt.Errorf("failing delivery %s: %w", deliveryID, err)
-	}
-	return nil
-}
-
-// putOff puts a claimed delivery off for RoomRetry, saying why.
-func (s *Service) putOff(ctx context.Context, deliveryID uuid.UUID, reason string) error {
-	if err := s.store.Defer(ctx, deliveryID, s.now().Add(s.settings.RoomRetry), reason); err != nil {
-		return fmt.Errorf("putting delivery %s off: %w", deliveryID, err)
 	}
 	return nil
 }

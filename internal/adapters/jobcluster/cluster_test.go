@@ -522,7 +522,7 @@ func TestRenders(t *testing.T) {
 	if err := c.Start(ctx, launch(nil)); err != nil {
 		t.Fatalf("Start() = %v", err)
 	}
-	render := deliverer.Render{Delivery: deliverer.Delivery{ID: delivery, OrgID: org}, Args: []string{"--target", "preview"},
+	render := deliverer.Render{ID: delivery, OrgID: org, Args: []string{"--target", "preview"},
 		Env: map[string]string{"COBRANCH_TOKEN": "cbd_token", "COBRANCH_UPLOAD_URL": "http://rest/v1/…"}, MaskedValues: []string{"cbd_token"},
 		Timeout: 10 * time.Minute}
 	if err := c.StartRender(ctx, render); err != nil {

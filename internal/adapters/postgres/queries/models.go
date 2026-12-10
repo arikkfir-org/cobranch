@@ -194,6 +194,7 @@ type Delivery struct {
 	EndedAt       *time.Time
 	Version       int64
 	Terraform     []byte
+	RootsPlanned  bool
 }
 
 type DeliveryTerraformRoot struct {

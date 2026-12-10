@@ -85,7 +85,7 @@ func (f *deliveryFixture) endTerraform(t *testing.T, d deliverer.Delivery) {
 	t.Helper()
 	ctx := context.Background()
 	f.report(t, d, "network", code.TerraformApplied)
-	if err := f.c.KeepRender(ctx, d.ID, []byte{}); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte{}); err != nil {
 		t.Fatalf("KeepRender() of an empty render = %v", err)
 	}
 	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))

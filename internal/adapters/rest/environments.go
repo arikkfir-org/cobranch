@@ -358,8 +358,8 @@ func (a api) StartDelivery(ctx context.Context, req StartDeliveryRequestObject) 
 	return StartDelivery202JSONResponse{Body: body, Headers: headers}, nil
 }
 
-// UploadManifests keeps a delivery's render, which its render pod uploads with the delivery's own token, and names it
-// in Location. It reads one byte past the most a render may be, so that a larger one is refused as such.
+// UploadManifests keeps the render of one of a delivery's roots, which its pod uploads with the delivery's own
+// token, and names it in Location. It reads one byte past the most a render may be, so that a larger one is refused as such.
 func (a api) UploadManifests(ctx context.Context, req UploadManifestsRequestObject) (UploadManifestsResponseObject, error) {
 	v, err := viewer(ctx)
 	if err != nil {
@@ -373,7 +373,11 @@ func (a api) UploadManifests(ctx context.Context, req UploadManifestsRequestObje
 	if err != nil {
 		return nil, refuse(http.StatusBadRequest, "request.invalid", "Reading the render failed: "+err.Error())
 	}
-	if err := a.code.UploadRender(ctx, v, repo.ID, req.Number, manifests); err != nil {
+	root := ""
+	if req.Params.Root != nil {
+		root = *req.Params.Root
+	}
+	if err := a.code.UploadRender(ctx, v, repo.ID, req.Number, root, manifests); err != nil {
 		return nil, fail(err, "delivery")
 	}
 	location := deliveryLocation(req.Org, req.Repo, req.Number) + "/manifests"

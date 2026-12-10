@@ -1,0 +1,183 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/deliverer"
+	"cobranch.dev/internal/services/git"
+)
+
+// plannedRoots lists the roots a claim planned for a delivery, in order, each as its name, and "after" the roots it
+// depends on when it names any.
+func (f *deliveryFixture) plannedRoots(t *testing.T, deliveryID uuid.UUID) []string {
+	t.Helper()
+	rows, err := f.pool.Query(context.Background(), `SELECT name || CASE WHEN depends_on = '{}' THEN '' ELSE ' after ' || array_to_string(depends_on, ', ') END
+		FROM delivery_roots WHERE delivery_id = $1 ORDER BY position`, deliveryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return planned
+}
+
+// hold holds the rendering delivery's roots, which must be free, and answers them by name.
+func (f *deliveryFixture) hold(t *testing.T, deliveryID uuid.UUID) map[string]deliverer.Root {
+	t.Helper()
+	held, ok, err := f.d.HoldRoots(context.Background(), deliveryID, time.Now().Add(time.Hour))
+	if err != nil || !ok {
+		t.Fatalf("HoldRoots() = %t, %v, want the delivery", ok, err)
+	}
+	if err := f.d.ReleaseRoots(context.Background(), deliveryID); err != nil {
+		t.Fatalf("ReleaseRoots() = %v", err)
+	}
+	roots := map[string]deliverer.Root{}
+	for _, r := range held.Roots {
+		roots[r.Name] = r
+	}
+	return roots
+}
+
+// holdOnce holds rendering delivery d's roots of environmentsFile's production, which only one controller may at a
+// time, lets go of them and answers them.
+func (f *deliveryFixture) holdOnce(t *testing.T, d deliverer.Delivery) deliverer.Held {
+	t.Helper()
+	ctx := context.Background()
+	held, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok || held.Delivery.ID != d.ID || held.Delivery.Namespace != "shop" || len(held.Roots) != 2 ||
+		held.Roots[0].State != deliverer.RootWaiting || held.Roots[1].Name != "app" || !slices.Equal(held.Roots[1].DependsOn, []string{"extra"}) {
+		t.Fatalf("HoldRoots() = %+v, %t, %v, want the delivery and its two waiting roots", held, ok, err)
+	}
+	if _, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
+		t.Errorf("HoldRoots() of a held delivery = %t, %v, want false", ok, err)
+	}
+	if err := f.d.ReleaseRoots(ctx, d.ID); err != nil {
+		t.Fatalf("ReleaseRoots() = %v", err)
+	}
+	return held
+}
+
+// runRoot takes the delivery's waiting root through its pod's render and its apply of objects named names, to
+// succeeded.
+func (f *deliveryFixture) runRoot(t *testing.T, d deliverer.Delivery, root deliverer.Root, manifests string, names ...string) {
+	t.Helper()
+	ctx := context.Background()
+	if err := f.c.KeepRender(ctx, d.ID, root.Name, []byte(manifests)); err != nil {
+		t.Fatalf("KeepRender() of waiting root %s = %v, want it kept: a fast pod uploads before it is marked running", root.Name, err)
+	}
+	if err := f.d.StartRoot(ctx, root.ID); err != nil {
+		t.Fatalf("StartRoot(%s) = %v", root.Name, err)
+	}
+	if err := f.c.KeepRender(ctx, d.ID, root.Name, []byte("kind: Secret\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
+		t.Errorf("KeepRender() of root %s again = %v, want %v", root.Name, err, code.ErrDeliveryNotRendering)
+	}
+	a, ok, err := f.d.TakeRootApply(ctx, root.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok || string(a.Manifests) != manifests || a.DeliveryID != d.ID || a.Environment.ID != d.EnvironmentID || a.Environment.Namespace != "shop" {
+		t.Fatalf("TakeRootApply(%s) = %+v, %t, %v, want its render and production", root.Name, a, ok, err)
+	}
+	if _, ok, err := f.d.TakeRootApply(ctx, root.ID, time.Now().Add(time.Hour)); ok || err != nil {
+		t.Errorf("TakeRootApply(%s) of an apply in hand = %t, %v, want false", root.Name, ok, err)
+	}
+	if err := f.d.RecordRoot(ctx, root.ID, a, inventory(code.Progressing, names...), deliverer.RootSucceeded, ""); err != nil {
+		t.Fatalf("RecordRoot(%s) = %v", root.Name, err)
+	}
+}
+
+// TestDeliveryStoreRunsRoots takes a delivery of two roots through each root's render and apply, which add to its
+// environment's inventory, to its joined render and its apply.
+func TestDeliveryStoreRunsRoots(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
+	d := f.claim(t)
+	if planned := f.plannedRoots(t, d.ID); !slices.Equal(planned, []string{"extra", "app after extra"}) {
+		t.Fatalf("Claim() planned roots %v, want production's, each after the one before it", planned)
+	}
+	if _, ok, err := f.d.HoldRoots(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
+		t.Errorf("HoldRoots() of a queued delivery = %t, %v, want false", ok, err)
+	}
+	first, second := f.token(t, d.ID, time.Now().Add(time.Hour)), f.token(t, d.ID, time.Now().Add(time.Hour))
+	f.checkToken(t, first, d)
+	f.checkToken(t, second, d)
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	if working, err := f.d.Working(ctx); err != nil || len(working) != 1 || !working[0].RootsPlanned {
+		t.Fatalf("Working() = %+v, %v, want the delivery, its roots planned", working, err)
+	}
+	held := f.holdOnce(t, d)
+	if err := f.c.KeepRender(ctx, d.ID, "other", []byte("kind: ConfigMap\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
+		t.Errorf("KeepRender() of a root the delivery doesn't have = %v, want %v", err, code.ErrDeliveryNotRendering)
+	}
+	standing, err := f.d.Deliveries(ctx, []uuid.UUID{held.Roots[0].ID, d.ID})
+	if err != nil || len(standing) != 2 {
+		t.Errorf("Deliveries() = %+v, %v, want the delivery by its ID and by its root's", standing, err)
+	}
+	f.runRoot(t, d, held.Roots[0], "kind: Namespace\n---\n", "site")
+	f.runRoot(t, d, held.Roots[1], "kind: ConfigMap\n", "settings")
+	roots := f.hold(t, d.ID)
+	if roots["extra"].State != deliverer.RootSucceeded || roots["app"].State != deliverer.RootSucceeded || !roots["app"].Rendered {
+		t.Fatalf("roots after their applies = %+v, want both succeeded", roots)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM environment_objects WHERE environment_id = $1", d.EnvironmentID); n != 2 {
+		t.Errorf("the environment holds %d objects, want what both roots applied", n)
+	}
+	if why, err := f.d.JoinRenders(ctx, d.ID); why != "" || err != nil {
+		t.Fatalf("JoinRenders() = %q, %v", why, err)
+	}
+	a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
+	if err != nil || !ok || string(a.Manifests) != "kind: Namespace\n---\nkind: ConfigMap\n" || len(a.Inventory) != 2 {
+		t.Fatalf("TakeApply() = %+v, %t, %v, want the roots' renders, in order, and what they applied", a, ok, err)
+	}
+}
+
+// TestDeliveryStoreEndsRoots ends a root once, whatever ends it later, plans a look's Terraform roots, and refuses to
+// join renders larger together than a render may be.
+func TestDeliveryStoreEndsRoots(t *testing.T) {
+	t.Parallel()
+	f := newDeliveryFixture(t)
+	ctx := context.Background()
+	f.push(t, pushOf(f.website.ID, f.max, "pack-1", []git.RefUpdate{{Name: "refs/heads/main", Old: git.ZeroSHA, New: shaA}},
+		commit(shaA, person("Max", "max@example.com"))), tip(t, "main", "blob-1", environmentsFile))
+	d := f.claim(t)
+	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
+		t.Fatalf("MarkRendering() = %t, %v", marked, err)
+	}
+	roots := f.hold(t, d.ID)
+	if err := f.d.EndRoot(ctx, roots["extra"].ID, deliverer.RootFailed, "its pod failed"); err != nil {
+		t.Fatalf("EndRoot() = %v", err)
+	}
+	if err := f.d.EndRoot(ctx, roots["extra"].ID, deliverer.RootSucceeded, ""); err != nil {
+		t.Fatalf("EndRoot() again = %v", err)
+	}
+	if err := f.d.EndRoot(ctx, roots["app"].ID, deliverer.RootSkipped, ""); err != nil {
+		t.Fatalf("EndRoot() of a waiting root = %v", err)
+	}
+	if err := f.c.KeepRender(ctx, d.ID, "app", []byte("kind: ConfigMap\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
+		t.Errorf("KeepRender() of a skipped root = %v, want %v", err, code.ErrDeliveryNotRendering)
+	}
+	roots = f.hold(t, d.ID)
+	if extra, app := roots["extra"], roots["app"]; extra.State != deliverer.RootFailed || extra.Reason != "its pod failed" || app.State != deliverer.RootSkipped {
+		t.Errorf("roots = %+v, want extra failed as it first ended and app skipped", roots)
+	}
+	exec(ctx, t, f.pool, "UPDATE delivery_roots SET manifests = convert_to(repeat('x', $1), 'UTF8') WHERE delivery_id = $2", code.MaxRender/2+1, d.ID)
+	if why, err := f.d.JoinRenders(ctx, d.ID); err != nil || !strings.Contains(why, "larger than") {
+		t.Errorf("JoinRenders() of renders too large together = %q, %v, want why", why, err)
+	}
+	if n := count(t, f.pool, "SELECT count(*) FROM delivery_renders WHERE delivery_id = $1", d.ID); n != 0 {
+		t.Errorf("the delivery keeps %d renders, want none", n)
+	}
+}

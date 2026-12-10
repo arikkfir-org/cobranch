@@ -423,9 +423,18 @@ func deliveryView(d queries.Delivery, target, branch string, startedBy *string, 
 	return out
 }
 
-// KeepRender keeps a rendering delivery's render, once (code.EnvironmentStore).
-func (s *CodeStore) KeepRender(ctx context.Context, deliveryID uuid.UUID, manifests []byte) error {
-	keptCount, err := s.db.Of(Deliveries, deliveryID).InsertDeliveryRender(ctx, manifests, deliveryID)
+// KeepRender keeps a rendering delivery's render, once, or with root that of the one of its roots root names
+// (code.EnvironmentStore).
+func (s *CodeStore) KeepRender(ctx context.Context, deliveryID uuid.UUID, root string, manifests []byte) error {
+	keep := func() (int64, error) {
+		return s.db.Of(Deliveries, deliveryID).InsertDeliveryRender(ctx, manifests, deliveryID)
+	}
+	if root != "" {
+		keep = func() (int64, error) {
+			return s.db.Of(Deliveries, deliveryID).KeepRootRender(ctx, manifests, deliveryID, root)
+		}
+	}
+	keptCount, err := keep()
 	switch {
 	case err != nil:
 		return fmt.Errorf("keeping delivery %s's render: %w", deliveryID, err)

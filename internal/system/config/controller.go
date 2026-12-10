@@ -250,13 +250,11 @@ func LoadRender() (Render, error) {
 }
 
 // Terraform configures `cobranch terraform` in a delivery's pod: what it runs, where it reports each root, the
-// delivery's token it reports with, and the checkout it runs in. A delivery that renders nothing also names where the
-// driver uploads an empty render once every root is done, which hands the delivery on as a render does.
+// delivery's token it reports with, and the checkout it runs in.
 type Terraform struct {
 	// Run is the run, a JSON document: what to do, the command, the workspace and the roots.
 	Run       string `envconfig:"TERRAFORM" required:"true"`
 	ReportURL string `envconfig:"TERRAFORM_REPORT_URL" required:"true"`
-	UploadURL string `envconfig:"TERRAFORM_UPLOAD_URL"`
 	Token     string `envconfig:"TOKEN" required:"true"`
 	Workspace string `envconfig:"WORKSPACE" default:"/workspace"`
 }

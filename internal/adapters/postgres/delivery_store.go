@@ -15,7 +15,6 @@ import (
 	"cobranch.dev/internal/adapters/postgres/queries"
 	"cobranch.dev/internal/services/code"
 	"cobranch.dev/internal/services/deliverer"
-	"cobranch.dev/internal/services/delivery"
 )
 
 // DeliveryStore keeps the deliveries the controller delivers (db/migrations/00029_environments.sql), their tokens,
@@ -74,73 +73,6 @@ func annotate(ctx context.Context, q *queries.Queries, d deliveryTarget, in code
 	return restatusAt(ctx, q, d.RepoID, d.Sha)
 }
 
-// Claim claims the queued delivery that waited longest, that no controller holds and whose environment isn't applying
-// or deleting another, until leaseUntil, with the roots the default branch's /cobranch.yaml has its target deliver
-// (deliverer.Store).
-func (s *DeliveryStore) Claim(ctx context.Context, leaseUntil time.Time) (deliverer.Delivery, bool, error) {
-	var d deliverer.Delivery
-	claimed := false
-	err := s.db.Everywhere(controllerQueues).Transact(ctx, "claiming a queued delivery", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
-		row, err := q.ClaimDelivery(ctx, leaseUntil)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("claiming a queued delivery: %w", err)
-		}
-		main, err := mainSettings(ctx, q, row.RepoID)
-		if err != nil {
-			return err
-		}
-		// A target the default branch no longer declares lists nothing: its environment is torn down next.
-		target, _ := delivery.Target(main.Delivery, row.TargetName) // a target that is gone delivers as one that lists no roots
-		d = deliverer.Delivery{ID: row.ID, OrgID: row.OrgID, RepoID: row.RepoID, EnvironmentID: row.EnvironmentID, TargetID: row.TargetID,
-			Number: row.Number, Kind: code.DeliveryKind(row.Kind), Target: row.TargetName, Branch: row.Branch, SHA: row.Sha, OrgSlug: row.OrgSlug,
-			RepoSlug: row.RepoSlug, Cluster: row.ClusterSecretID, Namespace: row.Namespace, Roots: target.Roots}
-		claimed = true
-		if d.Kind == code.DeliverCommit {
-			d.Terraform, d.Problem, err = planTerraform(ctx, q, d, target)
-			return err
-		}
-		d.Terraform, err = terraformOf(row.Terraform)
-		return wrapIf(err, "reading delivery "+row.ID.String()+"'s Terraform roots")
-	})
-	return d, claimed, err
-}
-
-// planTerraform plans what a claimed delivery of a commit runs of Terraform: the Terraform roots its commit's
-// /cobranch.yaml, which its branch's head holds, declares among those target lists, as target runs them, and keeps it
-// on the delivery; its environment takes it once a root begins to apply, or the delivery succeeds. Nil for a commit
-// without any, or one its branch has left, which a newer delivery supersedes. It answers why the commit can't be
-// planned for target when it can't: a push fails such a commit as it queues it, and a member's redelivery reaches
-// here with it.
-func planTerraform(ctx context.Context, q *queries.Queries, d deliverer.Delivery, target code.Target) (*deliverer.Terraform, string, error) {
-	if target.Terraform == nil {
-		return nil, "", nil
-	}
-	tip, err := tipOf(ctx, q, d.RepoID, d.Branch)
-	if err != nil || tip.head != d.SHA || tip.settingsProblem != "" {
-		return nil, "", err
-	}
-	plan, err := delivery.PlanFor(tip.roots, target, delivery.Context{Branch: d.Branch, Commit: d.SHA, Repository: d.RepoSlug, Organization: d.OrgSlug})
-	if err != nil {
-		return nil, err.Error(), nil //nolint:nilerr // the plan's error is the commit's, which fails its delivery
-	}
-	if len(plan.Terraform) == 0 {
-		return nil, "", nil
-	}
-	command := target.Terraform.Command
-	if command == "" {
-		command = code.DefaultTerraformCommand
-	}
-	t := &deliverer.Terraform{Image: target.Terraform.Image, Command: command, Workspace: plan.Workspace, Commit: d.SHA, Roots: plan.Terraform}
-	encoded, err := json.Marshal(t)
-	if err != nil {
-		return nil, "", fmt.Errorf("writing delivery %s's Terraform roots: %w", d.ID, err)
-	}
-	return t, "", wrapIf(q.SetDeliveryTerraform(ctx, encoded, d.ID), "keeping delivery "+d.ID.String()+"'s Terraform roots")
-}
-
 // terraformOf reads what a delivery, or an environment, keeps of Terraform: nil without any.
 func terraformOf(encoded []byte) (*deliverer.Terraform, error) {
 	if encoded == nil {
@@ -153,25 +85,10 @@ func terraformOf(encoded []byte) (*deliverer.Terraform, error) {
 	return &t, nil
 }
 
-// Token records the delivery's token by its hash and hint, until expiresAt, replacing one made before
-// (deliverer.Store).
+// Token records one of the delivery's tokens by its hash and hint, until expiresAt (deliverer.Store).
 func (s *DeliveryStore) Token(ctx context.Context, deliveryID uuid.UUID, hash []byte, hint string, expiresAt time.Time) error {
 	err := s.db.Everywhere(controllerQueues).InsertDeliveryToken(ctx, queries.InsertDeliveryTokenParams{DeliveryID: deliveryID, TokenHash: hash, Hint: hint, ExpiresAt: expiresAt})
 	return wrapIf(err, "recording delivery "+deliveryID.String()+"'s token")
-}
-
-// Defer puts a queued delivery off until until, its target's annotation saying why (deliverer.Store).
-func (s *DeliveryStore) Defer(ctx context.Context, deliveryID uuid.UUID, until time.Time, reason string) error {
-	return s.db.Everywhere(controllerQueues).Transact(ctx, "putting the delivery off", uuid.Nil, func(ctx context.Context, q *queries.Queries) error {
-		row, err := q.DeferDelivery(ctx, until, reason, deliveryID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("putting delivery %s off: %w", deliveryID, err)
-		}
-		return annotate(ctx, q, deliveryTarget(row), code.AnnotationInput{Status: code.AnnotationPending, Summary: capitalize(reason)})
-	})
 }
 
 // MarkRendering marks a queued delivery rendering and its target's annotation In progress (deliverer.Store).
@@ -210,7 +127,8 @@ func (s *DeliveryStore) Working(ctx context.Context) ([]deliverer.Working, error
 	out := make([]deliverer.Working, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, deliverer.Working{ID: r.ID, OrgID: r.OrgID, RepoID: r.RepoID, Number: r.Number, Kind: code.DeliveryKind(r.Kind),
-			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Namespace: r.Namespace})
+			State: code.DeliveryState(r.State), StartedAt: r.StartedAt, Rendered: r.Rendered, Terraform: r.RunsTerraform, Namespace: r.Namespace,
+			RootsPlanned: r.RootsPlanned})
 	}
 	return out, nil
 }

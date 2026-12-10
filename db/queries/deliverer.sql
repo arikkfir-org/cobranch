@@ -1,12 +1,14 @@
 -- ClaimDelivery claims the queued delivery that has waited longest, that no controller holds and whose environment
--- isn't applying or deleting another, nor running another's Terraform roots, which may be applying, until lease_until,
--- with its environment, its target and the slugs of its repository and organization. A teardown's commit is empty.
+-- isn't applying or deleting another, nor running another's Terraform roots, which may be applying, nor applying a
+-- root of another, until lease_until, with its environment, its target and the slugs of its repository and
+-- organization. A teardown's commit is empty.
 -- name: ClaimDelivery :one
 WITH claimed AS (
     SELECT d.id FROM deliveries d
     WHERE d.state = 'queued' AND coalesce(d.lease_until, d.queued_at) <= now()
       AND NOT EXISTS (SELECT 1 FROM deliveries a WHERE a.environment_id = d.environment_id AND (a.state IN ('applying', 'deleting')
-          OR (a.state = 'rendering' AND a.kind = 'deliver' AND a.terraform IS NOT NULL)))
+          OR (a.state = 'rendering' AND a.kind = 'deliver' AND a.terraform IS NOT NULL)
+          OR EXISTS (SELECT 1 FROM delivery_roots r WHERE r.delivery_id = a.id AND r.state = 'applying' AND r.lease_until > now())))
     ORDER BY coalesce(d.lease_until, d.queued_at)
     LIMIT 1
     FOR UPDATE OF d SKIP LOCKED
@@ -21,13 +23,83 @@ RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesc
 -- name: SetDeliveryTerraform :exec
 UPDATE deliveries SET terraform = @terraform WHERE id = @id;
 
--- DeferDelivery puts a queued delivery off until a time, with why: it waits for room. It answers its commit and its
--- target; no row when it is no longer queued.
--- name: DeferDelivery :one
-UPDATE deliveries d SET lease_until = @until::timestamptz, reason = @reason
-FROM environments e, delivery_targets t
-WHERE d.id = @id AND d.state = 'queued' AND e.id = d.environment_id AND t.principal_id = e.target_id
-RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
+-- PlanDeliveryRoots records that a claimed delivery's roots are planned.
+-- name: PlanDeliveryRoots :exec
+UPDATE deliveries SET roots_planned = true WHERE id = @id;
+
+-- DeleteDeliveryRoots forgets the roots an earlier claim of a delivery planned.
+-- name: DeleteDeliveryRoots :exec
+DELETE FROM delivery_roots WHERE delivery_id = @delivery_id;
+
+-- name: InsertDeliveryRoot :exec
+INSERT INTO delivery_roots (id, delivery_id, org_id, name, kind, position, depends_on)
+VALUES (@id, @delivery_id, @org_id, @name, @kind, @position, @depends_on);
+
+-- HoldDeliveryRoots holds a rendering delivery whose roots are planned for a controller until lease_until, once no
+-- controller holds it, and answers what ClaimDelivery does; no row when it no longer renders or a controller holds it.
+-- name: HoldDeliveryRoots :one
+UPDATE deliveries d SET lease_until = @lease_until::timestamptz
+FROM environments e, delivery_targets t, repositories repo, organizations o
+WHERE d.id = @id AND d.state = 'rendering' AND d.roots_planned AND coalesce(d.lease_until, d.queued_at) <= now()
+  AND e.id = d.environment_id AND t.principal_id = e.target_id AND repo.id = d.repo_id AND o.id = d.org_id
+RETURNING d.id, d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, e.branch,
+    e.cluster_secret_id, e.namespace, t.name AS target_name, repo.slug AS repo_slug, o.slug AS org_slug, d.terraform;
+
+-- ReleaseDeliveryRoots lets go of a rendering delivery a controller held to run its roots.
+-- name: ReleaseDeliveryRoots :exec
+UPDATE deliveries SET lease_until = NULL WHERE id = @id AND state = 'rendering';
+
+-- DeliveryRoots lists a delivery's roots, in the order it planned them, each with whether its render is in.
+-- name: DeliveryRoots :many
+SELECT id, name, kind, depends_on, state, reason, (manifests IS NOT NULL)::boolean AS rendered,
+    coalesce(started_at, now())::timestamptz AS started_at
+FROM delivery_roots WHERE delivery_id = $1 ORDER BY position;
+
+-- StartDeliveryRoot marks a waiting root running, as its pod starts.
+-- name: StartDeliveryRoot :exec
+UPDATE delivery_roots SET state = 'running', started_at = now() WHERE id = @id AND state = 'waiting';
+
+-- EndDeliveryRoot ends a root that hasn't ended, as it ended, with why.
+-- name: EndDeliveryRoot :exec
+UPDATE delivery_roots SET state = @state::text, reason = @reason, ended_at = now(), lease_until = NULL
+WHERE id = @id AND state IN ('waiting', 'running', 'applying');
+
+-- KeepRootRender keeps the render of one of a delivery's Kubernetes roots, once, while the root runs: no row when it
+-- doesn't, or has one. A root still waiting runs too, as its pod may upload before the controller marks it running.
+-- name: KeepRootRender :execrows
+UPDATE delivery_roots r SET manifests = @manifests::bytea
+FROM deliveries d
+WHERE r.delivery_id = @delivery_id AND r.name = @name AND r.kind = 'kubernetes' AND r.manifests IS NULL
+  AND r.state IN ('waiting', 'running') AND d.id = r.delivery_id AND d.state IN ('queued', 'rendering');
+
+-- TakeDeliveryRootApply marks a root whose render is in applying for a controller until lease_until, or takes one
+-- whose apply another controller left, while its delivery renders, and answers its render and its environment; no
+-- row otherwise.
+-- name: TakeDeliveryRootApply :one
+UPDATE delivery_roots r SET state = 'applying', lease_until = @lease_until::timestamptz
+FROM deliveries d, environments e, delivery_targets t
+WHERE r.id = @id AND r.manifests IS NOT NULL AND d.id = r.delivery_id AND d.state = 'rendering' AND e.id = d.environment_id
+  AND t.principal_id = e.target_id
+  AND (r.state = 'running' OR (r.state = 'applying' AND coalesce(r.lease_until, r.started_at) <= now()))
+RETURNING r.manifests, r.delivery_id, d.org_id, d.repo_id, d.environment_id, e.cluster_secret_id, e.namespace, e.namespace_labels,
+    e.target_id, t.name AS target_name;
+
+-- RootRendersLength is how many bytes a delivery's roots' renders hold together.
+-- name: RootRendersLength :one
+SELECT coalesce(sum(length(manifests)), 0)::bigint FROM delivery_roots WHERE delivery_id = $1;
+
+-- JoinRootRenders keeps a delivery's render, once, while it renders: its roots' renders, joined in the order it
+-- planned them, and an empty one for a delivery whose roots render nothing.
+-- name: JoinRootRenders :exec
+INSERT INTO delivery_renders (delivery_id, manifests)
+SELECT d.id, coalesce((SELECT string_agg(r.manifests, ''::bytea ORDER BY r.position) FROM delivery_roots r
+    WHERE r.delivery_id = d.id AND r.manifests IS NOT NULL), ''::bytea)
+FROM deliveries d WHERE d.id = @delivery_id AND d.state = 'rendering'
+ON CONFLICT (delivery_id) DO NOTHING;
+
+-- LockEnvironment locks an environment until the transaction ends, for a change to what it holds.
+-- name: LockEnvironment :exec
+SELECT 1 FROM environments WHERE id = $1 FOR UPDATE;
 
 -- MarkDeliveryRendering marks a queued delivery rendering, as its render pod starts, and answers its commit and its
 -- target; no row when it is no longer queued.
@@ -43,11 +115,9 @@ RETURNING d.org_id, d.repo_id, coalesce(d.sha, '')::text AS sha, e.target_id, t.
 UPDATE deliveries SET state = 'deleting', reason = '', started_at = now(), lease_until = NULL
 WHERE id = @id AND state = 'queued' AND kind = 'teardown';
 
--- InsertDeliveryToken records a delivery's token, replacing the one a controller that failed partway made.
+-- InsertDeliveryToken records one of a delivery's tokens: each of its pods holds its own.
 -- name: InsertDeliveryToken :exec
-INSERT INTO delivery_tokens (delivery_id, token_hash, hint, expires_at) VALUES (@delivery_id, @token_hash, @hint, @expires_at)
-ON CONFLICT (delivery_id) DO UPDATE SET token_hash = excluded.token_hash, hint = excluded.hint, created_at = now(),
-    expires_at = excluded.expires_at, last_used_at = NULL;
+INSERT INTO delivery_tokens (delivery_id, token_hash, hint, expires_at) VALUES (@delivery_id, @token_hash, @hint, @expires_at);
 
 -- DeliveryTokenByHash finds the token of a delivery that is queued or rendering, or of a teardown that deletes, whose
 -- pod destroys its Terraform roots, by its hash, with the delivery's organization and repository, and the target it
@@ -92,11 +162,12 @@ WHERE r.delivery_id = old.id AND old.recency_rank > @keep::int AND old.state IN 
 
 -- WorkingDeliveries lists the deliveries the controller follows: those that render, those whose apply a controller
 -- left, and the teardowns that delete, each once no controller holds it, with whether each has its render, whether
--- its pod runs Terraform roots, and its environment's namespace, empty for one that renders nothing.
+-- its pod runs Terraform roots, whether its roots are planned, and its environment's namespace, empty for one that
+-- renders nothing.
 -- name: WorkingDeliveries :many
 SELECT d.id, d.org_id, d.repo_id, d.number, d.kind, d.state, coalesce(d.started_at, d.queued_at)::timestamptz AS started_at,
     EXISTS (SELECT 1 FROM delivery_renders r WHERE r.delivery_id = d.id) AS rendered,
-    (d.terraform IS NOT NULL)::boolean AS runs_terraform, e.namespace
+    (d.terraform IS NOT NULL)::boolean AS runs_terraform, d.roots_planned, e.namespace
 FROM deliveries d JOIN environments e ON e.id = d.environment_id
 WHERE d.state = 'rendering' OR (d.state IN ('applying', 'deleting') AND coalesce(d.lease_until, d.queued_at) <= now())
 ORDER BY d.started_at;
@@ -151,9 +222,12 @@ WHERE d.id = @id AND d.state IN ('queued', 'rendering', 'applying', 'deleting') 
   AND t.principal_id = e.target_id
 RETURNING d.org_id, d.repo_id, d.number, d.environment_id, d.kind, coalesce(d.sha, '')::text AS sha, e.target_id, t.name AS target_name;
 
--- DeliveriesStanding finds where each of some deliveries stands.
+-- DeliveriesStanding finds where the delivery of each of some pods stands, by the pod's key: a delivery's ID, or
+-- that of one of a delivery's roots.
 -- name: DeliveriesStanding :many
-SELECT id, repo_id, state FROM deliveries WHERE id = ANY (@ids::uuid[]);
+SELECT d.id, d.repo_id, d.state FROM deliveries d WHERE d.id = ANY (@ids::uuid[])
+UNION ALL
+SELECT r.id, d.repo_id, d.state FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id WHERE r.id = ANY (@ids::uuid[]);
 
 -- name: EnvironmentObjects :many
 SELECT * FROM environment_objects WHERE environment_id = $1 ORDER BY position;

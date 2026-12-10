@@ -33,6 +33,11 @@ type world struct {
 	progressing []deliverer.Environment
 	objects     map[uuid.UUID][]deliverer.Object
 	recorded    []deliverer.Outcome
+	// held are the rendering deliveries HoldRoots answers, with their roots as they stand, rootApplies the applies
+	// TakeRootApply answers, by root, and joinWhy why JoinRenders can't.
+	held        map[uuid.UUID]*deliverer.Held
+	rootApplies map[uuid.UUID]deliverer.RootApply
+	joinWhy     string
 	// superseded is a delivery that ended while its pod was made: MarkRendering finds it no longer queued, and Drifted
 	// an environment a delivery waits for.
 	superseded bool
@@ -69,7 +74,8 @@ func newWorld() *world {
 	return &world{applies: map[uuid.UUID]deliverer.Apply{}, standing: map[uuid.UUID]deliverer.Standing{}, tokens: map[uuid.UUID]time.Time{},
 		objects: map[uuid.UUID][]deliverer.Object{}, pods: map[uuid.UUID]map[uuid.UUID]runner.Pod{}, health: code.Healthy,
 		logs:      map[string][]byte{"checkout": []byte("Checked out.\n"), "render": []byte("Rendering chart.\n")},
-		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{}}
+		teardowns: map[uuid.UUID]deliverer.Teardown{}, released: true, kubeconfigs: map[uuid.UUID][]byte{},
+		held: map[uuid.UUID]*deliverer.Held{}, rootApplies: map[uuid.UUID]deliverer.RootApply{}}
 }
 
 func (w *world) log(format string, args ...any) {
@@ -97,9 +103,64 @@ func (s store) Token(_ context.Context, deliveryID uuid.UUID, hash []byte, hint 
 	return nil
 }
 
-func (s store) Defer(_ context.Context, _ uuid.UUID, until time.Time, reason string) error {
-	s.log("deferred until %s: %s", until.Format(time.TimeOnly), reason)
+func (s store) HoldRoots(_ context.Context, deliveryID uuid.UUID, leaseUntil time.Time) (deliverer.Held, bool, error) {
+	h, ok := s.held[deliveryID]
+	if !ok {
+		return deliverer.Held{}, false, nil
+	}
+	s.log("holding #%d's roots until %s", h.Delivery.Number, leaseUntil.Format(time.TimeOnly))
+	return deliverer.Held{Delivery: h.Delivery, Roots: slices.Clone(h.Roots)}, true, nil
+}
+
+func (s store) ReleaseRoots(context.Context, uuid.UUID) error {
+	s.log("let go of the roots")
 	return nil
+}
+
+// root is the root with the ID id among those the world holds, as it stands.
+func (w *world) root(id uuid.UUID) *deliverer.Root {
+	for _, h := range w.held {
+		for i := range h.Roots {
+			if h.Roots[i].ID == id {
+				return &h.Roots[i]
+			}
+		}
+	}
+	return &deliverer.Root{}
+}
+
+func (s store) StartRoot(_ context.Context, rootID uuid.UUID) error {
+	r := s.root(rootID)
+	r.State, r.StartedAt = deliverer.RootRunning, now
+	s.log("root %s running", r.Name)
+	return nil
+}
+
+func (s store) EndRoot(_ context.Context, rootID uuid.UUID, state deliverer.RootState, reason string) error {
+	r := s.root(rootID)
+	r.State, r.Reason = state, reason
+	s.log("root %s %s: %s", r.Name, state, reason)
+	return nil
+}
+
+func (s store) TakeRootApply(_ context.Context, rootID uuid.UUID, leaseUntil time.Time) (deliverer.RootApply, bool, error) {
+	a, ok := s.rootApplies[rootID]
+	if ok {
+		s.log("applying root %s until %s", s.root(rootID).Name, leaseUntil.Format(time.TimeOnly))
+	}
+	return a, ok, nil
+}
+
+func (s store) RecordRoot(_ context.Context, rootID uuid.UUID, _ deliverer.RootApply, applied []deliverer.Object, state deliverer.RootState, reason string) error {
+	r := s.root(rootID)
+	r.State, r.Reason = state, reason
+	s.log("recorded root %s %s, holding %q: %s", r.Name, state, inventory(applied), reason)
+	return nil
+}
+
+func (s store) JoinRenders(context.Context, uuid.UUID) (string, error) {
+	s.log("joined the roots' renders")
+	return s.joinWhy, nil
 }
 
 func (s store) MarkRendering(context.Context, uuid.UUID) (bool, error) {
@@ -329,7 +390,7 @@ func (a archive) Put(_ context.Context, _, deliveryID uuid.UUID, container strin
 	return nil
 }
 
-var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, RoomRetry: 30 * time.Second, Timeout: 10 * time.Minute,
+var settings = deliverer.Settings{RunsPods: true, Lease: 2 * time.Minute, Timeout: 10 * time.Minute,
 	RESTURL: "http://rest", GitURL: "http://git/", LogLimit: 1 << 20, VanishGrace: time.Minute, HealthEvery: 15 * time.Second,
 	KeepRenders: 10, DriftInterval: 10 * time.Minute, TeardownTimeout: 10 * time.Minute, TerraformTimeout: time.Hour}
 
@@ -352,32 +413,37 @@ func delivery() deliverer.Delivery {
 		Namespace: "website-x"}
 }
 
-// TestDispatch renders a claimed delivery in a pod of its organization's job namespace, or ends it, saying why it
-// can't render, or puts it off while the quota has no room.
+// hold puts d among the deliveries that render, its roots planned as roots, each waiting unless it says otherwise.
+func hold(w *world, d deliverer.Delivery, roots ...deliverer.Root) {
+	for i := range roots {
+		if roots[i].State == "" {
+			roots[i].State = deliverer.RootWaiting
+		}
+	}
+	w.working = append(w.working, deliverer.Working{ID: d.ID, OrgID: d.OrgID, RepoID: d.RepoID, Number: d.Number, Kind: d.Kind,
+		State: code.DeliveryRendering, StartedAt: now, Terraform: d.Terraform != nil, Namespace: d.Namespace, RootsPlanned: true})
+	w.held[d.ID] = &deliverer.Held{Delivery: d, Roots: roots}
+}
+
+// everyRoot is the one root of a delivery to a target that lists none.
+func everyRoot() deliverer.Root { return deliverer.Root{ID: uuid.New(), Name: deliverer.EveryRoot} }
+
+// TestDispatch marks a claimed delivery rendering, for Follow to run its roots, or ends it, saying why it can't
+// render.
 func TestDispatch(t *testing.T) {
 	tests := []struct {
-		name      string
-		settings  func(*deliverer.Settings)
-		noCluster bool
-		world     func(*world)
-		problem   string
-		want      []string
+		name     string
+		settings func(*deliverer.Settings)
+		problem  string
+		want     []string
 	}{
 		{name: "a commit its claim couldn't plan", problem: "root network: it is a Terraform root, and branch Default's workspace would be default",
 			want: []string{"claimed #7 until 09:02:00", "failed: root network: it is a Terraform root, and branch Default's workspace would be default"}},
-		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "rendering"}},
+		{name: "a queued delivery", want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "rendering"}},
 		{name: "no pods", settings: func(s *deliverer.Settings) { s.RunsPods = false },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation runs no pods, and a delivery renders in one"}},
-		{name: "no cluster of its own", noCluster: true,
-			want: []string{"claimed #7 until 09:02:00", "failed: this installation delivers to no cluster of its own"}},
 		{name: "no Git", settings: func(s *deliverer.Settings) { s.GitURL = "" },
 			want: []string{"claimed #7 until 09:02:00", "failed: this installation serves no Git over HTTPS to check the commit out from"}},
-		{name: "no room in the quota", world: func(w *world) { w.startErr = fmt.Errorf("pod: %w", runner.ErrNoRoom) },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "deferred until 09:00:30: waits for room in the organization's quota"}},
-		{name: "a pod the cluster refuses", world: func(w *world) { w.startErr = fmt.Errorf("%w: bad image", runner.ErrRefused) },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "failed: the cluster refused its pod: bad image"}},
-		{name: "superseded while its pod was made", world: func(w *world) { w.superseded = true },
-			want: []string{"claimed #7 until 09:02:00", "prepared job namespace", "started render pod", "removed render pod"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -385,13 +451,10 @@ func TestDispatch(t *testing.T) {
 			if tt.settings != nil {
 				tt.settings(&s)
 			}
-			if tt.world != nil {
-				tt.world(w)
-			}
 			d := delivery()
 			d.Problem = tt.problem
 			w.queued = []deliverer.Delivery{d}
-			started, err := service(w, s, tt.noCluster).Dispatch(context.Background())
+			started, err := service(w, s, false).Dispatch(context.Background())
 			if err != nil || !started {
 				t.Fatalf("Dispatch() = %t, %v", started, err)
 			}
@@ -399,44 +462,6 @@ func TestDispatch(t *testing.T) {
 				t.Errorf("events = %q, want %q", got, tt.want)
 			}
 		})
-	}
-}
-
-// TestDispatchRenders starts `cobranch render` for the delivery's target, namespace and commit, for what the cluster
-// serves, uploading with a token of its own that outlives the render's timeout.
-func TestDispatchRenders(t *testing.T) {
-	w, d := newWorld(), delivery()
-	w.queued = []deliverer.Delivery{d}
-	if _, err := service(w, settings, false).Dispatch(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	r := w.started[0]
-	wantArgs := []string{"--target", "preview", "--namespace", "website-x", "--branch", "feature/x", "--commit", d.SHA,
-		"--repository", "site", "--organization", "acme", "--kube-version", "v1.34.1", "--api-versions", "v1,v1/ConfigMap,apps/v1"}
-	if !slices.Equal(r.Args, wantArgs) {
-		t.Errorf("args = %q, want %q", r.Args, wantArgs)
-	}
-	listed := delivery()
-	listed.Roots = []string{"crds", "app"}
-	w.queued = []deliverer.Delivery{listed}
-	if _, err := service(w, settings, false).Dispatch(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := w.started[1].Args, append(slices.Clone(wantArgs), "--roots", "crds,app"); !slices.Equal(got, want) {
-		t.Errorf("args of a delivery whose environment lists its roots = %q, want %q", got, want)
-	}
-	token := r.Env["COBRANCH_TOKEN"]
-	if !strings.HasPrefix(token, "cbd_") || !slices.Equal(r.MaskedValues, []string{token}) {
-		t.Errorf("token %q masked as %q, want a delivery token, masked", token, r.MaskedValues)
-	}
-	for k, v := range map[string]string{"COBRANCH_SHA": d.SHA, "COBRANCH_GIT_URL": "http://git/acme/site.git",
-		"COBRANCH_UPLOAD_URL": "http://rest/v1/orgs/acme/repos/site/deliveries/7/manifests"} {
-		if r.Env[k] != v {
-			t.Errorf("%s = %q, want %q", k, r.Env[k], v)
-		}
-	}
-	if got, want := w.tokens[d.ID], now.Add(25*time.Minute); !got.Equal(want) || r.Timeout != 10*time.Minute {
-		t.Errorf("token expires %s with a timeout of %s, want %s and 10m", got, r.Timeout, want)
 	}
 }
 

@@ -9167,11 +9167,17 @@ paths:
   /orgs/{org}/repos/{repo}/deliveries/{number}/manifests:
     post:
       operationId: uploadManifests
-      summary: Keeps the render of one of the repository's deliveries, as its render pod uploads it, once, while the delivery renders; takes the delivery's own token, which only its render pod holds. The controller then applies it. A delivery that doesn't render, or has its render, answers 409 delivery.not_rendering; a render past 16 MiB, 413 render.too_large.
+      summary: Keeps the render of one root of one of the repository's deliveries, as that root's pod uploads it, once, while the root runs; takes the delivery's own token, which only its pods hold. The controller then applies it. A delivery that doesn't render, that runs no such root, or whose root has its render, answers 409 delivery.not_rendering; a render past 16 MiB, 413 render.too_large.
       parameters:
         - $ref: "#/components/parameters/org"
         - $ref: "#/components/parameters/repo"
         - $ref: "#/components/parameters/deliveryNumber"
+        - name: root
+          in: query
+          description: The name of the root this render is of, among the delivery's roots; `*` for the one root of a delivery to a target that lists none. Without it the render is the whole delivery's, which the one pod of a delivery that an older version started uploads.
+          schema:
+            type: string
+            maxLength: 40
       requestBody:
         required: true
         description: What `cobranch render` printed for the delivery, one stream of YAML documents, each one object; at most 16 MiB.

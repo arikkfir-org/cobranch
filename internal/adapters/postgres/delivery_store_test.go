@@ -94,10 +94,10 @@ func TestDeliveryStoreDelivers(t *testing.T) {
 	if _, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour)); ok || err != nil {
 		t.Errorf("TakeApply() before the render = %t, %v, want false", ok, err)
 	}
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: Secret\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: Secret\n")); !errors.Is(err, code.ErrDeliveryNotRendering) {
 		t.Errorf("KeepRender() again = %v, want %v", err, code.ErrDeliveryNotRendering)
 	}
 	f.checkWorking(t, d.ID, true)
@@ -213,23 +213,13 @@ func (f *deliveryFixture) checkHealth(t *testing.T, d deliverer.Delivery) {
 	}
 }
 
-// TestDeliveryStoreFails puts a delivery off while the quota has no room, then fails it, its environment Out of sync
-// and its token dropped.
+// TestDeliveryStoreFails fails a claimed delivery, its environment Out of sync and its token dropped.
 func TestDeliveryStoreFails(t *testing.T) {
 	t.Parallel()
 	f := newDeliveryFixture(t)
 	ctx := context.Background()
 	f.pushTwoDeliveries(t)
 	d := f.claim(t)
-	if err := f.d.Defer(ctx, d.ID, time.Now().Add(-time.Second), "waits for room in the organization's quota"); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.note(t, d.RepoID, shaA, "delivery/production"); got != "pending: Waits for room in the organization's quota by production" {
-		t.Errorf("annotation of a delivery put off = %q", got)
-	}
-	if again := f.claim(t); again.ID != d.ID {
-		t.Errorf("Claim() after the delivery's put off until now = %s, want %s", again.ID, d.ID)
-	}
 	f.token(t, d.ID, time.Now().Add(time.Hour))
 	if n, err := f.d.DropTokens(ctx); n != 0 || err != nil {
 		t.Errorf("DropTokens() = %d, %v, want none: the delivery is queued", n, err)
@@ -255,7 +245,7 @@ func (f *deliveryFixture) deliverOnce(t *testing.T, state code.DeliveryState) de
 	ctx := context.Background()
 	d := f.claim(t)
 	f.token(t, d.ID, time.Now().Add(time.Hour))
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 		t.Fatalf("KeepRender() of a queued delivery = %v", err)
 	}
 	if marked, err := f.d.MarkRendering(ctx, d.ID); !marked || err != nil {
@@ -326,7 +316,7 @@ func TestDeliveryStoreLateRecord(t *testing.T) {
 	if _, err := f.d.MarkRendering(ctx, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+	if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 		t.Fatal(err)
 	}
 	slow, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(-time.Second))
@@ -380,7 +370,7 @@ func TestDeliveryStoreNamespaceLabels(t *testing.T) {
 		if _, err := f.d.MarkRendering(ctx, d.ID); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.c.KeepRender(ctx, d.ID, []byte("kind: ConfigMap\n")); err != nil {
+		if err := f.c.KeepRender(ctx, d.ID, "", []byte("kind: ConfigMap\n")); err != nil {
 			t.Fatal(err)
 		}
 		a, ok, err := f.d.TakeApply(ctx, d.ID, time.Now().Add(time.Hour))
