@@ -92,7 +92,7 @@ type Delivery struct {
 	// RenderTimeout is how long a render may take, and RenderResources its pod's container's requests and limits.
 	RenderTimeout   time.Duration                     `envconfig:"DELIVERY_RENDER_TIMEOUT" default:"10m"`
 	RenderResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_RENDER_RESOURCES"`
-	// TerraformTimeout is how long a delivery's Terraform roots may take, all of them together, and
+	// TerraformTimeout is how long one Terraform root may take, in its pod, and
 	// TerraformResources the requests and limits of the container that runs them.
 	TerraformTimeout   time.Duration                     `envconfig:"DELIVERY_TERRAFORM_TIMEOUT" default:"1h"`
 	TerraformResources JSON[corev1.ResourceRequirements] `envconfig:"DELIVERY_TERRAFORM_RESOURCES"`

@@ -455,7 +455,7 @@ A waiting delivery’s Start button names whose push it would deliver, as a wait
 | `delivery.driftInterval` | 10m | How often each environment no delivery works on is compared with its cluster, and re-applied when it drifted, or torn down once its branch or target is gone |
 | `delivery.backoff.initial` | 30s | How long after a delivery fails it is tried again; twice as long after each failure in a row |
 | `delivery.backoff.retries` | 5 | How many such tries fail before the environment is in error |
-| `delivery.terraform.timeout` | 1h | How long a delivery's Terraform roots may run before the delivery fails |
+| `delivery.terraform.timeout` | 1h | How long one Terraform root may run, in its pod, before it fails, and its delivery with it |
 | `delivery.terraform.resources` | 100m and 512Mi requested, 2Gi at most | What the container that runs Terraform roots requests and may use |
 | `delivery.teardownTimeout` | 10m | How long a teardown waits for objects to go |
 | `delivery.clusters.allowedCIDRs` | None | Ranges of `jobs.egress.except` where other clusters' API servers may be all the same |

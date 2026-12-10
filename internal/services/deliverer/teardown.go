@@ -34,7 +34,7 @@ func (s *Service) startTeardown(ctx context.Context, d Delivery) error {
 // applied, and a Terraform root in a pod that destroys what it manages
 // (https://github.com/arikkfir-org/cobranch/blob/main/docs/cobranch/designs/delivery-reconciliation.md, "Roots as a
 // graph"). The environment's namespace, if Cobranch made it, goes with the last of its Kubernetes roots. It ends
-// Succeeded once every root is gone, and Failed once a root's objects outlived TeardownTimeout, when the
+// Succeeded once every root is gone, Failed at a root that failed, and Failed once a root's objects outlived TeardownTimeout, when the
 // environment's cluster can't be opened, or when a pod fails; until then the controller looks again after
 // HealthEvery.
 func (s *Service) tearDown(ctx context.Context, deliveryID uuid.UUID) (err error) {
@@ -58,8 +58,12 @@ func (s *Service) tearDown(ctx context.Context, deliveryID uuid.UUID) (err error
 	}
 	for i := range t.Roots {
 		root := &t.Roots[i]
-		if root.State.ended() {
+		switch {
+		case root.State == RootSucceeded:
 			continue
+		case root.State.ended():
+			// A root that failed, whose teardown a controller didn't get to end: nothing goes on past it.
+			return s.endTeardown(ctx, t, t.holding(root, nil), code.DeliveryFailed, rootFailure(*root))
 		}
 		gone := false
 		if root.Terraform {
@@ -201,12 +205,16 @@ func (s *Service) failRoot(ctx context.Context, t Teardown, root *Root, why func
 	if err := s.endRoot(ctx, t.delivery(), root, RootFailed, why, hadPod); err != nil {
 		return err
 	}
-	reason := root.Reason
-	if !strings.Contains(reason, "root "+root.Name+":") {
-		// A pod that failed names the root in its own words.
-		reason = "root " + root.Name + ": " + reason
+	return s.endTeardown(ctx, t, t.holding(root, nil), code.DeliveryFailed, rootFailure(*root))
+}
+
+// rootFailure is why a teardown failed with root: the root's reason, after its name unless the reason names it, as
+// that of a pod that failed does in its own words.
+func rootFailure(root Root) string {
+	if strings.Contains(root.Reason, "root "+root.Name+":") {
+		return root.Reason
 	}
-	return s.endTeardown(ctx, t, t.holding(root, nil), code.DeliveryFailed, reason)
+	return "root " + root.Name + ": " + root.Reason
 }
 
 // lookAgain fails t once a Kubernetes root's objects outlived TeardownTimeout, naming what remains of them, or the
