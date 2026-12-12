@@ -223,6 +223,13 @@ FROM deliveries d JOIN environments e ON e.id = d.environment_id JOIN delivery_t
     LEFT JOIN principals p ON p.id = d.started_by LEFT JOIN commits c ON c.repo_id = d.repo_id AND c.sha = d.sha
 WHERE d.repo_id = @repo_id AND d.number = @number;
 
+-- DeliveryRootsByNumber lists the roots of a repository's delivery, in the order it planned them.
+-- name: DeliveryRootsByNumber :many
+SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at
+FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
+WHERE d.repo_id = @repo_id AND d.number = @number
+ORDER BY r.position;
+
 -- DeliveryForUpdate finds a delivery by number with its environment's target, and locks it until the transaction ends.
 -- name: DeliveryForUpdate :one
 SELECT sqlc.embed(d), e.target_id, t.name AS target_name

@@ -41,7 +41,8 @@
 .delivery-row:last-child { border-bottom: 0; }
 .delivery-row > .icon { color: var(--tone-fg, var(--color-fg-muted)); }
 .delivery-row > .environment-sha { padding-top: 0; }
-.delivery-number { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); }
+.delivery-number { flex: none; color: var(--color-fg-muted); font: var(--text-code-small); text-decoration: none; }
+a.delivery-number:hover { color: var(--color-fg-link); text-decoration: underline; }
 .delivery-subject { flex: 1; min-width: 0; overflow: hidden; color: var(--color-fg-default); font: var(--text-body-medium); text-overflow: ellipsis; white-space: nowrap; }
 .delivery-aside { flex: none; max-width: 60%; overflow: hidden; color: var(--color-fg-muted); font: var(--text-body-small); text-overflow: ellipsis; white-space: nowrap; }
 .environment-older { align-self: flex-start; margin: 0 var(--space-16) var(--space-12); }
@@ -71,3 +72,8 @@
   .environment-objects th:nth-child(3) { width: 200px; }
   .targets-table:not(.targets-table-public) :is(th, td):nth-child(5), .targets-table-public :is(th, td):nth-child(4) { display: none; }
 }
+
+/* A delivery's page (Delivery · Dry run, Delivery · Root failed) draws with the run page's classes; its title's
+   target links to its environment in the title's own colour. */
+.delivery-target { color: inherit; text-decoration: none; }
+.delivery-target:hover { text-decoration: underline; }

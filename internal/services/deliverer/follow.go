@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"cobranch.dev/internal/services/code"
+	"cobranch.dev/internal/services/jobs"
 	"cobranch.dev/internal/services/runner"
 )
 
@@ -134,9 +135,12 @@ func podFailure(logs map[string][]byte, reason string) string {
 		if !strings.HasPrefix(reason, "container "+container+" ") {
 			continue
 		}
-		lines := bytes.Split(bytes.TrimSpace(log), []byte("\n"))
-		if last := strings.TrimSpace(string(lines[len(lines)-1])); last != "" {
-			return what + strings.TrimPrefix(strings.TrimPrefix(last, "cobranch render: "), "cobranch terraform: running: ")
+		// The command's colours stay out of the reason, and so does a line that held nothing else.
+		lines := bytes.Split(jobs.Plain(log), []byte("\n"))
+		for i := len(lines) - 1; i >= 0; i-- {
+			if last := strings.TrimSpace(string(lines[i])); last != "" {
+				return what + strings.TrimPrefix(strings.TrimPrefix(last, "cobranch render: "), "cobranch terraform: running: ")
+			}
 		}
 	}
 	return what + reason

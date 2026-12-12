@@ -329,6 +329,56 @@ func (q *Queries) DeliveryForUpdate(ctx context.Context, repoID uuid.UUID, numbe
 	return i, err
 }
 
+const deliveryRootsByNumber = `-- name: DeliveryRootsByNumber :many
+SELECT r.id, r.org_id, r.name, r.kind, r.depends_on, r.state, r.reason, r.started_at, r.ended_at
+FROM delivery_roots r JOIN deliveries d ON d.id = r.delivery_id
+WHERE d.repo_id = $1 AND d.number = $2
+ORDER BY r.position
+`
+
+type DeliveryRootsByNumberRow struct {
+	ID        uuid.UUID
+	OrgID     uuid.UUID
+	Name      string
+	Kind      string
+	DependsOn []string
+	State     string
+	Reason    string
+	StartedAt *time.Time
+	EndedAt   *time.Time
+}
+
+// DeliveryRootsByNumber lists the roots of a repository's delivery, in the order it planned them.
+func (q *Queries) DeliveryRootsByNumber(ctx context.Context, repoID uuid.UUID, number int64) ([]DeliveryRootsByNumberRow, error) {
+	rows, err := q.db.Query(ctx, deliveryRootsByNumber, repoID, number)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeliveryRootsByNumberRow
+	for rows.Next() {
+		var i DeliveryRootsByNumberRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrgID,
+			&i.Name,
+			&i.Kind,
+			&i.DependsOn,
+			&i.State,
+			&i.Reason,
+			&i.StartedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const endDelivery = `-- name: EndDelivery :exec
 UPDATE deliveries SET state = $1::text, reason = $2, ended_at = now(), lease_until = NULL WHERE id = $3
 `

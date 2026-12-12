@@ -673,8 +673,10 @@ type Delivery struct {
 	// The push that queued it; null for any other.
 	Push  *string       `json:"push,omitempty"`
 	State DeliveryState `json:"state"`
-	// Why it waits, failed or was cancelled; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
+	// Why it waits, failed or was cancelled, and for a dry delivery that succeeded, what would change; empty otherwise, and to a visitor, since it says what the target's cluster answered and so may name the cluster and the secret that holds its kubeconfig.
 	Reason string `json:"reason"`
+	// Whether it observes its roots and applies nothing, as its environment's dry mode had it when it started.
+	DryRun bool `json:"dryRun"`
 	// Who redelivered it, resumed its environment or started it from WAITING; null for one a push queued that never waited.
 	StartedBy *PrincipalRef `json:"startedBy,omitempty"`
 	QueuedAt  time.Time     `json:"queuedAt"`
@@ -684,11 +686,36 @@ type Delivery struct {
 	Version int `json:"version"`
 }
 
+// The log of one container of a delivery's root's pod, with the values the delivery masks hidden and without the escape sequences a terminal reads.
+type DeliveryLog struct {
+	// The root's name.
+	Root      string `json:"root"`
+	Container string `json:"container"`
+	// The log, its bytes that aren't UTF-8 replaced.
+	Text string `json:"text"`
+	// Whether it was read from the running pod, and grows until the root ends.
+	Live bool `json:"live"`
+}
+
 // A page of an environment's deliveries, newest first.
 type DeliveryPage struct {
 	Deliveries []*Delivery `json:"deliveries"`
 	// Where the next page starts, as deliveries' after; null after the last page.
 	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// One of the roots a delivery runs, each in a pod of its own: a root of its commit's /cobranch.yaml.
+type DeliveryRoot struct {
+	// Its name in /cobranch.yaml; * for the one root of a delivery to a target that lists none.
+	Name string           `json:"name"`
+	Kind DeliveryRootKind `json:"kind"`
+	// The names of the roots that must succeed before it starts.
+	DependsOn []string          `json:"dependsOn"`
+	State     DeliveryRootState `json:"state"`
+	// Why it failed or was skipped; empty otherwise.
+	Reason    string     `json:"reason"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	EndedAt   *time.Time `json:"endedAt,omitempty"`
 }
 
 // A target the default branch's /cobranch.yaml declares under delivery. Its namespace and url keep their variables.
@@ -797,6 +824,8 @@ type Environment struct {
 	Health     EnvironmentHealth `json:"health"`
 	// A paused environment takes no delivery until resumed.
 	Paused bool `json:"paused"`
+	// Whether it is in dry mode, as its target's dryRun in the default branch's /cobranch.yaml last had it: its deliveries observe its roots and apply nothing.
+	DryRun bool `json:"dryRun"`
 	// Its newest delivery; null before one.
 	LatestDelivery *Delivery `json:"latestDelivery,omitempty"`
 	// A page of its deliveries of kinds, or of every kind when it is empty, newest first: from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100.
@@ -2069,6 +2098,10 @@ type Repository struct {
 	Environment *Environment `json:"environment,omitempty"`
 	// One of the repository's deliveries by number: null unless it is there; takes repo.read.
 	Delivery *Delivery `json:"delivery,omitempty"`
+	// The roots one of the repository's deliveries runs, each in a pod of its own, in the order it planned them: null unless the delivery is there, empty before it planned them, and to a visitor, since a root's reason says what its command, or the target's cluster, answered; takes repo.read.
+	DeliveryRoots []*DeliveryRoot `json:"deliveryRoots,omitempty"`
+	// The logs of one of the repository's deliveries' roots, by root in the order the delivery planned them, each root's preparation first and its own container last, with the values the delivery masks hidden and without the escape sequences a terminal reads: as the controller kept them once the root ended, from its pod while it runs, when they are live and grow. Null unless the delivery is there; empty for one whose roots started no pod, and to a visitor; takes repo.read.
+	DeliveryLogs []*DeliveryLog `json:"deliveryLogs,omitempty"`
 	// A page of an archived branch's deliveries of kinds, or of every kind when it is empty, newest first: those to every environment it had, whatever became of them, queued before another branch took its name, so the teardowns its archiving queued are among them; from the newest, or from after, where the previous page's nextCursor says the next one starts. first is 1 to 100. Null unless an archived branch has the ID; takes repo.read.
 	ArchivedBranchDeliveries *DeliveryPage `json:"archivedBranchDeliveries,omitempty"`
 	// The targets the repository's default branch's /cobranch.yaml declares, in its order; takes repo.read.
@@ -3544,6 +3577,131 @@ func (e *DeliveryKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e DeliveryKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What runs a root.
+type DeliveryRootKind string
+
+const (
+	// Terraform, in the root's directory.
+	DeliveryRootKindTerraform DeliveryRootKind = "TERRAFORM"
+	// A render of Kubernetes manifests.
+	DeliveryRootKindKubernetes DeliveryRootKind = "KUBERNETES"
+)
+
+var AllDeliveryRootKind = []DeliveryRootKind{
+	DeliveryRootKindTerraform,
+	DeliveryRootKindKubernetes,
+}
+
+func (e DeliveryRootKind) IsValid() bool {
+	switch e {
+	case DeliveryRootKindTerraform, DeliveryRootKindKubernetes:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryRootKind) String() string {
+	return string(e)
+}
+
+func (e *DeliveryRootKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryRootKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryRootKind", str)
+	}
+	return nil
+}
+
+func (e DeliveryRootKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryRootKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryRootKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Where a delivery's root stands.
+type DeliveryRootState string
+
+const (
+	// It waits for the roots it depends on, or for room.
+	DeliveryRootStateWaiting DeliveryRootState = "WAITING"
+	DeliveryRootStateRunning DeliveryRootState = "RUNNING"
+	// A Kubernetes root whose render is in is applied.
+	DeliveryRootStateApplying  DeliveryRootState = "APPLYING"
+	DeliveryRootStateSucceeded DeliveryRootState = "SUCCEEDED"
+	DeliveryRootStateFailed    DeliveryRootState = "FAILED"
+	// A root it depends on didn't succeed.
+	DeliveryRootStateSkipped DeliveryRootState = "SKIPPED"
+)
+
+var AllDeliveryRootState = []DeliveryRootState{
+	DeliveryRootStateWaiting,
+	DeliveryRootStateRunning,
+	DeliveryRootStateApplying,
+	DeliveryRootStateSucceeded,
+	DeliveryRootStateFailed,
+	DeliveryRootStateSkipped,
+}
+
+func (e DeliveryRootState) IsValid() bool {
+	switch e {
+	case DeliveryRootStateWaiting, DeliveryRootStateRunning, DeliveryRootStateApplying, DeliveryRootStateSucceeded, DeliveryRootStateFailed, DeliveryRootStateSkipped:
+		return true
+	}
+	return false
+}
+
+func (e DeliveryRootState) String() string {
+	return string(e)
+}
+
+func (e *DeliveryRootState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DeliveryRootState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DeliveryRootState", str)
+	}
+	return nil
+}
+
+func (e DeliveryRootState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DeliveryRootState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DeliveryRootState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
